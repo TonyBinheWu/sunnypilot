@@ -145,6 +145,10 @@ class _Scroller(Widget):
     return self.scroll_panel.get_offset() if target is None else target
 
   @property
+  def is_settled(self) -> bool:
+    return not self.is_auto_scrolling and self.scroll_panel.state == ScrollState.STEADY and self._zoom_filter.x >= 0.9999
+
+  @property
   def is_auto_scrolling(self) -> bool:
     return self._scrolling_to[0] is not None
 

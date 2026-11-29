@@ -252,7 +252,7 @@ function syncPageDataset(page) {
 }
 
 function syncNavActivePage(page) {
-  setElementClass(btnHome, "active", page === "carrot");
+  setElementClass(btnHome, "active", page === "deviceVision" || page === "carrot");
   setElementClass(btnSetting, "active", page === "setting");
   setElementClass(btnTools, "active", page === "tools");
   setElementClass(btnLogs, "active", page === "logs");
@@ -299,7 +299,7 @@ function syncSettingSplitLayoutClass(enabled = shouldUseSettingSplitLayout()) {
 }
 
 function getPageHistoryState(page) {
-  if (page === "overview") return { page };
+  if (page === "overview" || page === "deviceVision") return { page };
   if (page === "setting") {
     return shouldUseSettingSplitLayout("setting")
       ? { page: "setting", screen: "items", group: CURRENT_GROUP || null }
@@ -328,6 +328,7 @@ function resolveWebStartPage() {
   } catch {
     page = fallback;
   }
+  if (page === "carrot" && PAGE_ELEMENTS.deviceVision && !window.location.search && !window.FormosaCarrotRemote) return "deviceVision";
   return PAGE_ELEMENTS[page] ? page : fallback;
 }
 
@@ -886,7 +887,7 @@ function cleanupSettingBackFrame() {
 
 /* ── Page navigation bindings ───────────────────────────── */
 btnTools.onclick = () => showPage("tools", true, getSwipeTransition(CURRENT_PAGE, "tools"));
-btnHome.onclick = () => showPage("carrot", true, getSwipeTransition(CURRENT_PAGE, "carrot"));
+btnHome.onclick = () => showPage("deviceVision", true, getSwipeTransition(CURRENT_PAGE, "deviceVision"));
 btnRecordToggle.onclick = () => { if (typeof toggleRecord === "function") toggleRecord(); };
 btnSetting.onclick = () => {
   if (CURRENT_PAGE === "setting") {

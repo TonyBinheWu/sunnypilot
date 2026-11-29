@@ -155,10 +155,12 @@ async def api_task_manager(request):
 
 
 def register(app: web.Application) -> None:
+  from ..driving_screen import driving_frame
   from .remote_screen import screen_socket
   app.cleanup_ctx.append(task_manager_context)
   app.router.add_get("/api/tools/resources", api_task_manager)
   app.router.add_get("/ws/device-screen", screen_socket)
+  app.router.add_get("/api/driving-screen/frame", driving_frame, allow_head=False)
   jobs.load_persisted()
   app.router.add_post("/api/tools", api_tools)
   app.router.add_post("/api/tools/start", api_tools_start)

@@ -156,6 +156,11 @@ class MiciMainLayout(Scroller):
 
     self._handle_carrot_record_cmd(ui_state.sm)
 
+  def driving_view_visible(self):
+    road = self._onroad_layout.rect
+    return (self._setup and road.width == gui_app.width and road.height == gui_app.height and
+            abs(road.x) < 0.5 and abs(road.y) < 0.5 and self._scroller.is_settled)
+
   def _handle_transitions(self):
     # Don't pop if onboarding
     if gui_app.widget_in_stack(self._onboarding_window):

@@ -1,0 +1,7 @@
+#pageDeviceVision { width:100%; max-width:none; height:var(--page-content-height,calc(100dvh - var(--app-nav-bottom-gap,0px))); min-height:0; padding:0; background:#101416; color:#eceff1; position:relative; overflow:hidden }
+#pageDeviceVision:not([hidden]) { display:grid; place-items:center }
+#nativeDrivingFrame { position:absolute; inset:0; pointer-events:none }
+#nativeDrivingFrame img { display:block; width:100%; height:100%; object-fit:contain }
+#nativeDrivingStatus { text-align:center; margin:1rem }
+#nativeDrivingStatus:empty { display:none }
+body[data-cockpit-panel="vision"] #pageDeviceVision { position:fixed; inset:0; height:100%; width:100%; margin:0 }

@@ -67,6 +67,7 @@ const appCarPickerClose = document.getElementById("appCarPickerClose");
 const swipeContainer = document.getElementById("swipeContainer");
 const PAGE_ELEMENTS = {
   overview: document.getElementById("pageOverview"),
+  deviceVision: document.getElementById("pageDeviceVision"),
   setting: document.getElementById("pageSetting"),
   car: document.getElementById("pageCar"),
   tools: document.getElementById("pageTools"),

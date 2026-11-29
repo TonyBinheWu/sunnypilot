@@ -22,7 +22,7 @@ function harness({ready=true}={}){
     getElementById:id=>nodes.get(id),querySelector:s=>s==='.dock [data-panel="logs"]'?panels[2]:null,querySelectorAll:s=>s==='[data-mode]'?buttons:['button[data-panel]','.dock [data-panel]'].includes(s)?panels:[],
     addEventListener:(name,fn)=>{docEvents[name]=fn;},createElement:()=>element()};
   const innerDocument={...document,documentElement:{...element(),hasAttribute:()=>true}};
-  nodes.get('features').contentWindow={location:{origin:'http://fixture'},document:innerDocument,showPage:p=>pages.push(p),
+  nodes.get('features').contentWindow={addEventListener:(name,fn)=>{events['core:'+name]=fn;},location:{origin:'http://fixture'},document:innerDocument,showPage:p=>pages.push(p),
     DriveVisionHudContent:{update:p=>hud.push(p)},
     CarrotLocalVoice:{findSettings:(...a)=>a.join('|'),cruise:(...a)=>a.join('|'),result:id=>id}};
   for(const p of panels)if(['logs','tools'].includes(p.dataset.panel))p.closest=()=>nodes.get('apps');
@@ -47,11 +47,24 @@ function harness({ready=true}={}){
     advance:ms=>{clock+=ms;},tick:()=>intervals.forEach(fn=>fn()),hud,reject:()=>{rejectPost=true;},flush:()=>new Promise(setImmediate)};
 }
 test('camera-independent cockpit sends one explicit expiry and never retains its last speed',()=>{
-  const h=harness();h.send('carState',{gearShifter:'drive',vEgoCluster:10,vCruiseCluster:90});h.tick();
+  const h=harness();h.tick();assert.equal(h.hud.length,0);
+  h.el('advancedVisionTools').onclick();
+  h.send('carState',{gearShifter:'drive',vEgoCluster:10,vCruiseCluster:90});h.tick();
   assert.equal(h.hud.at(-1).vEgoKph,36);
   h.advance(1600);h.tick();assert.equal(h.hud.at(-1).sourceStale,true);assert.equal(h.hud.at(-1).vEgoKph,undefined);
   const count=h.hud.length;h.tick();assert.equal(h.hud.length,count);
   h.send('carState',{gearShifter:'park',vEgoCluster:0,vCruiseCluster:90});h.tick();assert.equal(h.hud.at(-1).vEgoKph,0);assert.equal(h.hud.at(-1).sourceStale,undefined);
+});
+
+test('cockpit management shortcuts open the shared overview and existing model selector',()=>{
+  const h=harness();let selections=0;
+  h.frame.CarrotCockpitModels=()=>{selections++;};
+  h.events['core:carrot:managementnavigate']({detail:'overview'});
+  assert.equal(h.pages.at(-1),'overview');
+  h.el('drivingModelsShortcut').onclick();
+  assert.equal(h.pages.at(-1),'tools');assert.equal(selections,1);
+  h.events['core:carrot:managementnavigate']({detail:'deviceVision'});
+  assert.equal(h.pages.at(-1),'deviceVision');assert.deepEqual(h.writes,[]);
 });
 
 test('opening navigation starts address entry only for a known empty trip',()=>{
@@ -90,7 +103,7 @@ test('mobile navigation search closes without refocusing its hidden input; Back 
   h.el('searchNav').onclick();h.panel('vision').onclick();assert.equal(blurred,3);assert.equal(h.el('searchNav')['aria-expanded'],'false');assert.equal(h.writes.length,0);
 });
 
-test('road shortcuts and preview expansion retain the classified Vision renderer and its preferences',()=>{
+test('road shortcuts open the shared native screen and preserve visual preferences',()=>{
   const h=harness();
   h.frame.CarrotWebSettingsState={vision_object_detection:true,vision_presentation:'bev'};
   let cameraStarts=0;h.register('btnStartVision',{disabled:false,click:()=>cameraStarts++});
@@ -98,7 +111,7 @@ test('road shortcuts and preview expansion retain the classified Vision renderer
     h.panel('navigation').onclick();h.el('appsButton').onclick();h.el(entry).onclick();h.tick();
     assert.equal(h.context.document.body.dataset.panel,'vision');
     assert.equal(h.context.document.body.classList.contains('scene-full'),false);
-    assert.equal(h.el('features').hidden,false);assert.equal(h.pages.at(-1),'carrot');
+    assert.equal(h.el('features').hidden,false);assert.equal(h.pages.at(-1),'deviceVision');
     assert.equal(h.el('apps').open,false);
     assert.equal(h.frame.CarrotWebSettingsState.vision_object_detection,true);
     assert.equal(h.frame.CarrotWebSettingsState.vision_presentation,'bev');
@@ -124,7 +137,7 @@ test('lost response is reported unknown and never automatically resubmitted',asy
 });
 test('existing feature pages and the complete native voice API stay routed to the same origin',()=>{
   const h=harness();h.panel('tools').onclick();h.panel('vision').onclick();
-  assert.deepEqual(h.pages.slice(-2),['tools','carrot']);
+  assert.deepEqual(h.pages.slice(-2),['tools','deviceVision']);
   assert.equal(h.context.CarrotLocalVoice.findSettings('速度','id'),'速度|id');
   assert.equal(h.context.CarrotLocalVoice.cruise('set',80),'set|80');
   assert.equal(h.context.CarrotLocalVoice.result('id'),'id');

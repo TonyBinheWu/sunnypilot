@@ -63,6 +63,7 @@ export function arrangeTools(doc, translate) {
       grid.append(item);
     }
     if (key === "diagnostics") {
+      pageButton(grid, "advancedVision", "carrot", "grid-1x2");
       pageButton(grid, "openLogs", "logs", "clock-history");
       panel.append(doc.getElementById("selfDiagnosticsNotice"));
     }

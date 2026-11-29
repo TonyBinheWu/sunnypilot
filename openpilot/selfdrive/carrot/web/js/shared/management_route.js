@@ -5,7 +5,7 @@
   if (window.top !== window || window.FormosaCarrotRemote || location.search ||
       /CarrotWebAndroid|CarrotAssistPhone/i.test(navigator.userAgent)) return;
 
-  const pages = new Map([["home","overview"], ["vision","carrot"], ["settings","setting"], ["tools","tools"], ["logs","logs"], ["terminal","terminal"]]);
+  const pages = new Map([["home","overview"], ["vision","deviceVision"], ["vision-tools","carrot"], ["settings","setting"], ["tools","tools"], ["logs","logs"], ["terminal","terminal"]]);
   const hashes = new Map([...pages].map(([hash, page]) => [page, hash]));
   function startPage() {
     const direct = pages.get(location.hash.slice(1));

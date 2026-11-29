@@ -150,6 +150,7 @@
   <link rel="stylesheet" href="/css/vendor/plyr.css?v=3.7.8" />
   <link rel="stylesheet" href="/css/bootstrap-flat.css" />
   <link rel="stylesheet" href="/css/management.css" />
+  <link rel="stylesheet" href="/css/driving-screen.css" />
 </head>
 
 <body class="notranslate carrot-flat" translate="no">
@@ -158,7 +159,7 @@
       <h1 id="overviewTitle" data-manager-text="overview"></h1>
       <div class="manager-hero">
         <div class="manager-hero-copy"><h2 id="managerCar">—</h2>
-          <div class="manager-actions"><button type="button" data-manager-page="carrot" data-manager-text="vision"></button>
+          <div class="manager-actions"><button type="button" data-manager-page="deviceVision" data-manager-text="vision"></button>
             <a href="/remote-screen.html" data-manager-text="remote"></a></div>
         </div>
         <canvas id="managerVehicle" width="520" height="210" aria-hidden="true"></canvas>
@@ -179,6 +180,9 @@
       </div>
     </section>
 
+    <section id="pageDeviceVision" class="page native-driving-view" hidden aria-label="駕駛視覺">
+      <div id="nativeDrivingFrame"></div><p id="nativeDrivingStatus" role="status">等待車機顯示駕駛畫面</p>
+    </section>
     <!-- ════════════ CAR SELECT ════════════ -->
     <div id="pageCar" class="page page--bounded" hidden style="display:none;">
       <div class="page-header">
@@ -1058,5 +1062,6 @@
 
   <script src="/js/generated/intro.js"></script>
   <script src="/js/app.js"></script>
+  <script src="/js/pages/driving_screen.js"></script>
 </body>
 </html>

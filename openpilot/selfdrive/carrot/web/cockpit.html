@@ -49,6 +49,7 @@
 <section class="app-section"><h3>設定與裝置</h3><div class="app-grid">
 <button data-panel="setting"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18M3 12h18M3 19h18M8 3v4m8 3v4m-8 3v4"/></svg>全部設定</button>
 <button id="profileShortcut" aria-haspopup="dialog" aria-controls="profiles"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 18a8 8 0 1 1 16 0M12 14l4-5M7 18h10"/></svg>駕駛模式</button>
+<button data-panel="overview">車機總覽</button><button id="drivingModelsShortcut">駕駛模型</button>
 <button data-panel="tools"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 20 8-8m-1-8a6 6 0 0 0 8 8l-4-4 3-4a6 6 0 0 0-7 0Z"/></svg>工具與診斷</button>
 <a href="carrotassist://app/menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 2h12v20H6Zm4 17h4"/></svg>裝置與 App 更新</a>
 </div></section></dialog><dialog id="profiles"><form method="dialog"><button class="close" aria-label="關閉駕駛模式">×</button></form><h2>駕駛模式</h2><p>沿用 Carrot 現有模式；不會切換實驗模式或啟用控制。</p><div class="profiles"><button data-mode="1"><span>♧</span>節能</button><button data-mode="2"><span>◇</span>安全</button><button data-mode="3"><span>◎</span>一般</button><button data-mode="4"><span>↗</span>高速</button></div><section id="modeConfirm" hidden><p id="modeQuestion"></p><button id="modeApply">確認變更</button><button id="modeCancel">取消變更</button></section><p id="profileStatus" role="status"></p></dialog></body></html>

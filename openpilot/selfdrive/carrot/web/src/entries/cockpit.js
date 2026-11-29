@@ -26,7 +26,7 @@ let preview3d=null,previewOwner=null;
 function releasePreview(){preview3d?.destroy();preview3d=previewOwner=null;}
 window.addEventListener('pagehide',event=>{if(event.persisted)preview3d?.pause();else releasePreview();});
 let socket=null,retry=null,guard=null,failures=0,transportPhase='connecting',transportReason='',epoch=0,view='vision',primary='vision',busy=false,currentMode=null,coreReady=false,coreFaulted=false,dismissed=false,hudHadData=false;
-const core=$('features'),nav=$('navigation'),titles={navigation:'導航地圖',vision:'Carrot Vision',setting:'控制與設定',tools:'工具／診斷',logs:'行車紀錄'};
+const core=$('features'),nav=$('navigation'),titles={overview:'車機總覽',terminal:'終端機',navigation:'導航地圖',vision:'Carrot Vision',setting:'控制與設定',tools:'工具／診斷',logs:'行車紀錄'};
 function syncNavigationTextScale(){try{if(nav.contentWindow.location.origin===location.origin)nav.contentWindow.CarrotDisplayPreferences?.apply({web_text_scale:Number(document.documentElement.dataset.textScale)||100});}catch{}}
 function closeNavigationSearch(restoreFocus = false) {
   try {
@@ -55,9 +55,12 @@ function coreFailure(text){coreReady=false;coreFaulted=true;if(view!=='navigatio
 function coreWindow(){try{return coreReady&&core.contentWindow.location.origin===location.origin?core.contentWindow:null;}catch{return null;}}
 function selectCore(next){const w=coreWindow();if(!w||typeof w.showPage!=='function')return false;const theme=w.document.getElementById('cockpitEmbeddedTheme');
   if(theme)theme.disabled=next==='setting';
-  w.document.body.dataset.cockpitPanel=next;w.showPage(next==='vision'?'carrot':next,false);w.CarrotVisionRaw?.syncDataActivity?.();w.CarrotVisionRaw?.markHudDirty?.();w.dispatchEvent?.(new w.Event('carrot:cockpitpanelchange'));return true;}
+  const nativeView = next==='vision' && !document.body.classList.contains('advanced-vision');
+  document.body.classList.toggle('native-driving-screen', nativeView);
+  w.document.body.dataset.cockpitPanel=next;w.showPage(next==='vision'?(nativeView?'deviceVision':'carrot'):next,false);w.CarrotVisionRaw?.syncDataActivity?.();w.CarrotVisionRaw?.markHudDirty?.();w.dispatchEvent?.(new w.Event('carrot:cockpitpanelchange'));return true;}
 let appReturn = null;
 let requestedSettings = null;
+let modelsRequested = false;
 let settingsVisit = 0;
 
 function bindAppDialog(shortcut, dialog, open) {
@@ -79,7 +82,7 @@ document.addEventListener('close', event => {
 
 function syncDock() {
   const logs = document.querySelector('.dock [data-panel="logs"]');
-  const appsCurrent = view === 'tools' || (view === 'logs' && !logs?.offsetWidth);
+  const appsCurrent = ['tools','overview','terminal'].includes(view) || (view === 'logs' && !logs?.offsetWidth);
   $('appsButton').classList.toggle('selected', appsCurrent);
   $('appsButton').setAttribute('aria-current', appsCurrent ? 'page' : 'false');
   document.querySelectorAll('.dock [data-panel]').forEach(button => {
@@ -98,8 +101,10 @@ function syncSplit(){
 }
 vehicleLayout?.addEventListener?.('change',syncSplit);
 function panel(next){
+  if (next !== 'vision' && document.body.classList.contains('advanced-vision')) advancedVision(false);
   appReturn = null;
   requestedSettings = null;
+  if (next!=='tools') modelsRequested=false;
   settingsVisit++;
   $('resetView').hidden=next!=='vision';
   if(!titles[next])return;if(['navigation','vision'].includes(next))primary=next;view=next;document.body.dataset.panel=next;document.body.classList.remove('scene-full');nav.hidden=next!=='navigation';core.hidden=next==='navigation'&&!splitNavigation();$('searchNav').hidden=next!=='navigation';$('visionTools').hidden=next!=='vision';$('vehicleButton').hidden=next!=='vision';$('panelTitle').textContent=titles[next];$('closePanel').hidden=['navigation','vision'].includes(next);$('miniNav').hidden=next!=='vision';
@@ -120,6 +125,13 @@ core.addEventListener('load',()=>{
       if(++attempts<40)setTimeout(ready,250);else coreFailure('功能頁尚未就緒。請確認車機連線後重新載入。');return;
     }
     coreReady=true;coreFaulted=false;selectCore(visibleCore());status('');
+    w.addEventListener('carrot:managementnavigate', event => {
+      if (event.detail==='models') openModels();
+      else if (event.detail==='deviceVision') panel('vision');
+      else if (event.detail==='carrot') { panel('vision'); advancedVision(true); }
+      else if (Object.hasOwn(titles,event.detail)) panel(event.detail);
+    });
+    if (modelsRequested && view==='tools') openModels();
     if(requestedSettings && view==='setting')void openSettingsDestination(w,requestedSettings);
     const navLink=w.document.querySelector('#toolsPrimaryActions a[href="/navigation"]');
     if(navLink)navLink.onclick=event=>{if(event.button||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;event.preventDefault();panel('navigation');};
@@ -198,6 +210,7 @@ bindAppDialog('vehicleShortcut','vehicleDetails',showVehicle);
 bindAppDialog('profileShortcut','profiles',()=>$('profile').onclick());
 function advancedVision(open){
   coreWindow()?.document.body.classList.toggle('cockpit-vision-tools',open);document.body.classList.toggle('advanced-vision',open);
+  selectCore(visibleCore());
   $('closePanel').hidden=!open;$('closePanel').textContent='收起工具';
 }
 $('advancedVisionTools').onclick=()=>{
@@ -233,6 +246,14 @@ $('searchNav').onclick = () => {
   if (nav.contentDocument?.body.classList.contains('search-open')) closeNavigationSearch(true);
   else openNavigationSearch();
 };
+function openModels(){
+  $('apps').close();
+  panel('tools');
+  const w=coreWindow();
+  modelsRequested=!w;
+  w?.CarrotCockpitModels?.();
+}
+$('drivingModelsShortcut').onclick=openModels;
 $('appsButton').onclick=()=>{
   const apps = $('apps');
   apps.showModal();
@@ -348,7 +369,8 @@ $('retryConnection').onclick=()=>{reconnect();coreWindow()?.CarrotVisionRaw?.rec
 function render(){
   if(document.hidden)return;vehicleSkin.refresh();const choice=coreWindow()?.getWebSettingByKey?.("vision_vehicle_model")||"auto";if(!modelSelect.disabled&&document.activeElement!==modelSelect)modelSelect.value=choice;const skin=paintedVehicle(selectedSkin(vehicleSkin.current(),choice),coreWindow()?.getWebSettingByKey?.("vision_vehicle_color"));$('vehicleSkinStatus').textContent=`本車外觀：${skin.identity||'車型未確認'} · ${skin.name}（示意）`;$('skinLabel').textContent=skin.name+' · 示意外觀';if(!savingPaint&&document.activeElement!==$('vehiclePaint'))showPaint(skin.paintId);const t=telemetry(state),model=state.get('modelV2'),radar=state.get('radarState');
   const frameWindow=coreWindow();
-  sceneActivity.sync(frameWindow,visibleCore()==='vision'&&!document.hidden&&!paused&&!document.body.classList.contains('scene-full'));
+  const webVision = visibleCore()==='vision' && document.body.classList.contains('advanced-vision');
+  sceneActivity.sync(frameWindow,webVision&&!document.hidden&&!paused&&!document.body.classList.contains('scene-full'));
   const report=cockpitPerceptionReport(frameWindow);
   if($('visionTools').textContent!=='視覺設定')$('visionTools').textContent='視覺設定';$('visionTools').dataset.attention=String(!report.camera||report.objects.enabled!==true||['load_error','inference_error','unsupported'].includes(report.objects.status));$('visionTools').title=report.summary;$('visionTools').setAttribute('aria-label',`視覺設定：${report.summary}`);$('advancedVisionTools').textContent=document.body.classList.contains('advanced-vision')?'收起進階影像工具':'進階影像工具';
   $('visionDiagnostic').textContent=report.summary;
@@ -367,7 +389,7 @@ function render(){
   $('retryDetection').disabled=!report.objects.enabled&&!report.road.enabled&&!report.environment.enabled;
   $('openBev').textContent=frameWindow?.CarrotWebSettingsState?.vision_presentation==='bev'?'切回道路視角':'切換俯視視角';
   $('resetView').disabled=!frameWindow?.CarrotVisionView||frameWindow?.CarrotWebSettingsState?.vision_presentation==='bev';$('resetViewSetting').disabled=$('resetView').disabled;
-  if(visibleCore()==='vision'&&!frameWindow?.CarrotVisionReplay?.isActive?.()&&frameWindow?.CarrotVisionReplay?.status?.()?.active!==true){
+  if(webVision&&!frameWindow?.CarrotVisionReplay?.isActive?.()&&frameWindow?.CarrotVisionReplay?.status?.()?.active!==true){
     const metric=frameWindow?.CarrotLiveRuntimeState?.runtime?.params?.IsMetric;
     const payload=cockpitHudPayload(state,metric==null?true:Boolean(Number(metric)),frameWindow?.CarrotHudDataBridge);
     if(frameWindow){

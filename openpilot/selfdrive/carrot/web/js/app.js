@@ -16,7 +16,12 @@ window.addEventListener("popstate", async (ev) => {
     closeSettingSearchPanel({ clear: false, fromHistory: true });
   }
 
-  if (st.page === "home" || st.page === "carrot") {
+  if (st.page === "deviceVision" || st.page === "home") {
+    showPage("deviceVision", false);
+    return;
+  }
+
+  if (st.page === "carrot") {
     CURRENT_GROUP = null;
     CURRENT_MAKER = null;
     showPage("carrot", false);

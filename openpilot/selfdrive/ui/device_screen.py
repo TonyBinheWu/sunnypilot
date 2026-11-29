@@ -4,6 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import pyray as rl
 
+from openpilot.selfdrive.ui.driving_screen import DrivingScreen
 from openpilot.common.remote_screen import MAX_FRAME, ScreenSession
 from openpilot.selfdrive.ui.ui_state import ui_state
 from openpilot.system.ui.lib.application import gui_app, MouseEvent, MousePos
@@ -46,9 +47,26 @@ def compress_frame(width, height, rgba):
   return stream.getvalue()
 
 
+def capture_rgba(limit):
+  rl.rl_draw_render_batch_active()
+  image = rl.load_image_from_screen()
+  try:
+    if image.data == rl.ffi.NULL or image.width <= 0 or image.height <= 0:
+      return None
+    if image.width > limit:
+      rl.image_resize_nn(image, limit, max(1, round(image.height*limit/image.width)))
+    rl.image_format(image, rl.PixelFormat.PIXELFORMAT_UNCOMPRESSED_R8G8B8A8)
+    return image.width, image.height, bytes(rl.ffi.buffer(image.data, image.width*image.height*4))
+  finally:
+    rl.unload_image(image)
+
+
 class DeviceScreen(ScreenSession):
   def __init__(self):
     super().__init__(parked, continue_paired=lambda: True)
+    self.driving = DrivingScreen()
+    self.driving_visible = lambda: False
+    self.drawing_road = False
     self.mode = "waiting"
     self.touch_active = False
     self.notice_until = 0.
@@ -132,11 +150,17 @@ class DeviceScreen(ScreenSession):
     return events
 
   def shutdown(self):
+    self.driving.close()
     self.close()
     if self.encoder:
       self.encoder.shutdown(wait=False, cancel_futures=True)
 
+  def begin_frame(self):
+    # A dismissed dialog may still occupy the framebuffer for this render pass.
+    self.drawing_road = self.driving_visible()
+
   def paint(self):
+    self.driving.update(lambda: self.drawing_road and self.driving_visible(), capture_rgba)
     w, h = gui_app.width, gui_app.height
     scale = min(w/536, h/240)
     if self.encoding and self.encoding.done():
@@ -158,25 +182,16 @@ class DeviceScreen(ScreenSession):
       self.last_frame = time.monotonic()
       # EndDrawing normally flushes raylib's queued UI (or the recording texture
       # blit). Capture before the private overlay, after submitting that batch.
-      rl.rl_draw_render_batch_active()
-      img = rl.load_image_from_screen()
-      try:
-        limit = 640 if onroad else 864
-        if img.data != rl.ffi.NULL and img.width > 0 and img.height > 0:
-          if img.width > limit:
-            rl.image_resize_nn(img, limit, max(1, round(img.height*limit/img.width)))
-          rl.image_format(img, rl.PixelFormat.PIXELFORMAT_UNCOMPRESSED_R8G8B8A8)
-          rgba = bytes(rl.ffi.buffer(img.data, img.width*img.height*4))
-          if self.encoder is None:
-            self.encoder = ThreadPoolExecutor(max_workers=1, thread_name_prefix="screen-png")
-          self.encoding_key = (self.session_id, self.epoch)
-          self.captured_at = self.last_frame
-          self.encoding = self.encoder.submit(compress_frame, img.width, img.height, rgba)
-        else:
-          self.invalidate_frame()
-          self.frame(b"")
-      finally:
-        rl.unload_image(img)
+      pixels = capture_rgba(640 if onroad else 864)
+      if pixels is not None:
+        if self.encoder is None:
+          self.encoder = ThreadPoolExecutor(max_workers=1, thread_name_prefix="screen-png")
+        self.encoding_key = (self.session_id, self.epoch)
+        self.captured_at = self.last_frame
+        self.encoding = self.encoder.submit(compress_frame, *pixels)
+      else:
+        self.invalidate_frame()
+        self.frame(b"")
     if onroad or (not self.listener and time.monotonic() >= self.notice_until):
       return
     if self.pin:

@@ -302,6 +302,7 @@ function setWebStartPage(value) {
 }
 
 function recordWebLastPage(page) {
+  if (page === "deviceVision") page = "carrot";
   if (!WEB_PRIMARY_PAGES.has(page)) return;
   try {
     localStorage.setItem(WEB_LAST_PAGE_KEY, page);

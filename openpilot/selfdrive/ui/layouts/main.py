@@ -129,6 +129,9 @@ class MainLayout(Widget):
     self._layouts[MainState.BODY_EYES].set_click_callback(self._set_mode_for_state)
     device.add_interactive_timeout_callback(self._return_unless_eyes_selected)
 
+  def driving_view_visible(self):
+    return self._current_mode == MainState.ONROAD and not self._sidebar.is_visible
+
   def _update_layout_rects(self):
     self._sidebar_rect = rl.Rectangle(self._rect.x, self._rect.y, SIDEBAR_WIDTH, self._rect.height)
 

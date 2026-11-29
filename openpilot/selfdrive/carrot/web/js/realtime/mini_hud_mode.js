@@ -141,6 +141,11 @@
       return result;
     }
 
+    if (new URLSearchParams(window.location.search).get("cockpit_embed") === "1" || page === "deviceVision") {
+      result.reason = "dedicated-view";
+      return result;
+    }
+
     if (requestMode === "detect" && !settingEnabled()) {
       result.reason = "setting-off";
       return result;

@@ -1,7 +1,7 @@
 import { arrangeTools } from "./tools.js";
 import { installOverview } from "./overview.js";
 
-function install() {
+function install(embedded) {
   const doc = document;
   const root = doc.documentElement;
   const route = window.CarrotManagementRoute;
@@ -46,6 +46,10 @@ function install() {
     }
   }
   function navigate(page) {
+    if (embedded) {
+      window.dispatchEvent(new CustomEvent("carrot:managementnavigate", {detail:page}));
+      return;
+    }
     const models = page === "models";
     if (models) page = "tools";
     if (!route.pageUrl(page)) return;
@@ -65,11 +69,13 @@ function install() {
   });
   window.addEventListener("carrot:languagechange", updateText);
   window.addEventListener("load", updateText, {once: true});
-  window.addEventListener("carrot:pagechange", event => remember(event.detail.page));
+  if (!embedded) window.addEventListener("carrot:pagechange", event => remember(event.detail.page));
   installOverview(doc, translate);
-  window.CarrotManagement = route;
+  if (embedded) window.CarrotCockpitModels = () => directory.select("models");
+  else window.CarrotManagement = route;
   updateText();
 }
 
 // Embedded cockpit panels, the native companion and special-purpose links own their navigation and viewport.
-if (window.CarrotManagementRoute && document.getElementById("pageOverview") && document.getElementById("pageTools")) install();
+const cockpitFrame = window.parent !== window && location.search === "?cockpit_embed=1";
+if ((window.CarrotManagementRoute || cockpitFrame) && document.getElementById("pageOverview") && document.getElementById("pageTools")) install(cockpitFrame);

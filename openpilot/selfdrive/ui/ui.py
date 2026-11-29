@@ -32,10 +32,9 @@ def main():
   from openpilot.selfdrive.ui.device_screen import DeviceScreen
   gui_app.init_window("UI")
   gui_app.remote_screen = DeviceScreen()
-  if BIG_UI:
-    MainLayout()
-  else:
-    MiciMainLayout()
+  layout = MainLayout() if BIG_UI else MiciMainLayout()
+  gui_app.remote_screen.driving_visible = lambda: (ui_state.started and gui_app.get_active_widget() is layout and
+                                                  layout.driving_view_visible())
   impact_prompt = ImpactDashcamPrompt()
   display_rate = C4DisplayRate() if C4_DISPLAY and not OFFSCREEN and not RECORD else None
 

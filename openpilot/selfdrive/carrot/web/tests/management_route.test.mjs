@@ -26,7 +26,7 @@ test("management overview honors explicit start pages and the last native page",
 });
 
 test("each shareable management destination restores the same native page", () => {
-  for (const [hash, page] of Object.entries({home:"overview", vision:"carrot", settings:"setting", tools:"tools", logs:"logs", terminal:"terminal"})) {
+  for (const [hash, page] of Object.entries({home:"overview", vision:"deviceVision", settings:"setting", tools:"tools", logs:"logs", terminal:"terminal"})) {
     const router = route({ hash: "#" + hash, setting: "setting" });
     assert.equal(router.startPage(), page);
     assert.equal(router.pageUrl(page), "#" + hash);
