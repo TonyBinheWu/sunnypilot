@@ -100,6 +100,15 @@ test('shared tools render both model catalogs without an eGPU and submit the sel
   await showInstall({state: 'verifying_gpu', progress: {phase: 'installing'}});
   assert.match(paragraphs(), /Verifying on eGPU/);
   assert.ok(!root.querySelectorAll('div').some(e => e.attributes.role === 'progressbar'));
+  await showInstall({state: 'waiting_recordings', detail: 'left, right'}, {runtime: live, offroad: false});
+  assert.match(paragraphs(), /Waiting for synchronized road and wide-camera recordings · left, right/);
+  assert.match(paragraphs(), /SP large · USB eGPU/);
+  const diagnostic = root.querySelector('a');
+  for (const prefix of ['/', '/api/v1/devices/test/carrot/']) {
+    assert.equal(new URL(diagnostic.href, 'https://example.test' + prefix + '?page=tools').pathname,
+      prefix + 'api/egpu/model/lat2v/diagnostics');
+  }
+  assert.equal(diagnostic.download, 'lat2v-diagnostics.json');
   await showInstall({state: 'waiting_egpu'});
   assert.match(paragraphs(), /Downloaded · waiting for powered 5 Gbps Chestnut/);
   assert.match(paragraphs(), /Boot configuration.*N16/);

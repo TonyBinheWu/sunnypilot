@@ -160,6 +160,27 @@ async def api_diagnostics(_request: web.Request) -> web.Response:
                                     'Content-Disposition': 'attachment; filename="egpu-diagnostics.json"'})
 
 
+async def api_lat2v_diagnostics(request: web.Request) -> web.Response:
+  from openpilot.common.big_model_catalog import read_json
+  from openpilot.selfdrive.alpamayo import install
+  from openpilot.system.hardware.usbgpu import get_usbgpu_device
+
+  def snapshot():
+    selector = driving_models.selection_status(driving_models.device_params())
+    bridge = get_usbgpu_device()
+    qualified = install.ready()
+    return {'model_id': 'lat2v', 'boot': selector['boot'], 'next': selector['next'], 'offroad': selector['offroad'],
+            'park_block': selector['lat2v_park_block'], 'installation': selector['lat2v_install'],
+            'package_complete': install.complete(), 'gpu_replay_passed': qualified,
+            'bridge_mbps': bridge.speed_mbps if bridge else None,
+            'replay': read_json(install.ROOT/'replay-result.json') if qualified else None}
+
+  data = await asyncio.to_thread(snapshot)
+  data['current_action'] = request.app[driving_models.PUBLISHED_MODEL].read(data['offroad'])
+  return web.json_response(data, headers={'Cache-Control': 'no-store',
+                                         'Content-Disposition': 'attachment; filename="lat2v-diagnostics.json"'})
+
+
 async def api_retry_verification(request: web.Request) -> web.Response:
   """Queue verification after reboot; do not unblock a running session."""
   if not HAS_PARAMS or Params is None:
@@ -260,5 +281,6 @@ def register(app: web.Application) -> None:
   app.router.add_get("/api/egpu/model", api_status)
   app.router.add_post("/api/egpu/model/library", api_library)
   app.router.add_get("/api/egpu/model/diagnostics", api_diagnostics)
+  app.router.add_get("/api/egpu/model/lat2v/diagnostics", api_lat2v_diagnostics)
   app.router.add_post("/api/egpu/model/retry-verification", api_retry_verification)
   app.router.add_post("/api/egpu/model/compile-restart", api_compile_restart)

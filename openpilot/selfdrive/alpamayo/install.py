@@ -154,7 +154,7 @@ def install_dependencies(project, environment):
   # The environment uses openpilot's own interpreter version, not another Python 3.12 that uv finds first.
   if sys.version_info[:2] != (3, 12):
     raise RuntimeError('The Alpamayo runtime requires Python 3.12')
-  subprocess.run([uv, 'venv', '--python', sys.executable, str(project/'.venv')], env=environment, check=True)
+  subprocess.run([uv, 'venv', '--allow-existing', '--python', sys.executable, str(project/'.venv')], env=environment, check=True)
   python = project/'.venv/bin/python'
   setuptools = packages['setuptools']
   requirement = f'setuptools=={setuptools["version"]} '+' '.join(f'--hash={wheel["hash"]}' for wheel in setuptools['wheels'])+'\n'
@@ -179,21 +179,32 @@ def install_runtime(root):
   if marker.is_file() and marker.read_text().strip() == wanted:
     return
   status('runtime', 'fetching the pinned tinygrad and NVIDIA sources')
-  shutil.rmtree(root, ignore_errors=True)
-  root.mkdir(parents=True)
+  root.mkdir(parents=True, exist_ok=True)
   for name, url, revision in SOURCES:
     path = root/name
-    subprocess.run(['git', 'init', '-q', str(path)], check=True)
-    subprocess.run(['git', '-C', str(path), 'remote', 'add', 'origin', url], check=True)
-    subprocess.run(['git', '-C', str(path), 'fetch', '-q', '--depth=1', 'origin', revision], check=True)
-    subprocess.run(['git', '-C', str(path), 'checkout', '-q', '--detach', revision], check=True)
+    if (path/'.git').is_dir():
+      head = subprocess.run(['git', '-C', str(path), 'rev-parse', '--verify', 'HEAD'], capture_output=True, text=True)
+      if (head.returncode == 0 and head.stdout.strip() == revision and
+          subprocess.run(['git', '-C', str(path), 'diff', '--quiet', 'HEAD', '--']).returncode == 0):
+        continue
+    # Publish a complete pinned checkout. Ignition can interrupt a fetch or uv
+    # install; keep the other checkout, the virtualenv and its download cache.
+    partial = root/(name+'.partial')
+    if partial.exists():
+      shutil.rmtree(partial)
+    subprocess.run(['git', 'init', '-q', str(partial)], check=True)
+    subprocess.run(['git', '-C', str(partial), 'fetch', '-q', '--depth=1', url, revision], check=True)
+    subprocess.run(['git', '-C', str(partial), 'checkout', '-q', '--detach', revision], check=True)
+    if path.exists():
+      shutil.rmtree(path)
+    os.replace(partial, path)
   status('runtime', 'installing the locked Python packages (about 1 GB)')
   uv_cache = root/'uv-cache'
   # The device puts wrapper scripts for system-wide installs before the real tools: /usr/comma/shims/uv remounts the root
   # filesystem and runs a system uv. Use the real uv, and keep openpilot's own environment settings away from it.
   install_dependencies(root/'nvidia', dict(uv_environment(), UV_CACHE_DIR=str(uv_cache), UV_LINK_MODE='copy'))
-  shutil.rmtree(uv_cache, ignore_errors=True)
   write(marker, wanted+'\n')
+  shutil.rmtree(uv_cache, ignore_errors=True)
 
 
 def uv_environment():
@@ -338,8 +349,12 @@ def install():
 
 
 if __name__ == '__main__':
-  if sys.argv[1:] == ['--subtitles']:
-    status('subtitles', 'Preparing offline Chinese subtitles')
-    install_subtitles(json.loads(RELEASE.read_bytes())['subtitles'])
-  else:
-    install()
+  try:
+    if sys.argv[1:] == ['--subtitles']:
+      status('subtitles', 'Preparing offline Chinese subtitles')
+      install_subtitles(json.loads(RELEASE.read_bytes())['subtitles'])
+    else:
+      install()
+  except (OSError, ValueError, RuntimeError, subprocess.CalledProcessError) as exc:
+    status('error', str(exc))
+    raise

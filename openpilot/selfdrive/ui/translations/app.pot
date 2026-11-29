@@ -1576,6 +1576,9 @@ msgid "Download interrupted · will retry"
 msgstr ""
 
 #: openpilot/selfdrive/ui/lib/model_choices.py
+msgid "Waiting for synchronized road and wide-camera recordings"
+msgstr ""
+
 msgid "Downloaded · waiting for powered 5 Gbps Chestnut"
 msgstr ""
 

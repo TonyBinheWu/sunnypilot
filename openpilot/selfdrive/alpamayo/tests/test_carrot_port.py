@@ -1,4 +1,5 @@
 from types import SimpleNamespace
+import subprocess
 
 import numpy as np
 import pytest
@@ -11,6 +12,71 @@ from openpilot.selfdrive.alpamayo.carrot import strictly_parked
 from openpilot.selfdrive.alpamayo.planner import MAX_LATENCY, PlanSelector
 from openpilot.selfdrive.alpamayo.selected.frozen import manifest, verify_assets
 from openpilot.selfdrive.controls.lib.near_radar import ClosingLead, occupied_side
+
+
+def test_runtime_resumes_after_ignition_interrupts_dependency_install(monkeypatch, tmp_path):
+  upstream = tmp_path/'upstream'
+  subprocess.run(['git', 'init', '-q', str(upstream)], check=True)
+  subprocess.run(['git', '-C', str(upstream), '-c', 'user.name=Test', '-c', 'user.email=test@example.invalid',
+                  'commit', '--allow-empty', '-qm', 'pinned test revision'], check=True)
+  rev = subprocess.check_output(['git', '-C', str(upstream), 'rev-parse', 'HEAD'], text=True).strip()
+  monkeypatch.setattr(install, 'SOURCES', [('nvidia', str(upstream), rev), ('tinygrad', str(upstream), rev)])
+  monkeypatch.setattr(install, 'uv_environment', dict)
+  monkeypatch.setattr(install, 'status', lambda *args: None)
+  root = tmp_path/'runtime'
+  attempts = []
+
+  def deps(project, env):
+    cache = root/'uv-cache'/'verified-wheel'
+    attempts.append(project)
+    if len(attempts) == 1:
+      cache.parent.mkdir()
+      cache.write_bytes(b'cached')
+      upstream.rename(tmp_path/'offline')
+      raise OSError('ignition interruption')
+    assert cache.read_bytes() == b'cached'
+    assert subprocess.check_output(['git', '-C', str(project), 'rev-parse', 'HEAD'], text=True).strip() == rev
+
+  monkeypatch.setattr(install, 'install_dependencies', deps)
+  with pytest.raises(OSError):
+    install.install_runtime(root)
+  assert not (root/'installed').exists()
+  install.install_runtime(root)
+  install.install_runtime(root)
+  assert attempts == [root/'nvidia'] * 2
+
+
+def test_installer_waits_for_new_completed_recordings_without_qualifying(monkeypatch, tmp_path):
+  from openpilot.selfdrive.alpamayo import carrot, qualify
+  from openpilot.selfdrive.modeld import lat2v_installer as worker
+  monkeypatch.setenv('CARROT_BIG_MODEL_DIR', str(tmp_path/'models'))
+  monkeypatch.setenv('LOG_ROOT', str(tmp_path))
+  monkeypatch.setattr(carrot, 'strictly_parked', lambda params: True)
+  monkeypatch.setattr(install, 'complete', lambda: True)
+  monkeypatch.setattr(worker, 'gpu_connected', lambda: True)
+  attempts = []
+
+  def missing(current):
+    assert current()
+    attempts.append(qualify.replay_recordings(tmp_path)[1])
+    raise carrot.WaitingForRecordings('left, right', attempts[-1])
+
+  monkeypatch.setattr(carrot, 'prepare_selection', missing)
+  sunny_models.queue_lat2v()
+  def prepare():
+    assert worker.prepare_once(None, sunny_models.lat2v_request()) == 60
+  prepare()
+  segment = tmp_path/'route--1'
+  segment.mkdir()
+  lock = segment/'fcamera.hevc.lock'
+  lock.touch()
+  for filename in ('fcamera.hevc', 'ecamera.hevc', 'rlog.zst'):
+    (segment/filename).write_bytes(b'test')
+  prepare()
+  assert len(attempts) == 1 and sunny_models.lat2v_request()['state'] == 'waiting_recordings'
+  lock.unlink()
+  prepare()
+  assert len(set(attempts)) == 2 and sunny_models.key_for(True) is None
 
 
 class Subscribers(dict):

@@ -2877,6 +2877,9 @@ msgid "Download interrupted · will retry"
 msgstr "下載中斷，將自動重試"
 
 #: openpilot/selfdrive/ui/lib/model_choices.py
+msgid "Waiting for synchronized road and wide-camera recordings"
+msgstr "等待可同步回放的前方與廣角錄影"
+
 msgid "Downloaded · waiting for powered 5 Gbps Chestnut"
 msgstr "已下載，等待接上已供電的 5 Gbps Chestnut"
 

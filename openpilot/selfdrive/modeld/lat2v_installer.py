@@ -1,4 +1,5 @@
 """Resume an explicitly selected C4 lat2v installation across parking sessions."""
+from pathlib import Path
 import time
 
 from openpilot.common import sunny_models as sunny
@@ -22,6 +23,11 @@ def prepare_once(params, request):
     return None
   if request['state'] == 'waiting_egpu' and install.complete() and not gpu_connected():
     return 5
+  if request['state'] == 'waiting_recordings' and install.complete():
+    from openpilot.selfdrive.alpamayo.qualify import replay_recordings
+    from openpilot.system.hardware.hw import Paths
+    if replay_recordings(Path(Paths.log_root()))[1] == request.get('inventory'):
+      return 60
   if not sunny.update_lat2v_request(request_id, 'preparing'):
     return None
 
@@ -52,6 +58,10 @@ def prepare_once(params, request):
     sunny.update_lat2v_request(request_id, 'saved',
                                verified=lambda: carrot.strictly_parked(params) and gpu_connected() and install.ready())
     return None
+  except carrot.WaitingForRecordings as exc:
+    if current():
+      sunny.update_lat2v_request(request_id, 'waiting_recordings', str(exc), inventory=exc.inventory)
+    return 60
   except (OSError, ValueError, RuntimeError) as exc:
     if not current():
       return None

@@ -144,7 +144,7 @@ def lat2v_supported():
 def lat2v_request(selection=None):
   request = (prefs() if selection is None else selection).get('lat2v_install')
   if isinstance(request, dict) and isinstance(request.get('id'), str) and request.get('state') in (
-      'queued', 'preparing', 'waiting_egpu', 'retry_download', 'failed'):
+      'queued', 'preparing', 'waiting_egpu', 'waiting_recordings', 'retry_download', 'failed'):
     return request
   return {}
 
@@ -189,7 +189,7 @@ def cancel_lat2v_request():
       library.atomic_json(directory() / 'selection.json', selection)
 
 
-def update_lat2v_request(request_id, state, detail='', *, verified=None):
+def update_lat2v_request(request_id, state, detail='', *, verified=None, inventory=None):
   """Publish progress or commit the qualified next-boot model only for the current choice."""
   with library.library_lock():
     selection = prefs()
@@ -205,6 +205,8 @@ def update_lat2v_request(request_id, state, detail='', *, verified=None):
       request = {'id': request_id, 'state': state}
       if detail:
         request['detail'] = detail
+      if inventory is not None:
+        request['inventory'] = inventory
       if state == 'preparing':
         request['since'] = time.time()
       elif request == current:

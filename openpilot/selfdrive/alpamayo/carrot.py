@@ -17,6 +17,12 @@ def strictly_parked(params):
           ('IsOnroad', 'IsEngaged', 'ForceOffroad', 'ForceOffroadActive')))
 
 
+class WaitingForRecordings(ValueError):
+  def __init__(self, detail, inventory):
+    super().__init__(detail)
+    self.inventory = inventory
+
+
 def guarded(command, offroad, progress, env=None):
   from openpilot.selfdrive.alpamayo.install import ROOT, STATUS
   # The installer, its package manager, and the GPU verifier all stop on ignition.
@@ -44,6 +50,8 @@ def guarded(command, offroad, progress, env=None):
           state = json.loads(STATUS.read_bytes())
         except (OSError, ValueError):
           state = {}
+        if child.returncode == 2 and state.get('step') == 'waiting_recordings':
+          raise WaitingForRecordings(state['text'], state['inventory'])
         detail = state.get('text') if state.get('step') == 'error' else None
         raise ValueError(detail or 'lat2v preparation failed; see its preparation.log')
     finally:

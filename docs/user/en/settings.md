@@ -18,6 +18,8 @@ While parked, open **Settings → Models**, select an internal model and restart
 
 ## Native display layout
 
+On C3X and C4, the pixel eyes stay on screen while driving. Swipe back to leave the rightmost page. Vehicle alerts take priority and the eyes return when the alert clears.
+
 On the development computer, run `python tools/layout_studio/server.py` and open the local address it prints. Add `--publish` on the prepared layout branch to enable **推送至 carrot-wip** after export. Confirming that action publishes the branch update. Choose C3X or C4, then Settings or Driving. Move menu items with the arrows, adjust text size and spacing, or drag the speed readouts in the driving preview. Each device has its own browser draft. **輸出版面** writes both profiles to the checkout. The native UI reads the exported profile on its next launch after the branch update. The preview uses sample vehicle data. Reality 3D on the device uses current model lanes, path and lead estimates. Its map uses the active route and fresh mapsd imagery. Missing layers disappear. The compact HUD shows speed and its unit, plus the set speed when cruise is engaged.
 
 For local installation, start the editor with `--publish --c4 user@host --identity path/to/key` (use `--c3x` for C3X). Authorize the SSH key on the device first. Export the layout and select **套用到 C4** or **套用到 C3X**. The device must be offroad, on a clean carrot-wip checkout at the matching base or a previous studio commit. Installation fast-forwards the checkout. The next UI launch loads the layout. Select **推送至 carrot-wip** after verifying the device.
@@ -599,6 +601,8 @@ Selecting Traditional Chinese (`zh-tw`) loads the 212 per-setting reference page
 Open Device → FormosaLink (C3X) or Settings → FormosaLink (C4) for independent QR pairing. `FormosaLinkEnabled` defaults on for the background agent; pairing remains required. `FormosaLinkRemoteWeb` is a separate, default-off local grant for the full native Carrot web, including its existing tools and terminal. It requires fresh parked/ignition-off state and closes when permission, ownership or state expires. `FormosaLinkRemoteSettings` does not grant full web access. The portal's Carrot adapter reports health; setting edits use Carrot's own web validation. The Live section provides owner-leased wide-road/driver MJPEG video. Update the device and IIS backend together; see [deployment and limits](../../../formosalink/docs/CARROT_REMOTE.md).
 
 ## Low-speed radar and lat2v
+
+Interrupted lat2v installation resumes the pinned runtime and dependency downloads the next time the C4 is offroad. If left-turn, right-turn or straight samples are missing, the selector shows which recordings are needed. The C4 retries after new completed road and wide-camera recordings become available. **Export lat2v diagnostics** shows the installed package, parked GPU replay result and recent driving model output when available.
 
 The active model can change to a fallback during a drive. The current model reading identifies the latest valid driving output, while the boot settings show the saved choices. If a software update requires a previously selected lat2v package to qualify again, the C4 queues verification automatically. Keep the C4 powered after switching off the ignition so preparation can resume.
 

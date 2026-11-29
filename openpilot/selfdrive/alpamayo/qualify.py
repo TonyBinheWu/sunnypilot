@@ -2,8 +2,10 @@
 from bisect import bisect_left, bisect_right
 from contextlib import ExitStack
 from dataclasses import replace
+import hashlib
 import json
 from pathlib import Path
+from stat import S_ISREG
 import sys
 
 import numpy as np
@@ -142,15 +144,30 @@ def decode_windows(directory, config, selections):
   return samples
 
 
+def replay_recordings(root):
+  candidates = []
+  inventory = hashlib.sha256()
+  for directory in sorted(root.glob('*--*')):
+    if not directory.name.rsplit('--', 1)[-1].isdigit() or any(directory.glob('*.lock')):
+      continue
+    try:
+      files = [(directory/name).stat() for name in ('rlog.zst', 'fcamera.hevc', 'ecamera.hevc')]
+      if any(not S_ISREG(file.st_mode) or not file.st_size for file in files):
+        continue
+      candidates.append((directory.stat().st_mtime_ns, directory))
+    except OSError:
+      continue  # loggerd may rotate or delete a segment while it is being listed
+    inventory.update(repr((directory.name, [(file.st_size, file.st_mtime_ns) for file in files])).encode())
+  return [directory for _, directory in sorted(candidates, reverse=True)], inventory.hexdigest()
+
+
 def qualify(root):
   import capnp
   import zstandard
   from openpilot.selfdrive.alpamayo.runtime import load_adapter, run_prediction
   from openpilot.selfdrive.alpamayo.planner import MAX_LATENCY
   config = json.loads(install.CONFIG.read_bytes())
-  candidates = sorted((p for p in root.glob('*--*') if p.name.rsplit('--', 1)[-1].isdigit()
-                       and all((p/f).is_file() for f in ('rlog.zst', 'fcamera.hevc', 'ecamera.hevc'))
-                       and not any(p.glob('*.lock'))), key=lambda p: p.stat().st_mtime, reverse=True)
+  candidates, inventory = replay_recordings(root)
   needed = {'left', 'right', 'straight'}
   windows = []
   for directory in candidates:
@@ -163,7 +180,9 @@ def qualify(root):
     if not needed:
       break
   if needed:
-    raise ValueError('Missing synchronized moving C4 recordings for: '+', '.join(sorted(needed)))
+    detail = 'Missing synchronized C4 replay recordings: '+', '.join(sorted(needed))
+    install.status('waiting_recordings', detail, inventory=inventory)
+    return False
   with ExitStack() as stack:
     adapter = load_adapter(config)
     stack.callback(adapter.close)
@@ -186,11 +205,12 @@ def qualify(root):
     report = dict(arch=adapter.manifest['arch'], vram_bytes=adapter.manifest['vram_bytes'], samples=scores,
                   weights=adapter.manifest['fp8_weights_sha256'])
     install.write(install.ROOT/'replay-result.json', json.dumps(report)+'\n')
+  return True
 
 
 if __name__ == '__main__':
   try:
-    qualify(Path(sys.argv[1]))
+    sys.exit(0 if qualify(Path(sys.argv[1])) else 2)
   except ValueError as exc:
     install.status('error', str(exc))
     raise

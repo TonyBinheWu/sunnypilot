@@ -16,12 +16,14 @@ const EN = {
   lat2v_offroad: "Wait for ignition-off offroad mode.",
   lat2v_unsaved: "Preparation stopped before the choice was saved.",
   lat2v_retry: "Prepare lat2v again",
+  lat2v_diagnostics: "Export lat2v diagnostics",
   lat2v_unsupported: "Requires a comma four",
   lat2v_queued: "Queued for download",
   lat2v_waiting_offroad: "Queued · waiting for ignition off; keep the C4 powered to continue",
   lat2v_preparing: "Preparing model on C4",
   lat2v_retry_download: "Download interrupted · will retry",
   lat2v_waiting_egpu: "Downloaded · waiting for powered 5 Gbps Chestnut",
+  lat2v_waiting_recordings: "Waiting for synchronized road and wide-camera recordings",
   lat2v_verifying_gpu: "Verifying on eGPU",
   lat2v_failed: "Verification failed",
 };
@@ -230,4 +232,10 @@ export async function renderDrivingLibrary(root, library) {
   for (const key of state.failed || []) root.append(element("p", t("load_failed") + " · " + name(key)));
   if (state.internal_build_failed) root.append(element("p", t("load_failed") + " · " + t("small")));
   if (library.selected && library.selected !== state.next.large) root.append(element("p", t("jetson") + " · " + name(library.selected)));
+  if (install.state || state.next.large === "lat2v" || state.boot.large === "lat2v") {
+    const link = element("a", t("lat2v_diagnostics"));
+    link.href = "./api/egpu/model/lat2v/diagnostics";
+    link.download = "lat2v-diagnostics.json";
+    root.append(link);
+  }
 }

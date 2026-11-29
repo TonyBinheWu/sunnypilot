@@ -240,6 +240,27 @@ def test_diagnostic_download_preserves_original_failure_after_reboot(feature, tm
   assert asyncio.run(feature.api_diagnostics(None)).status == 404
 
 
+def test_lat2v_export_distinguishes_pending_request_from_current_driver(feature, tmp_path, monkeypatch):
+  from openpilot.selfdrive.alpamayo import install
+  from openpilot.system.hardware import usbgpu
+  models = feature.driving_models
+  monkeypatch.setattr(models, 'device_params', lambda: None)
+  monkeypatch.setattr(models, 'selection_status', lambda _: dict(boot={'large': 'etcw'}, next={'large': 'etcw'}, offroad=False,
+                      lat2v_park_block='offroad', lat2v_install={'state': 'waiting_recordings'}))
+  monkeypatch.setattr(install, 'ROOT', tmp_path)
+  monkeypatch.setattr(install, 'complete', lambda: True)
+  monkeypatch.setattr(install, 'ready', lambda: False)
+  monkeypatch.setattr(usbgpu, 'get_usbgpu_device', lambda: SimpleNamespace(speed_mbps=5000))
+  (tmp_path/'replay-result.json').write_text('{"old":"result"}')
+  current = {'source': 'usbGpu', 'id': 'sunny-28-24-b42fec8f40'}
+  request = SimpleNamespace(app={models.PUBLISHED_MODEL: SimpleNamespace(read=lambda _: current)})
+  response = asyncio.run(feature.api_lat2v_diagnostics(request))
+  data = json.loads(response.text)
+  assert data['current_action'] == current and data['installation']['state'] == 'waiting_recordings'
+  assert data['package_complete'] and not data['gpu_replay_passed'] and data['replay'] is None
+  assert data['bridge_mbps'] == 5000 and 'lat2v-diagnostics.json' in response.headers['Content-Disposition']
+
+
 @pytest.mark.parametrize('flag', [None, 'IsOnroad', 'IsEngaged', 'UsbGpuActive', 'UsbGpuLoading', 'no_offroad'])
 def test_retry_api_schedules_only_offroad_without_deleting_evidence_or_rebooting(feature, monkeypatch, tmp_path, flag):
   from openpilot.selfdrive.modeld import egpu_rejection

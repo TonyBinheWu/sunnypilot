@@ -13,6 +13,7 @@ LAT2V_INSTALL_TEXT = {
   'preparing': 'Preparing model on C4',
   'retry_download': 'Download interrupted · will retry',
   'waiting_egpu': 'Downloaded · waiting for powered 5 Gbps Chestnut',
+  'waiting_recordings': 'Waiting for synchronized road and wide-camera recordings',
   'verifying_gpu': 'Verifying on eGPU',
   'failed': 'Verification failed · select to retry',
 }
