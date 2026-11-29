@@ -27,8 +27,18 @@ def make_longitudinal_planner(CP, init_v=0.):
   return LongitudinalPlanner(CP, init_v=init_v, sunny=True)
 
 
-def valid_observations(model):
-  if len(model.leadsV3) < 2 or not DynamicExperimentalControl.valid_trajectory(model):
+STOP_POSITION_TOLERANCE = .1  # metres across the entire prediction while the car is held
+
+
+def held_stop_prediction(cs, model):
+  x = model.position.x
+  return (len(x) > 0 and x[-1] < 0. and model.action.shouldStop and cs.standstill and abs(cs.vEgo) <= .1
+          and str(cs.gearShifter) == 'drive' and (cs.brakePressed or cs.brakeHoldActive)
+          and all(abs(v) <= STOP_POSITION_TOLERANCE for v in x) and all(abs(v) <= .2 for v in model.velocity.x))
+
+
+def valid_observations(model, *, held_stop=False):
+  if len(model.leadsV3) < 2 or not DynamicExperimentalControl.valid_trajectory(model, min_endpoint=-STOP_POSITION_TOLERANCE if held_stop else 0.):
     return False
   for i in range(2):
     obs = model.leadsV3[i]
@@ -84,9 +94,10 @@ class SunnyCruisePlanner(LongitudinalPlanner):
     continuous = ((not self.previous_model_stamp or 0 < stamp - self.previous_model_stamp <= 150_000_000)
                   and eof > self.last_eof)
     self.previous_model_stamp, self.last_eof = max(stamp, self.previous_model_stamp), max(eof, self.last_eof)
+    held_stop = held_stop_prediction(cs, model)
     if not (continuous
             and sm.all_checks(['modelV2', 'carState', 'controlsState', 'selfdriveState', 'liveParameters'])
-            and cs.canValid and not cs.canTimeout and upper is not None and valid_observations(model)
+            and cs.canValid and not cs.canTimeout and upper is not None and valid_observations(model, held_stop=held_stop)
             and all(map(math.isfinite, (v_ego, cs.aEgo, sm['liveParameters'].roll, model.action.desiredAcceleration,
                                         model.action.desiredCurvature))) and len(gas) > 1 and 0. <= gas[1] <= 1.):
       self.invalidate()
@@ -121,7 +132,7 @@ class SunnyCruisePlanner(LongitudinalPlanner):
 
     if self.dec is None:
       self.dec = DynamicExperimentalControl(not self.vision_only and not self.CP.radarUnavailable)
-    urgency = self.dec.slowdown_urgency(v_ego, model.position.x[-1])
+    urgency = self.dec.slowdown_urgency(v_ego, 0. if held_stop else model.position.x[-1])
     mode = self.dec.update(cs, urgency, self.leads.leadOne, self.mpc.crash_cnt)
     dec_active = self.dec_enabled and sd.experimentalMode
     blended = sd.experimentalMode and (not dec_active or mode == 'blended')
@@ -167,6 +178,11 @@ class SunnyCruisePlanner(LongitudinalPlanner):
     if target > self.prev_upper:
       self.speed_reason = 'accComfort' if self.allow_throttle else 'modelCoast'
     self.output_a_target = float(np.clip(target, ACCEL_MIN, self.prev_upper))
+    if held_stop:
+      self.allow_throttle = False
+      self.output_should_stop = True
+      self.output_a_target = min(0., self.output_a_target)
+      self.speed_reason = 'stopPlan'
     if self.output_a_target > 0.:
       # The MPC rate cost can retain positive acceleration for the first few frames of a sudden cut-in.
       closing = any(lead.status and lead.vLead < v_ego - .5 and lead.dRel <= STOP_DISTANCE + self.t_follow * v_ego

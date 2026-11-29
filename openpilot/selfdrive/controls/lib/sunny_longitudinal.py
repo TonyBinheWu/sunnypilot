@@ -74,10 +74,10 @@ class DynamicExperimentalControl:
     return self.mode
 
   @staticmethod
-  def valid_trajectory(model):
+  def valid_trajectory(model, *, min_endpoint=0.):
     return (len(model.position.x) == len(model.orientation.x) == len(model.position.t) ==
             len(model.velocity.x) == len(model.orientationRate.z) == ModelConstants.IDX_N
-            and math.isfinite(model.position.x[-1]) and model.position.x[-1] >= 0.
+            and math.isfinite(model.position.x[-1]) and model.position.x[-1] >= min_endpoint
             and math.isfinite(model.orientation.x[-1]))
 
   @staticmethod

@@ -124,6 +124,40 @@ def test_missing_observations_do_not_become_clear_road(monkeypatch, bad):
   assert not p.allow_throttle
 
 
+@pytest.mark.parametrize('change', [None, 'rolling', 'brakeReleased', 'reverse', 'noStop', 'largePath', 'movingPrediction', 'missingLead', 'canTimeout'])
+def test_stationary_prediction_noise_only_produces_a_braked_stop(monkeypatch, change):
+  planner, sm = setup_planner(monkeypatch)
+  cs, model = sm['carState'], sm['modelV2']
+  cs.vEgo, cs.standstill, cs.brakePressed, cs.brakeHoldActive, cs.gearShifter = .05, True, False, True, 'drive'
+  advance(sm)
+  series = [0.] * (len(model.position.t) - 1) + [-.05]
+  model.action.shouldStop, model.action.desiredAcceleration = True, .01
+  if change == 'rolling':
+    cs.vEgo = 1.
+  elif change == 'brakeReleased':
+    cs.brakeHoldActive = False
+  elif change == 'reverse':
+    cs.gearShifter = 'reverse'
+  elif change == 'noStop':
+    model.action.shouldStop = False
+  elif change == 'largePath':
+    series[4] = 2.
+  elif change == 'movingPrediction':
+    model.velocity.x = [2.] * len(series)
+  elif change == 'missingLead':
+    model.init('leadsV3', 0)
+  elif change == 'canTimeout':
+    cs.canTimeout = True
+  model.position.x = series
+  planner.update(sm)
+  sent = []
+  planner.publish(sm, NS(send=lambda _, msg: sent.append(msg)))
+  assert sent[0].valid == (change is None)
+  if change is None:
+    p = sent[0].longitudinalPlan
+    assert p.shouldStop and not p.allowThrottle and p.aTarget <= 0.
+
+
 def test_sensor_selection_and_model_fallback(monkeypatch):
   vision, sm = setup_planner(monkeypatch)
   fused, _ = setup_planner(monkeypatch, camera=False)
