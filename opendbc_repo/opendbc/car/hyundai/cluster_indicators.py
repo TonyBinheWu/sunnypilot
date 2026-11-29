@@ -1,16 +1,20 @@
 import math
 
 
-def executing_indicators(sm, cs, cc, now, panda_index=0):
+def executing_indicators(sm, cs, cc, now, panda_index=0, *, pcm_cruise=True):
   """EV6 HDA2 cluster animation direction and navigation feedback for the current apply tick."""
   def fresh(service, age):
     stamp = sm.logMonoTime[service]
     return sm.valid[service] and sm.alive[service] and stamp > 0 and 0 <= now - stamp <= age
 
   if (not cc.enabled or not cs.canValid or cs.canTimeout or str(cs.gearShifter) != "drive" or
-      cc.cruiseControl.cancel or cs.cruiseCancelState or not math.isfinite(cs.vEgo) or cs.vEgo <= 0. or cs.brakePressed or cs.gasPressed or
+      cs.cruiseCancelState or not math.isfinite(cs.vEgo) or cs.vEgo <= 0. or cs.brakePressed or cs.gasPressed or
       cs.parkingBrake or cs.brakeHoldActive or cs.espActive or cs.stockAeb or cs.stockFcw or
       not fresh("carControl", 150_000_000) or not fresh("pandaStates", 500_000_000) or panda_index >= len(sm["pandaStates"])):
+    return 0, False
+  # controlsd cancels stock cruise throughout a non-PCM engagement. The
+  # driver's cancellation is reported separately by CS.cruiseCancelState.
+  if cc.cruiseControl.cancel and (pcm_cruise or not cs.cruiseState.enabled):
     return 0, False
   panda = sm["pandaStates"][panda_index]
   if not panda.controlsAllowed or panda.safetyRxChecksInvalid or str(panda.safetyModel) != "hyundaiCanfd":
@@ -29,8 +33,9 @@ def executing_indicators(sm, cs, cc, now, panda_index=0):
       direction = 4
 
   plan = sm["longitudinalPlan"]
-  nav_active = (cc.longActive and str(cc.actuators.longControlState) == "pid" and not cc.cruiseControl.override and not cs.accFaulted and
-                fresh("longitudinalPlan", 250_000_000) and plan.modelMonoTime > 0 and 0 <= now - plan.modelMonoTime <= 250_000_000
+  nav_active = (cc.longActive and str(cc.actuators.longControlState) == "pid"
+                and not (cc.cruiseControl.cancel or cc.cruiseControl.override or cs.accFaulted)
+                and fresh("longitudinalPlan", 250_000_000) and plan.modelMonoTime > 0 and 0 <= now - plan.modelMonoTime <= 250_000_000
                 and str(plan.longitudinalPlanSource) == "cruise" and not (plan.fcw or plan.shouldStop)
                 and plan.speedConstraint in ("mapCurve", "speedLimit", "carrot/route"))
   return direction, nav_active

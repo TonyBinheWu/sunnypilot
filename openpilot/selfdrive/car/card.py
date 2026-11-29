@@ -477,7 +477,8 @@ class Car:
         CC = CC.as_reader()
       if self.ev6_cluster_display:
         panda_index = self.CI.CC.CAN.offset // 4
-        self.CI.CC.ev6_indicator_tick = (now_nanos, *executing_indicators(self.sm, CS, CC, now_nanos, panda_index))
+        changing, nav_active = executing_indicators(self.sm, CS, CC, now_nanos, panda_index, pcm_cruise=self.CP.pcmCruise)
+        self.CI.CC.ev6_indicator_tick = (now_nanos, changing, nav_active)
       self.last_actuators_output, can_sends = self.CI.apply(CC, now_nanos, model_v2, radar_state)
       if self.tesla_signals.configured:
         fresh = all(self.sm.seen[s] and self.sm.alive[s] and self.sm.valid[s] and

@@ -73,6 +73,15 @@ def test_status_veto(case, expected):
   assert executing_indicators(sm, cs, cc, STAMP) == expected
 
 
+@pytest.mark.parametrize("pcm,stock_enabled,driver_cancel,expected", [(False, True, False, 3), (False, True, True, 0),
+                                                                   (True, True, False, 0), (False, False, False, 0)])
+def test_stock_cruise_cancel_during_openpilot_engagement(pcm, stock_enabled, driver_cancel, expected):
+  sm, cs, cc = driving()
+  cc.cruiseControl.cancel = True
+  cs.cruiseState.enabled, cs.cruiseCancelState = stock_enabled, driver_cancel
+  assert executing_indicators(sm, cs, cc, STAMP, pcm_cruise=pcm) == (expected, False)
+
+
 def test_only_the_panda_connected_to_the_display_bus_authorizes_feedback():
   sm, cs, cc = driving()
   assert executing_indicators(sm, cs, cc, STAMP, 1) == (0, False)

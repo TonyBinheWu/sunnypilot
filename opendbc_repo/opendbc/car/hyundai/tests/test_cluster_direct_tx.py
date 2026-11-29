@@ -147,6 +147,9 @@ def test_ev6_camera_animation_changes_only_the_idle_direction(configuration, mon
   dbc, name = "hyundai_canfd_generated", "ADRV_0x1ea"
   sm, state, cc = driving()
   sm["modelV2"].meta.laneChangeDirection = side
+  state.cruiseState.enabled = True
+  cc.cruiseControl.cancel = state.cruiseState.enabled and (not cc.enabled or not cp.pcmCruise)
+  assert cc.cruiseControl.cancel
 
   def apply(tick):
     controller = carcontroller.CarController({Bus.pt: dbc}, cp)
@@ -160,7 +163,7 @@ def test_ev6_camera_animation_changes_only_the_idle_direction(configuration, mon
     if lfa_available:
       cs.lfa = dict(cs.cp_cam.vl["LFA"])
     cs.adrv_0x1ea = dict(cs.cp_cam.vl[name])
-    controller.ev6_indicator_tick = (tick, *executing_indicators(sm, state, cc, STAMP))
+    controller.ev6_indicator_tick = (tick, *executing_indicators(sm, state, cc, STAMP, pcm_cruise=cp.pcmCruise))
     _, packets = controller.update(cc.as_reader(), cs, STAMP)
     lane, = [msg for msg in packets if msg[0] == 0x1ea]
     decoder = CANParser(dbc, [(name, 20)], controller.CAN.ECAN)
