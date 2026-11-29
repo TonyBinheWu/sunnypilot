@@ -27,18 +27,24 @@ def make_longitudinal_planner(CP, init_v=0.):
   return LongitudinalPlanner(CP, init_v=init_v, sunny=True)
 
 
-STOP_POSITION_TOLERANCE = .1  # metres across the entire prediction while the car is held
+STOP_POSITION_TOLERANCE = .25  # metres across the entire predicted path
+MAX_STOPPING_SPEED = .5  # m/s, upper bound even for cars with a higher stopping threshold
 
 
-def held_stop_prediction(cs, model):
+def near_stop_prediction(cs, model, stopping_speed):
+  """A bounded, slightly negative prediction can request braking as the vehicle settles in Drive."""
   x = model.position.x
-  return (len(x) > 0 and x[-1] < 0. and model.action.shouldStop and cs.standstill and abs(cs.vEgo) <= .1
-          and str(cs.gearShifter) == 'drive' and (cs.brakePressed or cs.brakeHoldActive)
-          and all(abs(v) <= STOP_POSITION_TOLERANCE for v in x) and all(abs(v) <= .2 for v in model.velocity.x))
+  if not (len(x) and x[-1] < 0. and model.action.shouldStop and str(cs.gearShifter) == 'drive'):
+    return False
+  # The brake pedal and OEM Auto Hold can both be off while openpilot holds the car.
+  near_stop = abs(cs.vEgo) <= .1 if cs.standstill else 0. <= cs.vEgo <= min(stopping_speed, MAX_STOPPING_SPEED)
+  speed_limit = .2 if cs.standstill else MAX_STOPPING_SPEED
+  return (near_stop and all(abs(v) <= STOP_POSITION_TOLERANCE for v in x)
+          and all(abs(v) <= speed_limit for v in model.velocity.x))
 
 
-def valid_observations(model, *, held_stop=False):
-  if len(model.leadsV3) < 2 or not DynamicExperimentalControl.valid_trajectory(model, min_endpoint=-STOP_POSITION_TOLERANCE if held_stop else 0.):
+def valid_observations(model, *, near_stop=False):
+  if len(model.leadsV3) < 2 or not DynamicExperimentalControl.valid_trajectory(model, min_endpoint=-STOP_POSITION_TOLERANCE if near_stop else 0.):
     return False
   for i in range(2):
     obs = model.leadsV3[i]
@@ -94,10 +100,10 @@ class SunnyCruisePlanner(LongitudinalPlanner):
     continuous = ((not self.previous_model_stamp or 0 < stamp - self.previous_model_stamp <= 150_000_000)
                   and eof > self.last_eof)
     self.previous_model_stamp, self.last_eof = max(stamp, self.previous_model_stamp), max(eof, self.last_eof)
-    held_stop = held_stop_prediction(cs, model)
+    near_stop = near_stop_prediction(cs, model, self.CP.vEgoStopping)
     if not (continuous
             and sm.all_checks(['modelV2', 'carState', 'controlsState', 'selfdriveState', 'liveParameters'])
-            and cs.canValid and not cs.canTimeout and upper is not None and valid_observations(model, held_stop=held_stop)
+            and cs.canValid and not cs.canTimeout and upper is not None and valid_observations(model, near_stop=near_stop)
             and all(map(math.isfinite, (v_ego, cs.aEgo, sm['liveParameters'].roll, model.action.desiredAcceleration,
                                         model.action.desiredCurvature))) and len(gas) > 1 and 0. <= gas[1] <= 1.):
       self.invalidate()
@@ -132,7 +138,7 @@ class SunnyCruisePlanner(LongitudinalPlanner):
 
     if self.dec is None:
       self.dec = DynamicExperimentalControl(not self.vision_only and not self.CP.radarUnavailable)
-    urgency = self.dec.slowdown_urgency(v_ego, 0. if held_stop else model.position.x[-1])
+    urgency = self.dec.slowdown_urgency(v_ego, 0. if near_stop else model.position.x[-1])
     mode = self.dec.update(cs, urgency, self.leads.leadOne, self.mpc.crash_cnt)
     dec_active = self.dec_enabled and sd.experimentalMode
     blended = sd.experimentalMode and (not dec_active or mode == 'blended')
@@ -178,7 +184,7 @@ class SunnyCruisePlanner(LongitudinalPlanner):
     if target > self.prev_upper:
       self.speed_reason = 'accComfort' if self.allow_throttle else 'modelCoast'
     self.output_a_target = float(np.clip(target, ACCEL_MIN, self.prev_upper))
-    if held_stop:
+    if near_stop:
       self.allow_throttle = False
       self.output_should_stop = True
       self.output_a_target = min(0., self.output_a_target)

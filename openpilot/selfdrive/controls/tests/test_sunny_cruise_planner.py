@@ -124,9 +124,10 @@ def test_missing_observations_do_not_become_clear_road(monkeypatch, bad):
   assert not p.allow_throttle
 
 
-@pytest.mark.parametrize('change', [None, 'rolling', 'brakeReleased', 'reverse', 'noStop', 'largePath', 'movingPrediction', 'missingLead', 'canTimeout'])
+@pytest.mark.parametrize('change', [None, 'rolling', 'aboveStoppingSpeed', 'highStoppingThreshold', 'rollingBack', 'reverse', 'neutral',
+                                    'noStop', 'largePath', 'movingPrediction', 'missingLead', 'canTimeout', 'staleModel', 'radarFault'])
 def test_stationary_prediction_noise_only_produces_a_braked_stop(monkeypatch, change):
-  planner, sm = setup_planner(monkeypatch)
+  planner, sm = setup_planner(monkeypatch, camera=change != 'radarFault')
   cs, model = sm['carState'], sm['modelV2']
   cs.vEgo, cs.standstill, cs.brakePressed, cs.brakeHoldActive, cs.gearShifter = .05, True, False, True, 'drive'
   advance(sm)
@@ -134,10 +135,15 @@ def test_stationary_prediction_noise_only_produces_a_braked_stop(monkeypatch, ch
   model.action.shouldStop, model.action.desiredAcceleration = True, .01
   if change == 'rolling':
     cs.vEgo = 1.
-  elif change == 'brakeReleased':
-    cs.brakeHoldActive = False
-  elif change == 'reverse':
-    cs.gearShifter = 'reverse'
+  elif change == 'aboveStoppingSpeed':
+    cs.standstill, cs.vEgo = False, planner.CP.vEgoStopping + .01
+  elif change == 'highStoppingThreshold':
+    planner.CP.vEgoStopping = 2.
+    cs.standstill, cs.vEgo = False, .6
+  elif change == 'rollingBack':
+    cs.standstill, cs.vEgo = False, -.25
+  elif change in ('reverse', 'neutral'):
+    cs.gearShifter = change
   elif change == 'noStop':
     model.action.shouldStop = False
   elif change == 'largePath':
@@ -148,6 +154,10 @@ def test_stationary_prediction_noise_only_produces_a_braked_stop(monkeypatch, ch
     model.init('leadsV3', 0)
   elif change == 'canTimeout':
     cs.canTimeout = True
+  elif change == 'staleModel':
+    model.timestampEof -= 300_000_000
+  elif change == 'radarFault':
+    sm['radarState'].radarErrors.radarFault = True
   model.position.x = series
   planner.update(sm)
   sent = []
@@ -156,6 +166,42 @@ def test_stationary_prediction_noise_only_produces_a_braked_stop(monkeypatch, ch
   if change is None:
     p = sent[0].longitudinalPlan
     assert p.shouldStop and not p.allowThrottle and p.aTarget <= 0.
+
+
+@pytest.mark.parametrize('camera', [False, True])
+@pytest.mark.parametrize(('standstill', 'speed', 'endpoint', 'long_active', 'pedal'), [
+  (True, 0., -.035, True, False),     # openpilot holding, with neither brake input asserted
+  (True, .002, -.025, False, False),  # the same stop after longitudinal disengagement
+  (True, .067, -.11, False, True),    # a stopped wheel with a small filtered speed
+  (False, .28, -.08, True, False),    # the last fraction of a metre approaching the stop
+])
+def test_stop_prediction_remains_valid_through_hold_and_restart(monkeypatch, camera, standstill, speed, endpoint, long_active, pedal):
+  planner, sm = setup_planner(monkeypatch, camera=camera)
+  cs, model = sm['carState'], sm['modelV2']
+  cs.vEgo, cs.standstill, cs.gearShifter = speed, standstill, 'drive'
+  cs.brakePressed, cs.brakeHoldActive = pedal, False
+  sm['selfdriveState'].enabled = long_active
+  sm['controlsState'].longControlState = upstream_planner.LongCtrlState.stopping if long_active else upstream_planner.LongCtrlState.off
+  advance(sm)
+  model.position.x = [0.] * (len(model.position.t) - 1) + [endpoint]
+  model.velocity.x = [speed] + [0.] * (len(model.position.t) - 1)
+  model.action.shouldStop, model.action.desiredAcceleration = True, .05
+  planner.update(sm)
+  sent = []
+  planner.publish(sm, NS(send=lambda _, msg: sent.append(msg)))
+  assert sent[0].valid
+  stopped = sent[0].longitudinalPlan
+  assert stopped.shouldStop and stopped.allowBrake and not stopped.allowThrottle and stopped.aTarget <= 0.
+
+  # A fresh forward prediction on release must leave this stop-only path.
+  sm['selfdriveState'].enabled = True
+  sm['controlsState'].longControlState = upstream_planner.LongCtrlState.pid
+  cs.brakePressed, cs.standstill, cs.vEgo = False, False, 1.
+  advance(sm)
+  model.action.shouldStop, model.action.desiredAcceleration = False, .4
+  planner.update(sm)
+  planner.publish(sm, NS(send=lambda _, msg: sent.append(msg)))
+  assert sent[1].valid and not sent[1].longitudinalPlan.shouldStop and sent[1].longitudinalPlan.allowThrottle
 
 
 def test_sensor_selection_and_model_fallback(monkeypatch):
