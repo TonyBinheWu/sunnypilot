@@ -3,12 +3,14 @@ const EN = {
   primary: "Primary model after reboot", auto: "Prefer external large model", internal: "Internal small model",
   scene: "C3X / C4 device display", legacy: "Use device layout", dynamic: "Dynamic 3D", camera: "Camera", perception: "Model perception 3D",
   help: "Both model choices are saved separately. First use downloads and verifies the model. Restart the parked device to apply.",
-  parked: "Turn the ignition off to change these settings.", boot: "Selected for this boot", loading: "Loading models…",
+  parked: "Turn the ignition off to change these settings.", boot: "Boot configuration", loading: "Loading models…",
+  runtime: "Model producing driving predictions", standby: "Offroad · model on standby", awaiting: "Waiting for a current model output",
+  unknown_model: "Model name unavailable", internal_chip: "Built-in GPU", last_step: "Last step",
   unavailable: "Cannot load the model list. Checking the connection…", preparing: "Preparing model…",
   connecting: "Connecting", downloading: "Downloading", verifying: "Verifying file", installing: "Installing",
   receiving: "received",
   failed: "Preparation failed. Check the connection and free space, then select the model again.",
-  load_failed: "Model failed to load this boot", saved: "Saved for next boot", jetson: "Jetson model",
+  load_failed: "Model failed to load this boot", saved: "Saved for next boot", jetson: "Jetson preset",
   lat2v_forced_offroad: "Forced offroad is active. Turn the ignition off.",
   lat2v_engaged: "Disengage assistance and turn the ignition off.",
   lat2v_offroad: "Wait for ignition-off offroad mode.",
@@ -16,7 +18,7 @@ const EN = {
   lat2v_retry: "Prepare lat2v again",
   lat2v_unsupported: "Requires a comma four",
   lat2v_queued: "Queued for download",
-  lat2v_waiting_offroad: "Queued · waiting for ignition off",
+  lat2v_waiting_offroad: "Queued · waiting for ignition off; keep the C4 powered to continue",
   lat2v_preparing: "Preparing model on C4",
   lat2v_retry_download: "Download interrupted · will retry",
   lat2v_waiting_egpu: "Downloaded · waiting for powered 5 Gbps Chestnut",
@@ -35,6 +37,7 @@ let latest;
 let writing = false;
 let version = 0;
 const transferViews = new WeakMap();
+const formatMiB = bytes => (bytes / 1048576).toLocaleString(undefined, {maximumFractionDigits: 1}) + " MiB";
 
 function transferView(root, model) {
   const box = element("div", "");
@@ -61,7 +64,6 @@ function updateTransfer(root, job, model, disconnected) {
   const downloading = !disconnected && p?.phase === "downloading";
   const known = downloading && Number.isFinite(p.total) && p.total > 0;
   const percent = known ? Math.max(0, Math.min(100, Math.floor(100 * p.received / p.total))) : null;
-  const mib = bytes => (bytes / 1048576).toLocaleString(undefined, {maximumFractionDigits: 1}) + " MiB";
   const phase = disconnected ? "unavailable" : p?.phase || "preparing";
   const title = model + " · " + t(phase);
   if (view.label.textContent !== title) view.label.textContent = title;
@@ -72,7 +74,7 @@ function updateTransfer(root, job, model, disconnected) {
   if (known) view.track.setAttribute("aria-valuenow", String(percent));
   else view.track.removeAttribute("aria-valuenow");
   view.amount.hidden = !downloading;
-  view.amount.textContent = downloading ? (known ? percent + "% · " + mib(p.received) + " / " + mib(p.total) : mib(p.received) + " " + t("receiving")) : "";
+  view.amount.textContent = downloading ? (known ? percent + "% · " + formatMiB(p.received) + " / " + formatMiB(p.total) : formatMiB(p.received) + " " + t("receiving")) : "";
 }
 
 export function renderModelConnectionError(root) {
@@ -110,7 +112,8 @@ export async function renderDrivingLibrary(root, library) {
   const transfer = job?.state === "preparing" ? job :
     install.state === "preparing" ? {model: "lat2v", progress: install.progress} : null;
   const name = id => models.find(model => model.id === id)?.name || id;
-  const signature = JSON.stringify([{...state, lat2v_install: [install.state, install.detail],
+  const paused = install.state === "waiting_offroad" && install.previous_state;
+  const signature = JSON.stringify([{...state, lat2v_install: [install.state, install.detail, paused, paused && install.progress],
     job: [job?.state, job?.model, job?.park_block, job?.detail]}, library.selected, t("title")]);
   if (root.dataset.signature === signature) {
     updateTransfer(root, transfer, name(transfer?.model), state.connection_lost);
@@ -119,6 +122,16 @@ export async function renderDrivingLibrary(root, library) {
   transferViews.delete(root);
   root.dataset.signature = signature;
   root.replaceChildren(element("h3", t("title")), element("p", t("help")));
+  const live = state.runtime;
+  const liveName = live?.name || models.find(m => m.id === live?.id)?.name ||
+    (live?.source === "jetlink" && library.models.find(m => m.jetson_sha256 === live.id)?.name) || t("unknown_model");
+  const source = {internal: t("internal_chip"), usbGpu: "USB eGPU", jetlink: "Jetson"};
+  const reading = live && source[live.source] && !state.offroad && !state.connection_lost
+    ? liveName + " · " + source[live.source] : t(state.offroad && !state.connection_lost ? "standby" : "awaiting");
+  const runtime = element("p", t("runtime") + " · " + reading);
+  runtime.className = "model-boot";
+  runtime.setAttribute("role", "status");
+  root.append(runtime);
   if (transfer) {
     transferView(root, name(transfer.model));
     updateTransfer(root, transfer, name(transfer.model), state.connection_lost);
@@ -132,7 +145,12 @@ export async function renderDrivingLibrary(root, library) {
   if (!install.state && lat2vBlock && (state.offroad || lat2vBlock !== "offroad") && !state.connection_lost)
     root.append(element("p", name("lat2v") + " · " + t("lat2v_" + lat2vBlock)));
   if (install.state) {
-    const note = element("p", [name("lat2v"), t("lat2v_" + install.state), install.detail].filter(Boolean).join(" · "));
+    const progress = install.progress;
+    const received = paused && progress?.received > 0 ? formatMiB(progress.received) : "";
+    const last = paused ? [t("last_step"), t("lat2v_" + paused), progress?.file, received].filter(Boolean).join(" · ") : "";
+    const block = !state.connection_lost && lat2vBlock && (install.state === "waiting_egpu" ||
+      (install.state === "waiting_offroad" && lat2vBlock !== "offroad")) ? t("lat2v_" + lat2vBlock) : "";
+    const note = element("p", [name("lat2v"), t("lat2v_" + install.state), block, last, install.detail].filter(Boolean).join(" · "));
     note.setAttribute("role", "status");
     root.append(note);
   } else if (state.next.large === "lat2v" && state.boot.large !== "lat2v" && job?.model !== "lat2v") {

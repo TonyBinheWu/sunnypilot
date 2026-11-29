@@ -180,6 +180,8 @@ def test_parked_preload_then_reconnect_and_qualify_without_selecting_again(monke
   assert lat2v_install_requested(False, params, None) and not lat2v_install_requested(True, params, None)
   assert worker.prepare_once(params, request) == 60
   assert sunny_models.lat2v_install_status(None)['state'] == 'retry_download'
+  assert sunny_models.lat2v_install_status('offroad') == {
+    'state': 'waiting_offroad', 'previous_state': 'retry_download', 'detail': 'Network interrupted'}
   assert worker.prepare_once(params, sunny_models.lat2v_request()) == 5
   assert sunny_models.lat2v_install_status(None) == {'state': 'waiting_egpu'}
   assert worker.prepare_once(params, sunny_models.lat2v_request()) == 5
@@ -198,6 +200,49 @@ def test_parked_preload_then_reconnect_and_qualify_without_selecting_again(monke
   assert install.ready() and not sunny_models.lat2v_request()
   assert sunny_models.key_for(True) == 'lat2v'
   assert sunny_models.key_for(True, True) is None
+
+
+def test_requalify_only_a_previously_selected_lat2v_on_new_boot(monkeypatch, tmp_path):
+  monkeypatch.setenv('CARROT_BIG_MODEL_DIR', str(tmp_path))
+  monkeypatch.setattr(sunny_models, 'lat2v_supported', lambda: True)
+  monkeypatch.setattr(install, 'ready', lambda: False)
+  sunny_models.save('big', 'lat2v')
+  sunny_models.freeze_boot()
+  first = sunny_models.lat2v_request()
+  assert first['state'] == 'queued' and 'lat2v_install' not in sunny_models.prefs(True)
+  sunny_models.freeze_boot()
+  assert sunny_models.lat2v_request() == first
+  sunny_models.cancel_lat2v_request()
+  monkeypatch.setattr(sunny_models.library, 'boot_id', lambda: 'qualified-boot')
+  monkeypatch.setattr(install, 'ready', lambda: True)
+  sunny_models.freeze_boot()
+  assert not sunny_models.lat2v_request()
+
+
+def test_web_model_reading_requires_a_fresh_valid_action(monkeypatch):
+  from openpilot.cereal import messaging
+  from openpilot.selfdrive.carrot.server import driving_models
+  now = 3_000_000_000
+  reader = driving_models.PublishedModel()
+  event = log.Event.new_message(logMonoTime=now, valid=True)
+  model = event.init('modelV2')
+  model.actionModelId = 'sunny-28-24-b42fec8f40'
+  model.actionModelSource = 'usbGpu'
+  wire = event.to_bytes()
+  available = [messaging.log_from_bytes(wire)]
+  monkeypatch.setattr(messaging, 'sub_sock', lambda *a, **kw: object())
+  monkeypatch.setattr(messaging, 'recv_one_or_none', lambda sock: available.pop() if available else None)
+  monkeypatch.setattr(driving_models.time, 'monotonic_ns', lambda: now)
+  assert reader.read(False) == {'source': 'usbGpu', 'id': model.actionModelId}
+  now += 1_000_000_000
+  assert reader.read(False) is None
+  event.logMonoTime, event.valid = now, False
+  available.append(event)
+  assert reader.read(False) is None
+  event.valid = True
+  available.append(event)
+  assert reader.read(False)['source'] == 'usbGpu'
+  assert reader.read(True) is None and reader.read(False) is None
 
 
 def test_interrupted_replay_retry_and_replaced_request_cannot_select_a_model(monkeypatch, tmp_path):

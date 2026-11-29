@@ -93,7 +93,7 @@ def test_dead_worker_disables_observation():
 
 def test_modeld_keeps_original_artifact_and_output():
   source = (Path(__file__).parents[1] / 'modeld.py').read_text()
-  assert "load_oob(open_file_chunked(pkl_path or modeld_pkl_path(usbgpu)))" in source
+  assert source.index("pkl_path = pkl_path or modeld_pkl_path(usbgpu)") < source.index("load_oob(open_file_chunked(pkl_path))")
   assert 'split_output' not in source
   assert 'shadow_tinygrad' not in source
   assert "self.npy['prev_feat'][:] = model_output[self.output_slices['hidden_state']]" in source

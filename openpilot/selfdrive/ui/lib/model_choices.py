@@ -53,6 +53,10 @@ class ModelChoices:
         return tr("Requires a comma four")
       if state := self.lat2v_install.get('state'):
         label = tr(LAT2V_INSTALL_TEXT[state])
+        if self.lat2v_block and (state == 'waiting_egpu' or (state == 'waiting_offroad' and self.lat2v_block != 'offroad')):
+          label += ' · ' + tr(sunny.LAT2V_PARK_MESSAGES[self.lat2v_block])
+        if previous := self.lat2v_install.get('previous_state'):
+          label += ' · ' + tr(LAT2V_INSTALL_TEXT[previous])
         if detail := self.lat2v_install.get('detail'):
           return f"{label} · {detail}"
         progress = self.lat2v_install.get('progress', {})

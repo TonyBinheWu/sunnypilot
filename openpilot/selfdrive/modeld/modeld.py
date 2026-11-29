@@ -4,6 +4,7 @@ os.environ['GMMU'] = '0' # for usbgpu fast loading, noop for qcom
 from tinygrad.tensor import Tensor
 import time
 import threading
+from pathlib import Path
 import numpy as np
 import openpilot.cereal.messaging as messaging
 from openpilot.cereal import car, log
@@ -35,7 +36,7 @@ from openpilot.selfdrive.navigation.map_client import MapInput
 from openpilot.selfdrive.navigation.helpers import route_instruction
 from openpilot.selfdrive.modeld.lane_change_advisory import LaneChangeAdvisory
 from openpilot.selfdrive.modeld.signal_shadow import ShadowClient
-from openpilot.selfdrive.modeld.helpers import (get_tg_input_devices, load_oob, modeld_pkl_path,
+from openpilot.selfdrive.modeld.helpers import (action_model_identity, get_tg_input_devices, load_oob, modeld_pkl_path,
                                                 refresh_usbgpu_device_cache, select_vision_streams, vision_camera_inputs, usbgpu_compiled_path,
                                                 usbgpu_pcie_not_ready, usbgpu_present, wait_for_usbgpu_present)
 
@@ -137,7 +138,9 @@ class ModelState:
   def __init__(self, cam_w: int, cam_h: int, usbgpu: bool, pkl_path=None, *, enable_shadow=True):
     input_devices = get_tg_input_devices(PROCESS_NAME, usbgpu)
     self.WARP_DEV, self.QUEUE_DEV = input_devices['WARP_DEV'], input_devices['QUEUE_DEV']
-    jits = load_oob(open_file_chunked(pkl_path or modeld_pkl_path(usbgpu)))
+    pkl_path = pkl_path or modeld_pkl_path(usbgpu)
+    self.key = Path(pkl_path).stem.removeprefix('big_driving_').removesuffix('_tinygrad') if usbgpu else 'cd210'
+    jits = load_oob(open_file_chunked(pkl_path))
     metadata = jits['metadata']
     self.input_shapes = metadata['input_shapes']
     self.vision_input_names = [k for k in self.input_shapes if 'img' in k]
@@ -416,6 +419,7 @@ def main(demo=False):
       try:
         small_model = ModelState(vipc_client_main.width, vipc_client_main.height, False, internal_models.artifact(choice, '.pkl'),
                                  enable_shadow=False)
+        small_model.key = choice
       except Exception:
         cloudlog.exception("Unable to load selected internal model; falling back to CD210")
         try:
@@ -675,6 +679,8 @@ def main(demo=False):
                      long_delay + action_delay, vEgoStopping, DH.near_radar_enabled)
       modelv2_send.modelV2.visionCameraInputs = vision_camera_inputs(bufs, main_wide_camera, use_extra_client)
       modelv2_send.modelV2.visionCompute = 'usbGpu' if inference_usbgpu else 'nonUsb'
+      modelv2_send.modelV2.actionModelSource, modelv2_send.modelV2.actionModelId = action_model_identity(
+        model, modelv2_send.modelV2.alpamayoQueryMonoTime)
 
       desire_state = modelv2_send.modelV2.meta.desireState
       l_lane_change_prob = desire_state[log.Desire.laneChangeLeft]

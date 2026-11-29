@@ -1,4 +1,5 @@
 import asyncio
+import time
 from threading import Event
 
 from aiohttp import web
@@ -41,6 +42,37 @@ def selection_status(params):
           'internal_build_failed': bool(internal_models.state().get('failed'))}
 
 
+class PublishedModel:
+  """Read the newest model action without blocking the web server or retaining a prediction."""
+  def __init__(self):
+    self.sock = None
+    self.stamp = 0
+    self.identity = None
+
+  def read(self, parked):
+    if parked:
+      self.sock = self.identity = None
+      self.stamp = 0
+      return None
+    try:
+      from openpilot.cereal import messaging
+      if self.sock is None:
+        self.sock = messaging.sub_sock('modelV2', conflate=True)
+      event = messaging.recv_one_or_none(self.sock)
+      if event is not None:
+        self.stamp = event.logMonoTime
+        model = event.modelV2
+        source = str(model.actionModelSource)
+        self.identity = {'source': source, 'id': str(model.actionModelId)} if event.valid and source in (
+          'internal', 'usbGpu', 'jetlink') else None
+      if self.stamp > 0 and 0 <= time.monotonic_ns() - self.stamp < 1_000_000_000:
+        return self.identity
+    except (ImportError, OSError, RuntimeError, ValueError, AttributeError):
+      self.sock = None
+    self.identity = None
+    return None
+
+
 class ModelPreparation:
   def __init__(self):
     self.task = None
@@ -64,6 +96,7 @@ class ModelPreparation:
 
 
 PREPARATION = web.AppKey('driving_model_preparation', ModelPreparation)
+PUBLISHED_MODEL = web.AppKey('published_driving_model', PublishedModel)
 
 
 async def catalog(_request):
@@ -116,6 +149,7 @@ async def change(request):
 
 def register(app):
   app[PREPARATION] = ModelPreparation()
+  app[PUBLISHED_MODEL] = PublishedModel()
   async def lifecycle(app):
     yield
     job = app[PREPARATION]

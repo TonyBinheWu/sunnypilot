@@ -95,7 +95,8 @@ test("delivery failures explain automatic recovery and installed files do not im
   assert.equal(elements.get("egpuModelRecovery").hidden, true);
   assert.equal(elements.get("btnEgpuCompileRestart").hidden, true);
   CarrotEgpuModel.render({ available: true, state: "installed", compiled: true, active: false });
-  assert.match(elements.get("egpuModelState").textContent, /next start/);
+  assert.equal(elements.get("egpuModelState").textContent, "Package installed");
+  assert.match(elements.get("egpuModelDetail").textContent, /selector.*producing predictions/);
   assert.doesNotMatch(elements.get("egpuModelState").textContent, /running/);
   assert.equal(elements.get("btnEgpuCompileRestart").hidden, true);
   CarrotEgpuModel.render({ available: true, state: "compiled", compiled: true, active: true });

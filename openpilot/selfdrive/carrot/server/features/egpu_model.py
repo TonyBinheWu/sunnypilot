@@ -123,13 +123,31 @@ def build_status_payload(params: Any | None = None) -> dict[str, Any]:
   }
 
 
+def published_status(payload, runtime):
+  # This card describes one USB package. A different USB model may be driving.
+  digest = payload.get('sha256') or ''
+  usb_id = runtime['id'] if runtime and runtime['source'] == 'usbGpu' else ''
+  hashed = len(usb_id) in (16, 64) and all(c in '0123456789abcdef' for c in usb_id)
+  payload['active'] = bool(usb_id and (usb_id == payload.get('model_id') or (hashed and digest.startswith(usb_id))))
+  if hashed:
+    if digest.startswith(usb_id) and payload.get('display_name'):
+      return {**runtime, 'name': payload['display_name']}
+    from openpilot.common.big_model_catalog import catalog
+    matches = {entry['name'] for entry in catalog().values() if entry['egpu']['sha256'].startswith(usb_id)}
+    if len(matches) == 1:
+      return {**runtime, 'name': matches.pop()}
+  return runtime
+
+
 async def api_status(request: web.Request) -> web.Response:
   from openpilot.selfdrive.modeld.model_library import status
   library, selector = await asyncio.gather(asyncio.to_thread(status),
                                           asyncio.to_thread(driving_models.selection_status, driving_models.device_params()))
   selector['job'] = request.app[driving_models.PREPARATION].job
-  return web.json_response({**build_status_payload(), 'jetlink': jetlink_diagnostics(),
-                            'library': {**library, 'selector': selector}})
+  payload = build_status_payload()
+  selector['runtime'] = published_status(payload, request.app[driving_models.PUBLISHED_MODEL].read(selector['offroad']))
+  return web.json_response({**payload, 'jetlink': jetlink_diagnostics(),
+                            'library': {**library, 'selector': selector}}, headers={'Cache-Control': 'no-store'})
 
 
 async def api_diagnostics(_request: web.Request) -> web.Response:

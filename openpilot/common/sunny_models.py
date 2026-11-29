@@ -154,17 +154,22 @@ def lat2v_install_status(park_block):
   if not request:
     return {}
   state = request['state']
+  result = {k: request[k] for k in ('state', 'detail') if k in request}
   if park_block and state in ('queued', 'preparing', 'retry_download'):
-    return {'state': 'waiting_offroad'}
+    result['state'] = 'waiting_offroad'
+    if state != 'queued':
+      result['previous_state'] = state
   if state != 'preparing':
-    return {k: request[k] for k in ('state', 'detail') if k in request}
+    return result
   from openpilot.selfdrive.alpamayo.install import STATUS
   progress = library.read_json(STATUS)
   if not progress or progress.get('time', 0) < request.get('since', 0):
-    return {'state': state}
-  return {'state': 'verifying_gpu' if progress.get('step') == 'verify' else state,
-          'progress': {'phase': progress.get('phase', 'installing'), 'file': progress.get('text', ''),
-                       'received': progress.get('received', 0), 'total': progress.get('total')}}
+    return result
+  if progress.get('step') == 'verify':
+    result['previous_state' if park_block else 'state'] = 'verifying_gpu'
+  result['progress'] = {'phase': progress.get('phase', 'installing'), 'file': progress.get('text', ''),
+                        'received': progress.get('received', 0), 'total': progress.get('total')}
+  return result
 
 
 def queue_lat2v():
@@ -333,6 +338,11 @@ def freeze_boot():
   with library.library_lock():
     if prefs(True).get('boot') != library.boot_id():
       selection = prefs()
+      if selection.get('big') == LAT2V and not lat2v_request(selection) and lat2v_supported():
+        from openpilot.selfdrive.alpamayo.install import ready
+        if not ready():
+          selection['lat2v_install'] = {'id': uuid.uuid4().hex, 'state': 'queued'}
+          library.atomic_json(directory() / 'selection.json', selection)
       selection.pop('lat2v_install', None)
       library.atomic_json(directory() / 'boot.json', {**selection, 'boot': library.boot_id()})
 

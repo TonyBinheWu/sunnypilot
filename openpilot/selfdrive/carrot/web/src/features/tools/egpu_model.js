@@ -28,11 +28,11 @@ const FALLBACK_STRINGS = {
   recovery_restart: "Once parked, open User / System below and press Reboot once. If this happens again, send a screenshot of this card for support.",
   waiting_for_network: "Waiting for network / automatic retry",
   installing: "Installing eGPU package",
-  installed: "Installed · next start",
+  installed: "Package installed",
   active: "eGPU running",
   waiting_for_network_detail: "Keep an internet connection available. Installation retries automatically every 30 seconds.",
   installing_detail: "Preparing the verified model and runtime. The current driving model continues running.",
-  installed_detail: "Installation is complete. The eGPU will be tried at the next ignition session; no restart is needed while driving.",
+  installed_detail: "This package is available on the device. The selector shows which model is producing predictions.",
   active_detail: "The eGPU is currently running the driving model.",
   failure_dns: "Cannot resolve the download server address. Check the internet connection; retry is automatic.",
   failure_clock: "Certificate not yet valid. Waiting for the device clock/network to recover; retry is automatic.",
@@ -260,21 +260,23 @@ function render(status = lastStatus) {
 async function refresh() {
   const version = ++pollVersion;
   window.clearTimeout(pollTimer);
+  const controller = new AbortController();
+  const deadline = window.setTimeout(() => controller.abort(), 2 * POLL_INTERVAL_MS);
   try {
-    const status = await getJson("/api/egpu/model");
+    const status = await getJson("/api/egpu/model", {signal: controller.signal});
     if (version === pollVersion) render(status);
   } catch (_error) {
     if (version !== pollVersion) return;
     const root = document.getElementById("externalModelLibrary");
     if (!lastStatus && root) renderModelConnectionError(root);
-    if (lastStatus?.library?.selector) {
-      lastStatus = {...lastStatus, library: {...lastStatus.library, selector: {...lastStatus.library.selector, offroad: false, connection_lost: true}}};
-      renderLibrary(lastStatus.library);
+    if (lastStatus) {
+      const {library, jetlink} = lastStatus;
+      render({...lastStatus, active: false,
+        library: library?.selector ? {...library, selector: {...library.selector, offroad: false, runtime: null, connection_lost: true}} : library,
+        jetlink: jetlink && {...jetlink, severity: "unknown", addresses: [], temp_c: null, reason: "", fresh: false}});
     }
-    if (lastStatus?.jetlink) render({ ...lastStatus, jetlink: {
-      ...lastStatus.jetlink, severity: "unknown", addresses: [], temp_c: null, reason: "", fresh: false,
-    } });
   } finally {
+    window.clearTimeout(deadline);
     if (version === pollVersion) pollTimer = window.setTimeout(refresh, POLL_INTERVAL_MS);
   }
 }

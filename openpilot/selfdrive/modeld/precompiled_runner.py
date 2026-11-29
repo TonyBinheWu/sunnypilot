@@ -34,6 +34,7 @@ def _reap_worker(process):
 class PrecompiledModelState:
   def __init__(self, cam_w: int, cam_h: int, pkl_path: Path, *, recovery_cancel=None):
     self.pkl_path = pkl_path
+    self.key = pkl_path.parent.name
     self.process = None
     with _retiring_lock:
       if any(process.poll() is None for process in _retiring_workers):

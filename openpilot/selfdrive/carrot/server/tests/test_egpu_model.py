@@ -44,6 +44,18 @@ def test_active_gpu_wins_over_recovery_status(feature, monkeypatch):
   assert result['active'] and result['recovery'] == {}
 
 
+def test_installed_package_must_match_the_published_action(feature):
+  card = {'sha256': 'a' * 64, 'display_name': 'N16 Nav', 'model_id': 'legacy-n16', 'active': True}
+  sunny = {'source': 'usbGpu', 'id': 'sunny-28-24-b42fec8f40'}
+  assert feature.published_status(card, sunny) == sunny and not card['active']
+  for length in (16, 64):
+    result = feature.published_status(card, {'source': 'usbGpu', 'id': 'a' * length})
+    assert result['name'] == 'N16 Nav' and card['active']
+  feature.published_status(card, {'source': 'jetlink', 'id': 'a' * 64})
+  assert not card['active']
+  assert feature.published_status(card, None) is None and not card['active']
+
+
 @pytest.mark.parametrize("state", ["checking", "downloading", "verifying", "compiling", "error"])
 @pytest.mark.parametrize("sha", ["a" * 64, "b" * 64])
 def test_update_phase_is_not_hidden_by_compiled_model(feature, tmp_path, state, sha):

@@ -79,6 +79,16 @@ test('shared tools render both model catalogs without an eGPU and submit the sel
     await renderLibrary({...data, selector: {...selector, lat2v_supported: true, lat2v_install: job, ...extra}});
   }
   const paragraphs = () => root.querySelectorAll('p').map(e => e.textContent).join(' ');
+  const live = {source: 'usbGpu', id: 'sunny-b'};
+  await showInstall({}, {offroad: false, runtime: live});
+  assert.match(paragraphs(), /Model producing driving predictions · SP large · USB eGPU/);
+  await showInstall({}, {offroad: false, runtime: {source: 'internal', id: 'cd210'}});
+  assert.match(paragraphs(), /Model producing driving predictions · CD210 · Built-in GPU/);
+  await showInstall({}, {offroad: false, runtime: live, connection_lost: true});
+  assert.match(paragraphs(), /Waiting for a current model output/);
+  assert.doesNotMatch(paragraphs(), /SP large · USB eGPU/);
+  await showInstall({state: 'waiting_offroad', previous_state: 'retry_download', detail: 'Network interrupted'});
+  assert.match(paragraphs(), /Last step · Download interrupted · will retry · Network interrupted/);
   await showInstall({state: 'waiting_offroad'}, {lat2v_park_block: 'forced_offroad'});
   assert.ok(!root.querySelectorAll('option').find(e => e.value === 'lat2v').disabled);
   assert.match(paragraphs(), /waiting for ignition off/);
@@ -92,7 +102,7 @@ test('shared tools render both model catalogs without an eGPU and submit the sel
   assert.ok(!root.querySelectorAll('div').some(e => e.attributes.role === 'progressbar'));
   await showInstall({state: 'waiting_egpu'});
   assert.match(paragraphs(), /Downloaded · waiting for powered 5 Gbps Chestnut/);
-  assert.match(paragraphs(), /Selected for this boot.*N16/);
+  assert.match(paragraphs(), /Boot configuration.*N16/);
   const pendingLarge = root.querySelectorAll('select').find(e => e.dataset.field === 'large');
   assert.equal(pendingLarge.value, 'lat2v');
   assert.ok(!pendingLarge.disabled && !root.querySelector('button'));

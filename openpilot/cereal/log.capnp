@@ -1064,6 +1064,9 @@ struct ModelDataV2 {
   alpamayoQueryMonoTime @29 :UInt64;  # Nonzero only on frames using this planner's action.
   localAction @30 :Action;  # Independent small-model action when running lat2v.
   alpamayoReasoning @31 :Text;  # Caption for this accepted action only.
+  actionModelId @32 :Text;  # Catalog ID or hash of the artifact which produced this frame's action.
+  actionModelSource @33 :ActionModelSource;
+  enum ActionModelSource { unknown @0; internal @1; usbGpu @2; jetlink @3; }
   enum CameraInputs { unknown @0; road @1; wide @2; roadWide @3; }
   enum Compute { unknown @0; nonUsb @1; usbGpu @2; }
 

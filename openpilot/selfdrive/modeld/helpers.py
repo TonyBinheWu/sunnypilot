@@ -47,6 +47,16 @@ def vision_camera_inputs(names, main_wide: bool, extra_wide: bool) -> str:
   return 'roadWide' if len(cameras) == 2 else next(iter(cameras), 'unknown')
 
 
+def action_model_identity(model, lat2v_query):
+  if lat2v_query:
+    return 'usbGpu', 'lat2v'
+  if hasattr(model, 'small'):
+    if model.active:
+      return 'jetlink', model.spec.sha256
+    model = model.small
+  return ('usbGpu' if model.usbgpu else 'internal'), getattr(model, 'key', '')
+
+
 def _default_tg_input_devices(process_name: str, usbgpu: bool):
   backend = os.getenv("DEV", "QCOM")
   defaults = {

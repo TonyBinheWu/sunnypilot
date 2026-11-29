@@ -103,7 +103,7 @@ def test_lat2v_selector_recovers_after_forced_offroad(monkeypatch, tmp_path):
   assert choices.can_choose(sunny.LAT2V) and choices.can_choose("n16")
   sunny.choose_model(True, sunny.LAT2V, lambda: True, params=choices.params)
   choices.next_refresh = 0.
-  assert choices.status(True, sunny.LAT2V) == "Queued · waiting for ignition off"
+  assert choices.status(True, sunny.LAT2V) == "Queued · waiting for ignition off · " + sunny.LAT2V_PARK_MESSAGES["forced_offroad"]
   flags.remove("ForceOffroadActive")
   choices.next_refresh = 0.
   assert choices.status(True, sunny.LAT2V) == "Queued for download" and choices.can_choose(sunny.LAT2V)

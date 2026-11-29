@@ -88,8 +88,8 @@ async function postJson(url, bodyObj) {
   });
 }
 
-async function getJson(url) {
-  return requestJson(url, { cache: "no-store" });
+async function getJson(url, options = {}) {
+  return requestJson(url, { ...options, cache: "no-store" });
 }
 
 function waitMs(ms) {

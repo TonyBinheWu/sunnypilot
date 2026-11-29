@@ -31,6 +31,18 @@ def test_usbgpu_artifact_uses_checked_in_model_name():
   assert modeld_pkl_path(True, "a" * 64).name == "big_driving_aaaaaaaaaaaaaaaa_tinygrad.pkl"
 
 
+def test_action_identity_follows_frame_producer_and_accepted_lat2v_action():
+  small = SimpleNamespace(usbgpu=False, key='cd210')
+  sunny = SimpleNamespace(usbgpu=True, key='sunny-28-24-b42fec8f40')
+  joined = SimpleNamespace(active=True, small=small, spec=SimpleNamespace(sha256='f' * 64))
+  assert helpers.action_model_identity(sunny, 0) == ('usbGpu', sunny.key)
+  assert helpers.action_model_identity(joined, 0) == ('jetlink', 'f' * 64)
+  joined.active = False
+  assert helpers.action_model_identity(joined, 0) == ('internal', 'cd210')
+  assert helpers.action_model_identity(small, 123) == ('usbGpu', 'lat2v')
+  assert helpers.action_model_identity(small, 0) == ('internal', 'cd210')
+
+
 def test_usbgpu_pcie_readiness_error_is_recognized_through_wrappers():
   try:
     try:
