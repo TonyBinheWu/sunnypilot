@@ -2,6 +2,7 @@ import asyncio
 import importlib.util
 import json
 from pathlib import Path
+import sys
 from types import SimpleNamespace
 
 import pytest
@@ -242,7 +243,6 @@ def test_diagnostic_download_preserves_original_failure_after_reboot(feature, tm
 
 def test_lat2v_export_distinguishes_pending_request_from_current_driver(feature, tmp_path, monkeypatch):
   from openpilot.selfdrive.alpamayo import install
-  from openpilot.system.hardware import usbgpu
   models = feature.driving_models
   monkeypatch.setattr(models, 'device_params', lambda: None)
   monkeypatch.setattr(models, 'selection_status', lambda _: dict(boot={'large': 'etcw'}, next={'large': 'etcw'}, offroad=False,
@@ -250,7 +250,8 @@ def test_lat2v_export_distinguishes_pending_request_from_current_driver(feature,
   monkeypatch.setattr(install, 'ROOT', tmp_path)
   monkeypatch.setattr(install, 'complete', lambda: True)
   monkeypatch.setattr(install, 'ready', lambda: False)
-  monkeypatch.setattr(usbgpu, 'get_usbgpu_device', lambda: SimpleNamespace(speed_mbps=5000))
+  bridge = SimpleNamespace(get_usbgpu_device=lambda: SimpleNamespace(speed_mbps=5000))
+  monkeypatch.setitem(sys.modules, 'openpilot.system.hardware.usbgpu', bridge)
   (tmp_path/'replay-result.json').write_text('{"old":"result"}')
   current = {'source': 'usbGpu', 'id': 'sunny-28-24-b42fec8f40'}
   request = SimpleNamespace(app={models.PUBLISHED_MODEL: SimpleNamespace(read=lambda _: current)})
