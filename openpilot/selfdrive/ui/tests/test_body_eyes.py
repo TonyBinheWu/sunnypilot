@@ -98,7 +98,7 @@ def test_c3x_rightmost_page_only_returns_on_tap_or_swipe_back():
     assert back.called == exits
 
 
-def test_c3x_swipes_enter_from_home_and_road_and_an_alert_restores_the_hud(monkeypatch):
+def test_c3x_swipes_and_alerts_preserve_the_selected_eyes_page(monkeypatch):
   from openpilot.selfdrive.ui.layouts import main
   from openpilot.selfdrive.ui.layouts.home import HomeLayout, HomeLayoutState
   from openpilot.selfdrive.ui.onroad.augmented_road_view import AugmentedRoadView
@@ -128,11 +128,29 @@ def test_c3x_swipes_enter_from_home_and_road_and_an_alert_restores_the_hud(monke
   AugmentedRoadView._handle_mouse_release(road, end)
   assert layout._current_mode == main.MainState.BODY_EYES
   road._click_callback.assert_not_called()
+  layout._return_unless_eyes_selected()
   layout._render(rect)
   layout._layouts[main.MainState.BODY_EYES].render.assert_called_once_with(rect)
   road.alert_renderer.get_alert.return_value = "takeover"
   layout._render(rect)
-  assert layout._current_mode == main.MainState.ONROAD
+  assert layout._current_mode == main.MainState.BODY_EYES
   road.render.assert_called_once_with(rect)
+  road.alert_renderer.get_alert.return_value = None
+  layout._render(rect)
+  assert layout._layouts[main.MainState.BODY_EYES].render.call_count == 2
+  layout._set_mode_for_state()
+  road.alert_renderer.get_alert.return_value = "takeover"
   layout._show_body_eyes()
   assert layout._current_mode == main.MainState.ONROAD
+
+
+def test_c4_default_navigation_respects_the_rightmost_swipe_or_page_button():
+  from openpilot.selfdrive.ui.mici.layouts.main import MiciMainLayout
+  layout = SimpleNamespace(_setup=True, _show_plot_mode=0, _rect=rl.Rectangle(0, 0, 536, 240),
+                           _scroller=SimpleNamespace(content_size=2144, target_offset=-1570), _scroll_to=Mock())
+  MiciMainLayout._scroll_to_default(layout, 'road')
+  MiciMainLayout._scroll_to_default(layout, 'home')
+  layout._scroll_to.assert_not_called()
+  layout._scroller.target_offset = -1072
+  MiciMainLayout._scroll_to_default(layout, 'road')
+  layout._scroll_to.assert_called_once_with('road')

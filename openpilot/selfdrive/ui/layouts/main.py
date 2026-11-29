@@ -112,8 +112,6 @@ class MainLayout(Widget):
         cluster_hud_connected,
         ui_state.show_camera_with_cluster,
       )
-      if self._current_mode == MainState.BODY_EYES and self._layouts[MainState.ONROAD].alert_renderer.get_alert(ui_state.sm) is not None:
-        self._set_mode_for_state()
     self._render_main_content()
     if self._current_mode in (MainState.HOME, MainState.ONROAD):
       draw_b1_badge(self._content_rect if self._sidebar.is_visible else self._rect)
@@ -129,7 +127,7 @@ class MainLayout(Widget):
     self._layouts[MainState.SETTINGS].set_callbacks(on_close=self._set_mode_for_state)
     self._layouts[MainState.ONROAD].set_click_callback(self._on_onroad_clicked)
     self._layouts[MainState.BODY_EYES].set_click_callback(self._set_mode_for_state)
-    device.add_interactive_timeout_callback(self._set_mode_for_state)
+    device.add_interactive_timeout_callback(self._return_unless_eyes_selected)
 
   def _update_layout_rects(self):
     self._sidebar_rect = rl.Rectangle(self._rect.x, self._rect.y, SIDEBAR_WIDTH, self._rect.height)
@@ -141,6 +139,10 @@ class MainLayout(Widget):
     if ui_state.started != self._prev_onroad:
       self._prev_onroad = ui_state.started
 
+      self._return_unless_eyes_selected()
+
+  def _return_unless_eyes_selected(self):
+    if self._current_mode != MainState.BODY_EYES:
       self._set_mode_for_state()
 
   def _set_mode_for_state(self):
@@ -176,7 +178,11 @@ class MainLayout(Widget):
 
   def _render_main_content(self):
     if self._current_mode == MainState.BODY_EYES:
-      self._layouts[MainState.BODY_EYES].render(self._rect)
+      road = self._layouts[MainState.ONROAD]
+      if ui_state.started and road.alert_renderer.get_alert(ui_state.sm) is not None:
+        road.render(self._rect)
+      else:
+        self._layouts[MainState.BODY_EYES].render(self._rect)
       return
     # Render sidebar
     if self._sidebar.is_visible:

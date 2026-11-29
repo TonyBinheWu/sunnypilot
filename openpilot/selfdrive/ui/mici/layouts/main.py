@@ -131,6 +131,15 @@ class MiciMainLayout(Scroller):
     layout_x = int(layout.rect.x)
     self._scroller.scroll_to(layout_x, smooth=True)
 
+  def _scroll_to_default(self, layout: Widget):
+    # A swipe or page button selects the eyes independently of ShowPlotMode.
+    width = self._rect.width
+    last_page_offset = width - self._scroller.content_size
+    if (self._setup and self._show_plot_mode == 0 and width > 0 and last_page_offset <= -width
+        and abs(self._scroller.target_offset - last_page_offset) < width / 2):
+      return
+    self._scroll_to(layout)
+
   def _render(self, _):
     if not self._setup:
       if self._alerts_layout.active_alerts() > 0:
@@ -160,11 +169,11 @@ class MiciMainLayout(Scroller):
       if ui_state.started:
         self._onroad_time_delay = rl.get_time()
       else:
-        self._scroll_to(self._home_layout)
+        self._scroll_to_default(self._home_layout)
 
     # FIXME: these two pops can interrupt user interacting in the settings
     if self._onroad_time_delay is not None and rl.get_time() - self._onroad_time_delay >= ONROAD_DELAY:
-      gui_app.pop_widgets_to(self, lambda: self._scroll_to(self._onroad_layout))
+      gui_app.pop_widgets_to(self, lambda: self._scroll_to_default(self._onroad_layout))
       self._onroad_time_delay = None
 
     if ui_state.started:
@@ -186,7 +195,7 @@ class MiciMainLayout(Scroller):
     # When car leaves standstill, pop nav stack and scroll to onroad
     CS = ui_state.sm["carState"]
     if not CS.standstill and self._prev_standstill:
-      gui_app.pop_widgets_to(self, lambda: self._scroll_to(self._onroad_layout))
+      gui_app.pop_widgets_to(self, lambda: self._scroll_to_default(self._onroad_layout))
     self._prev_standstill = CS.standstill
 
   def _on_interactive_timeout(self):
@@ -197,11 +206,11 @@ class MiciMainLayout(Scroller):
     if ui_state.started:
       # Don't pop if at standstill
       if not ui_state.sm["carState"].standstill:
-        gui_app.pop_widgets_to(self, lambda: self._scroll_to(self._onroad_layout))
+        gui_app.pop_widgets_to(self, lambda: self._scroll_to_default(self._onroad_layout))
     else:
       # Screen turns off on timeout offroad, so pop immediately without animation
       gui_app.pop_widgets_to(self, instant=True)
-      self._scroll_to(self._home_layout)
+      self._scroll_to_default(self._home_layout)
 
   def _on_bookmark_clicked(self):
     user_bookmark = messaging.new_message('bookmarkButton')
