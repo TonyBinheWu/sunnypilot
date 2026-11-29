@@ -13,7 +13,7 @@ from openpilot.cereal import car, log
 from openpilot.common.realtime import DT_CTRL
 from openpilot.common.constants import CV
 from openpilot.selfdrive.car.voice_indicator import set_lane_change_blinkers
-from openpilot.selfdrive.selfdrived.vehicle_faults import inhibit_faulted_controls
+from openpilot.selfdrive.selfdrived.vehicle_faults import CanControlInterlock, inhibit_faulted_controls
 from opendbc.car.vehicle_model import VehicleModel
 from opendbc.car.interfaces import CarInterfaceBase
 from openpilot.selfdrive.controls.lib.drive_helpers import clip_curvature, get_lag_adjusted_curvature
@@ -77,7 +77,7 @@ def control_fixture(phase1=False, cp_override=None):
                hkg_phase1_enabled=phase1, CP=cp, CI=ci, sm=sm, params=params, VM=VehicleModel(cp), LaC=lateral,
                LoC=NS(reset=lambda: None, update=lambda *args: (0.0, 0.0, 0.0), long_control_state='off'),
                carrot_controls=NS(lat_suspend_control=lambda cs, active: active), is_vw_meb=False,
-               desired_curvature=0.0, lateral_startup=LateralStartupGate(), lateral_started=False,
+               desired_curvature=0.0, lateral_startup=LateralStartupGate(), lateral_started=False, can_interlock=CanControlInterlock(),
                steer_limited_by_safety=False)
   return control, lambda: ns['state_control'](control)
 
@@ -91,6 +91,27 @@ def test_confirmed_vehicle_fault_blocks_always_lateral_in_full_control_loop(faul
   cc, _ = step()
   assert not cc.enabled and not cc.latActive and not cc.longActive
   assert cc.actuators.torque == 0
+
+
+def test_vehicle_data_loss_withdraws_both_axes_before_can_alert_is_published():
+  control, step = control_fixture()
+  control.CP = control.CP.as_builder()
+  control.CP.openpilotLongitudinalControl = True
+  state = control.sm['selfdriveState']
+  state.enabled = state.active = True
+  cc, _ = step()
+  assert cc.latActive and cc.longActive
+  control.sm['carState'].canValid = False
+  cc, _ = step()
+  assert not (cc.enabled or cc.latActive or cc.longActive)
+  assert cc.actuators.torque == 0
+  control.sm['carState'].canValid = True
+  state.enabled = state.active = False
+  cc, _ = step()
+  assert not (cc.latActive or cc.longActive)
+  state.enabled = state.active = True
+  cc, _ = step()
+  assert cc.latActive and cc.longActive
 
 
 @pytest.mark.parametrize('enabled', [False, True])
