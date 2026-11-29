@@ -279,3 +279,187 @@ def test_ev6_camera_scc_oem_icons(monkeypatch, age, stock_mode):
       frames = {addr: data for addr, data, _ in msgs}
       for key in ("SIGNS", "SPEEDLIMIT", "SPEEDLIMIT_FLASH", "SPEEDLIMIT_WEATHER"):
         assert raw(0x162, key) == (scene[key] if visible else 0)
+
+
+@pytest.fixture
+def sorento_cluster(monkeypatch):
+  from openpilot.cereal import log
+  db = "hyundai_canfd_generated"
+  now = 3_000_000_000
+  names = {0x161: "ADRV_0x161", 0x162: "CCNC_0x162", 0x1ea: "ADRV_0x1ea"}
+  packer, source = CANPacker(db), CANPacker(db)
+  cam = CANParser(db, [(name, 20) for name in names.values()], 2)
+  cp = SimpleNamespace(flags=HyundaiFlags.CAMERA_SCC, carFingerprint=hyundaicanfd.CAR.KIA_SORENTO_2024, openpilotLongitudinalControl=True)
+  control = structs.CarControl(enabled=True, latActive=True)
+  model = log.ModelDataV2.new_message(timestampEof=now)
+  state = SimpleNamespace(out=structs.CarState(canValid=True, gearShifter="drive", vEgo=15.), modelV2=model,
+                          radarState=None, lfahda_cluster=None, scc_control=None, cruise_buttons_msg=None, cp_cam=cam,
+                          adrv_0x161=None, adrv_0x1ea=None, adrv_0x200=None, ccnc_0x162=None, is_metric=True,
+                          paddle_button_prev=1, softHoldActive=0, trailer_connected=False, cluster_road_limit_kph=0)
+  state.out.cruiseState.available = True
+  config = {"HDPuse": 0}
+  monkeypatch.setattr(hyundaicanfd, "Params", lambda: SimpleNamespace(get_int=lambda key: 0, get=config.get))
+
+  def send(hud=None, scene=None, animation=None, *, age=0, signs=True):
+    for address, fields in ((0x161, hud), (0x162, scene), (0x1ea, animation)):
+      if fields is None:
+        continue
+      name = names[address]
+      _, data, _ = source.make_can_msg(name, 2, fields)
+      data = bytearray(data)
+      if address == 0x161:
+        data[4] |= 0x80  # unnamed bit
+      data[:2] = hyundaicanfd.hkg_can_fd_checksum(address, None, data).to_bytes(2, "little")
+      assert address in cam.update([now, [(address, bytes(data), 2)]])
+      setattr(state, name.lower(), cam.vl[name])
+    frames = {}
+    for a, data, bus in hyundaicanfd.create_ccnc_messages(
+        cp, packer, SimpleNamespace(ECAN=0, CAM=2), 5, control, state, control.hudControl, 0, False, False, 0, False, 0, 1,
+        now_nanos=now + age, show_stock_signs=signs):
+      assert bus == 0
+      assert int.from_bytes(data[:2], "little") == hyundaicanfd.hkg_can_fd_checksum(a, None, data)
+      if a == 0x161:
+        assert data[4] & 0x80
+      frames[a] = {k: get_raw_value(data, sig) for k, sig in packer.dbc.addr_to_msg[a].sigs.items()}
+    return frames
+  return SimpleNamespace(send=send, control=control, state=state, model=model, config=config, now=now)
+
+
+@pytest.mark.parametrize("kind", range(15))
+def test_sorento_passes_oem_objects_and_signs_at_wire(sorento_cluster, kind):
+  f = sorento_cluster
+  side = kind % 4
+  fields = dict(FF_DETECT=kind, FF_DISTANCE=22., FF_LATERAL=1.2, FF_DETECT_ALT=side,
+                SIGNS=(8, 9, 24, 0)[side], SPEEDLIMIT=50, SPEEDLIMIT_FLASH=2, SPEEDLIMIT_WEATHER=side,
+                FAULT_HDA=1, LF_DETECT=3, LF_DETECT_DISTANCE=9.)
+  frame = f.send(scene=fields)[0x162]
+  assert {k: frame[k] for k in fields} == {**fields, "FF_DISTANCE": 220, "FF_LATERAL": 12, "LF_DETECT_DISTANCE": 90}
+  cleared = f.send(scene={})[0x162]
+  assert all(cleared[k] == 0 for k in fields)
+
+
+@pytest.mark.parametrize("mode,nav,enabled,cyan", [(0, 2, True, False), (1, 1, True, False), (1, 2, True, True),
+                                                   (2, 0, True, True), (2, 2, False, False)])
+def test_sorento_lanes_target_hdp_and_background(sorento_cluster, mode, nav, enabled, cyan):
+  f = sorento_cluster
+  f.config["HDPuse"] = mode
+  f.control.enabled = enabled
+  f.control.hudControl.activeCarrot = nav
+  f.model.meta.desire = "turnRight"
+  stock = dict(CENTERLINE=1, LANELINE_LEFT=2, LANELINE_RIGHT=6, LANE_HIGHLIGHT=3,
+               TARGET=3, TARGET_DISTANCE=38, LANELINE_LEFT_POSITION=15, ALERTS_3=19, SOUNDS_3=2)
+  frame = f.send(hud=stock)[0x161]
+  assert all(frame[k] == v for k, v in stock.items() if k != "TARGET_DISTANCE")
+  assert frame["TARGET_DISTANCE"] == get_raw_value(f.state.cp_cam.dat[0x161], f.state.cp_cam.dbc.addr_to_msg[0x161].sigs["TARGET_DISTANCE"])
+  assert frame["BACKGROUND"] == (1 if enabled else 3)
+  assert frame["LANE_RIGHT"] == 1
+  assert (frame["CAR_CIRCLE"] == 2) == cyan
+  assert (frame["HDA_ICON"] == 5) == cyan
+  assert f.send(hud={"CAR_CIRCLE": 2, "HDA_ICON": 5})[0x161]["CAR_CIRCLE"] == 2
+
+
+@pytest.mark.parametrize("warning", ["stockFcw", "stockAeb", "fcw", "oem_red", "collision_popup"])
+def test_sorento_real_warning_then_release(sorento_cluster, warning):
+  f = sorento_cluster
+  f.config["HDPuse"] = 2
+  f.model.meta.desire = "turnLeft"
+  source = {}
+  if warning in ("stockFcw", "stockAeb"):
+    setattr(f.state.out, warning, True)
+  elif warning == "fcw":
+    f.control.hudControl.visualAlert = "fcw"
+  elif warning == "oem_red":
+    source["BACKGROUND"] = 6
+  else:
+    source["ALERTS_2"] = 7
+    source["SOUNDS_2"] = 3
+  frame = f.send(hud=source)[0x161]
+  assert (frame["CAR_CIRCLE"], frame["BACKGROUND"]) == (2, 6)
+  assert all(frame[k] == v for k, v in source.items())
+  f.state.out.stockAeb = f.state.out.stockFcw = False
+  f.control.hudControl.visualAlert = "none"
+  for bg in (0, 1, 3, 4, 7):
+    assert f.send(hud={"BACKGROUND": bg})[0x161]["BACKGROUND"] == (bg or 1)
+
+
+@pytest.mark.parametrize("active", [True, False])
+def test_sorento_speed_limit_priority_and_health(sorento_cluster, active):
+  f = sorento_cluster
+  f.state.cluster_road_limit_kph = 70
+  frame = f.send(scene={}, signs=active)[0x162]
+  assert (frame["SPEEDLIMIT"], frame["SPEEDLIMIT_FLASH"]) == ((70, 2) if active else (0, 0))
+  for limit, flash, weather in ((40, 2, 1), (0, 1, 0), (40, 4, 0), (0, 0, 2)):
+    frame = f.send(scene=dict(SPEEDLIMIT=limit, SPEEDLIMIT_FLASH=flash, SPEEDLIMIT_WEATHER=weather), signs=active)[0x162]
+    assert (frame["SPEEDLIMIT"], frame["SPEEDLIMIT_FLASH"], frame["SPEEDLIMIT_WEATHER"]) == ((limit, flash, weather) if active else (0, 0, 0))
+  f.state.is_metric = False
+  assert f.send(scene={})[0x162]["SPEEDLIMIT"] == 0
+  f.state.is_metric = True
+  f.state.cluster_road_limit_kph = 0
+  assert f.send(scene={})[0x162]["SPEEDLIMIT_FLASH"] == 0
+  assert f.send(hud={}, scene={}, age=150_000_001) == {}
+  f.state.out.canValid = False
+  assert f.send(hud={}, scene={}) == {}
+
+
+def test_sorento_lane_change_requires_execution_and_camera_message(sorento_cluster):
+  f = sorento_cluster
+  f.model.meta.desire = "laneChangeRight"
+  f.model.meta.laneChangeState = "preLaneChange"
+  f.model.meta.laneChangeDirection = "right"
+  assert f.send(hud={})[0x161]["LANE_RIGHT"] == 0
+  f.model.meta.laneChangeState = "laneChangeStarting"
+  f.state.out.rightBlinker = True
+  frames = f.send(hud={})
+  assert set(frames) == {0x161}
+  assert (frames[0x161]["LANE_RIGHT"], frames[0x161]["LCA_RIGHT_ARROW"]) == (1, 1)
+  assert f.send(animation={})[0x1ea]["LANE_CHANGING"] == 4
+  f.state.out.rightBlindspot = True
+  frames = f.send(hud={}, animation={})
+  assert frames[0x161]["LANE_RIGHT"] == frames[0x1ea]["LANE_CHANGING"] == 0
+  assert frames[0x161]["LANELINE_RIGHT"] == 4
+
+
+def test_sorento_radar_only_fills_empty_target_slots(sorento_cluster):
+  from openpilot.cereal import log
+  f = sorento_cluster
+  radar = f.state.radarState = log.RadarState.new_message(mdMonoTime=f.now)
+  radar.leadOne.status, radar.leadOne.dRel, radar.leadOne.yRel = True, 25., 1.
+  for scene, kind in (({}, 4), ({"FF_DETECT": 9}, 9), ({"FF_DETECT_ALT": 3}, 0)):
+    out = f.send(hud={}, scene=scene)
+    assert out[0x161]["TARGET"] == 1
+    assert out[0x162]["FF_DETECT"] == kind
+  for stale, fault in ((True, False), (False, True)):
+    radar.mdMonoTime = f.now - (250_000_001 if stale else 0)
+    radar.radarErrors.canError = fault
+    out = f.send(hud={}, scene={})
+    assert out[0x161]["TARGET"] == out[0x162]["FF_DETECT"] == 0
+
+
+def test_sorento_navigation_requires_current_posted_limit_from_selected_source():
+  from openpilot.cereal import log
+  from opendbc.car.hyundai.cluster_indicators import sorento_road_limit_kph
+  class Services(dict):
+    pass
+  now = 5_000_000_000
+  nav = log.NavInstruction.new_message(carrotSource="native", carrotSourceMonoTime=now, speedLimit=50 / 3.6)
+  navi = log.Event.new_message().init("carrotNavi")
+  navi.schemaVersion, navi.connected, navi.sessionId = 1, True, "test"
+  speed = navi.speed
+  speed.meta.present, speed.meta.receivedMonoTimeNanos = True, now
+  speed.roadLimitValid, speed.roadLimitKph = True, 60
+  sm = Services(navInstructionCarrot=nav, carrotNavi=navi)
+  sm.logMonoTime, sm.valid, sm.alive = dict.fromkeys(sm, now), dict.fromkeys(sm, True), dict.fromkeys(sm, True)
+  assert sorento_road_limit_kph(sm, now) == 50
+  nav.carrotSource = "external"
+  assert sorento_road_limit_kph(sm, now) == 60
+  speed.roadLimitValid = False
+  speed.sdiPresent, speed.sdiSpeedLimitKph = True, 70
+  assert sorento_road_limit_kph(sm, now) == 0
+  speed.roadLimitValid = True
+  for stamp in (0, now+1, now-2_000_000_000):
+    speed.meta.receivedMonoTimeNanos = stamp
+    assert sorento_road_limit_kph(sm, now) == 0
+  nav.carrotSource = "native"
+  assert sorento_road_limit_kph(sm, now+2_000_000_000) == 0
+  sm.valid["navInstructionCarrot"] = False
+  assert sorento_road_limit_kph(sm, now) == 0

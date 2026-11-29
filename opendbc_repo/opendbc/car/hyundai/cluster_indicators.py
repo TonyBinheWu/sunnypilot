@@ -1,6 +1,31 @@
 import math
 
 
+def sorento_road_limit_kph(sm, now):
+  """Current posted limit from the HUD's selected provider. Zero clears the overlay."""
+  def fresh(service):
+    stamp = sm.logMonoTime[service]
+    return sm.valid[service] and sm.alive[service] and stamp > 0 and 0 <= now - stamp < 2_000_000_000
+
+  if not fresh("navInstructionCarrot"):
+    return 0
+  nav = sm["navInstructionCarrot"]
+  if nav.carrotSourceMonoTime <= 0 or not 0 <= now - nav.carrotSourceMonoTime < 2_000_000_000:
+    return 0
+  if str(nav.carrotSource) == "native":
+    kph = nav.speedLimit * 3.6
+    return round(kph) if math.isfinite(kph) and 1 <= kph <= 200.001 else 0
+  if str(nav.carrotSource) == "external" and fresh("carrotNavi"):
+    data = sm["carrotNavi"]
+    speed = data.speed
+    stamp = speed.meta.receivedMonoTimeNanos
+    if (data.schemaVersion == 1 and data.connected and data.sessionId and speed.meta.present
+        and stamp > 0 and 0 <= now - stamp < 2_000_000_000 and speed.roadLimitValid
+        and 0 < speed.roadLimitKph <= 200 and speed.roadLimitKph % 10 == 0):
+      return speed.roadLimitKph
+  return 0
+
+
 def executing_indicators(sm, cs, cc, now, panda_index=0, *, pcm_cruise=True):
   """EV6 HDA2 cluster animation direction and navigation feedback for the current apply tick."""
   def fresh(service, age):

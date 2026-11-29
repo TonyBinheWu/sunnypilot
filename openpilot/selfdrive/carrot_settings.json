@@ -2929,13 +2929,13 @@
       "group": "시작",
       "name": "HyundaiShowStockSigns",
       "title": "순정 교통 표지 및 제한 속도 표시",
-      "descr": "지원되는 CCNC 계기판에 순정 ISLA 인식 결과를 표시합니다.",
+      "descr": "지원되는 ccNC 계기판에 순정 교통 표지와 제한 속도를 표시합니다. 쏘렌토 2024–25 무 HDA II의 미터법 계기판은 순정 속도 표시가 비어 있으면 현재 내비게이션의 도로 제한 속도를 표시할 수 있습니다.",
       "egroup": "START",
       "etitle": "Show OEM traffic signs and speed limits",
-      "edescr": "Show fresh OEM sign and speed limit results on supported CCNC cluster output. Enable recognition in the original vehicle settings.",
+      "edescr": "Show OEM signs and speed limits on supported ccNC clusters. On the metric Sorento 2024–25 without HDA II, the current navigation provider can fill an empty road speed limit.",
       "cgroup": "启动设置",
       "ctitle": "显示原车交通标志与限速",
-      "cdescr": "在支持的 CCNC 仪表显示原车识别结果。请在原车设置开启识别。",
+      "cdescr": "在支持的 ccNC 仪表显示原车交通标志和限速。2024–25 款无 HDA II 的 Sorento 公制仪表可用当前导航的道路限速补足空白。",
       "min": 0,
       "max": 1,
       "default": 1,
@@ -2943,7 +2943,7 @@
       "control": "toggle",
       "tgroup": "啟動設定",
       "ttitle": "顯示原車交通標誌與速限（ISLA）",
-      "tdescr": "在支援的 CCNC 儀表輸出上顯示原車辨識結果。辨識功能須先在原車設定開啟。"
+      "tdescr": "在支援的 ccNC 儀表顯示原廠交通標誌與速限。2024–25 無 HDA II 的 Sorento 公制儀表可用目前導航的道路速限補上空白。"
     },
     {
       "group": "시작",

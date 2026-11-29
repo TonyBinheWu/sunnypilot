@@ -9,7 +9,7 @@ from opendbc.can import CANDefine, CANParser
 from opendbc.car import Bus, create_button_events, structs, DT_CTRL
 from opendbc.car.common.conversions import Conversions as CV
 from opendbc.car.carlog import carlog
-from opendbc.car.hyundai.hyundaicanfd import CanBus, _fresh_ev6_cluster_rx
+from opendbc.car.hyundai.hyundaicanfd import CanBus, _fresh_cluster_rx
 from opendbc.car.hyundai.navi_speedcam import SpeedcamPolicy
 from opendbc.car.hyundai.section_average import DISTANCE_SCALE as SECTION_DISTANCE_SCALE, SectionAverage
 from opendbc.car.hyundai.steering_touch import HyundaiSteeringTouch
@@ -1516,7 +1516,7 @@ class CarState(CarStateBase):
     if self.CP.carFingerprint == CAR.KIA_EV6 and self.CP.flags & HyundaiFlags.CANFD_HDA2:
       parser = cp_cam if self.CP.flags & HyundaiFlags.CAMERA_SCC else cp
       for name, address, kinds in (("ADRV_0x1ea", 0x1ea, (1, 2, 3, 4)), ("CCNC_0x162", 0x162, (3, 4, 5, 6))):
-        source = _fresh_ev6_cluster_rx(parser, name, address)
+        source = _fresh_cluster_rx(parser, name, address)
         if source:
           for side, prefix in (("LR", "displayRearLeft"), ("RR", "displayRearRight")):
             distance, lateral = source[side + "_DETECT_DISTANCE"], source[side + "_DETECT_LATERAL"]

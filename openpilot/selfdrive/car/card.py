@@ -20,8 +20,9 @@ from opendbc.car.can_definitions import CanData, CanRecvCallable, CanSendCallabl
 from opendbc.car.carlog import carlog
 from opendbc.car.fw_versions import ObdCallback
 from opendbc.car.car_helpers import get_car
-from opendbc.car.hyundai.cluster_indicators import executing_indicators
+from opendbc.car.hyundai.cluster_indicators import executing_indicators, sorento_road_limit_kph
 from opendbc.car.hyundai.cluster_radar import EV6DisplayCorner180
+from opendbc.car.hyundai.values import CAR as HYUNDAI, HyundaiFlags
 from opendbc.car.interfaces import CarInterfaceBase
 from openpilot.selfdrive.pandad import can_capnp_to_list, can_list_to_can_capnp
 from openpilot.selfdrive.car.alternative_experience import get_alternative_experience
@@ -150,6 +151,10 @@ class Car:
     self.cluster_corners = getattr(self.CI.CC, 'cluster_corners', None)
     self.cluster_corner_sock = None
     self.ev6_cluster_display = not self.CP.passive and getattr(self.CI.CC, 'ev6_adas_display', False)
+    self.sorento_nav = None
+    if (not self.CP.passive and self.CP.carFingerprint == HYUNDAI.KIA_SORENTO_2024
+        and self.CP.openpilotLongitudinalControl and self.CP.flags & HyundaiFlags.CAMERA_SCC):
+      self.sorento_nav = messaging.SubMaster(['navInstructionCarrot', 'carrotNavi'])
     self.raw_display_corners = None
     if self.cluster_corners is not None and not self.CP.passive and self.params.get_int("EnableCornerRadar") > 0:
       self.cluster_corner_sock = messaging.sub_sock('liveTracks', conflate=True)
@@ -479,6 +484,9 @@ class Car:
         panda_index = self.CI.CC.CAN.offset // 4
         changing, nav_active = executing_indicators(self.sm, CS, CC, now_nanos, panda_index, pcm_cruise=self.CP.pcmCruise)
         self.CI.CC.ev6_indicator_tick = (now_nanos, changing, nav_active)
+      if self.sorento_nav is not None and self.CI.CC.frame % 5 == 0:
+        self.sorento_nav.update(0)
+        self.CI.CS.cluster_road_limit_kph = sorento_road_limit_kph(self.sorento_nav, now_nanos)
       self.last_actuators_output, can_sends = self.CI.apply(CC, now_nanos, model_v2, radar_state)
       if self.tesla_signals.configured:
         fresh = all(self.sm.seen[s] and self.sm.alive[s] and self.sm.valid[s] and

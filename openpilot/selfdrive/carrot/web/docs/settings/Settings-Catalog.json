@@ -1,7 +1,7 @@
 {
-  "catalogCommit": "4d37a7d4d62c5831099bd244caf9986fb76ff31a",
-  "contentHash": "93fad536e4aa1efdb6f343df65f3a35e5328ec8955a7720ac8d5ea7148f0dbff",
-  "generatedAt": "2026-11-27T14:30:00Z",
+  "catalogCommit": "ad1527ba489150548e7ad26ff37296afae103ce3",
+  "contentHash": "f1d1a81eed507ba2c8c3ec358956c38fa770a4bcc4aec48c76196f1a696b5f07",
+  "generatedAt": "2026-11-29T16:08:03+00:00",
   "locales": [
     "ko",
     "en",
@@ -502,8 +502,8 @@
       "hash": "bc258598f74e2189f55e866ec78f68381003ae4ebc06c1d28f1c775ab3225ba4"
     },
     "EN-Show-OEM-traffic-signs-and-speed-limits.md": {
-      "bytes": 1314,
-      "hash": "1323a822e5281df9d7fe269107fcf45312310693c01afbe9be2655629d4167d7"
+      "bytes": 1888,
+      "hash": "e93ebb88ede9d7445f8566c757918c37cb35cf4e9f03edf6a42b662bce30fc27"
     },
     "EN-Show-Path-Color-CruiseOFF(1).md": {
       "bytes": 1779,
@@ -1002,8 +1002,8 @@
       "hash": "e49157bb94076095007853cb2a63105ee764fb62ee5950857325c67577a9b1a0"
     },
     "KO-순정-교통-표지-및-제한-속도-표시.md": {
-      "bytes": 1289,
-      "hash": "8aa9b4488e779206e4f88124c4e3b7b0af0c634f337793cc56d564156b3bf95b"
+      "bytes": 2061,
+      "hash": "104eac7ed26f4a8bbfaae560e12e0d8cb015e699116f16ba6760a0ffc96ac4c0"
     },
     "KO-순항-속도-계획.md": {
       "bytes": 1612,
@@ -1978,8 +1978,8 @@
       "hash": "a24af0fce90b24a3c89475aef241f940582f053ddaedb5a9d459e0a62903b445"
     },
     "ZH-TW-顯示原車交通標誌與速限(ISLA).md": {
-      "bytes": 1304,
-      "hash": "7a854e8eafe12b95c4a33f4d90c5102dca72da75af1eff003b897567177f22f9"
+      "bytes": 1828,
+      "hash": "814f03f4a4d9187aaabce162652ad47923e65fc88df062eb921e48161fa90bef"
     },
     "ZH-TW-顯示時間資訊.md": {
       "bytes": 1490,
@@ -2298,8 +2298,8 @@
       "hash": "1994c8e8d49460e7e63da6b17be2d81477500d80313f8952b3463b02b8d669ca"
     },
     "ZH-显示原车交通标志与限速.md": {
-      "bytes": 1263,
-      "hash": "311864d42bf1344b285e4db76676da771b3f2d9c1c2e9c5b842960961245baef"
+      "bytes": 1809,
+      "hash": "0ea9cbf8bc420f631609c3374ec55d2368ef9ab711cef6d261a1155945a6b2d4"
     },
     "ZH-显示时间信息.md": {
       "bytes": 1116,
@@ -2623,8 +2623,8 @@
     }
   },
   "review": {
-    "current": 27,
-    "needs_review": 136
+    "current": 28,
+    "needs_review": 135
   },
   "schemaVersion": 1,
   "settings": {
@@ -4865,31 +4865,31 @@
       "locales": {
         "en": {
           "anchor": "HyundaiShowStockSigns",
-          "factsHash": "bc7b194a533dad00c70e053ef5d8e901f30ba69d44bb2fe5dcf38632c424aa8b",
+          "factsHash": "dac684078a469120b5a1295898cc34fd65f215dd76d2b6c869370d4ad1d98bd0",
           "page": "EN-Show-OEM-traffic-signs-and-speed-limits.md",
-          "reviewStatus": "needs_review"
+          "reviewStatus": "current"
         },
         "ko": {
           "anchor": "HyundaiShowStockSigns",
-          "factsHash": "1a41b3574cd7d9cae84007cae40c2e17ee4422e8021ef381b4434f8c714ffc50",
+          "factsHash": "ef283c25a88771cefaac3e3e7c51edb5da174237d8a8b184d0f577d83b76d2e0",
           "page": "KO-순정-교통-표지-및-제한-속도-표시.md",
-          "reviewStatus": "needs_review"
+          "reviewStatus": "current"
         },
         "zh": {
           "anchor": "HyundaiShowStockSigns",
-          "factsHash": "8274afd07817f4124541bfa1cbaeee53b81af71ad8d1cd02d403f38d83e52b26",
+          "factsHash": "12ca3acf75c2c95660292bf448d0154e92352757ddf0a94d2d6b19bfa3caabe4",
           "page": "ZH-显示原车交通标志与限速.md",
-          "reviewStatus": "needs_review"
+          "reviewStatus": "current"
         },
         "zh-tw": {
           "anchor": "HyundaiShowStockSigns",
-          "factsHash": "020f7eda128a8b146a688a42e43a1d30beb61113ca3c840b6056061efea861bf",
+          "factsHash": "62d539435d68c68db09427ee675bc1040332af76e646e51e3ed2838bffe77a1f",
           "page": "ZH-TW-顯示原車交通標誌與速限(ISLA).md",
-          "reviewStatus": "needs_review"
+          "reviewStatus": "current"
         }
       },
-      "reviewStatus": "needs_review",
-      "semanticHash": "3d891ac0dd4a6084f8ccf0524b759d943cecf9ed91b1eb643c17bd0495218d1a"
+      "reviewStatus": "current",
+      "semanticHash": "8836bad5993f2073e25c31e2cfa419913dcdacf53d98da168be949daf11064c3"
     },
     "IsLdwsCar": {
       "group": "VEH_HYUNDAI",

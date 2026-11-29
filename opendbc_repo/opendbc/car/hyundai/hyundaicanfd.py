@@ -413,7 +413,7 @@ def create_lfa_icon_non_camera_scc(packer, CS, CAN, CC, *, ev6_hud=False):
     values["LKA_ICON"] = 4 if lat_active else 3 if lat_enabled else 0
 
     if ev6_hud:
-      stock = _fresh_ev6_cluster_rx(getattr(CS, "cp", None), "ADRV_0x161", 0x161)
+      stock = _fresh_cluster_rx(getattr(CS, "cp", None), "ADRV_0x161", 0x161)
       for key in ("NAV_ICON", "LCA_LEFT_ICON", "LCA_RIGHT_ICON", "LCA_LEFT_ARROW", "LCA_RIGHT_ARROW"):
         if key in stock:
           values[key] = stock[key]
@@ -596,7 +596,7 @@ def create_acc_control_scc2(packer, CAN, enabled, accel_value_last, accel, stopp
   apply_canfd_stopping(values, CS, stop_controller, accel, previous_value, jerk_u, jerk_l)
 
   if ev6_display:
-    stock = _fresh_ev6_cluster_rx(getattr(CS, "cp_cam", None), "SCC_CONTROL", 0x1A0, now_nanos) if CS.out.canValid else {}
+    stock = _fresh_cluster_rx(getattr(CS, "cp_cam", None), "SCC_CONTROL", 0x1A0, now_nanos) if CS.out.canValid else {}
     braking_object = stop_controller is not None and values["ACCMode"] == 1 and values["StopReq"] == 1
     _copy_ev6_scc_display(values, stock, braking_object=braking_object)
 
@@ -658,7 +658,7 @@ def create_acc_control(packer, CAN, enabled, accel_last, accel, stopping, gas_ov
   apply_canfd_stopping(values, CS, stop_controller, accel, previous_value, jerk_u, jerk_l)
   if ev6_display:
     parser = getattr(CS, "cp", None)
-    stock = _fresh_ev6_cluster_rx(parser, "SCC_CONTROL", 0x1A0, now_nanos) if CS.out.canValid else {}
+    stock = _fresh_cluster_rx(parser, "SCC_CONTROL", 0x1A0, now_nanos) if CS.out.canValid else {}
     _copy_ev6_scc_display(values, stock)
     if (nav_active and not stock and values["ACCMode"] == 1 and not values["StopReq"] and CS.out.canValid
         and _ev6_indicator_fallback_allowed(parser, "SCC_CONTROL", now_nanos)):
@@ -740,7 +740,7 @@ def forward_button_message(packer, CAN, frame, CS, cruise_button, MainMode_ACC_t
       ret.append(packer.make_can_msg(CS.cruise_btns_msg_canfd, CAN.CAM, values))
   return ret
 
-def _fresh_ev6_cluster_rx(parser, name, address, now_nanos=None):
+def _fresh_cluster_rx(parser, name, address, now_nanos=None):
   if parser is not None:
     stamp = parser.ts_nanos.get(name, {}).get("COUNTER", 0)
     if (stamp and 0 <= parser._last_update_nanos - stamp <= 150_000_000
@@ -775,12 +775,8 @@ def _ev6_indicator_fallback_allowed(parser, name, now):
 
 
 def _ev6_three_lane_message(packer, bus, parser, now, corners, *, hold=None, camera=False, changing=0):
-  # The DBC loader imports this module to register Hyundai's checksum.
-  from opendbc.can.packer import set_value
-  from opendbc.can.parser import get_raw_value
-
   name = "ADRV_0x1ea"
-  stock = _fresh_ev6_cluster_rx(parser, name, 0x1EA, now)
+  stock = _fresh_cluster_rx(parser, name, 0x1EA, now)
   if camera and not stock:
     # Panda can forward the next original without a stale host replacement.
     return []
@@ -802,18 +798,26 @@ def _ev6_three_lane_message(packer, bus, parser, now, corners, *, hold=None, cam
 
   # Start with the validated wire image so unknown bits, HDA_MODE2 (including
   # cancel/fault), lane geometry and all occupied/hidden OEM slots survive.
-  _, packed, _ = packer.make_can_msg(name, bus, edits, rx_counter=stock.get("COUNTER"))
-  data = bytearray(parser.dat[0x1EA])
-  sigs = packer.dbc.addr_to_msg[0x1EA].sigs
+  return [_patch_cluster_frame(packer, bus, parser, name, 0x1EA, stock, edits)]
+
+
+def _patch_cluster_frame(packer, bus, parser, name, address, stock, edits):
+  # The DBC loader imports this module to register Hyundai's checksum.
+  from opendbc.can.packer import set_value
+  from opendbc.can.parser import get_raw_value
+
+  _, packed, _ = packer.make_can_msg(name, bus, edits, rx_counter=stock["COUNTER"])
+  data = bytearray(parser.dat[address])
+  sigs = packer.dbc.addr_to_msg[address].sigs
   for field in edits:
     set_value(data, sigs[field], get_raw_value(packed, sigs[field]))
   data[2] = packed[2]
-  data[:2] = hkg_can_fd_checksum(0x1EA, None, data).to_bytes(2, "little")
-  return [(0x1EA, bytes(data), bus)]
+  data[:2] = hkg_can_fd_checksum(address, None, data).to_bytes(2, "little")
+  return address, bytes(data), bus
 
 
 def ev6_cluster_corners(parser):
-  source = _fresh_ev6_cluster_rx(parser, "ADRV_0x1ea", 0x1EA)
+  source = _fresh_cluster_rx(parser, "ADRV_0x1ea", 0x1EA)
   if not source:
     return {}
   corners = {}
@@ -1122,6 +1126,102 @@ def _apply_ccnc_lead(values, radar_state, enabled, model_v2=None, hud_lateral=No
   values["FF_LATERAL"] = clip_float(lateral if hud_lateral is None else hud_lateral, -6.4, 6.3)
 
 
+def _cluster_cruise_display(CS, CC, hud_control, display_lead):
+  lead_visible = display_lead is not None
+  lead_distance = clip_float(display_lead.dRel, 0.1, 204.5) if lead_visible else 0.0
+  lat_active = CC.latActive
+  main_enabled = CS.out.cruiseState.available
+  cruise_enabled = CC.enabled
+  lat_enabled = CS.out.latEnabled
+  nav_active = hud_control.activeCarrot > 1
+  vehicle_navi_available = CS.out.vehicleNaviAvailable
+  nav_icon_available = nav_active or vehicle_navi_available
+
+  hdp_use = int(Params().get("HDPuse"))
+  hdp_active = cruise_enabled and (hdp_use == 2 or (hdp_use == 1 and nav_active))
+
+  values = {}
+  values["SETSPEED"] = (6 if hdp_active else 3 if cruise_enabled else 1) if main_enabled else 0
+  values["SETSPEED_HUD"] = (5 if hdp_active else 3 if cruise_enabled else 1) if main_enabled else 0
+
+  set_speed_in_units = hud_control.setSpeed * (CV.MS_TO_KPH if CS.is_metric else CV.MS_TO_MPH)
+  values["vSetDis"] = int(set_speed_in_units + 0.5)
+
+  values["DISTANCE"] = 4 if hdp_active else hud_control.leadDistanceBars
+  values["DISTANCE_LEAD"] = 2 if cruise_enabled and lead_visible else 1 if main_enabled and lead_visible else 0
+  values["DISTANCE_CAR"] = 3 if hdp_active else 2 if cruise_enabled else 1 if main_enabled else 0
+  values["DISTANCE_SPACING"] = 5 if hdp_active else 1 if cruise_enabled else 0
+
+  values["TARGET"] = 1 if lead_visible and cruise_enabled else 0
+  values["TARGET_DISTANCE"] = lead_distance
+
+  values["CAR_CIRCLE"] = 2 if hdp_active else 1 if cruise_enabled else 0
+
+  values["NAV_ICON"] = 2 if nav_icon_available and cruise_enabled else 1 if main_enabled and nav_icon_available else 0
+  values["HDA_ICON"] = 5 if hdp_active else 2 if cruise_enabled else 1 if main_enabled else 0
+  values["LFA_ICON"] = 5 if hdp_active else 2 if lat_active else 1 if lat_enabled else 0
+  values["LKA_ICON"] = 4 if lat_active else 3 if lat_enabled else 0
+  return values
+
+
+def _sorento_maneuver(CC, CS, desire, now):
+  md = CS.modelV2
+  if (desire not in (1, 2, 3, 4) or not CC.latActive or CS.trailer_connected or CS.out.cruiseCancelState or CS.out.steeringPressed
+      or CS.out.steerFaultTemporary or CS.out.steerFaultPermanent or (CS.out.leftBlinker and CS.out.rightBlinker)
+      or md is None or md.timestampEof <= 0 or not 0 <= now - md.timestampEof <= 250_000_000):
+    return 0
+  if desire in (3, 4):
+    expected = LaneChangeDirection.left if desire == 3 else LaneChangeDirection.right
+    if (md.meta.laneChangeState not in (LaneChangeState.laneChangeStarting, LaneChangeState.laneChangeFinishing)
+        or md.meta.laneChangeDirection != expected):
+      return 0
+  if (desire in (1, 3) and CS.out.leftBlindspot) or (desire in (2, 4) and CS.out.rightBlindspot):
+    return 0
+  return desire
+
+
+def _sorento_hud_edits(stock, values, CS, CC, hud, maneuver):
+  # Camera owns the lane geometry, targets, warning artwork, sounds and all
+  # undocumented bits. Overlay the existing cruise presentation on that frame.
+  edits = {key: values[key] for key in ("SETSPEED", "SETSPEED_HUD", "vSetDis", "DISTANCE",
+                                       "DISTANCE_CAR", "DISTANCE_SPACING")}
+  for key in ("HDA_ICON", "LFA_ICON", "CAR_CIRCLE"):
+    if not stock[key]:
+      edits[key] = values[key]
+  if values["HDA_ICON"] == 5:
+    edits.update(HDA_ICON=5, LFA_ICON=values["LFA_ICON"], CAR_CIRCLE=2)
+
+  for key in ("NAV_ICON", "LKA_ICON"):
+    if not stock[key]:
+      edits[key] = values[key]
+  if not stock["TARGET"] and values["TARGET"]:
+    edits.update(TARGET=values["TARGET"], TARGET_DISTANCE=values["TARGET_DISTANCE"])
+  if not stock["DISTANCE_LEAD"] and values["DISTANCE_LEAD"]:
+    edits["DISTANCE_LEAD"] = values["DISTANCE_LEAD"]
+
+  if (CS.out.stockFcw or CS.out.stockAeb or str(hud.visualAlert) == "fcw"
+      or stock["ALERTS_2"] in (7, 8, 9, 10, 14, 21)):  # OEM collision / immediate takeover
+    edits["BACKGROUND"] = 6
+  elif stock["BACKGROUND"] == 0:
+    edits["BACKGROUND"] = _select_cluster_background(CC.enabled, CC.latActive, False, 0)
+
+  if maneuver and not (stock["LANE_LEFT"] or stock["LANE_RIGHT"]):
+    edits.update(LANE_LEFT=int(maneuver in (1, 3)), LANE_RIGHT=int(maneuver in (2, 4)))
+  for side, blinker, blind, departing in (("LEFT", CS.out.leftBlinker, CS.out.leftBlindspot, hud.leftLaneDepart),
+                                          ("RIGHT", CS.out.rightBlinker, CS.out.rightBlindspot, hud.rightLaneDepart)):
+    if blinker and not stock[f"LCA_{side}_ARROW"]:
+      edits[f"LCA_{side}_ARROW"] = 1
+    if CC.latActive and (departing or blind) and stock[f"LANELINE_{side}"] in (0, 1, 2, 6):
+      edits[f"LANELINE_{side}"] = 4
+  if hud.driverMonitoringAlert:
+    warnings = stock.copy()
+    _apply_driver_monitoring_alert(warnings, hud, stock)
+    for key in ("ALERTS_2", "SOUNDS_2"):
+      if warnings[key] != stock[key]:
+        edits[key] = warnings[key]
+  return edits
+
+
 def create_alt2_adas_button_request(packer, CAN, frame, CC, CS, stopping, *, keep_stock_scc_main=False):
   # This is a button request for Panda, not a replacement vehicle frame.
   # Panda overlays it on fresh 0x10B input, retaining all unknown fields,
@@ -1169,9 +1269,6 @@ def create_ccnc_messages(CP, packer, CAN, frame, CC, CS, hud_control,
                          corners=None, changing=0):
   ret = []
   interlock_active = longitudinal_interlock_active(CS)
-  display_lead = _display_lead(getattr(CS, "radarState", None))
-  lead_visible = display_lead is not None
-  lead_distance = clip_float(display_lead.dRel, 0.1, 204.5) if lead_visible else 0.0
 
   md = CS.modelV2
   if not hasattr(create_ccnc_messages, '_lane_line_check') or frame % 100 == 0:
@@ -1231,54 +1328,30 @@ def create_ccnc_messages(CP, packer, CAN, frame, CC, CS, hud_control,
       ret.append(packer.make_can_msg(CS.cruise_btns_msg_canfd, CAN.CAM, values))
 
     ev6_display = getattr(CP, "carFingerprint", None) == CAR.KIA_EV6 and bool(CP.flags & HyundaiFlags.CANFD_HDA2)
+    sorento_display = getattr(CP, "carFingerprint", None) == CAR.KIA_SORENTO_2024
     # --- 0x161/0x200/0x1ea/0x162 (frame%5) ---
     if frame % 5 == 0:
       lat_active = CC.latActive
 
-      if CS.adrv_0x161 is not None:
-        main_enabled = CS.out.cruiseState.available
-        cruise_enabled = CC.enabled
-        lat_enabled = CS.out.latEnabled
-        nav_active = hud_control.activeCarrot > 1
-        vehicle_navi_available = CS.out.vehicleNaviAvailable
-        nav_icon_available = nav_active or vehicle_navi_available
-
-        # hdpuse carrot
-        hdp_use = int(Params().get("HDPuse"))
-        hdp_active = False
-        if hdp_use == 1:
-          hdp_active = cruise_enabled and nav_active
-        elif hdp_use == 2:
-          hdp_active = cruise_enabled
-        # hdpuse carrot
-
+      camera = getattr(CS, "cp_cam", None) if sorento_display and CS.out.canValid and not CS.out.canTimeout else None
+      sorento_hud = _fresh_cluster_rx(camera, "ADRV_0x161", 0x161, now_nanos)
+      sorento_maneuver = _sorento_maneuver(CC, CS, desire, now_nanos) if sorento_display and camera is not None else 0
+      radar = getattr(CS, "radarState", None)
+      if sorento_display and not _fresh_display_radar(radar, now_nanos):
+        radar = None
+      if sorento_hud and CS.adrv_0x161 is not None:
+        cruise = _cluster_cruise_display(CS, CC, hud_control, _display_lead(radar))
+        edits = _sorento_hud_edits(sorento_hud, cruise, CS, CC, hud_control, sorento_maneuver)
+        ret.append(_patch_cluster_frame(packer, CAN.ECAN, camera, "ADRV_0x161", 0x161, sorento_hud, edits))
+      elif not sorento_display and CS.adrv_0x161 is not None:
         values = copy.copy(CS.adrv_0x161)
         rx_counter = values.pop("COUNTER", None)
-        values["SETSPEED"] = (6 if hdp_active else 3 if cruise_enabled else 1) if main_enabled else 0
-        values["SETSPEED_HUD"] = (5 if hdp_active else 3 if cruise_enabled else 1) if main_enabled else 0
-
-        set_speed_in_units = hud_control.setSpeed * (CV.MS_TO_KPH if CS.is_metric else CV.MS_TO_MPH)
-        values["vSetDis"] = int(set_speed_in_units + 0.5)
-
-        values["DISTANCE"] = 4 if hdp_active else hud_control.leadDistanceBars
-        values["DISTANCE_LEAD"] = 2 if cruise_enabled and lead_visible else 1 if main_enabled and lead_visible else 0
-        values["DISTANCE_CAR"] = 3 if hdp_active else 2 if cruise_enabled else 1 if main_enabled else 0
-        values["DISTANCE_SPACING"] = 5 if hdp_active else 1 if cruise_enabled else 0
-
-        values["TARGET"] = 1 if lead_visible and cruise_enabled else 0
-        values["TARGET_DISTANCE"] = lead_distance
-
+        values.update(_cluster_cruise_display(CS, CC, hud_control, _display_lead(radar)))
         values["BACKGROUND"] = _select_cluster_background(
-          cruise_enabled, lat_active, CS.paddle_button_prev > 0, paddle_mode, turning=desire in (1, 2),
+          CC.enabled, lat_active, CS.paddle_button_prev > 0, paddle_mode, turning=desire in (1, 2),
         )
         values["CENTERLINE"] = 1 if HDA_CntrlModSta > 0 else 0
-        values["CAR_CIRCLE"] = 2 if hdp_active else 1 if cruise_enabled else 0
-
-        values["NAV_ICON"] = 2 if nav_icon_available and cruise_enabled else 1 if main_enabled and nav_icon_available else 0
-        values["HDA_ICON"] = 5 if hdp_active else 2 if cruise_enabled else 1 if main_enabled else 0
-        values["LFA_ICON"] = 5 if hdp_active else 2 if lat_active else 1 if lat_enabled else 0
-        values["LKA_ICON"] = 4 if lat_active else 3 if lat_enabled else 0
-        stock = _fresh_ev6_cluster_rx(getattr(CS, "cp_cam", None), "ADRV_0x161", 0x161) if ev6_display else {}
+        stock = _fresh_cluster_rx(getattr(CS, "cp_cam", None), "ADRV_0x161", 0x161) if ev6_display else {}
         if not (ev6_display and stock):
           values["FCA_ALT_ICON"] = 0
 
@@ -1361,7 +1434,7 @@ def create_ccnc_messages(CP, packer, CAN, frame, CC, CS, hud_control,
           for key in ("NAV_ICON", "LCA_LEFT_ICON", "LCA_RIGHT_ICON", "LCA_LEFT_ARROW", "LCA_RIGHT_ARROW"):
             values[key] = stock.get(key, 0)
         _apply_driver_monitoring_alert(values, hud_control, CS.adrv_0x161)
-        ret.append(packer.make_can_msg("ADRV_0x161", CAN.ECAN, values, rx_counter = rx_counter))
+        ret.append(packer.make_can_msg("ADRV_0x161", CAN.ECAN, values, rx_counter=rx_counter))
 
       if CS.adrv_0x200 is not None:
         values = copy.copy(CS.adrv_0x200)
@@ -1376,7 +1449,9 @@ def create_ccnc_messages(CP, packer, CAN, frame, CC, CS, hud_control,
         external_hold = getattr(hud_control, "physicalBlinkerHold", 0)
         if external_hold in (1, 2, 3):
           hold = {1:0, 2:3, 3:4}[external_hold]
-        if ev6_display:
+        if sorento_display:
+          ret.extend(_ev6_three_lane_message(packer, CAN.ECAN, camera, now_nanos, None, hold=hold, camera=True, changing=sorento_maneuver))
+        elif ev6_display:
           parser = getattr(CS, "cp_cam", None) if CS.out.canValid else None
           ret.extend(_ev6_three_lane_message(packer, CAN.ECAN, parser, now_nanos,
                                              corners if enable_corner_radar > 0 else None, hold=hold, camera=True, changing=changing))
@@ -1389,7 +1464,23 @@ def create_ccnc_messages(CP, packer, CAN, frame, CC, CS, hud_control,
           _normalize_cluster_corner_objects(values)
           ret.append(packer.make_can_msg("ADRV_0x1ea", CAN.ECAN, values, rx_counter=rx_counter))
 
-      if CS.ccnc_0x162 is not None:
+      if sorento_display:
+        stock = _fresh_cluster_rx(camera, "CCNC_0x162", 0x162, now_nanos)
+        if stock and CS.ccnc_0x162 is not None:
+          edits = {}
+          if not stock["FF_DETECT"] and not stock["FF_DETECT_ALT"] and _display_lead(radar) is not None:
+            edits.update(FF_DETECT=0, FF_DISTANCE=stock["FF_DISTANCE"], FF_LATERAL=stock["FF_LATERAL"])
+            _apply_ccnc_lead(edits, radar, CC.enabled, md, hud_lateral)
+          if not show_stock_signs:
+            edits.update(SIGNS=0, SPEEDLIMIT=0, SPEEDLIMIT_FLASH=0, SPEEDLIMIT_WEATHER=0)
+          elif not (stock["SPEEDLIMIT"] or stock["SPEEDLIMIT_FLASH"] or stock["SPEEDLIMIT_WEATHER"]) and CS.is_metric:
+            limit = getattr(CS, "cluster_road_limit_kph", 0)
+            if 1 <= limit <= 200:
+              edits.update(SPEEDLIMIT=limit, SPEEDLIMIT_FLASH=2)
+          if (left_lane_warning and not CS.out.leftBlinker) or (right_lane_warning and not CS.out.rightBlinker):
+            edits["VIBRATE"] = 1
+          ret.append(_patch_cluster_frame(packer, CAN.ECAN, camera, "CCNC_0x162", 0x162, stock, edits))
+      elif CS.ccnc_0x162 is not None:
         values = copy.copy(CS.ccnc_0x162)
         # Seed once from RX; the packer owns the per-message TX counter after that.
         # RX-paced Panda forwarding replaces it with the original RX counter.
@@ -1401,7 +1492,7 @@ def create_ccnc_messages(CP, packer, CAN, frame, CC, CS, hud_control,
         radar = getattr(CS, "radarState", None)
         if ev6_display:
           parser = getattr(CS, "cp_cam", None)
-          stock = _fresh_ev6_cluster_rx(parser, "CCNC_0x162", 0x162)
+          stock = _fresh_cluster_rx(parser, "CCNC_0x162", 0x162)
           fresh_stock = bool(stock and 0 <= now_nanos - parser.ts_nanos["CCNC_0x162"]["COUNTER"] <= 150_000_000)
           if not fresh_stock:
             for key in ("FF_DETECT_ALT", "FF_DISTANCE_ALT", "FF_LATERAL_ALT", "SIGNS", "SPEEDLIMIT", "SPEEDLIMIT_FLASH", "SPEEDLIMIT_WEATHER"):
@@ -1441,7 +1532,7 @@ def create_ccnc_messages(CP, packer, CAN, frame, CC, CS, hud_control,
             values["FAULT_DAS"] = 0
 
         parser = getattr(CS, "cp_cam", None)
-        stock = _fresh_ev6_cluster_rx(parser, "CCNC_0x162", 0x162) if show_stock_signs else {}
+        stock = _fresh_cluster_rx(parser, "CCNC_0x162", 0x162) if show_stock_signs else {}
         fresh_signs = stock and 0 <= now_nanos - parser.ts_nanos["CCNC_0x162"]["COUNTER"] <= 150_000_000
         for key in ("SIGNS", "SPEEDLIMIT", "SPEEDLIMIT_FLASH", "SPEEDLIMIT_WEATHER"):
           values[key] = stock.get(key, 0) if fresh_signs else 0
