@@ -1,20 +1,68 @@
 """C4 selection, parked validation and the modeld-side lat2v handoff."""
 from contextlib import suppress
+from functools import lru_cache
 import json
 import os
 from pathlib import Path
 import signal
 import subprocess
 import sys
+import threading
 import time
 
 from openpilot.common import sunny_models
 from openpilot.common.model_download import notify
 
 
-def strictly_parked(params):
-  return (params.get_bool('IsOffroad') and not any(params.get_bool(k) for k in
-          ('IsOnroad', 'IsEngaged', 'ForceOffroad', 'ForceOffroadActive')))
+def parking_mode(params):
+  if not params.get_bool('IsOffroad') or params.get_bool('IsOnroad') or params.get_bool('IsEngaged'):
+    return None
+  flags = [params.get_bool(key) for key in ('ForceOffroad', 'ForceOffroadActive', 'ForceOffroadObserver')]
+  if not any(flags):
+    return 'offroad'
+  return 'powered_park' if all(flags) else None
+
+
+@lru_cache(maxsize=1)
+def parking_monitor():
+  from openpilot.cereal import messaging
+  return messaging.SubMaster(['carState', 'pandaStates', 'deviceState'])
+
+
+_parking_lock = threading.Lock()
+
+
+def strictly_parked(params, mode=None, *, wait=False):
+  from openpilot.common.forced_offroad import fresh, parked_reason
+  current = parking_mode(params)
+  if current is None or (mode is not None and current != mode):
+    return False
+  if current == 'offroad':
+    return True
+  # Vehicle-powered Chestnut can stay on in the existing read-only Park session.
+  # A requested toggle or a carState retained from before that session is insufficient.
+  try:
+    from openpilot.cereal import messaging
+  except ImportError:
+    return False
+  with _parking_lock:
+    deadline = time.monotonic() + (2 if wait else 0)
+    while True:
+      try:
+        sm = parking_monitor()
+        sm.update(100 if wait else 0)
+      except (OSError, messaging.IpcError):
+        return False
+      now = time.monotonic()
+      if parking_mode(params) != current:
+        return False
+      if all(fresh(sm, service, age, now) for service, age in (('deviceState', 1.5), ('carState', .5), ('pandaStates', .5))):
+        pandas = sm['pandaStates']
+        return (not sm['deviceState'].started and not parked_reason(sm, now) and not sm['carState'].canTimeout and
+                any(p.ignitionLine or p.ignitionCan for p in pandas) and
+                all(str(p.pandaType) != 'unknown' and str(p.safetyModel) in ('silent', 'noOutput') and not p.controlsAllowed for p in pandas))
+      if now >= deadline:
+        return False
 
 
 class WaitingForRecordings(ValueError):
@@ -23,16 +71,16 @@ class WaitingForRecordings(ValueError):
     self.inventory = inventory
 
 
-def guarded(command, offroad, progress, env=None):
+def guarded(command, offroad, progress, env=None, *, mode):
   from openpilot.selfdrive.alpamayo.install import ROOT, STATUS
-  # The installer, its package manager, and the GPU verifier all stop on ignition.
+  # Bind the installer, package manager and verifier to this parking session.
   if not offroad():
     raise ValueError('Park before preparing lat2v')
   ROOT.mkdir(parents=True, exist_ok=True)
   with (ROOT/'preparation.log').open('ab') as log:
     # A host-interpreter supervisor can still read Params while an isolated GPU
     # process runs. If the initiating Web/native UI exits, its entire job stops.
-    runner = [sys.executable, '-m', 'openpilot.selfdrive.alpamayo.carrot', str(os.getpid()),
+    runner = [sys.executable, '-m', 'openpilot.selfdrive.alpamayo.carrot', str(os.getpid()), mode,
               json.dumps(command), json.dumps({k: v for k, v in (env or {}).items() if os.environ.get(k) != v})]
     child = subprocess.Popen(runner, start_new_session=True, stdout=log, stderr=log)
     try:
@@ -77,17 +125,18 @@ def prepare_selection(offroad, progress=None):
   if HARDWARE.get_device_type() != 'mici':
     raise ValueError('lat2v requires a comma four')
   params = Params()
+  mode = parking_mode(params)
   def parked():
-    return offroad() and strictly_parked(params)
+    return mode is not None and offroad() and strictly_parked(params, mode)
   if not parked():
-    raise ValueError('Turn ignition off to prepare lat2v')
+    raise ValueError('Waiting for a confirmed parking session to prepare lat2v')
   if not install.complete():
     install.ROOT.mkdir(parents=True, exist_ok=True)
     install.status('prepare', 'Preparing pinned lat2v runtime and model')
-    guarded([sys.executable, '-m', 'openpilot.selfdrive.alpamayo.install'], parked, progress)
+    guarded([sys.executable, '-m', 'openpilot.selfdrive.alpamayo.install'], parked, progress, mode=mode)
   if not install.subtitles_ready():
     try:
-      guarded([sys.executable, '-m', 'openpilot.selfdrive.alpamayo.install', '--subtitles'], parked, progress)
+      guarded([sys.executable, '-m', 'openpilot.selfdrive.alpamayo.install', '--subtitles'], parked, progress, mode=mode)
     except ValueError:
       if not parked():
         raise
@@ -99,7 +148,7 @@ def prepare_selection(offroad, progress=None):
     config = json.loads(install.CONFIG.read_bytes())
     install.status('verify', 'lat2v: parked C4 camera replay on RX 9060')
     command = [config['python'], '-m', 'openpilot.selfdrive.alpamayo.qualify', Paths.log_root()]
-    guarded(command, parked, progress, worker_environment(config, Path(config['cache'])))
+    guarded(command, parked, progress, worker_environment(config, Path(config['cache'])), mode=mode)
     if not parked():
       raise ValueError('Ignition changed before lat2v verification completed')
     install.write(install.ROOT/'qualified', install.qualification_id()+'\n')
@@ -107,17 +156,36 @@ def prepare_selection(offroad, progress=None):
 
 class CarrotPlan:
   def __init__(self, messaging, params):
-    from openpilot.selfdrive.alpamayo.planner import BigModelState, PlanSelector
-    self.sock = messaging.sub_sock('alpamayoPlan')
-    self.selector = PlanSelector()
-    self.state = BigModelState(time.monotonic())
+    self.messaging = messaging
     self.params = params
+    self.sock = None
+
+  def set_connected(self, connected):
+    from openpilot.selfdrive.alpamayo.planner import BigModelState, PlanSelector
+    if connected == (self.sock is not None):
+      return
+    try:
+      self.sock = self.messaging.sub_sock('alpamayoPlan') if connected else None
+    except (OSError, self.messaging.IpcError):
+      return  # The GPU worker can still be starting. Retry at the next bridge poll.
+    self.selector = PlanSelector() if connected else None
+    self.state = BigModelState(time.monotonic()) if connected else None
+    self.params.put_bool('UsbGpuActive', False)
+    self.params.put_bool('UsbGpuLoading', connected)
+    self.params.put_bool('UsbGpuStartupFailed', False)
+    sunny_models.mark_load(True, None)
 
   def update(self, sm, event, local_action, lat_delay, long_delay, v_ego_stopping, radar_guard=False):
-    from openpilot.cereal import messaging
     from openpilot.selfdrive.alpamayo.planner import BigModelState
+    if self.sock is None:
+      return
     now = time.monotonic_ns()
-    for msg in messaging.drain_sock(self.sock):
+    try:
+      messages = self.messaging.drain_sock(self.sock)
+    except (OSError, self.messaging.IpcError):
+      self.set_connected(False)
+      return
+    for msg in messages:
       if msg.valid:
         self.selector.receive(msg.alpamayoPlan, now, msg.logMonoTime)
     cs, pose = sm['carState'], sm['livePose']
@@ -154,23 +222,23 @@ class CarrotPlan:
       sunny_models.mark_load(True, None if active else sunny_models.LAT2V)
 
 
-def run_parked(parent, command, environment):
+def run_parked(parent, mode, command, environment):
   from openpilot.common.params import Params
   from openpilot.selfdrive.alpamayo.install import ROOT, status
   from openpilot.selfdrive.alpamayo.runtime import storage_ok
   params = Params()
-  if os.getpgrp() != os.getpid() or os.getppid() != parent or not strictly_parked(params):
+  if os.getpgrp() != os.getpid() or os.getppid() != parent or not strictly_parked(params, mode, wait=True):
     return 1
   child = subprocess.Popen(command, env={**os.environ, **environment})
   while child.poll() is None:
     if not storage_ok(ROOT):
       status('error', 'Insufficient free space to preserve the recording reserve')
       os.killpg(os.getpid(), signal.SIGKILL)
-    if os.getppid() != parent or not strictly_parked(params):
+    if os.getppid() != parent or not strictly_parked(params, mode):
       os.killpg(os.getpid(), signal.SIGKILL)
     time.sleep(.2)
   return child.returncode
 
 
 if __name__ == '__main__':
-  sys.exit(run_parked(int(sys.argv[1]), json.loads(sys.argv[2]), json.loads(sys.argv[3])))
+  sys.exit(run_parked(int(sys.argv[1]), sys.argv[2], json.loads(sys.argv[3]), json.loads(sys.argv[4])))

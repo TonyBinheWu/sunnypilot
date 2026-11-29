@@ -15,11 +15,15 @@ def gpu_connected():
 def prepare_once(params, request):
   """Return seconds to the next check, or stop until the manager sees a new request."""
   request_id = request['id']
+  mode = carrot.parking_mode(params)
 
   def current():
-    return carrot.strictly_parked(params) and sunny.lat2v_request().get('id') == request_id
+    return carrot.strictly_parked(params, mode) and sunny.lat2v_request().get('id') == request_id
 
-  if request['state'] == 'failed' or not current():
+  if request['state'] == 'failed' or mode is None or not carrot.strictly_parked(params, mode, wait=True) or not current():
+    return None
+  if install.ready():
+    sunny.update_lat2v_request(request_id, 'saved', verified=lambda: carrot.strictly_parked(params, mode) and install.ready())
     return None
   if request['state'] == 'waiting_egpu' and install.complete() and not gpu_connected():
     return 5
@@ -56,7 +60,7 @@ def prepare_once(params, request):
     if not install.ready():
       raise ValueError('Parked GPU replay did not qualify this installation')
     sunny.update_lat2v_request(request_id, 'saved',
-                               verified=lambda: carrot.strictly_parked(params) and gpu_connected() and install.ready())
+                               verified=lambda: carrot.strictly_parked(params, mode) and gpu_connected() and install.ready())
     return None
   except carrot.WaitingForRecordings as exc:
     if current():

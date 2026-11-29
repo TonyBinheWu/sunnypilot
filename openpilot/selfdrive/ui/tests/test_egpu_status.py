@@ -18,11 +18,8 @@ def _method(path: Path, class_name: str, method_name: str) -> ast.FunctionDef:
 def test_both_device_huds_render_egpu_badge_with_shared_runtime_state():
   for path in HUD_PATHS:
     render = _method(path, "HudRenderer", "_render")
-    calls = [
-      node for node in ast.walk(render)
-      if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
-    ]
-    assert any(call.func.attr == "_draw_egpu_badge" for call in calls)
+    assert "self._overlay.draw(rect, self._paint" in ast.unparse(render)
+    assert "self._draw_egpu_badge(rect)" in ast.unparse(_method(path, "HudRenderer", "_paint"))
 
     badge = _method(path, "HudRenderer", "_draw_egpu_badge")
     badge_source = ast.unparse(badge)
@@ -75,7 +72,8 @@ def test_modeld_refreshes_hotplug_state_after_startup():
 
   assert "usbgpu_present_now = usbgpu_present()" in source
   assert 'put_bool_nonblocking("UsbGpuPresent", usbgpu_present_now)' in source
-  assert 'put_bool_nonblocking("UsbGpuCompiled", usbgpu_compiled_path() is not None)' in source
+  assert "lat2v.set_connected(usbgpu_present_now)" in source
+  assert 'put_bool_nonblocking("UsbGpuCompiled", lat2v_qualified if lat2v_requested else bool(sunny_big or usbgpu_compiled_path() is not None))' in source
 
 
 def test_modeld_waits_for_a_remembered_egpu_to_enumerate():
@@ -83,7 +81,7 @@ def test_modeld_waits_for_a_remembered_egpu_to_enumerate():
 
   assert "USBGPU_DISCOVERY_GRACE_SECONDS = 5.0" in source
   assert '_hardware_seen = params.get_bool("UsbGpuHardwareSeen")' in source
-  assert "if not _present and _compiled and _hardware_seen:" in source
+  assert "if not internal_primary and not lat2v_requested and not _present and _compiled and _hardware_seen:" in source
   assert "wait_for_usbgpu_present(USBGPU_DISCOVERY_GRACE_SECONDS, USBGPU_DISCOVERY_POLL_INTERVAL)" in source
 
 
@@ -98,7 +96,9 @@ def test_modeld_retries_transient_egpu_pcie_startup():
 def test_modeld_restarts_instead_of_racing_a_timed_out_egpu_loader():
   source = (UI_DIR.parent / "modeld" / "modeld.py").read_text(encoding="utf-8")
 
-  assert "USBGPU_MODEL_LOAD_TIMEOUT = 40" in source
+  assert "deadline = time.monotonic() + USBGPU_MODEL_LOAD_TIMEOUT" in source
+  assert "loader.join(max(0., deadline - time.monotonic()))" in source
+  assert "if loader.is_alive():" in source
   assert 'params.put_bool("UsbGpuStartupFailed", True)' in source
   assert 'raise RuntimeError("eGPU model loader did not terminate")' in source
 
@@ -114,7 +114,7 @@ def test_modeld_keeps_egpu_loading_until_first_output_is_published():
   assert "eGPU first model output published; startup complete" in source[clear:]
 
 
-def test_modeld_runs_internal_fallback_on_the_same_frame():
+def test_modeld_requests_fresh_camera_input_for_internal_fallback():
   source = (UI_DIR.parent / "modeld" / "modeld.py").read_text(encoding="utf-8")
 
   fallback = source[source.index("eGPU model failed, falling back to internal GPU"):]
@@ -122,8 +122,9 @@ def test_modeld_runs_internal_fallback_on_the_same_frame():
   loading_clear = fallback.index('params.put_bool("UsbGpuLoading", False)')
   pending_clear = fallback.index("usbgpu_startup_pending = False")
   assert "model = small_model" in fallback
-  assert "model_output = model.run(bufs, transforms, inputs, prepare_only)" in fallback
-  assert failed_set < loading_clear < pending_clear < fallback.index("model = small_model")
+  new_frame = fallback.index("last_vipc_frame_id = meta_main.frame_id")
+  assert failed_set < loading_clear < pending_clear < fallback.index("model = small_model") < new_frame
+  assert fallback.index("continue", new_frame) < fallback.index("mt2 = time.perf_counter()")
 
 
 def test_modeld_queues_tmux_capture_for_all_egpu_failure_paths():
@@ -143,7 +144,8 @@ def test_selfdrived_allows_five_seconds_for_egpu_fallback_to_settle():
   assert "def _big_model_settling" in source
   assert "self.big_model_active and not active" in source
   assert "self.big_model_ready_t + 5.0" in source
-  assert "and not big_model_settling" in source
+  assert "model_starting = big_model_settling and not self.model_startup_complete and not startup_fault" in source
+  assert "if model_starting and not model_inputs_ready:" in source
 
 
 def test_tinygrad_retries_interrupted_usb_event_waits():

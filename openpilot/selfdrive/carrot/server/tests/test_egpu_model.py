@@ -449,7 +449,7 @@ def test_web_model_selector_without_egpu(feature, monkeypatch, tmp_path):
         result = await change('large', sunny.LAT2V)
         if block == 'forced_offroad':
           assert result.status == 202 and (await result.json())['lat2v_install'] == {'state': 'waiting_offroad'}
-          assert (await state())['next']['large'] == 'n16'
+          assert (await state())['next']['large'] == sunny.LAT2V and (await state())['boot']['large'] == 'n16'
         else:
           assert result.status == 409 and (await result.json())['park_block'] == block
         assert app[driving_models.PREPARATION].task is None
@@ -465,7 +465,7 @@ def test_web_model_selector_without_egpu(feature, monkeypatch, tmp_path):
       finally:
         resume.set()
       await app[driving_models.PREPARATION].task
-      assert (await state())['job']['state'] == 'failed' and (await state())['next']['large'] == 'n16'
+      assert (await state())['job']['state'] == 'failed' and (await state())['next']['large'] == sunny.LAT2V
       assert (await change('small', 'cd210')).status == 409
       flags['IsOnroad'] = False
       for size in ('large', 'small'):
@@ -481,7 +481,7 @@ def test_web_model_selector_without_egpu(feature, monkeypatch, tmp_path):
       result = await change('large', sunny.LAT2V)
       assert result.status == 202 and (await result.json())['lat2v_install'] == {'state': 'queued'}
       queued = await state()
-      assert queued['lat2v_install'] == {'state': 'queued'} and queued['next']['large'] == 'flip-flop'
+      assert queued['lat2v_install'] == {'state': 'queued'} and queued['next']['large'] == sunny.LAT2V
       request_id = sunny.lat2v_request()['id']
       assert (await change('large', sunny.LAT2V)).status == 202 and sunny.lat2v_request()['id'] == request_id
       sunny.update_lat2v_request(request_id, 'waiting_egpu')
@@ -490,6 +490,12 @@ def test_web_model_selector_without_egpu(feature, monkeypatch, tmp_path):
       saved = await state()
       assert not saved['lat2v_install'] and saved['next']['large'] == 'lat2v'
       assert saved['boot']['large'] == 'n16' and saved['next']['primary'] == 'internal'
+      from openpilot.selfdrive.alpamayo import install as lat2v_install
+      monkeypatch.setattr(lat2v_install, 'ready', lambda: True)
+      result = await change('large', sunny.LAT2V)
+      assert result.status == 200
+      assert (await result.json())['job'] == {'state': 'saved', 'model': sunny.LAT2V}
+      assert not sunny.lat2v_request()
       monkeypatch.setattr(sunny, 'lat2v_supported', lambda: False)
       assert (await change('large', sunny.LAT2V)).status == 409
       assert not (await state())['lat2v_install']

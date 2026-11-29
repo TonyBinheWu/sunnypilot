@@ -2841,16 +2841,16 @@ msgid "Turn off openpilot"
 msgstr "關閉 openpilot"
 
 #: openpilot/common/sunny_models.py
-msgid "Forced offroad is active. Turn the ignition off."
-msgstr "強制非行車模式已啟用，請將車輛熄火。"
+msgid "Waiting for confirmed Park, standstill and inactive controls."
+msgstr "正在確認 P 檔、車輛靜止及駕駛輔助已解除。"
 
 #: openpilot/common/sunny_models.py
-msgid "Disengage assistance and turn the ignition off."
-msgstr "請先解除駕駛輔助，再將車輛熄火。"
+msgid "Disengage assistance and park the vehicle."
+msgstr "請解除駕駛輔助並停妥車輛。"
 
 #: openpilot/common/sunny_models.py
-msgid "Wait for ignition-off offroad mode."
-msgstr "請熄火並等待車機進入非行車模式。"
+msgid "Turn the ignition off or enable forced offroad in Park."
+msgstr "請熄火，或在 P 檔啟用「強制非行車模式」。"
 
 #: openpilot/selfdrive/ui/lib/model_choices.py
 msgid "Select again"
@@ -2865,8 +2865,8 @@ msgid "Queued for download"
 msgstr "已排程下載"
 
 #: openpilot/selfdrive/ui/lib/model_choices.py
-msgid "Queued · waiting for ignition off"
-msgstr "已排程，等待車輛熄火"
+msgid "Queued · waiting for ignition off or confirmed parked mode"
+msgstr "已排程，等待熄火或確認進入 P 檔非行車模式"
 
 #: openpilot/selfdrive/ui/lib/model_choices.py
 msgid "Preparing model on C4"

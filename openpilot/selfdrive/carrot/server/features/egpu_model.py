@@ -243,8 +243,8 @@ async def api_library(request: web.Request) -> web.Response:
     from openpilot.common.sunny_models import cancel_lat2v_request, choice_lock
     def select_legacy_preset():
       with choice_lock():
-        cancel_lat2v_request()
         catalog.select(key)
+        cancel_lat2v_request()
     await asyncio.to_thread(select_legacy_preset)
     return web.json_response({'ok': True, 'library': await asyncio.to_thread(library.status)})
   except (ValueError, OSError) as exc:

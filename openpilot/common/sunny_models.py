@@ -21,9 +21,9 @@ from openpilot.common.model_download import copy_download, notify
 LAT2V = 'lat2v'
 LAT2V_NAME = 'lat2v (Nvidia)'
 LAT2V_PARK_MESSAGES = {
-  'forced_offroad': 'Forced offroad is active. Turn the ignition off.',
-  'engaged': 'Disengage assistance and turn the ignition off.',
-  'offroad': 'Wait for ignition-off offroad mode.',
+  'forced_offroad': 'Waiting for confirmed Park, standstill and inactive controls.',
+  'engaged': 'Disengage assistance and park the vehicle.',
+  'offroad': 'Turn the ignition off or enable forced offroad in Park.',
 }
 
 RUNTIME_REF = '92b742f711c7d216fd3ed7a46a30a959e3c43bd4'
@@ -122,7 +122,10 @@ def prefs(boot=False):
 
 
 def key_for(big, boot=False):
-  key = prefs(boot).get('big' if big else 'small')
+  selection = prefs(boot)
+  if big and not boot and lat2v_request(selection):
+    return LAT2V
+  key = selection.get('big' if big else 'small')
   if big and key == LAT2V:
     return key
   return key if isinstance(key, str) and catalog().get(key, {}).get('big') is big else None
@@ -130,7 +133,10 @@ def key_for(big, boot=False):
 
 def save(field, value):
   with library.library_lock():
-    library.atomic_json(directory() / 'selection.json', {**prefs(), field: value})
+    selection = prefs()
+    if field == 'big':
+      selection.pop('lat2v_install', None)
+    library.atomic_json(directory() / 'selection.json', {**selection, field: value})
 
 
 def lat2v_supported():
@@ -173,8 +179,14 @@ def lat2v_install_status(park_block):
 
 
 def queue_lat2v():
+  from openpilot.selfdrive.alpamayo.install import ready
   with library.library_lock():
     selection = prefs()
+    if ready():
+      if 'lat2v_install' in selection or selection.get('big') != LAT2V:
+        selection.pop('lat2v_install', None)
+        library.atomic_json(directory() / 'selection.json', {**selection, 'big': LAT2V})
+      return {}
     request = lat2v_request(selection)
     if not request or request['state'] == 'failed':
       request = {'id': uuid.uuid4().hex, 'state': 'queued'}
@@ -317,8 +329,6 @@ def choose_model(big, key, offroad, progress=None, *, params=None):
       return queue_lat2v()
     if not offroad():
       raise ValueError('Park before selecting a model')
-    if big and (catalog().get(key, {}).get('big') is True or key in library.available()):
-      cancel_lat2v_request()
     if key in catalog():
       select(big, key, offroad, progress)
     else:
@@ -340,11 +350,20 @@ def freeze_boot():
   with library.library_lock():
     if prefs(True).get('boot') != library.boot_id():
       selection = prefs()
-      if selection.get('big') == LAT2V and not lat2v_request(selection) and lat2v_supported():
+      pending = lat2v_request(selection)
+      if pending or selection.get('big') == LAT2V:
         from openpilot.selfdrive.alpamayo.install import ready
-        if not ready():
+        supported = lat2v_supported()
+        qualified = supported and ready()
+        if pending and qualified:
+          selection.pop('lat2v_install')
+          selection['big'] = LAT2V
+          library.atomic_json(directory() / 'selection.json', selection)
+        elif supported and not pending and not qualified:
           selection['lat2v_install'] = {'id': uuid.uuid4().hex, 'state': 'queued'}
           library.atomic_json(directory() / 'selection.json', selection)
+        if not qualified and selection.get('big') == LAT2V:
+          selection.pop('big')  # Only the selection file keeps the choice pending requalification.
       selection.pop('lat2v_install', None)
       library.atomic_json(directory() / 'boot.json', {**selection, 'boot': library.boot_id()})
 

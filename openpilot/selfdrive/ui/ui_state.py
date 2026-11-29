@@ -243,15 +243,22 @@ class UIState:
     # Runtime may temporarily fall back to the previous model's PKL. Keep the
     # UI completion state tied to the active model so that fallback use does
     # not look like the newly downloaded model was already compiled.
-    self.usbgpu_compiled = active_usbgpu_compiled_path() is not None
-    self.usbgpu_compile_pending = usbgpu_compile_pending()
-    self.usbgpu_delivery_badge = delivery_badge(read_big_model_status(model_cache_dir()))
+    from openpilot.common import sunny_models
+    if sunny_models.key_for(True, boot=True) == sunny_models.LAT2V and not sunny_models.internal_primary(True):
+      from openpilot.selfdrive.alpamayo.install import ready
+      self.usbgpu_compiled = ready()
+      self.usbgpu_compile_pending = False
+      self.usbgpu_delivery_badge = self.usbgpu_recovery_badge = self.jetlink_badge = None
+    else:
+      from openpilot.common.jetlink_status import badge
+      self.usbgpu_compiled = active_usbgpu_compiled_path() is not None
+      self.usbgpu_compile_pending = usbgpu_compile_pending()
+      self.usbgpu_delivery_badge = delivery_badge(read_big_model_status(model_cache_dir()))
+      self.usbgpu_recovery_badge = recovery_badge(read_egpu_recovery())
+      self.jetlink_badge = badge()
     self.usbgpu_loading = self.params.get_bool("UsbGpuLoading")
     self.usbgpu_active = self.params.get_bool("UsbGpuActive")
     self.usbgpu_startup_failed = self.params.get_bool("UsbGpuStartupFailed")
-    self.usbgpu_recovery_badge = recovery_badge(read_egpu_recovery())
-    from openpilot.common.jetlink_status import badge
-    self.jetlink_badge = badge()
 
     self._param_update_time = time.monotonic()
 

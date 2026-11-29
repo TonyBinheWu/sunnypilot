@@ -1540,15 +1540,15 @@ msgid "Turn off openpilot"
 msgstr ""
 
 #: openpilot/common/sunny_models.py
-msgid "Forced offroad is active. Turn the ignition off."
+msgid "Waiting for confirmed Park, standstill and inactive controls."
 msgstr ""
 
 #: openpilot/common/sunny_models.py
-msgid "Disengage assistance and turn the ignition off."
+msgid "Disengage assistance and park the vehicle."
 msgstr ""
 
 #: openpilot/common/sunny_models.py
-msgid "Wait for ignition-off offroad mode."
+msgid "Turn the ignition off or enable forced offroad in Park."
 msgstr ""
 
 #: openpilot/selfdrive/ui/lib/model_choices.py
@@ -1564,7 +1564,7 @@ msgid "Queued for download"
 msgstr ""
 
 #: openpilot/selfdrive/ui/lib/model_choices.py
-msgid "Queued · waiting for ignition off"
+msgid "Queued · waiting for ignition off or confirmed parked mode"
 msgstr ""
 
 #: openpilot/selfdrive/ui/lib/model_choices.py

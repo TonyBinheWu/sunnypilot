@@ -11,15 +11,15 @@ const EN = {
   receiving: "received",
   failed: "Preparation failed. Check the connection and free space, then select the model again.",
   load_failed: "Model failed to load this boot", saved: "Saved for next boot", jetson: "Jetson preset",
-  lat2v_forced_offroad: "Forced offroad is active. Turn the ignition off.",
-  lat2v_engaged: "Disengage assistance and turn the ignition off.",
-  lat2v_offroad: "Wait for ignition-off offroad mode.",
+  lat2v_forced_offroad: "Waiting for confirmed Park, standstill and inactive controls.",
+  lat2v_engaged: "Disengage assistance and park the vehicle.",
+  lat2v_offroad: "Turn the ignition off or enable forced offroad in Park.",
   lat2v_unsaved: "Preparation stopped before the choice was saved.",
   lat2v_retry: "Prepare lat2v again",
   lat2v_diagnostics: "Export lat2v diagnostics",
   lat2v_unsupported: "Requires a comma four",
   lat2v_queued: "Queued for download",
-  lat2v_waiting_offroad: "Queued · waiting for ignition off; keep the C4 powered to continue",
+  lat2v_waiting_offroad: "Queued · waiting for ignition off or confirmed parked mode",
   lat2v_preparing: "Preparing model on C4",
   lat2v_retry_download: "Download interrupted · will retry",
   lat2v_waiting_egpu: "Downloaded · waiting for powered 5 Gbps Chestnut",
@@ -165,7 +165,7 @@ export async function renderDrivingLibrary(root, library) {
     for (const input of root.querySelectorAll("select")) input.disabled = true;
     try {
       const reply = await postJson("/api/driving-models/selection", {field, value});
-      if (reply.lat2v_install) latest = {...latest, selector: {...latest.selector, lat2v_install: reply.lat2v_install, job: {}}};
+      if (reply.lat2v_install) latest = {...latest, selector: {...latest.selector, lat2v_install: reply.lat2v_install, job: reply.job || {}}};
       else if (reply.job) latest = {...latest, selector: {...latest.selector, job: reply.job}};
     } catch (error) {
       const reason = error.payload?.park_block;
@@ -221,7 +221,7 @@ export async function renderDrivingLibrary(root, library) {
     root.append(note);
   }
   if (job?.state !== "preparing" && (install.state === "failed" ||
-      (!install.state && ((job?.model === "lat2v" && job.state === "failed") || state.next.large === "lat2v")))) {
+      (!install.state && job?.model === "lat2v" && job.state === "failed"))) {
     const retry = element("button", t("lat2v_retry"));
     retry.type = "button";
     retry.className = "btn btn-secondary";

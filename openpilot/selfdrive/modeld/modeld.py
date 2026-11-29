@@ -268,7 +268,7 @@ def main(demo=False):
   _compiled = lat2v_qualified if lat2v_requested else bool(sunny_big or usbgpu_pkl_path is not None)
   _hardware_seen = params.get_bool("UsbGpuHardwareSeen")
   _present = usbgpu_present()
-  if not internal_primary and not _present and _compiled and _hardware_seen:
+  if not internal_primary and not lat2v_requested and not _present and _compiled and _hardware_seen:
     cloudlog.warning(
       f"eGPU USB not present at modeld start; waiting up to {USBGPU_DISCOVERY_GRACE_SECONDS:.1f}s for SuperSpeed enumeration"
     )
@@ -280,7 +280,7 @@ def main(demo=False):
   _startup_failed = params.get_bool("UsbGpuStartupFailed")
   lat2v = None
   if lat2v_requested:
-    _startup_failed = not (_present and lat2v_qualified)
+    _startup_failed = not lat2v_qualified
     params.put_bool("UsbGpuStartupFailed", _startup_failed)
     if not _startup_failed:
       from openpilot.selfdrive.alpamayo.carrot import CarrotPlan
@@ -293,8 +293,10 @@ def main(demo=False):
   if _present or _compiled:
     params.put_bool("UsbGpuHardwareSeen", True)
   params.put_bool("UsbGpuCompiled", _compiled)
-  params.put_bool("UsbGpuLoading", USBGPU or lat2v is not None)
+  params.put_bool("UsbGpuLoading", USBGPU)
   params.put_bool("UsbGpuActive", False)
+  if lat2v is not None:
+    lat2v.set_connected(_present)
   if _present and (not _compiled or _startup_failed):
     queue_usbgpu_error_tmux(params, "USB present but eGPU model unavailable at startup")
   use_wide_camera = bool(params.get("UseWideCamera", return_default=True))
@@ -529,6 +531,8 @@ def main(demo=False):
       # eGPU power follows ignition on the vehicle. Keep UI state current when
       # the shared USB hub is connected or removed after modeld starts.
       usbgpu_present_now = usbgpu_present()
+      if lat2v is not None:
+        lat2v.set_connected(usbgpu_present_now)
       params.put_bool_nonblocking("UsbGpuPresent", usbgpu_present_now)
       if usbgpu_present_now:
         params.put_bool_nonblocking("UsbGpuHardwareSeen", True)

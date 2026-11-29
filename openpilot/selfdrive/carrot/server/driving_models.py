@@ -56,6 +56,9 @@ class PublishedModel:
       return None
     try:
       from openpilot.cereal import messaging
+    except ImportError:
+      return None
+    try:
       if self.sock is None:
         self.sock = messaging.sub_sock('modelV2', conflate=True)
       event = messaging.recv_one_or_none(self.sock)
@@ -67,7 +70,7 @@ class PublishedModel:
           'internal', 'usbGpu', 'jetlink') else None
       if self.stamp > 0 and 0 <= time.monotonic_ns() - self.stamp < 1_000_000_000:
         return self.identity
-    except (ImportError, OSError, RuntimeError, ValueError, AttributeError):
+    except (messaging.IpcError, OSError, RuntimeError, ValueError, AttributeError):
       self.sock = None
     self.identity = None
     return None
@@ -125,7 +128,10 @@ async def change(request):
     if job.task is not None and not job.task.done():
       raise ValueError('Another model selection is in progress')
     if is_lat2v:
-      await asyncio.to_thread(sunny_models.choose_model, True, value, lambda: offroad(params), params=params)
+      installation = await asyncio.to_thread(sunny_models.choose_model, True, value, lambda: offroad(params), params=params)
+      if not installation:
+        job.job = {'state': 'saved', 'model': value}
+        return web.json_response({'ok': True, 'job': job.job, 'lat2v_install': {}})
       job.job = {}
       return web.json_response({'ok': True, 'lat2v_install': sunny_models.lat2v_install_status(sunny_models.lat2v_park_block(params))},
                                status=202)

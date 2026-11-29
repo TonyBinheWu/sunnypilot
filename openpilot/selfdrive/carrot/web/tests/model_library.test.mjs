@@ -66,11 +66,11 @@ test('shared tools render both model catalogs without an eGPU and submit the sel
   const failed = {state: 'failed', model: 'lat2v', park_block: 'forced_offroad'};
   await renderLibrary({...data, selector: {...selector, lat2v_park_block: 'forced_offroad', job: failed}});
   assert.ok(root.querySelectorAll('option').find(e => e.value === 'lat2v').disabled);
-  assert.match(root.querySelectorAll('p').map(e => e.textContent).join(' '), /Forced offroad is active/);
+  assert.match(root.querySelectorAll('p').map(e => e.textContent).join(' '), /Waiting for confirmed Park/);
   assert.ok(root.querySelector('button').disabled);
   await renderLibrary({...data, selector: {...selector, lat2v_park_block: null, job: failed}});
   assert.ok(!root.querySelectorAll('option').find(e => e.value === 'lat2v').disabled);
-  assert.doesNotMatch(root.querySelectorAll('p').map(e => e.textContent).join(' '), /Forced offroad is active/);
+  assert.doesNotMatch(root.querySelectorAll('p').map(e => e.textContent).join(' '), /Waiting for confirmed Park/);
   assert.equal(root.querySelector('select').dataset.field, 'small');
   assert.equal(root.querySelectorAll('select').find(e => e.dataset.field === 'large').value, 'n16');
   await root.querySelector('button').events.click();
@@ -80,6 +80,8 @@ test('shared tools render both model catalogs without an eGPU and submit the sel
   }
   const paragraphs = () => root.querySelectorAll('p').map(e => e.textContent).join(' ');
   const live = {source: 'usbGpu', id: 'sunny-b'};
+  await showInstall({}, {offroad: false, runtime: {source: 'usbGpu', id: 'lat2v'}});
+  assert.match(paragraphs(), /Model producing driving predictions · lat2v \(Nvidia\) · USB eGPU/);
   await showInstall({}, {offroad: false, runtime: live});
   assert.match(paragraphs(), /Model producing driving predictions · SP large · USB eGPU/);
   await showInstall({}, {offroad: false, runtime: {source: 'internal', id: 'cd210'}});
@@ -122,6 +124,7 @@ test('shared tools render both model catalogs without an eGPU and submit the sel
   assert.match(paragraphs(), /Verification failed · No suitable recordings/);
   assert.ok(!root.querySelector('button').disabled);
   await showInstall({}, {next: {...selector.next, large: 'lat2v'}});
+  assert.ok(!root.querySelector('button'));
   assert.match(paragraphs(), /Saved for next boot/);
   await showInstall({}, {lat2v_supported: false});
   assert.ok(root.querySelectorAll('option').find(e => e.value === 'lat2v').disabled);

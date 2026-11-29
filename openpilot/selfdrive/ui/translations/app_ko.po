@@ -2155,16 +2155,16 @@ msgid "Turn off openpilot"
 msgstr "오픈파일럿 끄기"
 
 #: openpilot/common/sunny_models.py
-msgid "Forced offroad is active. Turn the ignition off."
-msgstr "강제 오프로드 모드입니다. 차량 시동을 꺼 주세요."
+msgid "Waiting for confirmed Park, standstill and inactive controls."
+msgstr "P단 정차 및 주행 보조 해제를 확인하는 중입니다."
 
 #: openpilot/common/sunny_models.py
-msgid "Disengage assistance and turn the ignition off."
-msgstr "주행 보조를 해제하고 차량 시동을 꺼 주세요."
+msgid "Disengage assistance and park the vehicle."
+msgstr "주행 보조를 해제하고 주차하세요."
 
 #: openpilot/common/sunny_models.py
-msgid "Wait for ignition-off offroad mode."
-msgstr "시동을 끄고 오프로드 화면이 나타날 때까지 기다려 주세요."
+msgid "Turn the ignition off or enable forced offroad in Park."
+msgstr "시동을 끄거나 P단에서 강제 오프로드 모드를 켜세요."
 
 #: openpilot/selfdrive/ui/lib/model_choices.py
 msgid "Select again"
@@ -2179,8 +2179,8 @@ msgid "Queued for download"
 msgstr "다운로드 대기 중"
 
 #: openpilot/selfdrive/ui/lib/model_choices.py
-msgid "Queued · waiting for ignition off"
-msgstr "대기 중 · 시동을 끄면 준비합니다"
+msgid "Queued · waiting for ignition off or confirmed parked mode"
+msgstr "예약됨 · 시동 끄기 또는 P단 오프로드 모드 확인 대기 중"
 
 #: openpilot/selfdrive/ui/lib/model_choices.py
 msgid "Preparing model on C4"

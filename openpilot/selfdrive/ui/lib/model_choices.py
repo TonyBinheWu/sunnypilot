@@ -9,7 +9,7 @@ from openpilot.system.ui.lib.multilang import tr
 
 LAT2V_INSTALL_TEXT = {
   'queued': 'Queued for download',
-  'waiting_offroad': 'Queued · waiting for ignition off',
+  'waiting_offroad': 'Queued · waiting for ignition off or confirmed parked mode',
   'preparing': 'Preparing model on C4',
   'retry_download': 'Download interrupted · will retry',
   'waiting_egpu': 'Downloaded · waiting for powered 5 Gbps Chestnut',
