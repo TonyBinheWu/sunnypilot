@@ -72,7 +72,10 @@ def worker_environment(config, cache):
   from openpilot.selfdrive.alpamayo.install import ROOT, LLVM_FILE
   runtime = ROOT/'runtime'
   libraries = os.pathsep.join(filter(None, (str(runtime), os.environ.get('LD_LIBRARY_PATH'))))
-  return dict(os.environ, LLVM_PATH=str(runtime/LLVM_FILE), LD_LIBRARY_PATH=libraries, PYTHONPATH=os.pathsep.join(map(str, paths)), PYTHONNOUSERSITE='1',
+  # The vehicle checkout also exposes its own tinygrad. Keep the pinned path
+  # first even when a worker is launched with python -m or -c from that checkout.
+  return dict(os.environ, LLVM_PATH=str(runtime/LLVM_FILE), LD_LIBRARY_PATH=libraries,
+              PYTHONPATH=os.pathsep.join(map(str, paths)), PYTHONSAFEPATH='1', PYTHONNOUSERSITE='1',
               DEV='USB+AMD:LLVM', GMMU='0', TC_OPT='2', HF_HUB_OFFLINE='1', TRANSFORMERS_OFFLINE='1',
               XDG_CACHE_HOME=str(cache), CACHEDB=str(cache/'compiler-cache.db'))
 

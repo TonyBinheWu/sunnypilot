@@ -1,6 +1,7 @@
 from types import SimpleNamespace
 import os
 import subprocess
+import sys
 
 import numpy as np
 import pytest
@@ -33,6 +34,18 @@ def test_compiler_probe_uses_both_pinned_libraries_and_reports_loader_error(monk
   with pytest.raises(RuntimeError, match='compiler load failed: OSError: libz3.so.4 missing'):
     install.install_compiler(config)
   assert os.environ['LD_LIBRARY_PATH'] == 'system-libraries'
+
+
+@pytest.mark.parametrize('command', [['-c', 'import tinygrad'], ['-m', 'tinygrad']])
+def test_worker_imports_pinned_tinygrad_from_any_launch_directory(tmp_path, command):
+  from openpilot.selfdrive.alpamayo.shadowd import worker_environment
+  checkout, pinned = tmp_path/'checkout', tmp_path/'pinned'
+  for path in (checkout, pinned):
+    path.mkdir()
+    (path/'tinygrad.py').write_text(f'print({path.name!r})')
+  env = worker_environment({'tinygrad': str(pinned)}, tmp_path)
+  result = subprocess.run([sys.executable, *command], env=env, cwd=checkout, capture_output=True, text=True, check=True)
+  assert result.stdout.strip() == 'pinned'
 
 
 def test_failed_replay_retries_after_package_changes_only(monkeypatch, tmp_path):
