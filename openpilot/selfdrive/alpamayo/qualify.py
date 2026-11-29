@@ -211,6 +211,6 @@ def qualify(root):
 if __name__ == '__main__':
   try:
     sys.exit(0 if qualify(Path(sys.argv[1])) else 2)
-  except ValueError as exc:
-    install.status('error', str(exc))
+  except Exception as exc:
+    install.status('error', f'{type(exc).__name__}: {exc}'[:640])
     raise

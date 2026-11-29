@@ -10,6 +10,7 @@ from types import SimpleNamespace
 import pytest
 
 from openpilot.selfdrive.modeld import precompiled_runner as runner
+from openpilot.selfdrive.modeld.sunny_runner import SunnyModelState
 
 
 @pytest.mark.parametrize('recovery', [False, True])
@@ -84,7 +85,8 @@ def test_fallback_handler_discards_failed_camera_before_internal_inference():
   events = []
   internal = SimpleNamespace(reset=lambda: reset.append(True), run=lambda *a: pytest.fail('stale frame inference'))
   params = SimpleNamespace(get_bool=lambda _: True, put_bool=lambda *a: None)
-  scope = {'params': params, 'small_model': internal, 'cloudlog': SimpleNamespace(exception=lambda *a: None),
+  scope = {'params': params, 'small_model': internal, 'model': object(), 'SunnyModelState': SunnyModelState,
+           'cloudlog': SimpleNamespace(exception=lambda *a: None),
            'log_event': lambda event, **fields: events.append((event, fields)),
            'queue_usbgpu_error_tmux': lambda *a: None, 'internal_needs_reset': True,
            'egpu_recovery': None, 'meta_main': SimpleNamespace(frame_id=41), 'published': []}

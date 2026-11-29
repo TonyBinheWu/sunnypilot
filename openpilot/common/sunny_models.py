@@ -352,12 +352,17 @@ def freeze_boot():
       selection = prefs()
       pending = lat2v_request(selection)
       if pending or selection.get('big') == LAT2V:
-        from openpilot.selfdrive.alpamayo.install import ready
+        from openpilot.selfdrive.alpamayo.install import complete, ready
         supported = lat2v_supported()
         qualified = supported and ready()
         if pending and qualified:
           selection.pop('lat2v_install')
           selection['big'] = LAT2V
+          library.atomic_json(directory() / 'selection.json', selection)
+        elif supported and pending.get('state') == 'failed' and not complete():
+          # A failed replay applies to the old package. Resume the same user
+          # request when an updated runtime needs installing on the next boot.
+          selection['lat2v_install'] = {'id': pending['id'], 'state': 'queued'}
           library.atomic_json(directory() / 'selection.json', selection)
         elif supported and not pending and not qualified:
           selection['lat2v_install'] = {'id': uuid.uuid4().hex, 'state': 'queued'}

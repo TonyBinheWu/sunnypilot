@@ -70,7 +70,9 @@ def worker_environment(config, cache):
   repository = Path(__file__).resolve().parents[3]
   paths = [Path(config['tinygrad']), repository, repository/'opendbc_repo']
   from openpilot.selfdrive.alpamayo.install import ROOT, LLVM_FILE
-  return dict(os.environ, LLVM_PATH=str(ROOT/'runtime'/LLVM_FILE), PYTHONPATH=os.pathsep.join(map(str, paths)), PYTHONNOUSERSITE='1',
+  runtime = ROOT/'runtime'
+  libraries = os.pathsep.join(filter(None, (str(runtime), os.environ.get('LD_LIBRARY_PATH'))))
+  return dict(os.environ, LLVM_PATH=str(runtime/LLVM_FILE), LD_LIBRARY_PATH=libraries, PYTHONPATH=os.pathsep.join(map(str, paths)), PYTHONNOUSERSITE='1',
               DEV='USB+AMD:LLVM', GMMU='0', TC_OPT='2', HF_HUB_OFFLINE='1', TRANSFORMERS_OFFLINE='1',
               XDG_CACHE_HOME=str(cache), CACHEDB=str(cache/'compiler-cache.db'))
 

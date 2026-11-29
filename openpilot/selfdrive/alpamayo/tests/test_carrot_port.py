@@ -1,4 +1,5 @@
 from types import SimpleNamespace
+import os
 import subprocess
 
 import numpy as np
@@ -12,6 +13,41 @@ from openpilot.selfdrive.alpamayo.carrot import strictly_parked
 from openpilot.selfdrive.alpamayo.planner import MAX_LATENCY, PlanSelector
 from openpilot.selfdrive.alpamayo.selected.frozen import manifest, verify_assets
 from openpilot.selfdrive.controls.lib.near_radar import ClosingLead, occupied_side
+
+
+def test_compiler_probe_uses_both_pinned_libraries_and_reports_loader_error(monkeypatch, tmp_path):
+  monkeypatch.setattr(install, 'ROOT', tmp_path)
+  monkeypatch.setattr(install, 'status', lambda *args: None)
+  monkeypatch.setenv('LD_LIBRARY_PATH', 'system-libraries')
+  libraries = []
+  monkeypatch.setattr(install, 'install_compiler_library', lambda name, *pins: libraries.append(name))
+  config = {'python': 'isolated-python', 'tinygrad': 'pinned-tinygrad', 'cache': str(tmp_path/'cache')}
+  def probe(command, *, env, capture_output, text):
+    assert libraries == [install.LLVM_FILE, 'libz3.so.4']
+    assert command[:2] == [config['python'], '-c']
+    assert env['LLVM_PATH'] == str(tmp_path/'runtime'/install.LLVM_FILE)
+    assert env['LD_LIBRARY_PATH'].split(os.pathsep) == [str(tmp_path/'runtime'), 'system-libraries']
+    assert env['PYTHONPATH'].split(os.pathsep)[0] == config['tinygrad']
+    return subprocess.CompletedProcess(command, 1, stderr='Traceback\nOSError: libz3.so.4 missing\n')
+  monkeypatch.setattr(install.subprocess, 'run', probe)
+  with pytest.raises(RuntimeError, match='compiler load failed: OSError: libz3.so.4 missing'):
+    install.install_compiler(config)
+  assert os.environ['LD_LIBRARY_PATH'] == 'system-libraries'
+
+
+def test_failed_replay_retries_after_package_changes_only(monkeypatch, tmp_path):
+  monkeypatch.setenv('CARROT_BIG_MODEL_DIR', str(tmp_path))
+  monkeypatch.setattr(sunny_models, 'lat2v_supported', lambda: True)
+  monkeypatch.setattr(install, 'ready', lambda: False)
+  request = sunny_models.queue_lat2v()
+  sunny_models.update_lat2v_request(request['id'], 'failed', 'Previous GPU replay error')
+  for boot, complete, state in [('first', True, 'failed'), ('second', False, 'queued')]:
+    monkeypatch.setattr(sunny_models.library, 'boot_id', lambda: boot)
+    monkeypatch.setattr(install, 'complete', lambda: complete)
+    sunny_models.freeze_boot()
+    assert sunny_models.lat2v_request()['id'] == request['id']
+    assert sunny_models.lat2v_request()['state'] == state
+    assert sunny_models.key_for(True, boot=True) != sunny_models.LAT2V
 
 
 def test_runtime_resumes_after_ignition_interrupts_dependency_install(monkeypatch, tmp_path):

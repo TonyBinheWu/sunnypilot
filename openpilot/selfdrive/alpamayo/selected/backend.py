@@ -16,6 +16,15 @@ class WGPCompiler(AMDLLVMCompiler):
     return WGPCompiler, (self.arch,)
 
 
+def check_llvm():
+  from tinygrad.runtime.autogen import llvm
+  major, minor, patch = (ctypes.c_uint32() for _ in range(3))
+  llvm.LLVMGetVersion(ctypes.byref(major), ctypes.byref(minor), ctypes.byref(patch))
+  if major.value != 22:
+    raise RuntimeError(f'Selected arithmetic requires LLVM22; found {major.value}')
+  return major.value, minor.value, patch.value
+
+
 class Backend:
   active = False
 
@@ -25,11 +34,7 @@ class Backend:
     if timeout_ms <= 0:
       raise ValueError('Device timeout must be positive')
     verify_assets()
-    from tinygrad.runtime.autogen import llvm
-    major, minor, patch = (ctypes.c_uint32() for _ in range(3))
-    llvm.LLVMGetVersion(ctypes.byref(major), ctypes.byref(minor), ctypes.byref(patch))
-    if major.value != 22:
-      raise RuntimeError(f'Selected arithmetic requires LLVM22; found {major.value}')
+    check_llvm()
     from tinygrad.runtime import ops_amd
     self.device = Device[Device.DEFAULT]
     if self.device.arch != 'gfx1200' or str(self.device.renderer.target) != 'USB+AMD:LLVM:gfx1200':

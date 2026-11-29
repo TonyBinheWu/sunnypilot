@@ -295,23 +295,39 @@ LLVM_FILE = 'libLLVM.so.22.1'
 LLVM_HASH = '901f390e839b2168fa97c1b30af3a9c97e187a3af35bc1cafd1f4bd188dd9e0b'
 
 
-def install_compiler():
-  target = ROOT/'runtime'/LLVM_FILE
-  if verified(target, LLVM_HASH, 144692360):
+def install_compiler_library(name, size, digest, url, archive_size, archive_digest):
+  target = ROOT/'runtime'/name
+  if verified(target, digest, size):
     return
   # Ubuntu Noble arm64, the same userspace ABI as C4 AGNOS. Extract locally;
   # dpkg-deb --extract does not install a system package or run maintainer scripts.
   import tempfile
-  package = 'libllvm22_22.1.8~++20260714014902+ca7933e47d3a-1~exp1~20260714135019.80_arm64.deb'
-  archive = ROOT/'downloads'/package
-  download('https://apt.llvm.org/noble/pool/main/l/llvm-toolchain-22/'+package, archive,
-           '73dd23fb06588c63b3e6ddb9f35c464e874e0967a88b706c97eb64ddb8580970', 30997114, 'LLVM 22')
+  archive = ROOT/'downloads'/url.rsplit('/', 1)[1]
+  download(url, archive, archive_digest, archive_size, name)
   with tempfile.TemporaryDirectory(dir=target.parent) as tmp:
     subprocess.run(['dpkg-deb', '--extract', str(archive), tmp], check=True)
-    source = Path(tmp)/'usr/lib/aarch64-linux-gnu'/LLVM_FILE
-    if file_sha256(source) != LLVM_HASH:
-      raise ValueError('LLVM 22 library digest mismatch')
+    source = Path(tmp)/'usr/lib/aarch64-linux-gnu'/name
+    if source.stat().st_size != size or file_sha256(source) != digest:
+      raise ValueError(f'{name} library digest mismatch')
     os.replace(source, target)
+
+
+def install_compiler(config):
+  from openpilot.selfdrive.alpamayo.shadowd import worker_environment
+  status('compiler', 'Preparing and checking the RX 9060 compiler')
+  package = 'libllvm22_22.1.8~++20260714014902+ca7933e47d3a-1~exp1~20260714135019.80_arm64.deb'
+  install_compiler_library(LLVM_FILE, 144692360, LLVM_HASH, 'https://apt.llvm.org/noble/pool/main/l/llvm-toolchain-22/'+package,
+                           30997114, '73dd23fb06588c63b3e6ddb9f35c464e874e0967a88b706c97eb64ddb8580970')
+  install_compiler_library('libz3.so.4', 15078472, 'ab6047880a8135653710cfeb65df78e3c5e289910ba8ff310f7e82a4d97bec74',
+                           'https://ports.ubuntu.com/ubuntu-ports/pool/universe/z/z3/libz3-4_4.8.12-3.1build1_arm64.deb',
+                           5492238, '7297a82d2c3eee4909108ddfb4d11a04cae10868ad03ee469efed0e9f8250959')
+  # Use the same interpreter, ELF loader environment and tinygrad bindings as
+  # both replay and live inference. This probe also runs when USB is absent.
+  probe = subprocess.run([config['python'], '-c', 'from openpilot.selfdrive.alpamayo.selected.backend import check_llvm; check_llvm()'],
+                         env=worker_environment(config, Path(config['cache'])), capture_output=True, text=True)
+  if probe.returncode:
+    lines = probe.stderr.strip().splitlines()
+    raise RuntimeError('lat2v compiler load failed: ' + (lines[-1][:512] if lines else f'exit {probe.returncode}'))
 
 
 def configuration(release):
@@ -338,12 +354,13 @@ def install():
   for name in ('cache', 'output', 'downloads', 'models'):
     (ROOT/name).mkdir(parents=True, exist_ok=True)
   install_runtime(ROOT/'runtime')
-  install_compiler()
+  config = configuration(release)
+  install_compiler(config)
   status('download', 'model files')
   install_model(release, ROOT/'models'/release['model'])
   install_firmware(release, ROOT/'cache')
   install_graphs(release, ROOT/'cache')
-  write(CONFIG, json.dumps(configuration(release), indent=1)+'\n')
+  write(CONFIG, json.dumps(config, indent=1)+'\n')
   write(ROOT/'installed', hashlib.sha256(CONFIG.read_bytes() + identity().encode()).hexdigest()+'\n')
   status('done', f'{release["model"]} installed')
 
