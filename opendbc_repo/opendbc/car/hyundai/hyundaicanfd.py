@@ -661,7 +661,7 @@ def create_acc_control(packer, CAN, enabled, accel_last, accel, stopping, gas_ov
     stock = _fresh_ev6_cluster_rx(parser, "SCC_CONTROL", 0x1A0, now_nanos) if CS.out.canValid else {}
     _copy_ev6_scc_display(values, stock)
     if (nav_active and not stock and values["ACCMode"] == 1 and not values["StopReq"] and CS.out.canValid
-        and _ev6_nav_fallback_allowed(parser, now_nanos)):
+        and _ev6_indicator_fallback_allowed(parser, "SCC_CONTROL", now_nanos)):
       values.update(NSCCOper=2, NSCCOnOff=2)
   return packer.make_can_msg("SCC_CONTROL", CAN.ECAN, values), values["aReqValue"]
 
@@ -759,8 +759,7 @@ def _copy_ev6_scc_display(values, stock, *, braking_object=False):
                   ACC_ObjRelSpd=stock.get("ACC_ObjRelSpd", 239.4), ACC_ObjLatPos=stock.get("ACC_ObjLatPos", 0.))
 
 
-def _ev6_nav_fallback_allowed(parser, now):
-  name = "SCC_CONTROL"
+def _ev6_indicator_fallback_allowed(parser, name, now):
   if parser is None:
     return False
   stamp = parser.ts_nanos.get(name, {}).get("COUNTER", 0)
@@ -769,11 +768,13 @@ def _ev6_nav_fallback_allowed(parser, now):
   if now - stamp < 1_000_000_000:
     return False
   last = parser.vl[name]
-  return (last["NSCCOper"] != 3 and last["NSCCOnOff"] in (0, 2) and
+  if name == "SCC_CONTROL":
+    return (last["NSCCOper"] != 3 and last["NSCCOnOff"] in (0, 2) and
             not (last["SysFailState"] or last["TakeOverReq"] or last["DriverAlert"]))
+  return last["HDA_MODE2"] in (0, 1, 2, 3) and not last["AUTOLANECHANGE_MSG"]
 
 
-def _ev6_three_lane_message(packer, bus, parser, now, corners, *, hold=None, camera=False):
+def _ev6_three_lane_message(packer, bus, parser, now, corners, *, hold=None, camera=False, changing=0):
   # The DBC loader imports this module to register Hyundai's checksum.
   from opendbc.can.packer import set_value
   from opendbc.can.parser import get_raw_value
@@ -790,7 +791,14 @@ def _ev6_three_lane_message(packer, bus, parser, now, corners, *, hold=None, cam
   # camera wiring, and keep both released on the ADAS-generated frame.
   edits.update(LEFT_BLINK_HOLD=int(hold == 3), RIGHT_BLINK_HOLD=int(hold == 4))
   if not stock:
+    # LANE_CHANGING animates the car; HDA_MODE2 reports the OEM assist lamp.
+    if changing in (3, 4) and _ev6_indicator_fallback_allowed(parser, name, now):
+      edits["LANE_CHANGING"] = changing
     return [packer.make_can_msg(name, bus, {"SET_ME_FF": 0xff, **edits})]
+
+  if (camera and changing in (3, 4) and stock["LANE_CHANGING"] == 0 and stock["HDA_MODE2"] in (0, 1, 2)
+      and not stock["AUTOLANECHANGE_MSG"]):
+    edits["LANE_CHANGING"] = changing
 
   # Start with the validated wire image so unknown bits, HDA_MODE2 (including
   # cancel/fault), lane geometry and all occupied/hidden OEM slots survive.
@@ -878,7 +886,7 @@ def _add_ev6_vision_neighbor(values, model, now_nanos, *, center=False):
       values[f"{side}_DETECT_LATERAL"] = abs(y)
 
 
-def create_adrv_messages(CP, packer, CAN, frame, corner_parser=None, *, now_nanos=0, corners=None):
+def create_adrv_messages(CP, packer, CAN, frame, corner_parser=None, *, now_nanos=0, corners=None, changing=0):
   # messages needed to car happy after disabling
   # the ADAS Driving ECU to do longitudinal control
 
@@ -900,7 +908,7 @@ def create_adrv_messages(CP, packer, CAN, frame, corner_parser=None, *, now_nano
         #'DATA32': 5,  #5
       }
       if CP.carFingerprint == CAR.KIA_EV6 and CP.flags & HyundaiFlags.CANFD_HDA2:
-        ret.extend(_ev6_three_lane_message(packer, CAN.ECAN, corner_parser, now_nanos, corners))
+        ret.extend(_ev6_three_lane_message(packer, CAN.ECAN, corner_parser, now_nanos, corners, changing=changing))
       else:
         ret.append(packer.make_can_msg("ADRV_0x1ea", CAN.ECAN, values))
 
@@ -1158,7 +1166,7 @@ def new_ccnc_buttons(CS, now_nanos):
 def create_ccnc_messages(CP, packer, CAN, frame, CC, CS, hud_control,
                          disp_angle, left_lane_warning, right_lane_warning,
                          enable_corner_radar, stopping, canfd_debug, paddle_mode, hud_lateral=None, now_nanos=0, show_stock_signs=True,
-                         corners=None):
+                         corners=None, changing=0):
   ret = []
   interlock_active = longitudinal_interlock_active(CS)
   display_lead = _display_lead(getattr(CS, "radarState", None))
@@ -1371,7 +1379,7 @@ def create_ccnc_messages(CP, packer, CAN, frame, CC, CS, hud_control,
         if ev6_display:
           parser = getattr(CS, "cp_cam", None) if CS.out.canValid else None
           ret.extend(_ev6_three_lane_message(packer, CAN.ECAN, parser, now_nanos,
-                                             corners if enable_corner_radar > 0 else None, hold=hold, camera=True))
+                                             corners if enable_corner_radar > 0 else None, hold=hold, camera=True, changing=changing))
         else:
           values = copy.copy(CS.adrv_0x1ea)
           rx_counter = values.pop("COUNTER", None)

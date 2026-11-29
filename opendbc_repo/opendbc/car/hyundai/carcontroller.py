@@ -252,7 +252,7 @@ class CarController(CarControllerBase):
                              and CP.openpilotLongitudinalControl)
     self.cluster_corners = EV6ClusterCorners() if self.ev6_adas_display else None
     self.ev6_mode0_display = bool(self.ev6_adas_display and not CP.flags & HyundaiFlags.CAMERA_SCC and self.CAN.ECAN == self.CAN.offset + 1)
-    self.ev6_indicator_tick = (0, False)
+    self.ev6_indicator_tick = (0, 0, False)
     self.raw_display_corners = None
     pedal_interceptor_params = get_pedal_interceptor_params(CP)
     self.pedal_interceptor = (PedalInterceptor(CANPacker(dbc_names[Bus.party]), pedal_interceptor_params)
@@ -718,9 +718,11 @@ class CarController(CarControllerBase):
       if self.CP.openpilotLongitudinalControl:
         hud_lateral = self.display_lead_lateral.update(getattr(CS, "radarState", None), getattr(CS, "modelV2", None))
         corners = (self.raw_display_corners or self.cluster_corners) if self.enable_corner_radar > 0 and CS.out.canValid else None
-        tick, nav_active = self.ev6_indicator_tick
-        if not self.ev6_mode0_display or tick != now_nanos or not CC.enabled or not CS.out.canValid:
-          nav_active = False
+        tick, changing, nav_active = self.ev6_indicator_tick
+        if tick != now_nanos or not CC.enabled or not CS.out.canValid:
+          changing, nav_active = 0, False
+        if not CC.latActive:
+          changing = 0
         self.hyundai_jerk.make_jerk(self.CP, CS, accel, actuators, hud_control)
         self.hyundai_jerk.check_carrot_cruise(CC, CS, hud_control, stopping, accel, actuators.aTarget)
 
@@ -729,12 +731,12 @@ class CarController(CarControllerBase):
             self.CP, self.packer, self.CAN, self.frame, CC, CS, hud_control, apply_angle,
             left_lane_warning, right_lane_warning, self.enable_corner_radar, stopping,
             self.canfd_debug, self.paddle_mode, hud_lateral=hud_lateral, now_nanos=now_nanos, show_stock_signs=self.show_stock_signs,
-            corners=corners,
+            corners=corners, changing=changing,
           ))
           if hda2:
             can_sends.extend(hyundaicanfd.create_adrv_messages(self.CP, self.packer, self.CAN, self.frame,
                                                               CS.cp if self.ev6_adas_display and CS.out.canValid else None, now_nanos=now_nanos,
-                                                              corners=corners))
+                                                              corners=corners, changing=changing if self.ev6_mode0_display else 0))
           else:
             can_sends.extend(hyundaicanfd.create_fca_warning_light(self.CP, self.packer, self.CAN, self.frame))
         if self.frame % 2 == 0:
@@ -753,7 +755,7 @@ class CarController(CarControllerBase):
               CC.cruiseControl.override, set_speed_in_units, hud_control,
               self.hyundai_jerk.jerk_u, self.hyundai_jerk.jerk_l, CS, self.canfd_stopping,
               accel_value_last=self.accel_value_last,
-              ev6_display=self.ev6_adas_display, now_nanos=now_nanos, nav_active=nav_active and CC.longActive,
+              ev6_display=self.ev6_adas_display, now_nanos=now_nanos, nav_active=self.ev6_mode0_display and nav_active and CC.longActive,
             )
             can_sends.append(msg)
             self.accel_last = accel

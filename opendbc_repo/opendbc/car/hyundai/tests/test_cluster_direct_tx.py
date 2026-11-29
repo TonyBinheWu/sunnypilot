@@ -97,11 +97,12 @@ def test_ev6_cluster_scc_ownership(configuration, monkeypatch, mode, tracks, lon
 
 
 @pytest.mark.parametrize("age", [0, 1])
-def test_ev6_mode0_apply_display(configuration, monkeypatch, age):
+@pytest.mark.parametrize("side,direction", [("left", 3), ("right", 4)])
+def test_ev6_mode0_apply_display(configuration, monkeypatch, age, side, direction):
   from opendbc.can import CANParser
   from opendbc.car import Bus
   from opendbc.car.hyundai import carcontroller
-  from opendbc.car.hyundai.cluster_indicators import navigation_cruise_active
+  from opendbc.car.hyundai.cluster_indicators import executing_indicators
   from opendbc.car.hyundai.cluster_radar import EV6DisplayCorner180
   from opendbc.car.hyundai.tests.test_ev6_mode0_display import STAMP, driving, scan
   values, make = configuration
@@ -111,6 +112,7 @@ def test_ev6_mode0_apply_display(configuration, monkeypatch, age):
   controller = carcontroller.CarController({Bus.pt: "hyundai_canfd_generated"}, cp)
   cs = carstate.CarState(cp)
   sm, cs.out, cc = driving()
+  sm["modelV2"].meta.laneChangeDirection = side
   cs.out.cruiseState.available = True
   cs.cp = CANParser("hyundai_canfd_generated", [("SCC_CONTROL", 50), ("ADRV_0x1ea", 20)], 1)
   reader = EV6DisplayCorner180((0, 1, 2), controller.cluster_corners)
@@ -118,14 +120,59 @@ def test_ev6_mode0_apply_display(configuration, monkeypatch, age):
     sm["modelV2"].timestampEof = t
     reader.update([(t, scan(1, counter, 12.))], sm["modelV2"], cs.out, t)
   controller.raw_display_corners = reader
-  controller.ev6_indicator_tick = (STAMP, navigation_cruise_active(sm, cs.out, cc, STAMP))
+  controller.ev6_indicator_tick = (STAMP, *executing_indicators(sm, cs.out, cc, STAMP))
   _, packets = controller.update(cc.as_reader(), cs, STAMP + age)
   decoder = CANParser("hyundai_canfd_generated", [("SCC_CONTROL", 50), ("ADRV_0x1ea", 20)], 1)
   assert decoder.update([STAMP + age, packets]) >= {0x1a0, 0x1ea}
   lanes, scc = decoder.vl["ADRV_0x1ea"], decoder.vl["SCC_CONTROL"]
   assert (lanes["LF_DETECT"], lanes["RF_DETECT"], lanes["LR_DETECT"], lanes["RR_DETECT"]) == (1, 1, 0, 0)
   assert (lanes["LEFT_BLINK_HOLD"], lanes["RIGHT_BLINK_HOLD"]) == (0, 0)
-  assert (lanes["HDA_MODE2"], lanes["LANE_CHANGING"], scc["NSCCOper"]) == ((0, 0, 2) if age == 0 else (0, 0, 0))
+  assert (lanes["HDA_MODE2"], lanes["LANE_CHANGING"], scc["NSCCOper"]) == ((0, direction, 2) if age == 0 else (0, 0, 0))
+
+
+@pytest.mark.parametrize("mode", [1, 2])
+@pytest.mark.parametrize("side,direction", [("left", 3), ("right", 4)])
+@pytest.mark.parametrize("lfa_available", [False, True])
+def test_ev6_camera_animation_changes_only_the_idle_direction(configuration, monkeypatch, mode, side, direction, lfa_available):
+  from opendbc.can import CANParser
+  from opendbc.car import Bus
+  from opendbc.car.hyundai import carcontroller
+  from opendbc.car.hyundai.cluster_indicators import executing_indicators
+  from opendbc.car.hyundai.tests.test_ev6_mode0_display import STAMP, driving
+
+  values, make = configuration
+  values.update(HyundaiCameraSCC=mode, CanfdHDA2=1)
+  monkeypatch.setattr(carcontroller, "Params", interface.Params)
+  cp = make(CAR.KIA_EV6)
+  dbc, name = "hyundai_canfd_generated", "ADRV_0x1ea"
+  sm, state, cc = driving()
+  sm["modelV2"].meta.laneChangeDirection = side
+
+  def apply(tick):
+    controller = carcontroller.CarController({Bus.pt: dbc}, cp)
+    cs = carstate.CarState(cp)
+    cs.out, cs.modelV2 = state, sm["modelV2"]
+    cs.cp_cam = CANParser(dbc, [(name, 20), ("LFA", 100)], controller.CAN.CAM)
+    stock = controller.packer.make_can_msg(name, controller.CAN.CAM, {"HDA_MODE2": 2, "LANELINE_RIGHT_POSITION": 92, "LR_DETECT": 4})
+    lfa = controller.packer.make_can_msg("LFA", controller.CAN.CAM, {})
+    incoming = [stock, lfa] if lfa_available else [stock]
+    assert cs.cp_cam.update([STAMP, incoming]) == {msg[0] for msg in incoming}
+    if lfa_available:
+      cs.lfa = dict(cs.cp_cam.vl["LFA"])
+    cs.adrv_0x1ea = dict(cs.cp_cam.vl[name])
+    controller.ev6_indicator_tick = (tick, *executing_indicators(sm, state, cc, STAMP))
+    _, packets = controller.update(cc.as_reader(), cs, STAMP)
+    lane, = [msg for msg in packets if msg[0] == 0x1ea]
+    decoder = CANParser(dbc, [(name, 20)], controller.CAN.ECAN)
+    assert decoder.update([STAMP, [lane]]) == {0x1ea}
+    return dict(decoder.vl[name]), [msg for msg in packets if msg[0] != 0x1ea]
+
+  previous, other = apply(STAMP - 1)
+  actual, updated = apply(STAMP)
+  assert previous["LANE_CHANGING"] == 0 and actual["HDA_MODE2"] == 2
+  assert updated == other
+  del previous["CHECKSUM"], actual["CHECKSUM"]
+  assert actual == {**previous, "LANE_CHANGING": direction if lfa_available else 0}
 
 
 @pytest.mark.parametrize("candidate", [c for c in CANFD_CAR if c in interfaces_module.get_torque_params()])

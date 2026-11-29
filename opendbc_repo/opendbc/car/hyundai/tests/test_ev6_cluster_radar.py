@@ -123,7 +123,7 @@ def test_lane_change_and_measured_corner_preserve_oem_payload(camera, mode):
     raw[16] = 0xa7
     raw[:2] = hyundaicanfd.hkg_can_fd_checksum(addr, None, raw).to_bytes(2, "little")
     assert parser.update([now, [(addr, bytes(raw), source)]]) == {addr}
-    frame, = hyundaicanfd._ev6_three_lane_message(packer, dest, parser, now, corners, hold=4 if camera else None, camera=camera)
+    frame, = hyundaicanfd._ev6_three_lane_message(packer, dest, parser, now, corners, hold=4 if camera else None, camera=camera, changing=3)
     assert (frame[0], frame[2]) == (addr, dest)
     expected = {**fields, "RF_DETECT": 1, "RF_DETECT_DISTANCE": 14.2, "RF_DETECT_LATERAL": 2.9,
                 "LEFT_BLINK_HOLD": 0, "RIGHT_BLINK_HOLD": int(camera), "COUNTER": frame[1][2]}

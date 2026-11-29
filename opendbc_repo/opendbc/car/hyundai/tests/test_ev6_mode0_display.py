@@ -6,7 +6,7 @@ from openpilot.cereal import log
 from opendbc.can import CANPacker, CANParser
 from opendbc.car import structs
 from opendbc.car.hyundai import hyundaicanfd as fd
-from opendbc.car.hyundai.cluster_indicators import navigation_cruise_active
+from opendbc.car.hyundai.cluster_indicators import executing_indicators
 from opendbc.car.hyundai.cluster_radar import EV6ClusterCorners, EV6DisplayCorner180
 from opendbc.car.hyundai.tests.test_ev6_cluster_radar import STAMP, lanes
 
@@ -36,7 +36,7 @@ def test_selected_maneuver_and_navigation_only(phase, side, direction, source, a
   sm, cs, cc = driving()
   sm["modelV2"].meta.laneChangeState, sm["modelV2"].meta.laneChangeDirection = phase, side
   sm["longitudinalPlan"].speedConstraint = source
-  assert navigation_cruise_active(sm, cs, cc, STAMP) is active
+  assert executing_indicators(sm, cs, cc, STAMP) == (direction if phase in ("laneChangeStarting", "laneChangeFinishing") else 0, active)
 
 
 @pytest.mark.parametrize("case,expected", [
@@ -44,7 +44,7 @@ def test_selected_maneuver_and_navigation_only(phase, side, direction, source, a
   ("plan_source", (3, False)), ("stop", (3, False)), ("no_long", (3, False)), ("no_lat", (0, True)), ("blocked", (0, True)),
   ("cancel", (0, False)), ("bad_can", (0, False)), ("no_panda", (0, False)), ("stale_control", (0, False)),
   ("stale_plan", (3, False)), ("stale_model", (0, True)), ("stale_plan_model", (3, False)), ("future_panda", (0, False)),
-  ("invalid_panda_rx", (0, False)), ("nonfinite_speed", (0, False)),
+  ("invalid_panda_rx", (0, False)), ("nonfinite_speed", (0, False)), ("trailer", (0, True)), ("hazards", (0, True)),
 ])
 def test_status_veto(case, expected):
   sm, cs, cc = driving()
@@ -53,6 +53,8 @@ def test_status_veto(case, expected):
   if case == "brake": cs.brakePressed = True
   if case == "fault": cs.steerFaultTemporary = True
   if case == "takeover": cs.steeringPressed = True
+  if case == "trailer": cs.trailerConnected = True
+  if case == "hazards": cs.leftBlinker = cs.rightBlinker = True
   if case == "plan_source": sm["longitudinalPlan"].longitudinalPlanSource = "e2e"
   if case == "stop": sm["longitudinalPlan"].shouldStop = True
   if case == "no_long": cc.longActive = False
@@ -68,16 +70,16 @@ def test_status_veto(case, expected):
   if case == "future_panda": sm.logMonoTime["pandaStates"] += 1
   if case == "invalid_panda_rx": sm["pandaStates"][0].safetyRxChecksInvalid = True
   if case == "nonfinite_speed": cs.vEgo = float("inf")
-  assert navigation_cruise_active(sm, cs, cc, STAMP) is expected[1]
+  assert executing_indicators(sm, cs, cc, STAMP) == expected
 
 
 def test_only_the_panda_connected_to_the_display_bus_authorizes_feedback():
   sm, cs, cc = driving()
-  assert navigation_cruise_active(sm, cs, cc, STAMP, 1) is False
+  assert executing_indicators(sm, cs, cc, STAMP, 1) == (0, False)
   sm["pandaStates"].append(log.PandaState.new_message(controlsAllowed=False, safetyModel="hyundaiCanfd"))
-  assert navigation_cruise_active(sm, cs, cc, STAMP, 1) is False
+  assert executing_indicators(sm, cs, cc, STAMP, 1) == (0, False)
   sm["pandaStates"][1].controlsAllowed = True
-  assert navigation_cruise_active(sm, cs, cc, STAMP, 1) is True
+  assert executing_indicators(sm, cs, cc, STAMP, 1) == (3, True)
 
 
 @pytest.mark.parametrize("state,age,blocked", [("never", 0, False), ("off", 0, True), ("off", 999_999_999, True),
@@ -95,7 +97,7 @@ def test_packed_fallback_only_after_loss(state, age, blocked):
 
   def packets(active):
     packer = CANPacker(dbc)
-    lane, = fd._ev6_three_lane_message(packer, 1, parser, STAMP+age, None)
+    lane, = fd._ev6_three_lane_message(packer, 1, parser, STAMP+age, None, changing=3 if active else 0)
     scc, _ = fd.create_acc_control(packer, NS(ECAN=1), True, 0., .1, False, False, 72., cc.hudControl,
                                    1., 1., car, ev6_display=True, now_nanos=STAMP+age, nav_active=active)
     decoder = CANParser(dbc, [("ADRV_0x1ea", 20), ("SCC_CONTROL", 50)], 1)
@@ -104,6 +106,7 @@ def test_packed_fallback_only_after_loss(state, age, blocked):
   baseline = packets(False)
   updated = packets(True)
   if not blocked:
+    baseline[0].update(LANE_CHANGING=3)
     baseline[1].update(NSCCOper=2, NSCCOnOff=2)
   for old, new in zip(baseline, updated, strict=True):
     del old["CHECKSUM"], new["CHECKSUM"]
@@ -132,6 +135,51 @@ def test_nav_after_loss_and_immediate_stock_recovery(setting, expected):
   assert status(stopping=True) == 0
   assert parser.update([now, [rx.make_can_msg("SCC_CONTROL", 1, {"NSCCOnOff": 2, "NSCCOper": 1})]]) == {0x1a0}
   assert status() == 1
+
+
+@pytest.mark.parametrize("side,changing", [("left", 3), ("right", 4)])
+def test_animation_stops_and_yields_to_returning_oem(side, changing):
+  name = "ADRV_0x1ea"
+  dbc = "hyundai_canfd_generated"
+  stock, display = (CANParser(dbc, [(name, 20)], 1) for _ in range(2))
+  rx, tx = CANPacker(dbc), CANPacker(dbc)
+  sm, cs, cc = driving()
+  sm["modelV2"].meta.laneChangeDirection = side
+  now = STAMP
+
+  def shown(phase):
+    sm.logMonoTime.update(dict.fromkeys(sm, now))
+    model = sm["modelV2"]
+    model.timestampEof, model.meta.laneChangeState = now, phase
+    direction, _ = executing_indicators(sm, cs, cc, now)
+    packet, = fd._ev6_three_lane_message(tx, 1, stock, now, None, changing=direction)
+    assert display.update([now, [packet]]) == {0x1ea}
+    return tuple(display.vl[name][key] for key in ("LANE_CHANGING", "HDA_MODE2", "LEFT_BLINK_HOLD", "RIGHT_BLINK_HOLD"))
+
+  for phase, direction in (("preLaneChange", 0), ("laneChangeStarting", changing), ("laneChangeFinishing", changing), ("off", 0)):
+    assert shown(phase) == (direction, 0, 0, 0)
+    now += 50_000_000
+  assert shown("laneChangeStarting") == (changing, 0, 0, 0)
+  # An OEM cancellation on the next tick takes priority, even if openpilot is still changing.
+  now += 50_000_000
+  assert stock.update([now, [rx.make_can_msg(name, 1, {"HDA_MODE2": 4, "AUTOLANECHANGE_MSG": 11})]]) == {0x1ea}
+  assert shown("laneChangeStarting") == (0, 4, 0, 0)
+  now += 1_000_000_000
+  assert shown("laneChangeStarting") == (0, 0, 0, 0)
+
+
+@pytest.mark.parametrize("mode,oem,message,expected", [(0, 0, 0, 3), (2, 4, 0, 4), (1, 2, 0, 2), (3, 0, 0, 0),
+                                                       (4, 0, 0, 0), (5, 0, 0, 0), (7, 0, 0, 0), (2, 0, 11, 0)])
+def test_camera_animation_preserves_oem_states_and_requires_fresh_input(mode, oem, message, expected):
+  name, dbc = "ADRV_0x1ea", "hyundai_canfd_generated"
+  camera, display = CANParser(dbc, [(name, 20)], 2), CANParser(dbc, [(name, 20)], 0)
+  packer = CANPacker(dbc)
+  stock = {"HDA_MODE2": mode, "LANE_CHANGING": oem, "AUTOLANECHANGE_MSG": message}
+  assert camera.update([STAMP, [packer.make_can_msg(name, 2, stock)]]) == {0x1ea}
+  output = fd._ev6_three_lane_message(packer, 0, camera, STAMP, None, camera=True, changing=3)
+  assert display.update([STAMP, output]) == {0x1ea}
+  assert {key: display.vl[name][key] for key in stock} == {**stock, "LANE_CHANGING": expected}
+  assert not fd._ev6_three_lane_message(packer, 0, camera, STAMP+150_000_001, None, camera=True, changing=3)
 
 
 def scan(bus, counter, x):
