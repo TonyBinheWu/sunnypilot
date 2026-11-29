@@ -184,6 +184,7 @@ class CarState(CarStateBase):
                                  "CRUISE_BUTTONS"
     self.is_metric = False
     self.buttons_counter = 0
+    self.last_ccnc_buttons_forwarded_ns = 0
 
     # for generic CAN parsing
     self.fca11 = None

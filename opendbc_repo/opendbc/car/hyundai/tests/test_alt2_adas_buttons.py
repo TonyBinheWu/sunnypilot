@@ -2,7 +2,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from opendbc.can import CANPacker
+from opendbc.can import CANPacker, CANParser
 from opendbc.car.hyundai import hyundaicanfd
 from opendbc.car.hyundai.values import HyundaiFlags
 
@@ -100,11 +100,13 @@ def test_ccnc_routes_button_request_to_observed_format(monkeypatch, alt2):
     cs.cruise_buttons_alt2 = None
   cs.cruise_buttons_msg = {"NORMAL_CRUISE_MAIN_BTN": 0, "LFA_BTN": 0, "CRUISE_BUTTONS": 0}
   cs.cruise_btns_msg_canfd = "CRUISE_BUTTONS_ALT"
+  cs.last_ccnc_buttons_forwarded_ns = 0
+  cs.cp = SimpleNamespace(ts_nanos={cs.cruise_btns_msg_canfd: {"COUNTER": 1}})
   cs.modelV2 = cs.adrv_0x161 = cs.adrv_0x200 = cs.adrv_0x1ea = cs.ccnc_0x162 = None
   msgs = hyundaicanfd.create_ccnc_messages(
     SimpleNamespace(flags=HyundaiFlags.CAMERA_SCC.value), CANPacker("hyundai_canfd_generated"),
     SimpleNamespace(CAM=2, ECAN=0), 2, SimpleNamespace(enabled=True, latActive=True), cs,
-    SimpleNamespace(), 0, False, False, 0, False, 0, 0,
+    SimpleNamespace(), 0, False, False, 0, False, 0, 0, now_nanos=1,
   )
   assert len(msgs) == 1
   assert msgs[0][0] == (0x10B if alt2 else 0x1AA)
@@ -137,11 +139,15 @@ def cluster_main_request(monkeypatch, *, alt2=True, longitudinal=True, corner=2,
   cp = structs.CarParams(flags=int(HyundaiFlags.CAMERA_SCC) if camera else 0,
                         openpilotLongitudinalControl=longitudinal)
   frames = []
+  cs.last_ccnc_buttons_forwarded_ns = 0
+  cs.cp = SimpleNamespace(ts_nanos={cs.cruise_btns_msg_canfd: {}})
   for frame in range(0, 400, 2):
+    stamp = 1_000_000_000 + frame * 10_000_000
+    cs.cp.ts_nanos[cs.cruise_btns_msg_canfd]["COUNTER"] = stamp
     messages = hyundaicanfd.create_ccnc_messages(
       cp, packer, SimpleNamespace(CAM=2, ECAN=0), frame,
       SimpleNamespace(enabled=False, latActive=False), cs, SimpleNamespace(),
-      0, False, False, corner, False, 0, 0,
+      0, False, False, corner, False, 0, 0, now_nanos=stamp,
     )
     for address, data, bus in messages:
       if address not in (0x10B, 0x1AA):
@@ -152,6 +158,36 @@ def cluster_main_request(monkeypatch, *, alt2=True, longitudinal=True, corner=2,
       values = {key: get_raw_value(data, sig) for key, sig in packer.dbc.name_to_msg[name].sigs.items()}
       frames.append((frame, values))
   return frames
+
+
+def test_ccnc_does_not_repeat_a_missing_50hz_button_frame(monkeypatch):
+  from opendbc.car import structs
+  monkeypatch.setattr(hyundaicanfd, 'Params', lambda: SimpleNamespace(get_int=lambda _: 0))
+  packer = CANPacker('hyundai_canfd_generated')
+  cs = state()
+  cs.cp = CANParser('hyundai_canfd_generated', [('CRUISE_BUTTONS', 50)], 0)
+  cs.cruise_buttons_alt2 = cs.modelV2 = cs.adrv_0x161 = cs.adrv_0x200 = cs.adrv_0x1ea = cs.ccnc_0x162 = None
+  cs.cruise_btns_msg_canfd = 'CRUISE_BUTTONS'
+  cs.cruise_buttons_msg = cs.cp.vl[cs.cruise_btns_msg_canfd]
+  cs.last_ccnc_buttons_forwarded_ns = 0
+  cc = structs.CarControl()
+  cp = structs.CarParams(flags=int(HyundaiFlags.CAMERA_SCC))
+  forwarded, invalid = [], []
+  for frame in range(43):
+    now = 1_000_000_000 + frame * 10_000_000
+    # The local TX echo on src 130 can continue after genuine bus-0 RX disappears.
+    rx = [(0x1cf, bytes.fromhex('f780002000000000'), 130)]
+    if frame in (0, 41):
+      rx.append((0x1cf, bytes.fromhex('f780002000000000' if frame == 0 else '5600002000000000'), 0))
+    cs.cp.update([(now, rx)])
+    if not cs.cp.can_valid:
+      invalid.append(frame)
+    sends = hyundaicanfd.create_ccnc_messages(cp, packer, SimpleNamespace(CAM=2, ECAN=0), frame, cc, cs, cc.hudControl,
+                                               0, False, False, 0, False, 0, 0, now_nanos=now)
+    if any(a == 0x1cf and b == 2 for a, _, b in sends):
+      forwarded.append(frame)
+  assert forwarded == [0, 41]
+  assert invalid and max(invalid) == 40
 
 
 @pytest.mark.parametrize("alt2", (False, True))

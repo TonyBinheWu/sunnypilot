@@ -3,7 +3,7 @@ from types import SimpleNamespace as NS
 import pytest
 
 from openpilot.cereal import car, log
-from openpilot.selfdrive.selfdrived.vehicle_faults import VehicleFaultMonitor, inhibit_faulted_controls
+from openpilot.selfdrive.selfdrived.vehicle_faults import CanControlInterlock, VehicleFaultMonitor, inhibit_faulted_controls
 from openpilot.selfdrive.selfdrived.tests.test_model_startup_events import Events, state_machine
 
 
@@ -96,3 +96,22 @@ def test_unrelated_events_keep_existing_actuator_admission():
   control = NS(enabled=True, latActive=True, longActive=True)
   inhibit_faulted_controls(control, [NS(name='gasPressedOverride')])
   assert control.enabled and control.latActive and control.longActive
+
+
+def test_can_dropout_in_always_lateral_waits_for_accepted_reengagement():
+  guard = CanControlInterlock()
+
+  def cycle(can_valid, enabled, *events):
+    control = car.CarControl.new_message(enabled=enabled, latActive=True, longActive=enabled)
+    guard.update(control, can_valid, [NS(name=e, enable=e == 'buttonEnable') for e in events])
+    return control.latActive, control.longActive
+
+  assert cycle(False, False) == (False, False)
+  assert cycle(True, True) == (True, True)
+  assert cycle(False, True, 'buttonEnable') == (False, False)
+  assert cycle(True, True, 'buttonEnable') == (False, False)
+  assert cycle(False, False, 'canError') == (False, False)
+  assert cycle(True, False) == (False, False)
+  assert cycle(True, True) == (True, True)  # accepted state published before its enable event
+  assert cycle(True, True, 'buttonEnable') == (True, True)
+  assert cycle(True, False) == (True, False)

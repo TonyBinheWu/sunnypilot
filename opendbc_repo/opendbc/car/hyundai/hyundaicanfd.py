@@ -1146,6 +1146,15 @@ def create_alt2_adas_button_request(packer, CAN, frame, CC, CS, stopping, *, kee
   return address, bytes(data), bus
 
 
+def new_ccnc_buttons(CS, now_nanos):
+  # Forward a validated physical button sample once. The bus-2 TX echo is not an input.
+  stamp = CS.cp.ts_nanos.get(CS.cruise_btns_msg_canfd, {}).get("COUNTER", 0)
+  if stamp <= CS.last_ccnc_buttons_forwarded_ns or not 0 <= now_nanos - stamp <= 40_000_000:
+    return False
+  CS.last_ccnc_buttons_forwarded_ns = stamp
+  return True
+
+
 def create_ccnc_messages(CP, packer, CAN, frame, CC, CS, hud_control,
                          disp_angle, left_lane_warning, right_lane_warning,
                          enable_corner_radar, stopping, canfd_debug, paddle_mode, hud_lateral=None, now_nanos=0, show_stock_signs=True,
@@ -1177,45 +1186,41 @@ def create_ccnc_messages(CP, packer, CAN, frame, CC, CS, hud_control,
       HDA_CntrlModSta = CS.lfahda_cluster["HDA_CntrlModSta"]
       HDA_LFA_SymSta = CS.lfahda_cluster["HDA_LFA_SymSta"]
 
-    if frame % 2 == 0:
-      #if CS.adrv_0x160 is not None:
-      #  values = copy.copy(CS.adrv_0x160)
-      #  ret.append(packer.make_can_msg("ADRV_0x160", CAN.ECAN, values))
-
-      if getattr(CS, "cruise_buttons_alt2", None) is not None:
+    if getattr(CS, "cruise_buttons_alt2", None) is not None:
+      if frame % 2 == 0:
         ret.append(create_alt2_adas_button_request(packer, CAN, frame, CC, CS, stopping,
                                                   keep_stock_scc_main=keep_stock_scc_main))
-      elif CS.cruise_buttons_msg is not None:
-        values = copy.copy(CS.cruise_buttons_msg)
-        # Keep the physical long press on ECAN for CarState, but don't forward it to CAM.
-        values["NORMAL_CRUISE_MAIN_BTN"] = 0
+    elif CS.cruise_buttons_msg is not None and now_nanos is not None and new_ccnc_buttons(CS, now_nanos):
+      values = copy.copy(CS.cruise_buttons_msg)
+      # Keep the physical long press on ECAN for CarState, but don't forward it to CAM.
+      values["NORMAL_CRUISE_MAIN_BTN"] = 0
 
-        driver_pressed = (CS.cruise_buttons_msg["LFA_BTN"] != 0 or CS.cruise_buttons_msg["CRUISE_BUTTONS"] != 0
-                          or CS.cruise_buttons_msg.get("ADAPTIVE_CRUISE_MAIN_BTN", 0) != 0
-                          or CS.cruise_buttons_msg.get("NORMAL_CRUISE_MAIN_BTN", 0) != 0)
-        if (keep_stock_scc_main and not CC.enabled and not CS.MainMode_ACC and not driver_pressed
-            and 10 < frame % 200 <= 16):
-          values["ADAPTIVE_CRUISE_MAIN_BTN"] = 1
+      driver_pressed = (CS.cruise_buttons_msg["LFA_BTN"] != 0 or CS.cruise_buttons_msg["CRUISE_BUTTONS"] != 0
+                        or CS.cruise_buttons_msg.get("ADAPTIVE_CRUISE_MAIN_BTN", 0) != 0
+                        or CS.cruise_buttons_msg.get("NORMAL_CRUISE_MAIN_BTN", 0) != 0)
+      if (keep_stock_scc_main and not CC.enabled and not CS.MainMode_ACC and not driver_pressed
+          and 10 < frame % 200 <= 16):
+        values["ADAPTIVE_CRUISE_MAIN_BTN"] = 1
 
-        if  HDA_LFA_SymSta == 0 and 0 < frame % 200 < 12:
-          values["LFA_BTN"] = 1
+      if not driver_pressed and HDA_LFA_SymSta == 0 and 0 < frame % 200 < 12:
+        values["LFA_BTN"] = 1
 
-        if CC.enabled and not interlock_active:
-          if not CS.MainMode_ACC:
-            if 10 < frame % 200 <= 16 and CS.out.vEgo > 3.:
+      if CC.enabled and not interlock_active and not driver_pressed:
+        if not CS.MainMode_ACC:
+          if 10 < frame % 200 <= 16 and CS.out.vEgo > 3.:
+            values["ADAPTIVE_CRUISE_MAIN_BTN"] = 1
+        elif CS.ACCMode in [0, 4]:
+          if 10 < frame % 200 <= 16 and CS.out.vEgo > 3.:
+            values["CRUISE_BUTTONS"] = 2
+        elif CS.scc_control is not None and CS.scc_control["InfoDisplay"] == 4:
+          if 10 < frame % 30 <= 16 and not stopping:
+            values["CRUISE_BUTTONS"] = 2
+        else:
+          if CS.adrv_0x1ea is not None and CS.adrv_0x1ea["HDA_MODE2"] == 0: # if corner radar is disabled, send main btn
+            if 10 < frame % 1000 <= 16 and CS.out.vEgo > 3:
               values["ADAPTIVE_CRUISE_MAIN_BTN"] = 1
-          elif CS.ACCMode in [0, 4]:
-            if 10 < frame % 200 <= 16 and CS.out.vEgo > 3.:
-              values["CRUISE_BUTTONS"] = 2
-          elif CS.scc_control is not None and CS.scc_control["InfoDisplay"] == 4:
-            if 10 < frame % 30 <= 16 and not stopping:
-              values["CRUISE_BUTTONS"] = 2
-          else:
-            if CS.adrv_0x1ea is not None and CS.adrv_0x1ea["HDA_MODE2"] == 0: # if corner radar is disabled, send main btn
-              if 10 < frame % 1000 <= 16 and CS.out.vEgo > 3:
-                values["ADAPTIVE_CRUISE_MAIN_BTN"] = 1
 
-        ret.append(packer.make_can_msg(CS.cruise_btns_msg_canfd, CAN.CAM, values))
+      ret.append(packer.make_can_msg(CS.cruise_btns_msg_canfd, CAN.CAM, values))
 
     ev6_display = getattr(CP, "carFingerprint", None) == CAR.KIA_EV6 and bool(CP.flags & HyundaiFlags.CANFD_HDA2)
     # --- 0x161/0x200/0x1ea/0x162 (frame%5) ---

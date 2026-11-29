@@ -42,7 +42,7 @@ from openpilot.selfdrive.carrot.carrot_controls import CarrotControls
 from openpilot.selfdrive.carrot.carrot_man_input import get_carrot_man
 from openpilot.selfdrive.monitoring.dm_alerts import driver_monitoring_hud_alert
 from openpilot.selfdrive.carrot.bluetooth.physical import HoldReader
-from openpilot.selfdrive.selfdrived.vehicle_faults import inhibit_faulted_controls
+from openpilot.selfdrive.selfdrived.vehicle_faults import CanControlInterlock, inhibit_faulted_controls
 
 State = log.SelfdriveState.OpenpilotState
 LAT_CURVATURE_SATURATION_ACCEL = 0.1  # infiniteCable2 LatControlCurvature: 곡률 기반 steer_limited 임계 (m/s^2 환산)
@@ -85,6 +85,7 @@ class Controls:
     self.curvature = 0.0
     self.desired_curvature = 0.0
     self.lateral_startup = LateralStartupGate()
+    self.can_interlock = CanControlInterlock()
     self.lateral_started = False
 
     # VW MEB(ID.4/ID.5)에서만 사용. infiniteCable2 LatControlCurvature 정확 복제:
@@ -188,6 +189,8 @@ class Controls:
                     and 0 <= time.monotonic() - self.sm.recv_time['longitudinalPlan'] <= .25)
       CC.latActive &= fresh_plan and math.isfinite(model_v2.action.desiredCurvature)
       CC.longActive &= fresh_plan and math.isfinite(long_plan.aTarget)
+    self.can_interlock.update(CC, CS.canValid and not CS.canTimeout and self.sm.alive['carState'] and self.sm.valid['carState'],
+                              self.sm['onroadEvents'])
     inhibit_faulted_controls(CC, self.sm['onroadEvents'])
 
     # AlwaysLateral must also stop while manager drains workers for this reboot.

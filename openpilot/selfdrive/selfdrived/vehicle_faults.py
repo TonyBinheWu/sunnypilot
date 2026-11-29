@@ -111,6 +111,29 @@ class VehicleFaultMonitor:
     return self.scc_fault
 
 
+class CanControlInterlock:
+  def __init__(self):
+    self.assisting = False
+    self.rearm_required = False
+    self.was_enabled = False
+
+  def update(self, control, can_valid, events):
+    enabled = control.enabled
+    if not can_valid or any(str(e.name) in ('canError', 'canBusMissing') for e in events):
+      self.rearm_required |= self.assisting or enabled
+      control.enabled = control.latActive = control.longActive = False
+    elif self.rearm_required:
+      # AlwaysLateral can request steering even while the engagement state is disabled.
+      # selfdriveState.enabled rises only after engagement is accepted. onroadEvents
+      # is published separately and its enable event can arrive a cycle later.
+      if enabled and not self.was_enabled:
+        self.rearm_required = False
+      else:
+        control.enabled = control.latActive = control.longActive = False
+    self.assisting = control.latActive or control.longActive
+    self.was_enabled = enabled
+
+
 def inhibit_faulted_controls(control, events):
   """AlwaysLateral must not bypass a confirmed vehicle-controller failure."""
   if any(str(event.name) in ('pandaCanFault', 'stockSccFault') for event in events):

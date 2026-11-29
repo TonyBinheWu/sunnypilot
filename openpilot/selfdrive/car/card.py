@@ -439,9 +439,9 @@ class Car:
       self.params.put_bool_nonblocking("ControlsReady", True)
 
     if self.sm.all_alive(['carControl']):
-      # Guard the final application boundary, including a queued pre-reboot CC.
+      # A queued control may predate the first invalid vehicle sample.
       impact_reboot = self.params.get_bool("ImpactDashcamReboot")
-      if impact_reboot:
+      if impact_reboot or not CS.canValid or CS.canTimeout or not self.sm.valid['carControl']:
         CC = CC.as_builder()
         CC.enabled = CC.latActive = CC.longActive = False
         CC.actuators = car.CarControl.Actuators.new_message()
