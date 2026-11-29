@@ -314,7 +314,7 @@ def install_compiler_library(name, size, digest, url, archive_size, archive_dige
 
 def install_compiler(config):
   from openpilot.selfdrive.alpamayo.shadowd import worker_environment
-  status('compiler', 'Preparing and checking the RX 9060 compiler')
+  status('compiler', 'Checking the RX 9060 compiler and camera input libraries')
   package = 'libllvm22_22.1.8~++20260714014902+ca7933e47d3a-1~exp1~20260714135019.80_arm64.deb'
   install_compiler_library(LLVM_FILE, 144692360, LLVM_HASH, 'https://apt.llvm.org/noble/pool/main/l/llvm-toolchain-22/'+package,
                            30997114, '73dd23fb06588c63b3e6ddb9f35c464e874e0967a88b706c97eb64ddb8580970')
@@ -323,11 +323,14 @@ def install_compiler(config):
                            5492238, '7297a82d2c3eee4909108ddfb4d11a04cae10868ad03ee469efed0e9f8250959')
   # Use the same interpreter, ELF loader environment and tinygrad bindings as
   # both replay and live inference. This probe also runs when USB is absent.
-  probe = subprocess.run([config['python'], '-c', 'from openpilot.selfdrive.alpamayo.selected.backend import check_llvm; check_llvm()'],
+  checks = 'from openpilot.selfdrive.alpamayo.selected.backend import check_llvm\ncheck_llvm()'
+  if config['inference'].get('native_fresh_patches'):
+    checks += '\nfrom openpilot.selfdrive.alpamayo.selected.fresh_patches import library\nlibrary()'
+  probe = subprocess.run([config['python'], '-c', checks],
                          env=worker_environment(config, Path(config['cache'])), capture_output=True, text=True)
   if probe.returncode:
     lines = probe.stderr.strip().splitlines()
-    raise RuntimeError('lat2v compiler load failed: ' + (lines[-1][:512] if lines else f'exit {probe.returncode}'))
+    raise RuntimeError('lat2v runtime load failed: ' + (lines[-1][:512] if lines else f'exit {probe.returncode}'))
 
 
 def configuration(release):

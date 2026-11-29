@@ -16,24 +16,32 @@ from openpilot.selfdrive.alpamayo.selected.frozen import manifest, verify_assets
 from openpilot.selfdrive.controls.lib.near_radar import ClosingLead, occupied_side
 
 
-def test_compiler_probe_uses_both_pinned_libraries_and_reports_loader_error(monkeypatch, tmp_path):
+@pytest.mark.parametrize('native_patches', [False, True])
+def test_compiler_probe_uses_both_pinned_libraries_and_reports_loader_error(monkeypatch, tmp_path, native_patches):
   monkeypatch.setattr(install, 'ROOT', tmp_path)
   monkeypatch.setattr(install, 'status', lambda *args: None)
   monkeypatch.setenv('LD_LIBRARY_PATH', 'system-libraries')
   libraries = []
   monkeypatch.setattr(install, 'install_compiler_library', lambda name, *pins: libraries.append(name))
-  config = {'python': 'isolated-python', 'tinygrad': 'pinned-tinygrad', 'cache': str(tmp_path/'cache')}
+  config = {'python': 'isolated-python', 'tinygrad': 'pinned-tinygrad', 'cache': str(tmp_path/'cache'),
+            'inference': {'native_fresh_patches': native_patches}}
   def probe(command, *, env, capture_output, text):
     assert libraries == [install.LLVM_FILE, 'libz3.so.4']
     assert command[:2] == [config['python'], '-c']
+    assert ('fresh_patches import library' in command[2]) == native_patches
     assert env['LLVM_PATH'] == str(tmp_path/'runtime'/install.LLVM_FILE)
     assert env['LD_LIBRARY_PATH'].split(os.pathsep) == [str(tmp_path/'runtime'), 'system-libraries']
     assert env['PYTHONPATH'].split(os.pathsep)[0] == config['tinygrad']
     return subprocess.CompletedProcess(command, 1, stderr='Traceback\nOSError: libz3.so.4 missing\n')
   monkeypatch.setattr(install.subprocess, 'run', probe)
-  with pytest.raises(RuntimeError, match='compiler load failed: OSError: libz3.so.4 missing'):
+  with pytest.raises(RuntimeError, match='runtime load failed: OSError: libz3.so.4 missing'):
     install.install_compiler(config)
   assert os.environ['LD_LIBRARY_PATH'] == 'system-libraries'
+
+
+def test_shipped_camera_patch_library_matches_the_selected_recipe():
+  from openpilot.selfdrive.alpamayo.selected.native_patches import OBJECT_NAME, OBJECT_SHA256
+  assert install.file_sha256(install.HERE/'selected'/OBJECT_NAME) == OBJECT_SHA256
 
 
 @pytest.mark.parametrize('command', [['-c', 'import tinygrad'], ['-m', 'tinygrad']])

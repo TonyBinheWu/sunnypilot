@@ -35,6 +35,7 @@ __pycache__/
 *.os
 *.os-*
 *.so
+!/openpilot/selfdrive/alpamayo/selected/fresh-aarch64.so
 *.a
 *.clb
 *.class
