@@ -219,32 +219,6 @@ def test_requalify_only_a_previously_selected_lat2v_on_new_boot(monkeypatch, tmp
   assert not sunny_models.lat2v_request()
 
 
-def test_web_model_reading_requires_a_fresh_valid_action(monkeypatch):
-  from openpilot.cereal import messaging
-  from openpilot.selfdrive.carrot.server import driving_models
-  now = 3_000_000_000
-  reader = driving_models.PublishedModel()
-  event = log.Event.new_message(logMonoTime=now, valid=True)
-  model = event.init('modelV2')
-  model.actionModelId = 'sunny-28-24-b42fec8f40'
-  model.actionModelSource = 'usbGpu'
-  wire = event.to_bytes()
-  available = [messaging.log_from_bytes(wire)]
-  monkeypatch.setattr(messaging, 'sub_sock', lambda *a, **kw: object())
-  monkeypatch.setattr(messaging, 'recv_one_or_none', lambda sock: available.pop() if available else None)
-  monkeypatch.setattr(driving_models.time, 'monotonic_ns', lambda: now)
-  assert reader.read(False) == {'source': 'usbGpu', 'id': model.actionModelId}
-  now += 1_000_000_000
-  assert reader.read(False) is None
-  event.logMonoTime, event.valid = now, False
-  available.append(event)
-  assert reader.read(False) is None
-  event.valid = True
-  available.append(event)
-  assert reader.read(False)['source'] == 'usbGpu'
-  assert reader.read(True) is None and reader.read(False) is None
-
-
 def test_interrupted_replay_retry_and_replaced_request_cannot_select_a_model(monkeypatch, tmp_path):
   from openpilot.selfdrive.alpamayo import carrot
   from openpilot.selfdrive.modeld import lat2v_installer as worker

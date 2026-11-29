@@ -44,6 +44,35 @@ def test_active_gpu_wins_over_recovery_status(feature, monkeypatch):
   assert result['active'] and result['recovery'] == {}
 
 
+def test_reading_requires_a_fresh_valid_model_message(monkeypatch):
+  from openpilot import cereal
+  from openpilot.cereal import log
+  from openpilot.selfdrive.carrot.server import driving_models
+
+  now = 3_000_000_000
+  reader = driving_models.PublishedModel()
+  event = log.Event.new_message(logMonoTime=now, valid=True)
+  model = event.init('modelV2')
+  model.actionModelId = 'sunny-28-24-b42fec8f40'
+  model.actionModelSource = 'usbGpu'
+  available = []
+  monkeypatch.setattr(cereal, 'messaging', SimpleNamespace(sub_sock=lambda *a, **kw: object(),
+                      recv_one_or_none=lambda sock: available.pop() if available else None), raising=False)
+  monkeypatch.setattr(driving_models.time, 'monotonic_ns', lambda: now)
+  with log.Event.from_bytes(event.to_bytes()) as decoded:
+    available.append(decoded)
+    assert reader.read(False) == {'source': 'usbGpu', 'id': model.actionModelId}
+  now += 1_000_000_000
+  assert reader.read(False) is None
+  event.logMonoTime, event.valid = now, False
+  available.append(event)
+  assert reader.read(False) is None
+  event.valid = True
+  available.append(event)
+  assert reader.read(False)['source'] == 'usbGpu'
+  assert reader.read(True) is None and reader.read(False) is None
+
+
 def test_installed_package_must_match_the_published_action(feature):
   card = {'sha256': 'a' * 64, 'display_name': 'N16 Nav', 'model_id': 'legacy-n16', 'active': True}
   sunny = {'source': 'usbGpu', 'id': 'sunny-28-24-b42fec8f40'}
