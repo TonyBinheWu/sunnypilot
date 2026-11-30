@@ -87,7 +87,11 @@ class SceneOccupancy:
       self.enabled = read_web_settings().get('vision_environment_occupancy') is True
       if not self.enabled:
         self.invalidate()
-    if self.job is None or not self.job.done():
+    if self.job is None:
+      if not self.enabled:
+        self.session = None
+      return
+    if not self.job.done():
       return
     done, self.job = self.job, None
     try:

@@ -52,6 +52,8 @@ class RoadDetector:
       self.net.setInput(cv2.dnn.blobFromImage(bgr, 1., (320, 320), swapRB=True))
       scores, offsets = self.net.forward(['StatefulPartitionedCall:1', 'StatefulPartitionedCall:0'])
     else:
+      if bgr.shape[:2] != (320, 320):
+        bgr = cv2.resize(bgr, (320, 320))
       rgb = cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)
       self.interpreter.set_tensor(self.input_index, rgb[None])
       self.interpreter.invoke()
@@ -85,12 +87,20 @@ def project(box, size, inverse, height):
   return None
 
 
+def fresh_packet(packet, now, boot):
+  return (0 <= now - packet['eof'] * 1e-9 < .65
+          and ('bootEof' not in packet or 0 <= boot - packet['bootEof'] * 1e-9 < .65))
+
+
 def read_scene(now):
   try:
     with PACKET.open('rb') as f:
       packet = json.loads(f.read(32768))
-    if (not 0 <= now - packet['eof'] * 1e-9 < .65 or
-        ('bootEof' in packet and not 0 <= camera_clock() - packet['bootEof'] * 1e-9 < .65)):
+    boot = camera_clock()
+    previous = packet.get('previousPair')
+    if previous is not None and fresh_packet(previous, now, boot):
+      packet = previous
+    if not fresh_packet(packet, now, boot):
       return (), (), ()
     objects = []
     for item in packet['objects'][:24]:
@@ -271,6 +281,7 @@ def main():
   lenses = [Lens(name, VisionIpcClient('camerad', stream, True))
             for name, stream in (('road', VisionStreamType.VISION_STREAM_ROAD), ('wide', VisionStreamType.VISION_STREAM_WIDE_ROAD))]
   temporary = PACKET.with_suffix('.tmp')
+  previous_pair = None
   while True:
     started = time.monotonic()
     occupancy.poll(started)
@@ -287,6 +298,14 @@ def main():
         packet['junction'] = junction.update(sm, packet['eof']*1e-9)
       except (OSError, RuntimeError, ValueError, OverflowError):
         packet['junction'] = []
+      # Keep the last complete pair visible during the gap between the two inferences.
+      # If it expires mid-inference, the reader can immediately switch to the fresh single lens.
+      if len(packet['sources']) == 2:
+        previous_pair = packet
+      elif len(frames) == 2 and previous_pair and fresh_packet(previous_pair, time.monotonic(), camera_clock()):
+        packet['previousPair'] = previous_pair
+      else:
+        previous_pair = None
       temporary.write_text(json.dumps(packet))
       temporary.replace(PACKET)
     # Alternate inference priority when one camera consumes the entire frame budget.

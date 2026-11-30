@@ -35,6 +35,23 @@ def test_boot_clock_and_stale_source_expire_even_across_suspend(tmp_path, monkey
   assert objects.read_scene(10.2) == ((), (), ())
 
 
+def test_intermediate_single_lens_does_not_blink_out_a_fresh_complete_pair(tmp_path, monkeypatch):
+  packet = tmp_path/'objects'
+  monkeypatch.setattr(objects, 'PACKET', packet)
+  road = (sample('road', 5.), [('car', 15., 1., 1.57)], {})
+  wide = (sample('wide', 5.01), [('person', 4., -1., -1.57)], {})
+  newest = objects.combine([(sample('road', 5.5), [('car', 15., 2., 1.57)], {})])
+  newest['previousPair'] = objects.combine([road, wide])
+  packet.write_text(json.dumps(newest))
+  now = [5.55]
+  monkeypatch.setattr(objects, 'camera_clock', lambda: now[0])
+  assert len(objects.read_scene(now[0])[0]) == 2
+  now[0] = 5.7
+  assert objects.read_scene(now[0])[0] == (('car', 15., 2., 1.57),)
+  now[0] = 6.2
+  assert objects.read_scene(now[0])[0] == ()
+
+
 def test_fisheye_periphery_and_clipped_boxes_only_count_as_image_evidence():
   lens = objects.Lens('wide', None)
   det = NS(detect=lambda _: [('truck', (.78, .48, .15, .22)), ('person', (-.03, .5, .15, .18))])
