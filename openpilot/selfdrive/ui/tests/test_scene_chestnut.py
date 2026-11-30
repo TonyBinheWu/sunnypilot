@@ -56,6 +56,7 @@ def test_no_stale_gpu_result_is_reused_or_confused_with_empty_detections(reply, 
   cpu.detect.return_value = [('person', (.1, .1, .2, .2))]
   d = usb.AutoDetector(cpu)
   d.next_probe, d.ready = float('inf'), True
+  d.budget = .1
   d.shared = np.empty(usb.SHAPE, dtype=np.uint8)
   process, channel = Mock(pid=123), Mock()
   d.process, d.channel = process, channel
@@ -76,3 +77,23 @@ def test_no_stale_gpu_result_is_reused_or_confused_with_empty_detections(reply, 
 def test_onnx_cpu_session_loads_shipped_weights_and_empty_input():
   pytest.importorskip('onnxruntime')
   assert yolo.YoloDetector().detect(np.zeros((240, 536, 3), dtype=np.uint8)) == []
+
+
+def test_bridge_warmup_admits_slower_cards_with_margin_and_hard_ceiling():
+  assert usb.warm_budget([.088, .09, .091, .10, .093]) == pytest.approx(.093*1.25+.012)
+  assert usb.warm_budget([.149, .143, .158, .155, .15]) == usb.MAX_WAIT
+  assert usb.warm_budget([.15, .19, .2, .22, .27]) is None
+  assert usb.warm_budget([.03]*4+[float('nan')]) is None
+  assert usb.warm_budget([]) is None
+
+
+def test_nearly_expired_camera_frame_uses_local_path_without_disturbing_ready_card(monkeypatch):
+  d = usb.AutoDetector(Mock())
+  d.next_probe, d.ready, d.budget = float('inf'), True, .14
+  d.process, d.channel = Mock(), Mock()
+  monkeypatch.setattr(usb.time, 'monotonic', lambda: 100.)
+  frame = types.SimpleNamespace(stamp=99.48, image=np.zeros((20, 40, 3), np.uint8))
+  d.detect_frame(frame)
+  d.channel.send.assert_not_called()
+  d.cpu.detect.assert_called_once()
+  assert d.last_backend == 'cpu' and d.ready

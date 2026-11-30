@@ -2,6 +2,7 @@
 import ctypes
 import hashlib
 import logging
+import math
 import multiprocessing
 import os
 from pathlib import Path
@@ -17,6 +18,20 @@ logger = logging.getLogger(__name__)
 SHAPE = (QUALITY_INPUT, QUALITY_INPUT, 3)
 FIRMWARE = Path(__file__).resolve().parents[3] / 'system/hardware/chestnut/gfx1200'
 FW_BASE = 'https://gitlab.com/kernel-firmware/linux-firmware/-/raw/1e2c15348485939baf1b6d1f5a7a3b799d80703d/amdgpu/'
+MAX_WAIT = .18
+WARM_SAMPLES = 5
+
+
+def warm_budget(samples):
+  if (not isinstance(samples, (tuple, list)) or len(samples) != WARM_SAMPLES
+      or not all(isinstance(n, (int, float)) and math.isfinite(n) and n > 0 for n in samples)):
+    return None
+  # One scheduling outlier does not reject a fast card. A bridge whose warm
+  # p80 already exceeds the budget cannot keep both camera streams fresh.
+  p80 = sorted(samples)[-2]
+  if p80 >= MAX_WAIT:
+    return None
+  return min(MAX_WAIT, max(.025, 1.25 * p80 + .012))
 
 
 def bridge_available():
@@ -132,7 +147,12 @@ def worker(channel, shared, parent_pid, threshold):
     image = np.frombuffer(shared, dtype=np.uint8).reshape(SHAPE)
     for _ in range(3):  # compile, capture and run before accepting camera frames
       network.infer(image)
-    channel.send("ready")
+    warm = []
+    for _ in range(WARM_SAMPLES):
+      started = time.monotonic()
+      network.infer(image)
+      warm.append(time.monotonic() - started)
+    channel.send(("ready", warm))
     while True:
       token = channel.recv()
       channel.send((token, network.infer(image)))
@@ -151,6 +171,7 @@ class AutoDetector:
     self.process = self.channel = self.shared = None
     self.next_probe = self.started = 0.
     self.ready = False
+    self.budget = 0.
     self.sequence = 0
 
   def stop(self):
@@ -164,7 +185,7 @@ class AutoDetector:
     self.ready = False
     self.next_probe = time.monotonic() + 60.
 
-  def probe(self, now):
+  def probe(self, now, bgr):
     if now < self.next_probe:
       return
     self.next_probe = now + 5.
@@ -180,6 +201,9 @@ class AutoDetector:
     if self.process is None:
       ctx = multiprocessing.get_context("spawn")
       self.shared = ctx.RawArray("B", QUALITY_INPUT * QUALITY_INPUT * 3)
+      # The first actual exposure is used only to warm and time this card.
+      # It remains immutable until ready; CPU inference continues meanwhile.
+      np.copyto(np.frombuffer(self.shared, dtype=np.uint8).reshape(SHAPE), padded_input(bgr, QUALITY_INPUT)[0])
       self.channel, child = ctx.Pipe()
       self.process = ctx.Process(target=worker, args=(child, self.shared, os.getpid(), GPU_THRESHOLD), daemon=True)
       try:
@@ -188,8 +212,8 @@ class AutoDetector:
         child.close()
       self.started = now
 
-  def external(self, bgr, now):
-    self.probe(now)
+  def external(self, bgr, now, deadline):
+    self.probe(now, bgr)
     if self.channel is None:
       return None
     if not self.process.is_alive():
@@ -197,10 +221,14 @@ class AutoDetector:
       return None
     if not self.ready:
       if self.channel.poll(0):
-        self.ready = self.channel.recv() == "ready"
+        state, samples = self.channel.recv()
+        self.budget = warm_budget(samples) if state == "ready" else None
+        self.ready = self.budget is not None
         if not self.ready:
+          logger.warning("Chestnut display worker did not meet the %.0f ms frame budget", 1000*MAX_WAIT)
           self.stop()
           return None
+        logger.info("Chestnut display detector ready, measured response budget %.0f ms", self.budget*1000)
       elif now - self.started > 180:
         self.stop()
       else:
@@ -208,21 +236,32 @@ class AutoDetector:
     if not self.ready:
       return None
     # Single in-flight frame. Never apply a delayed response to the next lens.
+    if time.monotonic() + self.budget >= deadline:
+      return None
     image, viewport = padded_input(bgr, QUALITY_INPUT)
     self.sequence += 1
     np.copyto(np.frombuffer(self.shared, dtype=np.uint8).reshape(SHAPE), image)
+    timeout = min(self.budget, deadline - time.monotonic())
+    if timeout <= 0:
+      return None
+    sent = time.monotonic()
     self.channel.send(self.sequence)
-    if self.channel.poll(.080):
+    if self.channel.poll(max(0., min(sent + timeout, deadline) - time.monotonic()))):
       token, boxes = self.channel.recv()
-      if token == self.sequence:
+      received = time.monotonic()
+      if token == self.sequence and received < deadline:
+        self.budget = min(MAX_WAIT, max(self.budget, (received - sent)*1.25 + .012))
         return source_boxes(boxes, viewport)
     self.stop()
     return None
 
-  def detect(self, bgr):
+  def detect_frame(self, frame):
+    return self.detect(frame.image, deadline=frame.stamp + .65)
+
+  def detect(self, bgr, deadline=float('inf')):
     self.last_backend = "cpu"
     try:
-      result = self.external(bgr, time.monotonic())
+      result = self.external(bgr, time.monotonic(), deadline)
     except (OSError, EOFError, RuntimeError, ValueError):
       logger.exception("Falling back to CPU display inference")
       self.stop()

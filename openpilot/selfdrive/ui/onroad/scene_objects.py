@@ -275,7 +275,8 @@ class Lens:
     self.previous_frame, self.previous_calibration = frame.frame, calib
     objects, placed_boxes, unplaced = [], [], {}
     unscored, pending_bodies = set(), set()
-    detections = detector.detect(frame.image)
+    detect_frame = getattr(detector, 'detect_frame', None)
+    detections = detect_frame(frame) if detect_frame else detector.detect(frame.image)
     if self.subtypes is not None:
       detections = self.subtypes.refine(frame, detections, unscored)
     for index, (kind, box) in enumerate(detections):
