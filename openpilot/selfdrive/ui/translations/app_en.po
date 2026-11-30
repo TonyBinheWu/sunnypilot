@@ -1867,6 +1867,21 @@ msgstr "Downloaded · waiting for powered 5 Gbps Chestnut"
 msgid "Verifying on eGPU"
 msgstr "Verifying on eGPU"
 
+msgid "Checking paired recordings"
+msgstr "Checking paired recordings"
+
+msgid "Loading model on eGPU"
+msgstr "Loading model on eGPU"
+
+msgid "Warming up GPU inference"
+msgstr "Warming up GPU inference"
+
+msgid "Checking recorded trajectories"
+msgstr "Checking recorded trajectories"
+
+msgid "Finishing GPU replay"
+msgstr "Finishing GPU replay"
+
 #: openpilot/selfdrive/ui/lib/model_choices.py
 msgid "Verification failed · select to retry"
 msgstr "Verification failed · select to retry"

@@ -71,7 +71,11 @@ class WaitingForRecordings(ValueError):
     self.inventory = inventory
 
 
-def guarded(command, offroad, progress, env=None, *, mode):
+# Asius documents up to 30 minutes for cold graph compilation. This parked watchdog is per step.
+REPLAY_IDLE_TIMEOUT = 40 * 60
+
+
+def guarded(command, offroad, progress, env=None, *, mode, idle_timeout=None):
   from openpilot.selfdrive.alpamayo.install import ROOT, STATUS
   # Bind the installer, package manager and verifier to this parking session.
   if not offroad():
@@ -83,6 +87,8 @@ def guarded(command, offroad, progress, env=None, *, mode):
     runner = [sys.executable, '-m', 'openpilot.selfdrive.alpamayo.carrot', str(os.getpid()), mode,
               json.dumps(command), json.dumps({k: v for k, v in (env or {}).items() if os.environ.get(k) != v})]
     child = subprocess.Popen(runner, start_new_session=True, stdout=log, stderr=log)
+    last_progress = time.monotonic()
+    last_step = None
     try:
       while child.poll() is None:
         if not offroad():
@@ -90,8 +96,15 @@ def guarded(command, offroad, progress, env=None, *, mode):
         try:
           state = json.loads(STATUS.read_bytes())
           notify(progress, state.get('phase', 'installing'), state['text'], state.get('received', 0), state.get('total'))
+          if idle_timeout is not None and state.get('step') == 'verify':
+            step = (state['text'], state.get('stage'), state.get('completed'))
+            if step != last_step:
+              last_progress, last_step = time.monotonic(), step
         except (OSError, ValueError, KeyError):
           pass
+        if idle_timeout is not None and time.monotonic()-last_progress >= idle_timeout:
+          detail = last_step[0] if last_step else 'Starting parked replay'
+          raise ValueError(f'No verification progress for {int(idle_timeout)} s: {detail}')
         time.sleep(.25)
       if child.returncode:
         try:
@@ -109,9 +122,11 @@ def guarded(command, offroad, progress, env=None, *, mode):
         try:
           child.wait(timeout=3)
         except subprocess.TimeoutExpired:
-          with suppress(ProcessLookupError):
-            os.killpg(child.pid, signal.SIGKILL)
-          child.wait()
+          pass
+        # A compiler or GPU worker may outlive its supervisor after SIGTERM.
+        with suppress(ProcessLookupError):
+          os.killpg(child.pid, signal.SIGKILL)
+        child.wait()
 
 
 def prepare_selection(offroad, progress=None):
@@ -130,8 +145,10 @@ def prepare_selection(offroad, progress=None):
     return mode is not None and offroad() and strictly_parked(params, mode)
   if not parked():
     raise ValueError('Waiting for a confirmed parking session to prepare lat2v')
-  if not install.complete():
+  graph_pin = json.loads(install.RELEASE.read_bytes())['graph_cache']['gfx1200']
+  if not install.complete() or not install.graph_cache_present(install.ROOT/'cache', graph_pin):
     install.ROOT.mkdir(parents=True, exist_ok=True)
+    (install.ROOT/'installed').unlink(missing_ok=True)
     install.status('prepare', 'Preparing pinned lat2v runtime and model')
     guarded([sys.executable, '-m', 'openpilot.selfdrive.alpamayo.install'], parked, progress, mode=mode)
   if not install.subtitles_ready():
@@ -146,9 +163,9 @@ def prepare_selection(offroad, progress=None):
     raise ValueError('lat2v downloaded; connect a powered 5 Gbps Chestnut to verify')
   if not install.ready():
     config = json.loads(install.CONFIG.read_bytes())
-    install.status('verify', 'lat2v: parked C4 camera replay on RX 9060')
+    install.status('verify', 'Finding paired C4 recordings', phase='verifying', stage='scan')
     command = [config['python'], '-m', 'openpilot.selfdrive.alpamayo.qualify', Paths.log_root()]
-    guarded(command, parked, progress, worker_environment(config, Path(config['cache'])), mode=mode)
+    guarded(command, parked, progress, worker_environment(config, Path(config['cache'])), mode=mode, idle_timeout=REPLAY_IDLE_TIMEOUT)
     if not parked():
       raise ValueError('Ignition changed before lat2v verification completed')
     install.write(install.ROOT/'qualified', install.qualification_id()+'\n')

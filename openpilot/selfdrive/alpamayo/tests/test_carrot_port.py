@@ -310,6 +310,7 @@ def test_parked_preload_then_reconnect_and_qualify_without_selecting_again(monke
   monkeypatch.setattr(install, 'CONFIG', config)
   monkeypatch.setattr(install, 'STATUS', config.parent/'status.json')
   monkeypatch.setattr(install, 'qualification_id', lambda: 'this-c4')
+  monkeypatch.setattr(install, 'graph_cache_present', lambda *args: install.complete())
   monkeypatch.setattr(install, 'subtitles_ready', lambda: True)
   monkeypatch.setattr(shadowd, 'worker_environment', lambda *args: {})
   bridge = None
@@ -317,7 +318,7 @@ def test_parked_preload_then_reconnect_and_qualify_without_selecting_again(monke
   monkeypatch.setattr(worker, 'get_usbgpu_device', lambda: bridge)
   stages = []
 
-  def run_stage(command, parked, *args, mode):
+  def run_stage(command, parked, *args, mode, idle_timeout=None):
     assert parked()
     assert mode == 'offroad'
     stage = command[2]
@@ -329,6 +330,7 @@ def test_parked_preload_then_reconnect_and_qualify_without_selecting_again(monke
       (config.parent/'installed').write_text(hashlib.sha256(config.read_bytes()+install.identity().encode()).hexdigest())
     else:
       assert stage.endswith('.qualify') and not sunny_models.key_for(True, boot=True)
+      assert idle_timeout == carrot.REPLAY_IDLE_TIMEOUT
       assert sunny_models.lat2v_install_status(None)['state'] == 'verifying_gpu'
 
   monkeypatch.setattr(carrot, 'guarded', run_stage)

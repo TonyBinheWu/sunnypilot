@@ -1586,6 +1586,21 @@ msgstr ""
 msgid "Verifying on eGPU"
 msgstr ""
 
+msgid "Checking paired recordings"
+msgstr ""
+
+msgid "Loading model on eGPU"
+msgstr ""
+
+msgid "Warming up GPU inference"
+msgstr ""
+
+msgid "Checking recorded trajectories"
+msgstr ""
+
+msgid "Finishing GPU replay"
+msgstr ""
+
 #: openpilot/selfdrive/ui/lib/model_choices.py
 msgid "Verification failed · select to retry"
 msgstr ""

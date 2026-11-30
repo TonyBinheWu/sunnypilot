@@ -7,6 +7,15 @@ TINYGRAD_REVISION = '89846dcfb383a98ee01cfec3bba440ae7dcf9b1e'
 NVIDIA_REVISION = '02f55a7aeabc1a2b9f7a80445c08e40bddc89f5e'
 
 
+def check_llvm():
+  import ctypes
+  from tinygrad.runtime.autogen import llvm
+  major, minor, patch = (ctypes.c_uint32() for _ in range(3))
+  llvm.LLVMGetVersion(ctypes.byref(major), ctypes.byref(minor), ctypes.byref(patch))
+  if major.value != 22:
+    raise RuntimeError(f'Selected arithmetic requires LLVM22; found {major.value}')
+
+
 def chestnut_vram(device):
   if device.arch != 'gfx1200' or str(device.renderer.target) != 'USB+AMD:LLVM:gfx1200':
     raise ValueError('Selected inference requires USB+AMD:LLVM:gfx1200')

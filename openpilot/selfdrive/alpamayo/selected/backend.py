@@ -4,7 +4,6 @@ from tinygrad import Device, dtypes
 from tinygrad.device import Compiled
 from tinygrad.runtime.support.compiler_llvm import AMDLLVMCompiler, LLVMCompiler
 from tinygrad.uop.ops import UOp
-from openpilot.selfdrive.alpamayo.inference import chestnut_vram
 from .frozen import verify_assets
 
 
@@ -17,15 +16,6 @@ class WGPCompiler(AMDLLVMCompiler):
     return WGPCompiler, (self.arch,)
 
 
-def check_llvm():
-  from tinygrad.runtime.autogen import llvm
-  major, minor, patch = (ctypes.c_uint32() for _ in range(3))
-  llvm.LLVMGetVersion(ctypes.byref(major), ctypes.byref(minor), ctypes.byref(patch))
-  if major.value != 22:
-    raise RuntimeError(f'Selected arithmetic requires LLVM22; found {major.value}')
-  return major.value, minor.value, patch.value
-
-
 class Backend:
   active = False
 
@@ -35,10 +25,15 @@ class Backend:
     if timeout_ms <= 0:
       raise ValueError('Device timeout must be positive')
     verify_assets()
-    check_llvm()
+    from tinygrad.runtime.autogen import llvm
+    major, minor, patch = (ctypes.c_uint32() for _ in range(3))
+    llvm.LLVMGetVersion(ctypes.byref(major), ctypes.byref(minor), ctypes.byref(patch))
+    if major.value != 22:
+      raise RuntimeError(f'Selected arithmetic requires LLVM22; found {major.value}')
     from tinygrad.runtime import ops_amd
     self.device = Device[Device.DEFAULT]
-    self.vram_bytes, self.nominal_vram_bytes = chestnut_vram(self.device)
+    if self.device.arch != 'gfx1200' or str(self.device.renderer.target) != 'USB+AMD:LLVM:gfx1200':
+      raise ValueError('Selected inference requires USB+AMD:LLVM:gfx1200')
     if not isinstance(self.device.renderer.compiler, AMDLLVMCompiler):
       raise ValueError('Selected inference requires AMD LLVM')
     self.compiler = self.device.renderer.compiler

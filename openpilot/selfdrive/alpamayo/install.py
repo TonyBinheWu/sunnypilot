@@ -267,12 +267,25 @@ def install_firmware(release, cache):
       os.replace(temporary, path)
 
 
+def graph_cache_present(cache, pin):
+  try:
+    record = json.loads((cache/'graph-cache.installed').read_bytes())
+    graphs = record['graphs']
+    return (record['sha256'] == pin['sha256'] and isinstance(graphs, dict) and bool(graphs)
+            and (cache/'tinygrad.db').stat().st_size > 0
+            and all(Path(name).name == name and size > 0 and (cache/'graphs'/name).stat().st_size == size
+                    for name, size in graphs.items()))
+  except (OSError, ValueError, KeyError, TypeError):
+    return False  # Older markers recorded only the download digest, even after the runtime removed the graphs.
+
+
 def install_graphs(release, cache, target='gfx1200'):
   """Compiled GPU graphs and kernels for this code, model and GPU type. Without them the first start compiles for 10-20 min."""
   pin = release['graph_cache'].get(target)
   marker = cache/'graph-cache.installed'
-  if pin is None or (marker.is_file() and marker.read_text().strip() == pin['sha256']):
+  if pin is None or graph_cache_present(cache, pin):
     return
+  # Retain the verified archive for offline repair after an interrupted installation.
   archive = ROOT/'downloads'/Path(pin['path']).name
   base = f'https://huggingface.co/{release["repository"]}/resolve/{release["revision"]}/{release["prefix"]}'
   download(base+pin['path'], archive, pin['sha256'], pin['bytes'], 'compiled GPU graphs')
@@ -281,14 +294,16 @@ def install_graphs(release, cache, target='gfx1200'):
   shutil.rmtree(staging, ignore_errors=True)
   with tarfile.open(archive) as tar:
     tar.extractall(staging, filter='data')
+  graphs = {p.name: p.stat().st_size for p in (staging/'graphs').glob('*.pkl')}
+  if not graphs or not (staging/'tinygrad.db').is_file():
+    raise ValueError('Incomplete published GPU graph cache')
   shutil.rmtree(cache/'graphs', ignore_errors=True)
   for stale in cache.glob('tinygrad.db*'):
     stale.unlink()
   for item in staging.iterdir():
     os.replace(item, cache/item.name)
   staging.rmdir()
-  write(marker, pin['sha256']+'\n')
-  archive.unlink()
+  write(marker, json.dumps({'sha256': pin['sha256'], 'graphs': graphs})+'\n')
 
 
 LLVM_FILE = 'libLLVM.so.22.1'
@@ -323,7 +338,7 @@ def install_compiler(config):
                            5492238, '7297a82d2c3eee4909108ddfb4d11a04cae10868ad03ee469efed0e9f8250959')
   # Use the same interpreter, ELF loader environment and tinygrad bindings as
   # both replay and live inference. This probe also runs when USB is absent.
-  checks = 'from openpilot.selfdrive.alpamayo.selected.backend import check_llvm\ncheck_llvm()'
+  checks = 'from openpilot.selfdrive.alpamayo.inference import check_llvm\ncheck_llvm()'
   if config['inference'].get('native_fresh_patches'):
     checks += '\nfrom openpilot.selfdrive.alpamayo.selected.fresh_patches import library\nlibrary()'
   probe = subprocess.run([config['python'], '-c', checks],

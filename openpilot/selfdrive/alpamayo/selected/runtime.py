@@ -243,8 +243,7 @@ class Runtime:
                        'history_offsets_s':[-2,-1,-.5,-.1,0],'front_fov_degrees':[120,30],'bf16_vision_layers':2,
                        'bf16_expert_projections':True,'vision_scales':'dynamic-per-image','language_scales':'fixed-112',
                        'reduced_vocabulary':True,'prefill_draft_heads':32,'lookup_carry':True,'serial_block':6,
-                       'device':self.device,'arch':self.backend.device.arch,'cpu_threads':2,'tinygrad_revision':TINYGRAD_REVISION,
-                       'vram_bytes':self.backend.vram_bytes,'nominal_vram_bytes':self.backend.nominal_vram_bytes,
+                        'device':self.device,'arch':'gfx1200','cpu_threads':2,'tinygrad_revision':TINYGRAD_REVISION,
                        'nvidia_revision':NVIDIA_REVISION,'identities':identities,
                        'fp8_weights_sha256':self.model.weight_digest,'kernel_manifest':manifest(),
                         'prefill_calibration_sha256':hashlib.sha256(self.config.prefill_calibration.read_bytes()).hexdigest()}

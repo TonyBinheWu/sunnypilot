@@ -25,6 +25,8 @@ const EN = {
   lat2v_waiting_egpu: "Downloaded · waiting for powered 5 Gbps Chestnut",
   lat2v_waiting_recordings: "Waiting for synchronized road and wide-camera recordings",
   lat2v_verifying_gpu: "Verifying on eGPU",
+  lat2v_scan: "Checking paired recordings", lat2v_load: "Loading model on eGPU", lat2v_warmup: "Warming up GPU inference",
+  lat2v_predict: "Checking recorded trajectories", lat2v_finish: "Finishing GPU replay",
   lat2v_failed: "Verification failed",
 };
 const t = key => typeof getUIText === "function" ? getUIText("driving_models_" + key, EN[key]) : EN[key];
@@ -115,7 +117,10 @@ export async function renderDrivingLibrary(root, library) {
     install.state === "preparing" ? {model: "lat2v", progress: install.progress} : null;
   const name = id => models.find(model => model.id === id)?.name || id;
   const paused = install.state === "waiting_offroad" && install.previous_state;
-  const signature = JSON.stringify([{...state, lat2v_install: [install.state, install.detail, paused, paused && install.progress],
+  const verify = install.state === "verifying_gpu" || paused === "verifying_gpu";
+  const replay = verify && install.progress?.stage ? t("lat2v_" + install.progress.stage) || install.progress.file : "";
+  const item = replay && install.progress.count ? ` ${install.progress.completed}/${install.progress.count}` : "";
+  const signature = JSON.stringify([{...state, lat2v_install: [install.state, install.detail, paused, paused && install.progress, replay, item],
     job: [job?.state, job?.model, job?.park_block, job?.detail]}, library.selected, t("title")]);
   if (root.dataset.signature === signature) {
     updateTransfer(root, transfer, name(transfer?.model), state.connection_lost);
@@ -149,10 +154,10 @@ export async function renderDrivingLibrary(root, library) {
   if (install.state) {
     const progress = install.progress;
     const received = paused && progress?.received > 0 ? formatMiB(progress.received) : "";
-    const last = paused ? [t("last_step"), t("lat2v_" + paused), progress?.file, received].filter(Boolean).join(" · ") : "";
+    const last = paused ? [t("last_step"), t("lat2v_" + paused), replay ? replay + item : progress?.file, received].filter(Boolean).join(" · ") : "";
     const block = !state.connection_lost && lat2vBlock && (install.state === "waiting_egpu" ||
       (install.state === "waiting_offroad" && lat2vBlock !== "offroad")) ? t("lat2v_" + lat2vBlock) : "";
-    const note = element("p", [name("lat2v"), t("lat2v_" + install.state), block, last, install.detail].filter(Boolean).join(" · "));
+    const note = element("p", [name("lat2v"), t("lat2v_" + install.state), !paused && replay && replay + item, block, last, install.detail].filter(Boolean).join(" · "));
     note.setAttribute("role", "status");
     root.append(note);
   } else if (state.next.large === "lat2v" && state.boot.large !== "lat2v" && job?.model !== "lat2v") {

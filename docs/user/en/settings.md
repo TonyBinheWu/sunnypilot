@@ -602,6 +602,8 @@ Open Device → FormosaLink (C3X) or Settings → FormosaLink (C4) for independe
 
 ## Low-speed radar and lat2v
 
+During parked verification the selector shows the paired recording being checked, GPU loading and warmup, then the current trajectory sample out of nine. If a camera recording ends early, the C4 looks for a complete pair in an older segment. A missing RX 9060 graph cache is repaired during preparation. **Saved for next boot** confirms that replay passed. The current model output identifies which model is supplying predictions after startup.
+
 Interrupted lat2v installation resumes the pinned runtime and dependency downloads the next time the C4 is offroad. If left-turn, right-turn or straight samples are missing, the selector shows which recordings are needed. The C4 retries after new completed road and wide-camera recordings become available. **Export lat2v diagnostics** shows the installed package, parked GPU replay result and recent driving model output when available.
 
 The active model can change to a fallback during a drive. The current model reading identifies the latest valid driving output, while the boot settings show the saved choices. If a software update requires a previously selected lat2v package to qualify again, the C4 queues verification automatically. Keep the C4 powered after switching off the ignition so preparation can resume.

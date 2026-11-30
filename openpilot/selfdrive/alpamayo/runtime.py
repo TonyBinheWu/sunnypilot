@@ -496,11 +496,22 @@ def load_adapter(config):
   if extra := settings.keys()-allowed:
     raise ValueError(f'Unexpected selected inference fields: {sorted(extra)}')
   settings['cache_dir'] = str(Path(config['cache']).resolve())
-  from openpilot.selfdrive.alpamayo.selected import ShadowAdapter
+  from openpilot.selfdrive.alpamayo.inference import chestnut_vram
+  from openpilot.selfdrive.alpamayo.selected import Config, ShadowAdapter
+  from openpilot.selfdrive.alpamayo.selected.runtime import environment, require_firmware
   noise = np.load(settings['initial_noise'], allow_pickle=False)
   if noise.dtype != np.float32 or noise.shape != (1, 64, 2) or np.any(noise):
     raise ValueError('lat2v requires the qualified zero initial noise')
-  return ShadowAdapter(settings)
+  # Keep board checks outside selected/: the released graphs hash those exact source bytes.
+  recipe = Config(**settings)
+  environment(recipe.cache_dir, recipe.power_limit_w)
+  require_firmware(recipe.cache_dir)
+  from tinygrad import Device
+  device = Device[Device.DEFAULT]
+  reported, nominal = chestnut_vram(device)
+  adapter = ShadowAdapter(recipe)
+  adapter.manifest.update(arch=device.arch, vram_bytes=reported, nominal_vram_bytes=nominal)
+  return adapter
 
 
 def worker(config, directory, handoff):

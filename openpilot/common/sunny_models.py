@@ -175,6 +175,8 @@ def lat2v_install_status(park_block):
     result['previous_state' if park_block else 'state'] = 'verifying_gpu'
   result['progress'] = {'phase': progress.get('phase', 'installing'), 'file': progress.get('text', ''),
                         'received': progress.get('received', 0), 'total': progress.get('total')}
+  if progress.get('step') == 'verify' and progress.get('stage'):
+    result['progress'].update({k: progress[k] for k in ('stage', 'completed', 'count') if k in progress})
   return result
 
 

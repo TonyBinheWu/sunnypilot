@@ -2121,6 +2121,21 @@ msgstr "已下载，等待连接已供电的 5 Gbps Chestnut"
 msgid "Verifying on eGPU"
 msgstr "正在 eGPU 上验证模型"
 
+msgid "Checking paired recordings"
+msgstr "正在检查双摄像头录像"
+
+msgid "Loading model on eGPU"
+msgstr "正在将模型载入 eGPU"
+
+msgid "Warming up GPU inference"
+msgstr "正在预热 GPU 推理"
+
+msgid "Checking recorded trajectories"
+msgstr "正在比对录像中的行驶轨迹"
+
+msgid "Finishing GPU replay"
+msgstr "正在完成 GPU 回放验证"
+
 #: openpilot/selfdrive/ui/lib/model_choices.py
 msgid "Verification failed · select to retry"
 msgstr "模型验证失败，点选可重试"

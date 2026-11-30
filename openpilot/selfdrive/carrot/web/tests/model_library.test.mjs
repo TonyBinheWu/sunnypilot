@@ -102,6 +102,18 @@ test('shared tools render both model catalogs without an eGPU and submit the sel
   await showInstall({state: 'verifying_gpu', progress: {phase: 'installing'}});
   assert.match(paragraphs(), /Verifying on eGPU/);
   assert.ok(!root.querySelectorAll('div').some(e => e.attributes.role === 'progressbar'));
+  const scan = {phase: 'verifying', stage: 'scan', completed: 2, count: 7};
+  await showInstall({state: 'verifying_gpu', progress: scan});
+  assert.match(paragraphs(), /Checking paired recordings 2\/7/);
+  await showInstall({state: 'verifying_gpu', progress: {phase: 'verifying', stage: 'warmup'}});
+  assert.match(paragraphs(), /Warming up GPU inference/);
+  for (const completed of [3, 4]) {
+    await showInstall({state: 'verifying_gpu', progress: {phase: 'verifying', stage: 'predict', completed, count: 9}});
+    assert.ok(paragraphs().includes('Checking recorded trajectories ' + completed + '/9'));
+    assert.doesNotMatch(paragraphs(), /Model producing driving predictions · lat2v/);
+  }
+  await showInstall({state: 'waiting_offroad', previous_state: 'verifying_gpu', progress: scan});
+  assert.match(paragraphs(), /Last step · Verifying on eGPU · Checking paired recordings 2\/7/);
   await showInstall({state: 'waiting_recordings', detail: 'left, right'}, {runtime: live, offroad: false});
   assert.match(paragraphs(), /Waiting for synchronized road and wide-camera recordings · left, right/);
   assert.match(paragraphs(), /SP large · USB eGPU/);

@@ -18,6 +18,11 @@ LAT2V_INSTALL_TEXT = {
   'failed': 'Verification failed · select to retry',
 }
 
+LAT2V_REPLAY_TEXT = {
+  'scan': 'Checking paired recordings', 'load': 'Loading model on eGPU', 'warmup': 'Warming up GPU inference',
+  'predict': 'Checking recorded trajectories', 'finish': 'Finishing GPU replay',
+}
+
 
 class ModelChoices:
   def __init__(self, offroad, params):
@@ -61,6 +66,11 @@ class ModelChoices:
         if detail := self.lat2v_install.get('detail'):
           return f"{label} · {detail}"
         progress = self.lat2v_install.get('progress', {})
+        if progress.get('stage') in LAT2V_REPLAY_TEXT:
+          label += ' · ' + tr(LAT2V_REPLAY_TEXT[progress['stage']])
+          if progress.get('count'):
+            label += f" {progress['completed']}/{progress['count']}"
+          return label
         if progress.get('phase') == 'downloading' and progress.get('total'):
           return f"{label} · {100 * progress['received'] // progress['total']}%"
         return label
