@@ -47,5 +47,8 @@ python -m tools.carrot_mapping.evaluate_scene_motion --detector nano --images /d
 python -m tools.scene_motion.replay_av2_motorcycles /datasets/av2/sensor --model nano
 ```
 
-同批廂型車以每條車軌固定抽一幀計分，另列誤判為廂型的汽車或卡車。[廂型車資料與評測](../tools/scene_van/README.md)
+## 廂型車實際顯示
 
+同一批 277 張 KITTI 影格，以每條車軌固定抽一幀計分，畫面每 100 ms 讀一次。舊版 C4 顯示 1/44 輛廂型車，新版 C4 顯示 11/44，240 輛汽車與卡車的誤判從 0 輛增加到 2 輛。新版先發佈位置與方向，待分類完成後只更新目前畫面中相同鏡頭、相同時間的物件。
+
+實體 RTX 5080 另跑完相同 277 張影格，使用 YOLOX-S 640 和原生 LiteRT 廂型車分類。畫面實際顯示 18/44 輛廂型車，230 輛汽車中有 2 輛誤標，10 輛卡車皆無誤標。含解碼的 GPU 偵測中位數為 21.72 ms。這是開發電腦的時間，Chestnut USB 實機延遲仍待量測。[廂型車資料、分尺寸結果與重現方法](../tools/scene_van/README.md)
