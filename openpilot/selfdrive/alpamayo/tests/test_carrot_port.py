@@ -88,19 +88,21 @@ def test_worker_imports_pinned_tinygrad_from_any_launch_directory(tmp_path, comm
   assert result.stdout.strip() == 'pinned'
 
 
-def test_failed_replay_retries_after_package_changes_only(monkeypatch, tmp_path):
+@pytest.mark.parametrize('legacy', ['failed', 'waiting_egpu', 'waiting_recordings'])
+@pytest.mark.parametrize('installed', [False, True])
+def test_legacy_replay_requests_resume_as_install_or_select_next_boot(monkeypatch, tmp_path, legacy, installed):
   monkeypatch.setenv('CARROT_BIG_MODEL_DIR', str(tmp_path))
   monkeypatch.setattr(sunny_models, 'lat2v_supported', lambda: True)
   monkeypatch.setattr(install, 'ready', lambda: False)
   request = sunny_models.queue_lat2v()
-  sunny_models.update_lat2v_request(request['id'], 'failed', 'Previous GPU replay error')
-  for boot, complete, state in [('first', True, 'failed'), ('second', False, 'queued')]:
-    monkeypatch.setattr(sunny_models.library, 'boot_id', lambda: boot)
-    monkeypatch.setattr(install, 'complete', lambda: complete)
-    sunny_models.freeze_boot()
-    assert sunny_models.lat2v_request()['id'] == request['id']
-    assert sunny_models.lat2v_request()['state'] == state
-    assert sunny_models.key_for(True, boot=True) != sunny_models.LAT2V
+  sunny_models.update_lat2v_request(request['id'], legacy, 'Older parked replay')
+  monkeypatch.setattr(install, 'ready', lambda: installed)
+  sunny_models.freeze_boot()
+  if installed:
+    assert not sunny_models.lat2v_request() and sunny_models.key_for(True, boot=True) == sunny_models.LAT2V
+  else:
+    assert sunny_models.lat2v_request() == {'id': request['id'], 'state': 'queued'}
+    assert sunny_models.key_for(True, boot=True) is None
 
 
 def test_runtime_resumes_after_ignition_interrupts_dependency_install(monkeypatch, tmp_path):
@@ -133,40 +135,6 @@ def test_runtime_resumes_after_ignition_interrupts_dependency_install(monkeypatc
   install.install_runtime(root)
   install.install_runtime(root)
   assert attempts == [root/'nvidia'] * 2
-
-
-def test_installer_waits_for_new_completed_recordings_without_qualifying(monkeypatch, tmp_path):
-  from openpilot.selfdrive.alpamayo import carrot, qualify
-  from openpilot.selfdrive.modeld import lat2v_installer as worker
-  monkeypatch.setenv('CARROT_BIG_MODEL_DIR', str(tmp_path/'models'))
-  monkeypatch.setenv('LOG_ROOT', str(tmp_path))
-  monkeypatch.setattr(install, 'complete', lambda: True)
-  monkeypatch.setattr(worker, 'gpu_connected', lambda: True)
-  attempts = []
-
-  def missing(current):
-    assert current()
-    attempts.append(qualify.replay_recordings(tmp_path)[1])
-    raise carrot.WaitingForRecordings('left, right', attempts[-1])
-
-  monkeypatch.setattr(carrot, 'prepare_selection', missing)
-  sunny_models.queue_lat2v()
-  params = SimpleNamespace(get_bool={'IsOffroad'}.__contains__)
-  def prepare():
-    assert worker.prepare_once(params, sunny_models.lat2v_request()) == 60
-  prepare()
-  segment = tmp_path/'route--1'
-  segment.mkdir()
-  lock = segment/'fcamera.hevc.lock'
-  lock.touch()
-  for filename in ('fcamera.hevc', 'ecamera.hevc', 'rlog.zst'):
-    (segment/filename).write_bytes(b'test')
-  prepare()
-  assert len(attempts) == 1 and sunny_models.lat2v_request()['state'] == 'waiting_recordings'
-  lock.unlink()
-  prepare()
-  assert len(set(attempts)) == 2 and not sunny_models.key_for(True, boot=True)
-  assert sunny_models.key_for(True) == sunny_models.LAT2V
 
 
 class Subscribers(dict):
@@ -292,10 +260,10 @@ def test_carrot_capture_wire_names():
   assert not state_value('carState', cs)[1]
 
 
-def test_parked_preload_then_reconnect_and_qualify_without_selecting_again(monkeypatch, tmp_path):
+def test_parked_install_selects_without_gpu_or_recordings_and_keeps_current_boot(monkeypatch, tmp_path):
   import hashlib
   from openpilot.common import params as params_module
-  from openpilot.selfdrive.alpamayo import carrot, shadowd
+  from openpilot.selfdrive.alpamayo import carrot
   from openpilot.selfdrive.modeld import lat2v_installer as worker
   from openpilot.system.hardware import HARDWARE, usbgpu
   from openpilot.common.sunny_models import lat2v_install_requested
@@ -312,28 +280,19 @@ def test_parked_preload_then_reconnect_and_qualify_without_selecting_again(monke
   monkeypatch.setattr(install, 'qualification_id', lambda: 'this-c4')
   monkeypatch.setattr(install, 'graph_cache_present', lambda *args: install.complete())
   monkeypatch.setattr(install, 'subtitles_ready', lambda: True)
-  monkeypatch.setattr(shadowd, 'worker_environment', lambda *args: {})
-  bridge = None
-  monkeypatch.setattr(usbgpu, 'get_usbgpu_device', lambda: bridge)
-  monkeypatch.setattr(worker, 'get_usbgpu_device', lambda: bridge)
+  monkeypatch.setattr(usbgpu, 'get_usbgpu_device', lambda: pytest.fail('offline installation accessed the USB bridge'))
   stages = []
-
-  def run_stage(command, parked, *args, mode, idle_timeout=None):
-    assert parked()
-    assert mode == 'offroad'
-    stage = command[2]
-    stages.append(stage)
-    if stage.endswith('.install'):
-      if len(stages) == 1:
-        raise ValueError('Network interrupted')
-      config.write_text('{"python":"test-python","cache":"test-cache"}')
-      (config.parent/'installed').write_text(hashlib.sha256(config.read_bytes()+install.identity().encode()).hexdigest())
-    else:
-      assert stage.endswith('.qualify') and not sunny_models.key_for(True, boot=True)
-      assert idle_timeout == carrot.REPLAY_IDLE_TIMEOUT
-      assert sunny_models.lat2v_install_status(None)['state'] == 'verifying_gpu'
+  def run_stage(command, parked, *args, mode):
+    assert parked() and mode == 'offroad'
+    assert command[2] == 'openpilot.selfdrive.alpamayo.install'
+    stages.append(command)
+    if len(stages) == 1:
+      raise ValueError('Network interrupted')
+    config.write_text('{"python":"test-python","cache":"test-cache"}')
+    (config.parent/'installed').write_text(hashlib.sha256(config.read_bytes()+install.identity().encode()).hexdigest())
 
   monkeypatch.setattr(carrot, 'guarded', run_stage)
+  sunny_models.freeze_boot()
   assert not lat2v_install_requested(False, params, None)
   request = sunny_models.choose_model(True, 'lat2v', lambda: True, params=params)
   assert lat2v_install_requested(False, params, None) and not lat2v_install_requested(True, params, None)
@@ -341,27 +300,64 @@ def test_parked_preload_then_reconnect_and_qualify_without_selecting_again(monke
   assert sunny_models.lat2v_install_status(None)['state'] == 'retry_download'
   assert sunny_models.lat2v_install_status('offroad') == {
     'state': 'waiting_offroad', 'previous_state': 'retry_download', 'detail': 'Network interrupted'}
-  assert worker.prepare_once(params, sunny_models.lat2v_request()) == 5
-  assert sunny_models.lat2v_install_status(None) == {'state': 'waiting_egpu'}
-  assert worker.prepare_once(params, sunny_models.lat2v_request()) == 5
-  assert sunny_models.key_for(True) == sunny_models.LAT2V
-  sunny_models.freeze_boot()  # Device reboots while waiting for the hardware.
-  assert sunny_models.lat2v_request()['id'] == request['id'] and 'lat2v_install' not in sunny_models.prefs(True)
-  bridge = SimpleNamespace(speed_mbps=480)
-  assert worker.prepare_once(params, sunny_models.lat2v_request()) == 5
-  bridge.speed_mbps = 5000
   flags.add('ForceOffroad')
   assert not lat2v_install_requested(False, params, None)
-  assert worker.prepare_once(params, sunny_models.lat2v_request()) is None
+  assert worker.prepare_once(params, sunny_models.lat2v_request()) is None and len(stages) == 1
   flags.remove('ForceOffroad')
-  assert worker.prepare_once(params, sunny_models.lat2v_request()) is None
-  assert [s.rsplit('.', 1)[-1] for s in stages] == ['install', 'install', 'qualify']
-  assert install.ready() and not sunny_models.lat2v_request()
-  assert sunny_models.key_for(True) == 'lat2v'
+  assert worker.prepare_once(params, sunny_models.lat2v_request()) is None and len(stages) == 2
+  assert install.ready() and not install.replay_passed()
+  assert not sunny_models.lat2v_request() and sunny_models.key_for(True) == 'lat2v'
   assert sunny_models.key_for(True, True) is None
+  monkeypatch.setattr(sunny_models.library, 'boot_id', lambda: 'next-boot')
+  sunny_models.freeze_boot()
+  assert sunny_models.key_for(True, True) == 'lat2v'
+  from openpilot.selfdrive.alpamayo.shadowd import planner_mode
+  assert planner_mode() and not install.replay_passed()
+  sunny_models.set_primary('internal', lambda: True)
+  assert planner_mode()  # The choice is frozen for the boot.
+  monkeypatch.setattr(sunny_models.library, 'boot_id', lambda: 'internal-boot')
+  sunny_models.freeze_boot()
+  assert not planner_mode()
 
 
-def test_requalify_only_a_previously_selected_lat2v_on_new_boot(monkeypatch, tmp_path):
+def test_only_explicit_parked_replay_can_write_replay_proof(monkeypatch, tmp_path):
+  from openpilot.common import params as params_module
+  from openpilot.selfdrive.alpamayo import carrot, shadowd
+  from openpilot.system.hardware import usbgpu
+  params = SimpleNamespace(get_bool={'IsOffroad'}.__contains__)
+  monkeypatch.setenv('CARROT_BIG_MODEL_DIR', str(tmp_path/'models'))
+  monkeypatch.setattr(params_module, 'Params', lambda: params)
+  monkeypatch.setattr(sunny_models, 'lat2v_supported', lambda: True)
+  monkeypatch.setattr(install, 'ROOT', tmp_path)
+  monkeypatch.setattr(install, 'CONFIG', tmp_path/'config.json')
+  monkeypatch.setattr(install, 'STATUS', tmp_path/'status.json')
+  monkeypatch.setattr(install, 'ready', lambda: True)
+  monkeypatch.setattr(install, 'complete', lambda: True)
+  monkeypatch.setattr(install, 'qualification_id', lambda: 'this-package')
+  monkeypatch.setattr(shadowd, 'worker_environment', lambda *args: {})
+  install.CONFIG.write_text('{"python":"worker","cache":"cache"}')
+  bridge = None
+  monkeypatch.setattr(usbgpu, 'get_usbgpu_device', lambda: bridge)
+  with pytest.raises(ValueError, match='5 Gbps'):
+    carrot.replay_parked()
+  assert not install.replay_passed()
+  bridge = SimpleNamespace(speed_mbps=5000)
+  passes = False
+  def guarded(command, parked, *args, mode, idle_timeout):
+    assert command[:3] == ['worker', '-m', 'openpilot.selfdrive.alpamayo.qualify']
+    assert mode == 'offroad' and parked() and idle_timeout > 0
+    if not passes:
+      raise ValueError('recordings unavailable')
+  monkeypatch.setattr(carrot, 'guarded', guarded)
+  with pytest.raises(ValueError, match='recordings unavailable'):
+    carrot.replay_parked()
+  assert not install.replay_passed()
+  passes = True
+  carrot.replay_parked()
+  assert install.replay_passed() and not sunny_models.key_for(True)
+
+
+def test_prepare_only_a_previously_selected_lat2v_on_new_boot(monkeypatch, tmp_path):
   monkeypatch.setenv('CARROT_BIG_MODEL_DIR', str(tmp_path))
   monkeypatch.setattr(sunny_models, 'lat2v_supported', lambda: True)
   monkeypatch.setattr(install, 'ready', lambda: False)
@@ -379,41 +375,17 @@ def test_requalify_only_a_previously_selected_lat2v_on_new_boot(monkeypatch, tmp
   assert not sunny_models.lat2v_request()
 
 
-def test_interrupted_replay_retry_and_replaced_request_cannot_select_a_model(monkeypatch, tmp_path):
+def test_interrupted_install_and_replaced_request_cannot_select_a_model(monkeypatch, tmp_path):
   from openpilot.selfdrive.alpamayo import carrot
   from openpilot.selfdrive.modeld import lat2v_installer as worker
   monkeypatch.setenv('CARROT_BIG_MODEL_DIR', str(tmp_path))
   monkeypatch.setattr(sunny_models, 'lat2v_supported', lambda: True)
-  monkeypatch.setattr(install, 'complete', lambda: True)
   monkeypatch.setattr(install, 'ready', lambda: False)
   flags = {'IsOffroad'}
   params = SimpleNamespace(get_bool=flags.__contains__)
-  connected = True
-  monkeypatch.setattr(worker, 'gpu_connected', lambda: connected)
   def choose(key):
     return sunny_models.choose_model(True, key, lambda: True, params=params)
-
-  def disconnect(allowed):
-    nonlocal connected
-    assert allowed()
-    connected = False
-    assert not allowed()
-    raise ValueError('GPU disconnected while replaying')
-
-  request = choose('lat2v')
-  monkeypatch.setattr(carrot, 'prepare_selection', disconnect)
-  assert worker.prepare_once(params, request) == 5
-  assert sunny_models.lat2v_request()['state'] == 'waiting_egpu'
-  assert sunny_models.key_for(True, boot=True) is None
-  connected = True
-  def reject(allowed):
-    raise ValueError('Recording did not qualify')
-  monkeypatch.setattr(carrot, 'prepare_selection', reject)
-  assert worker.prepare_once(params, sunny_models.lat2v_request()) is None
-  assert sunny_models.lat2v_install_status(None) == {'state': 'failed', 'detail': 'Recording did not qualify'}
-  assert worker.prepare_once(params, sunny_models.lat2v_request()) is None
   second = choose('lat2v')
-  assert second['id'] != request['id']
   monkeypatch.setattr(carrot, 'prepare_selection', lambda allowed: flags.add('IsOnroad'))
   assert worker.prepare_once(params, second) is None
   assert sunny_models.key_for(True) == 'lat2v' and sunny_models.lat2v_install_status('offroad')['state'] == 'waiting_offroad'
@@ -437,22 +409,23 @@ def test_qualified_config_is_device_and_content_bound(tmp_path, monkeypatch):
   config.write_text('{}')
   (tmp_path/'installed').write_text(hashlib.sha256(config.read_bytes()+install.identity().encode()).hexdigest())
   monkeypatch.setattr(install, 'qualification_id', lambda: 'device-a')
-  assert install.complete() and not install.ready()
+  monkeypatch.setattr(install, 'graph_cache_present', lambda *args: True)
+  assert install.ready() and not install.replay_passed()
   (tmp_path/'qualified').write_text('device-b')
-  assert not install.ready()
+  assert not install.replay_passed()
   (tmp_path/'qualified').write_text('device-a')
-  assert install.ready()
+  assert install.replay_passed()
   config.write_text('{"changed":true}')
-  assert not install.complete() and not install.ready()
+  assert not install.ready() and not install.replay_passed()
 
 
-def test_verified_choice_reused_and_interrupted_save_recovered(monkeypatch, tmp_path):
+def test_installed_choice_reused_and_interrupted_save_recovered(monkeypatch, tmp_path):
   from openpilot.selfdrive.modeld import lat2v_installer as worker
   monkeypatch.setenv('CARROT_BIG_MODEL_DIR', str(tmp_path))
   monkeypatch.setattr(sunny_models, 'lat2v_supported', lambda: True)
   monkeypatch.setattr(sunny_models.library, 'boot_id', lambda: 'first')
-  qualified = False
-  monkeypatch.setattr(install, 'ready', lambda: qualified)
+  installed = False
+  monkeypatch.setattr(install, 'ready', lambda: installed)
   params = SimpleNamespace(get_bool={'IsOffroad'}.__contains__)
   def choose(key):
     return sunny_models.choose_model(True, key, lambda: True, params=params)
@@ -461,16 +434,16 @@ def test_verified_choice_reused_and_interrupted_save_recovered(monkeypatch, tmp_
   sunny_models.freeze_boot()
   request = choose('lat2v')
   assert choose('lat2v') == request and sunny_models.key_for(True, boot=True) is None
-  qualified = True  # Verifier wrote this device's marker, then the worker exited before saving.
+  installed = True  # Installation finished just before the old installer process exited.
   assert worker.prepare_once(params, request) is None
   assert not sunny_models.lat2v_request() and sunny_models.prefs()['big'] == 'lat2v'
   choose('flip-flop')
   assert choose('lat2v') == {} and not sunny_models.lat2v_request()
   assert sunny_models.internal_primary() and sunny_models.key_for(True, boot=True) is None
   choose('flip-flop')
-  qualified = False
+  installed = False
   choose('lat2v')
-  qualified = True
+  installed = True
   monkeypatch.setattr(sunny_models.library, 'boot_id', lambda: 'second')
   sunny_models.freeze_boot()
   assert not sunny_models.lat2v_request() and sunny_models.key_for(True, boot=True) == 'lat2v'

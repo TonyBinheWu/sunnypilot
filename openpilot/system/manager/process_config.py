@@ -26,14 +26,13 @@ def formosalink_enabled(started: bool, params: Params, CP: car.CarParams) -> boo
 def lat2v_enabled(started: bool, params: Params, CP: car.CarParams) -> bool:
   if not started or CP.notCar:
     return False
-  from openpilot.common import sunny_models
-  if sunny_models.key_for(True, True) != sunny_models.LAT2V or sunny_models.internal_primary(True):
+  from openpilot.selfdrive.alpamayo.shadowd import planner_mode
+  if not planner_mode():
     return False
   from openpilot.system.hardware import HARDWARE
-  from openpilot.selfdrive.alpamayo.install import ready
   from openpilot.system.hardware.usbgpu import get_usbgpu_device
   bridge = get_usbgpu_device()
-  return HARDWARE.get_device_type() == 'mici' and bridge is not None and bridge.speed_mbps >= 5000 and ready()
+  return HARDWARE.get_device_type() == 'mici' and bridge is not None and bridge.speed_mbps >= 5000
 
 
 def lat2v_chinese_subtitles(started: bool, params: Params, CP: car.CarParams) -> bool:

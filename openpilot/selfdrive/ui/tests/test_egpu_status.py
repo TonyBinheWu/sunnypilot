@@ -73,7 +73,7 @@ def test_modeld_refreshes_hotplug_state_after_startup():
   assert "usbgpu_present_now = usbgpu_present()" in source
   assert 'put_bool_nonblocking("UsbGpuPresent", usbgpu_present_now)' in source
   assert "lat2v.set_connected(usbgpu_present_now)" in source
-  assert 'put_bool_nonblocking("UsbGpuCompiled", lat2v_qualified if lat2v_requested else bool(sunny_big or usbgpu_compiled_path() is not None))' in source
+  assert 'put_bool_nonblocking("UsbGpuCompiled", lat2v_installed if lat2v_requested else bool(sunny_big or usbgpu_compiled_path() is not None))' in source
 
 
 def test_modeld_waits_for_a_remembered_egpu_to_enumerate():

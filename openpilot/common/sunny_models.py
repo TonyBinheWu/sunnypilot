@@ -204,7 +204,7 @@ def cancel_lat2v_request():
 
 
 def update_lat2v_request(request_id, state, detail='', *, verified=None, inventory=None):
-  """Publish progress or commit the qualified next-boot model only for the current choice."""
+  """Publish progress or commit the installed next-boot model only for the current choice."""
   with library.library_lock():
     selection = prefs()
     current = lat2v_request(selection)
@@ -312,7 +312,7 @@ def lat2v_install_requested(started, params, _CP):
   if started:
     return False
   request = lat2v_request()
-  return bool(request and request['state'] != 'failed' and lat2v_supported() and lat2v_park_block(params) is None)
+  return bool(request and lat2v_supported() and lat2v_park_block(params) is None)
 
 
 def choose_model(big, key, offroad, progress=None, *, params=None):
@@ -354,23 +354,22 @@ def freeze_boot():
       selection = prefs()
       pending = lat2v_request(selection)
       if pending or selection.get('big') == LAT2V:
-        from openpilot.selfdrive.alpamayo.install import complete, ready
+        from openpilot.selfdrive.alpamayo.install import ready
         supported = lat2v_supported()
-        qualified = supported and ready()
-        if pending and qualified:
+        installed = supported and ready()
+        if pending and installed:
           selection.pop('lat2v_install')
           selection['big'] = LAT2V
           library.atomic_json(directory() / 'selection.json', selection)
-        elif supported and pending.get('state') == 'failed' and not complete():
-          # A failed replay applies to the old package. Resume the same user
-          # request when an updated runtime needs installing on the next boot.
+        elif supported and pending.get('state') in ('failed', 'waiting_recordings', 'waiting_egpu'):
+          # Older releases waited for a GPU replay. Resume the original selection as a package install.
           selection['lat2v_install'] = {'id': pending['id'], 'state': 'queued'}
           library.atomic_json(directory() / 'selection.json', selection)
-        elif supported and not pending and not qualified:
+        elif supported and not pending and not installed:
           selection['lat2v_install'] = {'id': uuid.uuid4().hex, 'state': 'queued'}
           library.atomic_json(directory() / 'selection.json', selection)
-        if not qualified and selection.get('big') == LAT2V:
-          selection.pop('big')  # Only the selection file keeps the choice pending requalification.
+        if not installed and selection.get('big') == LAT2V:
+          selection.pop('big')  # Only the selection file keeps the choice pending installation.
       selection.pop('lat2v_install', None)
       library.atomic_json(directory() / 'boot.json', {**selection, 'boot': library.boot_id()})
 

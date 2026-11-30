@@ -168,12 +168,12 @@ async def api_lat2v_diagnostics(request: web.Request) -> web.Response:
   def snapshot():
     selector = driving_models.selection_status(driving_models.device_params())
     bridge = get_usbgpu_device()
-    qualified = install.ready()
+    replayed = install.replay_passed()
     return {'model_id': 'lat2v', 'boot': selector['boot'], 'next': selector['next'], 'offroad': selector['offroad'],
             'park_block': selector['lat2v_park_block'], 'installation': selector['lat2v_install'],
-            'package_complete': install.complete(), 'gpu_replay_passed': qualified,
+            'package_complete': install.complete(), 'gpu_replay_passed': replayed,
             'bridge_mbps': bridge.speed_mbps if bridge else None,
-            'replay': read_json(install.ROOT/'replay-result.json') if qualified else None}
+            'replay': read_json(install.ROOT/'replay-result.json') if replayed else None}
 
   data = await asyncio.to_thread(snapshot)
   data['current_action'] = request.app[driving_models.PUBLISHED_MODEL].read(data['offroad'])

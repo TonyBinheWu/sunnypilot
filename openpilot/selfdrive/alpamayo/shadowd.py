@@ -20,9 +20,9 @@ RING_STARVATION_NS = 400_000_000  # with 100 ms slots, a slot after this long wi
 
 def planner_mode():
   """Alpamayo takes the place of the big driving model: installed, not turned off, and not in record-only mode."""
-  from openpilot.selfdrive.alpamayo.install import ready
+  from openpilot.selfdrive.alpamayo.install import complete
   from openpilot.common import sunny_models
-  return sunny_models.key_for(True, True) == sunny_models.LAT2V and not sunny_models.internal_primary(True) and ready()
+  return sunny_models.key_for(True, True) == sunny_models.LAT2V and not sunny_models.internal_primary(True) and complete()
 
 
 class WorkerStopped(RuntimeError):
@@ -358,7 +358,7 @@ def supervise(config, config_path, python, root, handoff, cache, boot):
 if __name__ == '__main__':
   if len(sys.argv) == 4:
     if not planner_mode():
-      raise RuntimeError('lat2v is not the qualified boot selection')
+      raise RuntimeError('lat2v is not the installed boot selection')
     # msgq publishers wake readers with SIGUSR2 by thread ID and keep the IDs of readers that exited. After the kernel
     # reuses such an ID for a thread of this worker, which does not use msgq, the default action killed the worker
     # mid-drive (exit -12, Karel 2026-11-22). Ignore it; compiler child processes inherit the setting.

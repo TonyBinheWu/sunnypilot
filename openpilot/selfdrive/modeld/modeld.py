@@ -261,11 +261,11 @@ def main(demo=False):
   lat2v_requested = sunny_big == sunny_models.LAT2V and not internal_primary
   usbgpu_pkl_path = usbgpu_compiled_path()
   if lat2v_requested:
-    from openpilot.selfdrive.alpamayo.install import ready
-    lat2v_qualified = ready()
+    from openpilot.selfdrive.alpamayo.install import complete
+    lat2v_installed = complete()
   else:
-    lat2v_qualified = False
-  _compiled = lat2v_qualified if lat2v_requested else bool(sunny_big or usbgpu_pkl_path is not None)
+    lat2v_installed = False
+  _compiled = lat2v_installed if lat2v_requested else bool(sunny_big or usbgpu_pkl_path is not None)
   _hardware_seen = params.get_bool("UsbGpuHardwareSeen")
   _present = usbgpu_present()
   if not internal_primary and not lat2v_requested and not _present and _compiled and _hardware_seen:
@@ -280,7 +280,7 @@ def main(demo=False):
   _startup_failed = params.get_bool("UsbGpuStartupFailed")
   lat2v = None
   if lat2v_requested:
-    _startup_failed = not lat2v_qualified
+    _startup_failed = not lat2v_installed
     params.put_bool("UsbGpuStartupFailed", _startup_failed)
     if not _startup_failed:
       from openpilot.selfdrive.alpamayo.carrot import CarrotPlan
@@ -536,7 +536,7 @@ def main(demo=False):
       params.put_bool_nonblocking("UsbGpuPresent", usbgpu_present_now)
       if usbgpu_present_now:
         params.put_bool_nonblocking("UsbGpuHardwareSeen", True)
-      params.put_bool_nonblocking("UsbGpuCompiled", lat2v_qualified if lat2v_requested else bool(sunny_big or usbgpu_compiled_path() is not None))
+      params.put_bool_nonblocking("UsbGpuCompiled", lat2v_installed if lat2v_requested else bool(sunny_big or usbgpu_compiled_path() is not None))
 
     frames = camera_gap.receive(vipc_client_main, vipc_client_extra if use_extra_client else None)
     if frames is None:

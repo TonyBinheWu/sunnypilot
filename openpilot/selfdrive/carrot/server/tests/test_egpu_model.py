@@ -246,10 +246,10 @@ def test_lat2v_export_distinguishes_pending_request_from_current_driver(feature,
   models = feature.driving_models
   monkeypatch.setattr(models, 'device_params', lambda: None)
   monkeypatch.setattr(models, 'selection_status', lambda _: dict(boot={'large': 'etcw'}, next={'large': 'etcw'}, offroad=False,
-                      lat2v_park_block='offroad', lat2v_install={'state': 'waiting_recordings'}))
+                      lat2v_park_block='offroad', lat2v_install={'state': 'preparing'}))
   monkeypatch.setattr(install, 'ROOT', tmp_path)
   monkeypatch.setattr(install, 'complete', lambda: True)
-  monkeypatch.setattr(install, 'ready', lambda: False)
+  monkeypatch.setattr(install, 'replay_passed', lambda: False)
   bridge = SimpleNamespace(get_usbgpu_device=lambda: SimpleNamespace(speed_mbps=5000))
   monkeypatch.setitem(sys.modules, 'openpilot.system.hardware.usbgpu', bridge)
   (tmp_path/'replay-result.json').write_text('{"old":"result"}')
@@ -257,7 +257,7 @@ def test_lat2v_export_distinguishes_pending_request_from_current_driver(feature,
   request = SimpleNamespace(app={models.PUBLISHED_MODEL: SimpleNamespace(read=lambda _: current)})
   response = asyncio.run(feature.api_lat2v_diagnostics(request))
   data = json.loads(response.text)
-  assert data['current_action'] == current and data['installation']['state'] == 'waiting_recordings'
+  assert data['current_action'] == current and data['installation']['state'] == 'preparing'
   assert data['package_complete'] and not data['gpu_replay_passed'] and data['replay'] is None
   assert data['bridge_mbps'] == 5000 and 'lat2v-diagnostics.json' in response.headers['Content-Disposition']
 
@@ -484,8 +484,8 @@ def test_web_model_selector_without_egpu(feature, monkeypatch, tmp_path):
       assert queued['lat2v_install'] == {'state': 'queued'} and queued['next']['large'] == sunny.LAT2V
       request_id = sunny.lat2v_request()['id']
       assert (await change('large', sunny.LAT2V)).status == 202 and sunny.lat2v_request()['id'] == request_id
-      sunny.update_lat2v_request(request_id, 'waiting_egpu')
-      assert (await state())['lat2v_install'] == {'state': 'waiting_egpu'}
+      sunny.update_lat2v_request(request_id, 'preparing')
+      assert (await state())['lat2v_install']['state'] == 'preparing'
       sunny.update_lat2v_request(request_id, 'saved', verified=lambda: True)
       saved = await state()
       assert not saved['lat2v_install'] and saved['next']['large'] == 'lat2v'

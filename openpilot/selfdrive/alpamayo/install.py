@@ -51,6 +51,11 @@ def complete():
 
 
 def ready():
+  """An installed runtime and its published graphs are enough to select the model."""
+  return complete() and graph_cache_present(ROOT/'cache', json.loads(RELEASE.read_bytes())['graph_cache']['gfx1200'])
+
+
+def replay_passed():
   try:
     return complete() and (ROOT/'qualified').read_text().strip() == qualification_id()
   except (OSError, ValueError):
@@ -58,7 +63,7 @@ def ready():
 
 
 def qualification_id():
-  # A copied install on another C4 must pass its own GPU replay.
+  # A replay report identifies this device and this exact package.
   machine = Path('/etc/machine-id').read_bytes().strip()
   if not machine:
     raise ValueError('Missing machine identity')
