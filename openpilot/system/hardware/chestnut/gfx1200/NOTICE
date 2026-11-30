@@ -1,0 +1,7 @@
+Unmodified AMD GPU microcode, copyright Advanced Micro Devices, Inc.
+Source: linux-firmware revision 1e2c15348485939baf1b6d1f5a7a3b799d80703d.
+https://gitlab.com/kernel-firmware/linux-firmware/-/tree/1e2c15348485939baf1b6d1f5a7a3b799d80703d/amdgpu
+
+These eight binary files support the gfx1200 display worker. Its tinygrad
+driver verifies each firmware image against the hashes in runtime/autogen/am/fw.py.
+Redistribution terms and copyright notices are included in LICENSE.amdgpu.

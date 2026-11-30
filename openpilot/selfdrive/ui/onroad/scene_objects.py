@@ -58,6 +58,20 @@ def camera_boxes(boxes, viewport):
   return (boxes * 320 - [left, top, 0, 0]) / [width, height, width, height]
 
 
+def create_detector():
+  import logging
+  from openpilot.selfdrive.ui.onroad.scene_yolox import YoloDetector
+  try:
+    cpu = YoloDetector()
+  except Exception as exc:  # ONNX Runtime has independent native load/graph exception types.
+    logging.getLogger(__name__).warning('YOLOX unavailable; using EfficientDet: %s', exc)
+    return RoadDetector()
+  if not Path('/TICI').exists():
+    return cpu
+  from openpilot.selfdrive.ui.onroad.scene_chestnut import AutoDetector
+  return AutoDetector(cpu)
+
+
 class RoadDetector:
   def __init__(self):
     self.anchors = anchors()
@@ -348,7 +362,7 @@ def main():
   if cores:
     os.sched_setaffinity(0, cores)
   cv2.setNumThreads(1)
-  detector, subtypes, junction, occupancy = RoadDetector(), VanClassifier(), JunctionView(), SceneOccupancy()
+  detector, subtypes, junction, occupancy = create_detector(), VanClassifier(), JunctionView(), SceneOccupancy()
   sm = messaging.SubMaster(['liveCalibration', 'deviceState', 'roadCameraState', 'wideRoadCameraState',
                             'carState', 'livePose', 'gpsLocation', 'gpsLocationExternal'])
   lenses = [Lens(name, VisionIpcClient('camerad', stream, True), subtypes)
@@ -360,11 +374,14 @@ def main():
     occupancy.poll(started)
     frames = [(lens, frame) for lens in lenses if (frame := lens.capture(sm, occupancy)) is not None]
     observations = []
+    backends = {}
     for lens, frame in frames:
       if camera_clock() - frame.boot_eof * 1e-9 >= .65:
         continue
       observations.append((frame, *lens.classify(frame, detector)))
+      backends[frame.name] = getattr(detector, 'last_backend', 'cpu')
       packet = combine(observations)
+      packet['detectorBackends'] = {name: backends[name] for name in packet['sources']}
       if camera_clock() - packet['bootEof'] * 1e-9 >= .65:
         continue
       try:
