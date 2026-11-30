@@ -226,6 +226,7 @@ class Lens:
     self.tracker = SceneMotion()
     self.flow = CrossingFlow()
     self.previous_frame = self.previous_calibration = None
+    self.previous_clocks = None
     self.next_connect = 0.
 
   def capture(self, sm, occupancy):
@@ -268,11 +269,19 @@ class Lens:
   def classify(self, frame, detector):
     previous = self.previous_calibration
     calib = frame.calibration
-    if (not previous or not calib or frame.frame <= self.previous_frame or
+    clocks_match = True
+    if self.previous_clocks is not None:
+      last_eof, last_stamp = self.previous_clocks
+      elapsed = (frame.boot_eof - last_eof) * 1e-9
+      # CLOCK_BOOTTIME advances through suspend. A fresh exposure after wake
+      # must not inherit a pre-suspend track even when monotonic hardly moved.
+      clocks_match = 0 < elapsed <= .85 and abs(elapsed - (frame.stamp-last_stamp)) <= .08
+    if (not previous or not calib or not clocks_match or frame.frame <= self.previous_frame or
         abs(calib[-1] - previous[-1]) > .025 or any(abs(v-p) > .004 for v, p in zip(calib[:-1], previous[:-1], strict=True))):
       self.tracker = SceneMotion()
       self.flow = CrossingFlow()
     self.previous_frame, self.previous_calibration = frame.frame, calib
+    self.previous_clocks = frame.boot_eof, frame.stamp
     objects, placed_boxes, unplaced = [], [], {}
     unscored, pending_bodies = set(), set()
     detect_frame = getattr(detector, 'detect_frame', None)

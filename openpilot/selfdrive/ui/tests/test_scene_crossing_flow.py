@@ -54,6 +54,21 @@ def test_lost_ego_stale_frames_and_cold_reappearance_clear_visual_motion():
   assert rows[0][3] is None
 
 
+@pytest.mark.parametrize('boot_step_ns', [0, -300_000_000, 510_000_000, 60_300_000_000])
+def test_camera_and_monotonic_clock_discontinuity_discards_both_motion_histories(boot_step_ns):
+  lens = Lens('road', None)
+  for fid, side in [(10, 0.0), (13, 0.7), (16, 1.4), (19, 2.1)]:
+    rows, _ = lens.classify(*picture('car', fid, 12.0, side))
+  assert rows[0][3] is not None
+  resumed, boxes = picture('car', 22, 12.0, 2.8)
+  resumed.boot_eof = 1_900_000_000 + boot_step_ns
+  assert lens.classify(resumed, boxes)[0][0][3] is None
+  assert len(lens.tracker.tracks[0].samples) == len(lens.flow.surfaces[0].history) == 1
+  next_frame, boxes = picture('car', 25, 12.0, 3.5)
+  next_frame.boot_eof = resumed.boot_eof + 300_000_000
+  assert lens.classify(next_frame, boxes)[0][0][3] == pytest.approx(math.pi / 2, abs=0.14)
+
+
 def test_ego_approaching_stationary_textured_car_does_not_get_crossing_arrow():
   lens = Lens('road', None)
   for fid in (0, 3, 6, 9, 12, 15, 18):
