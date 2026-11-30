@@ -1,10 +1,25 @@
-"""Pinned source revisions of the isolated Alpamayo runtime."""
+"""Source revisions and device requirements for the isolated Alpamayo runtime."""
 import hashlib
 from pathlib import Path
 import subprocess
 
 TINYGRAD_REVISION = '89846dcfb383a98ee01cfec3bba440ae7dcf9b1e'
 NVIDIA_REVISION = '02f55a7aeabc1a2b9f7a80445c08e40bddc89f5e'
+
+
+def chestnut_vram(device):
+  if device.arch != 'gfx1200' or str(device.renderer.target) != 'USB+AMD:LLVM:gfx1200':
+    raise ValueError('Selected inference requires USB+AMD:LLVM:gfx1200')
+  # The pinned AM driver reads RCC_CONFIG_MEMSIZE in MiB, before subtracting its allocator reserve.
+  reported = getattr(device.iface.dev_impl, 'vram_size', None)
+  if type(reported) is not int or reported <= 0 or reported % (1 << 20):
+    raise ValueError(f'Invalid gfx1200 Chestnut VRAM reading from RCC_CONFIG_MEMSIZE: {reported!r} bytes')
+  # Mesa's ac_gpu_info.c::fix_vram_size rounds firmware-reported VRAM up to a 256 MiB boundary.
+  granularity = 256 << 20
+  nominal = ((reported + granularity - 1) // granularity) * granularity
+  if nominal not in (8 << 30, 16 << 30):
+    raise ValueError(f'gfx1200 Chestnut reported {reported} bytes ({reported >> 20} MiB) of VRAM. lat2v supports 8 or 16 GiB cards.')
+  return reported, nominal
 
 
 def sha(path):

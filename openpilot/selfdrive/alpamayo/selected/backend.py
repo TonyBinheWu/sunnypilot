@@ -4,6 +4,7 @@ from tinygrad import Device, dtypes
 from tinygrad.device import Compiled
 from tinygrad.runtime.support.compiler_llvm import AMDLLVMCompiler, LLVMCompiler
 from tinygrad.uop.ops import UOp
+from openpilot.selfdrive.alpamayo.inference import chestnut_vram
 from .frozen import verify_assets
 
 
@@ -37,8 +38,7 @@ class Backend:
     check_llvm()
     from tinygrad.runtime import ops_amd
     self.device = Device[Device.DEFAULT]
-    if self.device.arch != 'gfx1200' or str(self.device.renderer.target) != 'USB+AMD:LLVM:gfx1200':
-      raise ValueError('Selected inference requires USB+AMD:LLVM:gfx1200')
+    self.vram_bytes, self.nominal_vram_bytes = chestnut_vram(self.device)
     if not isinstance(self.device.renderer.compiler, AMDLLVMCompiler):
       raise ValueError('Selected inference requires AMD LLVM')
     self.compiler = self.device.renderer.compiler

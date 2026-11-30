@@ -500,15 +500,7 @@ def load_adapter(config):
   noise = np.load(settings['initial_noise'], allow_pickle=False)
   if noise.dtype != np.float32 or noise.shape != (1, 64, 2) or np.any(noise):
     raise ValueError('lat2v requires the qualified zero initial noise')
-  adapter = ShadowAdapter(settings)
-  try:
-    adapter.manifest['vram_bytes'] = adapter.runtime.backend.device.iface.dev_impl.vram_size
-    if adapter.manifest['vram_bytes'] != 8 * 1024**3:
-      raise ValueError('lat2v requires a Chestnut with 8 GiB of physical VRAM')
-    return adapter
-  except BaseException:
-    adapter.close()
-    raise
+  return ShadowAdapter(settings)
 
 
 def worker(config, directory, handoff):

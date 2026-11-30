@@ -11,9 +11,41 @@ from openpilot.common import sunny_models
 from openpilot.selfdrive.alpamayo import install
 from openpilot.selfdrive.alpamayo.capture import state_value
 from openpilot.selfdrive.alpamayo.carrot import strictly_parked
+from openpilot.selfdrive.alpamayo.inference import chestnut_vram
 from openpilot.selfdrive.alpamayo.planner import MAX_LATENCY, PlanSelector
 from openpilot.selfdrive.alpamayo.selected.frozen import manifest, verify_assets
 from openpilot.selfdrive.controls.lib.near_radar import ClosingLead, occupied_side
+
+
+@pytest.fixture
+def chestnut_device():
+  # The USB aperture and the allocator reserve are separate from the reported capacity.
+  am = SimpleNamespace(vram=SimpleNamespace(nbytes=256 << 20), reserved_vram_size=64 << 20)
+  return SimpleNamespace(arch='gfx1200', renderer=SimpleNamespace(target='USB+AMD:LLVM:gfx1200'), iface=SimpleNamespace(dev_impl=am))
+
+
+@pytest.mark.parametrize(('reported_mib', 'nominal_gib'), [(8112, 8), (8176, 8), (8192, 8), (16304, 16), (16384, 16)])
+def test_chestnut_reports_both_firmware_vram_and_board_capacity(chestnut_device, reported_mib, nominal_gib):
+  reported = reported_mib << 20
+  chestnut_device.iface.dev_impl.vram_size = reported
+  assert chestnut_vram(chestnut_device) == (reported, nominal_gib << 30)
+
+
+@pytest.mark.parametrize('reported', [None, 0, -1, '8192', (8 << 30) - 1, 4 << 30, 6 << 30, 7936 << 20, 8193 << 20, 0xffffffff << 20])
+def test_chestnut_rejects_unknown_or_unsupported_capacity_with_reading(chestnut_device, reported):
+  if reported is not None:
+    chestnut_device.iface.dev_impl.vram_size = reported
+  with pytest.raises(ValueError) as error:
+    chestnut_vram(chestnut_device)
+  assert f'{reported!r} bytes' in str(error.value)
+
+
+@pytest.mark.parametrize(('arch', 'target'), [('gfx1201', 'USB+AMD:LLVM:gfx1201'), ('gfx1200', 'AMD:LLVM:gfx1200')])
+def test_chestnut_rejects_other_targets_even_with_enough_memory(chestnut_device, arch, target):
+  chestnut_device.arch, chestnut_device.renderer.target = arch, target
+  chestnut_device.iface.dev_impl.vram_size = 8 << 30
+  with pytest.raises(ValueError, match='USB[+]AMD:LLVM:gfx1200'):
+    chestnut_vram(chestnut_device)
 
 
 @pytest.mark.parametrize('native_patches', [False, True])

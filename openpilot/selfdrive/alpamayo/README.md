@@ -6,7 +6,9 @@ Carrot 移植自 Asius 的雙前鏡頭 Alpamayo 2 Edge。模型以道路和廣�
 
 選一次即會儲存安裝要求。C4 可在沒有 eGPU 時先下載到本機。關閉座艙或重新啟動 C4 後，車機會在熄火時接續準備。畫面顯示「已下載，等待接上已供電的 5 Gbps Chestnut」時，接上顯卡並保持 C4 與 Chestnut 供電，車機就會把快取的模型載入 GPU 做錄影回放驗證。改選其他大模型會取消原要求。只有驗證通過才會更改下次開機選用的大模型。
 
-在停車且車機處於 offroad 時，從原生或網頁模型選擇器的大模型清單選擇 **lat2v (Nvidia)**。車機下載固定版本權重、韌體、編譯圖與獨立的 Python 3.12 執行環境。權重和 GPU 物件會核對 SHA-256。GPU 目標是使用 OS04C10 雙鏡頭的 comma four，搭配 5 Gbps Chestnut 與 gfx1200、8 GiB 顯示記憶體。執行時使用 tinygrad 的 USB AMD 後端和 LLVM 22，預設 100 W、兩個擴散步驟。C3X 的原廠雷達輔助可獨立使用。
+在停車且車機處於 offroad 時，從原生或網頁模型選擇器的大模型清單選擇 **lat2v (Nvidia)**。車機下載固定版本權重、韌體、編譯圖與獨立的 Python 3.12 執行環境。權重和 GPU 物件會核對 SHA-256。使用 OS04C10 雙鏡頭的 comma four 搭配 5 Gbps Chestnut，可為 8 或 16 GiB 的 gfx1200 顯卡執行停車回放驗證。執行時使用 tinygrad 的 USB AMD 後端和 LLVM 22，預設 100 W、兩個擴散步驟。C3X 的原廠雷達輔助可獨立使用。
+
+顯卡韌體回報的顯示記憶體可能略低於標稱容量。回放通過後，匯出的 lat2v 診斷在 `replay.vram_bytes` 保留驅動讀值，`replay.nominal_vram_bytes` 顯示判定的標稱容量。若容量檢查失敗，`installation.detail` 會列出讀值。之前因容量檢查失敗的選擇會在更新並重新開機後自動排回驗證。[固定版 tinygrad 的容量讀取](https://github.com/commaai/tinygrad/blob/89846dcfb383a98ee01cfec3bba440ae7dcf9b1e/tinygrad/runtime/support/am/amdev.py#L357-L365) · [Mesa 的容量換算](https://github.com/chaotic-cx/mesa-mirror/blob/mesa-25.3.0/src/amd/common/ac_gpu_info.c#L71-L77)
 
 C4 會將 LLVM 22 和它需要的 `libz3.so.4` 安裝到 lat2v 專用目錄。模型使用的 Python 會載入固定版本的 tinygrad、LLVM 及雙鏡頭影像前處理函式庫 `fresh-aarch64.so`。這一步可在 Chestnut 尚未接上時完成。舊版若因缺少函式庫而驗證失敗，更新後重新開機會接續原來的選擇，沿用已通過校驗的權重。
 

@@ -202,8 +202,9 @@ def qualify(root):
           raise ValueError(f'{scenario} replay exceeded the 1.5 s trajectory error limit')
         scores.append(dict(scenario=scenario, inference_ms=round(result['inference_ms'], 1),
                            lateral_error_m=round(float(lateral), 3), forward_error_m=round(float(forward), 3)))
-    report = dict(arch=adapter.manifest['arch'], vram_bytes=adapter.manifest['vram_bytes'], samples=scores,
-                  weights=adapter.manifest['fp8_weights_sha256'])
+    report = {'arch': adapter.manifest['arch'], 'vram_bytes': adapter.manifest['vram_bytes'],
+              'nominal_vram_bytes': adapter.manifest['nominal_vram_bytes'], 'samples': scores,
+              'weights': adapter.manifest['fp8_weights_sha256']}
     install.write(install.ROOT/'replay-result.json', json.dumps(report)+'\n')
   return True
 
