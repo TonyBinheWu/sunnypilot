@@ -46,6 +46,12 @@ carrotRawCapnpGlobal.CarrotRawCapnp = (() => {
         gearStep: { kind: "int16", offset: 45 },          // @66 int16 slot 45
         useLaneLineSpeed: { kind: "float32", offset: 25 },// @68 32-bit slot 25
         brakeLights: { kind: "bool", offset: 68 },        // @19 bool bit 68
+        brakeLampState: { kind: "enum", offset: 104, minDataWords: 27, values: ["unknown", "off", "on"] },
+        lightingStateValid: { kind: "bool", offset: 1380, minDataWords: 22 },
+        lowBeamOn: { kind: "bool", offset: 1381, minDataWords: 22 },
+        highBeamOn: { kind: "bool", offset: 1382, minDataWords: 22 },
+        turnLampState: { kind: "enum", offset: 87, minDataWords: 22, values: ["unknown", "dark", "left", "right", "both"] },
+        turnLampPhaseValid: { kind: "bool", offset: 1383, minDataWords: 27 },
         gasPressed: { kind: "bool", offset: 64 },
         brakePressed: { kind: "bool", offset: 65 },
         steeringPressed: { kind: "bool", offset: 66 },
@@ -956,6 +962,7 @@ carrotRawCapnpGlobal.CarrotRawCapnp = (() => {
   }
 
   function decodeField(message, structRef, fieldSpec) {
+    if (fieldSpec.minDataWords && structRef.dataWords < fieldSpec.minDataWords) return null;
     switch (fieldSpec.kind) {
       case "bool":
       case "int8":
@@ -1010,7 +1017,7 @@ carrotRawCapnpGlobal.CarrotRawCapnp = (() => {
     return decoded;
   }
 
-  function decodeReplayEvent(data, expectedService = "", excludedService = "", includedServices = null) {
+  function decodeReplayEvent(data, expectedService = "", excludedService = "", includedServices = null, projection = null) {
     const message = parseMessage(data);
     const eventRef = readStructPointer(message, 0, 0);
     if (!eventRef) return null;
@@ -1025,7 +1032,7 @@ carrotRawCapnpGlobal.CarrotRawCapnp = (() => {
     const logMonoTime = readScalar(message, eventRef, "uint64", 0);
     // Event.valid has a wire default of true, so the stored bit is inverted.
     const valid = !readScalar(message, eventRef, "bool", 80);
-    const schema = REPLAY_SCHEMAS[service];
+    const schema = projection || REPLAY_SCHEMAS[service];
     let decoded;
     if (schema?.rootKind === "list<struct>") {
       decoded = readStructList(message, eventRef, 0)
@@ -1033,6 +1040,8 @@ carrotRawCapnpGlobal.CarrotRawCapnp = (() => {
     } else {
       const payloadRef = readStructSlot(message, eventRef, 0);
       if (!payloadRef) return null;
+      if (projection && (payloadRef.dataWords < 6 || payloadRef.dataWordOffset < 0 ||
+          (payloadRef.dataWordOffset + payloadRef.dataWords) * 8 > getSegment(message, payloadRef.segmentIndex).byteLength)) return null;
       decoded = decodeStruct(message, payloadRef, schema);
     }
     if (service === "controlsState" && decoded?.torqueState) {
@@ -1167,6 +1176,13 @@ carrotRawCapnpGlobal.CarrotRawCapnp = (() => {
     };
   }
 
+  // Restrict the lamp display to the scalar fields it consumes. Ignoring the
+  // lists in CarState also keeps wire processing bounded on small head units.
+  const lampFields = HUD_SCHEMAS.carState.fields;
+  const lampProjection = { fields: Object.fromEntries([
+    "canValid", "canTimeout", "gearShifter", "vEgo", "brakeLampState",
+    "lightingStateValid", "lowBeamOn", "highBeamOn", "turnLampState", "turnLampPhaseValid",
+  ].map(name => [name, lampFields[name]])) };
   return {
     HUD_SERVICES,
     OVERLAY_SERVICES,
@@ -1177,6 +1193,10 @@ carrotRawCapnpGlobal.CarrotRawCapnp = (() => {
       return decodeEventFields(service, data, OVERLAY_SCHEMAS);
     },
     framedMessageByteLength,
+    decodeCarLampEvent(data) {
+      if (!data.byteLength || data.byteLength > 131072 || framedMessageByteLength(data) !== data.byteLength) return null;
+      return decodeReplayEvent(data, "carState", "", null, lampProjection);
+    },
     decodeReplayEvent,
     deriveHudPayload,
   };

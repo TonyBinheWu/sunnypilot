@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="zh-Hant" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <link rel="icon" href="mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="cockpit.css">
+  <title>CarrotPilot 座艙預覽</title>
+</head>
+<body>
+  <header class="bar">
+    <div class="brand"><a id="device-return" class="icon-button" hidden aria-label="返回車機" title="返回車機"><i data-icon="back"></i></a><img src="mark.svg" alt="" width="30" height="30"><span>Carrot<span>Pilot</span></span></div>
+    <span class="preview-state"><i></i><span id="source-indicator">離線預覽</span></span>
+    <div class="top-tools"><span class="date" id="date"></span><time id="clock"></time><span class="bar-rule"></span>
+      <button class="icon-button" data-action="theme" aria-label="切換至深色外觀" title="切換外觀"><i data-icon="moon"></i></button>
+      <button class="icon-button full" data-action="fullscreen" aria-label="進入全螢幕" title="全螢幕"><i data-icon="expand"></i></button>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <section class="vehicle" aria-label="車輛狀態">
+      <div class="readouts">
+        <div class="driving"><div class="gears" aria-label="停車檔"><b>P</b><span>R</span><span>N</span><span>D</span></div>
+          <div class="speed"><strong>0</strong><span>km/h</span></div></div>
+        <div class="power"><span class="battery"><i></i></span><strong>78%</strong><span class="range">續航 342 km</span></div>
+      </div>
+      <div class="car-stage">
+        <div id="car-mount"><canvas id="parked-car" tabindex="0" aria-label="停車環視，可用手指或方向鍵旋轉"></canvas></div>
+        <div class="car-ident"><button data-action="vehicle" aria-label="查看示範車輛資訊"><strong>Kia EV6</strong></button>
+          <span id="car-caption">P 檔 · 拖曳旋轉</span>
+          <button class="lamp-launch" data-action="lamps" aria-label="查看車燈與方向燈"><i data-icon="headlamp"></i>車燈</button>
+        </div>
+      </div>
+      <button class="trip-tile" data-action="trip-details">
+        <span class="tile-heading"><i data-icon="trip"></i><span>本次行程</span></span>
+        <span class="metrics"><span><strong>12.6</strong> km</span><i></i><span><strong>26</strong> 分鐘</span></span>
+        <i class="chevron" data-icon="right"></i>
+      </button>
+    </section>
+
+    <section class="map-pane" aria-label="導航地圖">
+      <div id="map"></div>
+      <span class="map-search float" id="demo-map-label" hidden>台北示範地圖</span>
+      <button class="map-search float" data-action="search"><i data-icon="search"></i><span>搜尋目的地</span></button>
+      <button class="north float" data-action="recenter" aria-label="地圖回正朝北" title="回正朝北"><i data-icon="compass"></i><span>N</span></button>
+      <div class="map-controls"><div class="zoom float">
+        <button data-action="zoom-in" aria-label="放大地圖"><i data-icon="plus"></i></button>
+        <button data-action="zoom-out" aria-label="縮小地圖"><i data-icon="minus"></i></button></div>
+        <button class="locate float" data-action="recenter" aria-label="回到示範車輛位置" title="回到車輛位置"><i data-icon="locate"></i></button>
+      </div>
+      <div class="destination float">
+        <div class="destination-info"><span class="route-label" aria-live="polite" aria-atomic="true"><span class="route-dot"></span><span id="route-label">路線預覽</span></span>
+          <strong id="destination-name">台北 101</strong>
+          <span class="route-stats" id="route-stats"></span></div>
+        <button class="route-button" data-action="route"><i data-icon="navigate"></i><span>模擬導航</span></button>
+      </div>
+    </section>
+  </main>
+  <nav class="dock" aria-label="主要功能">
+    <button data-action="vehicle"><i data-icon="car"></i><span>車輛</span></button>
+    <button data-action="map" aria-current="page"><i data-icon="map"></i><span>導航</span></button>
+    <button data-action="vision"><i data-icon="road"></i><span>駕駛視覺</span></button>
+    <button data-action="logs"><i data-icon="video"></i><span>行車紀錄</span></button>
+    <button data-action="apps"><i data-icon="apps"></i><span>應用程式</span></button>
+  </nav>
+  <dialog id="sheet" aria-labelledby="sheet-title">
+    <div class="sheet-head"><button class="icon-button" data-action="back" aria-label="返回上一層" hidden><i data-icon="back"></i></button><h1 id="sheet-title"></h1>
+      <button class="icon-button" data-action="close" aria-label="關閉視窗"><i data-icon="close"></i></button>
+    </div>
+    <div id="sheet-body"></div>
+  </dialog>
+  <p id="notice" role="status" aria-live="polite" hidden></p>
+  <script type="module" src="cockpit.js"></script>
+</body>
+</html>

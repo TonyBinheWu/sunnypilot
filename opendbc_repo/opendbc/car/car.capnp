@@ -304,6 +304,13 @@ struct CarState {
   displayRearLeftLateral @121 :Float32;
   displayRearRightDistance @122 :Float32;
   displayRearRightLateral @123 :Float32;
+  brakeLampState @124 :BrakeLampState; # OEM wire brake-light report for display; unknown if absent or stale
+  turnLampPhaseValid @125 :Bool; # display phase from a fresh, accepted OEM lamp frame on this platform
+  enum BrakeLampState {
+    unknown @0;
+    off @1;
+    on @2;
+  }
   enum TurnLampState {
     unknown @0;
     dark @1;

@@ -52,6 +52,12 @@ def create_static_cache_middleware(web_dir: str) -> Middleware:
       await asyncio.to_thread(_refresh_requested_gzip, web_dir, path)
 
     response = await handler(request)
+    # The preview imports relative ES modules and fetches a binary mesh.
+    # Keep their stable URLs revalidatable across vehicle software updates.
+    if is_static_method and path.startswith("/previews/model-y/"):
+      response.headers["Cache-Control"] = "no-cache"
+      if path.endswith(".js"):
+        response.headers["Content-Type"] = "text/javascript"
     # Windows registry MIME mappings can identify .mjs as text/plain. Browsers
     # reject ORT's dynamic module import in that case, even when download works.
     if is_static_method and path.startswith('/vendor/road-detector/ort/') and response.status == 200:

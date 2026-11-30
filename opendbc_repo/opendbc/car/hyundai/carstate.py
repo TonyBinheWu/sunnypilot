@@ -1,4 +1,5 @@
 from opendbc.car.hyundai.lighting import classic_lighting_state
+from opendbc.car.common.display_lamps import brake_lamp_state, fresh_lamp_signals
 from collections import deque
 import copy
 import math
@@ -565,6 +566,7 @@ class CarState(CarStateBase):
     right_lamp = cp.vl["CGW1"]["CF_Gway_TurnSigRh"]
     ret.leftBlinker, ret.rightBlinker = self.update_blinker_from_lamp(50, left_lamp, right_lamp)
     ret.turnLampState = ("dark", "left", "right", "both")[bool(left_lamp) + 2 * bool(right_lamp)]
+    ret.turnLampPhaseValid = fresh_lamp_signals(cp, 0x541, 8, "CF_Gway_TurnSigLh", "CF_Gway_TurnSigRh")
     ret.steeringTorque = cp.vl["MDPS12"]["CR_Mdps_StrColTq"]
     ret.steeringTorqueEps = cp.vl["MDPS12"]["CR_Mdps_OutTq"]
     ret.steeringPressed = self.update_steering_pressed(abs(ret.steeringTorque) > self.params.STEER_THRESHOLD, 5)
@@ -612,6 +614,7 @@ class CarState(CarStateBase):
       ret.espActive = cp.vl["TCS11"]["ABS_ACT"] == 1
       ret.accFaulted = cp.vl["TCS13"]["ACCEnable"] != 0  # 0 ACC CONTROL ENABLED, 1-3 ACC CONTROL DISABLED
       ret.brakeLights = bool(cp.vl["TCS13"]["BrakeLight"] or ret.brakePressed)
+    ret.brakeLampState = brake_lamp_state(cp, 0x394, 8, "BrakeLight")
 
     if self.pedal_interceptor_state is not None:
       # ACCEnable describes a nonexistent SCC in this adapter. Brake/hold,
@@ -1402,6 +1405,7 @@ class CarState(CarStateBase):
     ret.standstill = ret.wheelSpeeds.fl <= STANDSTILL_THRESHOLD and ret.wheelSpeeds.rr <= STANDSTILL_THRESHOLD
 
     ret.brakeLights = ret.brakePressed or cp.vl["TCS"]["BrakeLight"] == 1 or ret.aEgo < -0.5
+    ret.brakeLampState = brake_lamp_state(cp, 0x175, 24, "BrakeLight")
 
     ret.steeringRateDeg = cp.vl["STEERING_SENSORS"]["STEERING_RATE"]
 
@@ -1448,6 +1452,8 @@ class CarState(CarStateBase):
       right_blinker_lamp = blinkers_info["RIGHT_LAMP"] or blinkers_info["RIGHT_LAMP_ALT"]
       ret.leftBlinker, ret.rightBlinker = self.update_blinker_from_lamp(50, left_blinker_lamp, right_blinker_lamp)
       ret.turnLampState = ("dark", "left", "right", "both")[bool(left_blinker_lamp) + 2 * bool(right_blinker_lamp)]
+      addr, size = (0x413, 8) if self.blinkers is not None else (0x3E3, 16)
+      ret.turnLampPhaseValid = fresh_lamp_signals(cp, addr, size, "LEFT_LAMP", "LEFT_LAMP_ALT", "RIGHT_LAMP", "RIGHT_LAMP_ALT")
       ret.blinkerLamp = 1 if left_blinker_lamp else 2 if right_blinker_lamp else 0
 
     if self.CP.enableBsm:

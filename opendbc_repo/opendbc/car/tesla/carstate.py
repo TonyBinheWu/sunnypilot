@@ -6,6 +6,7 @@ from opendbc.can import CANDefine, CANParser
 from opendbc.car import Bus, create_button_events, structs
 from opendbc.car.carlog import carlog
 from opendbc.car.common.conversions import Conversions as CV
+from opendbc.car.common.display_lamps import brake_lamp_state
 from opendbc.car.crc import CRC8H2F, mk_crc8_fun
 from opendbc.car.interfaces import CarStateBase
 from opendbc.car.tesla.values import DBC, CANBUS, GEAR_MAP, STEER_THRESHOLD, TeslaFlags
@@ -220,6 +221,7 @@ class CarState(CarStateBase):
     ret.brake = 0.0
     ret.brakePressed = cp_party.vl["ESP_status"]["ESP_driverBrakeApply"] == 2
     ret.brakeLights = cp_party.vl["ESP_status"]["ESP_brakeLamp"] == 1
+    ret.brakeLampState = brake_lamp_state(cp_party, 0x145, 8, "ESP_brakeLamp", now_ns=now)
     ret.regenBraking = cp_party.vl["DI_systemStatus"]["DI_regenLight"] != 0
     ret.espDisabled = cp_party.vl["ESP_status"]["ESP_espFaultLamp"] != 0
     ret.espActive = cp_party.vl["ESP_status"]["ESP_espModeActive"] != 0
