@@ -180,3 +180,18 @@ def test_native_dynamic_mode_reads_observations_and_clears_stale_packet(monkeypa
   now[0] += 0.8
   scene.draw(rect, state, model_only=False)
   assert not scene.faces and not scene.objects and not scene.cells
+
+def test_crossing_motorcycle_wheels_and_arrow_follow_observed_motion():
+  import math
+  from openpilot.selfdrive.ui.onroad.reality_scene import draw_detected
+
+  for sign in (-1, 1):
+    faces = []
+    draw_detected(lambda _, points, color: faces.append((points, (color.r, color.g, color.b))),
+                  'motorcycle', 12., 0., sign * math.pi / 2, 1., -8.)
+    tires = [points for points, rgb in faces if rgb == (0x34, 0x46, 0x51)]
+    assert len(tires) == 2
+    axles = [sum(x for x, _, _ in tire) / len(tire) for tire in tires]
+    assert sign * (axles[1] - axles[0]) > 1.
+    arrow = faces[-1][0]
+    assert sign * (arrow[-1][0] - arrow[0][0]) > 0

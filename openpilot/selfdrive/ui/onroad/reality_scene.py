@@ -189,8 +189,11 @@ def draw_detected(face, kind, z, x, heading, size, camera_z):
         (0, center + dy * half * 0.31, (0.35 + dz * 0.31) * size)
         for dy, dz in ((1, 0), (0.7, 0.7), (0, 1), (-0.7, 0.7), (-1, 0), (-0.7, -0.7), (0, -1), (0.7, -0.7))
       ]
-      oriented(rim, tint(0xA3AEB8))
-    shell(0.37 * size, height, width, half * 0.65, width * 0.58, half * 0.32, color)
+      oriented(rim, tint(0x344651))
+      hub = [(a, center + (b - center) * .42, .35 * size + (h - .35 * size) * .42) for a, b, h in rim]
+      oriented(hub, tint(0xC2CDD5))
+    height *= .84
+    shell(0.43 * size, height, width, half * 0.57, width * 0.58, half * 0.32, color)
   else:
     shell(0.13 * size, height, width, half, width * 0.96, half * 0.98, color)
     if kind == 'bus':
