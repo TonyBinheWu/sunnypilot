@@ -2,8 +2,10 @@ import asyncio
 
 import pytest
 from aiohttp import web
+from aiohttp.test_utils import TestClient, TestServer
 
 from openpilot.selfdrive.carrot.server.features import static
+from openpilot.selfdrive.carrot.server.services.static_assets import create_static_cache_middleware
 
 
 def test_cockpit_page_is_uncached_and_fingerprints_assets(tmp_path, monkeypatch):
@@ -26,3 +28,30 @@ def test_missing_cockpit_page_has_explicit_update_failure(tmp_path, monkeypatch)
   with pytest.raises(web.HTTPServiceUnavailable) as error:
     asyncio.run(static.handle_cockpit(None))
   assert '更新' in error.value.text
+
+
+def test_vehicle_preview_entry_serves_html_modules_and_revalidates_mesh(tmp_path, monkeypatch):
+  preview_dir = tmp_path / 'previews/model-y'
+  preview_dir.mkdir(parents=True)
+  (preview_dir / 'index.html').write_text('<title>CarrotPilot</title>', encoding='utf-8')
+  (preview_dir / 'cockpit.js').write_text('export const x=1', encoding='utf-8')
+  (preview_dir / 'parked-car.bin').write_bytes(b'geometry')
+  monkeypatch.setattr(static, 'WEB_DIR', str(tmp_path))
+
+  async def request_preview():
+    app = web.Application(middlewares=[create_static_cache_middleware(str(tmp_path))])
+    static.register(app)
+    app.router.add_static('/', str(tmp_path), show_index=True)
+    async with TestClient(TestServer(app)) as client:
+      entry = await client.get('/previews/model-y/?from=cockpit')
+      assert entry.status == 200 and await entry.text() == '<title>CarrotPilot</title>'
+      module = await client.get('/previews/model-y/cockpit.js')
+      assert module.content_type == 'text/javascript'
+      mesh = await client.get('/previews/model-y/parked-car.bin')
+      assert await mesh.read() == b'geometry'
+      for response in (entry, module, mesh):
+        assert response.headers['Cache-Control'] == 'no-cache'
+      cached = await client.get('/previews/model-y/parked-car.bin', headers={'If-None-Match': mesh.headers['ETag']})
+      assert cached.status == 304
+
+  asyncio.run(request_preview())
