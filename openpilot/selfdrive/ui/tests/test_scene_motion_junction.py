@@ -52,3 +52,33 @@ def test_camera_and_map_provenance_expire_together(tmp_path, monkeypatch):
   path.write_text(json.dumps({'eof':10**9,'objects':[['car',12,2,-1.5]],'junction':[[(0,10),(5,10)]],'unplaced':{'person':2}}))
   assert scene.read_scene(1.2) == ((('car',12,2,-1.5),),(((0,10),(5,10)),),(('person',2),))
   assert scene.read_scene(1.7) == ((),(),())
+
+
+@pytest.mark.parametrize('kind,velocity', [('person', 1.1), ('bicycle', -1.3), ('truck', 3.0)])
+def test_crossing_direction_is_measured_even_during_ego_turn(kind, velocity):
+  tracker = SceneMotion()
+  for i in range(7):
+    t = i * 0.3
+    speed, rate = 3.0, 0.12
+    yaw = rate * t
+    c, s = math.cos(yaw), math.sin(yaw)
+    f = 17 - speed * s / rate
+    r = -2 + velocity * t - speed * (1 - c) / rate
+    observed = (kind, c * f + s * r, -s * f + c * r)
+    heading = tracker.update([observed], t, (speed, rate))[0][3]
+    if i < 3:
+      assert heading is None
+  assert heading == pytest.approx(math.copysign(math.pi / 2, velocity) - yaw)
+
+
+def test_contact_jitter_stops_and_lost_tracks_do_not_create_arrows():
+  tracker = SceneMotion()
+  for i in range(12):
+    assert tracker.update([('person', 20 + 0.10 * (-1) ** i, 0.18 * (-1) ** i)], i * 0.25, (0, 0))[0][3] is None
+  for i in range(6):
+    t = (12 + i) * 0.25
+    row = tracker.update([('person', 20.0, 0.36 * i)], t, (0, 0))[0]
+  assert row[3] == pytest.approx(math.pi / 2)
+  assert tracker.update([row[:3]], t + 0.25, (0, 0))[0][3] is None
+  assert tracker.update([], t + 0.50, (0, 0)) == []
+  assert tracker.update([row[:3]], t + 0.75, (0, 0))[0][3] is None

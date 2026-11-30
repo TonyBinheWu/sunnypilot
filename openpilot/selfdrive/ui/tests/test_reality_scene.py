@@ -113,3 +113,70 @@ def test_directional_meshes_and_crossroad_project_on_both_displays():
       return tuple((v.x,v.y) for v in faces[-1][0])
     assert len({vertices(h) for h in (0,math.pi,math.pi/2,-math.pi/2)}) == 4
     assert len(scene.geometry(rect,None,None,model_only=True)) == 4
+
+
+def test_dynamic_scene_crossing_traffic_unknown_leads_and_elevated_occupancy():
+  import math
+  from openpilot.selfdrive.ui.onroad.reality_scene import VehicleStamp
+
+  for profile in defaults()['devices'].values():
+    scene = RealityScene(profile)
+    scene.vehicle_texture = Obj(id=1)
+    rect = rl.Rectangle(0, 0, 536, 240)
+    ego = scene.geometry(rect, None, None, car_ok=True)
+    assert len(ego) == 1 and isinstance(ego[0], VehicleStamp)
+    # A measured point with no class/heading must not acquire the ego's rear-facing stamp.
+    scene.corners = ((20.0, 0.0),)
+    plain = scene.geometry(rect, None, None, car_ok=True)
+    assert len(plain) == 3 and sum(isinstance(f, VehicleStamp) for f in plain) == 1
+
+    # The camera classification subsumes the co-located corner point. Check the
+    # projection actually puts the tip of the travel arrow on the side of travel.
+    def crossing(heading, scene=scene, rect=rect):
+      faces = scene.geometry(rect, None, None, car_ok=True, objects=[('truck', 20.0, 0.0, heading)])
+      return faces[:-1]
+
+    for h in (-math.pi / 2, math.pi / 2):
+      cue = crossing(h)
+      arrow = cue[-1][0]
+      xs = sorted(v.x for v in arrow)
+      center = rect.width * (0.435 + profile['vehicle_x'] / 100)
+      assert (xs[-1] - center > center - xs[0]) == (h > 0)
+      scene.corners = ()
+      assert len(crossing(h)) == len(cue)
+    unknown = crossing(None)
+    assert len(unknown) == 2
+    scene.cells = ((20.0, 2.0, 1.0),)
+    low = scene.geometry(rect, None, None)
+    scene.cells = ((20.0, 2.0, 2.0),)
+    high = scene.geometry(rect, None, None)
+    assert len(low) == len(high) == 2
+    assert max(v.y for v in high[0][0]) < max(v.y for v in low[0][0])
+
+
+def test_native_dynamic_mode_reads_observations_and_clears_stale_packet(monkeypatch):
+  import sys
+  from openpilot.selfdrive.ui.onroad import reality_scene, scene_objects
+  from openpilot.selfdrive.ui.onroad.scene_motion import SceneMotion
+
+  now = [10.0]
+  tracker = SceneMotion()
+  for i in range(6):
+    row = tracker.update([('car', 20.0, -2 + i * 0.7)], 9 + i * 0.2, (0, 0))[0]
+  assert row[3] is not None
+  monkeypatch.setattr(scene_objects, 'read_scene', lambda stamp: ((row,), (), ()) if stamp < 10.5 else ((), (), ()))
+  occupancy = Obj(read_cells=lambda stamp: ((21.0, -3.0, 1.0),) if stamp < 10.5 else ())
+  monkeypatch.setitem(sys.modules, 'openpilot.selfdrive.ui.onroad.scene_occupancy', occupancy)
+  monkeypatch.setattr(reality_scene.time, 'monotonic', lambda: now[0])
+  monkeypatch.setitem(sys.modules, 'openpilot.system.ui.lib.text_measure', Obj(measure_text_cached=lambda *args: Obj(x=16)))
+  for fn in ('draw_rectangle_gradient_v', 'draw_triangle_fan', 'draw_rectangle', 'draw_text_ex'):
+    monkeypatch.setattr(rl, fn, lambda *args: None)
+  scene = RealityScene(next(iter(defaults()['devices'].values())), font=object())
+  scene.vehicle_texture = Obj(id=0)
+  state = Obj(sm=Obj(valid={}, recv_frame={}), started_frame=1)
+  rect = rl.Rectangle(0, 0, 536, 240)
+  scene.draw(rect, state, model_only=False)
+  assert scene.objects == (row,) and scene.cells == ((21.0, -3.0, 1.0),) and len(scene.faces) > 4
+  now[0] += 0.8
+  scene.draw(rect, state, model_only=False)
+  assert not scene.faces and not scene.objects and not scene.cells
