@@ -9,20 +9,14 @@ from tempfile import NamedTemporaryFile
 
 from aiohttp import ClientError, ClientTimeout, web
 
+from openpilot.common.front_occupancy_model import MODEL, NAME, SHA256, SIZE, verify_model
 from ..services.web_settings import read_web_settings
 
-NAME = "formosa-front-occupancy-v1.onnx"
-MODEL = Path("/data/media/0/carrot/models") / NAME
 URL = f"https://github.com/TonyBinheWu/sunnypilot/releases/download/formosa-front-occupancy-research-v1/{NAME}"
-SIZE = 35_939_304
-SHA256 = "d477bac0f82ace6c8663b222d2c0c00987906a6939f545a5fdf60ef81138b787"
 
 
 def verified(path):
-  if not path.is_file() or path.stat().st_size != SIZE:
-    return False
-  with path.open("rb") as f:
-    return hashlib.file_digest(f, "sha256").hexdigest() == SHA256
+  return verify_model(path, SIZE, SHA256)
 
 
 async def fetch_model(session, path):
