@@ -30,6 +30,8 @@
 
 原生顯示另以 KITTI 的 21 段訓練序列做方向回放。將標註的三維位置以 0.3 秒間隔送入追蹤器，並提供 GPS／IMU 自車速度與角速度。以原標註的軌跡編號事後比對：自車近乎靜止，且 1.2 秒內持續觀測到明顯橫移的樣本有 188 筆。42 筆由左向右、43 筆由右向左顯示正確方向，其餘 103 筆保留未知。此結果衡量已知三維位置的追蹤顯示，攝影機偵測及單目測距誤差需另外評估。[KITTI Object Tracking](https://www.cvlibs.net/datasets/kitti/eval_tracking.php)
 
+另在桌機從六段 KITTI 左彩色相機錄影取 177 張原始影格，轉為 NV12，使用內建 EfficientDet、校正矩陣和 GPS／IMU 完成分類、定位及方向顯示。辨識前保留影像長寬比，再把偵測框轉回原鏡頭座標。以標註及自車運動選出 200 筆 1.2 秒內側移至少 1.1 公尺、側移達前後位移兩倍的觀測。事後比對偵測框，要求與標註框的交集占聯集至少 0.4。保比例版本顯示 6 筆左向右及 6 筆右向左，方向均吻合。其餘 103 筆漏檢、7 筆類別不符、29 筆僅影像、49 筆方向未確認。原先直接拉成方形只在 2 筆左向右觀測同時取得正確類別及方向。0019 序列中，第 993 幀汽車朝右移動，第 954 幀行人朝左移動。這是預選橫穿片段的單鏡頭回放，未驗證實車雙鏡精度。[KITTI Tracking](https://www.cvlibs.net/datasets/kitti/eval_tracking.php)
+
 清單採用 sunnypilot-models 的固定版本。[小模型清單](https://github.com/sunnypilot/sunnypilot-models/blob/8f3dc68ceed4c328b2f0345eb19e82360a675196/docs/driving_models_v25.json) · [大模型清單](https://github.com/sunnypilot/sunnypilot-models/blob/8f3dc68ceed4c328b2f0345eb19e82360a675196/docs/driving_models_chestnut_v28.json)
 
 模型讀取與執行介面依據 sunnypilot 的 modeld_v2 及該版配套的 tinygrad 子模組。This software is licensed under a custom license requiring permission for use. [上游原始碼](https://github.com/sunnypilot/sunnypilot/tree/abada6315d514715167377e3db1355abbc141ddf/openpilot/sunnypilot/modeld_v2) · [授權條款](../openpilot/sunnypilot/modeld_v2/LICENSE.md)

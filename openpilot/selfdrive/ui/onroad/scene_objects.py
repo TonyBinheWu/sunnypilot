@@ -29,6 +29,32 @@ def anchors():
   return np.array(values, dtype=np.float32)
 
 
+def preview_size(width, height):
+  # NV12 chroma is sampled at half resolution in both dimensions.
+  scale = min(1., 640 / max(width, height))
+  return max(2, 2*round(width*scale/2)), max(2, 2*round(height*scale/2))
+
+
+def detector_input(bgr):
+  import cv2
+
+  height, width = bgr.shape[:2]
+  scale = 320 / max(width, height)
+  w, h = max(1, round(width * scale)), max(1, round(height * scale))
+  image = bgr if (width, height) == (w, h) else cv2.resize(bgr, (w, h))
+  left, top = (320 - w) // 2, (320 - h) // 2
+  if w != 320 or h != 320:
+    image = cv2.copyMakeBorder(image, top, 320 - h - top, left, 320 - w - left, cv2.BORDER_CONSTANT, value=(114, 114, 114))
+  return image, (left, top, w, h)
+
+
+def camera_boxes(boxes, viewport):
+  # Restore normalized xywh in the uncropped sensor image. Preserve clipped
+  # coordinates so a detection in the border cannot acquire a ground contact.
+  left, top, width, height = viewport
+  return (boxes * 320 - [left, top, 0, 0]) / [width, height, width, height]
+
+
 class RoadDetector:
   def __init__(self):
     self.anchors = anchors()
@@ -36,6 +62,7 @@ class RoadDetector:
       from ai_edge_litert.interpreter import Interpreter
     except ImportError:
       import cv2
+
       self.interpreter = None
       cv2.setNumThreads(2)
       self.net = cv2.dnn.readNetFromTFLite(np.fromfile(MODEL, dtype=np.uint8))
@@ -48,12 +75,11 @@ class RoadDetector:
 
   def detect(self, bgr):
     import cv2
+    bgr, viewport = detector_input(bgr)
     if self.interpreter is None:
       self.net.setInput(cv2.dnn.blobFromImage(bgr, 1., (320, 320), swapRB=True))
       scores, offsets = self.net.forward(['StatefulPartitionedCall:1', 'StatefulPartitionedCall:0'])
     else:
-      if bgr.shape[:2] != (320, 320):
-        bgr = cv2.resize(bgr, (320, 320))
       rgb = cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)
       self.interpreter.set_tensor(self.input_index, rgb[None])
       self.interpreter.invoke()
@@ -67,8 +93,12 @@ class RoadDetector:
     dy, dx, dh, dw = offsets[0, keep].T
     center = xy + np.column_stack((dx, dy)) * wh
     extent = np.exp(np.clip(np.column_stack((dw, dh)), -5, 5)) * wh
-    boxes = np.column_stack((center - extent / 2, extent))
-    labels, conf = labels[keep], conf[keep]
+    boxes = camera_boxes(np.column_stack((center - extent / 2, extent)), viewport)
+    # Reject detections supported wholly by letterbox padding.
+    visible = np.all((boxes[:, :2] < 1) & (boxes[:, :2] + boxes[:, 2:] > 0), axis=1)
+    boxes, labels, conf = boxes[visible], labels[keep][visible], conf[keep][visible]
+    if not len(boxes):
+      return []
     indices = cv2.dnn.NMSBoxesBatched(boxes.tolist(), conf.tolist(), labels.tolist(), .49, .45)
     return [(CLASSES[labels[i]], boxes[i]) for i in np.asarray(indices).flatten()[:24]]
 
@@ -209,7 +239,7 @@ class Lens:
         and cs.canValid and (cs.gearShifter == 'drive' or (cs.standstill and abs(cs.vEgo) < .1))
         and pose.inputsOK and pose.sensorsOK and pose.posenetOK and pose.angularVelocityDevice.valid):
       ego = cs.vEgo, pose.angularVelocityDevice.z
-    image = resized_bgr(buf, 320, 320)
+    image = resized_bgr(buf, *preview_size(*size))
     return LensFrame(self.name, frame, boot_eof, stamp, image, size, inverse, calib, focal, ego)
 
   def classify(self, frame, detector):
