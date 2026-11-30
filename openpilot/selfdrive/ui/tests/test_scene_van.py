@@ -16,12 +16,16 @@ def picture():
 
 def test_real_asset_and_cpu_graph():
   assert hashlib.sha256(van.MODEL.read_bytes()).hexdigest() == van.MODEL_HASH
+  assert hashlib.sha256(van.LITE_MODEL.read_bytes()).hexdigest() == van.LITE_HASH
   pytest.importorskip('onnxruntime')
   pytest.importorskip('cv2')
   classifier = van.VanClassifier()
   score = classifier.score(np.full((60, 120, 3), 110, np.uint8))
   assert 0 <= score < van.THRESHOLD
-  assert classifier.session.get_providers() == ['CPUExecutionProvider']
+  if classifier.interpreter is None:
+    assert classifier.session.get_providers() == ['CPUExecutionProvider']
+  else:
+    assert tuple(classifier.interpreter.get_input_details()[0]['shape']) == (1, 160, 160, 3)
 
 
 def test_owned_source_survives_reuse_and_refuses_mismatched_or_invalid_buffer():
@@ -38,16 +42,27 @@ def test_owned_source_survives_reuse_and_refuses_mismatched_or_invalid_buffer():
 
 
 @pytest.mark.parametrize('detections', [
-  [('motorcycle', (.1, .1, .5, .5))], [('car', (-.01, .1, .5, .5))], [('truck', (.7, .1, .3, .5))],
+  [('motorcycle', (.1, .1, .5, .5))], [('car', (-.09, .1, .5, .5))], [('truck', (.75, .1, .3, .5))],
   [('car', (.1, .1, .05, .05))], [('truck', (.1, .1, .5, .04))],
+  [('car', (float('nan'), .1, .3, .4))],
   [('truck', (.1, .1, .5, .5)), ('person', (.12, .15, .4, .4))],
 ])
 def test_eligibility(detections):
   assert van.candidates((360, 640), detections) == []
 
 
+def test_mild_horizontal_crop_only_uses_visible_pixels_with_stricter_evidence():
+  edge = (-.01, .10, .50, .50)
+  ordinary = (.2, .10, .50, .50)
+  assert van.candidates((360, 640), [('bus', edge)])[0][2] == (0, 36, 313, 216)
+  score = (van.THRESHOLD + van.STRICT_THRESHOLD) / 2
+  assert van.is_van('truck', score, ordinary)
+  assert not van.is_van('truck', score, edge)
+  assert not van.is_van('bus', score, ordinary)
+
+
 def test_only_current_crop_promoted_limit_and_rotation(monkeypatch):
-  boxes = [('car', (.05, .1, .4, .6)), ('truck', (.60, .2, .26, .4))]
+  boxes = [('car', (.03 + .24*i, .1, .20, .4)) for i in range(4)]
   classifier = van.VanClassifier()
   calls = []
   def score(_, bounds):
@@ -55,11 +70,13 @@ def test_only_current_crop_promoted_limit_and_rotation(monkeypatch):
     return .97
   monkeypatch.setattr(classifier, '_score_once', score)
   unscored = set()
-  assert classifier.refine(picture(), boxes, unscored) == [('van', boxes[0][1]), boxes[1]]
-  assert unscored == {1}
-  assert classifier.refine(picture(), boxes) == [boxes[0], ('van', boxes[1][1])]
-  assert len(calls) == 2 and calls[0] != calls[1]
-  monkeypatch.setattr(classifier, '_score_once', lambda *_: .899)
+  first = classifier.refine(picture(), boxes, unscored)
+  assert [kind for kind, _ in first].count('van') == 3
+  assert len(unscored) == 1 and first[next(iter(unscored))][0] == 'car'
+  second = classifier.refine(picture(), boxes)
+  assert second[next(iter(unscored))][0] == 'van'
+  assert len(calls) == 6
+  monkeypatch.setattr(classifier, '_score_once', lambda *_: van.THRESHOLD-.001)
   assert classifier.refine(picture(), boxes) == boxes
   bad = picture()
   bad.boot_eof += 1
@@ -87,6 +104,19 @@ def test_worker_never_queues_or_reuses_late_result(monkeypatch):
   latest.set_result(.1)
   monkeypatch.setattr(classifier.pool, 'submit', lambda *_: latest)
   assert classifier.refine(picture(), detections) is detections
+
+
+def test_shared_budget_preserves_completed_crop_if_next_times_out(monkeypatch):
+  classifier = van.VanClassifier()
+  boxes = [('car', (.1, .1, .4, .6)), ('truck', (.65, .2, .24, .4))]
+  complete, pending = Future(), Future()
+  complete.set_result(.99)
+  jobs = iter((complete, pending))
+  monkeypatch.setattr(classifier.pool, 'submit', lambda *_: next(jobs))
+  monkeypatch.setattr(van, 'MAX_WAIT', .010)
+  pending_bodies = set()
+  assert classifier.refine(picture(), boxes, pending_bodies) == [('van', boxes[0][1]), boxes[1]]
+  assert pending_bodies == {1}
 
 
 def test_two_lenses_and_tracking_keep_one_heading_and_one_class():

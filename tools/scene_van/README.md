@@ -1,43 +1,49 @@
-# 動態 3D 的廂型車外觀
+# 動態 3D 的廂型車辨識
 
-原生 ROAD 與 WIDE_ROAD 辨識先使用 EfficientDet。只有汽車或卡車的完整影像框能進入 MobileNetV3-Small，Van 分數達 0.90 才顯示「廂型車」。這個類別描述車身輪廓，無法區分載人、營業或運貨用途。行人、機車、一般障礙物和占用格使用各自的來源。
+原生動態 3D 使用前方窄角和廣角鏡頭定位物件。YOLOX 先找出汽車、卡車或巴士，再從同次曝光的原始 NV12 影像裁出車身，交給 MobileNetV4-Medium 辨認廂型外觀。車身輪廓不足以判定載人或載貨用途。辨識結果只用於畫面顯示。
 
-## 車機執行
+## 同一批道路影格的改善前後
 
-- 子分類器讀取跟基礎偵測同一鏡頭、frame ID 和 EOF 的自有 NV12 副本。有候選時才擷取來源解析度的區域轉色。每幀副本上限 5 MiB，未通過邊界 1%、可見 48×24 像素、與其他偵測框重疊面積小於等於本框 25% 的候選沿用原類別。
-- ORT 使用一個 CPU 執行緒。每鏡每幀輪詢最多一個候選，等待上限 85 ms，並保留原始 EOF 後 0.60 秒的截止時間。只有一筆背景工作，冷載入或逾時的結果會丟棄，完全不綁定下一幀。
-- 已定位、具有效自車運動資料且唯一匹配的同一物件，可在尚未輪到子分類時保留最近的廂型標籤最多 0.55 秒。模型回傳低分立即改回基類。時間自上次實際確認起算，位置、方向及 0.65 秒圖層期限都取自原有流程。兩鏡同時見到同一輛車時採用 ROAD 的定位。無法定位時只顯示影像類別計數。
-- 這個辨識只用於動態 3D。相機、道路標線、方向、車道和加減速控制皆不讀取車身子類。
+取 KITTI 的 277 張相同左鏡頭影格，44 輛廂型車、230 輛汽車、10 輛卡車各抽一張。各版本使用相同影格與標註，物件框與標註框的交集占聯集至少 0.5 才計入。表內的誤判分母包括所有抽到的汽車與卡車。
 
-## 標註驗證
-
-下表使用發行的 CPU ONNX 和 0.90 門檻。負例為標註汽車或卡車。道路實例數包含第一階段漏檢及尺寸或遮擋被拒的案例。
-
-| 樣本 | 真廂型車中顯示廂型 | 負例中誤顯廂型 |
+| 版本與評測方式 | 廂型車辨對 | 汽車／卡車誤判為廂型車 |
 | --- | ---: | ---: |
-| Open Images，依原圖 ID 保留的照片裁切 | 21 / 62 | 0 / 130 |
-| Open Images，定版前完全保留的額外 192 張照片裁切 | 33 / 64 | 4 / 128 |
-| KITTI 追蹤，284 條不同的序列內車軌各抽一幀，完整 NV12 與實際偵測框 | 1 / 44 | 0 / 240 |
-| 同 277 幀上所有符合篩選的標註出現次數，可含重複車軌 | 1 / 76 | 1 / 689 |
+| 舊版 `54f37f7`，原有 EfficientDet＋MobileNetV3 流程 | 1 / 44 | 0 / 240 |
+| 新版 Nano 416，停車 C4，實際非同步 LiteRT 與畫面讀取 | **11 / 44** | **2 / 240** |
+| 新版 Nano 416，把每個合格裁切都跑完 | 12 / 44 | 3 / 240 |
+| 新版 YOLOX-S 640，桌機執行相同圖、非同步 LiteRT 與畫面讀取 | 18 / 44 | 2 / 240 |
+| 新版 YOLOX-S 640，把每個合格裁切都跑完 | 19 / 44 | 2 / 240 |
 
-額外照片中的誤判有三台標註卡車、一台標註汽車。道路每軌抽一幀時，基礎偵測與標註框 IoU ≥ 0.5 的廂型車 22 台、負例 121 台，其中分別有 13 台、85 台符合子分類條件。未升級的真廂型車會依基礎偵測顯示汽車、卡車或未偵測。門檻 0.90 為模型分數，真實辨識需考量上述漏判與誤判。
+C4 這次在本機執行 Nano，讀取頻率與原生畫面相同，每 100 ms 一次。11 筆正確顯示依標註寬度分為小於 120 像素 2/14、120 至 239 像素 2/17、至少 240 像素 7/13。把同一批影格中所有合格的重複出現都計入時，舊版是 1/76 筆廂型車、1/689 筆誤判，新版 C4 LiteRT 是 13/76、11/689。小型、遮擋的車身仍常漏判。數字來自一次實機排程與畫面讀取，曝光和讀取時機會影響是否看得到。
 
-KITTI 從車載左彩色相機的 PNG 轉成 NV12，再使用原生保比例雙平面縮圖、320 letterbox、EfficientDet，以及來源像素裁切。各合格框從相同曝光獨立評分，統計不包含真車即時排程、雙鏡或控制。C4 停車以相同素材重放，在序列 0007 第 464 幀可重現真廂型車升級，在 0001 第 332 幀可重現汽車誤判。[KITTI tracking 資料與授權](https://www.cvlibs.net/datasets/kitti/eval_tracking.php)
+實機當時未接 RX 9060。S 640 的 19 筆衡量固定輸入和完整裁切的辨識能力。實際播放還受鏡頭更新、物件數量、CPU 排程與曝光到期時間影響。上述道路資料只有左鏡頭。程式另測雙鏡頭同步去重、互相遮擋、相同影格編號但不同曝光、休眠和到期。[KITTI tracking](https://www.cvlibs.net/datasets/kitti/eval_tracking.php)
 
-## 模型重建
+## 原生顯示流程
 
-模型檔大小 3,726,925 bytes，SHA-256 為 `0f32c23c7388f49294c565a3933de42c5c7910041bd73931f9352381d1525978`。來源為 timm 的 Apache-2.0 預訓練權重，修訂 `76b303ec28c466e9df37f4745dfb7aef20ab87ae`。保留卷積特徵，換成全域平均、L2 正規化和三類線性分類器，在 160×160 RGB 上輸出依序為 Car、Truck、Van 的 softmax。圖檔內建 ImageNet 正規化及所有執行所需的權重。[上游模型卡與授權](https://huggingface.co/timm/mobilenetv3_small_100.lamb_in1k/tree/76b303ec28c466e9df37f4745dfb7aef20ab87ae)
+- 每個鏡頭輪流挑選最多三個候選。原始 NV12 副本至多 5 MiB。可見寬度至少 48 像素、高度至少 24 像素，框接近左右邊緣時最多允許 10% 水平裁切；上下裁切、中心受其他物件嚴重遮蔽時沿用原類別。
+- 子分類器輸出 Bus、Car、Truck、Van 四類。一般汽車／卡車候選的 Van 門檻為 0.60。原始類別是巴士或逼近水平邊緣時需要 0.90。兩個門檻是模型分數。額外 128 張獨立 COCO 巴士裁切中，1 張被誤標為廂型車。
+- 全景偵測完成即發布原始物件。子分類只有一個背景工作執行緒，每個鏡頭最多留一份待處理曝光。較新的同鏡影格會取代等待中的舊影格。窄角與廣角可輪流處理，不用等子分類才能繪製下一個畫面。
+- 背景程序原子寫入 tmpfs 上的分類結果。原生畫面以鏡頭、frame ID、開機時間軸與單調時間軸的曝光結束時刻四者逐一比對，目前仍顯示的物件才能更新車種。兩種時鐘都必須在 0.65 秒內。更新沿用原位置與方向；位置不明時只更新影像類別計數，兩鏡有多個可能配對時保持原樣。
+- 車機優先使用兩個 CPU 執行緒的 LiteRT。C4 熱機量測單一裁切的中位數約 63 ms，p90 約 79 ms；相同圖的單執行緒 ONNX Runtime 中位數約 122 ms。缺少 LiteRT 的平台可讀取同一組權重的 ONNX 檔。在 C4 以相同非同步程序測 ONNX，當次也顯示 11/44，2/240 誤判。
 
-發行環境為 Python 3.12.16、torch 2.8.0 CPU、torchvision 0.23.0、timm 1.0.24、safetensors 0.8.0、NumPy 2.5.5、scikit-learn 1.9.1、Pillow 13.0.0、ONNX 1.19.1。部署評估使用 onnxruntime 1.23.2 CPU。相同環境兩次訓練產生相同 SHA-256。下載 JPEG 的編碼器若有差異，重建工具會以裁切 SHA-256 指出來源。
+## 訓練與獨立評估
+
+使用 Apache-2.0 的 MobileNetV4-Medium 預訓練權重，保留卷積特徵，加上平均池化、L2 正規化及四類線性分類器。原有 Open Images 包含 768 筆訓練和 192 筆保留裁切。再加入 1,653 張有署名的 Open Images 照片，優先納入多車、小車身、部分遮擋與公交車輛，1,325 張用來訓練、328 張用來校準。固定輸出門檻時比較了這兩組保留照片的誤判。KITTI 與額外 192 張 Open Images 照片均未用於訓練。來源、影像 ID、授權與裁切雜湊可逐張核對。[上游預訓練權重](https://huggingface.co/timm/mobilenetv4_conv_medium.e500_r256_in1k/tree/ad66898c045c1b5223ea3f2c0830b74cf2e75bac) · [原始清單](open_images.csv) · [交通場景與巴士](open_images_traffic.csv) · [獨立照片清單](open_images_external.csv)
+
+額外 192 張照片包含 64 張廂型車與 128 張汽車／卡車。舊版辨對 33/64、誤判 4/128，新版 LiteRT 辨對 52/64、誤判 6/128；ONNX 對應為 52/64、5/128。原有 192 筆保留裁切以 LiteRT 辨對 50/62、誤判 2/130。量化轉換會使少量靠近門檻的結果改變。
+
+## 重現
 
 ```sh
 python tools/scene_van/train.py /path/to/cache --output /tmp/body_type.onnx
+python tools/scene_van/export_litert.py /tmp/body_type.onnx /tmp/body_type.tflite
 python -m tools.scene_van.evaluate --open-images-cache /path/to/cache
-python -m tools.scene_van.evaluate --kitti-labels /path/to/data_tracking_label_2.zip --kitti-images /path/to/training/image_02
+python -m tools.scene_van.evaluate --detector quality --kitti-labels data_tracking_label_2.zip --kitti-images training/image_02
+python -m tools.scene_van.replay --detector nano --labels data_tracking_label_2.zip --calibration data_tracking_calib.zip --images training/image_02
 ```
 
-Open Images V5 選用原圖具名的 Car、Truck、Van 邊界框。排除標記為裁切、遮蔽、群組、圖畫以及車內攝影等樣本。發行清單有 960 個裁切、949 張不同原圖。依影像 ID 分組後 768 個裁切用於訓練，192 個保留；另外 192 張獨立樣本只用於定版評估。訓練以原圖、水平翻轉、5% 內裁、低解析度與其水平翻轉共五個視角處理。L2 邏輯迴歸的 C=3 取自訓練影像 ID 分組四折比較 C=3、15、45 的 log loss。道路錄影只用於評估。原圖、裁切、研究權重與特徵快取均在使用者指定的工作目錄。[Open Images V5](https://storage.googleapis.com/openimages/web/download_v5.html) · [Open Images 資料論文](https://arxiv.org/abs/1811.00982)
+`evaluate` 可比較每個合格裁切以及同步計時上限；`replay` 使用原生鏡頭分類、位置投影、合併與相同的非同步顯示規則，預設每 250 ms 送入一張抽選的影格，每 100 ms 讀一次。道路影像、原圖、訓練快取和中間模型都留在使用者提供的資料夾。
 
-## 授權與圖片作者
+ONNX 檔 7,916,191 bytes，SHA-256 為 `413bd15134e6379b32f084783fd8afd37cddbe388f509ad441b4346f2f5b3967`。訓練使用 Python 3.12.16、torch 2.8.0 CPU、timm 1.0.24、Pillow 13.0.0、NumPy 2.5.5、scikit-learn 1.9.1、ONNX 1.19.1、ONNX Runtime 1.23.2。相同環境兩次訓練的 SHA-256 一致。每類使用 48 張訓練裁切校準 INT8 卷積。LiteRT 檔 8,118,416 bytes，SHA-256 為 `bbbb34dabf2dbeeb0b3bbd3da71766ccee6d419ebf8e2abf231c82e4bdec5126`。離線轉換使用 Python 3.14、ai-edge-litert 2.4.1、ONNX 1.23.2、ONNX Runtime 1.32.0、flatbuffers 25.12.19、NumPy 2.4.3，可重建相同雜湊。
 
-權重保留 Apache-2.0 授權與來源聲明。兩份 CSV 逐張列出圖片作者、作品名稱、作品及作者頁、授權和裁切座標。影像標示為 CC BY 2.0；Open Images 框標註依 CC BY 4.0，清單以原始標註抽選並改編。KITTI 依官方條款在本機驗證，專案只附重現程式。[權重授權](../../openpilot/selfdrive/ui/models/van/LICENSE) · [來源及修改](../../openpilot/selfdrive/ui/models/van/NOTICE) · [訓練與保留樣本署名](open_images.csv) · [額外測試樣本署名](open_images_external.csv) · [Open Images 授權](https://storage.googleapis.com/openimages/web/index.html)
+兩份模型保留 Apache-2.0 授權。Open Images 攝影作品依個別署名採 CC BY 2.0，框標註依 CC BY 4.0。專案只提供裁切資訊與重建程式。[權重授權](../../openpilot/selfdrive/ui/models/van/LICENSE) · [來源及修改](../../openpilot/selfdrive/ui/models/van/NOTICE) · [Open Images 授權](https://storage.googleapis.com/openimages/web/index.html)

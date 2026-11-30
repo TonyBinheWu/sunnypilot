@@ -11,7 +11,8 @@ import numpy as np
 from openpilot.selfdrive.ui.onroad.scene_motion import SceneMotion, compatible_kind
 from openpilot.selfdrive.ui.onroad.scene_flow import CrossingFlow
 from openpilot.selfdrive.ui.onroad.scene_occupancy import camera_clock
-from openpilot.selfdrive.ui.onroad.scene_van import CameraPixels, VanClassifier
+from openpilot.selfdrive.ui.onroad.scene_van import CameraPixels
+from openpilot.selfdrive.ui.onroad.scene_body_results import AsyncBodies, apply_results, exposure, merge_counts
 
 PACKET = Path('/dev/shm/driving-scene-objects.json')
 MODEL = Path(__file__).resolve().parents[2] / 'carrot/web/vendor/bev-detector/efficientdet_lite0.tflite'
@@ -149,6 +150,7 @@ def read_scene(now):
       packet = previous
     if not fresh_packet(packet, now, boot):
       return (), (), ()
+    apply_results(packet, now, boot)
     objects = []
     for item in packet['objects'][:24]:
       kind, d, y, *extra = item
@@ -181,6 +183,7 @@ class LensFrame:
   focal_length: float
   ego: tuple | None
   source: CameraPixels | None = None
+  body_slots: dict | None = None
 
 
 def resized_bgr(buf, width, height, crop=None):
@@ -288,6 +291,7 @@ class Lens:
     detections = detect_frame(frame) if detect_frame else detector.detect(frame.image)
     if self.subtypes is not None:
       detections = self.subtypes.refine(frame, detections, unscored)
+    slots = getattr(frame, 'body_slots', None)
     for index, (kind, box) in enumerate(detections):
       x, y, w, h = box
       # A clipped foot or peripheral fisheye pixel does not give reliable ground position.
@@ -298,11 +302,15 @@ class Lens:
         calibrated = calibrated and radius <= .6 * frame.focal_length
       point = project(box, frame.size, frame.inverse, calib[-1]) if calibrated else None
       if point:
+        if slots is not None and index in slots:
+          slots[index] = len(objects)
         if index in unscored:
           pending_bodies.add(len(objects))
         objects.append((kind, *point))
         placed_boxes.append(box)
       else:
+        if slots is not None and index in slots:
+          slots[index] = kind
         unplaced[kind] = unplaced.get(kind, 0) + 1
     tracks = self.tracker.update(objects, frame.stamp, frame.ego, pending_bodies)
     return self.flow.update(frame, placed_boxes, tracks), unplaced
@@ -314,6 +322,7 @@ def combine(observations):
   current = sorted((o for o in observations if newest - o[0].boot_eof <= 80_000_000), key=lambda o: o[0].name != 'road')
   primary = current[0][1]
   objects = list(primary)
+  secondary_targets = {}
   unplaced = dict(current[0][2])
   if len(current) == 2:
     _, secondary, image_only = current[1]
@@ -324,7 +333,7 @@ def combine(observations):
       k, d, y, _ = reference
       return compatible_kind(k, kind) and abs(distance-d) < 1.5+.07*d and abs(lateral-y) < .65+.025*d
 
-    for item in secondary:
+    for j, item in enumerate(secondary):
       kind, distance, lateral, wide_heading = item
       # One-to-one, compatible duplicates use ROAD's higher angular resolution.
       close = [(math.hypot(distance-ref[1], lateral-ref[2]), i) for i, ref in enumerate(primary) if same_position(item, ref)]
@@ -334,30 +343,36 @@ def combine(observations):
         used.add(index)
         if kind == 'van' and len(matches) == 1:
           objects[index] = ('van', *primary[index][1:])
-        if wide_heading is not None and len(close) == 1 and sum(same_position(other, primary[index]) for other in secondary) == 1:
+        unique = len(close) == 1 and sum(same_position(other, primary[index]) for other in secondary) == 1
+        if unique:
+          secondary_targets[j] = index
+        if wide_heading is not None and unique:
           road_heading = primary[index][3]
           if road_heading is None:
             objects[index] = (*objects[index][:3], wide_heading)
           elif math.cos(road_heading - wide_heading) < .5:
             objects[index] = (*objects[index][:3], None)
       else:
+        secondary_targets[j] = len(objects)
         objects.append(item)
-    families = ('car', 'truck', 'bus', 'van')
-    # Without positions, the two lenses cannot establish distinct vehicle identities.
-    # If subtyping differs, use one camera's body counts instead of double counting.
-    use_single = ('van' in unplaced or 'van' in image_only) and any(k in unplaced for k in families) and any(k in image_only for k in families)
-    if use_single:
-      preferred = max((unplaced, image_only), key=lambda group: (sum(group.get(k, 0) for k in families), group.get('van', 0)))
-      vehicle_counts = {k: preferred[k] for k in families if k in preferred}
-      unplaced = {k: v for k, v in unplaced.items() if k not in families}
-      unplaced.update(vehicle_counts)
-    for kind, count in image_only.items():
-      if not use_single or kind not in families:
-        unplaced[kind] = max(count, unplaced.get(kind, 0))
+    unplaced = merge_counts(unplaced, image_only)
   # The oldest contributing observation determines expiry, even when a network call finishes late.
   oldest = min((o[0] for o in current), key=lambda f: f.boot_eof)
-  return {'frame': oldest.frame, 'eof': round(oldest.stamp*1e9), 'bootEof': oldest.boot_eof,
-          'sources': {f.name: [f.frame, f.boot_eof] for f, _, _ in current}, 'objects': objects[:24], 'unplaced': unplaced}
+  packet = {'frame': oldest.frame, 'eof': round(oldest.stamp*1e9), 'bootEof': oldest.boot_eof,
+            'sources': {f.name: [f.frame, f.boot_eof] for f, _, _ in current}, 'objects': objects[:24], 'unplaced': unplaced}
+  if any(getattr(f, 'body_slots', None) for f, _, _ in current):
+    refs = []
+    for lens_index, (frame, _, _) in enumerate(current):
+      slots = []
+      for box_index, target in (getattr(frame, 'body_slots', None) or {}).items():
+        if lens_index == 1 and type(target) is int:
+          target = secondary_targets.get(target)
+        if isinstance(target, str) or (type(target) is int and 0 <= target < 24):
+          slots.append((box_index, target))
+      refs.append((exposure(frame), slots))
+    packet['bodyRefs'] = refs
+    packet['bodyCounts'] = [group for _, _, group in current]
+  return packet
 
 
 def main():
@@ -372,7 +387,7 @@ def main():
   if cores:
     os.sched_setaffinity(0, cores)
   cv2.setNumThreads(1)
-  detector, subtypes, junction, occupancy = create_detector(), VanClassifier(), JunctionView(), SceneOccupancy()
+  detector, subtypes, junction, occupancy = create_detector(), AsyncBodies(), JunctionView(), SceneOccupancy()
   sm = messaging.SubMaster(['liveCalibration', 'deviceState', 'roadCameraState', 'wideRoadCameraState',
                             'carState', 'livePose', 'gpsLocation', 'gpsLocationExternal'])
   lenses = [Lens(name, VisionIpcClient('camerad', stream, True), subtypes)
