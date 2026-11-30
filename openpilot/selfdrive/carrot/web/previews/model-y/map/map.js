@@ -93,6 +93,10 @@ export function createPreviewMap(container, { theme = 'light', onRouteSelect, ro
   const listener = { signal: cancel.signal };
   let resolveReady;
   const ready = new Promise(resolve => { resolveReady = resolve; });
+  function validSavedCamera() {
+    return camera?.routeId === routeId && Array.isArray(camera.center) && camera.center.length === 2 &&
+      camera.center.every(Number.isFinite) && Number.isFinite(camera.zoom) && camera.zoom > 0;
+  }
   function routeInfo() {
     if (!routeId) return null;
     const data = ROUTES[routeId];
@@ -224,6 +228,7 @@ export function createPreviewMap(container, { theme = 'light', onRouteSelect, ro
   function setRoute(id) {
     if (id != null && !Object.hasOwn(ROUTES, id)) return false;
     routeId = id || null;
+    camera = null;
     progress = 0;
     fit(true);
     schedule();
@@ -235,7 +240,9 @@ export function createPreviewMap(container, { theme = 'light', onRouteSelect, ro
     schedule();
   }
   function clearTile(tile) {
-    tile.load?.controller?.abort();
+    if (!tile.load) return;
+    tile.load.controller?.abort();
+    tile.load.paths = null;
     tile.load = null;
   }
   function loadTile(tile) {
@@ -461,8 +468,7 @@ export function createPreviewMap(container, { theme = 'light', onRouteSelect, ro
       tiles = data.tiles.map((at, index) => ({ at, source: tileSources[index], load: null }));
       mapData = data;
       fit(true);
-      if (camera?.routeId === routeId && camera.center?.length === 2 && camera.center.every(Number.isFinite) &&
-          Number.isFinite(camera.zoom) && camera.zoom > 0) {
+      if (validSavedCamera()) {
         center = camera.center.slice();
         scale = homeScale * camera.zoom;
         manual = true;
@@ -486,10 +492,15 @@ export function createPreviewMap(container, { theme = 'light', onRouteSelect, ro
   loadMetadata();
   return {
     ready, setTheme, setRoute, getRoute: routeInfo,
-    getCamera() { return manual ? { center: center.slice(), zoom: scale / homeScale, routeId } : null; },
+    getCamera() {
+      if (manual) return { center: center.slice(), zoom: scale / homeScale, routeId };
+      // The modal can reopen before the metadata request completes.
+      if (!mapData && validSavedCamera()) return { center: camera.center.slice(), zoom: camera.zoom, routeId };
+      return null;
+    },
     setProgress(value) { if (Number.isFinite(value)) { progress = clamp(value, 0, 1); schedule(); } },
     zoomBy(direction) { zoomAt(1.4 ** clamp(direction, -3, 3), width / 2, height / 2); },
-    recenter() { fit(true); schedule(); },
+    recenter() { camera = null; fit(true); schedule(); },
     destroy() {
       disposed = true;
       cancel.abort();
