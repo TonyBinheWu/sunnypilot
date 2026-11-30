@@ -4,6 +4,10 @@ from dataclasses import dataclass
 import math
 
 
+def compatible_kind(first, second):
+  return first == second or (first == 'van' and second in ('car', 'truck')) or (second == 'van' and first in ('car', 'truck'))
+
+
 @dataclass
 class Track:
   kind: str
@@ -13,6 +17,7 @@ class Track:
   vr: float = 0.0
   count: int = 0
   samples: tuple[tuple[float, float, float], ...] = ()
+  van_seen: float | None = None
 
   def motion_heading(self):
     # Fit the trajectory in the current car frame. Slow crossing pedestrians can
@@ -59,8 +64,8 @@ class SceneMotion:
     self.tracks = []
     self.stamp = self.ego = None
 
-  def update(self, detections, stamp, ego):
-    tracks = [Track(kind, f, r, samples=((stamp, f, r),)) for kind, f, r in detections]
+  def update(self, detections, stamp, ego, pending_bodies=()):
+    tracks = [Track(kind, f, r, samples=((stamp, f, r),), van_seen=stamp if kind == 'van' else None) for kind, f, r in detections]
     dt = stamp - self.stamp if self.stamp is not None else 0.0
     valid = ego is not None and all(math.isfinite(v) for v in ego) and 0 <= ego[0] < 65 and abs(ego[1]) < 1.5
     if valid and self.ego is not None and 0.08 <= dt <= 0.85:
@@ -79,7 +84,7 @@ class SceneMotion:
         vf, vr = c * old.vf + s * old.vr, -s * old.vf + c * old.vr
         predictions.append((f, r, vf, vr))
         for j, new in enumerate(tracks):
-          if new.kind != old.kind:
+          if not compatible_kind(new.kind, old.kind):
             continue
           lateral = abs(new.right - r - vr * dt)
           distance = math.hypot(new.forward - f - vf * dt, lateral)
@@ -94,6 +99,11 @@ class SceneMotion:
         assigned.add(i)
         consumed.add(j)
         old, new = self.tracks[i], tracks[j]
+        # Only the scheduling gap can carry a recent body label. Require a close,
+        # unique track association; position and motion still use this frame.
+        if (j in pending_bodies and old.kind == 'van' and old.van_seen is not None
+            and stamp - old.van_seen <= .55 and distance < .45 + .012 * new.forward):
+          new.kind, new.van_seen = 'van', old.van_seen
         f, r, vf, vr = predictions[i]
         measured = ((new.forward - f) / dt, (new.right - r) / dt)
         consistent = math.hypot(measured[0] - vf, measured[1] - vr) < 2.5 + 0.04 * new.forward

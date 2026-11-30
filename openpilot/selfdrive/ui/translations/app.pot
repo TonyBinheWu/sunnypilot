@@ -1820,3 +1820,7 @@ msgstr ""
 #: openpilot/selfdrive/ui/driving_intent.py
 msgid "Navigation: approaching destination"
 msgstr ""
+
+#: openpilot/selfdrive/ui/onroad/reality_scene.py
+msgid "van"
+msgstr ""

@@ -3121,3 +3121,7 @@ msgstr "導航建議走右側出口"
 #: openpilot/selfdrive/ui/driving_intent.py
 msgid "Navigation: approaching destination"
 msgstr "導航即將抵達目的地"
+
+#: openpilot/selfdrive/ui/onroad/reality_scene.py
+msgid "van"
+msgstr "廂型車"

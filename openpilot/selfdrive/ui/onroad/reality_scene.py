@@ -125,6 +125,7 @@ def ego_lamps(car, now):
 # Half width, height and full length are icon dimensions, not size measurements.
 TRAFFIC_STYLE = {
   'car': (0.88, 1.35, 3.8, 0x72BDCF),
+  'van': (1.0, 1.95, 4.65, 0x9CBFD0),
   'truck': (1.2, 2.6, 5.5, 0x94B9DA),
   'bus': (1.2, 2.65, 6.0, 0x70C8AC),
   'motorcycle': (0.36, 1.28, 1.85, 0xCB99F3),
@@ -178,6 +179,9 @@ def draw_detected(face, kind, z, x, heading, size, camera_z):
   if kind == 'car':
     shell(0.12 * size, height * 0.56, width, half, width, half, color)
     shell(height * 0.56, height, width * 0.87, half * 0.72, width * 0.68, half * 0.45, 0x607985)
+  elif kind == 'van':
+    shell(0.12 * size, height * 0.55, width, half, width, half, color)
+    shell(height * 0.55, height, width, half, width * 0.88, half * 0.80, 0x819BA9)
   elif kind in ('bicycle', 'motorcycle'):
     for end in (-1, 1):
       center = end * half * 0.68

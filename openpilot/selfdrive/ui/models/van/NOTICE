@@ -1,0 +1,19 @@
+Carrot dynamic scene van body classifier
+Base model and implementation: PyTorch Image Models, Ross Wightman and contributors.
+Copyright 2019 Ross Wightman. The upstream model card licenses the pretrained
+checkpoint under the Apache License, Version 2.0 (see LICENSE).
+https://huggingface.co/timm/mobilenetv3_small_100.lamb_in1k/tree/76b303ec28c466e9df37f4745dfb7aef20ab87ae
+
+Modifications: exported the frozen convolutional extractor at 160x160 RGB,
+replaced the original ImageNet head with L2-normalized pooled features and a
+Car / Truck / Van classifier learned on Open Images. This modified body_type.onnx
+is distributed under the Apache License, Version 2.0.
+
+Open Images bounding boxes, provided by Google LLC under CC BY 4.0:
+https://storage.googleapis.com/openimages/web/download_v5.html
+https://creativecommons.org/licenses/by/4.0/
+Open Images photographs are credited by individual author, title, original
+landing page and license in tools/scene_van/open_images.csv. Cropping, resizing,
+horizontal reflection and JPEG recompression were used to fit the classifier.
+Independent evaluation photo credits are in tools/scene_van/open_images_external.csv.
+No photographs are redistributed in this model package.

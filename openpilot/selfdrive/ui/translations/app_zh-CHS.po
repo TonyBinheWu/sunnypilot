@@ -2139,3 +2139,7 @@ msgstr "正在完成 GPU 回放验证"
 #: openpilot/selfdrive/ui/lib/model_choices.py
 msgid "Verification failed · select to retry"
 msgstr "模型验证失败，点选可重试"
+
+#: openpilot/selfdrive/ui/onroad/reality_scene.py
+msgid "van"
+msgstr "厢式车"
