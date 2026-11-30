@@ -40,7 +40,7 @@ def surface(kind, box, ground, gray, color):
   return Surface(kind, box, ground, corners, appearance)
 
 
-def match_cost(old, new):
+def match_cost(old, new, dt, frame):
   if not compatible_kind(old.kind, new.kind):
     return None
   x, y, w, h = old.box
@@ -48,15 +48,28 @@ def match_cost(old, new):
   if not (0.55 < W / w < 1.8 and 0.55 < H / h < 1.8):
     return None
   gap_x, gap_y = abs(x + w / 2 - X - W / 2), abs(y + h / 2 - Y - H / 2)
-  if gap_x > 0.03 + 1.5 * max(W, w) or gap_y > 0.035 + 0.55 * max(H, h):
+  if gap_y > 0.035 + 0.55 * max(H, h):
     return None
+  long_step = gap_x > 0.03 + 1.5 * max(W, w)
+  if long_step:
+    max_speed = 6 if new.kind == 'person' else 16 if new.kind == 'bicycle' else 25
+    if (
+      dt < 0.35
+      or old.appearance is None
+      or new.appearance is None
+      or old.corners is None
+      or len(old.corners) < 6
+      or frame.focal_length <= 0
+      or gap_x * frame.size[0] / frame.focal_length * min(old.ground[0], new.ground[0]) > max_speed * dt
+    ):
+      return None
   cost = math.hypot(gap_x / (0.03 + max(W, w)), gap_y / (0.03 + max(H, h))) + abs(math.log(W / w)) + abs(math.log(H / h))
   if old.appearance is not None and new.appearance is not None:
     similarity = float(old.appearance @ new.appearance)
-    if similarity < 0.42:
+    if similarity < (0.7 if long_step else 0.42):
       return None
     cost += 1.4 * (1 - similarity)
-  return cost
+  return cost, long_step
 
 
 def optical_heading(old, new, before, after, frame, transform, dt, shape):
@@ -182,12 +195,27 @@ class CrossingFlow:
 
     old_choices = [[] for _ in self.surfaces]
     new_choices = [[] for _ in current]
+    long_steps = set()
+    distant = []
     for j, new in enumerate(current):
       for i, old in enumerate(self.surfaces):
-        cost = match_cost(old, new)
-        if cost is not None:
-          old_choices[i].append((cost, j))
-          new_choices[j].append((cost, i))
+        match = match_cost(old, new, dt, frame)
+        if match is not None:
+          cost, long_step = match
+          if long_step:
+            distant.append((i, j, cost))
+          else:
+            old_choices[i].append((cost, j))
+            new_choices[j].append((cost, i))
+    # A wider search may only link two locally unmatched observations. It
+    # cannot displace an existing local identity or clear a local ambiguity.
+    local_old = {i for i, choices in enumerate(old_choices) if choices}
+    local_new = {j for j, choices in enumerate(new_choices) if choices}
+    for i, j, cost in distant:
+      if i not in local_old and j not in local_new:
+        long_steps.add((i, j))
+        old_choices[i].append((cost, j))
+        new_choices[j].append((cost, i))
     pairs, src, guessed = [], [], []
     height, width = gray.shape
     pixels = np.float32([width, height])
@@ -213,8 +241,13 @@ class CrossingFlow:
         continue
       old, new = self.surfaces[i], current[j]
       history = tuple((t, *previous(f, r)) for t, f, r in old.history if frame.stamp - t < 1.25)
-      new.history = history + new.history
-      new.direction = ground_heading(new.history)
+      if (i, j) not in long_steps:
+        new.history = history + new.history
+        new.direction = ground_heading(new.history)
+      else:
+        # An isolated distant look-alike is insufficient; require matching
+        # image texture and displacement in both calibrated observations below.
+        new.ambiguous = True
       # A close vehicle looming as our car approaches can shift its detected
       # ground contact by part of a body length, even if it remains parked.
       # Corroborate an axial arrow when both body dimensions have changed scale.

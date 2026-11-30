@@ -61,6 +61,21 @@ def test_ego_approaching_stationary_textured_car_does_not_get_crossing_arrow():
     assert rows[0][3] is None
 
 
+@pytest.mark.parametrize('sign', [-1, 1])
+def test_fast_crossing_after_a_long_camera_interval_needs_measured_surface_motion(sign):
+  for textured in (False, True):
+    lens = Lens('road', None)
+    for fid, side in ((0, -2.6 * sign), (6, 2.6 * sign)):
+      frame, detector = picture('motorcycle', fid, 12, side)
+      if not textured:
+        frame.image.fill(35)
+      rows, _ = lens.classify(frame, detector)
+    if textured:
+      assert rows[0][3] == pytest.approx(sign * math.pi / 2, abs=0.15)
+    else:
+      assert rows[0][3] is None
+
+
 def test_only_mutually_unique_overlapping_views_share_a_heading():
   def packets(road, wide):
     def observation(name, items):
