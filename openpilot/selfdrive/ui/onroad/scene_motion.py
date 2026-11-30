@@ -5,7 +5,8 @@ import math
 
 
 def compatible_kind(first, second):
-  return first == second or (first == 'van' and second in ('car', 'truck')) or (second == 'van' and first in ('car', 'truck'))
+  parents = ('car', 'truck', 'bus')
+  return first == second or (first == 'van' and second in parents) or (second == 'van' and first in parents)
 
 
 @dataclass

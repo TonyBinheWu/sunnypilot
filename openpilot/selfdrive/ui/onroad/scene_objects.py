@@ -9,6 +9,7 @@ import time
 import numpy as np
 
 from openpilot.selfdrive.ui.onroad.scene_motion import SceneMotion, compatible_kind
+from openpilot.selfdrive.ui.onroad.scene_flow import CrossingFlow
 from openpilot.selfdrive.ui.onroad.scene_occupancy import camera_clock
 from openpilot.selfdrive.ui.onroad.scene_van import CameraPixels, VanClassifier
 
@@ -209,6 +210,7 @@ class Lens:
     self.subtypes = subtypes
     self.name, self.client = name, client
     self.tracker = SceneMotion()
+    self.flow = CrossingFlow()
     self.previous_frame = self.previous_calibration = None
     self.next_connect = 0.
 
@@ -255,8 +257,9 @@ class Lens:
     if (not previous or not calib or frame.frame <= self.previous_frame or
         abs(calib[-1] - previous[-1]) > .025 or any(abs(v-p) > .004 for v, p in zip(calib[:-1], previous[:-1], strict=True))):
       self.tracker = SceneMotion()
+      self.flow = CrossingFlow()
     self.previous_frame, self.previous_calibration = frame.frame, calib
-    objects, unplaced = [], {}
+    objects, placed_boxes, unplaced = [], [], {}
     unscored, pending_bodies = set(), set()
     detections = detector.detect(frame.image)
     if self.subtypes is not None:
@@ -274,9 +277,11 @@ class Lens:
         if index in unscored:
           pending_bodies.add(len(objects))
         objects.append((kind, *point))
+        placed_boxes.append(box)
       else:
         unplaced[kind] = unplaced.get(kind, 0) + 1
-    return self.tracker.update(objects, frame.stamp, frame.ego, pending_bodies), unplaced
+    tracks = self.tracker.update(objects, frame.stamp, frame.ego, pending_bodies)
+    return self.flow.update(frame, placed_boxes, tracks), unplaced
 
 
 def combine(observations):
@@ -289,19 +294,31 @@ def combine(observations):
   if len(current) == 2:
     _, secondary, image_only = current[1]
     used = set()
+
+    def same_position(candidate, reference):
+      kind, distance, lateral, _ = candidate
+      k, d, y, _ = reference
+      return compatible_kind(k, kind) and abs(distance-d) < 1.5+.07*d and abs(lateral-y) < .65+.025*d
+
     for item in secondary:
-      kind, distance, lateral, _ = item
+      kind, distance, lateral, wide_heading = item
       # One-to-one, compatible duplicates use ROAD's higher angular resolution.
-      matches = [(math.hypot(distance-d, lateral-y), i) for i, (k, d, y, _) in enumerate(primary)
-                 if i not in used and compatible_kind(k, kind) and abs(distance-d) < 1.5 + .07*d and abs(lateral-y) < .65 + .025*d]
+      close = [(math.hypot(distance-ref[1], lateral-ref[2]), i) for i, ref in enumerate(primary) if same_position(item, ref)]
+      matches = [m for m in close if m[1] not in used]
       if matches:
         index = min(matches)[1]
         used.add(index)
         if kind == 'van' and len(matches) == 1:
           objects[index] = ('van', *primary[index][1:])
+        if wide_heading is not None and len(close) == 1 and sum(same_position(other, primary[index]) for other in secondary) == 1:
+          road_heading = primary[index][3]
+          if road_heading is None:
+            objects[index] = (*objects[index][:3], wide_heading)
+          elif math.cos(road_heading - wide_heading) < .5:
+            objects[index] = (*objects[index][:3], None)
       else:
         objects.append(item)
-    families = ('car', 'truck', 'van')
+    families = ('car', 'truck', 'bus', 'van')
     # Without positions, the two lenses cannot establish distinct vehicle identities.
     # If subtyping differs, use one camera's body counts instead of double counting.
     use_single = ('van' in unplaced or 'van' in image_only) and any(k in unplaced for k in families) and any(k in image_only for k in families)
