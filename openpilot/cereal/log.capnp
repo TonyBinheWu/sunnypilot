@@ -1137,6 +1137,7 @@ struct ModelDataV2 {
     indicatorPrepareSource @34 :Text;
     assistantLaneSignalId @35 :Text; # Set only after ordinary lane-change admission; direction is laneChangeDirection.
     assistantLaneSignalRoute @36 :Text; # Empty outside voice maneuvers, otherwise ordinary, native or the selected adapter instance.
+    laneChangeTrafficBlocked @37 :Bool; # Display only: target-side traffic observed while a lane change is pending.
 
 
     deprecated :group {

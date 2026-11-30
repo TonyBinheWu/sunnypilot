@@ -177,6 +177,8 @@ class TurnIntent(Widget):
 
 
 class HudRenderer(Widget):
+  reality_hud = False
+
   def __init__(self):
     super().__init__()
     self._overlay = OverlayLayer(1)
@@ -304,32 +306,34 @@ class HudRenderer(Widget):
   def _render(self, rect: rl.Rectangle) -> None:
     """Render HUD elements to the screen."""
     state = self._overlay_state
-    key = (state.key if state else None, self._traffic_light_info, self._can_draw_top_icons, self._show_wheel_critical)
-    if HUD_LAYOUT["scene_style"]:
+    key = (state.key if state else None, self._traffic_light_info, self._can_draw_top_icons, self._show_wheel_critical, self.reality_hud)
+    lane_shown = False
+    if self.reality_hud:
+      from openpilot.selfdrive.ui.onroad.reality_scene import draw_scene_instruments
+      lane_shown = draw_scene_instruments(rect, ui_state, HUD_LAYOUT)
+    elif HUD_LAYOUT["scene_style"]:
       from openpilot.selfdrive.ui.onroad.reality_scene import draw_minimal_hud
       draw_minimal_hud(rect, ui_state, self, HUD_LAYOUT)
     self._overlay.draw(rect, self._paint, key, enabled=state is not None and state.enabled,
                        urgent=state is not None and state.urgent)
-    if not HUD_LAYOUT["scene_style"]:
+    if not self.reality_hud and not HUD_LAYOUT["scene_style"]:
       self._draw_cruise_speed_animation(rect)
     from openpilot.common.indicator_display import draw as draw_indicator
     badge_width = min(500, rect.width * .62)
-    draw_indicator(rect.x + (rect.width-badge_width)/2, rect.y+rect.height*.16,
-                   badge_width, self._font_display, 26 if rect.width > 1200 else 19)
+    if not lane_shown:
+      draw_indicator(rect.x + (rect.width-badge_width)/2, rect.y+rect.height*(.28 if self.reality_hud else .16),
+                     badge_width, self._font_display, 26 if rect.width > 1200 else 19)
 
   def _paint(self, rect: rl.Rectangle) -> None:
-    if HUD_LAYOUT["scene_style"]:
-      self._draw_steering_wheel(rect)
-      self._draw_egpu_badge(rect)
-      return
-
-    # self._torque_bar.render(rect) # 아이콘에 토크 적용: 토크바 미사용
-
-    # bottom-left panel (speed_bg)
-    self._draw_set_speed(rect)
-
+    if not HUD_LAYOUT["scene_style"]:
+      if self.reality_hud:
+        bg = self._txt_speed_bg
+        # Keep gear, navigation availability and follow gap beside the new speed column.
+        self._draw_speed_panel_status(int(rect.x + 10 + HUD_LAYOUT['hud_x']),
+                                      int(rect.y + rect.height - bg.height - 10 + HUD_LAYOUT['hud_y']), bg.width, bg.height)
+      else:
+        self._draw_set_speed(rect)
     self._draw_steering_wheel(rect)
-
     self._draw_egpu_badge(rect)
 
 
@@ -801,20 +805,6 @@ class HudRenderer(Widget):
 
     draw_text_ui_style(cur_text, cur_x, cur_y, cur_font, rl.WHITE, font=self._font_display, border_width=2.0, shadow_offset=3.0, align="left_top", y_offset=0.0)
 
-    mode_text, mode_color = self._get_driving_mode_text_and_color()
-    if self._debug_speed_panel:
-      mode_text = "safe"
-      mode_color = rl.Color(0, 255, 0, 230)
-
-    if mode_text:
-      mode_font = 25
-      mode_size = measure_text_cached(self._font_semi_bold, mode_text, mode_font)
-
-      mode_x = panel_x + 5
-      mode_y = int(panel_y + panel_h * 0.05 - mode_size.y * 0.5 - 15)
-
-      draw_text_ui_style(mode_text, mode_x, mode_y, mode_font, mode_color, font=self._font_display, border_width=1.0, shadow_offset=3.0, align="left_top", y_offset=0.0)
-
     # ----- set speed (center, smaller) -----
     show_set = self._engaged and self.is_cruise_set
     if True: #show_set or self._debug_speed_panel:
@@ -869,6 +859,20 @@ class HudRenderer(Widget):
         set_x = int(panel_x + panel_w * 0.90 - set_size.x * 0.5 + 50)
         set_y = int(panel_y + panel_h * 0.10 - set_size.y * 0.5 - 20)
         draw_text_ui_style(set_label_text, set_x, set_y, set_font, set_color, font=self._font_display, border_width=1.0, shadow_offset=3.0, align="left_top", y_offset=0.0)
+
+    self._draw_speed_panel_status(panel_x, panel_y, panel_w, panel_h)
+
+  def _draw_speed_panel_status(self, panel_x, panel_y, panel_w, panel_h):
+    mode_text, mode_color = self._get_driving_mode_text_and_color()
+    if self._debug_speed_panel:
+      mode_text, mode_color = "safe", rl.Color(0, 255, 0, 230)
+    if mode_text:
+      mode_font = 25
+      mode_size = measure_text_cached(self._font_semi_bold, mode_text, mode_font)
+      mode_x = panel_x + (118 if self.reality_hud else 5)
+      mode_y = int(panel_y + panel_h * .05 - mode_size.y * .5 - 15)
+      draw_text_ui_style(mode_text, mode_x, mode_y, mode_font, mode_color, font=self._font_display,
+                         border_width=1., shadow_offset=3., align="left_top", y_offset=0.)
 
     # ----- cruise gap (small circle + number, bottom-mid-right) -----
     gap = self._get_cruise_gap()

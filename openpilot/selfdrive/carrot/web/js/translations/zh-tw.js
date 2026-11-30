@@ -874,7 +874,7 @@ window.CarrotTranslations.register("zh-tw", {
     vision_rainbow_lane: "特斯拉風格彩虹路徑",
     vision_rainbow_lane_desc: "將模型行駛路徑顯示為彩虹色，支援道路影像疊圖與俯視模式。保留車道線及警告，不影響路徑規劃或車輛控制。",
     vision_metric_limit: "道路限速",
-    vision_metric_set: "巡航設定速度",
+    vision_metric_set: "巡航上限",
     vision_metric_speed: "當前時速",
     tracking_details: "追蹤診斷",
     tracking_prediction: "淡色模型為短暫預測",

@@ -9,10 +9,10 @@ function near(a, b) {
 }
 
 // Match the bounds, axes and observation priority of C4 reality_scene.vehicle_points.
-export function cockpitTraffic(model, radar, stamps, now, tracks = [], car = null) {
+export function cockpitTraffic(model, radar, stamps, now, tracks = [], car = null, corners = []) {
   const vehicles = [];
   function add(id, x, y, rearRadar=false) {
-    if (!Number.isFinite(x) || !Number.isFinite(y) || (rearRadar ? x < -26 || x >= 0 : x < 1 || x > 110) || Math.abs(y) > 18) return;
+    if (!Number.isFinite(x) || !Number.isFinite(y) || (rearRadar ? x < -26 || x >= 1 : x < 1 || x > 110) || Math.abs(y) > 18) return;
     const point = {id, x, y, kind: 'unknown', nativeVehicleMarker: true, ...(rearRadar ? {rearRadar:true} : {})};
     if (!vehicles.some(other => near(point, other))) vehicles.push(point);
   }
@@ -36,9 +36,15 @@ export function cockpitTraffic(model, radar, stamps, now, tracks = [], car = nul
       if (lead?.prob > 0.5) add('model' + index, lead.x?.[0], lead.y?.[0]);
     });
   }
+  corners.forEach(([x,y], index) => add('corner' + index, x, y, x < 1));
   const observations = tracks.filter(t => !['native_lead_reference', 'driving_model_lead'].includes(t.origin));
   const classified = observations.filter(t => ['car','bus','truck','motorcycle','bicycle'].includes(t.kind) && t.state === 'confirmed');
-  const remaining = vehicles.filter(v => !classified.some(t => near(t, v)));
+  const rearMatches = new Set();
+  const remaining = vehicles.filter(v => {
+    const match = classified.find(t => near(t, v));
+    if (match && v.rearRadar) rearMatches.add(match);
+    return !match;
+  });
   const visible = observations.filter(t => t.state !== 'predicted' || !remaining.some(v => near(t, v)));
-  return [...visible, ...remaining].sort((a, b) => b.x - a.x);
+  return [...visible.map(t => rearMatches.has(t) ? {...t, rearRadar: true} : t), ...remaining].sort((a, b) => b.x - a.x);
 }

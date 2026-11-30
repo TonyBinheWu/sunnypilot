@@ -311,6 +311,7 @@ class AugmentedRoadView(CameraView):
                                                alert_to_render.visual_alert == car.CarControl.HUDControl.VisualAlert.steerRequired)
     # TODO: have alert renderer draw offroad mici label below
     _t = time.monotonic()
+    self._hud_renderer.reality_hud = reality
     self._hud_renderer.render(self._content_rect)
     self._vision_renderer.render(self._content_rect)
     if ui_state.started and alert_to_render is None and not self._suppress_camera_for_cluster:

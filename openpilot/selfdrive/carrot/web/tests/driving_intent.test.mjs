@@ -1,0 +1,94 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createDrivingIntent, intentInstruments, intentText} from '../src/features/cockpit/driving_intent.js';
+import {cockpitHudPayload, compactSpeedKph, createCockpitState} from '../src/features/cockpit/state.js';
+import {cockpitTraffic} from '../src/features/cockpit/traffic.js';
+import {sceneProjection} from '../src/features/cockpit/scene_camera.js';
+import {sceneTargets} from '../src/features/drive/contents/vision/hud/scene_3d.js';
+
+const nextTick = () => new Promise(resolve => setImmediate(resolve));
+const example = {navigation: ['導航建議靠右', 120], lane: '等待左側車輛通過', reason: '跟隨前車',
+  speedKph: 72., cruiseKph: 110., limitKph: 90., cornerTtlMs: 150, corners: [[0,-3], [-8,3], [16,0]]};
+
+test('navigation, the active maneuver and the governing speed reason remain distinct', () => {
+  assert.equal(intentText(example), '導航建議靠右 · 120 m\n等待左側車輛通過\n跟隨前車');
+  assert.equal(intentText({...example, navigation: ['導航建議直行', 1200], lane: '正在向左換道', reason: ''}),
+    '導航建議直行 · 1.2 km\n正在向左換道');
+  assert.equal(intentText({}), '');
+  assert.deepEqual(intentInstruments(example, 'mph'), {speed: 45, setSpeed: 68, speedLimit: 56});
+  assert.deepEqual(intentInstruments({}, 'km/h'), {speed: null, setSpeed: null, speedLimit: null});
+});
+
+test('one outstanding display request, with independent track expiry and disconnect invalidation', async () => {
+  let now = 1000;
+  const requests = [];
+  const feed = createDrivingIntent((path, options) => new Promise(resolve => requests.push({path, options, resolve})), () => now);
+  feed.update(false);
+  assert.equal(requests.length, 0);
+  feed.update(true);
+  feed.update(true);
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].path, '/api/planner/status?display=1');
+  requests[0].resolve({ok: true, json: async () => example});
+  await nextTick();
+  assert.deepEqual(feed.read(), example);
+  now += 151;
+  assert.deepEqual(feed.read().corners, []);
+  assert.equal(feed.read().lane, example.lane);
+  feed.update(true);
+  assert.equal(requests.length, 1);
+  now += 49;
+  feed.update(true);
+  assert.equal(requests.length, 2);
+  feed.update(false);
+  assert.equal(requests[1].options.signal.aborted, true);
+  requests[1].resolve({ok: true, json: async () => example});
+  await nextTick();
+  assert.equal(feed.read(), null);
+  feed.update(true);
+  now += 501;
+  requests[2].resolve({ok: true, json: async () => example});
+  await nextTick();
+  assert.equal(feed.read(), null);
+  feed.update(true);
+  requests[3].resolve({ok: false});
+  await nextTick();
+  assert.equal(feed.read(), null);
+});
+
+test('embedded HUD never substitutes the Carrot default limit for a missing sign', () => {
+  const state = createCockpitState(() => 0);
+  state.accept({service: 'carState', sequence: 1, decoded: {vCruiseCluster: 115, vEgoCluster: 18}});
+  state.accept({service: 'carrotMan', sequence: 1, decoded: {nRoadLimitSpeed: 30}});
+  const normal = cockpitHudPayload(state, true, null, example);
+  assert.deepEqual([normal.vEgoKph, normal.speedLimitKph, normal.vSetKph], [72, 90, 110]);
+  assert.equal(cockpitHudPayload(state, true, null, {...example, limitKph: null}).speedLimitKph, null);
+  assert.equal(cockpitHudPayload(state, true, null, null).vSetKph, null);
+  assert.equal(compactSpeedKph(state, 30), 64.8);
+  assert.equal(compactSpeedKph(state, 550), null);
+  state.accept({service: 'carState', sequence: 2, decoded: {vEgoCluster: 18, canValid: false}});
+  assert.equal(compactSpeedKph(state, 30), null);
+});
+
+test('observed corner positions deduplicate against leads and remain visible alongside and behind', () => {
+  const radar = {leadOne: {status: true, radar: true, dRel: 16.5, yRel: .2}};
+  const model = {leadsV3: [{prob: .8, x: [16], y: [0]}]};
+  const car = {canValid: true, leftBlindspot: true, rightBlindspot: true};
+  const stamp = {carState: 1000, modelV2: 1000, radarState: 1000};
+  const tracks = cockpitTraffic(model, radar, stamp, 1050, [], car, example.corners);
+  assert.equal(tracks.length, 3);
+  assert.deepEqual(sceneTargets({tracks}), tracks);
+  const rearPoints = tracks.filter(p => p.rearRadar);
+  assert.deepEqual(rearPoints.map(p => [p.x, p.y]), [[0,-3], [-8,3]]);
+  for (const [w,h] of [[536,240], [360,720]]) {
+    const project = sceneProjection(w, h, {roadOverview: true, rearPoints});
+    for (const p of rearPoints) {
+      const [x,y] = project(p.x, p.y, 1);
+      assert.ok(x > 0 && x < w && y > 0 && y < h);
+    }
+  }
+  assert.deepEqual(cockpitTraffic(null, null, stamp, 1050, [], car, []), []);
+  const sideCar = {id: 'side', kind: 'car', state: 'confirmed', x: -8.3, y: 3.1};
+  const matched = cockpitTraffic(null, null, stamp, 1050, [sideCar], car, [[-8, 3]]);
+  assert.deepEqual(matched, [{...sideCar, rearRadar: true}]);
+});

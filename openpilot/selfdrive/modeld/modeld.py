@@ -783,6 +783,9 @@ def main(demo=False):
       modelv2_send.modelV2.meta.modelTurnSpeed = 200.0
       modelv2_send.modelV2.meta.laneChangeAvailableLeft = DH.lane_change_available_left
       modelv2_send.modelV2.meta.laneChangeAvailableRight = DH.lane_change_available_right
+      if not vision_only and DH.lane_change_state == log.LaneChangeState.preLaneChange:
+        modelv2_send.modelV2.meta.laneChangeTrafficBlocked = DH.waiting_for_side_traffic(
+          sm.valid['radarState'] and 0 <= indicator_now - sm.recv_time['radarState'] < .35, indicator_valid)
       mt3 = time.perf_counter()
       drivingdata_send.drivingModelData.modelExecutionTime = mt3 - mt1
 

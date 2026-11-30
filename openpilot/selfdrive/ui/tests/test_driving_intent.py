@@ -1,0 +1,206 @@
+from types import SimpleNamespace
+
+import pytest
+
+from openpilot.cereal import log
+from openpilot.selfdrive.car.cruise import V_CRUISE_MAX
+from openpilot.selfdrive.carrot.server.features import ws
+from openpilot.selfdrive.controls.lib.desire_helper import DesireHelper
+from openpilot.selfdrive.ui.driving_intent import corner_points, driving_intent
+from openpilot.selfdrive.ui.layout_profile import defaults
+from openpilot.selfdrive.ui.onroad import reality_scene
+
+
+NOW = 100.
+STAMP = int(NOW * 1e9)
+
+
+class Samples(dict):
+  def __init__(self):
+    super().__init__()
+    self.valid, self.seen, self.logMonoTime, self.recv_frame = {}, {}, {}, {}
+
+  def publish(self, name, **fields):
+    value = log.Event.new_message().init(name)
+    for field, data in fields.items():
+      setattr(value, field, data)
+    self[name] = value
+    self.valid[name] = self.seen[name] = True
+    self.logMonoTime[name] = STAMP
+    self.recv_frame[name] = 10
+    return value
+
+  def update(self, timeout):
+    assert timeout == 0
+
+
+@pytest.fixture
+def sm():
+  s = Samples()
+  s.publish('carState', canValid=True, gearShifter='drive', vEgo=18., vEgoCluster=20., vCruise=110.)
+  s.publish('carControl', latActive=True, longActive=True)
+  s.publish('selfdriveState')
+  s.publish('modelV2')
+  s.publish('longitudinalPlan', plannerProfile='sunny', speedConstraint='cruise', aTarget=.3)
+  return s
+
+
+def test_direction_and_maneuver_are_independent(sm):
+  nav = sm.publish('navInstructionCarrot', carrotSource='native', carrotSourceMonoTime=STAMP, maneuverType='turn',
+                   maneuverModifier='right', maneuverDistance=120., distanceRemaining=950.)
+  meta = sm['modelV2'].meta
+  def read():
+    return driving_intent(sm, NOW)
+  assert read()['navigation'] == ('Navigation: turn right', 120)
+  assert read()['lane'] == ''
+  meta.indicatorPrepareDirection, meta.indicatorPrepareSource = 'left', 'forecast_path'
+  assert read()['lane'] == 'Model anticipates a left lane change'
+  sm['carState'].steeringPressed = True
+  assert read()['lane'] == ''
+  sm['carState'].steeringPressed = False
+  meta.laneChangeDirection = 'left'
+  meta.laneChangeState = 'preLaneChange'
+  sm['carState'].rightBlindspot = True
+  sd = sm['selfdriveState']
+  sd.alertType, sd.alertSize = 'laneChangeBlocked/warning', 'small'
+  assert read()['lane'] == 'Preparing to change left'
+  sm['carState'].leftBlindspot = True
+  assert read()['lane'] == 'Waiting for traffic on the left'
+  sd.alertSize, sd.alertType = 'none', ''
+  meta.laneChangeDirection, meta.laneChangeTrafficBlocked = 'right', True
+  assert read()['lane'] == 'Waiting for traffic on the right'
+  for phase in ('laneChangeStarting', 'laneChangeFinishing'):
+    meta.laneChangeState = phase
+    assert read()['lane'] == 'Changing lane right'
+  sm['carControl'].latActive = False
+  assert read()['lane'] == ''
+  assert read()['navigation'] == ('Navigation: turn right', 120)
+  nav.maneuverType = 'fork'
+  assert read()['navigation'] == ('Navigation: keep right', 120)
+  nav.maneuverType = 'off ramp'
+  assert read()['navigation'] == ('Navigation: take right exit', 120)
+  nav.maneuverType = 'arrive'
+  assert read()['navigation'] == ('Navigation: approaching destination', 120)
+  nav.maneuverType = 'notification'
+  assert read()['navigation'] is None
+  nav.maneuverType = 'turn'
+  nav.distanceRemaining = 0
+  assert read()['navigation'] is None
+  nav.distanceRemaining, nav.carrotSourceMonoTime = 100., STAMP - 2_000_000_000
+  assert read()['navigation'] is None
+  nav.carrotSourceMonoTime, sd.alertStatus = STAMP, 'critical'
+  assert (read()['navigation'], read()['lane'], read()['reason']) == (None, '', '')
+
+
+def test_speed_sources_units_ceiling_and_expiry(sm):
+  def read():
+    return driving_intent(sm, NOW)
+  assert (read()['speedKph'], read()['cruiseKph'], read()['limitKph'], read()['reason']) == (
+    72., 110., None, 'Accelerating to cruise limit')
+  plan = sm['longitudinalPlan']
+  for source, expected in (('e2eCurve', 'Model slowing for a curve'), ('visionLead', 'Following a camera lead'),
+                           ('signalHold', 'Waiting at signal'), ('future_source', 'Speed reason unavailable')):
+    plan.speedConstraint = source
+    assert read()['reason'] == expected
+  sm['carControl'].longActive = False
+  assert read()['reason'] == 'Longitudinal assist inactive'
+  sm['carState'].cruiseState.enabled, plan.speedConstraint = True, 'stockLong'
+  assert read()['reason'] == 'Factory cruise control'
+  sm['carState'].vCruise = 72
+  assert read()['reason'] == ''
+  sm['carState'].vCruise, sm['carState'].vEgoCluster = 160, 0
+  assert read()['cruiseKph'] == V_CRUISE_MAX
+  assert read()['speedKph'] == pytest.approx(64.8)
+  sm['carState'].vCruise = 255
+  assert read()['cruiseKph'] is None
+  sm['carState'].canTimeout = True
+  assert read()['speedKph'] is None
+  sm['carState'].canTimeout = False
+  assert driving_intent(sm, NOW, started_frame=11)['speedKph'] is None
+  assert driving_intent(sm, NOW + .51)['speedKph'] is None
+
+
+def test_speed_limit_requires_a_current_source(sm):
+  native = sm.publish('navInstruction', speedLimit=25.)
+  assert driving_intent(sm, NOW)['limitKph'] == 90
+  sel = sm.publish('navInstructionCarrot', carrotSource='external', carrotSourceMonoTime=STAMP, speedLimit=30./3.6)
+  assert driving_intent(sm, NOW)['limitKph'] is None
+  external = sm.publish('carrotNavi', schemaVersion=1, connected=True, sessionId='fixture')
+  external.speed.meta.present, external.speed.meta.receivedMonoTimeNanos = True, STAMP
+  external.speed.roadLimitValid, external.speed.roadLimitKph = True, 50
+  assert driving_intent(sm, NOW)['limitKph'] == 50
+  external.speed.meta.receivedMonoTimeNanos = STAMP - 3_000_000_000
+  assert driving_intent(sm, NOW)['limitKph'] is None
+  sel.carrotSource, sel.speedLimit = 'native', native.speedLimit
+  assert driving_intent(sm, NOW)['limitKph'] == 90
+  sel.speedLimit = 0
+  assert driving_intent(sm, NOW)['limitKph'] is None
+
+
+def test_lane_wait_only_reports_target_side_observations():
+  left = SimpleNamespace(side_object_detected=True, object_detected_count=-2, bsd_hold_counter=0)
+  right = SimpleNamespace(side_object_detected=True, object_detected_count=2, bsd_hold_counter=2)
+  state = SimpleNamespace(lane_change_state=log.LaneChangeState.preLaneChange,
+                          lane_change_direction=log.LaneChangeDirection.left, left=left, right=right, laneChangeBsd=1)
+  def wait(radar, car):
+    return DesireHelper.waiting_for_side_traffic(state, radar, car)
+  assert not wait(True, True)
+  left.object_detected_count = 1
+  assert wait(True, True) and not wait(False, True)
+  state.lane_change_direction = log.LaneChangeDirection.right
+  assert wait(False, True) and not wait(False, False)
+  state.laneChangeBsd = -1
+  assert not wait(False, True)
+  state.lane_change_state = log.LaneChangeState.laneChangeStarting
+  assert not wait(True, True)
+
+
+def test_corner_geometry_and_cockpit_use_the_same_observations(sm, monkeypatch):
+  def point(source, d, y, measured=True):
+    return {'radarSource': source, 'dRel': d, 'yRel': y, 'measured': measured}
+  tracks = sm.publish('liveTracks', cornerScanMonoTime=STAMP,
+                      points=[point('corner180', 0, 3), point('corner235', -8, -3), point('corner430', 25, 4),
+                              point('corner180', 33, 3, False), point('frontRadar', 12, 0), point('corner180', 0, 0)])
+  expected = ((0, -3), (-8, 3), (25, -4))
+  assert corner_points(tracks, NOW) == expected
+  assert corner_points(tracks, NOW + .6) == ((25, -4),)
+  sm['modelV2'].leadsV3 = [{'prob': .9, 'x': [25.5], 'y': [-4.2]}]
+  assert len(reality_scene.vehicle_points(sm['modelV2'], None, expected)) == 1
+  assert reality_scene.rear_points(sm['carState'], None, expected) == expected[:2]
+  monkeypatch.setattr(ws.time, 'monotonic', lambda: NOW)
+  status = ws._scene_status({'scene_sm': sm})
+  assert status['corners'] == expected and 349 <= status['cornerTtlMs'] <= 350
+  assert status['reason'] == '正加速回到巡航上限'
+  tracks.errors.canError = True
+  assert not ws._scene_status({'scene_sm': sm})['corners']
+  tracks.errors.canError = False
+  tracks.hasDisplayData = True
+  assert not corner_points(tracks, NOW)
+  tracks.displayPoints = [point('corner430', 24, 3)]
+  assert corner_points(tracks, NOW) == ((24, -3),)
+  sm['carState'].canTimeout = True
+  assert not ws._scene_status({'scene_sm': sm})['corners']
+
+
+@pytest.mark.parametrize('device,width,height,metric', [('c4', 536, 240, True), ('c3x', 2160, 1080, False)])
+def test_native_instruments_draw_separate_readouts_and_cues(sm, monkeypatch, device, width, height, metric):
+  from openpilot.selfdrive.ui import device_design
+  from openpilot.system.ui.lib import multilang
+  sm.publish('navInstructionCarrot', carrotSource='native', carrotSourceMonoTime=STAMP, speedLimit=25.,
+             maneuverType='turn', maneuverModifier='right', maneuverDistance=120., distanceRemaining=800.)
+  sm['modelV2'].meta.laneChangeDirection, sm['modelV2'].meta.laneChangeState = 'left', 'preLaneChange'
+  sm['modelV2'].meta.laneChangeTrafficBlocked = True
+  captions = {}
+  monkeypatch.setattr(reality_scene.time, 'monotonic', lambda: NOW)
+  monkeypatch.setattr(reality_scene.rl, 'draw_rectangle_rounded', lambda *args: None)
+  monkeypatch.setattr(multilang, 'tr', str)
+  monkeypatch.setattr(device_design, 'caption', lambda rect, text, *args, **kwargs: captions.update({text: rect}))
+  state = SimpleNamespace(sm=sm, started_frame=1, is_metric=metric)
+  rect = reality_scene.rl.Rectangle(0, 0, width, height)
+  assert reality_scene.draw_scene_instruments(rect, state, defaults()['devices'][device])
+  assert ({'72', '90', '110', 'km/h'} if metric else {'45', '56', '68', 'mph'}) <= captions.keys()
+  nav = 'Navigation: turn right · ' + ('120 m' if metric else '394 ft')
+  for top, bottom in ((nav, 'Waiting for traffic on the left'), ('Waiting for traffic on the left', 'Accelerating to cruise limit')):
+    assert captions[top].y + captions[top].height <= captions[bottom].y + .001
+  assert captions['Road speed limit'].y < captions['Cruise ceiling'].y
+  assert all(r.x >= 0 and r.y >= 0 and r.x + r.width <= width and r.y + r.height <= height for r in captions.values())

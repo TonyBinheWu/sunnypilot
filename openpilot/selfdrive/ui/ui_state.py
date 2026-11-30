@@ -66,6 +66,7 @@ class UIState:
         "carrotNavi",
         "navRoute",
         "navInstructionCarrot",
+        "navInstruction",
         "peripheralState",
         "liveDelay",
         "liveTorqueParameters",

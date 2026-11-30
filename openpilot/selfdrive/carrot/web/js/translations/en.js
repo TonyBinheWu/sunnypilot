@@ -799,7 +799,7 @@ window.CarrotTranslations.register("en", {
     vision_rainbow_lane: "Tesla-style rainbow path",
     vision_rainbow_lane_desc: "Color the model path as a rainbow in the road overlay and bird’s-eye view. Lane lines and warnings remain; planning and vehicle control are unchanged.",
     vision_metric_limit: "Road speed limit",
-    vision_metric_set: "Cruise set speed",
+    vision_metric_set: "Cruise ceiling",
     vision_metric_speed: "Current speed",
     tracking_details: "Tracking diagnostics",
     tracking_prediction: "Faded objects are short-term predictions",

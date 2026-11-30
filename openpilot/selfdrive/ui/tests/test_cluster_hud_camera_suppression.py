@@ -126,7 +126,7 @@ def test_c3x_renders_sources_and_preserves_alert_and_cluster_priority(view, supp
   screen = ns["AugmentedRoadView"]()
   for key in ("camera", "_refresh_plot_mode", "_switch_stream_if_needed", "_update_calibration", "_overlay_state", "client",
               "model_renderer", "_hud_renderer", "_selector", "alert_renderer", "driver_state_renderer", "_pm",
-              "_render_diagnostics", "_draw_border_carrot"):
+              "_render_diagnostics", "_draw_border_carrot", "_alpamayo_caption"):
     setattr(screen, key, Mock())
   screen._suppress_camera_for_cluster = suppressed
   screen.stream_type = screen._plot_mode = 0
@@ -137,6 +137,7 @@ def test_c3x_renders_sources_and_preserves_alert_and_cluster_priority(view, supp
   assert screen.camera.called == (view == 1 and not suppressed)
   assert screen._switch_stream_if_needed.called == screen._update_calibration.called == (not suppressed)
   assert screen._reality.draw.called == (view != 1 and not suppressed)
+  assert screen._hud_renderer.reality_hud == screen._reality.draw.called
   screen.model_renderer.render.assert_not_called()
   assert screen._selector.draw.call_args.args[-1] == (not suppressed and alert is None)
   screen._hud_renderer.render.assert_called_once()

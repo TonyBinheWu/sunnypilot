@@ -146,6 +146,8 @@ class SetSpeedOverride:
 
 
 class HudRenderer(Widget):
+  reality_hud = False
+
   def __init__(self):
     super().__init__()
     self._overlay = OverlayLayer(1)
@@ -289,8 +291,12 @@ class HudRenderer(Widget):
     self._refresh_hud_params(time.monotonic())
     self._plot_renderer.update(self._show_plot_mode)
     state = self._overlay_state
-    key = (state.key if state else None, self._blink_timer <= 8, self._disp_timer < 32, self._show_plot_mode)
-    if HUD_LAYOUT["scene_style"]:
+    key = (state.key if state else None, self._blink_timer <= 8, self._disp_timer < 32, self._show_plot_mode, self.reality_hud)
+    lane_shown = False
+    if self.reality_hud:
+      from openpilot.selfdrive.ui.onroad.reality_scene import draw_scene_instruments
+      lane_shown = draw_scene_instruments(rect, ui_state, HUD_LAYOUT)
+    elif HUD_LAYOUT["scene_style"]:
       from openpilot.selfdrive.ui.onroad.reality_scene import draw_minimal_hud
       draw_minimal_hud(rect, ui_state, self, HUD_LAYOUT)
     self._overlay.draw(rect, self._paint, key, enabled=state is not None and state.enabled,
@@ -300,12 +306,12 @@ class HudRenderer(Widget):
     button_x = rect.x + rect.width - UI_CONFIG.border_size - UI_CONFIG.button_size
     button_y = rect.y + UI_CONFIG.border_size
     self._exp_button.render(rl.Rectangle(button_x, button_y, UI_CONFIG.button_size, UI_CONFIG.button_size))
-    if not HUD_LAYOUT["scene_style"]:
+    if not self.reality_hud and not HUD_LAYOUT["scene_style"]:
       self._draw_cruise_speed_animation(rect)
     from openpilot.common.indicator_display import draw as draw_indicator
     from openpilot.selfdrive.ui.lane_change_notice import draw_lane_change_notice
     badge_width = min(500, rect.width * .62)
-    if not draw_lane_change_notice(ui_state.sm, rect, self._font_display):
+    if not lane_shown and not draw_lane_change_notice(ui_state.sm, rect, self._font_display):
       draw_indicator(rect.x + (rect.width-badge_width)/2, rect.y+rect.height*.16,
                      badge_width, self._font_display, 26 if rect.width > 1200 else 19)
 
@@ -314,18 +320,17 @@ class HudRenderer(Widget):
       self._draw_egpu_badge(rect)
       return
 
-    # Draw the header background
-    rl.draw_rectangle_gradient_v(
-      int(rect.x),
-      int(rect.y),
-      int(rect.width),
-      UI_CONFIG.header_height,
-      COLORS.HEADER_GRADIENT_START,
-      COLORS.HEADER_GRADIENT_END,
-    )
-
-    if self.is_cruise_available:
-      self._draw_set_speed_carrot(rect)
+    if self.reality_hud:
+      if self.is_cruise_available:
+        bx, by = int(rect.x + rect.width * .34), int(rect.y + rect.height - 325)
+        self._draw_carrot_traffic_light(bx, by)
+        self._draw_carrot_lower_status(bx, by)
+        self._draw_carrot_device_state(bx, by)
+    else:
+      rl.draw_rectangle_gradient_v(int(rect.x), int(rect.y), int(rect.width), UI_CONFIG.header_height,
+                                   COLORS.HEADER_GRADIENT_START, COLORS.HEADER_GRADIENT_END)
+      if self.is_cruise_available:
+        self._draw_set_speed_carrot(rect)
 
     #self._draw_current_speed(rect)
 
@@ -1063,8 +1068,8 @@ class HudRenderer(Widget):
 
     self._refresh_date_time_text(time.localtime())
 
-    x = int(rect.x + 170)
-    y = int(rect.y + 120)
+    x = int(rect.x + (rect.width * .78 if self.reality_hud else 170))
+    y = int(rect.y + (rect.height * .72 if self.reality_hud else 120))
 
     if show_datetime in (1, 2):
       draw_text_ui_style(

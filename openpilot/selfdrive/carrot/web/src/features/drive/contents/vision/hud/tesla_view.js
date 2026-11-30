@@ -1,4 +1,5 @@
 import {navigationCue} from '../../../../cockpit/navigation_cue.js';
+import {intentInstruments, intentText} from '../../../../cockpit/driving_intent.js';
 import {PARKING_VIEW, parkingAttitude, parkingDistanceText, parkingObservation} from './parking_environment.js';
 import {createParkingView,createParkingMap,insidePolygon} from '../../../../cockpit/parking.js';
 import {combineParking,vehicleParkingSource} from './vehicle_parking.js';
@@ -307,7 +308,12 @@ export function createTeslaView(doc,target) {
     const vision=perception.scene(),road=roadPerception.scene(),liveScene=tesla?{...birdScene(target,now()),vision,road}:{};
     const map=research.read(tesla&&!remoteGpu&&viewActive&&!doc.hidden&&!bev.frozen&&target.CarrotVisionReplay?.status?.()?.active!==true,now());
     const nav=target.CarrotHudState?.carrotMan, navAge=now()-target.CarrotStateReceivedAtMonotonic?.carrotMan;
-    const cue=tesla && viewActive && !bev.frozen ? navigationCue(nav,navAge) : '';
+    const cockpit = doc.body.dataset.cockpitPanel === 'vision';
+    const replay = target.CarrotVisionReplay?.status?.()?.active === true;
+    const intent = cockpit && !replay ? target.CarrotCockpitDrivingIntent?.() : null;
+    if (tesla && cockpit && !replay) data = {...data, ...intentInstruments(intent, unit)};
+    const cue=tesla && viewActive && !bev.frozen ? (cockpit && !replay ? intentText(intent) : navigationCue(nav,navAge)) : '';
+    turnCue.dataset.laneActive = String(Boolean(intent?.lane) && Boolean(cue));
     turnCue.hidden=!cue;
     if(cue)setText(turnCue,cue);
     if(!tesla)mapCredit.hidden=true;
@@ -318,7 +324,7 @@ export function createTeslaView(doc,target) {
     const trackingActive=tesla&&viewActive&&!doc.hidden&&!bev.frozen;
     let tracks=perceptionScene.update(liveScene,now(),trackingActive,target.CarrotVisionReplay?.status?.()?.active===true);
     if(trackingActive && doc.body.dataset.cockpitPanel==='vision'){
-      tracks=cockpitTraffic(liveScene.model,liveScene.radar,target.CarrotStateReceivedAtMonotonic||{},now(),tracks,target.CarrotHudState?.carState);
+      tracks=cockpitTraffic(liveScene.model,liveScene.radar,target.CarrotStateReceivedAtMonotonic||{},now(),tracks,target.CarrotHudState?.carState,intent?.corners);
     }
     if(scene.environment){
       scene.environmentMotion=surfaceMotion(perceptionScene.motion,now()-occ.capturedAt);
@@ -469,7 +475,8 @@ export const TESLA_VIEW_CSS=`
 .tesla-volume-legend{position:absolute;z-index:2;left:50%;top:3px;transform:translateX(-50%);max-width:62%;background:#14232de8;color:#a8e5e5;border-radius:5px;padding:3px 8px;text-align:center;font:12px system-ui;pointer-events:none}
 .tesla-view{position:absolute;inset:0;pointer-events:none;z-index:4;color:#fff;font-family:system-ui,sans-serif}.tesla-view[hidden],.tesla-view [hidden]{display:none!important}
 .tesla-map-credit{position:absolute;z-index:1;bottom:3px;left:8px;font:11px/1.25 system-ui;color:#b1c5da;background:#24272bd9;border-radius:3px;padding:2px 4px}.tesla-map-credit[hidden]{display:none}
-.cockpit-turn-cue:not([hidden]){position:absolute;z-index:3;left:50%;top:4%;transform:translateX(-50%);max-width:44%;padding:.3em .65em;border-radius:.55em;background:#16232de8;color:white;font:600 1rem system-ui;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;pointer-events:none}
+.cockpit-turn-cue:not([hidden]){position:absolute;z-index:5;left:50%;top:max(4%,var(--cockpit-lane-notice-top,0px));transform:translateX(-50%);max-width:75%;padding:.3em .65em;border-radius:.55em;background:#16232de8;color:white;font:600 clamp(.8rem,2.4vmin,1rem)/1.3 system-ui;text-align:center;white-space:pre-line;pointer-events:none}
+.chud:has(.cockpit-turn-cue[data-lane-active="true"]:not([hidden])) .chud-lane-notice:is([data-kind="forecast"],[data-kind="prepare"],[data-kind="changing"]){display:none}
 .tesla-scene{position:absolute;z-index:0;pointer-events:none;inset:0;width:100%;height:100%;object-fit:fill}.tesla-notice{position:absolute;top:8px;left:150px;right:110px;text-align:center;font-size:12px;background:#171c23b0;border-radius:8px;padding:6px}
 .has-webgl-scene .tesla-image-object{display:flex;flex-direction:column;background:#182432e8;color:#e2edf8;min-width:74px;padding:5px 8px;gap:3px;text-align:center}
 .has-webgl-scene .tesla-image-object b{visibility:hidden;display:block;width:48px;height:48px;padding:0}

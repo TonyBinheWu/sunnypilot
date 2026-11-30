@@ -8,6 +8,7 @@ import time
 from typing import NamedTuple
 
 from openpilot.selfdrive.carrot.server.config import CARROT_WEB_SETTINGS_PATH, WEB_DIR
+from openpilot.selfdrive.ui.driving_intent import corner_points, driving_intent
 
 import numpy as np
 import pyray as rl
@@ -27,7 +28,7 @@ REAR_LAMP_Y = (126, 97, 133, 95, 95)
 
 def fresh(state, service, seconds, now):
   sm = state.sm
-  return sm.valid[service] and sm.recv_frame[service] >= state.started_frame and 0 <= now - sm.logMonoTime[service] * 1e-9 < seconds
+  return sm.valid.get(service, False) and sm.recv_frame[service] >= state.started_frame and 0 <= now - sm.logMonoTime[service] / 1e9 < seconds
 
 
 def road_opening(model):
@@ -63,7 +64,7 @@ def road_opening(model):
   return None
 
 
-def vehicle_points(model, radar):
+def vehicle_points(model, radar, corners=()):
   found = []
   if radar is not None and not any(
     getattr(radar.radarErrors, key) for key in ("canError", "radarFault", "wrongConfig", "radarUnavailableTemporary")
@@ -78,7 +79,7 @@ def vehicle_points(model, radar):
       if lead.prob > 0.5 and len(lead.x) and len(lead.y):
         found.append((lead.x[0], lead.y[0]))
   points = []
-  for z, x in found:
+  for z, x in chain(found, corners):
     if 1 <= z <= 110 and abs(x) <= 18 and not any(abs(z - a) < 2 and abs(x - b) < 1.2 for a, b in points):
       points.append((z, x))
   return sorted(points, reverse=True)
@@ -88,9 +89,9 @@ def tint(rgb, shade=1.0, alpha=255):
   return rl.Color(*(min(255, int(((rgb >> shift) & 255) * shade)) for shift in (16, 8, 0)), alpha)
 
 
-def rear_points(car, radar):
+def rear_points(car, radar, corners=()):
   points = []
-  if car is None or not car.canValid:
+  if car is None or not car.canValid or getattr(car, 'canTimeout', False):
     return ()
   for prefix, sign in (("displayRearLeft", -1), ("displayRearRight", 1)):
     d, y = getattr(car, prefix + "Distance", 0), getattr(car, prefix + "Lateral", 0)
@@ -101,6 +102,9 @@ def rear_points(car, radar):
       d, y = lead.dRel, -lead.yRel
       if lead.status and d < 0 and lead.radar and -26 <= d < 0 and abs(y) <= 13 and not any(abs(d-a)<2 and abs(y-b)<1.2 for a,b in points):
         points.append((d, y))
+  for d, y in corners:
+    if d < 1 and not any(abs(d-z) < 2 and abs(y-x) < 1.2 for z, x in points):
+      points.append((d, y))
   return tuple(points)
 
 
@@ -129,6 +133,8 @@ class RealityScene:
     self.geometry_guard = None
     self.objects = self.junction = self.unplaced = ()
     self.next_objects = 0.
+    self.corners = ()
+    self.corner_frame = None
     self.opening = None
     self.next_style_check = 0
     self.settings_stamp = None
@@ -158,9 +164,14 @@ class RealityScene:
     model_ok = fresh(state, "modelV2", 0.5, now)
     radar_ok = not model_only and fresh(state, "radarState", 0.5, now)
     sm = state.sm
-    car_ok = not model_only and fresh(state, "carState", 0.5, now)
+    car_ok = not model_only and fresh(state, "carState", 0.5, now) and sm["carState"].canValid and not sm["carState"].canTimeout
+    tracks = sm["liveTracks"] if car_ok and fresh(state, "liveTracks", .35, now) else None
+    scan = tracks.cornerScanMonoTime if tracks is not None else 0
+    frame = (sm.recv_frame["liveTracks"], not scan or 0 <= now - scan / 1e9 < .5) if tracks is not None else None
+    if frame != self.corner_frame:
+      self.corners, self.corner_frame = corner_points(tracks, now), frame
     lamps = ego_lamps(sm["carState"] if car_ok else None, now)
-    rear = rear_points(sm["carState"] if car_ok else None, sm["radarState"] if radar_ok else None)
+    rear = rear_points(sm["carState"] if car_ok else None, sm["radarState"] if radar_ok else None, self.corners)
     if model_only and model_ok and now >= self.next_objects:
       from openpilot.selfdrive.ui.onroad.scene_objects import read_scene
       self.objects, self.junction, self.unplaced = read_scene(now)
@@ -175,8 +186,8 @@ class RealityScene:
     self.ego_art = EGO_ART.get(getattr(getattr(state, "CP", None), "carFingerprint", ""), 0)
     # Drop expired sources and reflect lamp/view/viewport transitions immediately.
     guard = (model_only, model_ok, radar_ok, car_ok, lamps, self.objects, self.junction, self.ego_art,
-             self.ego_scale, rect.x, rect.y, rect.width, rect.height, state.started_frame, len(rear))
-    key = (sm.recv_frame["modelV2"] if model_ok else -1, sm.recv_frame["radarState"] if radar_ok else -1, rear)
+             self.ego_scale, rect.x, rect.y, rect.width, rect.height, state.started_frame, len(rear), bool(self.corners))
+    key = (sm.recv_frame["modelV2"] if model_ok else -1, sm.recv_frame["radarState"] if radar_ok else -1, rear, frame)
     period = 1 / (12 if getattr(state, "device_scene_eco", False) else 20)
     if guard != self.geometry_guard or (key != self.key and now - self.last_geometry >= period):
       self.faces = self.geometry(rect, sm["modelV2"] if model_ok else None, sm["radarState"] if radar_ok else None, car_ok, lamps, rear, self.objects, model_only)
@@ -236,14 +247,6 @@ class RealityScene:
                      max(13, int(rect.height * .045)), rl.LIGHTGRAY)
       return
     self.draw_map(rect, state, now)
-    if fresh(state, "navInstructionCarrot", 2, now):
-      instruction = sm["navInstructionCarrot"]
-      distance = instruction.maneuverDistance
-      direction = {"left": "LEFT", "right": "RIGHT", "slight left": "KEEP LEFT", "slight right": "KEEP RIGHT",
-                   "sharp left": "SHARP LEFT", "sharp right": "SHARP RIGHT", "uturn": "U-TURN"}.get(instruction.maneuverModifier)
-      if direction and 0 <= distance < 100000:
-        label = f"{direction}  {distance:.0f} m" if distance < 1000 else f"{direction}  {distance/1000:.1f} km"
-        rl.draw_text(label, int(rect.x + rect.width * .58), int(rect.y + rect.height * .04), max(12, int(rect.height * .042)), rl.SKYBLUE)
     if car_ok:
       car = sm["carState"]
       for active, side in ((car.leftBlindspot, 0.012), (car.rightBlindspot, 0.975)):
@@ -322,7 +325,9 @@ class RealityScene:
       for line, prob in zip(model.laneLines, model.laneLineProbs):
         if prob > 0.5:
           ribbon("lane", line, 0.12, int(255 * min(prob, 1)))
-    vehicles = vehicle_points(model, radar)
+    vehicles = vehicle_points(model, radar, () if model_only else self.corners)
+    if rear:
+      vehicles = [(z, x) for z, x in vehicles if not any(abs(z-d) < 2 and abs(x-y) < 1.2 for d, y in rear)]
     if objects:
       vehicles = [(d, y) for d, y in vehicles if not any(abs(d - od) < 2 and abs(y - oy) < 1.2 for _, od, oy, *_ in objects)]
     # Ground positions come from calibrated image detections. Icon dimensions
@@ -452,6 +457,76 @@ class RealityScene:
     rl.draw_text("© OpenStreetMap", int(x), int(y + side), max(9, int(rect.height * 0.028)), rl.WHITE)
 
 
+def lead_distance(state, now):
+  if fresh(state, 'radarState', .5, now):
+    radar = state.sm['radarState']
+    if radar.leadOne.status and 0 < radar.leadOne.dRel <= 150 and not any(
+      getattr(radar.radarErrors, name) for name in ('canError', 'radarFault', 'wrongConfig', 'radarUnavailableTemporary')
+    ):
+      return radar.leadOne.dRel
+  return None
+
+
+def draw_scene_instruments(rect, state, layout):
+  from openpilot.selfdrive.ui.device_design import caption
+  from openpilot.system.ui.lib.multilang import tr
+
+  now = time.monotonic()
+  data = driving_intent(state.sm, now, state.started_frame)
+  small = rect.width < 1000
+  rail = (rl.Rectangle(rect.x + 8, rect.y + rect.height * .31, min(108, rect.width * .22), rect.height * .66) if small else
+          rl.Rectangle(rect.x, rect.y, rect.width * .22, rect.height))
+  rl.draw_rectangle_rounded(rail, .12 if small else .03, 4, tint(0x142120, alpha=235))
+  factor = 1 if state.is_metric else .621371
+
+  def number(key):
+    return str(round(data[key] * factor)) if data[key] is not None else '—'
+
+  def row(text, y, height, size, color, dx=0):
+    x = max(0, min(rail.width * .22, rail.width * .045 + dx))
+    caption(rl.Rectangle(rail.x + 3 + x, rail.y + y, rail.width - 6 - x, height), text, size, tint(color))
+
+  speed_size = min(layout['speed_font'] * (.54 if small else 1.), rail.height * .35, rail.width * .50)
+  speed_y = max(0, min(rail.height * .045, rail.height * .025 + layout['hud_y'] + layout['speed_y']))
+  speed_x = layout['hud_x'] + layout['speed_x']
+  row(number('speedKph'), speed_y, rail.height * .28, speed_size, 0xF3F7F5, speed_x)
+  row('km/h' if state.is_metric else 'mph', speed_y + rail.height * .27, rail.height * .1,
+      min(rail.height * .085, speed_size * .40), 0xBDCCC6, speed_x)
+  offset = max(-rail.height * .025, min(rail.height * .025, layout['hud_y'] + layout['cruise_y']))
+  cruise_x = layout['hud_x'] + layout['cruise_x']
+  for i, (key, label) in enumerate((('limitKph', 'Road speed limit'), ('cruiseKph', 'Cruise ceiling'))):
+    y = rail.height * (.43 + i * (.27 if small else .20)) + offset
+    row(tr(label), y, rail.height * .09, min(rail.height * .087, 31), 0xACD8C1, cruise_x)
+    row(number(key), y + rail.height * .09, rail.height * (.16 if small else .10),
+        min(layout['cruise_font'] * (.59 if small else 1.), rail.height * .15), 0xF3F7F5, cruise_x)
+  if not small and (distance := lead_distance(state, now)) is not None:
+    row(tr('Lead distance'), rail.height * .84, rail.height * .06, 26, 0xACD8C1, cruise_x)
+    row(f'{distance:.0f} m' if state.is_metric else f'{distance * 3.28084:.0f} ft',
+        rail.height * .90, rail.height * .08, min(43, rail.height * .07), 0xF3F7F5, cruise_x)
+
+  cues = []
+  if data['navigation']:
+    label, distance = data['navigation']
+    if state.is_metric:
+      remaining = f'{distance} m' if distance < 1000 else f'{distance / 1000:.1f} km'
+    else:
+      remaining = f'{round(distance * 3.28084)} ft' if distance < 161 else f'{distance / 1609.344:.1f} mi'
+    cues.append((f'{tr(label)} · {remaining}', 0x9DDBFF))
+  if data['lane']:
+    cues.append((tr(data['lane']), 0xFFE2A0))
+  if data['reason']:
+    cues.append((tr(data['reason']), 0xEAF2ED))
+  if cues:
+    h = max(17, min(46, rect.height * .066))
+    # On C4 the upper row is occupied by steering, traffic-signal and eGPU status.
+    box = rl.Rectangle(rect.x + rect.width * (.59 if small else .245), rect.y + rect.height * (.51 if small else .025),
+                       rect.width * (.38 if small else .45), h * len(cues) + 6)
+    rl.draw_rectangle_rounded(box, .15, 4, tint(0x102029, alpha=235))
+    for i, (message, color) in enumerate(cues):
+      caption(rl.Rectangle(box.x + 4, box.y + 3 + i*h, box.width - 8, h), message, h * .82, tint(color), centered=True)
+  return bool(data['lane'])
+
+
 def draw_minimal_hud(rect, state, hud, v):
   now = time.monotonic()
   small = rect.width < 1000
@@ -486,14 +561,9 @@ def draw_minimal_hud(rect, state, hud, v):
     x, y = origin("cruise", .69 if small else .50, size*1.55)
     text("MAX", x, y, size*.53, 0xA5D6BB)
     text(str(cruise), x, y+size*.57, size, 0xEFF7F2)
-  if not small and fresh(state, "radarState", .5, now):
-    radar = state.sm["radarState"]
-    lead = radar.leadOne
-    if lead.status and isfinite(lead.dRel) and 0 < lead.dRel <= 150 and not any(
-      getattr(radar.radarErrors, name) for name in ("canError", "radarFault", "wrongConfig", "radarUnavailableTemporary")
-    ):
-      from openpilot.selfdrive.ui.device_design import caption
-      from openpilot.system.ui.lib.multilang import tr
-      x, y = origin("cruise", .70, 85)
-      caption(rl.Rectangle(x-4, y, rail.width-(x-rail.x), 34), tr("Lead distance"), 26, tint(0xA5D6BB))
-      text(f"{lead.dRel:.0f} m", x, y+34, 43, 0xEFF7F2)
+  if not small and (distance := lead_distance(state, now)) is not None:
+    from openpilot.selfdrive.ui.device_design import caption
+    from openpilot.system.ui.lib.multilang import tr
+    x, y = origin("cruise", .70, 85)
+    caption(rl.Rectangle(x-4, y, rail.width-(x-rail.x), 34), tr("Lead distance"), 26, tint(0xA5D6BB))
+    text(f"{distance:.0f} m", x, y+34, 43, 0xEFF7F2)

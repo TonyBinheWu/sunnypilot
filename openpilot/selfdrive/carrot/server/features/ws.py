@@ -1,5 +1,6 @@
 import json
 import time
+from functools import cache
 
 from aiohttp import WSMsgType, web
 
@@ -97,13 +98,50 @@ async def ws_camera(request: web.Request) -> web.WebSocketResponse:
   return await hub.ws_camera(request)
 
 
+@cache
+def _cockpit_translations():
+  from openpilot.system.ui.lib.multilang import TRANSLATIONS_DIR, load_translations
+  return load_translations(TRANSLATIONS_DIR.joinpath('app_zh-CHT.po'))[0]
+
+
+def _scene_status(state):
+  from openpilot.cereal import messaging
+  from openpilot.common.forced_offroad import fresh
+  from openpilot.selfdrive.ui.driving_intent import SERVICES, corner_points, driving_intent
+
+  if 'scene_sm' not in state:
+    state['scene_sm'] = messaging.SubMaster(list(SERVICES))
+  sm = state['scene_sm']
+  sm.update(0)
+  now = time.monotonic()
+  display = driving_intent(sm, now)
+  translations = _cockpit_translations()
+  for key in ('lane', 'reason'):
+    display[key] = translations.get(display[key]) or display[key]
+  if display['navigation']:
+    label, distance = display['navigation']
+    display['navigation'] = (translations.get(label) or label, distance)
+  display['corners'] = ()
+  if (fresh(sm, 'liveTracks', .35, now) and fresh(sm, 'carState', .5, now) and
+      sm['carState'].canValid and not sm['carState'].canTimeout):
+    tracks = sm['liveTracks']
+    display['corners'] = corner_points(tracks, now)
+    expires = min(sm.logMonoTime['liveTracks'] / 1e9 + .35, sm.logMonoTime['carState'] / 1e9 + .5)
+    if tracks.cornerScanMonoTime and now <= tracks.cornerScanMonoTime / 1e9 + .5:
+      expires = min(expires, tracks.cornerScanMonoTime / 1e9 + .5)
+    display['cornerTtlMs'] = max(0, round((expires - now) * 1000))
+  return display
+
+
 async def planner_status(request: web.Request) -> web.Response:
   from openpilot.cereal import messaging
   from openpilot.common.forced_offroad import fresh
   from openpilot.selfdrive.navigation.helpers import nearby_maneuver
 
   state = request.app["planner_status_reader"]
-  if not state:
+  if getattr(request, 'query', {}).get('display') == '1':
+    return web.json_response(_scene_status(state), headers={'Cache-Control': 'no-store'})
+  if 'sm' not in state:
     state["sm"] = messaging.SubMaster(["longitudinalPlan", "controlsState", "carControl", "carState", "navRoute",
                                        "navInstructionCarrot", "mapRenderState"])
   sm = state["sm"]

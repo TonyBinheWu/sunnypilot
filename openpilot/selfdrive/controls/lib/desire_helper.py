@@ -330,6 +330,15 @@ class DesireHelper:
   # ─────────────────────────────────────────────
   # per-side processing (핵심: 좌/우 모두 매 프레임 계산)
   # ─────────────────────────────────────────────
+  def waiting_for_side_traffic(self, radar_fresh, car_fresh):
+    """Describe a pending maneuver using this frame's target-side observations."""
+    if self.lane_change_state != LaneChangeState.preLaneChange or self.lane_change_direction not in (
+        LaneChangeDirection.left, LaneChangeDirection.right):
+      return False
+    side = self.left if self.lane_change_direction == LaneChangeDirection.left else self.right
+    return bool((radar_fresh and side.side_object_detected and side.object_detected_count > 0) or
+                (car_fresh and self.laneChangeBsd >= 0 and side.bsd_hold_counter))
+
   def _process_sides(self, carstate, modeldata, radarState):
     # geometry (좌/우)
     # left: outer laneLines[0], current laneLines[1], edge[0], cur_prob laneLineProbs[1]

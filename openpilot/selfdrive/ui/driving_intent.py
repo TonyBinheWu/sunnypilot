@@ -1,0 +1,157 @@
+"""Read-only driving display data shared by the device and the cockpit."""
+
+from math import isfinite
+
+from openpilot.common.forced_offroad import fresh
+from openpilot.common.lane_change_notice import TITLES, direction_name, notice_state
+from openpilot.selfdrive.car.cruise import V_CRUISE_MAX, V_CRUISE_UNSET
+
+
+SERVICES = ('carState', 'carControl', 'selfdriveState', 'modelV2', 'longitudinalPlan',
+            'navInstructionCarrot', 'navInstruction', 'carrotNavi', 'liveTracks')
+
+SPEED_REASONS = {
+  'lead0': 'Following traffic', 'lead1': 'Following traffic', 'lead2': 'Following traffic',
+  'visionLead': 'Following a camera lead', 'closingLead': 'Approaching slower traffic',
+  'cutIn': 'Vehicle cutting in', 'openingLead': 'Gap opening, resuming cruise',
+  'mapCurve': 'Map curve speed', 'hkgCurve': 'Curve speed limit', 'e2eCurve': 'Model slowing for a curve',
+  'speedLimit': 'Road speed limit', 'modelCoast': 'Model requests coasting', 'e2e': 'Model speed plan',
+  'accComfort': 'Cruise acceleration limited', 'cruiseRamp': 'Gradual cruise acceleration',
+  'softHold': 'Standstill hold', 'stopPlan': 'Planned stop', 'forceDecel': 'System requests deceleration',
+  'signalHold': 'Waiting at signal', 'signalPrepare': 'Slowing for signal', 'nearRadar': 'Close radar target',
+  'mpc': 'Longitudinal planner limiting speed',
+  'collisionWarning': 'Forward collision warning', 'driverOverride': 'Driver pedal input',
+  'carrot/road': 'Road speed limit', 'carrot/hda': 'Vehicle speed limit', 'carrot/vturn': 'Curve speed limit',
+  'carrot/atc': 'Upcoming turn', 'carrot/atc2': 'Upcoming turn', 'carrot/route': 'Navigation speed plan',
+  'carrot/cam': 'Speed camera', 'carrot/section': 'Section speed limit', 'carrot/hda_section': 'Section speed limit',
+  'carrot/school': 'School zone', 'carrot/bump': 'Speed bump', 'carrot/hda_bump': 'Speed bump',
+  'carrot/police': 'Road warning',
+}
+NAV_DIRECTIONS = {
+  'left': 'Navigation: turn left', 'right': 'Navigation: turn right', 'slight left': 'Navigation: keep left',
+  'slight right': 'Navigation: keep right', 'sharp left': 'Navigation: sharp left', 'sharp right': 'Navigation: sharp right',
+  'straight': 'Navigation: continue straight', 'uturn': 'Navigation: U-turn',
+}
+
+
+def _navigation(instruction, now):
+  if instruction is None:
+    return None
+  stamp = instruction.carrotSourceMonoTime
+  if stamp and not 0 <= now - stamp / 1e9 < 2:
+    return None
+  kind, modifier = instruction.maneuverType, instruction.maneuverModifier
+  if kind not in ('turn', 'continue', 'new name', 'end of road', 'fork', 'on ramp', 'off ramp', 'merge',
+                  'roundabout', 'rotary', 'exit roundabout', 'exit rotary', 'arrive') or not instruction.distanceRemaining > 0:
+    return None
+  label = NAV_DIRECTIONS.get(modifier)
+  if kind in ('fork', 'off ramp', 'on ramp', 'merge') and modifier in ('left', 'right'):
+    label = NAV_DIRECTIONS['slight ' + modifier]
+  if kind == 'off ramp' and modifier in ('left', 'slight left', 'right', 'slight right'):
+    label = 'Navigation: take left exit' if modifier.endswith('left') else 'Navigation: take right exit'
+  if kind in ('roundabout', 'rotary'):
+    label = 'Navigation: roundabout'
+  if kind == 'arrive':
+    label = 'Navigation: approaching destination'
+  distance = instruction.maneuverDistance
+  return (label, round(distance)) if label and 0 <= distance < 100000 else None
+
+
+def _road_limit(navi, selected, native, now):
+  # The aggregate carrotMan limit starts at 30 before any provider reports a sign.
+  current = selected is not None and 0 < selected.carrotSourceMonoTime and 0 <= now - selected.carrotSourceMonoTime / 1e9 < 2
+  if current and str(selected.carrotSource) == 'native':
+    native = selected
+  external = current and str(selected.carrotSource) == 'external'
+  if (external or native is None) and navi is not None and navi.schemaVersion == 1 and navi.connected and navi.sessionId:
+    speed = navi.speed
+    if (speed.meta.present and speed.roadLimitValid and 0 < speed.roadLimitKph <= 200 and
+        speed.meta.receivedMonoTimeNanos > 0 and 0 <= now - speed.meta.receivedMonoTimeNanos / 1e9 < 2):
+      return speed.roadLimitKph
+  if not external and native is not None and 0 < native.speedLimit * 3.6 <= 200.001:
+    return round(native.speedLimit * 3.6)
+  return None
+
+
+def _lane(meta, car, control, event):
+  if meta is None or car is None or control is None or not control.latActive or str(car.gearShifter) != 'drive':
+    return ''
+  phase = str(meta.laneChangeState)
+  if phase == 'off' and not car.steeringPressed and car.vEgo >= 30 / 3.6:
+    notice = notice_state(meta)
+    if notice and notice[0] == 'forecast':
+      return TITLES[notice]
+  side = direction_name(meta.laneChangeDirection)
+  if not side:
+    return ''
+  if phase in ('laneChangeStarting', 'laneChangeFinishing'):
+    return 'Changing lane left' if side == 'left' else 'Changing lane right'
+  if phase == 'preLaneChange':
+    if meta.laneChangeTrafficBlocked or (event == 'laneChangeBlocked' and getattr(car, side + 'Blindspot')):
+      return 'Waiting for traffic on the left' if side == 'left' else 'Waiting for traffic on the right'
+    if meta.indicatorPrepareSource not in ('lane_waiting_driver', 'lane_completed', 'lane_cancelled', 'lane_unverified'):
+      return 'Preparing to change left' if side == 'left' else 'Preparing to change right'
+  return ''
+
+
+def _speed_reason(plan, car, control):
+  if plan is None:
+    return 'Speed reason unavailable'
+  source = plan.speedConstraint
+  if source == 'stockLong' or plan.visionPlannerSetup == 'stock':
+    return 'Factory cruise control' if car.cruiseState.enabled else 'Longitudinal assist inactive'
+  if control is None:
+    return 'Speed reason unavailable'
+  if not control.longActive:
+    return 'Longitudinal assist inactive'
+  if source == 'cruise':
+    return 'Accelerating to cruise limit' if plan.aTarget > 0 else 'Cruise speed plan'
+  return SPEED_REASONS.get(source, 'Speed reason unavailable')
+
+
+def corner_points(data, now):
+  if data is None or any(getattr(data.errors, name) for name in ('canError', 'wrongConfig', 'radarFault', 'radarUnavailableTemporary')):
+    return ()
+  points = []
+  for point in data.displayPoints if data.hasDisplayData else data.points:
+    source = str(point.radarSource)
+    if not point.measured or source not in ('corner235', 'corner180', 'corner430'):
+      continue
+    if source != 'corner430' and data.cornerScanMonoTime and not 0 <= now - data.cornerScanMonoTime / 1e9 < .5:
+      continue
+    d, y = point.dRel, -point.yRel  # radar left-positive to display right-positive
+    if -26 <= d <= 110 and abs(y) <= (13 if d < 1 else 18) and (abs(y) > 1.2 or d < -1 or d >= 1):
+      points.append((d, y))
+  return tuple(points)
+
+
+def driving_intent(sm, now, started_frame=None):
+  def sample(service, age=.5):
+    if fresh(sm, service, age, now) and (started_frame is None or sm.recv_frame[service] >= started_frame):
+      return sm[service]
+    return None
+
+  car, control, sd = sample('carState'), sample('carControl'), sample('selfdriveState')
+  model, plan, instruction = sample('modelV2'), sample('longitudinalPlan'), sample('navInstructionCarrot', 2)
+  if car is not None and (not car.canValid or car.canTimeout):
+    car = None
+  speed = ceiling = None
+  if car is not None:
+    speed_ms = car.vEgoCluster if car.vEgoCluster > 0 else car.vEgo
+    if isfinite(speed_ms) and (speed_ms >= 0 or car.standstill):
+      speed = max(0., speed_ms) * 3.6
+    if 0 < car.vCruise < V_CRUISE_UNSET:
+      ceiling = min(car.vCruise, V_CRUISE_MAX) if plan and plan.plannerProfile in (
+        'carrot', 'upstream', 'visionE2e', 'sunny', 'sunnyRelease', 'sunnyVision') else car.vCruise
+  lane = reason = ''
+  navigation = None
+  # Keep critical/unrelated warnings in the foreground. Ordinary lane-change events can coexist with their direction.
+  event = sd.alertType.split('/')[0] if sd is not None else ''
+  if sd is not None and str(sd.alertStatus) != 'critical' and (str(sd.alertSize) == 'none' or
+      event in ('preLaneChangeLeft', 'preLaneChangeRight', 'laneChangeBlocked', 'laneChange')):
+    navigation = _navigation(instruction, now)
+    lane = _lane(model.meta if model else None, car, control, event)
+    if speed is not None and ceiling is not None and round(speed) < round(ceiling) and str(car.gearShifter) == 'drive':
+      reason = _speed_reason(plan, car, control)
+  return {'speedKph': speed, 'cruiseKph': ceiling, 'limitKph': _road_limit(sample('carrotNavi', 2), instruction, sample('navInstruction', 2), now),
+          'navigation': navigation, 'lane': lane, 'reason': reason}

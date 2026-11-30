@@ -20,11 +20,21 @@ export function telemetry(state){
       &&sd?.enabled===false&&cc?.latActive===false&&cc?.longActive===false)};
 }
 
+// Vehicle speed can arrive on the compact socket before the first planner response.
+export function compactSpeedKph(state, now) {
+  const car = state.get('carState'), stamp = state.stamp('carState');
+  if (!car || car.canValid === false || car.canTimeout || !Number.isFinite(stamp) || now < stamp || now - stamp > 500) return null;
+  const speed = car.vEgoCluster > 0 ? car.vEgoCluster : car.vEgo ?? car.vEgoCluster;
+  return Number.isFinite(speed) && (speed >= 0 || car.standstill) ? Math.max(0, speed) * 3.6 : null;
+}
+
 // The cockpit already owns a compact telemetry subscription independently of
 // the camera session. Publish instruments through the existing HUD renderer.
-export function cockpitHudPayload(state,isMetric=true,bridge=null){
+export function cockpitHudPayload(state,isMetric=true,bridge=null,intent=undefined){
   const carState=state.get('carState');if(!carState)return null;
   const t=telemetry(state),raw={carState,liveParameters:state.get('liveParameters'),carControl:state.get('carControl'),selfdriveState:state.get('selfdriveState'),carrotMan:state.get('carrotMan')};
   const fields=bridge?.deriveVehicleHudPayload?.(raw)||{};
-  return {...fields,lightingStateValid:carState.lightingStateValid===true,lowBeamOn:carState.lowBeamOn===true,highBeamOn:carState.highBeamOn===true,doorOpen:carState.doorOpen===true,isMetric,vEgoKph:t.speed,vSetKph:t.setSpeed,speedLimitKph:t.limit,gear:fields.gear||({park:'P',drive:'D',reverse:'R',neutral:'N',sport:'S'})[t.gear]||null,lfaActive:t.latActive,tpms:carState.tpms,brakeLights:carState.brakeLights===true,leftBlinker:carState.leftBlinker===true,rightBlinker:carState.rightBlinker===true};
+  const speeds = intent === undefined ? {vEgoKph:t.speed,vSetKph:t.setSpeed,speedLimitKph:t.limit} :
+    {vEgoKph:intent?.speedKph ?? null,vSetKph:intent?.cruiseKph ?? null,speedLimitKph:intent?.limitKph ?? null};
+  return {...fields,...speeds,lightingStateValid:carState.lightingStateValid===true,lowBeamOn:carState.lowBeamOn===true,highBeamOn:carState.highBeamOn===true,doorOpen:carState.doorOpen===true,isMetric,gear:fields.gear||({park:'P',drive:'D',reverse:'R',neutral:'N',sport:'S'})[t.gear]||null,lfaActive:t.latActive,tpms:carState.tpms,brakeLights:carState.brakeLights===true,leftBlinker:carState.leftBlinker===true,rightBlinker:carState.rightBlinker===true};
 }

@@ -30,11 +30,12 @@ function harness({ready=true}={}){
   nodes.get('navigation').contentDocument=innerDocument;
   const sockets=[];
   const context={document,location:{origin:'http://fixture',host:'fixture',protocol:'http:'},performance:{now:()=>clock},
-    devicePixelRatio:1,console,Date,Proxy,localStorage:{getItem:()=>null,setItem(){}},
+    devicePixelRatio:1,console,Date,Proxy,AbortController,localStorage:{getItem:()=>null,setItem(){}},
     addEventListener:(name,fn)=>{events[name]=fn;},setTimeout:(fn,ms)=>{const id=++timerId;timers.set(id,{fn,at:clock+ms});return id;},clearTimeout:id=>timers.delete(id),setInterval:fn=>(intervals.push(fn),1),
     WebSocket:class {readyState=1;listeners={};sent=[];constructor(){sockets.push(this);}addEventListener(n,f){this.listeners[n]=f;}removeEventListener(n){delete this.listeners[n];}send(data){this.sent.push(data);}close(){this.readyState=3;this.onclose?.();}},
     CarrotVisionCompact:{decodeFrames:data=>data.frames},
     async fetch(url,options){
+      if (url === '/api/planner/status?display=1') return {ok: true, json: async () => ({})};
       if(options?.method==='POST'){const body=JSON.parse(options.body);writes.push(body);mode=body.value;if(rejectPost)throw Error('lost response');}
       return {ok:true,json:async()=>({values:{MyDrivingMode:mode,MyDrivingModeAuto:0}})};
     },

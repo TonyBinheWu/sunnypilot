@@ -815,7 +815,7 @@ window.CarrotTranslations.register("ko", {
     vision_rainbow_lane: "테슬라 스타일 무지개 경로",
     vision_rainbow_lane_desc: "도로 오버레이와 탑뷰의 모델 경로를 무지개로 표시합니다. 차선과 경고는 유지되며 주행 제어에는 영향을 주지 않습니다.",
     vision_metric_limit: "제한 속도",
-    vision_metric_set: "설정 속도",
+    vision_metric_set: "크루즈 속도 상한",
     vision_metric_speed: "현재 속도",
     tracking_details: "추적 진단",
     tracking_prediction: "흐린 물체는 단기 예측입니다",

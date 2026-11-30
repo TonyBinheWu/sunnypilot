@@ -1589,3 +1589,219 @@ msgstr ""
 #: openpilot/selfdrive/ui/lib/model_choices.py
 msgid "Verification failed · select to retry"
 msgstr ""
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Road speed limit"
+msgstr ""
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Cruise ceiling"
+msgstr ""
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Following traffic"
+msgstr ""
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Following a camera lead"
+msgstr ""
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Approaching slower traffic"
+msgstr ""
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Vehicle cutting in"
+msgstr ""
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Gap opening, resuming cruise"
+msgstr ""
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Map curve speed"
+msgstr ""
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Curve speed limit"
+msgstr ""
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Model slowing for a curve"
+msgstr ""
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Model requests coasting"
+msgstr ""
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Model speed plan"
+msgstr ""
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Cruise acceleration limited"
+msgstr ""
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Gradual cruise acceleration"
+msgstr ""
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Standstill hold"
+msgstr ""
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Planned stop"
+msgstr ""
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "System requests deceleration"
+msgstr ""
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Waiting at signal"
+msgstr ""
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Slowing for signal"
+msgstr ""
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Forward collision warning"
+msgstr ""
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Driver pedal input"
+msgstr ""
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Vehicle speed limit"
+msgstr ""
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Upcoming turn"
+msgstr ""
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Navigation speed plan"
+msgstr ""
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Speed camera"
+msgstr ""
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Section speed limit"
+msgstr ""
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "School zone"
+msgstr ""
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Speed bump"
+msgstr ""
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Road warning"
+msgstr ""
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Navigation: turn left"
+msgstr ""
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Navigation: turn right"
+msgstr ""
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Navigation: keep left"
+msgstr ""
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Navigation: keep right"
+msgstr ""
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Navigation: sharp left"
+msgstr ""
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Navigation: sharp right"
+msgstr ""
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Navigation: continue straight"
+msgstr ""
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Navigation: U-turn"
+msgstr ""
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Navigation: roundabout"
+msgstr ""
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Changing lane left"
+msgstr ""
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Changing lane right"
+msgstr ""
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Waiting for traffic on the left"
+msgstr ""
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Waiting for traffic on the right"
+msgstr ""
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Preparing to change left"
+msgstr ""
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Preparing to change right"
+msgstr ""
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Speed reason unavailable"
+msgstr ""
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Factory cruise control"
+msgstr ""
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Longitudinal assist inactive"
+msgstr ""
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Accelerating to cruise limit"
+msgstr ""
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Cruise speed plan"
+msgstr ""
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Close radar target"
+msgstr ""
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Longitudinal planner limiting speed"
+msgstr ""
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Navigation: take left exit"
+msgstr ""
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Navigation: take right exit"
+msgstr ""
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Navigation: approaching destination"
+msgstr ""

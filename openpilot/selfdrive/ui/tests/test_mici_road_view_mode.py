@@ -37,7 +37,7 @@ def screen():
   view = namespace["AugmentedRoadView"]()
   for name in ("camera", "_refresh_plot_mode", "_switch_stream_if_needed", "_update_calibration",
                "_model_renderer", "_hud_renderer", "_vision_renderer", "_alert_renderer", "_driver_state_renderer",
-               "_traffic_light", "_confidence_ball", "_bookmark_icon", "_offroad_label", "_pm", "_overlay_state", "_selector", "client"):
+               "_traffic_light", "_confidence_ball", "_bookmark_icon", "_offroad_label", "_pm", "_overlay_state", "_selector", "_alpamayo_caption", "client"):
     setattr(view, name, Mock())
   view._reality = Mock(style={"scene_style": 0})
   view.stream_type = 0
@@ -111,6 +111,7 @@ def test_driving_scene_choice_preserves_alerts(screen, mode, cluster):
   view._render(None)
   assert view.camera.called == (mode == 1 and not cluster)
   assert view._reality.draw.called == (mode != 1 and not cluster)
+  assert view._hud_renderer.reality_hud == view._reality.draw.called
   if view._reality.draw.called:
     assert view._reality.draw.call_args.args[-1] == (mode == 2)
   view._alert_renderer.render.assert_called_once()

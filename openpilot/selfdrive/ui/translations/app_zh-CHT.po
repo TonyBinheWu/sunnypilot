@@ -2890,3 +2890,219 @@ msgstr "正在 eGPU 上驗證模型"
 #: openpilot/selfdrive/ui/lib/model_choices.py
 msgid "Verification failed · select to retry"
 msgstr "模型驗證失敗，點選可重試"
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Road speed limit"
+msgstr "道路速限"
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Cruise ceiling"
+msgstr "巡航上限"
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Following traffic"
+msgstr "跟隨前車"
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Following a camera lead"
+msgstr "跟隨鏡頭辨識的前車"
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Approaching slower traffic"
+msgstr "接近較慢的前車"
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Vehicle cutting in"
+msgstr "前車切入"
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Gap opening, resuming cruise"
+msgstr "前車拉遠，恢復巡航"
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Map curve speed"
+msgstr "地圖彎道限速"
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Curve speed limit"
+msgstr "彎道限速"
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Model slowing for a curve"
+msgstr "模型彎道減速"
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Model requests coasting"
+msgstr "模型要求滑行"
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Model speed plan"
+msgstr "模型規劃車速"
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Cruise acceleration limited"
+msgstr "巡航加速度受限"
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Gradual cruise acceleration"
+msgstr "平順恢復巡航速度"
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Standstill hold"
+msgstr "停車保持"
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Planned stop"
+msgstr "規劃停車"
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "System requests deceleration"
+msgstr "系統要求減速"
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Waiting at signal"
+msgstr "等待號誌起步"
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Slowing for signal"
+msgstr "號誌前減速"
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Forward collision warning"
+msgstr "前方碰撞警示"
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Driver pedal input"
+msgstr "駕駛踩下踏板"
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Vehicle speed limit"
+msgstr "原車速限"
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Upcoming turn"
+msgstr "前方轉彎減速"
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Navigation speed plan"
+msgstr "導航路段限速"
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Speed camera"
+msgstr "測速照相限速"
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Section speed limit"
+msgstr "區間限速"
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "School zone"
+msgstr "學校區域限速"
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Speed bump"
+msgstr "減速丘"
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Road warning"
+msgstr "道路警示減速"
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Navigation: turn left"
+msgstr "導航建議左轉"
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Navigation: turn right"
+msgstr "導航建議右轉"
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Navigation: keep left"
+msgstr "導航建議靠左"
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Navigation: keep right"
+msgstr "導航建議靠右"
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Navigation: sharp left"
+msgstr "導航建議左急轉"
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Navigation: sharp right"
+msgstr "導航建議右急轉"
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Navigation: continue straight"
+msgstr "導航建議直行"
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Navigation: U-turn"
+msgstr "導航建議迴轉"
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Navigation: roundabout"
+msgstr "導航建議進入圓環"
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Changing lane left"
+msgstr "正在向左換道"
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Changing lane right"
+msgstr "正在向右換道"
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Waiting for traffic on the left"
+msgstr "等待左側車輛通過"
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Waiting for traffic on the right"
+msgstr "等待右側車輛通過"
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Preparing to change left"
+msgstr "準備向左換道"
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Preparing to change right"
+msgstr "準備向右換道"
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Speed reason unavailable"
+msgstr "車速低於上限，原因未確認"
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Factory cruise control"
+msgstr "原廠巡航控制車速"
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Longitudinal assist inactive"
+msgstr "縱向輔助未介入"
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Accelerating to cruise limit"
+msgstr "正加速回到巡航上限"
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Cruise speed plan"
+msgstr "依巡航設定規劃車速"
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Close radar target"
+msgstr "雷達偵測到近距離目標"
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Longitudinal planner limiting speed"
+msgstr "縱向規劃器限制車速"
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Navigation: take left exit"
+msgstr "導航建議走左側出口"
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Navigation: take right exit"
+msgstr "導航建議走右側出口"
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Navigation: approaching destination"
+msgstr "導航即將抵達目的地"

@@ -46,7 +46,6 @@
     }
     const ceiling = state.cruiseCeilingKph;
     document.getElementById('plannerCeiling').textContent = Number.isFinite(ceiling) ? ceiling + ' km/h' : '—';
-    document.getElementById('visionSetSpeed').textContent = Number.isFinite(ceiling) ? ceiling : '—';
     for (const [id, key] of [['plannerProfile', 'profile'], ['speedConstraint', 'speed'], ['steeringInfluence', 'steering']]) {
       document.getElementById(id).textContent = key === 'profile' ? profile : describe(state[key]);
     }

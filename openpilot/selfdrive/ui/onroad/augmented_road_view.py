@@ -155,6 +155,7 @@ class AugmentedRoadView(CameraView):
       timing.call('model', self.model_renderer.render, self._content_rect)
       model_ms = (time.monotonic() - _t) * 1000.0
     _t = time.monotonic()
+    self._hud_renderer.reality_hud = reality
     timing.call('hud', self._hud_renderer.render, self._content_rect)  # includes plot when enabled
     alert = self.alert_renderer.get_alert(ui_state.sm)
     if ui_state.started and alert is None and not self._suppress_camera_for_cluster:
