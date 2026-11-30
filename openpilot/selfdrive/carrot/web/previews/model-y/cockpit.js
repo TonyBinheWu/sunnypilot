@@ -1,4 +1,4 @@
-import { createPreviewMap } from "./map/map.js";
+import { createMapAttribution, createPreviewMap } from "./map/map.js";
 import { createParkingView } from "./vehicle/parking-view.js";
 import { createLampPreview, lampPanel } from "./vehicle/lamp-preview.js";
 
@@ -40,13 +40,45 @@ const places = [
   {id:"memorial", name:"國父紀念館", address:"信義區 · 仁愛路四段"},
   {id:"park", name:"大安森林公園", address:"大安區 · 新生南路二段"},
 ];
-let selected = places[0], progress = 0, timer = null, started = 0;
+let selected = places[0], progress = 0, timer = null, started = null;
 let theme = "light";
 try { if (localStorage.getItem("carrot-model-y-preview-theme") === "dark") theme = "dark"; } catch {}
-const map = createPreviewMap($("#map"), {theme, onRouteSelect: (choice) => {
+const mapPane = $("#map");
+let map = null, camera = null, backdropCredit = null;
+function onRouteSelect(choice) {
   const place = places.find(p => p.id === (typeof choice === "string" ? choice : choice?.id));
   if (place && place !== selected) choosePlace(place);
-}});
+}
+function setBackdrop() {
+  if (map || document.hidden || !pageShown || backdropCredit?.dataset.theme === theme) return;
+  const image = theme === "dark"
+    ? new URL("./map/xinyi-dark.webp", import.meta.url)
+    : new URL("./map/xinyi-light.webp", import.meta.url);
+  mapPane.style.backgroundImage = 'url("' + image + '")';
+  backdropCredit?.remove();
+  backdropCredit = createMapAttribution(theme);
+  backdropCredit.dataset.theme = theme;
+  mapPane.append(backdropCredit);
+}
+function openMap() {
+  if (map || document.hidden || !pageShown) return;
+  backdropCredit?.remove();
+  backdropCredit = null;
+  mapPane.style.backgroundImage = "";
+  map = createPreviewMap(mapPane, {theme, camera, routeId:selected.id, onRouteSelect});
+  if (progress) map.setProgress(progress);
+  routeView();
+}
+function releaseMap() {
+  if (map) {
+    camera = map.getCamera();
+    map.destroy();
+    map = null;
+  }
+  backdropCredit?.remove();
+  backdropCredit = null;
+  mapPane.style.backgroundImage = "";
+}
 const sheet = $("#sheet"), sheetBody = $("#sheet-body");
 const dock = document.querySelector(".dock");
 const panels = [];
@@ -58,7 +90,7 @@ const vehicleLamps = createLampPreview(parking, displayVehicle);
 function displayVehicle(state) {
   const {live,gear,speed,mode,sourceLabel}=state;
   vehicleState=state;
-  if (live && timer !== null) stopRoute(0);
+  if (live && started !== null) stopRoute(0);
   const gearName=({P:"停車檔",D:"前進檔",R:"倒車檔",N:"空檔"})[gear] || gear || "檔位未知";
   const gears=$(".gears");
   if (gears.dataset.gear !== (gear||"unknown")) {
@@ -93,7 +125,8 @@ function applyTheme(value) {
   const toggle = $('button[data-action="theme"]');
   toggle.innerHTML = icon(value === "light" ? "moon" : "sun");
   toggle.setAttribute("aria-label", value === "light" ? "切換至深色外觀" : "切換至淺色外觀");
-  map.setTheme(value);
+  if (map) map.setTheme(value);
+  else if (backdropCredit) setBackdrop();
   parking.setTheme(value);
   try { localStorage.setItem("carrot-model-y-preview-theme",value); } catch {}
 }
@@ -105,11 +138,13 @@ function refreshTime() {
   $("#clock").textContent = nowClock.format(date); $("#date").textContent = nowDate.format(date);
   $("#clock").dateTime = date.toISOString();
 }
-refreshTime(); setInterval(refreshTime, 15000);
+let clockTimer = null;
 
 function setText(node, text) { if (node.textContent !== text) node.textContent = text; }
 function routeView() {
-  const active = timer !== null;
+  const active = started !== null;
+  vehicleLamps.setDriving(active);
+  if (!map) return;
   const route = map.getRoute();
   const label = active ? "模擬導航中" : progress === 1 ? "已抵達" : "路線預覽";
   setText($("#route-label"), active ? label + " · " + selected.name : label);
@@ -119,25 +154,25 @@ function routeView() {
   if (action.dataset.running === String(active)) return;
   action.dataset.running = String(active);
   action.innerHTML = icon(active ? "stop" : "navigate") + "<span>" + (active ? "結束模擬" : "模擬導航") + "</span>";
-  vehicleLamps.setDriving(active);
 }
 function stopRoute(position) {
-  if (timer !== null) clearInterval(timer);
-  timer = null; progress = position; map.setProgress?.(progress); routeView();
+  clearInterval(timer);
+  timer = null; started = null; progress = position; map?.setProgress(progress); routeView();
+}
+function tickRoute() {
+  progress = Math.min(1,(performance.now()-started)/40000);
+  if (progress === 1) stopRoute(1);
+  else { map?.setProgress(progress); routeView(); }
 }
 function runRoute() {
-  if (timer !== null) { stopRoute(0); return; }
-  progress = 0; started = performance.now(); map.recenter(); map.setProgress?.(0);
-  timer = setInterval(() => {
-    progress = Math.min(1,(performance.now()-started)/40000);
-    if (progress === 1) stopRoute(1);
-    else { map.setProgress?.(progress); routeView(); }
-  },500);
+  if (started !== null) { stopRoute(0); return; }
+  progress = 0; started = performance.now(); map.recenter(); map.setProgress(0);
+  timer = setInterval(tickRoute,500);
   routeView();
 }
 function choosePlace(place) {
   selected = place;
-  stopRoute(0); map.setRoute(place.id); map.recenter(); routeView();
+  stopRoute(0); map?.setRoute(place.id); map?.recenter(); routeView();
 }
 function listButton(action, title, graphic, detail="") {
   return '<button class="list-button" data-action="'+action+'">'+icon(graphic)+'<span><strong>'+title+'</strong>'+
@@ -181,7 +216,13 @@ function showPanel(name, push=true) {
   $('button[data-action="back"]').hidden = panels.length < 2;
   restoreCar();
   sheetBody.innerHTML = views[name][1](); sheet.scrollTop = 0;
-  if (name==="lamps") { $("#lamp-mount").append(carCanvas); parking.relocated(); vehicleLamps.bindPanel(); }
+  if (name==="lamps") {
+    $("#lamp-mount").append(carCanvas);
+    parking.relocated();
+    vehicleLamps.bindPanel();
+    if (map) releaseMap();
+    setBackdrop();
+  }
   const nav = ["vehicle","vision","logs","apps"].includes(name) ? name :
     name === "search" ? "map" : ["settings","tools"].includes(name) ? "apps" : "vehicle";
   selectDock(nav);
@@ -200,7 +241,10 @@ function back() {
   else dismiss();
 }
 sheet.addEventListener("close", () => {
+  if (sheet.open) return;
   restoreCar();
+  sheetBody.replaceChildren();
+  openMap();
   panels.length = 0; selectDock("map");
   if (panelOwner?.isConnected) panelOwner.focus({preventScroll:true});
   panelOwner = null;
@@ -244,7 +288,7 @@ document.addEventListener("click", e => {
     return;
   }
   switch (action) {
-    case "map": dismiss(); map.recenter(); break;
+    case "map": dismiss(); openMap(); map?.recenter(); break;
     case "close": dismiss(); break;
     case "back": back(); break;
     case "show-front": case "show-rear": parking.preset(action.slice(5)); break;
@@ -259,12 +303,8 @@ document.addEventListener("click", e => {
     case "fullscreen": fullscreen(); break;
   }
 });
-window.addEventListener("pagehide",()=>vehicleLamps.suspend());
-window.addEventListener("pageshow",()=>vehicleLamps.resume());
-vehicleLamps.update();
-routeView();
-
 const entry = new URLSearchParams(location.search).get("from");
+let pageShown = true, foreground = null;
 if (["web", "cockpit"].includes(entry) && ["http:", "https:"].includes(location.protocol)) {
   const returnLink = $("#device-return");
   const previous = document.referrer ? new URL(document.referrer) : null;
@@ -282,3 +322,29 @@ if (["web", "cockpit"].includes(entry) && ["http:", "https:"].includes(location.
   vehicleLamps.readCurrentDevice();
   showPanel("lamps");
 }
+function updateVisibility() {
+  const visible = pageShown && !document.hidden;
+  if (foreground === visible) return;
+  foreground = visible;
+  if (visible) {
+    refreshTime();
+    clockTimer = setInterval(refreshTime, 15000);
+    if (sheet.open && panels.at(-1) === "lamps") setBackdrop();
+    else openMap();
+    if (started !== null) {
+      tickRoute();
+      if (started !== null) timer = setInterval(tickRoute, 500);
+    }
+    vehicleLamps.resume();
+  } else {
+    clearInterval(clockTimer);
+    clearInterval(timer);
+    timer = clockTimer = null;
+    vehicleLamps.suspend();
+    releaseMap();
+  }
+}
+window.addEventListener("pagehide", () => { pageShown = false; updateVisibility(); });
+window.addEventListener("pageshow", () => { pageShown = true; updateVisibility(); });
+document.addEventListener("visibilitychange", updateVisibility);
+updateVisibility();

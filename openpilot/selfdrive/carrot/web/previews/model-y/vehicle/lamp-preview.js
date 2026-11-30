@@ -1,5 +1,4 @@
 import {readLampState,observeLampSupport} from "./lamp-state.js";
-import {createLampReceiver} from "./lamp-receiver.js";
 
 const UNKNOWN = readLampState(null,0,0);
 const keys = ["left","right","brake","lowBeam","highBeam"];
@@ -25,6 +24,7 @@ export function lampPanel() {
 export function createLampPreview(view, onVehicle) {
   const demo={turn:"dark",brake:false,lowBeam:false,highBeam:false};
   let live=false, status="", receiver=null, epoch=0, sample=null, sampleMs=null, error="";
+  let suspended = document.hidden;
   const seen = new Set();
   let phaseStart=0, timer=0, driving=false, lastHost="", current=UNKNOWN, previousVehicle="";
 
@@ -52,6 +52,7 @@ export function createLampPreview(view, onVehicle) {
   }
   function update() {
     clearTimeout(timer);
+    if (suspended) return;
     const now=performance.now();
     let data,stamp,gear,speed;
     if (live) {
@@ -59,7 +60,7 @@ export function createLampPreview(view, onVehicle) {
       const fresh=data?.canValid===true && data.canTimeout===false && Number.isFinite(stamp) && now>=stamp && now-stamp<500;
       gear=fresh ? gearLabels[data.gearShifter] || null : null;
       speed=fresh && Number.isFinite(data.vEgo) ? Math.round(Math.abs(data.vEgo)*3.6) : null;
-      if (fresh) timer=setTimeout(update, Math.max(1,Math.ceil(stamp+500-now)));
+      // The receiver owns the deadline for live samples and clears stale state.
     } else {
       const elapsed=Math.max(0,now-phaseStart);
       const lit=Math.floor(elapsed/420)%2===0;
@@ -84,7 +85,7 @@ export function createLampPreview(view, onVehicle) {
     epoch++;
     receiver?.close(); receiver=null; sample=null; sampleMs=null; error=""; seen.clear();
   }
-  function start(address) {
+  async function start(address) {
     let url;
     try {
       const input=address.trim();
@@ -97,7 +98,10 @@ export function createLampPreview(view, onVehicle) {
     } catch { error="請輸入車機網頁的 IP 或主機名稱與連接埠。"; refreshPanel(); return; }
     disconnect(); live=true; status="connecting"; const generation=epoch;
     update(); refreshPanel();
+    if (suspended) return;
     try {
+      const {createLampReceiver} = await import("./lamp-receiver.js");
+      if (generation !== epoch || suspended) return;
       receiver=createLampReceiver(url,{
         onSample:(data,at)=>{ if (generation!==epoch) return; sample=data; sampleMs=at; update(); },
         onStatus:next=>{
@@ -106,7 +110,10 @@ export function createLampPreview(view, onVehicle) {
           status=next; update();
         },
       });
-    } catch { status="disconnected"; error="無法建立唯讀連線，請確認位址與瀏覽器連線狀態。"; update(); }
+    } catch {
+      if (generation !== epoch) return;
+      status="disconnected"; error="無法建立唯讀連線，請確認位址與瀏覽器連線狀態。"; update();
+    }
   }
   function bindPanel() {
     const input=document.querySelector("#vehicle-host");
@@ -127,12 +134,20 @@ export function createLampPreview(view, onVehicle) {
     // The selection can change while the current flash phase is already dark.
     refreshPanel();
   }
-  document.addEventListener("visibilitychange",update);
   return {update,bindPanel,demoAction,
     readCurrentDevice() { start(location.host); },
-    resume() { if (live && !receiver && lastHost) start(lastHost); else update(); },
+    resume() {
+      const wasSuspended = suspended;
+      suspended = false;
+      if (wasSuspended && live && lastHost) start(lastHost);
+      else update();
+    },
     setDriving(value) { if (driving!==value) { driving=value; update(); } },
     get isLive() { return live; },
-    suspend() { if (live) { disconnect(); status="disconnected"; } clearTimeout(timer); },
+    suspend() {
+      if (live) { disconnect(); status="disconnected"; update(); }
+      suspended = true;
+      clearTimeout(timer);
+    },
   };
 }

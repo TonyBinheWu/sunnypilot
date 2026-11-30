@@ -29,20 +29,27 @@ const neighborhoods = [
   [2870, 1860, '信 義 區'], [1775, 1575, '大 安 區'], [2570, 915, '松 山 區'],
 ];
 const extent = [4096, 3072];
+// Literal URLs also let the single-file offline build embed every tile.
+const tileSources = [
+  new URL('./tile-0.json', import.meta.url), new URL('./tile-1.json', import.meta.url),
+  new URL('./tile-2.json', import.meta.url), new URL('./tile-3.json', import.meta.url),
+  new URL('./tile-4.json', import.meta.url), new URL('./tile-5.json', import.meta.url),
+  new URL('./tile-6.json', import.meta.url), new URL('./tile-7.json', import.meta.url),
+  new URL('./tile-8.json', import.meta.url), new URL('./tile-9.json', import.meta.url),
+  new URL('./tile-10.json', import.meta.url), new URL('./tile-11.json', import.meta.url),
+];
 const clamp = (n, a, b) => Math.min(Math.max(n, a), b);
 const font = (size, weight = 500) => weight + ' ' + size + 'px system-ui, "Microsoft JhengHei", sans-serif';
 const gap = (p, q) => Math.hypot(p.x - q.x, p.y - q.y);
 const between = (p, q) => ({ x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 });
 const turnLabels = { 'slight right': '微向右轉', 'slight left': '微向左轉', 'sharp right': '向右急轉', 'sharp left': '向左急轉', right: '右轉', left: '左轉', uturn: '迴轉', arrive: '抵達目的地' };
 
-export function createPreviewMap(container, { theme = 'light', onRouteSelect } = {}) {
-  const canvas = document.createElement('canvas');
-  canvas.className = 'map-vector-canvas';
-  canvas.style.cssText = 'position:absolute;inset:0;display:block;width:100%;height:100%;touch-action:none;cursor:grab;outline-offset:-3px';
-  canvas.tabIndex = 0;
-  canvas.setAttribute('role', 'region');
-  canvas.setAttribute('aria-label', '台北離線示範地圖，可拖曳、雙指縮放，或使用方向鍵與加減鍵');
-  if (getComputedStyle(container).position === 'static') container.style.position = 'relative';
+function styleCredits(credits, theme) {
+  credits.style.background = theme === 'dark' ? '#20252bcc' : '#f9f8f0c9';
+  credits.style.color = theme === 'dark' ? '#ced3d4' : '#51585a';
+}
+
+export function createMapAttribution(theme = 'light') {
   const credits = document.createElement('div');
   credits.className = 'map-vector-attribution';
   credits.style.cssText = 'position:absolute;inset:auto 5px 3px auto;z-index:1;display:flex;gap:4px;border-radius:3px;padding:1px 4px;font:9px/1.3 system-ui,sans-serif;white-space:nowrap;';
@@ -55,19 +62,37 @@ export function createPreviewMap(container, { theme = 'light', onRouteSelect } =
     link.style.cssText = 'color:inherit;text-decoration:none';
     credits.append(link);
   }
-  container.append(canvas, credits);
+  styleCredits(credits, theme);
+  return credits;
+}
+
+export function createPreviewMap(container, { theme = 'light', onRouteSelect, routeId = '101', camera } = {}) {
+  const canvas = document.createElement('canvas');
+  canvas.className = 'map-vector-canvas';
+  canvas.style.cssText = 'position:absolute;inset:0;display:block;width:100%;height:100%;touch-action:none;cursor:grab;outline-offset:-3px';
+  canvas.tabIndex = 0;
+  canvas.setAttribute('role', 'region');
+  canvas.setAttribute('aria-label', '台北離線示範地圖，可拖曳、雙指縮放，或使用方向鍵與加減鍵');
+  if (getComputedStyle(container).position === 'static') container.style.position = 'relative';
+  const credits = createMapAttribution(theme);
+  const retry = document.createElement('button');
+  retry.type = 'button';
+  retry.hidden = true;
+  retry.style.cssText = 'position:absolute;z-index:2;top:50%;left:50%;transform:translate(-50%,-50%);padding:8px 12px;border-radius:8px;background:Canvas;color:CanvasText';
+  container.append(canvas, credits, retry);
   const ctx = canvas.getContext('2d', { alpha: false });
   const paneElement = container.closest('.map-pane');
-  // Keep real street geometry static while the demonstration location advances.
-  const base = document.createElement('canvas');
-  let cacheKey = '', placeHits = [], progress = 0;
-  let mapData, tiles, failed = false, disposed = false, raf = 0;
+  let routeBackground = null, paintedKey = '', paintedProgress = null, placeHits = [], progress = 0;
+  let mapData, tiles = [], failed = false, disposed = false, raf = 0;
   let width = 0, height = 0, dpr = 1, scale = 1, homeScale = 1;
-  let center = [2300, 1780], routeId = '101', manual = false, hits = [];
+  let center = [2300, 1780], manual = false, hits = [];
+  if (routeId !== null && !Object.hasOwn(ROUTES, routeId)) routeId = '101';
   let pointerStart, moved = false;
   const pointers = new Map();
   const cancel = new AbortController();
   const listener = { signal: cancel.signal };
+  let resolveReady;
+  const ready = new Promise(resolve => { resolveReady = resolve; });
   function routeInfo() {
     if (!routeId) return null;
     const data = ROUTES[routeId];
@@ -118,7 +143,7 @@ export function createPreviewMap(container, { theme = 'light', onRouteSelect } =
     const rect = container.getBoundingClientRect();
     width = Math.max(1, Math.round(rect.width));
     height = Math.max(1, Math.round(rect.height));
-    dpr = Math.min(2, window.devicePixelRatio || 1, Math.max(1, Math.sqrt(3800000 / (width * height))));
+    dpr = Math.min(2, window.devicePixelRatio || 1, Math.sqrt(3800000 / (width * height)));
     const pixelsWide = Math.round(width * dpr), pixelsHigh = Math.round(height * dpr);
     if (canvas.width !== pixelsWide) canvas.width = pixelsWide;
     if (canvas.height !== pixelsHigh) canvas.height = pixelsHigh;
@@ -204,29 +229,107 @@ export function createPreviewMap(container, { theme = 'light', onRouteSelect } =
     schedule();
     return true;
   }
-  function setTheme(value) { theme = value === 'dark' ? 'dark' : 'light'; schedule(); }
+  function setTheme(value) {
+    theme = value === 'dark' ? 'dark' : 'light';
+    styleCredits(credits, theme);
+    schedule();
+  }
+  function clearTile(tile) {
+    tile.load?.controller?.abort();
+    tile.load = null;
+  }
+  function loadTile(tile) {
+    const load = { controller: new AbortController(), paths: null, done: false };
+    tile.load = load;
+    fetch(tile.source, { signal: load.controller.signal })
+      .then(response => {
+        if (tile.load !== load) return null;
+        if (!response.ok) throw new Error('Map tile ' + response.status);
+        return response.json();
+      }).then(paths => {
+        if (tile.load !== load) return;
+        const entries = Object.entries(paths);
+        if (!entries.length || entries.some(([, svg]) => typeof svg !== 'string' || !svg.startsWith('M'))) {
+          throw new Error('Invalid tile geometry');
+        }
+        load.paths = Object.fromEntries(entries.map(([key, svg]) => [key, new Path2D(svg)]));
+      }).catch(() => {
+        // A null paths collection marks the tile for explicit retry.
+        load.paths = null;
+      }).finally(() => {
+        if (tile.load !== load) return;
+        load.controller = null;
+        load.done = true;
+        schedule();
+      });
+  }
+  function releaseBackground() {
+    if (!routeBackground) return;
+    routeBackground.canvas.width = routeBackground.canvas.height = 0;
+    routeBackground = null;
+  }
+  // Only the route and its endpoints change during playback. Save that part
+  // of the underlying map without reserving another full-size display.
+  function cacheRouteBackground(points) {
+    if (progress <= 0 || progress >= 1) return;
+    let left = width, top = height, right = 0, bottom = 0;
+    for (const world of points) {
+      const [x, y] = project(world);
+      left = Math.min(left, x); right = Math.max(right, x);
+      top = Math.min(top, y); bottom = Math.max(bottom, y);
+    }
+    const x = Math.max(0, Math.floor((left - 25) * dpr)), y = Math.max(0, Math.floor((top - 30) * dpr));
+    const w = Math.min(canvas.width, Math.ceil((right + 25) * dpr)) - x;
+    const h = Math.min(canvas.height, Math.ceil((bottom + 25) * dpr)) - y;
+    // Redraw the vectors for long routes instead of growing the cache.
+    if (w <= 0 || h <= 0 || w * h > 262144) return;
+    const copy = document.createElement('canvas');
+    copy.width = w; copy.height = h;
+    copy.getContext('2d', { alpha: false }).drawImage(canvas, x, y, w, h, 0, 0, w, h);
+    routeBackground = {canvas: copy, x, y};
+  }
   function paint() {
     raf = 0;
+    if (disposed) return;
     const c = COLORS[theme] || COLORS.light;
     canvas.style.background = c.ground;
-    credits.style.background = theme === 'dark' ? '#20252bcc' : '#f9f8f0c9';
-    credits.style.color = theme === 'dark' ? '#ced3d4' : '#51585a';
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.fillStyle = c.ground;
-    ctx.fillRect(0, 0, width, height);
-    if (!tiles) {
-      if (failed) { ctx.font = font(14); ctx.fillStyle = c.street; ctx.textAlign = 'center'; ctx.fillText('預覽地圖資料未載入', width / 2, height / 2); }
+    if (!mapData) {
+      ctx.fillStyle = c.ground; ctx.fillRect(0, 0, width, height);
+      retry.hidden = !failed;
+      if (failed) retry.textContent = '預覽地圖未載入 · 重試';
       return;
     }
     const key = [width, height, dpr, theme, routeId, ...center, scale].join('/');
-    if (cacheKey === key) {
-      ctx.drawImage(base, 0, 0, width, height);
+    if (paintedKey === key && paintedProgress === progress) return;
+    if (paintedKey === key && routeBackground) {
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.drawImage(routeBackground.canvas, routeBackground.x, routeBackground.y);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       paintRoute();
+      paintedProgress = progress;
+      if (progress === 0 || progress === 1) releaseBackground();
       return;
     }
+    releaseBackground();
     const [ox, oy] = project([0, 0]);
-    const visible = tiles.filter(t => (t.at[0] + 1024) * scale + ox >= -12 && t.at[0] * scale + ox < width + 12
-      && (t.at[1] + 1024) * scale + oy >= -12 && t.at[1] * scale + oy < height + 12);
+    const visible = [];
+    for (const tile of tiles) {
+      const [x, y] = tile.at;
+      if ((x + 1024) * scale + ox >= -12 && x * scale + ox < width + 12 &&
+          (y + 1024) * scale + oy >= -12 && y * scale + oy < height + 12) {
+        if (!tile.load) loadTile(tile);
+        visible.push(tile);
+      } else if (tile.load) clearTile(tile);
+    }
+    // Leave the last complete image on screen until the new viewport is ready.
+    if (visible.some(tile => !tile.load.done)) {
+      hits = [];
+      paintedKey = '';
+      retry.hidden = true;
+      return;
+    }
+    ctx.fillStyle = c.ground; ctx.fillRect(0, 0, width, height);
     ctx.setTransform(dpr * scale, 0, 0, dpr * scale, dpr * ox, dpr * oy);
     ctx.lineJoin = 'round';
     ctx.lineCap = 'round';
@@ -234,9 +337,10 @@ export function createPreviewMap(container, { theme = 'light', onRouteSelect } =
       if (fill) ctx.fillStyle = fill;
       if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = w / scale; }
       for (const t of visible) {
-        if (!t.paths[key]) continue;
-        if (fill) ctx.fill(t.paths[key], 'nonzero');
-        if (stroke) ctx.stroke(t.paths[key]);
+        const path = t.load.paths?.[key];
+        if (!path) continue;
+        if (fill) ctx.fill(path, 'nonzero');
+        if (stroke) ctx.stroke(path);
       }
     };
     geometry('campus', c.campus);
@@ -298,12 +402,15 @@ export function createPreviewMap(container, { theme = 'light', onRouteSelect } =
       ctx.save(); ctx.translate(x, y); ctx.rotate(angle); outlined(name, 0, 0, c.street, labelSize); ctx.restore();
       reserve(x - w / 2 - 4, y - h / 2 - 3, w + 8, h + 6);
     }
-    base.width = canvas.width;
-    base.height = canvas.height;
-    base.getContext('2d').drawImage(canvas, 0, 0);
+    const complete = visible.every(tile => tile.load.paths);
+    retry.hidden = complete;
+    if (!complete) retry.textContent = '地圖圖磚未完整載入 · 重試';
+    cacheRouteBackground(r.points);
     placeHits = hits;
-    cacheKey = key;
+    paintedKey = key;
+    paintedProgress = progress;
     paintRoute();
+    resolveReady(complete);
   }
   function paintRoute() {
     const r = mapData.routes[routeId || '101'];
@@ -336,32 +443,65 @@ export function createPreviewMap(container, { theme = 'light', onRouteSelect } =
   observer.observe(container);
   for (const child of paneElement?.querySelectorAll('.destination,.map-search,.map-controls') || []) observer.observe(child);
   resized();
-  const ready = fetch(new URL('./xinyi.json', import.meta.url), { signal: cancel.signal }).then(res => {
-    if (!res.ok) throw new Error('Map ' + res.status);
-    return res.json();
-  }).then(data => {
-    if (disposed) return false;
-    mapData = data;
-    mapData.places.sort((a, b) => Number(!!namedPlaces[b[2]]) - Number(!!namedPlaces[a[2]]));
-    for (const r of Object.values(mapData.routes)) {
-      r.lengths = [0];
-      for (let i = 1; i < r.points.length; i++) {
-        const [x, y] = r.points[i], [a, b] = r.points[i - 1];
-        r.lengths.push(r.lengths.at(-1) + Math.hypot(x - a, y - b));
+  async function loadMetadata() {
+    try {
+      const response = await fetch(new URL('./xinyi.json', import.meta.url), { signal: cancel.signal });
+      if (disposed) return;
+      if (!response.ok) throw new Error('Map ' + response.status);
+      const data = await response.json();
+      if (disposed) return;
+      data.places.sort((a, b) => Number(!!namedPlaces[b[2]]) - Number(!!namedPlaces[a[2]]));
+      for (const r of Object.values(data.routes)) {
+        r.lengths = [0];
+        for (let i = 1; i < r.points.length; i++) {
+          const [x, y] = r.points[i], [a, b] = r.points[i - 1];
+          r.lengths.push(r.lengths.at(-1) + Math.hypot(x - a, y - b));
+        }
       }
+      tiles = data.tiles.map((at, index) => ({ at, source: tileSources[index], load: null }));
+      mapData = data;
+      fit(true);
+      if (camera?.routeId === routeId && camera.center?.length === 2 && camera.center.every(Number.isFinite) &&
+          Number.isFinite(camera.zoom) && camera.zoom > 0) {
+        center = camera.center.slice();
+        scale = homeScale * camera.zoom;
+        manual = true;
+        constrain();
+      }
+      cancelAnimationFrame(raf);
+      paint();
+    } catch {
+      if (!disposed) { failed = true; mapData = null; schedule(); }
+      resolveReady(false);
     }
-    tiles = data.tiles.map(tile => ({ at: tile.at, paths: Object.fromEntries(Object.entries(tile.paths).map(([key, d]) => [key, new Path2D(d)])) }));
-    fit(true);
-    cancelAnimationFrame(raf);
-    paint();
-    return true;
-  }).catch(() => { if (!disposed) { failed = true; schedule(); } return false; });
+  }
+  retry.addEventListener('click', () => {
+    if (retry.hidden) return;
+    retry.hidden = true;
+    if (!mapData) { failed = false; loadMetadata(); return; }
+    for (const tile of tiles) if (tile.load?.done && !tile.load.paths) clearTile(tile);
+    paintedKey = '';
+    schedule();
+  }, listener);
+  loadMetadata();
   return {
     ready, setTheme, setRoute, getRoute: routeInfo,
+    getCamera() { return manual ? { center: center.slice(), zoom: scale / homeScale, routeId } : null; },
     setProgress(value) { if (Number.isFinite(value)) { progress = clamp(value, 0, 1); schedule(); } },
     zoomBy(direction) { zoomAt(1.4 ** clamp(direction, -3, 3), width / 2, height / 2); },
     recenter() { fit(true); schedule(); },
-    destroy() { disposed = true; cancel.abort(); observer.disconnect(); cancelAnimationFrame(raf); canvas.remove(); credits.remove(); },
+    destroy() {
+      disposed = true;
+      cancel.abort();
+      observer.disconnect();
+      cancelAnimationFrame(raf);
+      for (const tile of tiles) clearTile(tile);
+      tiles = []; mapData = null; hits = []; placeHits = []; pointers.clear();
+      releaseBackground();
+      canvas.width = canvas.height = 0;
+      canvas.remove(); credits.remove(); retry.remove();
+      resolveReady(false);
+    },
   };
 }
 

@@ -10,12 +10,12 @@ const IDLE_MS = 6000;
 export function createParkingView(canvas) {
   let pose = {...HOME}, mode = null, theme = "light", lamps = {};
   let gesture = null, idle = 0, frame = 0, transition = null, dirty = true, destroyed = false;
-  let renderer;
+  let renderer = null, pageHidden = false;
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
 
   function draw(now) {
     frame = 0;
-    if (destroyed || document.hidden) return;
+    if (destroyed || document.hidden || pageHidden) return;
     if (transition) {
       const {from,to,start} = transition;
       const t = Math.min(1, Math.max(0,(now-start)/620));
@@ -32,7 +32,7 @@ export function createParkingView(canvas) {
   }
   function invalidate() {
     dirty = true;
-    if (!frame && !destroyed && !document.hidden) frame = requestAnimationFrame(draw);
+    if (!frame && !destroyed && !document.hidden && !pageHidden) frame = requestAnimationFrame(draw);
   }
   function stopIdle() { clearTimeout(idle); idle = 0; }
   function moveTo(target) {
@@ -84,22 +84,31 @@ export function createParkingView(canvas) {
     invalidate(); scheduleHome();
   }
   function visibility() {
-    if (document.hidden) {
+    if (destroyed) return;
+    if (document.hidden || pageHidden) {
       endGesture(); stopIdle(); cancelAnimationFrame(frame); frame = 0;
       transition = null; pose = {...(mode === "park" ? HOME : REAR)};
-    } else invalidate();
+      renderer?.destroy(); renderer = null;
+      return;
+    }
+    if (!renderer) {
+      renderer = createParkedCar(canvas,{onError:() => {
+        canvas.setAttribute("aria-label","3D 車輛畫面無法載入");
+      }});
+      renderer.draw({...pose,theme,lamps});
+    }
+    invalidate();
   }
   const listeners = new AbortController(), opts = {signal:listeners.signal};
   canvas.addEventListener("pointerdown",onDown,opts); canvas.addEventListener("pointermove",onMove,opts);
   for (const event of ["pointerup","pointercancel","lostpointercapture"]) canvas.addEventListener(event,onEnd,opts);
   canvas.addEventListener("keydown",onKey,opts);
   window.addEventListener("blur",endGesture,opts); document.addEventListener("visibilitychange",visibility,opts);
+  window.addEventListener("pagehide",()=>{ pageHidden=true; visibility(); },opts);
+  window.addEventListener("pageshow",()=>{ pageHidden=false; visibility(); },opts);
   const resize = new ResizeObserver(invalidate);
   resize.observe(canvas);
-  renderer = createParkedCar(canvas,{onReady:invalidate,onError:() => {
-    canvas.setAttribute("aria-label","3D 車輛畫面無法載入");
-  }});
-  invalidate();
+  visibility();
   return {
     setTheme(value) { if (theme !== value) { theme = value; invalidate(); } },
     setLamps(value) {
