@@ -61,6 +61,22 @@ def test_xiaoge_opencv_dependency_is_available_offline() -> None:
   assert _wheel_contains(wheel, "cv2/cv2.abi3.so")
 
 
+def test_native_scene_litert_is_available_offline() -> None:
+  wheel = Path(BASEDIR) / 'third_party/wheels/ai_edge_litert-2.4.1-cp312-cp312-manylinux_2_27_aarch64.whl'
+  assert hashlib.sha256(wheel.read_bytes()).hexdigest() == '27e7758ff1f233a38f45919bd1f628f6ff34ca43b4ff9e513f31a0e7f114f2e6'
+  assert _wheel_contains(wheel, 'ai_edge_litert/_pywrap_litert_interpreter_wrapper.so')
+  assert '"ai-edge-litert==2.4.1" 0' in (Path(BASEDIR) / 'launch_chffrplus.sh').read_text(encoding='utf-8')
+
+
+def test_front_occupancy_cpu_runtime_is_available_offline() -> None:
+  wheel = Path(BASEDIR) / 'third_party/wheels/onnxruntime-1.22.1-cp312-cp312-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl'
+  # Published SHA-256 of the CPython 3.12 Linux ARM64 wheel on PyPI.
+  assert hashlib.sha256(wheel.read_bytes()).hexdigest() == '984cea2a02fcc5dfea44ade9aca9fe0f7a8a2cd6f77c258fc4388238618f3928'
+  assert 'Name: onnxruntime' in _wheel_metadata(wheel)
+  assert _wheel_contains(wheel, 'onnxruntime/capi/onnxruntime_pybind11_state.cpython-312-aarch64-linux-gnu.so')
+  assert '"onnxruntime==1.22.1" 0' in (Path(BASEDIR) / 'launch_chffrplus.sh').read_text(encoding='utf-8')
+
+
 def test_legacy_native_build_dependencies_are_available_for_agnos_19() -> None:
   wheel_dir = Path(BASEDIR) / "third_party/wheels"
   expected = {

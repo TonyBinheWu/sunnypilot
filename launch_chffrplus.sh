@@ -150,6 +150,15 @@ function runtime_packages {
   "$check" "cv2; assert cv2.__version__ == '4.13.0'; assert hasattr(cv2.dnn, 'readNetFromONNX')" \
     "opencv-python-headless==4.13.0.92" 0
 
+  # Native 3D uses CPU LiteRT for two cameras and ONNX Runtime for occupancy.
+  # Both offline wheels use the image's NumPy and install only into pydeps.
+  if [ -f /TICI ] || [ -f /AGNOS ]; then
+    "$check" "ai_edge_litert.interpreter; from importlib.metadata import version; assert version('ai-edge-litert') == '2.4.1'" \
+      "ai-edge-litert==2.4.1" 0
+    "$check" "onnxruntime; assert onnxruntime.__version__ == '1.22.1'; assert 'CPUExecutionProvider' in onnxruntime.get_available_providers()" \
+      "onnxruntime==1.22.1" 0
+  fi
+
   # AGNOS 19 follows current comma, which no longer includes the legacy Eigen
   # and libjpeg wrappers used by this branch's rednose and JPEG encoder. Keep
   # those native headers/libraries available from official offline wheels.
