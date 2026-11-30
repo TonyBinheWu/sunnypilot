@@ -2,20 +2,27 @@ import math
 
 
 def sorento_road_limit_kph(sm, now):
-  """Current posted limit from the HUD's selected provider. Zero clears the overlay."""
-  def fresh(service):
+  """Prefer the selected route, or a connected phone's road sign when guidance is idle."""
+  def recent(service):
     stamp = sm.logMonoTime[service]
-    return sm.valid[service] and sm.alive[service] and stamp > 0 and 0 <= now - stamp < 2_000_000_000
+    return sm.alive[service] and stamp > 0 and 0 <= now - stamp < 2_000_000_000
 
-  if not fresh("navInstructionCarrot"):
+  if not recent("navInstructionCarrot"):
     return 0
   nav = sm["navInstructionCarrot"]
-  if nav.carrotSourceMonoTime <= 0 or not 0 <= now - nav.carrotSourceMonoTime < 2_000_000_000:
+  source = str(nav.carrotSource)
+  if sm.valid["navInstructionCarrot"]:
+    if nav.carrotSourceMonoTime <= 0 or not 0 <= now - nav.carrotSourceMonoTime < 2_000_000_000:
+      return 0
+    if source == "native":
+      kph = nav.speedLimit * 3.6
+      return round(kph) if math.isfinite(kph) and 1 <= kph <= 200.001 else 0
+    if source != "external":
+      return 0
+  elif source != "unknown" or nav.carrotSourceMonoTime != 0:
+    # An invalid named route is not an idle selector heartbeat.
     return 0
-  if str(nav.carrotSource) == "native":
-    kph = nav.speedLimit * 3.6
-    return round(kph) if math.isfinite(kph) and 1 <= kph <= 200.001 else 0
-  if str(nav.carrotSource) == "external" and fresh("carrotNavi"):
+  if sm.valid["carrotNavi"] and recent("carrotNavi"):
     data = sm["carrotNavi"]
     speed = data.speed
     stamp = speed.meta.receivedMonoTimeNanos

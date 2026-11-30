@@ -286,10 +286,11 @@ def sorento_cluster(monkeypatch):
   from openpilot.cereal import log
   db = "hyundai_canfd_generated"
   now = 3_000_000_000
-  names = {0x161: "ADRV_0x161", 0x162: "CCNC_0x162", 0x1ea: "ADRV_0x1ea"}
+  names = {0x161: "ADRV_0x161", 0x162: "CCNC_0x162", 0x1ea: "ADRV_0x1ea", 0x1b5: "CCNC_0x1B5"}
   packer, source = CANPacker(db), CANPacker(db)
   cam = CANParser(db, [(name, 20) for name in names.values()], 2)
-  cp = SimpleNamespace(flags=HyundaiFlags.CAMERA_SCC, carFingerprint=hyundaicanfd.CAR.KIA_SORENTO_2024, openpilotLongitudinalControl=True)
+  cp = SimpleNamespace(flags=HyundaiFlags.CAMERA_SCC, carFingerprint=hyundaicanfd.CAR.KIA_SORENTO_2024,
+                       openpilotLongitudinalControl=True, wheelbase=2.81, steerRatio=13.5)
   control = structs.CarControl(enabled=True, latActive=True)
   model = log.ModelDataV2.new_message(timestampEof=now)
   state = SimpleNamespace(out=structs.CarState(canValid=True, gearShifter="drive", vEgo=15.), modelV2=model,
@@ -300,8 +301,8 @@ def sorento_cluster(monkeypatch):
   config = {"HDPuse": 0}
   monkeypatch.setattr(hyundaicanfd, "Params", lambda: SimpleNamespace(get_int=lambda key: 0, get=config.get))
 
-  def send(hud=None, scene=None, animation=None, *, age=0, signs=True):
-    for address, fields in ((0x161, hud), (0x162, scene), (0x1ea, animation)):
+  def send(hud=None, scene=None, animation=None, *, lanes=None, lane_age=0, age=0, signs=True):
+    for address, fields in ((0x1b5, lanes), (0x161, hud), (0x162, scene), (0x1ea, animation)):
       if fields is None:
         continue
       name = names[address]
@@ -310,7 +311,8 @@ def sorento_cluster(monkeypatch):
       if address == 0x161:
         data[4] |= 0x80  # unnamed bit
       data[:2] = hyundaicanfd.hkg_can_fd_checksum(address, None, data).to_bytes(2, "little")
-      assert address in cam.update([now, [(address, bytes(data), 2)]])
+      stamp = now - lane_age if address == 0x1b5 else now
+      assert address in cam.update([stamp, [(address, bytes(data), 2)]])
       setattr(state, name.lower(), cam.vl[name])
     frames = {}
     for a, data, bus in hyundaicanfd.create_ccnc_messages(
@@ -419,6 +421,68 @@ def test_sorento_lane_change_requires_execution_and_camera_message(sorento_clust
   assert frames[0x161]["LANELINE_RIGHT"] == 4
 
 
+@pytest.mark.parametrize("left,right,quality_l,quality_r,age,expected", [
+  (-.005, -.005, 3, 3, 0, (4, 0)), (.005, .005, 3, 3, 0, (3, 1)),
+  (.005, -.005, 0, 3, 0, (4, 0)), (.005, -.005, 3, 3, 0, (0, 0)),
+  (.005, .005, 0, 2, 0, (0, 0)), (-.032768, .032767, 3, 3, 0, (0, 0)),
+  (0., 0., 3, 3, 0, (0, 0)), (.005, .005, 3, 3, 150_000_001, (0, 0)),
+])
+def test_sorento_curve_uses_camera_boundaries(sorento_cluster, left, right, quality_l, quality_r, age, expected):
+  f = sorento_cluster
+  f.state.out.steeringAngleDeg = 90.  # Wheel angle and lane changes must not create a road bend.
+  lanes = dict(LEFT_CURVATURE=left, RIGHT_CURVATURE=right, LEFT_QUAL=quality_l, RIGHT_QUAL=quality_r)
+  frames = f.send(hud={}, animation={}, lanes=lanes, lane_age=age)
+  for addr in (0x161, 0x1ea):
+    assert (frames[addr]["LANELINE_CURVATURE"], frames[addr]["LANELINE_CURVATURE_DIRECTION"]) == expected
+
+
+def test_sorento_curvature_preserves_original_and_releases(sorento_cluster):
+  f = sorento_cluster
+  lanes = {"LEFT_CURVATURE": -.005, "LEFT_QUAL": 3}
+  original = {"LANELINE_CURVATURE": 0, "LANELINE_CURVATURE_DIRECTION": 1}
+  frames = f.send(hud=original, animation=original, lanes=lanes)
+  for addr in (0x161, 0x1ea):
+    assert all(frames[addr][k] == v for k, v in original.items())
+  assert f.send(hud={}, animation={})[0x161]["LANELINE_CURVATURE"] == 4
+  assert f.send(hud={}, lanes={})[0x161]["LANELINE_CURVATURE"] == 0
+  f.control.latActive = False
+  assert f.send(hud={}, lanes=lanes)[0x161]["LANELINE_CURVATURE"] == 0
+  f.control.latActive = True
+  f.state.out.gearShifter = "reverse"
+  assert f.send(hud={}, lanes=lanes)[0x161]["LANELINE_CURVATURE"] == 0
+
+
+@pytest.mark.parametrize("side,checking,changing", [("left", 1, 3), ("right", 2, 4)])
+def test_sorento_cluster_distinguishes_checking_from_execution(sorento_cluster, side, checking, changing):
+  f = sorento_cluster
+  f.model.meta.laneChangeState, f.model.meta.laneChangeDirection = "preLaneChange", side
+  setattr(f.state.out, side + "Blinker", True)
+  frames = f.send(hud={})
+  assert set(frames) == {0x161}
+  hud = frames[0x161]
+  assert (hud["ALERTS_3"], hud["LANE_" + side.upper()], hud["LCA_" + side.upper() + "_ARROW"]) == (18, 0, 1)
+  assert not any(hud[f"SOUNDS_{i}"] for i in range(1, 5))
+  for warning in ({"ALERTS_2": 9}, {"ALERTS_3": 21}, {"BCA_LEFT": 2}, {"SOUNDS_1": 3}, {"BACKGROUND": 6}):
+    hud = f.send(hud=warning)[0x161]
+    assert hud["ALERTS_3"] == warning.get("ALERTS_3", 0)
+    assert all(hud[key] == val for key, val in warning.items())
+  f.control.hudControl.driverMonitoringAlert = 2
+  assert f.send(hud={})[0x161]["ALERTS_3"] == 0
+  f.control.hudControl.driverMonitoringAlert = 0
+  frames = f.send(hud={}, animation={})
+  assert (frames[0x161]["ALERTS_3"], frames[0x1ea]["LANE_CHANGING"]) == (0, checking)
+  assert not (frames[0x1ea]["LEFT_BLINK_HOLD"] or frames[0x1ea]["RIGHT_BLINK_HOLD"])
+  for stock in ({"LANE_CHANGING": 4}, {"HDA_MODE2": 5}, {"AUTOLANECHANGE_MSG": 2}):
+    assert f.send(animation=stock)[0x1ea]["LANE_CHANGING"] == stock.get("LANE_CHANGING", 0)
+  for phase in ("laneChangeStarting", "laneChangeFinishing"):
+    f.model.meta.laneChangeState = phase
+    frames = f.send(hud={}, animation={})
+    assert (frames[0x161]["LANE_" + side.upper()], frames[0x1ea]["LANE_CHANGING"]) == (1, changing)
+  f.model.meta.laneChangeState = "off"
+  frames = f.send(hud={}, animation={})
+  assert (frames[0x161]["LANE_" + side.upper()], frames[0x1ea]["LANE_CHANGING"]) == (0, 0)
+
+
 def test_sorento_radar_only_fills_empty_target_slots(sorento_cluster):
   from openpilot.cereal import log
   f = sorento_cluster
@@ -433,6 +497,19 @@ def test_sorento_radar_only_fills_empty_target_slots(sorento_cluster):
     radar.radarErrors.canError = fault
     out = f.send(hud={}, scene={})
     assert out[0x161]["TARGET"] == out[0x162]["FF_DETECT"] == 0
+
+
+@pytest.mark.parametrize("blocked", ["leftBlindspot", "rightBlinker", "steeringPressed", "stockAeb", "cruiseCancelState", "stale_model"])
+def test_sorento_check_surroundings_releases_on_interruption(sorento_cluster, blocked):
+  f = sorento_cluster
+  f.model.meta.laneChangeState, f.model.meta.laneChangeDirection = "preLaneChange", "left"
+  f.state.out.leftBlinker = True
+  assert f.send(hud={})[0x161]["ALERTS_3"] == 18
+  if blocked == "stale_model":
+    f.model.timestampEof -= 250_000_001
+  else:
+    setattr(f.state.out, blocked, True)
+  assert f.send(hud={})[0x161]["ALERTS_3"] == 0
 
 
 def test_sorento_navigation_requires_current_posted_limit_from_selected_source():
@@ -463,3 +540,28 @@ def test_sorento_navigation_requires_current_posted_limit_from_selected_source()
   assert sorento_road_limit_kph(sm, now+2_000_000_000) == 0
   sm.valid["navInstructionCarrot"] = False
   assert sorento_road_limit_kph(sm, now) == 0
+  # A live idle selector publishes an invalid, empty instruction. A connected
+  # phone can still send an explicitly observed road limit without a route.
+  nav.carrotSource, nav.carrotSourceMonoTime = "unknown", 0
+  speed.meta.receivedMonoTimeNanos = now
+  assert sorento_road_limit_kph(sm, now) == 60
+  navi.connected = False
+  assert sorento_road_limit_kph(sm, now) == 0
+  navi.connected = True
+  speed.roadLimitValid = False
+  assert sorento_road_limit_kph(sm, now) == 0
+  speed.roadLimitValid = True
+  sm.logMonoTime["navInstructionCarrot"] = now - 2_000_000_000
+  assert sorento_road_limit_kph(sm, now) == 0
+
+
+def test_sorento_camera_lane_measurement_is_optional_and_display_only():
+  from opendbc.car import Bus
+  from opendbc.car.hyundai.carstate import CarState
+  cp = structs.CarParams(carFingerprint=hyundaicanfd.CAR.KIA_SORENTO_2024, flags=int(HyundaiFlags.CAMERA_SCC))
+  cam = CarState.get_can_parsers_canfd(None, cp)[Bus.cam]
+  state = cam.message_states[0x1b5]
+  assert state.ignore_alive and state.ignore_counter
+  assert 0x1b5 not in cam.dat
+  cp.carFingerprint = hyundaicanfd.CAR.KIA_EV6
+  assert 0x1b5 not in CarState.get_can_parsers_canfd(None, cp)[Bus.cam].addresses

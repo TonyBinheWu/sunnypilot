@@ -774,7 +774,7 @@ def _ev6_indicator_fallback_allowed(parser, name, now):
   return last["HDA_MODE2"] in (0, 1, 2, 3) and not last["AUTOLANECHANGE_MSG"]
 
 
-def _ev6_three_lane_message(packer, bus, parser, now, corners, *, hold=None, camera=False, changing=0):
+def _ev6_three_lane_message(packer, bus, parser, now, corners, *, hold=None, camera=False, changing=0, show_check=False, lane_curve=None):
   name = "ADRV_0x1ea"
   stock = _fresh_cluster_rx(parser, name, 0x1EA, now)
   if camera and not stock:
@@ -792,9 +792,11 @@ def _ev6_three_lane_message(packer, bus, parser, now, corners, *, hold=None, cam
       edits["LANE_CHANGING"] = changing
     return [packer.make_can_msg(name, bus, {"SET_ME_FF": 0xff, **edits})]
 
-  if (camera and changing in (3, 4) and stock["LANE_CHANGING"] == 0 and stock["HDA_MODE2"] in (0, 1, 2)
-      and not stock["AUTOLANECHANGE_MSG"]):
-    edits["LANE_CHANGING"] = changing
+  if camera and stock["LANE_CHANGING"] == 0 and stock["HDA_MODE2"] in (0, 1, 2) and not stock["AUTOLANECHANGE_MSG"]:
+    if changing in (3, 4) or (show_check and changing in (1, 2)):
+      edits["LANE_CHANGING"] = changing
+  if lane_curve and not (stock["LANELINE_CURVATURE"] or stock["LANELINE_CURVATURE_DIRECTION"]):
+    edits.update(lane_curve)
 
   # Start with the validated wire image so unknown bits, HDA_MODE2 (including
   # cancel/fault), lane geometry and all occupied/hidden OEM slots survive.
@@ -1164,25 +1166,49 @@ def _cluster_cruise_display(CS, CC, hud_control, display_lead):
   return values
 
 
-def _sorento_maneuver(CC, CS, desire, now):
+def _sorento_lane_curve(CP, camera, now):
+  lane = _fresh_cluster_rx(camera, "CCNC_0x1B5", 0x1B5, now)
+  if not lane:
+    return None
+  # Only use measured, high-quality boundaries. The signed encoding saturates
+  # at either endpoint on this camera. Opposite bends cannot define one lane.
+  curves = [lane[f"{side}_CURVATURE"] for side in ("LEFT", "RIGHT") if lane[f"{side}_QUAL"] == 3
+            and -0.032768 < lane[f"{side}_CURVATURE"] < 0.032767]
+  if not curves or min(curves) < 0 < max(curves):
+    return None
+  curvature = sum(curves) / len(curves)  # camera coordinates: positive curves right
+  # Reuse the ccNC display scale of 3 steering-wheel degrees per step, using
+  # the observed lane radius instead of the wheel angle during a lane change.
+  angle = -math.degrees(math.atan(CP.wheelbase * curvature)) * CP.steerRatio
+  if not math.isfinite(angle):
+    return None
+  steps = round(angle / 3)
+  if not steps:
+    return None
+  return {"LANELINE_CURVATURE": min(abs(steps), 15) - int(steps < 0), "LANELINE_CURVATURE_DIRECTION": int(steps < 0)}
+
+
+def _sorento_lane_indications(CS, desire, now):
+  """Return the target-lane marking and the separate three-lane animation state."""
   md = CS.modelV2
-  if (desire not in (1, 2, 3, 4) or not CC.latActive or CS.trailer_connected or CS.out.cruiseCancelState or CS.out.steeringPressed
-      or CS.out.steerFaultTemporary or CS.out.steerFaultPermanent or (CS.out.leftBlinker and CS.out.rightBlinker)
+  if (CS.trailer_connected or CS.out.cruiseCancelState or CS.out.steeringPressed or CS.out.stockAeb or CS.out.stockFcw
+      or (CS.out.leftBlinker and CS.out.rightBlinker)
       or md is None or md.timestampEof <= 0 or not 0 <= now - md.timestampEof <= 250_000_000):
-    return 0
-  if desire in (3, 4):
-    expected = LaneChangeDirection.left if desire == 3 else LaneChangeDirection.right
-    if (md.meta.laneChangeState not in (LaneChangeState.laneChangeStarting, LaneChangeState.laneChangeFinishing)
-        or md.meta.laneChangeDirection != expected):
-      return 0
-  if (desire in (1, 3) and CS.out.leftBlindspot) or (desire in (2, 4) and CS.out.rightBlindspot):
-    return 0
-  return desire
+    return 0, 0
+  phase = md.meta.laneChangeState
+  side = desire if phase == LaneChangeState.off else md.meta.laneChangeDirection.raw
+  if side not in (LaneChangeDirection.left, LaneChangeDirection.right) or (CS.out.leftBlindspot if side == 1 else CS.out.rightBlindspot):
+    return 0, 0
+  if phase == LaneChangeState.preLaneChange:
+    lamp = CS.out.leftBlinker if side == 1 else CS.out.rightBlinker
+    return 0, (side if lamp and desire in (0, side + 2) else 0)
+  if phase in (LaneChangeState.laneChangeStarting, LaneChangeState.laneChangeFinishing) and desire in (0, side + 2):
+    return side, side + 2
+  return (side, 0) if phase == LaneChangeState.off else (0, 0)
 
 
-def _sorento_hud_edits(stock, values, CS, CC, hud, maneuver):
-  # Camera owns the lane geometry, targets, warning artwork, sounds and all
-  # undocumented bits. Overlay the existing cruise presentation on that frame.
+def _sorento_hud_edits(stock, values, CS, CC, hud, target_lane, check_surroundings, lane_curve):
+  # Overlay the existing cruise presentation on the stock wire image.
   edits = {key: values[key] for key in ("SETSPEED", "SETSPEED_HUD", "vSetDis", "DISTANCE",
                                        "DISTANCE_CAR", "DISTANCE_SPACING")}
   for key in ("HDA_ICON", "LFA_ICON", "CAR_CIRCLE"):
@@ -1205,8 +1231,14 @@ def _sorento_hud_edits(stock, values, CS, CC, hud, maneuver):
   elif stock["BACKGROUND"] == 0:
     edits["BACKGROUND"] = _select_cluster_background(CC.enabled, CC.latActive, False, 0)
 
-  if maneuver and not (stock["LANE_LEFT"] or stock["LANE_RIGHT"]):
-    edits.update(LANE_LEFT=int(maneuver in (1, 3)), LANE_RIGHT=int(maneuver in (2, 4)))
+  if lane_curve and not (stock["LANELINE_CURVATURE"] or stock["LANELINE_CURVATURE_DIRECTION"]):
+    edits.update(lane_curve)
+  if target_lane and not (stock["LANE_LEFT"] or stock["LANE_RIGHT"]):
+    edits.update(LANE_LEFT=int(target_lane == 1), LANE_RIGHT=int(target_lane == 2))
+  if (check_surroundings and str(hud.visualAlert) == "none" and not hud.driverMonitoringAlert and stock["BACKGROUND"] not in (4, 6)
+      and not (stock["BCA_LEFT"] or stock["BCA_RIGHT"] or stock["FCA_ICON"] or stock["FCA_ALT_ICON"] or stock["FCA_IMAGE"])
+      and not any(stock[f"ALERTS_{i}"] for i in range(1, 6)) and not any(stock[f"SOUNDS_{i}"] for i in range(1, 5))):
+    edits["ALERTS_3"] = 18  # OEM "Check surroundings" on clusters without the three-lane frame
   for side, blinker, blind, departing in (("LEFT", CS.out.leftBlinker, CS.out.leftBlindspot, hud.leftLaneDepart),
                                           ("RIGHT", CS.out.rightBlinker, CS.out.rightBlindspot, hud.rightLaneDepart)):
     if blinker and not stock[f"LCA_{side}_ARROW"]:
@@ -1335,13 +1367,19 @@ def create_ccnc_messages(CP, packer, CAN, frame, CC, CS, hud_control,
 
       camera = getattr(CS, "cp_cam", None) if sorento_display and CS.out.canValid and not CS.out.canTimeout else None
       sorento_hud = _fresh_cluster_rx(camera, "ADRV_0x161", 0x161, now_nanos)
-      sorento_maneuver = _sorento_maneuver(CC, CS, desire, now_nanos) if sorento_display and camera is not None else 0
+      target_lane, sorento_change = 0, 0
+      lane_curve = None
+      if (camera is not None and CC.latActive and CS.out.gearShifter == "drive" and CS.out.vEgo > 0
+          and not (CS.out.steerFaultTemporary or CS.out.steerFaultPermanent)):
+        target_lane, sorento_change = _sorento_lane_indications(CS, desire, now_nanos)
+        lane_curve = _sorento_lane_curve(CP, camera, now_nanos)
       radar = getattr(CS, "radarState", None)
       if sorento_display and not _fresh_display_radar(radar, now_nanos):
         radar = None
       if sorento_hud and CS.adrv_0x161 is not None:
         cruise = _cluster_cruise_display(CS, CC, hud_control, _display_lead(radar))
-        edits = _sorento_hud_edits(sorento_hud, cruise, CS, CC, hud_control, sorento_maneuver)
+        check_surroundings = sorento_change in (1, 2) and CS.adrv_0x1ea is None
+        edits = _sorento_hud_edits(sorento_hud, cruise, CS, CC, hud_control, target_lane, check_surroundings, lane_curve)
         ret.append(_patch_cluster_frame(packer, CAN.ECAN, camera, "ADRV_0x161", 0x161, sorento_hud, edits))
       elif not sorento_display and CS.adrv_0x161 is not None:
         values = copy.copy(CS.adrv_0x161)
@@ -1450,7 +1488,8 @@ def create_ccnc_messages(CP, packer, CAN, frame, CC, CS, hud_control,
         if external_hold in (1, 2, 3):
           hold = {1:0, 2:3, 3:4}[external_hold]
         if sorento_display:
-          ret.extend(_ev6_three_lane_message(packer, CAN.ECAN, camera, now_nanos, None, hold=hold, camera=True, changing=sorento_maneuver))
+          ret.extend(_ev6_three_lane_message(packer, CAN.ECAN, camera, now_nanos, None, hold=hold, camera=True,
+                                             changing=sorento_change, show_check=True, lane_curve=lane_curve))
         elif ev6_display:
           parser = getattr(CS, "cp_cam", None) if CS.out.canValid else None
           ret.extend(_ev6_three_lane_message(packer, CAN.ECAN, parser, now_nanos,

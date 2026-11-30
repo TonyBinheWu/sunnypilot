@@ -11,6 +11,7 @@ import pytest
 
 LAYOUTS = {0x161: 32, 0x162: 32, 0x1E0: 16, 0x1EA: 32, 0x200: 8}
 DIRECT_TX = 2048
+CANFD_ANGLE_CONTROL = 32768
 
 
 def checksum(address, data):
@@ -304,4 +305,12 @@ def test_direct_cluster_setting_preserves_control_fifo_and_reuse(native, address
       stock = message(address, counter=index, marker=64, length=size)
       results.append(hooks.rx(address, stock, 110000 + index * 10000, bus=2 - bus))
     return results
-  assert run(157) == run(157 | DIRECT_TX)
+  platform = 157
+  if address == 0xCB:
+    # LFA_ALT is exclusive to angle-control platforms. The dashboard option
+    # must preserve the rejection on torque cars, and the FIFO on angle cars.
+    for display_option in (0, DIRECT_TX):
+      hooks = Hooks(native, platform | display_option)
+      assert hooks.tx(address, checksum(address, bytearray(size)), bus=bus) == 0
+    platform |= CANFD_ANGLE_CONTROL
+  assert run(platform) == run(platform | DIRECT_TX)

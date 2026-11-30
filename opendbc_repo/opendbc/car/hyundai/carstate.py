@@ -1706,9 +1706,15 @@ class CarState(CarStateBase):
       # gate the value without making a counter/alive fault disable controls.
       pt_parser._add_message(EV_MODE_STATUS_MSG, math.nan, ignore_counter=True)
 
+    cam_parser = CANParser(DBC[CP.carFingerprint][Bus.pt], [], CAN.CAM)
+    if CP.carFingerprint == CAR.KIA_SORENTO_2024 and CP.flags & HyundaiFlags.CAMERA_SCC:
+      # Optional camera lane measurements for the OEM display. Their absence or
+      # counter gaps must not affect vehicle CAN health.
+      cam_parser._add_message("CCNC_0x1B5", math.nan, ignore_counter=True)
+
     return {
       Bus.pt: pt_parser,
-      Bus.cam: CANParser(DBC[CP.carFingerprint][Bus.pt], [], CAN.CAM),
+      Bus.cam: cam_parser,
       Bus.alt: CANParser(DBC[CP.carFingerprint][Bus.pt], alt_msgs, CAN.ACAN),
     }
 
