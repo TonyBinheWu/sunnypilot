@@ -246,7 +246,7 @@ class AutoDetector:
       return None
     sent = time.monotonic()
     self.channel.send(self.sequence)
-    if self.channel.poll(max(0., min(sent + timeout, deadline) - time.monotonic()))):
+    if self.channel.poll(max(0., min(sent + timeout, deadline) - time.monotonic())):
       token, boxes = self.channel.recv()
       received = time.monotonic()
       if token == self.sequence and received < deadline:

@@ -3,6 +3,7 @@
 Use the sensor dataset's split/log directory layout. Annotations are used for
 scoring after prediction. No cuboid, track ID or expected heading enters Lens.
 """
+
 import argparse
 from collections import Counter
 import csv
@@ -25,9 +26,13 @@ CAMERA = "ring_front_center"
 
 def rotation(row):
   w, x, y, z = (row[f"q{key}"] for key in "wxyz")
-  return np.array([[1 - 2*y*y - 2*z*z, 2*x*y - 2*z*w, 2*x*z + 2*y*w],
-                   [2*x*y + 2*z*w, 1 - 2*x*x - 2*z*z, 2*y*z - 2*x*w],
-                   [2*x*z - 2*y*w, 2*y*z + 2*x*w, 1 - 2*x*x - 2*y*y]])
+  return np.array(
+    [
+      [1 - 2 * y * y - 2 * z * z, 2 * x * y - 2 * z * w, 2 * x * z + 2 * y * w],
+      [2 * x * y + 2 * z * w, 1 - 2 * x * x - 2 * z * z, 2 * y * z - 2 * x * w],
+      [2 * x * z - 2 * y * w, 2 * y * z + 2 * x * w, 1 - 2 * x * x - 2 * y * y],
+    ]
+  )
 
 
 def position(row):
@@ -36,23 +41,23 @@ def position(row):
 
 def nearest(stamps, t):
   i = np.searchsorted(stamps, t)
-  return int(min(stamps[max(0, i-1):i+1], key=lambda stamp: abs(int(stamp) - t)))
+  return int(min(stamps[max(0, i - 1) : i + 1], key=lambda stamp: abs(int(stamp) - t)))
 
 
 def visible_box(ann, lidar_pose, camera_pose, extrinsics, intrinsics, size):
   dimensions = [ann["length_m"], ann["width_m"], ann["height_m"]]
-  corners = np.array(list(itertools.product((-.5, .5), repeat=3))) * dimensions
+  corners = np.array(list(itertools.product((-0.5, 0.5), repeat=3))) * dimensions
   ego = corners @ rotation(ann).T + position(ann)
   world = ego @ rotation(lidar_pose).T + position(lidar_pose)
   at_exposure = (world - position(camera_pose)) @ rotation(camera_pose)
   camera = (at_exposure - position(extrinsics)) @ rotation(extrinsics)
-  if camera[:, 2].min() < .1:
+  if camera[:, 2].min() < 0.1:
     return None
   uv = camera @ intrinsics.T
   uv = uv[:, :2] / uv[:, 2, None]
   low, high = uv.min(axis=0), uv.max(axis=0)
   lo, hi = np.maximum(low, 0), np.minimum(high, size)
-  if min(high-low) < 10 or min(hi-lo) <= 0 or np.prod(hi-lo) < .6*np.prod(high-low):
+  if min(high - low) < 10 or min(hi - lo) <= 0 or np.prod(hi - lo) < 0.6 * np.prod(high - low):
     return None
   return np.array([*(lo / size), *(hi / size)])
 
@@ -63,8 +68,8 @@ def preview(path):
     raise FileNotFoundError(path)
   h, w = bgr.shape[:2]
   flat = cv2.cvtColor(bgr, cv2.COLOR_BGR2YUV_I420).ravel()
-  y, u, v = np.split(flat, [w*h, w*h + w*h//4])
-  buf = SimpleNamespace(width=w, height=h, stride=w, uv_offset=w*h, data=np.concatenate((y, np.stack((u, v), axis=1).ravel())))
+  y, u, v = np.split(flat, [w * h, w * h + w * h // 4])
+  buf = SimpleNamespace(width=w, height=h, stride=w, uv_offset=w * h, data=np.concatenate((y, np.stack((u, v), axis=1).ravel())))
   return resized_bgr(buf, *preview_size(w, h))
 
 
@@ -89,9 +94,9 @@ def match_heading(frame, boxes, tracks, truth, sign):
   if not ranked:
     return {"status": "miss"}
   iou, box = max(ranked, key=lambda value: value[0])
-  if iou < .4:
+  if iou < 0.4:
     return {"status": "miss"}
-  point = project(box, frame.size, frame.inverse, frame.calibration[-1]) if box[0] >= 0 and box[0]+box[2] <= 1 else None
+  point = project(box, frame.size, frame.inverse, frame.calibration[-1]) if box[0] >= 0 and box[0] + box[2] <= 1 else None
   row = next((r for r in tracks if point and r[0] == "motorcycle" and math.dist(r[1:3], point) < 1e-4), None)
   result = {"iou": float(iou), "box": list(map(float, box))}
   if row is None:
@@ -101,16 +106,18 @@ def match_heading(frame, boxes, tracks, truth, sign):
     return {**result, "status": "unconfirmed"}
   lateral = math.sin(row[3]) * (1 if sign == "LtoR" else -1)
   status = "oblique"
-  if abs(lateral) >= math.sqrt(.5):
+  if abs(lateral) >= math.sqrt(0.5):
     status = "correct" if lateral > 0 else "opposite"
   return {**result, "status": status, "heading_rad": float(row[3])}
 
 
 def replay(root, clip, detector, stride):
   log = root / clip["split"] / clip["log"]
+
   def sensor_row(filename):
     records = feather.read_table(log / "calibration" / filename).to_pylist()
     return next(row for row in records if row["sensor_name"] == CAMERA)
+
   c, ext = sensor_row("intrinsics.feather"), sensor_row("egovehicle_SE3_sensor.feather")
   size = c["width_px"], c["height_px"]
   k = np.array([[c["fx_px"], 0, c["cx_px"]], [0, c["fy_px"], c["cy_px"]], [0, 0, 1]])
@@ -123,7 +130,7 @@ def replay(root, clip, detector, stride):
   labels = {a["timestamp_ns"]: a for a in track if a["category"] == "MOTORCYCLE"}
   first, last = int(clip["first_ns"]), int(clip["last_ns"])
   # Preserve the 1.6 s unscored warm-up and 5 Hz reference sampling.
-  ticks = lidar[max(0, int(np.searchsorted(lidar, first))-16):int(np.searchsorted(lidar, last))+1:2]
+  ticks = lidar[max(0, int(np.searchsorted(lidar, first)) - 16) : int(np.searchsorted(lidar, last)) + 1 : 2]
   camera_dir = log / "sensors/cameras" / CAMERA
   stamps = sorted(int(p.stem) for p in camera_dir.glob("*.jpg"))
   if not stamps:
@@ -134,19 +141,19 @@ def replay(root, clip, detector, stride):
     for i in range(phase, len(ticks), stride):
       t = ticks[i]
       ct = nearest(stamps, t)
-      if abs(t-ct) > 26_000_000:
+      if abs(t - ct) > 26_000_000:
         raise ValueError(f"Missing synchronized image for {clip['log']} at {t}")
-      ts, prev = nearest(pose_ts, ct), nearest(pose_ts, ct-100_000_000)
-      dt = (ts-prev)*1e-9
+      ts, prev = nearest(pose_ts, ct), nearest(pose_ts, ct - 100_000_000)
+      dt = (ts - prev) * 1e-9
       if dt <= 0:
         continue
       p, p0 = poses[ts], poses[prev]
-      speed = (rotation(p0).T @ (position(p)-position(p0)))[0] / dt
+      speed = (rotation(p0).T @ (position(p) - position(p0)))[0] / dt
       turn = rotation(p0).T @ rotation(p)
-      ego = (max(0., speed), -math.atan2(turn[1, 0], turn[0, 0])/dt) if speed > -.12 else None
-      elapsed = 1 + (ct-ticks[0])*1e-9
+      ego = (max(0.0, speed), -math.atan2(turn[1, 0], turn[0, 0]) / dt) if speed > -0.12 else None
+      elapsed = 1 + (ct - ticks[0]) * 1e-9
       img = preview(camera_dir / f"{ct}.jpg")
-      frame = LensFrame("road", i, round(elapsed*1e9), elapsed, img, size, inverse, (0., 0., 0., ext["tz_m"]), c["fx_px"], ego)
+      frame = LensFrame("road", i, round(elapsed * 1e9), elapsed, img, size, inverse, (0.0, 0.0, 0.0, ext["tz_m"]), c["fx_px"], ego)
       objects, _ = lens.classify(frame, observer)
       if first <= t <= last and t in labels:
         bounds = visible_box(labels[t], poses[t], p, ext, k, size)
@@ -168,7 +175,8 @@ def main():
     detector = RoadDetector()
   else:
     from openpilot.selfdrive.ui.onroad.scene_yolox import YoloDetector
-    detector = YoloDetector(.35, 640) if args.model == "quality" else YoloDetector(.25, 416)
+
+    detector = YoloDetector(0.35, 640) if args.model == "quality" else YoloDetector(0.25, 416)
   results = []
   with CLIPS.open(newline="") as f:
     for clip in csv.DictReader(f):
@@ -181,4 +189,3 @@ def main():
 
 if __name__ == "__main__":
   main()
-
