@@ -36,7 +36,8 @@ jobs:
           python-version: '3.12'
       - run: pip install Cython==3.2.9 setuptools scons pytest pytest-subtests numpy scipy pillow cffi setproctitle requests pycryptodome pyserial parameterized
       - name: Install pinned lat2v replay dependencies
-        run: python -m pip install --no-deps --only-binary=:all: --require-hashes -r openpilot/selfdrive/alpamayo/extras.txt
+        run: |
+          python -m pip install --no-deps --only-binary=:all: --require-hashes -r openpilot/selfdrive/alpamayo/extras.txt
       - name: Build production CAN kernels and safety hooks
         run: |
           scons -f tools/native_cpu/SConstruct -j2
