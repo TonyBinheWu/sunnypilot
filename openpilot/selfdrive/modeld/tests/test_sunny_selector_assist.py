@@ -1,3 +1,6 @@
+import hashlib
+from io import BytesIO
+
 import numpy as np
 import pytest
 
@@ -8,7 +11,7 @@ def test_choices_keep_named_aliases_and_freeze_boot(tmp_path, monkeypatch):
   monkeypatch.setenv('CARROT_BIG_MODEL_DIR', str(tmp_path))
   small = [k for k,v in sunny.catalog().items() if not v['big']]
   big = [k for k,v in sunny.catalog().items() if v['big']]
-  assert (len(small), len(big)) == (79,25)
+  assert (len(small), len(big)) == (79,26)
   assert len({v['sha256'] for v in sunny.catalog().values()}) == 101
   sunny.save('small', small[0])
   sunny.save('big', big[-1])
@@ -22,8 +25,58 @@ def test_choices_keep_named_aliases_and_freeze_boot(tmp_path, monkeypatch):
     sunny.select(False, small[-1], lambda:False)
 
 
+def test_versioned_external_choice_keeps_verified_source_and_independent_selection(tmp_path, monkeypatch):
+  monkeypatch.setenv('CARROT_BIG_MODEL_DIR', str(tmp_path))
+  key = sunny.ETCW_CHOICE
+  catalog = sunny.catalog()
+  source = catalog[sunny.ETCW]
+  alias = catalog[key]
+  assert key == f'{sunny.ETCW}-r{sunny.ETCW_REVISION}' and key != sunny.LAT2V
+  assert sunny.versioned_label('Example (Maker)', 3) == 'Example-3(Maker)'
+  assert alias == {**source, 'source_key': sunny.ETCW, 'name': sunny.versioned_label(sunny.LAT2V_NAME, sunny.ETCW_REVISION)}
+  assert [(big, name) for big, item, name in sunny.model_items() if item == key] == [(True, alias['name'])]
+  assert sunny.model_file(key) == sunny.model_file(sunny.ETCW)
+  with pytest.raises(ValueError, match='Park'):
+    sunny.choose_model(True, key, lambda: False)
+  with pytest.raises(ValueError, match='Park'):
+    sunny.choose_model(False, key, lambda: True)
+
+  # Exercise the real verified installer against a previously installed model with small fixture bytes.
+  payload = b'test driving graph'
+  sha = hashlib.sha256(payload).hexdigest()
+  entries = {**catalog, key: {**alias, 'sha256': sha}, sunny.ETCW: {**source, 'sha256': sha}}
+  monkeypatch.setattr(sunny, 'catalog', lambda: entries)
+  (sunny.runtime() / 'tinygrad').mkdir(parents=True)
+  (sunny.runtime() / 'tinygrad/__init__.py').touch()
+  warp = 'big_driving_warp_1344x760_tinygrad.pkl'
+  sunny.warp_directory().mkdir()
+  (sunny.warp_directory() / warp).write_bytes(b'warp')
+  monkeypatch.setattr(sunny, 'WARPS', {warp: (hashlib.sha256(b'warp').hexdigest(), 4)})
+  downloads = []
+
+  def corrupt_download(url, **kwargs):
+    downloads.append(url)
+    content = BytesIO(b'wrong')
+    content.headers = {}
+    return content
+
+  monkeypatch.setattr(sunny.urllib.request, 'urlopen', corrupt_download)
+  path = sunny.model_file(sunny.ETCW)
+  path.write_bytes(b'damaged cache')
+  with pytest.raises(ValueError, match='verification failed'):
+    sunny.choose_model(True, key, lambda: True)
+  assert sunny.key_for(True) is None and path.read_bytes() == b'damaged cache'
+  path.write_bytes(payload)
+  sunny.choose_model(True, key, lambda: True)
+  sunny.freeze_boot()
+  assert sunny.key_for(True) == sunny.key_for(True, boot=True) == key
+  assert sunny.lat2v_request() == {}
+  sunny.choose_model(True, sunny.ETCW, lambda: True)
+  assert sunny.key_for(True) == sunny.ETCW and sunny.key_for(True, boot=True) == key
+  assert downloads == [source['url']]
+
+
 def test_bad_download_does_not_replace_cache(tmp_path):
-  import hashlib
   src, dst = tmp_path/'payload', tmp_path/'cache'
   src.write_bytes(b'new')
   dst.write_bytes(b'old')
@@ -39,8 +92,6 @@ def test_bad_download_does_not_replace_cache(tmp_path):
 
 @pytest.mark.parametrize('known_size', [True, False])
 def test_download_counts_received_chunks_and_verifies_before_publication(tmp_path, monkeypatch, known_size):
-  import hashlib
-  from io import BytesIO
   payload = b'a' * (1 << 20) + b'end'
   source = BytesIO(payload)
   source.headers = {'Content-Length': str(len(payload))} if known_size else {}

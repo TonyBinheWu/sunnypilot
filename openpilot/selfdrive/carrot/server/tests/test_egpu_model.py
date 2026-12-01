@@ -600,7 +600,10 @@ def test_web_model_selector_without_egpu(feature, monkeypatch, tmp_path):
         return status['library']['selector']
       models = (await (await client.get('/api/driving-models/catalog')).json())['models']
       groups = {size: [r['id'] for r in models if r['source'] == 'sunnypilot' and r['size'] == size] for size in ('small', 'large')}
-      assert (len(groups['small']), len(groups['large'])) == (79, 25)
+      assert (len(groups['small']), len(groups['large'])) == (79, 26)
+      variant, = [r for r in models if r.get('source_model') == sunny.ETCW]
+      assert variant['id'] in groups['large'] and variant['id'] != sunny.ETCW
+      assert sunny.ETCW in groups['large']
       assert [r['id'] for r in models if r['size'] == 'small' and r['source'] == 'carrot-wip'] == ['cd210', 'mrlv2', 'rebel']
       assert (await state())['scene'] == -1
       assert (await change('scene', 2)).status == 200 and (await state())['scene'] == 2

@@ -20,6 +20,8 @@ from openpilot.common.model_download import copy_download, notify
 # paired with sunnypilot modeld_v2 at abada631, which reads both catalog generations.
 LAT2V = 'lat2v'
 ETCW = 'sunny-28-24-b42fec8f40'
+ETCW_REVISION = 2
+ETCW_CHOICE = f'{ETCW}-r{ETCW_REVISION}'
 LAT2V_NAME = 'lat2v (Nvidia)'
 LAT2V_PARK_MESSAGES = {
   'forced_offroad': 'Waiting for confirmed Park, standstill and inactive controls.',
@@ -37,9 +39,16 @@ WARPS = {
 }
 
 
+def versioned_label(label, revision):
+  family, separator, attribution = label.partition('(')
+  return f'{family.rstrip()}-{revision}{separator}{attribution}'
+
+
 @lru_cache(maxsize=1)
 def catalog():
-  return json.loads((library.DIRECTORY / 'sunnypilot.json').read_bytes())
+  entries = json.loads((library.DIRECTORY / 'sunnypilot.json').read_bytes())
+  entries[ETCW_CHOICE] = {**entries[ETCW], 'name': versioned_label(LAT2V_NAME, ETCW_REVISION), 'source_key': ETCW}
+  return entries
 
 
 def directory():

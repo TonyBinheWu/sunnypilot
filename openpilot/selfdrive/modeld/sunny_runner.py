@@ -21,7 +21,8 @@ class SunnyModelState:
   def __init__(self, width, height, key):
     entry = catalog.catalog()[key]
     self.usbgpu = entry['big']
-    self.key = key
+    # The selector remembers the chosen label. The worker and modelV2 report the model actually loaded.
+    self.key = entry.get('source_key', key)
     self.process = self.shared = self.connection = None
     self.stride, y_height, _, self.size = get_nv12_info(width, height)
     self.dims, self.uv_offset = (width, height), self.stride * y_height
@@ -32,7 +33,7 @@ class SunnyModelState:
         a, b = socket.socketpair()
         with a, b:
           self.connection = Connection(a.detach())
-          self.process = subprocess.Popen([sys.executable, '-m', 'openpilot.selfdrive.modeld.sunny_worker', key,
+          self.process = subprocess.Popen([sys.executable, '-m', 'openpilot.selfdrive.modeld.sunny_worker', self.key,
                                            str(width), str(height), str(b.fileno()), str(f.fileno()), str(os.getpid())],
                                           pass_fds=(b.fileno(), f.fileno()))
         self.views = dict.fromkeys(self.receive(105))

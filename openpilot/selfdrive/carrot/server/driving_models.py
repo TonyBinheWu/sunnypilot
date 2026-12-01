@@ -108,9 +108,14 @@ PUBLISHED_MODEL = web.AppKey('published_driving_model', PublishedModel)
 
 
 async def catalog(_request):
-  rows = [{'id': key, 'name': name, 'size': 'large' if big else 'small',
-           'source': 'sunnypilot' if key in sunny_models.catalog() else 'carrot-wip'}
-          for big, key, name in sunny_models.model_items()]
+  entries = sunny_models.catalog()
+  rows = []
+  for big, key, name in sunny_models.model_items():
+    row = {'id': key, 'name': name, 'size': 'large' if big else 'small',
+           'source': 'sunnypilot' if key in entries else 'carrot-wip'}
+    if source_key := entries.get(key, {}).get('source_key'):
+      row['source_model'] = source_key
+    rows.append(row)
   return web.json_response({'models': rows})
 
 
