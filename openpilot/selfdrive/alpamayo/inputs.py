@@ -5,29 +5,68 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np
-import torch
-from safetensors import safe_open
-from transformers.models.cosmos3_edge.modeling_cosmos3_edge import Cosmos3EdgeModel, Cosmos3EdgeVisionEmbeddings
-from alpamayo2_edge.chat_template import build_conversation
-from alpamayo2_edge.config import Alpamayo2EdgeConfig, build_alpamayo2_edge_tokenizer
-from alpamayo2_edge.helper import _tokenize_messages, get_processor
-from alpamayo2_edge.models.delta_tokenizer import DeltaTrajectoryTokenizer
-from alpamayo2_edge.sample import CAMERA_PIXEL_BOUNDS
+
+from openpilot.selfdrive.alpamayo.inference import sha
+
+
+def pinned_processor_inputs(root):
+  # Other checkpoints can add tokenizer files or templates which AutoProcessor must discover.
+  release = json.loads(Path(__file__).with_name('release.json').read_text(encoding='utf-8'))
+  if release['revision'] != '34c8c070b1557c8df79ebf3688ed0ff840f339a0':
+    return False
+  expected = {key.split('/', 1)[1]: value for key, value in release['files'].items() if key.startswith('checkpoint/')}
+  if any(path.name not in expected for path in root.iterdir() if not path.name.startswith('.')):
+    return False
+  inputs = ('config.json', 'model.safetensors.index.json', 'processor_config.json', 'tokenizer_config.json',
+            'chat_template.jinja', 'tokenizer.json')
+  return all((root/name).is_file() and sha(root/name) == expected[name]['sha256'] for name in inputs)
+
+
+def checkpoint_processor(root, config):
+  import transformers
+  if transformers.__version__ != '5.17.0' or not pinned_processor_inputs(root):
+    from alpamayo2_edge.config import build_alpamayo2_edge_tokenizer
+    from alpamayo2_edge.helper import get_processor
+    return get_processor(build_alpamayo2_edge_tokenizer(config._name_or_path), config)
+
+  # AutoTokenizer 5.17 deep-copies the Rust vocabulary, then NVIDIA's get_processor loads a second
+  # tokenizer. This release supplies a complete serialized backend and uses the saved left-padded tokenizer.
+  from transformers import AutoImageProcessor, AutoVideoProcessor, TokenizersBackend
+  from transformers.models.cosmos3_edge.processing_cosmos3_edge import Cosmos3EdgeProcessor
+  options = json.loads((root/'tokenizer_config.json').read_text(encoding='utf-8'))
+  options.pop('tokenizer_class')
+  tokenizer = TokenizersBackend(tokenizer_file=str(root/'tokenizer.json'), name_or_path=str(root), padding_side='left', **options)
+  for name in ('<i0>', '<i1000>', '<i3999>'):
+    if tokenizer.backend_tokenizer.token_to_id(name) is None:
+      raise ValueError(f'Checkpoint tokenizer is missing required trajectory token {name}')
+  if tokenizer.pad_token_id is None:
+    raise ValueError('Checkpoint tokenizer must define pad_token_id')
+  settings, kwargs = Cosmos3EdgeProcessor.get_processor_dict(root)
+  components = [AutoImageProcessor.from_pretrained(root), tokenizer, AutoVideoProcessor.from_pretrained(root)]
+  return Cosmos3EdgeProcessor.from_args_and_dict(components, settings, **kwargs)
 
 
 class InputAdapter:
   def __init__(self, checkpoint):
+    from alpamayo2_edge.config import Alpamayo2EdgeConfig
+    from safetensors import safe_open
     root = Path(checkpoint)
     self.config = Alpamayo2EdgeConfig(**json.loads((root/'config.json').read_text()))
     self.config._name_or_path = str(root.resolve())
-    self.tokenizer = build_alpamayo2_edge_tokenizer(self.config._name_or_path)
-    self.processor = get_processor(self.tokenizer, self.config)
+    self.processor = checkpoint_processor(root.resolve(), self.config)
+    self.tokenizer = self.processor.tokenizer
     name = 'vlm.model.visual.embeddings.position_embedding.weight'
     index = json.loads((root/'model.safetensors.index.json').read_text())['weight_map']
     with safe_open(root/index[name], framework='pt', device='cpu') as source:
       self.position_weight = source.get_tensor(name).reshape(16, 16, -1)
 
   def prepare(self, arrays):
+    import torch
+    from alpamayo2_edge.chat_template import build_conversation
+    from alpamayo2_edge.helper import _tokenize_messages
+    from alpamayo2_edge.models.delta_tokenizer import DeltaTrajectoryTokenizer
+    from alpamayo2_edge.sample import CAMERA_PIXEL_BOUNDS
+    from transformers.models.cosmos3_edge.modeling_cosmos3_edge import Cosmos3EdgeModel, Cosmos3EdgeVisionEmbeddings
     data = {k: v if k == 'nav_text' else torch.from_numpy(np.array(v, copy=True)) for k, v in arrays.items()}
     if (data['camera_indices'].tolist() != [1]*5+[6]*5 or data['image_frames'].dtype != torch.uint8 or
         data['image_frames'].shape != (10, 1, 3, 432, 768) or data['ego_history_xyz'].shape != (1, 20, 3) or

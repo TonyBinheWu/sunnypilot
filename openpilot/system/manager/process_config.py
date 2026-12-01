@@ -26,6 +26,9 @@ def formosalink_enabled(started: bool, params: Params, CP: car.CarParams) -> boo
 def lat2v_chinese_subtitles(started: bool, params: Params, CP: car.CarParams) -> bool:
   if not started or params.get("LanguageSetting") not in ("main_zh-CHT", "zh-CHT", "main_zh-CHS", "zh-CHS"):
     return False
+  # Captions belong to an accepted plan. Leave host memory to the loader until stable plans exist.
+  if not (params.get_bool("UsbGpuActive") or params.get_bool("Lat2vWaitingDisengaged")):
+    return False
   from openpilot.selfdrive.alpamayo.install import subtitles_ready
   return lat2v_enabled(started, params, CP) and subtitles_ready()
 
