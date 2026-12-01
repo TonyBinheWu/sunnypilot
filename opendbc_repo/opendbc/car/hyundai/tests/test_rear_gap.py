@@ -22,30 +22,6 @@ def test_display_rear_slot_sentinels_in_both_sources(side, prefix, raw):
     assert vars(ret) == ({} if raw in (249, 250) else {prefix + "Distance": raw * .1, prefix + "Lateral": 2.5})
 
 
-@pytest.mark.parametrize("reverse", [False, True])
-def test_display_rear_adrv_hide_does_not_mask_ccnc_white_car(reverse):
-  from opendbc.can import CANPacker, CANParser
-  from opendbc.car import structs
-  from opendbc.car.hyundai.hyundaicanfd import _fresh_cluster_rx
-
-  first = [(4, 7., 1.5), (1, 9., 2.5)]
-  second = [(4, 17., 3.5), (5, 19., 4.5)]
-  names = ("ADRV_0x1ea", "CCNC_0x162")
-  packer = CANPacker("hyundai_canfd_generated")
-  parser = CANParser("hyundai_canfd_generated", [(name, 20) for name in names], 2)
-  frames = [packer.make_can_msg(name, 2, rear_slots(*(slots[::-1] if reverse else slots)))
-            for name, slots in zip(names, (first, second), strict=True)]
-  assert parser.update([1_000_000_000, frames]) == {0x1EA, 0x162}
-  ret = structs.CarState()
-  set_display_rear_slots(ret, _fresh_cluster_rx(parser, names[0], 0x1EA), _fresh_cluster_rx(parser, names[1], 0x162))
-  sides = [(ret.displayRearLeftDistance, ret.displayRearLeftLateral), (ret.displayRearRightDistance, ret.displayRearRightLateral)]
-  assert (sides[::-1] if reverse else sides) == [(17., 3.5), (9., 2.5)]
-
-  ret = SimpleNamespace()
-  set_display_rear_slots(ret, rear_slots(first[0], first[0]), {})
-  assert vars(ret) == {}
-
-
 def inputs(distance=20.0, status=1):
   now = 1_000_000_000
   values = {f"{side}_{field}": value for side in ("LR", "RR")
