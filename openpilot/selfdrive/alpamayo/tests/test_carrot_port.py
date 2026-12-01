@@ -17,6 +17,47 @@ from openpilot.selfdrive.alpamayo.selected.frozen import manifest, verify_assets
 from openpilot.selfdrive.controls.lib.near_radar import ClosingLead, occupied_side
 
 
+@pytest.mark.parametrize('worker_ready', [False, True])
+def test_supervisor_defers_both_camera_histories_until_worker_warmup(tmp_path, monkeypatch, worker_ready):
+  from openpilot.selfdrive.alpamayo import capture, runtime, shadowd
+  from openpilot.selfdrive.alpamayo.frontend import Store
+  producer = capture.NativeProducer(Store())
+  started = []
+  monkeypatch.setattr(producer, '_start_thread', lambda fn, *args: started.append((fn.__name__, args[:1])))
+  monkeypatch.setattr(capture, 'NativeProducer', lambda store: producer)
+  monkeypatch.setattr(shadowd, 'planner_mode', lambda: False)
+  monkeypatch.setattr(runtime, 'memory_ok', lambda: True)
+  monkeypatch.setattr(runtime, 'storage_ok', lambda *args: True)
+  child = SimpleNamespace(returncode=None)
+  child.poll = lambda: child.returncode
+  monkeypatch.setattr(shadowd.subprocess, 'Popen', lambda *args, **kwargs: child)
+  monkeypatch.setattr(shadowd, 'stop_worker', lambda _: None)
+  tick = 0
+
+  def health():
+    producer.health = dict(device_valid=True, model_alive=True, thermal_status='green',
+                           time_ns=shadowd.time.monotonic_ns(), model_age_ns=0)
+
+  def advance(_):
+    nonlocal tick
+    tick += 1
+    if tick == 1:
+      assert started == [('states', ())]
+      if worker_ready:
+        (tmp_path/'ready.json').write_text('{}')
+      else:
+        child.returncode = 1
+    if tick == 3:
+      raise KeyboardInterrupt
+    health()
+
+  monkeypatch.setattr(producer.stop, 'wait', advance)
+  health()
+  with pytest.raises(KeyboardInterrupt if worker_ready else shadowd.WorkerStopped):
+    shadowd.supervise({'period_ms': 0, 'tinygrad': str(tmp_path)}, 'config', 'python', tmp_path, tmp_path, tmp_path, 'boot')
+  assert started == [('states', ())] + ([('camera', (1,)), ('camera', (6,))] if worker_ready else [])
+
+
 def test_debug_model_comparison_cannot_stop_live_capture(monkeypatch):
   from openpilot import cereal
   from openpilot.selfdrive.alpamayo.capture import SmallModelOutput

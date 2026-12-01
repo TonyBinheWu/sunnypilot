@@ -137,6 +137,13 @@ test("delivery failures explain automatic recovery and installed files do not im
   assert.equal(diagnostics.hidden, false);
   assert.equal(diagnostics.download, "lat2v-diagnostics.json");
   assert.equal(diagnostics.href, "./api/egpu/model/lat2v/diagnostics");
+  for (const [state, title] of [["lat2v_retrying", "Retrying lat2v after an error"],
+                               ["lat2v_waiting_plan", "lat2v warmup complete · waiting for plans"]]) {
+    CarrotEgpuModel.render({ available: true, state, model_id: "lat2v", compiled: true, active: false });
+    assert.equal(elements.get("egpuModelState").textContent, title);
+    assert.match(elements.get("egpuModelDetail").textContent, /internal model continues driving/i);
+    assert.equal(diagnostics.hidden, false);
+  }
   CarrotEgpuModel.render({ available: true, state: "error", error_code: "future_code", detail: "internal stack trace" });
   assert.equal(diagnostics.hidden, true);
   assert.match(elements.get("egpuModelDetail").textContent, /screenshot/);

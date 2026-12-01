@@ -129,14 +129,18 @@ class NativeProducer:
                      'thermal_status': str(sm['deviceState'].thermalStatus)}
       self.stop.wait(.005)
 
-  def start(self):
+  def _start_thread(self, work, *args):
+    thread = threading.Thread(target=self.guarded, args=(work, *args), daemon=True)
+    self.threads.append(thread)
+    thread.start()
+
+  def start_states(self):
+    self._start_thread(self.states)
+
+  def start_cameras(self):
     from msgq.visionipc import VisionStreamType
-    jobs = [(self.camera, (1, VisionStreamType.VISION_STREAM_WIDE_ROAD)),
-            (self.camera, (6, VisionStreamType.VISION_STREAM_ROAD)), (self.states, ())]
-    for work, args in jobs:
-      thread = threading.Thread(target=self.guarded, args=(work, *args), daemon=True)
-      self.threads.append(thread)
-      thread.start()
+    self._start_thread(self.camera, 1, VisionStreamType.VISION_STREAM_WIDE_ROAD)
+    self._start_thread(self.camera, 6, VisionStreamType.VISION_STREAM_ROAD)
 
   def close(self):
     self.stop.set()

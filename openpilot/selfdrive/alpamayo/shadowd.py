@@ -180,6 +180,7 @@ def supervise(config, config_path, python, root, handoff, cache, boot):
       pm.send('alpamayoPlan', msg)
   store = Store()
   producer = NativeProducer(store)
+  cameras_started = False
   child = None
   worker_start = working_since = None
   next_check, last_ticks = 0., None
@@ -191,7 +192,7 @@ def supervise(config, config_path, python, root, handoff, cache, boot):
   last_priors, early_slot, last_slot_start = {}, None, None
   predicted, flips, flips_until = {}, {}, 0  # Early predictions and recent +-1 frame flips of the selected priors.
   try:
-    producer.start()
+    producer.start_states()
     with (root/'worker.log').open('xb') as log:
       while True:
         health = producer.health
@@ -231,6 +232,10 @@ def supervise(config, config_path, python, root, handoff, cache, boot):
         if not model_healthy:
           producer.stop.wait(.05)
           continue
+        if ready and not cameras_started:
+          # Warmup uses the model's own inputs. Fill the two camera histories only once live slots can use them.
+          producer.start_cameras()
+          cameras_started = True
         if (handoff/'working.bin').exists() or (handoff/'pending.bin').exists():
           elapsed = time.monotonic()
           if working_since is None:
@@ -373,16 +378,16 @@ def supervise(config, config_path, python, root, handoff, cache, boot):
 
 if __name__ == '__main__':
   if len(sys.argv) == 4:
-    if not planner_mode():
-      raise RuntimeError('lat2v is not the installed boot selection')
     # msgq publishers wake readers with SIGUSR2 by thread ID and keep the IDs of readers that exited. After the kernel
     # reuses such an ID for a thread of this worker, which does not use msgq, the default action killed the worker
     # mid-drive (exit -12, Karel 2026-11-22). Ignore it; compiler child processes inherit the setting.
     signal.signal(signal.SIGUSR2, signal.SIG_IGN)
     # runtime.worker moves per-slot threads to cores 5 and 7 once the onroad policy brings them online.
-    os.sched_setaffinity(0, set(range(6)))
-    from openpilot.selfdrive.alpamayo.runtime import worker
     try:
+      if not planner_mode():
+        raise RuntimeError('lat2v is not the installed boot selection')
+      os.sched_setaffinity(0, set(range(6)))
+      from openpilot.selfdrive.alpamayo.runtime import worker
       worker(json.loads(Path(sys.argv[1]).read_text()), sys.argv[2], sys.argv[3])
     except Exception as exc:
       record_failure(Path(sys.argv[2]), 'worker', exc)

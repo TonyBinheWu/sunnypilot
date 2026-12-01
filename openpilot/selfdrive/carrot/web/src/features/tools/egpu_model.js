@@ -9,6 +9,10 @@ let lastStatus = null;
 let restartPending = false;
 
 const FALLBACK_STRINGS = {
+  lat2v_retrying: "Retrying lat2v after an error",
+  lat2v_retrying_detail: "The previous attempt stopped. The internal model continues driving while lat2v restarts. Diagnostics include the last recorded error.",
+  lat2v_waiting_plan: "lat2v warmup complete · waiting for plans",
+  lat2v_waiting_plan_detail: "The eGPU completed warmup. The internal model continues driving until lat2v supplies stable, valid plans and both controls are disengaged.",
   lat2v_warming: "Warming up lat2v",
   lat2v_warming_detail: "The internal model provides driving actions while lat2v prepares its first usable plans.",
   waiting_disengaged: "lat2v ready · waiting to switch",

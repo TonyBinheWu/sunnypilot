@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import asyncio
+import heapq
 import json
+import os
 import time
 from contextlib import suppress
 from datetime import UTC, datetime
@@ -48,6 +50,20 @@ def build_status_payload(params: Any | None = None) -> dict[str, Any]:
     state = ('installed' if active else 'lat2v_unavailable' if failed and compiled else 'lat2v_prepare' if not compiled else
              'waiting_disengaged' if waiting else
              'lat2v_warming' if _params_bool(params, 'UsbGpuLoading') else 'installed')
+    if state == 'lat2v_warming':
+      from openpilot.common.big_model_catalog import boot_id
+      from openpilot.selfdrive.alpamayo.install import ROOT
+      latest, failure = lat2v_attempt_history(ROOT/'output', boot_id())
+      if latest and failure and latest['started_ns'] == failure['started_ns']:
+        state = 'lat2v_unavailable'
+      elif latest and latest['warmup_completed']:
+        state = 'lat2v_waiting_plan'
+      elif latest and failure:
+        error = failure.get('supervisor-error') or failure.get('worker-error') or {}
+        ended = error.get('time_ns')
+        # Only label consecutive attempts. An exit from a previous drive on this boot is historical.
+        if type(ended) is int and 0 <= latest['started_ns'] - ended < 60_000_000_000:
+          state = 'lat2v_retrying'
     return dict(ok=True, available=True, display_name=sunny_models.LAT2V_NAME, model_id=sunny_models.LAT2V,
                 state=state,
                 compiled=compiled, active=active, can_restart=False, engaged=_params_bool(params, 'IsEngaged'),
@@ -160,7 +176,7 @@ async def api_status(request: web.Request) -> web.Response:
   library, selector = await asyncio.gather(asyncio.to_thread(status),
                                           asyncio.to_thread(driving_models.selection_status, driving_models.device_params()))
   selector['job'] = request.app[driving_models.PREPARATION].job
-  payload = build_status_payload()
+  payload = await asyncio.to_thread(build_status_payload)
   selector['runtime'] = published_status(payload, request.app[driving_models.PUBLISHED_MODEL].read(selector['offroad']))
   return web.json_response({**payload, 'jetlink': jetlink_diagnostics(),
                             'library': {**library, 'selector': selector}}, headers={'Cache-Control': 'no-store'})
@@ -186,15 +202,9 @@ async def api_diagnostics(request: web.Request) -> web.Response:
                                     'Content-Disposition': 'attachment; filename="egpu-diagnostics.json"'})
 
 
-def latest_lat2v_attempt(output, boot):
-  """Read only bounded status files for the newest attempt in this boot."""
-  prefix = boot+'-'
-  try:
-    attempts = [(int(p.name[len(prefix):]), p) for p in output.glob(prefix+'*')
-                if p.name[len(prefix):].isascii() and p.name[len(prefix):].isdigit() and p.is_dir()]
-    if not attempts:
-      return None
-    started, folder = max(attempts)
+def lat2v_attempt_history(output, boot, *, include_previous_boot=False):
+  """Keep the newest attempt and the last recorded exception separate across supervisor restarts."""
+  def read_attempt(started, folder):
     result = {'started_ns': started, 'warmup_completed': (folder/'ready.json').is_file()}
     for key in ('worker-error', 'supervisor-error', 'unavailable'):
       try:
@@ -205,8 +215,35 @@ def latest_lat2v_attempt(output, boot):
       except (OSError, ValueError):
         pass
     return result
+
+  def attempts(entries, current):
+    for entry in entries:
+      prefix, _, suffix = entry.name.rpartition('-')
+      if (prefix == boot) != current or not suffix.isascii() or not suffix.isdecimal() or len(suffix) > 20:
+        continue
+      try:
+        if entry.is_dir(follow_symlinks=False):
+          started = int(suffix)
+          yield (started if current else entry.stat(follow_symlinks=False).st_mtime_ns, started, Path(entry.path))
+      except OSError:
+        continue  # Concurrent session pruning.
+
+  latest = None
+  try:
+    for current in ((True, False) if include_previous_boot else (True,)):
+      with os.scandir(output) as entries:
+        # Polling only needs consecutive attempts. On an explicit download search all retained sessions.
+        candidates = attempts(entries, current)
+        newest = sorted(candidates, reverse=True) if include_previous_boot else heapq.nlargest(8, candidates)
+      for _, started, folder in newest:
+        attempt = read_attempt(started, folder)
+        if current and latest is None:
+          latest = attempt
+        if 'worker-error' in attempt or 'supervisor-error' in attempt:
+          return latest, {**attempt, 'same_boot': current}
   except OSError:
-    return None
+    pass  # The supervisor can prune old attempts during a read.
+  return latest, None
 
 
 def lat2v_process_snapshot(parked):
@@ -257,10 +294,11 @@ async def api_lat2v_diagnostics(request: web.Request) -> web.Response:
     bridge = get_usbgpu_device()
     replayed = install.replay_passed()
     manager, action = lat2v_process_snapshot(selector['offroad'])
+    latest, failure = lat2v_attempt_history(install.ROOT/'output', boot_id(), include_previous_boot=True)
     return {'model_id': 'lat2v', 'boot': selector['boot'], 'next': selector['next'], 'offroad': selector['offroad'],
             'park_block': selector['lat2v_park_block'], 'installation': selector['lat2v_install'],
             'package_complete': install.complete(), 'gpu_replay_passed': replayed,
-            'package_ready': install.ready(), 'last_worker_attempt': latest_lat2v_attempt(install.ROOT/'output', boot_id()),
+            'package_ready': install.ready(), 'last_worker_attempt': latest, 'last_failed_worker_attempt': failure,
             'manager': manager, 'current_action': action,
             'recent_process_exits': recent_process_exits(Path(REPORT_DIR)),
             'bridge_mbps': bridge.speed_mbps if bridge else None,

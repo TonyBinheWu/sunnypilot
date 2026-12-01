@@ -284,6 +284,9 @@ def test_lat2v_export_distinguishes_pending_request_from_current_driver(feature,
   bridge = SimpleNamespace(get_usbgpu_device=lambda: SimpleNamespace(speed_mbps=5000))
   monkeypatch.setitem(sys.modules, 'openpilot.system.hardware.usbgpu', bridge)
   (tmp_path/'replay-result.json').write_text('{"old":"result"}')
+  previous = tmp_path/'output'/'old-123'
+  previous.mkdir(parents=True)
+  (previous/'worker-error.json').write_text('{"type":"ValueError","detail":"failed during initialization","time_ns":456}')
   current = {'source': 'usbGpu', 'id': 'sunny-28-24-b42fec8f40'}
   monkeypatch.setattr(feature, 'lat2v_process_snapshot', lambda parked: (None, current))
   request = SimpleNamespace(query={}, app={models.PUBLISHED_MODEL: SimpleNamespace(read=lambda _: current)})
@@ -291,6 +294,9 @@ def test_lat2v_export_distinguishes_pending_request_from_current_driver(feature,
   data = json.loads(response.text)
   assert data['current_action'] == current and data['installation']['state'] == 'preparing'
   assert data['package_complete'] and not data['gpu_replay_passed'] and data['replay'] is None
+  assert data['last_worker_attempt'] is None
+  assert data['last_failed_worker_attempt']['worker-error']['detail'] == 'failed during initialization'
+  assert data['last_failed_worker_attempt']['same_boot'] is False
   assert data['bridge_mbps'] == 5000 and 'lat2v-diagnostics.json' in response.headers['Content-Disposition']
   monkeypatch.setattr(feature, '_lat2v_card', lambda: True)
   legacy = asyncio.run(feature.api_diagnostics(request))
@@ -314,17 +320,51 @@ def test_lat2v_diagnostics_select_one_boot_and_omit_private_crash_data(feature, 
   from openpilot.selfdrive.alpamayo.shadowd import record_failure
   for folder in ['earlier-999', 'boot-20', 'boot-9']:
     (tmp_path/folder).mkdir()
-  assert feature.latest_lat2v_attempt(tmp_path, 'other') is None
+  assert feature.lat2v_attempt_history(tmp_path, 'other') == (None, None)
   with pytest.raises(ValueError) as exc:
     raise ValueError('test error')
   record_failure(tmp_path/'boot-20', 'worker', exc.value)
   (tmp_path/'boot-9'/'ready.json').write_text('{}')
-  attempt = feature.latest_lat2v_attempt(tmp_path, 'boot')
+  attempt, failure = feature.lat2v_attempt_history(tmp_path, 'boot')
   assert attempt['started_ns'] == 20 and not attempt['warmup_completed']
   assert attempt['worker-error']['detail'] == 'test error'
+  assert failure == {**attempt, 'same_boot': True}
+  (tmp_path/'boot-30').mkdir()
+  latest, retained = feature.lat2v_attempt_history(tmp_path, 'boot')
+  assert latest == {'started_ns': 30, 'warmup_completed': False} and retained == failure
+  assert feature.lat2v_attempt_history(tmp_path, 'new', include_previous_boot=True) == (None, {**failure, 'same_boot': False})
   (tmp_path/'report.json').write_text(json.dumps({'event': {'name': 'alpamayod', 'exitcode': 1, 'time': 123,
                                                            'dongle_id': 'private'}, 'payload': {'private': True}}))
   assert feature.recent_process_exits(tmp_path) == [{'name': 'alpamayod', 'exit_code': 1, 'unix_time': 123}]
+
+
+def test_lat2v_card_distinguishes_failed_retried_and_ready_attempts(feature, tmp_path, monkeypatch):
+  from openpilot.common import big_model_catalog
+  from openpilot.selfdrive.alpamayo import install
+  monkeypatch.setattr(feature, '_lat2v_card', lambda: True)
+  monkeypatch.setattr(install, 'ready', lambda: True)
+  monkeypatch.setattr(install, 'ROOT', tmp_path)
+  monkeypatch.setattr(big_model_catalog, 'boot_id', lambda: 'current')
+  params = SimpleNamespace(get_bool={'UsbGpuHardwareSeen', 'UsbGpuLoading'}.__contains__)
+  def state():
+    return feature.build_status_payload(params)['state']
+  output = tmp_path/'output'
+  failed = output/'previous-100'
+  failed.mkdir(parents=True)
+  (failed/'worker-error.json').write_text('{"time_ns": 102}')
+  assert state() == 'lat2v_warming'
+  failed.rename(output/'current-100')
+  assert state() == 'lat2v_unavailable'
+  retry = output/'current-200'
+  retry.mkdir()
+  assert state() == 'lat2v_retrying'
+  (retry/'ready.json').write_text('{}')
+  assert state() == 'lat2v_waiting_plan'
+  card = feature.build_status_payload(params)
+  feature.published_status(card, {'source': 'usbGpu', 'id': 'lat2v'})
+  assert card['active'] and card['state'] == 'installed'
+  (output/'current-90000000000').mkdir()
+  assert state() == 'lat2v_warming'
 
 
 @pytest.mark.parametrize('age,wanted', [(0, True), (2_000_000_000, False)])
