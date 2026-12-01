@@ -315,6 +315,24 @@ def lat2v_install_requested(started, params, _CP):
   return bool(request and lat2v_supported() and lat2v_park_block(params) is None)
 
 
+@lru_cache(maxsize=1)
+def _lat2v_session_ready():
+  from openpilot.selfdrive.alpamayo.install import ready
+  return key_for(True, boot=True) == LAT2V and not internal_primary(boot=True) and lat2v_supported() and ready()
+
+
+def lat2v_enabled(started, _params, CP):
+  if not started:
+    # A parked install can complete between drives on the same boot.
+    _lat2v_session_ready.cache_clear()
+    return False
+  if CP.notCar or not _lat2v_session_ready():
+    return False
+  from openpilot.system.hardware.usbgpu import get_usbgpu_device
+  bridge = get_usbgpu_device()
+  return bridge is not None and bridge.speed_mbps >= 5000
+
+
 def choose_model(big, key, offroad, progress=None, *, params=None):
   from openpilot.common import internal_models as internal
   with choice_lock():

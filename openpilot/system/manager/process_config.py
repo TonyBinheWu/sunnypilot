@@ -1,11 +1,10 @@
 import os
 import platform
 import importlib.util
-from functools import cache
 
 from openpilot.cereal import car
 from openpilot.common.params import Params
-from openpilot.common.sunny_models import lat2v_install_requested
+from openpilot.common.sunny_models import lat2v_enabled, lat2v_install_requested
 from openpilot.system.hardware import PC, TICI
 from openpilot.system.manager.process import PythonProcess, NativeProcess, DaemonProcess
 
@@ -22,25 +21,6 @@ def driverview(started: bool, params: Params, CP: car.CarParams) -> bool:
 
 def formosalink_enabled(started: bool, params: Params, CP: car.CarParams) -> bool:
   return params.get_bool("FormosaLinkEnabled")
-
-
-@cache
-def lat2v_session_ready():
-  from openpilot.selfdrive.alpamayo.install import ready
-  from openpilot.selfdrive.alpamayo.shadowd import planner_mode
-  return planner_mode() and ready()
-
-
-def lat2v_enabled(started: bool, params: Params, CP: car.CarParams) -> bool:
-  if not started:
-    lat2v_session_ready.cache_clear()
-    return False
-  if CP.notCar or not lat2v_session_ready():
-    return False
-  from openpilot.system.hardware import HARDWARE
-  from openpilot.system.hardware.usbgpu import get_usbgpu_device
-  bridge = get_usbgpu_device()
-  return HARDWARE.get_device_type() == 'mici' and bridge is not None and bridge.speed_mbps >= 5000
 
 
 def lat2v_chinese_subtitles(started: bool, params: Params, CP: car.CarParams) -> bool:

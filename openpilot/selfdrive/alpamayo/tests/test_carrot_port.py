@@ -391,10 +391,9 @@ def test_prepare_only_a_previously_selected_lat2v_on_new_boot(monkeypatch, tmp_p
 
 def test_parked_install_activates_on_next_ignition_without_another_reboot(monkeypatch, tmp_path):
   from openpilot.system.hardware import usbgpu
-  from openpilot.system.manager.process_config import lat2v_enabled
-  from openpilot.system.hardware import HARDWARE
+  from openpilot.common.sunny_models import lat2v_enabled
   monkeypatch.setenv('CARROT_BIG_MODEL_DIR', str(tmp_path))
-  monkeypatch.setattr(HARDWARE, 'get_device_type', lambda: 'mici')
+  monkeypatch.setattr(sunny_models, 'lat2v_supported', lambda: True)
   monkeypatch.setattr(usbgpu, 'get_usbgpu_device', lambda: bridge)
   # The package identity matches, but the graph cache still needs repair.
   graphs = False
