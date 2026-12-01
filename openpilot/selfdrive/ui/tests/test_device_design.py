@@ -111,16 +111,17 @@ def test_lat2v_selector_recovers_after_forced_offroad(monkeypatch, tmp_path):
 
 
 @pytest.mark.parametrize("device,w,h", [("c3x", 1600, 1000), ("c4", 476, 240)])
-def test_ego_and_traffic_use_distinct_rows_and_perspectives(device, w, h):
+def test_ego_art_and_unclassified_rear_returns(device, w, h):
   scene = RealityScene(device_layout(device))
   scene.vehicle_texture = SimpleNamespace(id=1)
   scene.ego_art = EGO_ART["KIA_EV6"]
   rect = rl.Rectangle(0, 0, w, h)
   faces = scene.geometry(rect, None, None, car_ok=True, rear=((-9,-6), (-9,6)))
-  ego, right, left = [item for item in faces if isinstance(item, VehicleStamp)]
+  assert len(faces) == 5 and all(not isinstance(item, VehicleStamp) for item in faces[:-1])
+  ego = faces[-1]
+  assert isinstance(ego, VehicleStamp)
   assert (ego.source.x, ego.source.y) == (256, 200)
-  assert {(right.source.x, right.source.y), (left.source.x, left.source.y)} == {(0, 0), (512, 0)}
-  assert all(item.destination.width > 0 and item.destination.height > 0 for item in (ego, left, right))
+  assert ego.destination.width > 0 and ego.destination.height > 0
   assert ego.destination.height / ego.destination.width == pytest.approx(200 / 256)
   lit = scene.geometry(rect, None, None, car_ok=True, lamps=(True, True, True))
   assert len(lit) == 5

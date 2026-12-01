@@ -14,7 +14,7 @@ from opendbc.car.hyundai.hyundaicanfd import CanBus, _fresh_cluster_rx
 from opendbc.car.hyundai.navi_speedcam import SpeedcamPolicy
 from opendbc.car.hyundai.section_average import DISTANCE_SCALE as SECTION_DISTANCE_SCALE, SectionAverage
 from opendbc.car.hyundai.steering_touch import HyundaiSteeringTouch
-from opendbc.car.hyundai.rear_gap import tbt_bsd_inputs
+from opendbc.car.hyundai.rear_gap import set_display_rear_slots, tbt_bsd_inputs
 from opendbc.car.hyundai.lane_line_time import lane_line_time
 from opendbc.car.hyundai.vehicle_gps import VehicleGPS, register_vehicle_gps
 from opendbc.car.hyundai.values import HyundaiFlags, CAR, DBC, Buttons, CarControllerParams, CAMERA_SCC_CAR, HyundaiExtFlags, \
@@ -1521,14 +1521,7 @@ class CarState(CarStateBase):
     corner = False
     if self.CP.carFingerprint == CAR.KIA_EV6 and self.CP.flags & HyundaiFlags.CANFD_HDA2:
       parser = cp_cam if self.CP.flags & HyundaiFlags.CAMERA_SCC else cp
-      for name, address, kinds in (("ADRV_0x1ea", 0x1ea, (1, 2, 3, 4)), ("CCNC_0x162", 0x162, (3, 4, 5, 6))):
-        source = _fresh_cluster_rx(parser, name, address)
-        if source:
-          for side, prefix in (("LR", "displayRearLeft"), ("RR", "displayRearRight")):
-            distance, lateral = source[side + "_DETECT_DISTANCE"], source[side + "_DETECT_LATERAL"]
-            if not getattr(ret, prefix + "Distance") and source[side + "_DETECT"] in kinds and 0 < distance < 25.5 and 0 < lateral <= 12.7:
-              setattr(ret, prefix + "Distance", distance)
-              setattr(ret, prefix + "Lateral", lateral)
+      set_display_rear_slots(ret, _fresh_cluster_rx(parser, "ADRV_0x1ea", 0x1ea), _fresh_cluster_rx(parser, "CCNC_0x162", 0x162))
     corner_infos = [info for info in (self.adrv_0x1ea, self.ccnc_0x162) if info is not None]
     if corner_infos:
       def corner_max(signal):

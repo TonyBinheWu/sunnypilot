@@ -13,6 +13,21 @@ REAR_SOURCES = {
 }
 
 
+def set_display_rear_slots(ret, adrv, ccnc):
+  """Copy a visible vehicle and its paired coordinates from one fresh OEM display slot per side."""
+  for side, prefix in (("LR", "displayRearLeft"), ("RR", "displayRearRight")):
+    # ADRV state 4 hides the slot. CCNC state 4 is a white car.
+    for source, visible in ((adrv, (1, 2, 3)), (ccnc, (3, 4, 5, 6))):
+      if not source or source[side + "_DETECT"] not in visible:
+        continue
+      distance, lateral = source[side + "_DETECT_DISTANCE"], source[side + "_DETECT_LATERAL"]
+      # Both DBCs use tenths. Raw 249 is the display plateau and 250 is a special distance.
+      if 0 < distance < 25.5 and 0 < lateral <= 12.7 and round(distance * 10) not in (249, 250):
+        setattr(ret, prefix + "Distance", distance)
+        setattr(ret, prefix + "Lateral", lateral)
+        break
+
+
 def _fresh(parser, name, address, size, now):
   if parser is None:
     return False

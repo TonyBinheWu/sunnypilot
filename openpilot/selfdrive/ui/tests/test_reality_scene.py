@@ -1,5 +1,7 @@
 from types import SimpleNamespace as Obj
+import math
 
+import pytest
 import pyray as rl
 
 from openpilot.selfdrive.ui.layout_profile import defaults
@@ -70,6 +72,79 @@ def test_chase_uses_signed_rear_positions_and_suppresses_duplicates():
   assert rear_points(car, radar) == ((-9, -3),)
   car.canValid = False
   assert not rear_points(car, radar)
+
+
+@pytest.mark.parametrize('device,width,height', [('c4', 476, 240), ('c3x', 1600, 1000)])
+def test_unclassified_ground_returns_stay_at_measured_positions_behind_ego_art(device, width, height):
+  from openpilot.selfdrive.ui.onroad.reality_scene import VehicleStamp, rear_points, rear_setback
+
+  scene = RealityScene(defaults()['devices'][device])
+  scene.vehicle_texture = Obj(id=1)
+  rect = rl.Rectangle(11, 17, width, height)
+  car = Obj(canValid=True, leftBlindspot=True, rightBlindspot=True,
+            displayRearLeftDistance=4.0, displayRearLeftLateral=3.2,
+            displayRearRightDistance=4.0, displayRearRightLateral=3.2)
+  rear = rear_points(car, None)
+  assert rear == ((-4.0, -3.2), (-4.0, 3.2))
+  scene.corners = ((1.2, -1.35), (32, 3.2))
+  faces = scene.geometry(rect, None, None, car_ok=True, rear=rear)
+  assert len(faces) == 9 and isinstance(faces[-1], VehicleStamp)
+  for i, (z, x) in enumerate(sorted((*scene.corners, *rear), reverse=True)):
+    vertices = [p for corners, _ in faces[i*2:i*2+2] for p in corners]
+    xs, ys = [p.x for p in vertices], [p.y for p in vertices]
+    depth = z + 8 + rear_setback(rear)
+    assert (min(xs) + max(xs)) / 2 == pytest.approx(rect.x + width * (435 + x * 740 / depth) / 1000)
+    assert (min(ys) + max(ys)) / 2 == pytest.approx(rect.y + height * (118 + 4 * 740 / depth) / 450)
+    assert max(xs) - min(xs) <= height * .036 + .001
+    assert max(ys) - min(ys) <= height * .036 + .001
+
+
+def test_blindspot_flags_and_invalid_ranges_do_not_create_ground_returns():
+  from openpilot.selfdrive.ui.onroad.reality_scene import rear_points
+
+  car = Obj(canValid=True, leftBlindspot=True, rightBlindspot=True)
+  assert not rear_points(car, None)
+  car.displayRearLeftDistance, car.displayRearLeftLateral = 3, float('nan')
+  car.displayRearRightDistance, car.displayRearRightLateral = float('inf'), 1
+  assert not rear_points(car, None, ((-3, float('nan')), (-40, 2), (-3, 14)))
+
+
+@pytest.mark.parametrize('left,right', [(True, False), (False, True), (True, True)])
+def test_native_flag_only_keeps_corresponding_edge_warning(monkeypatch, left, right):
+  from openpilot.selfdrive.ui.onroad import reality_scene
+
+  class Messages(dict):
+    valid = {'carState': True}
+    recv_frame = {'carState': 1}
+    logMonoTime = {'carState': 1_000_000_000}
+
+  car = Obj(canValid=True, canTimeout=False, brakeLights=False, turnLampState='dark', leftBlindspot=left, rightBlindspot=right)
+  state = Obj(sm=Messages(carState=car), started_frame=1)
+  scene = RealityScene(defaults()['devices']['c4'])
+  scene.vehicle_texture = Obj(id=1)
+  scene.next_objects = scene.next_style_check = float('inf')
+  monkeypatch.setattr(reality_scene.time, 'monotonic', lambda: 1.2)
+  monkeypatch.setattr(scene, 'draw_map', lambda *_: None)
+  monkeypatch.setattr(rl, 'draw_rectangle_gradient_v', lambda *_: None)
+  monkeypatch.setattr(rl, 'draw_texture_pro', lambda *_: None)
+  bars = []
+  monkeypatch.setattr(rl, 'draw_rectangle_rec', lambda rect, _color: bars.append(rect.x))
+  rect = rl.Rectangle(0, 0, 476, 240)
+  scene.draw(rect, state)
+  assert len(scene.faces) == 1 and isinstance(scene.faces[0], reality_scene.VehicleStamp)
+  assert bars == pytest.approx([rect.width * side for active, side in ((left, .012), (right, .975)) if active])
+
+
+def test_near_plane_clips_vehicle_faces_before_projection():
+  scene = RealityScene(defaults()['devices']['c4'])
+  rect = rl.Rectangle(0, 0, 476, 240)
+  assert not scene.geometry(rect, None, None, objects=[('car', -20, 0, None)])
+  assert not scene.geometry(rect, None, None, objects=[('car', float('nan'), 0, None)])
+  # This footprint straddles the near plane. Keep the visible part without
+  # dividing by depths behind the camera or returning inverted coordinates.
+  faces = scene.geometry(rect, None, None, objects=[('car', -7, 1.5, None)])
+  assert faces and all(3 <= len(corners) for corners, _ in faces)
+  assert all(math.isfinite(p.x) and math.isfinite(p.y) for corners, _ in faces for p in corners)
 
 
 def test_model_only_geometry_draws_observed_surface_and_separate_classes():

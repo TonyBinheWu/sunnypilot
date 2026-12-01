@@ -103,7 +103,7 @@ def rear_points(car, radar, corners=()):
       if lead.status and d < 0 and lead.radar and -26 <= d < 0 and abs(y) <= 13 and not any(abs(d-a)<2 and abs(y-b)<1.2 for a,b in points):
         points.append((d, y))
   for d, y in corners:
-    if d < 1 and not any(abs(d-z) < 2 and abs(y-x) < 1.2 for z, x in points):
+    if -26 <= d < 1 and abs(y) <= 13 and not any(abs(d-z) < 2 and abs(y-x) < 1.2 for z, x in points):
       points.append((d, y))
   return tuple(points)
 
@@ -355,16 +355,31 @@ class RealityScene:
 
     # Pull behind the furthest measured rear target, including room for its body.
     setback = rear_setback(rear)
+    camera_z = -8 - setback
+    near_z = camera_z + 1.0
+
+    def project(layer, x, z, height):
+      scale = 740 / (z - camera_z)
+      return rl.Vector2(rect.x + rect.width * ((435 + x * scale) / 1000 + v[layer + '_x'] / 100),
+                        rect.y + rect.height * ((118 + (4 - height) * scale) / 450 + v[layer + '_y'] / 100))
+
     def face(layer, points, color):
-      vertices = []
-      for x, z, y in points:
-        scale = 740 / (z + 8 + setback)
-        vertices.append(
-          rl.Vector2(
-            rect.x + rect.width * ((435 + x * scale) / 1000 + v[layer + "_x"] / 100),
-            rect.y + rect.height * ((118 + (4 - y) * scale) / 450 + v[layer + "_y"] / 100),
-          )
-        )
+      if not all(isfinite(x) and isfinite(z) and isfinite(h) for x, z, h in points):
+        return
+      if any(z < near_z for _, z, _ in points):
+        clipped = []
+        a = points[-1]
+        for b in points:
+          if (a[1] < near_z < b[1]) or (b[1] < near_z < a[1]):
+            t = (near_z - a[1]) / (b[1] - a[1])
+            clipped.append((a[0] + t * (b[0] - a[0]), near_z, a[2] + t * (b[2] - a[2])))
+          if b[1] >= near_z:
+            clipped.append(b)
+          a = b
+        if len(clipped) < 3:
+          return
+        points = clipped
+      vertices = [project(layer, x, z, y) for x, z, y in points]
       a, b, c = vertices[:3]
       if (b.x - a.x) * (c.y - a.y) > (b.y - a.y) * (c.x - a.x):
         vertices.reverse()
@@ -423,10 +438,23 @@ class RealityScene:
       vehicles = [(z, x) for z, x in vehicles if not any(abs(z-d) < 2 and abs(x-y) < 1.2 for d, y in rear)]
     if objects:
       vehicles = [(d, y) for d, y in vehicles if not any(abs(d - od) < 2 and abs(y - oy) < 1.2 for _, od, oy, *_ in objects)]
-    # Far-to-near compositing includes elevated occupancy and the ego vehicle. A
-    # radar/model point alone has neither a class nor a measured body direction.
+    # Unclassified observations have a ground position but no measured body or
+    # extent. Keep their markers small and behind the vehicle artwork.
+    for z, x in sorted(chain(vehicles, rear), reverse=True):
+      if not (isfinite(x) and isfinite(z) and z >= near_z):
+        continue
+      anchor = project('vehicle', x, z, 0)
+      radius = min(rect.height * .018, rect.width * .45 * 740 / (1000 * (z - camera_z)),
+                   anchor.x - rect.x, rect.x + rect.width - anchor.x, anchor.y - rect.y, rect.y + rect.height - anchor.y)
+      if radius <= 0:
+        continue
+      left = rl.Vector2(anchor.x - radius, anchor.y)
+      right = rl.Vector2(anchor.x + radius, anchor.y)
+      faces.append(([left, right, rl.Vector2(anchor.x, anchor.y - radius)], tint(0xADBDCA)))
+      faces.append(([left, rl.Vector2(anchor.x, anchor.y + radius), right], tint(0x8495A5)))
+
+    # Far-to-near compositing for the classified bodies, occupied cells and ego.
     actors = [(kind, z, x, motion[0] if motion else None) for kind, z, x, *motion in objects]
-    actors.extend(('unclassified', z, x, None) for z, x in chain(vehicles, rear))
     actors.extend(('occupancy', z, x, up) for z, x, up in self.cells)
     if car_ok:
       actors.append(('ego', 1.3, 0.0, None))
@@ -437,12 +465,8 @@ class RealityScene:
         face('vehicle', [(x - 0.5, z - 0.5, low), (x + 0.5, z - 0.5, low), (x + 0.5, z - 0.5, top), (x - 0.5, z - 0.5, top)], tint(0xCC9D5C, alpha=100))
         face('vehicle', [(x - 0.5, z - 0.5, top), (x + 0.5, z - 0.5, top), (x + 0.5, z + 0.5, top), (x - 0.5, z + 0.5, top)], tint(0xE8BD81, alpha=135))
         continue
-      if kind == 'unclassified':
-        face('vehicle', [(x - 0.65, z, 0), (x, z - 0.65, 0), (x + 0.65, z, 0), (x, z + 0.65, 0)], tint(0x8495A5))
-        face('vehicle', [(x-.65,z,0),(x,z,1.1),(x+.65,z,0)], tint(0xADBDCA))
-        continue
       if kind != 'ego':
-        draw_detected(face, kind, z, x, attribute, v["vehicle_size"] / 100, -8-setback)
+        draw_detected(face, kind, z, x, attribute, v["vehicle_size"] / 100, camera_z)
         continue
       size = v["vehicle_size"] / 100
       length, width, height = self.ego_scale
@@ -452,16 +476,15 @@ class RealityScene:
 
       body = v["vehicle_color"]
       if self.vehicle_texture is not None and self.vehicle_texture.id:
-        depth = z + 8 + setback
+        depth = z - camera_z
         s = 740 / depth
         art = self.ego_art
         source = rl.Rectangle(256, art * 200, 256, 200)
-        px = rect.x + rect.width * ((435 + x*s)/1000 + v["vehicle_x"]/100)
-        ground = rect.y + rect.height * ((118 + 4*s)/450 + v["vehicle_y"]/100)
+        anchor = project('vehicle', x, z, 0)
         scale = rect.width / 1000 * s * size * 2.6
         w = scale * width
         h = scale * source.height / source.width * (.75 * height + .25 * length)
-        destination = rl.Rectangle(px - w/2, ground - h, w, h)
+        destination = rl.Rectangle(anchor.x - w/2, anchor.y - h, w, h)
         faces.append(VehicleStamp(source, destination, tint(body)))
         if any(lamps):
           brake, left, right = lamps
