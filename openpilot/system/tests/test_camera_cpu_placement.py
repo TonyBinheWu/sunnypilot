@@ -1,18 +1,21 @@
 """Camera/UI placement contract without importing device drivers or the GUI."""
 import ast
+from enum import StrEnum
 from pathlib import Path
 import re
+import sys
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
 
 ROOT = Path(__file__).resolve().parents[3]
 
 
-def load_function(path, name, scope):
+def load_definition(path, name, scope):
   tree = ast.parse((ROOT / path).read_text(encoding="utf-8"))
-  function = next(n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef) and n.name == name)
-  exec(compile(ast.Module(body=[function], type_ignores=[]), path, "exec"), scope)
+  definition = next(n for n in ast.walk(tree) if isinstance(n, (ast.FunctionDef, ast.ClassDef)) and n.name == name)
+  exec(compile(ast.Module(body=[definition], type_ignores=[]), path, "exec"), scope)
   return scope[name]
 
 
@@ -22,7 +25,7 @@ def test_camera_irqs_follow_camerad_across_power_save():
   assert cores == ["6"]
   camera_core = int(cores[0])
   calls, writes = [], []
-  set_power_save = load_function("openpilot/system/hardware/tici/hardware.py", "set_power_save", {
+  set_power_save = load_definition("openpilot/system/hardware/tici/hardware.py", "set_power_save", {
     "affine_irq": lambda core, action: calls.append((core, action)),
     "sudo_write": lambda value, path: writes.append((value, path)),
   })
@@ -43,8 +46,12 @@ def test_camera_irqs_follow_camerad_across_power_save():
 
 @pytest.mark.parametrize("big_ui", [False, True])
 @pytest.mark.parametrize("device_type", ['tici', 'tizi', 'mici'])
-def test_ui_updates_onroad_policy_even_without_a_render(big_ui, device_type):
+def test_ui_updates_onroad_policy_even_without_a_render(big_ui, device_type, monkeypatch):
   calls, events = [], []
+  c4 = device_type == 'mici'
+  fonts = load_definition("openpilot/system/ui/lib/application.py", "FontWeight", {"BIG_UI": big_ui, "StrEnum": StrEnum})
+  init_window = Mock()
+  monkeypatch.setitem(sys.modules, "openpilot.selfdrive.ui.device_screen", SimpleNamespace(DeviceScreen=SimpleNamespace))
   states = iter([True, False, True])
   ui_state = SimpleNamespace(started=False)
   ui_state.update = lambda: setattr(ui_state, "started", next(states))
@@ -53,18 +60,20 @@ def test_ui_updates_onroad_policy_even_without_a_render(big_ui, device_type):
     assert include_little == (device_type in ('tici', 'tizi'))
     assert extra_onroad_cores == ((7,) if device_type in ('tici', 'tizi') else ())
     return SimpleNamespace(update=lambda onroad, **kw: calls.append(onroad))
-  main = load_function("openpilot/selfdrive/ui/ui.py", "main", {
+  main = load_definition("openpilot/selfdrive/ui/ui.py", "main", {
     "TICI": True, "BIG_UI": big_ui, "DisplayScheduler": scheduler,
-    "C4_DISPLAY": device_type == 'mici', "OFFSCREEN": True, "RECORD": False,
+    "C4_DISPLAY": c4, "FontWeight": fonts, "OFFSCREEN": True, "RECORD": False,
     "HARDWARE": SimpleNamespace(get_device_type=lambda: device_type),
     "gc": SimpleNamespace(disable=lambda: events.append("gc_disabled")),
     "set_core_affinity": lambda cores: events.append(tuple(cores)),
     "ensure_ui_sched_other": lambda: events.append("sched_other"),
-    "gui_app": SimpleNamespace(init_window=lambda _: None, render=lambda: iter([True, False, True])),
+    "gui_app": SimpleNamespace(init_window=init_window, render=lambda: iter([True, False, True])),
     "ui_state": ui_state, "MainLayout": lambda: None, "MiciMainLayout": lambda: None,
     "ImpactDashcamPrompt": lambda: SimpleNamespace(render=lambda: None),
   })
   main()
+  expected_weights = tuple(weight for weight in fonts if weight != fonts.PRETENDARD) if c4 else None
+  init_window.assert_called_once_with("UI", font_weights=expected_weights, gpu_only_fonts=c4)
   assert events == ["gc_disabled", (0,), "sched_other"]
   assert calls == [False, True, False, True]
 
