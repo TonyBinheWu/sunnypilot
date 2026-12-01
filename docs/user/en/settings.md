@@ -606,6 +606,8 @@ Open Device → FormosaLink (C3X) or Settings → FormosaLink (C4) for independe
 
 Select **lat2v (Nvidia)** under **Large model · eGPU** on the parked C4 or in Carrot Web. The C4 can download and check the pinned runtime, weights and published RX 9060 graphs while the Chestnut is disconnected. Downloads resume offroad. **Next boot** means the files are prepared and the selection is saved. Keep **Prefer external large model** selected and restart the C4 once. No recorded drive or parked replay is required.
 
+If lat2v was selected before the C4 booted, the C4 remembers that choice while it prepares the package. A drive started before the package is ready uses the internal model. Once preparation finishes while parked, the next drive can start lat2v on the same boot.
+
 Onroad, a powered 5 Gbps Chestnut with an 8 or 16 GiB gfx1200 GPU starts the selected model automatically, including after a late USB connection. The live worker checks the board, loads the weights and warms up. Stable, recent predictions and inactive controls are required to switch from the local model. **Model producing driving predictions** shows the actual source. **Export lat2v diagnostics** reports installed files, bridge speed and current output independently of any recorded replay.
 
 The [lat2v guide](../../../openpilot/selfdrive/alpamayo/README.md) describes selection and fallback. LowSpeedRadarGuard adds the low-speed longitudinal and turn-request limits described in the [radar guide](radar.md).

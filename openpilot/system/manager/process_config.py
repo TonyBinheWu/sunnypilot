@@ -1,6 +1,7 @@
 import os
 import platform
 import importlib.util
+from functools import cache
 
 from openpilot.cereal import car
 from openpilot.common.params import Params
@@ -23,11 +24,18 @@ def formosalink_enabled(started: bool, params: Params, CP: car.CarParams) -> boo
   return params.get_bool("FormosaLinkEnabled")
 
 
-def lat2v_enabled(started: bool, params: Params, CP: car.CarParams) -> bool:
-  if not started or CP.notCar:
-    return False
+@cache
+def lat2v_session_ready():
+  from openpilot.selfdrive.alpamayo.install import ready
   from openpilot.selfdrive.alpamayo.shadowd import planner_mode
-  if not planner_mode():
+  return planner_mode() and ready()
+
+
+def lat2v_enabled(started: bool, params: Params, CP: car.CarParams) -> bool:
+  if not started:
+    lat2v_session_ready.cache_clear()
+    return False
+  if CP.notCar or not lat2v_session_ready():
     return False
   from openpilot.system.hardware import HARDWARE
   from openpilot.system.hardware.usbgpu import get_usbgpu_device

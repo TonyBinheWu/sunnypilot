@@ -116,7 +116,7 @@ def test_legacy_replay_requests_resume_as_install_or_select_next_boot(monkeypatc
     assert not sunny_models.lat2v_request() and sunny_models.key_for(True, boot=True) == sunny_models.LAT2V
   else:
     assert sunny_models.lat2v_request() == {'id': request['id'], 'state': 'queued'}
-    assert sunny_models.key_for(True, boot=True) is None
+    assert sunny_models.key_for(True, boot=True) == sunny_models.LAT2V
 
 
 def test_runtime_resumes_after_ignition_interrupts_dependency_install(monkeypatch, tmp_path):
@@ -379,7 +379,7 @@ def test_prepare_only_a_previously_selected_lat2v_on_new_boot(monkeypatch, tmp_p
   sunny_models.freeze_boot()
   first = sunny_models.lat2v_request()
   assert first['state'] == 'queued' and 'lat2v_install' not in sunny_models.prefs(True)
-  assert sunny_models.prefs()['big'] == 'lat2v' and sunny_models.key_for(True, boot=True) is None
+  assert sunny_models.prefs()['big'] == sunny_models.key_for(True, boot=True) == 'lat2v'
   sunny_models.freeze_boot()
   assert sunny_models.lat2v_request() == first
   sunny_models.cancel_lat2v_request()
@@ -387,6 +387,37 @@ def test_prepare_only_a_previously_selected_lat2v_on_new_boot(monkeypatch, tmp_p
   monkeypatch.setattr(install, 'ready', lambda: True)
   sunny_models.freeze_boot()
   assert not sunny_models.lat2v_request()
+
+
+def test_parked_install_activates_on_next_ignition_without_another_reboot(monkeypatch, tmp_path):
+  from openpilot.system.hardware import usbgpu
+  from openpilot.system.manager.process_config import lat2v_enabled
+  from openpilot.system.hardware import HARDWARE
+  monkeypatch.setenv('CARROT_BIG_MODEL_DIR', str(tmp_path))
+  monkeypatch.setattr(HARDWARE, 'get_device_type', lambda: 'mici')
+  monkeypatch.setattr(usbgpu, 'get_usbgpu_device', lambda: bridge)
+  # The package identity matches, but the graph cache still needs repair.
+  graphs = False
+  bridge = SimpleNamespace(speed_mbps=5000)
+  monkeypatch.setattr(install, 'complete', lambda: True)
+  monkeypatch.setattr(install, 'graph_cache_present', lambda *_: graphs)
+  cp = SimpleNamespace(notCar=False)
+  previous = next(key for key, row in sunny_models.catalog().items() if row['big'])
+  sunny_models.save('big', previous)
+  request = sunny_models.queue_lat2v()
+  sunny_models.freeze_boot()
+  assert sunny_models.prefs()['big'] == previous
+  assert sunny_models.key_for(True, boot=True) == 'lat2v'
+  assert not lat2v_enabled(False, None, cp)
+  assert not lat2v_enabled(True, None, cp)
+  assert not lat2v_enabled(False, None, cp)
+  graphs = True
+  assert sunny_models.update_lat2v_request(request['id'], 'saved', verified=install.ready)
+  bridge = None
+  assert not lat2v_enabled(True, None, cp)
+  bridge = SimpleNamespace(speed_mbps=5000)
+  assert lat2v_enabled(True, None, cp)
+  assert not lat2v_enabled(False, None, cp)
 
 
 def test_interrupted_install_and_replaced_request_cannot_select_a_model(monkeypatch, tmp_path):

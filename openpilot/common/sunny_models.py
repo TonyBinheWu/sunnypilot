@@ -368,8 +368,12 @@ def freeze_boot():
         elif supported and not pending and not installed:
           selection['lat2v_install'] = {'id': uuid.uuid4().hex, 'state': 'queued'}
           library.atomic_json(directory() / 'selection.json', selection)
-        if not installed and selection.get('big') == LAT2V:
-          selection.pop('big')  # Only the selection file keeps the choice pending installation.
+        # Freeze the requested model, not the state of the parked installer. A missing
+        # big key selects the independent legacy eGPU catalog (often N16).
+        if supported:
+          selection['big'] = LAT2V
+        elif selection.get('big') == LAT2V:
+          selection.pop('big')
       selection.pop('lat2v_install', None)
       library.atomic_json(directory() / 'boot.json', {**selection, 'boot': library.boot_id()})
 

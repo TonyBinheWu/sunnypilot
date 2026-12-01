@@ -259,12 +259,13 @@ def main(demo=False):
   sunny_small, sunny_big = sunny_models.key_for(False, True), sunny_models.key_for(True, True)
   internal_primary = sunny_models.internal_primary(boot=True)
   lat2v_requested = sunny_big == sunny_models.LAT2V and not internal_primary
-  usbgpu_pkl_path = usbgpu_compiled_path()
+  usbgpu_pkl_path = None if lat2v_requested else usbgpu_compiled_path()
   if lat2v_requested:
-    from openpilot.selfdrive.alpamayo.install import complete
-    lat2v_installed = complete()
+    from openpilot.selfdrive.alpamayo.install import ready
+    lat2v_installed = ready()
   else:
     lat2v_installed = False
+  lat2v_pending = lat2v_requested and not lat2v_installed and bool(sunny_models.lat2v_request())
   _compiled = lat2v_installed if lat2v_requested else bool(sunny_big or usbgpu_pkl_path is not None)
   _hardware_seen = params.get_bool("UsbGpuHardwareSeen")
   _present = usbgpu_present()
@@ -280,13 +281,16 @@ def main(demo=False):
   _startup_failed = params.get_bool("UsbGpuStartupFailed")
   lat2v = None
   if lat2v_requested:
-    _startup_failed = not lat2v_installed
+    _startup_failed = not lat2v_installed and not lat2v_pending
     params.put_bool("UsbGpuStartupFailed", _startup_failed)
-    if not _startup_failed:
+    if lat2v_installed:
       from openpilot.selfdrive.alpamayo.carrot import CarrotPlan
       lat2v = CarrotPlan(messaging, params)
-    else:
+    elif _startup_failed:
       sunny_models.mark_load(True, sunny_models.LAT2V)
+    else:
+      sunny_models.mark_load(True, None)
+      cloudlog.warning("lat2v package preparation pending; starting the internal model")
   USBGPU = _present and _compiled and not _startup_failed and not internal_primary and not lat2v_requested
   cloudlog.warning(f"usbgpu present: {_present}, compiled: {_compiled}, startup_failed: {_startup_failed}, requested: {USBGPU}")
   params.put_bool("UsbGpuPresent", _present)
@@ -297,7 +301,7 @@ def main(demo=False):
   params.put_bool("UsbGpuActive", False)
   if lat2v is not None:
     lat2v.set_connected(_present)
-  if _present and (not _compiled or _startup_failed):
+  if _present and not lat2v_pending and (not _compiled or _startup_failed):
     queue_usbgpu_error_tmux(params, "USB present but eGPU model unavailable at startup")
   use_wide_camera = bool(params.get("UseWideCamera", return_default=True))
 
