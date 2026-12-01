@@ -186,13 +186,14 @@ def test_worker_error_protocol_preserves_cause_and_artifact_decision(tmp_path, m
   assert process.stdin.closed and process.stdout.closed
 
 
-def test_worker_reports_real_checksum_failure_before_gpu_access(tmp_path):
+def test_worker_reports_real_checksum_failure_before_gpu_access(tmp_path, monkeypatch):
+  monkeypatch.delenv('PYTHONPATH', raising=False)
   pkl = tmp_path / 'model.pkl'
   pkl.write_bytes(b'corrupt model')
   (tmp_path / 'installed.json').write_text(json.dumps({'pickle': {'sha256': 'a' * 64}}))
   worker = Path(runner.__file__).with_name('precompiled_worker.py')
   result = subprocess.run([sys.executable, str(worker), str(pkl), str(tmp_path / 'shared'), '1928', '1208'],
-                          capture_output=True, timeout=10)
+                          cwd=tmp_path, capture_output=True, timeout=10)
   assert result.returncode != 0
   assert result.stdout.startswith(b'ERROR ')
   assert 'precompiled PKL checksum mismatch' in json.loads(result.stdout[6:])

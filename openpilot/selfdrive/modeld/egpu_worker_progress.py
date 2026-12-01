@@ -7,8 +7,6 @@ import struct
 import threading
 import time
 
-from openpilot.selfdrive.modeld.egpu_usb_wait import usb_link_error
-
 STAGES = ('starting', 'verify_model', 'load_model', 'prepare_runtime', 'bind_buffers', 'idle',
           'input_upload', 'warp', 'model_call', 'output_read', 'publish', 'local_prepare')
 RECORD = struct.Struct('<QQQddQ')  # generation, stage, frame, monotonic, CPU, thread id
@@ -70,6 +68,8 @@ def worker_snapshot(path: Path, pid: int, proc_root: Path = Path('/proc')) -> di
 
 
 def runtime_failure_code(error: str, runtime_sha256: str | None = None) -> str:
+  # The isolated worker also imports WorkerProgress without the openpilot package on its path.
+  from openpilot.selfdrive.modeld.egpu_usb_wait import usb_link_error
   if usb_link_error(error, runtime_sha256):
     return 'usb'
   text = error.rstrip().rpartition('\n')[2].lower()
