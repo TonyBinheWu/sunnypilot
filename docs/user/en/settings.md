@@ -331,7 +331,7 @@ These settings describe the car, harness, and device hardware configuration. Do 
 
 The default stored value of `MaxAngleFrames` is 89. On the 2024 Kia Sorento with camera SCC and torque steering, the effective range is 92–94 host frames because the factory camera forwards slightly fewer frames per second. The controller applies this range automatically even with low-speed assist off. Other Hyundai and Kia torque steering configurations keep the 89-frame minimum. Missing or invalid settings retain the last valid interval. The two-frame request pause still applies.
 
-On the 2024 Kia Sorento, low-speed steering assistance builds torque at the factory rate when the torque reserve is enabled, including through Phase 1 Assist. The reserve can still supply the requested torque as it builds. A steering fault reported by the vehicle suspends assistance.
+On the 2024 Kia Sorento and torque-steering EV6 HDA2 with Camera SCC, the controller increases torque by at most 2 CAN units per 10 ms when the low-speed torque reserve is enabled, including through Phase 1 Assist. The reserve can still supply the requested torque as it builds. A steering fault reported by the vehicle suspends assistance.
 
 > [!CAUTION]
 > Incorrect `HyundaiCameraSCC`, `CanfdHDA2`, `EnableRadarTracks`, `CarrotRadarMode`, `CarrotRadarCutInSensitivity`, or `SpeedFromPCM` values can change vehicle identification, SCC, radar, or longitudinal behavior. Confirm the vehicle, model year, HDA generation, harness location, and whether stock ACC is retained.

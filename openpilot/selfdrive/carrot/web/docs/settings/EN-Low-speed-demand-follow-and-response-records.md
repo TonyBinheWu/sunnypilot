@@ -13,10 +13,10 @@
 
 `LowSpeedSteerReserve`
 
-Hyundai/Kia CAN-FD torque only. After 0.30 s sustained demand, allow requested headroom up to 409 at ≤30 km/h and demand-dependent command slew up to 4/4 per 10 ms. Taper at 30–40 km/h; ≥40 uses factory scaling and 2/3. Stored manual values and tuning remain. Records never raise limits. Requires updated Panda firmware, reboot and vehicle validation. For supported EV6/Ioniq 5/Carnival/Sorento variants, HkgPhase1Assist also enables this bounded low-speed path. Turn both switches off to restore stored manual limits. The 2024 Sorento uses the factory torque rise rate in this mode. EV6 HDA2 torque steering on the ADAS ECU keeps its two speed bands and bounded rates with either switch on. Response recording remains available.
+Hyundai/Kia CAN-FD torque only. After 0.30 s sustained demand, allow requested headroom up to 409 at ≤30 km/h and demand-dependent command slew up to 4/4 per 10 ms. Taper at 30–40 km/h; ≥40 uses factory scaling and 2/3. Stored manual values and tuning remain. Records never raise limits. Requires updated Panda firmware, reboot and vehicle validation. For supported EV6/Ioniq 5/Carnival/Sorento variants, HkgPhase1Assist also enables this bounded low-speed path. Turn both switches off to restore stored manual limits. The 2024 Sorento and torque-steering EV6 HDA2 with Camera SCC increase torque by at most 2 CAN units per 10 ms in this mode. EV6 HDA2 torque steering on the ADAS ECU keeps its two speed bands and bounded rates with either switch on. Response recording remains available.
 
 <!-- CARROT:AUTO:BEGIN LowSpeedSteerReserve -->
-<!-- CARROT:AUTO:SOURCE facts="ebec46f65d04f5f9704753894b03d6085f1f6c6cbed74a59801a91e58765c8d0" semantic="590d03646724ca00ba438170b3d640523f2302c26f3eed63a702beb88e0b8aaa" review="needs_review" -->
+<!-- CARROT:AUTO:SOURCE facts="d77aaba8209919190c7d0b74728265e41eda20a290447c0d8c0ab0cf5e2dee6e" semantic="f991e46cbe77bbbcd10f726b22bece83eca69db99c67fad5e5145a2560df04a0" review="needs_review" -->
 <!-- CARROT:SECTION:BEGIN OVERVIEW -->
 - **Type:** Toggle
 - **Default:** `0`
@@ -33,7 +33,7 @@ Hyundai/Kia CAN-FD torque only. After 0.30 s sustained demand, allow requested h
 Only Hyundai/Kia CAN-FD torque steering is supported. Sustained near-baseline demand for 0.30 s qualifies additional torque up to 409 at ≤30 km/h. The gap to the bounded requested command also selects host increase/decrease limits from factory 2/3 up to 4/4 CAN units per 10 ms; near the target they return to factory rates. Both headroom and extra slew taper over 30–40 km/h; integer commands use discrete steps, and ≥40 km/h uses factory scaling and rates.
 
 Stored CustomSteerMax and CustomSteerDelta values are not overwritten; while enabled, factory normalization remains the baseline. Turning the mode off restores the manual values, but Panda now rejects commands outside its enforced bounds. Gains, live torque tuning and angle-control behavior are not increased by this feature.
-The 2024 Sorento builds steering torque at the factory rate in this mode.
+On the 2024 Sorento and torque-steering EV6 HDA2 with Camera SCC, torque increases by at most 2 CAN units per 10 ms.
 <!-- CARROT:SECTION:END BEHAVIOR -->
 
 <!-- CARROT:SECTION:BEGIN USAGE -->

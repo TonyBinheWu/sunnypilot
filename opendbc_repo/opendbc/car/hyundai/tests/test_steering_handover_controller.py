@@ -9,8 +9,8 @@ from opendbc.car.hyundai import carcontroller, hyundaicanfd
 from opendbc.car.hyundai.values import CAR, HyundaiFlags
 
 
-def setup_controller(monkeypatch, *, mode=None, angle=True, camera=True, cp_override=None):
-  settings = {"MaxAngleFrames": 89}
+def setup_controller(monkeypatch, *, mode=None, angle=True, camera=True, cp_override=None, camera_scc_mode=0):
+  settings = {"MaxAngleFrames": 89, "HyundaiCameraSCC": camera_scc_mode}
   if mode is not None:
     settings["SteerHandoverMode"] = mode  # leftover value on an upgraded device
 

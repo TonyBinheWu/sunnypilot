@@ -207,6 +207,41 @@ def forwarded(g, stock_torque=0, *, advance=True):
   return destination,torque
 
 
+@pytest.mark.parametrize('sign', [-1, 1])
+def test_ev6_camera_scc_turn_when_panda_sees_driver_torque_first(monkeypatch, sign):
+  from opendbc.car.hyundai.tests.test_low_speed_steer_reserve import torque_fixture
+  from opendbc.car.hyundai.tests.test_steering_handover_controller import step
+  from opendbc.car.hyundai.values import CAR, HyundaiFlags
+
+  model = CAR.KIA_EV6
+  flags = HyundaiFlags.CANFD | HyundaiFlags.CANFD_HDA2 | HyundaiFlags.CAMERA_SCC
+  cp = CarParams(brand='hyundai', carFingerprint=model, steerControlType='torque', flags=int(flags),
+                 wheelbase=model.config.specs.wheelbase, steerRatio=model.config.specs.steerRatio)
+  controller, cs, cc, _ = torque_fixture(monkeypatch, cp=cp)
+  guard = Guard(int(F.CANFD_LKA_STEERING | F.LONG | F.CAMERA_SCC | F.CANFD_ALWAYS_LATERAL))
+  cc.actuators.torque = sign * 1.5
+  cs.out.steeringAngleDeg = sign * 158
+  cs.out.vEgoRaw = cs.out.vEgo = 19 / 3.6
+  last_forwarded = 0
+  for frame in range(240):
+    # One physical MDPS sample reaches Panda before the host sees it.
+    driver = -sign * 271 if frame == 100 else 0
+    cs.out.steeringTorque = -sign * 271 if frame == 101 else 0
+    guard.now += 10000
+    guard.s.set_timer(guard.now)
+    guard.sensors(19, driver)
+    _, messages = step(controller, cs, cc)
+    packet, = [libsafety_py.make_CANPacket(addr, bus, data) for addr, data, bus in messages if (addr, bus) == (0x12A, 0)]
+    assert guard.s.safety_tx_hook(packet), frame
+    destination, torque = forwarded(guard, advance=False)
+    assert destination == 0, frame
+    if frame > 1:
+      assert sign * torque > 0, frame
+      assert sign * (torque - last_forwarded) <= 2, frame
+    last_forwarded = torque
+  assert sign * last_forwarded == 405
+
+
 def test_buffered_outputs_are_rechecked_on_disengagement_driver_and_stale_speed():
   for reason in ('disengage','driver','speed'):
     g=Guard(int(F.CAMERA_SCC))
