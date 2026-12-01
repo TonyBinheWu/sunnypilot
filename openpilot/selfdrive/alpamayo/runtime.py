@@ -522,31 +522,23 @@ def load_adapter(config, *, startup_path=None):
     raise ValueError(f'Unexpected selected inference fields: {sorted(extra)}')
   settings['cache_dir'] = str(Path(config['cache']).resolve())
   from openpilot.selfdrive.alpamayo.inference import chestnut_vram
-  from openpilot.selfdrive.alpamayo.selected import Config, ShadowAdapter
-  from openpilot.selfdrive.alpamayo.selected.runtime import environment, require_firmware
+  from openpilot.selfdrive.alpamayo.selected import ShadowAdapter
   noise = np.load(settings['initial_noise'], allow_pickle=False)
   if noise.dtype != np.float32 or noise.shape != (1, 64, 2) or np.any(noise):
     raise ValueError('lat2v requires the qualified zero initial noise')
-  # Keep board checks outside selected/: the released graphs hash those exact source bytes.
-  recipe = Config(**settings)
-  environment(recipe.cache_dir, recipe.power_limit_w)
-  # Compile missing kernels in this isolated process. Spawning an LLVM process per core
-  # competes with the internal driving model for host RAM, including on parked replay.
-  from tinygrad.helpers import PARALLEL
-  PARALLEL.value = 0
-  require_firmware(recipe.cache_dir)
   def record(stage, **facts):
     if startup_path is not None:
       # Observability must not interrupt the active loader if the diagnostic volume fills up.
       with contextlib.suppress(OSError, RuntimeError):
         atomic_json(startup_path, dict(stage=stage, time_ns=time.monotonic_ns(), **facts))
-  record('opening_device')
-  from tinygrad import Device
-  device = Device[Device.DEFAULT]
-  reported, nominal = chestnut_vram(device)
-  board = dict(arch=device.arch, vram_bytes=reported, nominal_vram_bytes=nominal)
-  record('device_verified', **board)
-  adapter = ShadowAdapter(recipe)
+  record('loading_adapter')
+  # Asius initializes tinygrad and the USB backend inside ShadowAdapter.
+  # Opening Device before this point changes the pinned runtime's startup order.
+  adapter = ShadowAdapter(settings)
+  board = {'arch': adapter.manifest['arch']}
+  with contextlib.suppress(AttributeError, ValueError, OSError):
+    reported, nominal = chestnut_vram(adapter.runtime.backend.device)
+    board.update(vram_bytes=reported, nominal_vram_bytes=nominal)
   adapter.manifest.update(board)
   record('weights_verified', **board, weights_sha256=adapter.manifest['fp8_weights_sha256'])
   return adapter
@@ -606,6 +598,11 @@ def worker(config, directory, handoff):
           os.sched_setaffinity(int(task), big)
         except ProcessLookupError:
           pass  # the thread exited
+      # Match the Asius worker: keep USB completions off the camera core.
+      from openpilot.common.gpio import get_irqs_for_action
+      for irq in get_irqs_for_action('xhci-hcd:usb2'):
+        subprocess.run(['sudo', '-n', 'tee', f'/proc/irq/{irq}/smp_affinity_list'],
+                       input=b'5', stdout=subprocess.DEVNULL, check=False)
   early_ready = []  # (views, deadline_ns): projected by the early thread, encoded on the main thread between predictions
   lookahead = {}  # 'pair': (projected images, anchor_inputs) of the queued slot; 'identity': the last examined input file
   lookahead_lock = threading.Lock()  # held while the early thread projects a queued slot

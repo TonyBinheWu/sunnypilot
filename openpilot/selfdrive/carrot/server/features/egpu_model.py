@@ -245,7 +245,7 @@ def lat2v_attempt_history(output, boot, *, include_previous_boot=False):
         if not isinstance(item, dict):
           continue
         if key == 'gpu-startup':
-          if item.get('stage') in ('opening_device', 'device_verified', 'weights_verified'):
+          if item.get('stage') in ('loading_adapter', 'opening_device', 'device_verified', 'weights_verified'):
             result['gpu_startup'] = {k: item[k] for k in ('stage', 'time_ns', 'arch', 'vram_bytes', 'nominal_vram_bytes', 'weights_sha256') if k in item}
         else:
           result[key] = {k: item[k] for k in ('type', 'detail', 'time_ns', 'reason', 'rejected_ns',

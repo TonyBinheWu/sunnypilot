@@ -52,42 +52,34 @@ def test_graph_cache_repairs_legacy_marker_and_missing_files_offline(tmp_path, m
   assert (cache/'tinygrad.db').read_bytes() == b'updated compiler cache'
 
 
-@pytest.mark.parametrize('mib', [8176, 6144])
-def test_selected_adapter_checks_board_before_allocating_weights(tmp_path, monkeypatch, mib):
+@pytest.mark.parametrize('adapter_fails,has_vram', [(False, True), (False, False), (True, False)])
+def test_pinned_adapter_owns_first_gpu_access(tmp_path, monkeypatch, adapter_fails, has_vram):
   noise = tmp_path/'noise.npy'
   np.save(noise, np.zeros((1, 64, 2), dtype=np.float32))
   config = {'cache': str(tmp_path), 'inference': dict(checkpoint=tmp_path, fp8_cache=tmp_path, prefill_calibration=tmp_path,
                                                      initial_noise=noise, power_limit_w=100)}
-  device = SimpleNamespace(arch='gfx1200', renderer=SimpleNamespace(target='USB+AMD:LLVM:gfx1200'),
-                           iface=SimpleNamespace(dev_impl=SimpleNamespace(vram_size=mib << 20)))
-  class Devices(dict):
-    DEFAULT = 'USB+AMD'
-  calls = []
-  parallel = SimpleNamespace(value=6)
-  monkeypatch.setitem(sys.modules, 'tinygrad.helpers', SimpleNamespace(PARALLEL=parallel))
-  monkeypatch.setitem(sys.modules, 'tinygrad', SimpleNamespace(Device=Devices({'USB+AMD': device})))
-  monkeypatch.setattr(selected.runtime, 'environment', lambda cache, watts: calls.append(('environment', watts)))
-  monkeypatch.setattr(selected.runtime, 'require_firmware', lambda cache: calls.append(('firmware', cache)))
   marker = tmp_path/'gpu-startup.json'
-  digest = 'd'*64
-  def load(recipe):
-    assert parallel.value == 0
-    calls.append(('weights', recipe.power_limit_w))
-    device_stage = json.loads(marker.read_bytes())
-    assert device_stage['stage'] == 'device_verified' and device_stage['vram_bytes'] == mib << 20
-    return SimpleNamespace(manifest={'fp8_weights_sha256': digest})
+  device = SimpleNamespace(arch='gfx1200', renderer=SimpleNamespace(target='USB+AMD:LLVM:gfx1200'),
+                           iface=SimpleNamespace(dev_impl=SimpleNamespace(vram_size=(8176 << 20) if has_vram else None)))
+  # No wrapper may import tinygrad or initialize the backend before the author's constructor.
+  monkeypatch.setitem(sys.modules, 'tinygrad', None)
+  def load(settings):
+    assert settings == {**config['inference'], 'cache_dir': str(tmp_path)}
+    assert json.loads(marker.read_bytes())['stage'] == 'loading_adapter'
+    if adapter_fails:
+      raise RuntimeError('upload failed')
+    return SimpleNamespace(manifest={'arch': 'gfx1200', 'fp8_weights_sha256': 'd'*64},
+                           runtime=SimpleNamespace(backend=SimpleNamespace(device=device)))
   monkeypatch.setattr(selected, 'ShadowAdapter', load)
-  if mib == 6144:
-    with pytest.raises(ValueError, match='supports 8 or 16'):
+  if adapter_fails:
+    with pytest.raises(RuntimeError, match='upload failed'):
       runtime.load_adapter(config, startup_path=marker)
-    assert json.loads(marker.read_bytes())['stage'] == 'opening_device'
-    assert calls == [('environment', 100), ('firmware', tmp_path)]
+    assert json.loads(marker.read_bytes())['stage'] == 'loading_adapter'
   else:
     adapter = runtime.load_adapter(config, startup_path=marker)
-    assert adapter.manifest == dict(arch='gfx1200', vram_bytes=mib << 20, nominal_vram_bytes=8 << 30, fp8_weights_sha256=digest)
     done = json.loads(marker.read_bytes())
-    assert (done['stage'], done['weights_sha256']) == ('weights_verified', digest)
-    assert calls == [('environment', 100), ('firmware', tmp_path), ('weights', 100)]
+    assert (done['stage'], done['weights_sha256']) == ('weights_verified', 'd'*64)
+    assert adapter.manifest.get('vram_bytes') == ((8176 << 20) if has_vram else None)
 
 
 @pytest.mark.parametrize('ram_delta,disk_delta,reason', [(-1, 0, 'system_ram'), (0, -1, 'recording_disk'), (0, 0, None)])

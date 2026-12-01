@@ -240,8 +240,8 @@ def qualify(root):
                          f'lateral {lateral:.2f} m, forward {forward:.2f} m')
       scores.append(dict(scenario=scenario, inference_ms=round(latency, 1),
                          lateral_error_m=round(float(lateral), 3), forward_error_m=round(float(forward), 3)))
-    report = {'arch': adapter.manifest['arch'], 'vram_bytes': adapter.manifest['vram_bytes'],
-              'nominal_vram_bytes': adapter.manifest['nominal_vram_bytes'], 'samples': scores,
+    report = {'arch': adapter.manifest['arch'], 'vram_bytes': adapter.manifest.get('vram_bytes'),
+              'nominal_vram_bytes': adapter.manifest.get('nominal_vram_bytes'), 'samples': scores,
               'weights': adapter.manifest['fp8_weights_sha256'], 'load_s': round(loaded-start, 2), 'warmup_s': round(warmed-loaded, 2)}
     progress('finish', 'Finishing GPU replay')
   install.write(install.ROOT/'replay-result.json', json.dumps(report)+'\n')
