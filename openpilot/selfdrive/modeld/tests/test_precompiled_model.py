@@ -240,6 +240,7 @@ def test_pinned_usb_link_error_preserves_failure_without_blacklisting(tmp_path, 
   assert not (tmp_path / 'boot_validation.json').exists()
   failure = json.loads((tmp_path / 'last_failure.json').read_text())
   assert failure['error'] == error and not failure['rejected'] and failure['phase'] == phase
+  assert failure['runtime_sha256'] == USB_RUNTIME_SHA
 
 
 @pytest.mark.parametrize('error', ['AMD failed with -1', 'RuntimeError: AMD failed with -1',

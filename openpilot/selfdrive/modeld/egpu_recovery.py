@@ -13,6 +13,7 @@ from types import SimpleNamespace
 
 from openpilot.common.egpu_recovery_status import BUDGET, STATUS, write_status
 from openpilot.selfdrive.modeld.egpu_events import error_summary, log_event
+from openpilot.selfdrive.modeld.egpu_worker_progress import runtime_failure_code
 from openpilot.selfdrive.modeld.model_join import may_join
 from openpilot.selfdrive.modeld.precompiled_model import (gpu_bootloader_timeout, gpu_mapping_timeout, gpu_transport_failure,
                                                         gpu_usb_link_failure, gpu_worker_busy)
@@ -161,6 +162,7 @@ class EgpuRecovery:
     self.task_factory, self.status_path, self.budget_path = task_factory, status_path, budget_path
     self.task = None
     self.state, self.reason = 'idle', ''
+    self.failure_code = None
     self.healthy_since = self.last_publication = None
     self.next_attempt = 0.
     self.next_status = 0.
@@ -189,6 +191,8 @@ class EgpuRecovery:
                 active_model='internal')
 
   def failed(self, error):
+    runtime = self.manifest.get('runtime')
+    self.failure_code = runtime_failure_code(str(error), runtime.get('sha256') if isinstance(runtime, dict) else None)
     self._event('fallback', error=error_summary(error), active_model='internal',
                 retryable=retryable(error, self.manifest),
                 artifact_blocked=(self.path.parent / 'rejected').exists())
@@ -282,6 +286,6 @@ class EgpuRecovery:
     now = self.clock()
     if force or now >= self.next_status:
       write_status({'state': self.state, 'reason': self.reason, 'attempts': self.attempts,
-                    'limit': len(DELAYS), 'updated': now,
+                    'limit': len(DELAYS), 'updated': now, 'model_sha256': self.path.parent.name, 'failure_code': self.failure_code,
                     'retry_in_seconds': max(0, round(self.next_attempt - now))}, self.status_path)
       self.next_status = now + 1

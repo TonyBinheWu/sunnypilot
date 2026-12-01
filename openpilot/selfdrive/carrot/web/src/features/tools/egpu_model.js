@@ -187,7 +187,11 @@ function render(status = lastStatus) {
   retryButton.textContent = t("retry_verification");
   retryButton.disabled = !status.rejection?.can_request || !!status.rejection?.retry_pending;
   if (diagnostics) {
-    diagnostics.hidden = !status.available || state !== "error" || !!status.active;
+    const lat2v = status.model_id === "lat2v";
+    const sha = status.sha256 || "";
+    diagnostics.href = lat2v ? "./api/egpu/model/lat2v/diagnostics" : `./api/egpu/model/diagnostics?sha256=${encodeURIComponent(sha)}`;
+    diagnostics.download = lat2v ? "lat2v-diagnostics.json" : "egpu-diagnostics.json";
+    diagnostics.hidden = !status.available || status.active || !["error", "recovery_stopped"].includes(state) || (!lat2v && !/^[0-9a-f]{64}$/.test(sha));
     diagnostics.textContent = t("diagnostics");
   }
 
@@ -236,6 +240,10 @@ function render(status = lastStatus) {
     : t(active ? "active_detail" : `${state}_detail`);
   recoveryEl.hidden = !runtimeFailure;
   recoveryEl.textContent = runtimeFailure ? t("recovery_restart") : "";
+  if (["recovering", "recovery_stopped"].includes(state) && ["usb", "pcie", "timeout"].includes(status.recovery?.failure_code)) {
+    recoveryEl.hidden = false;
+    recoveryEl.textContent = t(`failure_${status.recovery.failure_code}`);
+  }
   if (blocked) {
     const rejection = status.rejection;
     detailEl.textContent = t(rejection.reason === "device_restart_required" ? "blocked_device"

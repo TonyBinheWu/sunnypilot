@@ -2,9 +2,11 @@ from __future__ import annotations
 
 import asyncio
 from contextlib import suppress
+from datetime import UTC, datetime
 from typing import Any
 
 from aiohttp import web
+from openpilot.common import sunny_models
 from openpilot.common.jetlink_status import diagnostics as jetlink_diagnostics
 from openpilot.common.egpu_recovery_status import read_status as read_egpu_recovery
 
@@ -24,14 +26,17 @@ def _params_bool(params: Any, key: str) -> bool:
     return False
 
 
+def _lat2v_card() -> bool:
+  return sunny_models.key_for(True, True) == sunny_models.LAT2V and not sunny_models.internal_primary(True)
+
+
 def build_status_payload(params: Any | None = None) -> dict[str, Any]:
   params = params if params is not None else (Params() if HAS_PARAMS and Params is not None else None)
   hardware_seen = _params_bool(params, "UsbGpuHardwareSeen") if params is not None else False
   if not hardware_seen:
     return {"ok": True, "available": False}
 
-  from openpilot.common import sunny_models
-  if sunny_models.key_for(True, True) == sunny_models.LAT2V and not sunny_models.internal_primary(True):
+  if _lat2v_card():
     from openpilot.selfdrive.alpamayo.install import ready
     compiled = ready()
     active = compiled and _params_bool(params, 'UsbGpuActive') and not _params_bool(params, 'UsbGpuLoading')
@@ -69,14 +74,16 @@ def build_status_payload(params: Any | None = None) -> dict[str, Any]:
   error_code, detail = status.get('error_code'), status.get('detail')
   blocked = manifest is not None and (model_cache_dir() / 'precompiled' / manifest.sha256 / 'rejected').exists()
   rejection = rejection_status(model_cache_dir() / 'precompiled' / manifest.sha256) if same_model else {'blocked': False}
-  if params is not None and _params_bool(params, 'UsbGpuStartupFailed') and not active:
-    failure = current_failure(model_cache_dir(), manifest.sha256) if manifest else {}
+  if same_model and params is not None and _params_bool(params, 'UsbGpuStartupFailed') and not active:
+    failure = current_failure(model_cache_dir(), manifest.sha256)
     state, error_code = 'error', failure.get('error_code', 'runtime')
     worker = failure.get('worker') or {}
     stage = worker.get('stage')
     detail = f'Last worker stage: {stage}' if isinstance(stage, str) else None
 
-  recovery = read_egpu_recovery() if not active else {}
+  recovery = read_egpu_recovery() if same_model and not active else {}
+  if recovery and recovery.get('model_sha256', manifest.sha256) != manifest.sha256:
+    recovery = {}
   if recovery and recovery['state'] in ('waiting', 'recovering', 'ready'):
     state = 'recovery_ready' if recovery['state'] == 'ready' else 'recovering'
     error_code, detail = None, None
@@ -150,12 +157,22 @@ async def api_status(request: web.Request) -> web.Response:
                             'library': {**library, 'selector': selector}}, headers={'Cache-Control': 'no-store'})
 
 
-async def api_diagnostics(_request: web.Request) -> web.Response:
+async def api_diagnostics(request: web.Request) -> web.Response:
+  from openpilot.system.hardware.usbgpu import get_usbgpu_device
+  requested_sha = request.query.get('sha256')
+  # Older cockpits use the unqualified URL even for the lat2v card.
+  if requested_sha is None and _lat2v_card():
+    return await api_lat2v_diagnostics(request)
   manifest = active_manifest()
-  failure = saved_failure(model_cache_dir(), manifest.sha256) if manifest else {}
+  failure = saved_failure(model_cache_dir(), manifest.sha256) if manifest and requested_sha in (None, manifest.sha256) else {}
   if not failure:
-    return web.json_response({'ok': False, 'error': 'No matching saved eGPU failure report.'}, status=404)
-  return web.json_response({'model_id': manifest.model_id, 'sha256': manifest.sha256, 'failure': failure},
+    return web.json_response({'ok': False, 'error': 'No matching saved eGPU failure report.'}, status=404, headers={'Cache-Control': 'no-store'})
+  bridge = await asyncio.to_thread(get_usbgpu_device)
+  parked = driving_models.offroad(driving_models.device_params())
+  current_action = request.app[driving_models.PUBLISHED_MODEL].read(parked)
+  return web.json_response({'model_id': manifest.model_id, 'sha256': manifest.sha256, 'failure': failure,
+                            'exported_at': datetime.now(UTC).isoformat(), 'bridge_mbps': bridge.speed_mbps if bridge else None,
+                            'offroad': parked, 'current_action': current_action},
                            headers={'Cache-Control': 'no-store',
                                     'Content-Disposition': 'attachment; filename="egpu-diagnostics.json"'})
 

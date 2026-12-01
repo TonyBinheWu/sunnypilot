@@ -20,7 +20,7 @@ for (const language of ["ko", "en"]) {
       return elements.get(id);
     } };
     globalThis.getUIText = (key, fallback) => strings[key] || fallback;
-    const status = { available: true, state: "error", error_code: "rejected", rejection: {
+    const status = { available: true, state: "error", sha256: "a".repeat(64), error_code: "rejected", rejection: {
       blocked: true, can_request: false, reason: "device_restart_required", phase: "boot_validation", error: "RuntimeError: Device hang detected",
     } };
     CarrotEgpuModel.render(status);
@@ -124,14 +124,27 @@ test("delivery failures explain automatic recovery and installed files do not im
   CarrotEgpuModel.render({ available: true, state: "recovery_ready", compiled: true, active: false });
   assert.equal(elements.get("egpuModelState").textContent, "eGPU READY");
   assert.match(elements.get("egpuModelDetail").textContent, /Test calculations passed.*internal model/);
-  CarrotEgpuModel.render({ available: true, state: "recovery_stopped", compiled: true, active: false });
+  const sha = "a".repeat(64);
+  CarrotEgpuModel.render({ available: true, state: "recovery_stopped", sha256: sha, compiled: true, active: false, recovery: {failure_code: "usb"} });
   assert.match(elements.get("egpuModelDetail").textContent, /internal model.*parked/);
+  assert.match(elements.get("egpuModelRecovery").textContent, /Communication.*interrupted/);
+  const diagnostics = elements.get("egpuModelDiagnostics");
+  assert.equal(diagnostics.hidden, false);
+  for (const base of ["https://example.test/", "https://example.test/api/v1/devices/test/carrot/"]) {
+    assert.equal(new URL(diagnostics.href, base).href, base + "api/egpu/model/diagnostics?sha256=" + sha);
+  }
+  CarrotEgpuModel.render({ available: true, state: "error", model_id: "lat2v", error_code: "runtime" });
+  assert.equal(diagnostics.hidden, false);
+  assert.equal(diagnostics.download, "lat2v-diagnostics.json");
+  assert.equal(diagnostics.href, "./api/egpu/model/lat2v/diagnostics");
   CarrotEgpuModel.render({ available: true, state: "error", error_code: "future_code", detail: "internal stack trace" });
+  assert.equal(diagnostics.hidden, true);
   assert.match(elements.get("egpuModelDetail").textContent, /screenshot/);
   assert.doesNotMatch(elements.get("egpuModelDetail").textContent, /future_code|stack trace/);
-  CarrotEgpuModel.render({ available: true, state: "error", error_code: "rejected", compiled: false, can_restart: false });
+  CarrotEgpuModel.render({ available: true, state: "error", sha256: sha, error_code: "rejected", compiled: false, can_restart: false });
   assert.equal(elements.get("btnEgpuCompileRestart").hidden, true);
   assert.equal(elements.get("egpuModelDiagnostics").hidden, false);
+  assert.equal(diagnostics.download, "egpu-diagnostics.json");
   assert.match(elements.get("egpuModelDetail").textContent, /download the diagnostics/);
   CarrotEgpuModel.render({ available: true, state: "compiled", compiled: true, active: true });
   assert.equal(elements.get("egpuModelDiagnostics").hidden, true);

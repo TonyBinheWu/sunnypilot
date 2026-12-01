@@ -1,4 +1,5 @@
 import asyncio
+from datetime import datetime
 import importlib.util
 import json
 from pathlib import Path
@@ -43,6 +44,12 @@ def test_active_gpu_wins_over_recovery_status(feature, monkeypatch):
   params = SimpleNamespace(get_bool=lambda key: key in ('UsbGpuHardwareSeen', 'UsbGpuActive'))
   result = feature.build_status_payload(params)
   assert result['active'] and result['recovery'] == {}
+
+
+def test_completed_model_change_does_not_inherit_another_recovery_status(feature, monkeypatch):
+  monkeypatch.setattr(feature, 'read_egpu_recovery', lambda: {'state': 'stopped', 'model_sha256': 'b' * 64, 'failure_code': 'usb'})
+  card = payload(feature)
+  assert card['state'] == 'compiled' and card['recovery'] == {}
 
 
 def test_reading_requires_a_fresh_valid_model_message(monkeypatch):
@@ -160,6 +167,14 @@ def test_unidentified_update_does_not_borrow_old_model_details(feature, tmp_path
   assert result["compiled"] is False
 
 
+def test_downloading_card_does_not_inherit_installed_models_runtime_error(feature, tmp_path, monkeypatch):
+  write_big_model_status(tmp_path, 'downloading', model_id='new-model', sha256='b' * 64)
+  monkeypatch.setattr(feature, 'read_egpu_recovery', lambda: {'state': 'stopped'})
+  params = SimpleNamespace(get_bool=lambda key: key in {'UsbGpuHardwareSeen', 'UsbGpuStartupFailed'})
+  card = feature.build_status_payload(params)
+  assert (card['state'], card['error_code'], card['recovery']) == ('downloading', None, {})
+
+
 def test_no_status_uses_verified_active_model(feature):
   result = payload(feature)
   assert result["model_id"] == "old-model"
@@ -226,19 +241,35 @@ def test_compile_restart_rejects_blocked_model_without_reboot(feature, monkeypat
   assert not writes
 
 
-def test_diagnostic_download_preserves_original_failure_after_reboot(feature, tmp_path):
+@pytest.mark.parametrize('boot, scope, parked', [('today', 'previous', False), ('yesterday', 'current', True), ('', 'unknown', True)])
+def test_diagnostic_download_preserves_original_failure_after_reboot(feature, tmp_path, monkeypatch, boot, scope, parked):
+  from openpilot.selfdrive.modeld import egpu_worker_progress
+  models = feature.driving_models
+  monkeypatch.setattr(egpu_worker_progress, 'boot_identity', lambda: boot)
+  monkeypatch.setattr(models, 'device_params', lambda: SimpleNamespace(get_bool=lambda key: parked and key == 'IsOffroad'))
+  active = {'source': 'internal', 'id': 'other-model'}
+  bridge = SimpleNamespace(get_usbgpu_device=lambda: None if parked else SimpleNamespace(speed_mbps=5000))
+  monkeypatch.setitem(sys.modules, 'openpilot.system.hardware.usbgpu', bridge)
+  reader = SimpleNamespace(read=lambda offroad: None if offroad else active)
+  request = SimpleNamespace(query={'sha256': 'a' * 64}, app={models.PUBLISHED_MODEL: reader})
   folder = tmp_path / 'precompiled' / ('a' * 64)
   folder.mkdir(parents=True)
   (folder / 'installed.json').write_text(json.dumps({'pickle': {'sha256': 'b' * 64}}))
   failure = {'pickle_sha256': 'b' * 64, 'boot_id': 'yesterday', 'rejected': True,
              'phase': 'inference', 'error': 'ValueError: invalid precompiled model output'}
   (folder / 'last_failure.json').write_text(json.dumps(failure | {'unrelated_private_data': 'do not export'}))
-  response = asyncio.run(feature.api_diagnostics(None))
+  response = asyncio.run(feature.api_diagnostics(request))
   assert response.status == 200 and response.headers['Cache-Control'] == 'no-store'
   assert 'attachment' in response.headers['Content-Disposition']
-  assert json.loads(response.text)['failure'] == failure
+  data = json.loads(response.text)
+  assert data['failure'] == {**failure, 'boot_scope': scope, 'error_code': 'runtime', 'runtime_sha256': None}
+  assert data['current_action'] == (None if parked else active) and data['offroad'] == parked
+  assert data['bridge_mbps'] == (None if parked else 5000) and datetime.fromisoformat(data['exported_at']).utcoffset().total_seconds() == 0
+  request.query['sha256'] = 'c' * 64
+  assert asyncio.run(feature.api_diagnostics(request)).status == 404
+  request.query.clear()  # legacy unqualified URL on a generic model
   (folder / 'installed.json').write_text(json.dumps({'pickle': {'sha256': 'c' * 64}}))
-  assert asyncio.run(feature.api_diagnostics(None)).status == 404
+  assert asyncio.run(feature.api_diagnostics(request)).status == 404
 
 
 def test_lat2v_export_distinguishes_pending_request_from_current_driver(feature, tmp_path, monkeypatch):
@@ -254,12 +285,15 @@ def test_lat2v_export_distinguishes_pending_request_from_current_driver(feature,
   monkeypatch.setitem(sys.modules, 'openpilot.system.hardware.usbgpu', bridge)
   (tmp_path/'replay-result.json').write_text('{"old":"result"}')
   current = {'source': 'usbGpu', 'id': 'sunny-28-24-b42fec8f40'}
-  request = SimpleNamespace(app={models.PUBLISHED_MODEL: SimpleNamespace(read=lambda _: current)})
+  request = SimpleNamespace(query={}, app={models.PUBLISHED_MODEL: SimpleNamespace(read=lambda _: current)})
   response = asyncio.run(feature.api_lat2v_diagnostics(request))
   data = json.loads(response.text)
   assert data['current_action'] == current and data['installation']['state'] == 'preparing'
   assert data['package_complete'] and not data['gpu_replay_passed'] and data['replay'] is None
   assert data['bridge_mbps'] == 5000 and 'lat2v-diagnostics.json' in response.headers['Content-Disposition']
+  monkeypatch.setattr(feature, '_lat2v_card', lambda: True)
+  legacy = asyncio.run(feature.api_diagnostics(request))
+  assert json.loads(legacy.text) == data and 'lat2v-diagnostics.json' in legacy.headers['Content-Disposition']
 
 
 @pytest.mark.parametrize('flag', [None, 'IsOnroad', 'IsEngaged', 'UsbGpuActive', 'UsbGpuLoading', 'no_offroad'])

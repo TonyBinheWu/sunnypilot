@@ -4,6 +4,7 @@ import struct
 import pytest
 
 from openpilot.selfdrive.modeld import egpu_worker_progress as progress
+from openpilot.selfdrive.modeld.egpu_usb_wait import RUNTIME_SHA
 
 
 def test_snapshot_captures_last_call_and_bounded_thread_state(tmp_path):
@@ -41,6 +42,7 @@ def test_missing_diagnostics_do_not_prevent_inference(tmp_path):
   ('precompiled eGPU worker timed out', 'timeout'),
   ('LIBUSB_ERROR_IO', 'usb'), ('bulk OUT failed', 'usb'),
   ('Input/output error', 'usb'), ('unexpected exit', 'runtime'),
+  ('bulk OUT failed\nValueError: model checksum mismatch', 'runtime'),
 ])
 def test_classify_observed_failure_without_claiming_hardware_cause(error, code):
   assert progress.runtime_failure_code(error) == code
@@ -73,6 +75,29 @@ def test_legacy_onnx_directory_uses_installed_pickle_identity(tmp_path, monkeypa
     'boot_id': 'current', 'pickle_sha256': 'b' * 64, 'error': 'PCIe link not up',
   }))
   assert progress.current_failure(tmp_path, 'a' * 64)['error_code'] == 'pcie'
+
+
+@pytest.mark.parametrize('installed_sha, recorded, trace_sha, code, current', [
+  (RUNTIME_SHA, {}, RUNTIME_SHA, 'usb', True),                    # original N16 report
+  (RUNTIME_SHA, {}, 'b' * 64, 'runtime', False),                 # same weights, different runtime
+  ('b' * 64, {}, 'b' * 64, 'runtime', True),                    # unknown runtime's AMD code
+  ('b' * 64, {'runtime_sha256': RUNTIME_SHA}, '', 'usb', False), # recorded before runtime replacement
+  (RUNTIME_SHA, {'runtime_sha256': RUNTIME_SHA}, '', 'usb', True),
+  (RUNTIME_SHA, {}, '', 'runtime', True),                       # old report without runtime evidence
+])
+def test_amd_link_error_requires_identified_runtime(tmp_path, monkeypatch, installed_sha, recorded, trace_sha, code, current):
+  monkeypatch.setattr(progress, 'boot_identity', lambda: 'same')
+  sha = 'a' * 64
+  folder = tmp_path / 'precompiled' / sha
+  folder.mkdir(parents=True)
+  trace = f'  File "/cache/runtime-{trace_sha[:16]}/tinygrad/engine/realize.py", line 192\n' if trace_sha else ''
+  error = trace + 'RuntimeError: AMD failed with -1\n'
+  failure = {'boot_id': 'same', 'pickle_sha256': sha, 'error': error, **recorded}
+  (folder / 'last_failure.json').write_text(json.dumps(failure))
+  (folder / 'installed.json').write_text(json.dumps({'pickle': {'sha256': sha}, 'runtime': {'sha256': installed_sha}}))
+  saved = progress.saved_failure(tmp_path, sha)
+  assert saved['error'] == error and saved['error_code'] == code and saved['boot_scope'] == 'current'
+  assert progress.current_failure(tmp_path, sha).get('error_code') == (code if current else None)
 
 
 def test_bad_json_is_ignored(tmp_path, monkeypatch):

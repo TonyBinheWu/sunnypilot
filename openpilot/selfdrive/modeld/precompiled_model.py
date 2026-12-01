@@ -16,7 +16,7 @@ from urllib.request import Request, urlopen
 
 from openpilot.selfdrive.modeld.big_model import active_manifest, model_cache_dir, model_path
 from openpilot.selfdrive.modeld.precompiled_artifact import SERIALIZATIONS
-from openpilot.selfdrive.modeld.egpu_usb_wait import RUNTIME_SHA, VERIFIED_USB_RUNTIMES
+from openpilot.selfdrive.modeld.egpu_usb_wait import RUNTIME_SHA, VERIFIED_USB_RUNTIMES, usb_link_error
 from openpilot.selfdrive.modeld.egpu_events import error_summary, log_event
 
 PROTOCOL = 1
@@ -161,14 +161,8 @@ def gpu_transport_failure(detail: str) -> bool:
 
 
 def gpu_usb_link_failure(detail: str, manifest: dict) -> bool:
-  """Decode the verified USB runtime's latched link error, not arbitrary AMD faults."""
-  # This runtime binds AMD.error_state to the USB link's error word. -1 is
-  # libusb I/O failure or a short transfer; +1 is LIBUSB_TRANSFER_ERROR from
-  # usb_reap copying the asynchronous transfer status, not a model prediction.
-  # Other runtime versions/codes need their own source verification first.
   runtime = manifest.get('runtime')
-  return (isinstance(runtime, dict) and runtime.get('sha256') in VERIFIED_USB_RUNTIMES and
-          re.search(r'^(?:RuntimeError: )?AMD(?::[0-9]+)? failed with -?1\Z', detail.rstrip(), re.MULTILINE) is not None)
+  return isinstance(runtime, dict) and usb_link_error(detail, runtime.get('sha256'))
 
 
 def gpu_restart_failure(detail: str, manifest: dict, phase: str = '') -> bool:
@@ -329,8 +323,9 @@ def record_failure(path: Path, error: BaseException | str, phase: str) -> bool:
                'precompiled eGPU worker timed out' in detail or 'precompiled eGPU worker exited' in detail)
   from openpilot.selfdrive.modeld.egpu_worker_progress import boot_identity
   classification = 'transient_device' if transient else 'device_restart_required' if gpu_restart_failure(detail, value, phase) else 'artifact_blocked'
+  runtime_sha = value['runtime'].get('sha256') if isinstance(value.get('runtime'), dict) else None
   failure = {'time': time.time(), 'phase': phase, 'rejected': not transient, 'classification': classification,  # noqa: TID251
-             'pickle_sha256': value['pickle']['sha256'], 'error': detail[-16384:], 'boot_id': boot_identity()}
+             'pickle_sha256': value['pickle']['sha256'], 'runtime_sha256': runtime_sha, 'error': detail[-16384:], 'boot_id': boot_identity()}
   if isinstance(worker := getattr(error, 'worker_diagnostics', None), dict):
     failure['worker'] = worker
   target = path.parent / 'last_failure.json'
@@ -339,8 +334,7 @@ def record_failure(path: Path, error: BaseException | str, phase: str) -> bool:
   os.replace(temporary, target)
   if not transient:
     reject(path)
-  log_event('failure', model=value['pickle']['sha256'],
-            runtime=value['runtime'].get('sha256') if isinstance(value.get('runtime'), dict) else None,
+  log_event('failure', model=value['pickle']['sha256'], runtime=runtime_sha,
             boot_id=failure['boot_id'], phase=phase, error=error_summary(error),
             classification=classification,
             diagnostic=str(target))

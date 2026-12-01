@@ -65,6 +65,19 @@ def test_recovery_waits_for_internal_health_and_backoff_while_moving(manager):
   assert not value.task.cancel.is_set()
 
 
+def test_recovery_status_preserves_original_verified_usb_failure(manager):
+  from openpilot.selfdrive.modeld.egpu_usb_wait import RUNTIME_SHA
+  value, clock = manager
+  value.manifest['runtime'] = {'sha256': RUNTIME_SHA}
+  value.failed(RuntimeError('RuntimeError: AMD failed with -1\n'))
+  for state in ('waiting', 'stopped'):
+    if state == 'stopped':
+      value.stop('attempts_exhausted')
+    value.publish(force=True)
+    report = read_status(value.status_path, clock.now)
+    assert (report['state'], report['failure_code'], report['model_sha256']) == (state, 'usb', value.path.parent.name)
+
+
 @pytest.mark.parametrize('present,work,dropped', [(False, .02, 0), (True, .06, 0), (True, .02, 1)])
 def test_absent_device_or_unhealthy_internal_model_never_starts(manager, present, work, dropped):
   value, _ = manager

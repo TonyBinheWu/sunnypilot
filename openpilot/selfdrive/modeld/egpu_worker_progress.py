@@ -2,9 +2,12 @@
 import json
 import mmap
 from pathlib import Path
+import re
 import struct
 import threading
 import time
+
+from openpilot.selfdrive.modeld.egpu_usb_wait import usb_link_error
 
 STAGES = ('starting', 'verify_model', 'load_model', 'prepare_runtime', 'bind_buffers', 'idle',
           'input_upload', 'warp', 'model_call', 'output_read', 'publish', 'local_prepare')
@@ -66,8 +69,10 @@ def worker_snapshot(path: Path, pid: int, proc_root: Path = Path('/proc')) -> di
   return result
 
 
-def runtime_failure_code(error: str) -> str:
-  text = error.lower()
+def runtime_failure_code(error: str, runtime_sha256: str | None = None) -> str:
+  if usb_link_error(error, runtime_sha256):
+    return 'usb'
+  text = error.rstrip().rpartition('\n')[2].lower()
   if 'pcie link not up' in text:
     return 'pcie'
   if 'precompiled egpu worker timed out' in text:
@@ -86,26 +91,14 @@ def boot_identity() -> str:
 
 def current_failure(cache: Path, sha: str) -> dict:
   """Only use current-boot evidence for a currently failed runtime badge."""
-  if len(sha) != 64 or any(c not in '0123456789abcdef' for c in sha):
+  report = saved_failure(cache, sha, current_only=True)
+  if not report:
     return {}
-  try:
-    root = cache / 'precompiled' / sha
-    with (root / 'last_failure.json').open() as f:
-      value = json.loads(f.read(32768))
-    with (root / 'installed.json').open() as f:
-      installed = json.loads(f.read(32768))
-    boot_id = boot_identity()
-    # Legacy catalogs use an ONNX source hash for the directory, unlike generic PKLs.
-    if not boot_id or value.get('boot_id') != boot_id or value.get('pickle_sha256') != installed['pickle']['sha256']:
-      return {}
-    worker = value.get('worker')
-    return {'error_code': runtime_failure_code(str(value.get('error', ''))),
-            'worker': worker if isinstance(worker, dict) else {}, 'phase': value.get('phase')}
-  except (OSError, ValueError, TypeError, AttributeError, KeyError):
-    return {}
+  worker = report.get('worker')
+  return {'error_code': report['error_code'], 'worker': worker if isinstance(worker, dict) else {}, 'phase': report.get('phase')}
 
 
-def saved_failure(cache: Path, sha: str) -> dict:
+def saved_failure(cache: Path, sha: str, *, current_only: bool = False) -> dict:
   """Export matching historical failure evidence, without unrelated device data."""
   if len(sha) != 64 or any(c not in '0123456789abcdef' for c in sha):
     return {}
@@ -115,8 +108,24 @@ def saved_failure(cache: Path, sha: str) -> dict:
       value = json.loads(f.read(32768))
     with (root / 'installed.json').open() as f:
       installed = json.loads(f.read(32768))
-    if value.get('pickle_sha256') != installed['pickle']['sha256'] or not isinstance(value.get('error'), str):
+    # Legacy catalogs use an ONNX source hash for the directory, unlike generic PKLs.
+    if not isinstance(value.get('error'), str) or value.get('pickle_sha256') != installed['pickle']['sha256']:
       return {}
-    return {key: value[key] for key in ('time', 'phase', 'rejected', 'classification', 'pickle_sha256', 'error', 'boot_id', 'worker') if key in value}
+    boot, recorded_boot = boot_identity(), value.get('boot_id')
+    scope = 'unknown'
+    if boot and isinstance(recorded_boot, str) and recorded_boot:
+      scope = 'current' if boot == recorded_boot else 'previous'
+    installed_sha = (installed.get('runtime') or {}).get('sha256')
+    runtime_sha = value.get('runtime_sha256')
+    # Old reports only identify the runtime through the directory in the traceback.
+    same_runtime = runtime_sha is None or runtime_sha == installed_sha
+    if 'runtime_sha256' not in value and (trace := re.search(r'/runtime-([0-9a-f]{16})/', value['error'])):
+      same_runtime = isinstance(installed_sha, str) and installed_sha.startswith(trace[1])
+      if same_runtime:
+        runtime_sha = installed_sha
+    if current_only and (scope != 'current' or not same_runtime):
+      return {}
+    report = {key: value[key] for key in ('time', 'phase', 'rejected', 'classification', 'pickle_sha256', 'error', 'boot_id', 'worker') if key in value}
+    return {**report, 'boot_scope': scope, 'runtime_sha256': runtime_sha, 'error_code': runtime_failure_code(value['error'], runtime_sha)}
   except (OSError, ValueError, TypeError, AttributeError, KeyError):
     return {}
