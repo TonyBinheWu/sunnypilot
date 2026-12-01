@@ -116,10 +116,18 @@ def required(rows, stamp, max_age):
 
 
 class Store:
-  def __init__(self, frame_limit=64, byte_limit=256*1024**2, state_limit=512):
+  def __init__(self, frame_limit=64, byte_limit=256*1024**2, state_limit=512, *, rolling_period_ns=None):
     if frame_limit < 5 or byte_limit <= 0 or state_limit < 40:
       raise ValueError('Insufficient positive history bounds')
     self.frame_limit, self.byte_limit, self.state_limit = frame_limit, byte_limit, state_limit
+    self.frame_history_ns = 3_300_000_000
+    if rolling_period_ns is not None:
+      if rolling_period_ns not in ROLLING_PERIODS_NS:
+        raise ValueError('Unsupported rolling period')
+      # The worker already owns the projected history for these slots. The supervisor only
+      # sends the newest exposures, even for a late slot admitted solely to recover an anchor.
+      oldest_offset = OFFSETS_NS[-slot_exposures(rolling_period_ns)]
+      self.frame_history_ns = anchor_window(rolling_period_ns) - oldest_offset + FRAME_TOLERANCE_NS
     self.frames = {camera: deque() for camera in CAMERAS}
     self.camera_gaps = dict.fromkeys(CAMERAS, 0)
     self.states = {kind: [] for kind in (*STATE_LIMITS, 'modelV2')}
@@ -144,7 +152,7 @@ class Store:
       ring.append(frame)
       self.bytes += frame.pixels.nbytes
       for candidate in self.frames.values():
-        while candidate and (len(candidate) > self.frame_limit or candidate[0].sof_ns < frame.sof_ns-3_300_000_000):
+        while candidate and (len(candidate) > self.frame_limit or candidate[0].sof_ns < frame.sof_ns-self.frame_history_ns):
           self.bytes -= candidate.popleft().pixels.nbytes
       while self.bytes > self.byte_limit:
         oldest = min((r for r in self.frames.values() if r), key=lambda r: r[0].sof_ns)

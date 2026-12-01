@@ -626,34 +626,33 @@ def worker(config, directory, handoff):
   if not input_storage_ok(handoff):
     raise RuntimeError('Shadow worker requires a RAM-backed input slot')
   load_started = time.monotonic_ns()
-  from functools import partial
-  from openpilot.selfdrive.alpamayo.geometry import lens_rays
-  from openpilot.selfdrive.alpamayo.camera_input import calibrated_image
-  from openpilot.selfdrive.alpamayo.selected.camera import library
-  # The lens grid and sampler binary need no exposure or live calibration. Build them before the first timed camera pair.
-  geometry_json = json.dumps(config['geometry'], sort_keys=True)
-  for camera in CAMERAS:
-    lens_rays(camera, geometry_json)
-  library(str(config['cache']))
-  sampler = partial(calibrated_image, cache_dir=config['cache'])
   segmented = config.get('retained_cpu_inputs', False)
   period_ms = config.get('period_ms', 500)
   if type(segmented) is not bool or (segmented and period_ms not in (0, 100, 250, 500)):
     raise ValueError('retained_cpu_inputs requires the free-running, 100, 250 or 500 ms worker')
-  preparer = Preparer(config['geometry'], sampler=sampler, segmented=segmented, free=period_ms == 0,
-                      period_ns=period_ms*1_000_000 if period_ms in (100, 250, 500) else 500_000_000,
-                      default_navigation=default_navigation_text(config), navigation_within_m=navigation_within(config))
   # Selected inference removes ALPAMAYO_* tuning variables during initialization.
   publish_plans = planner_mode()
   adapter = load_adapter(config, startup_path=root/'gpu-startup.json')
+  if hasattr(adapter, 'warmup'):
+    warmup_adapter(adapter)
+  # The synthetic warmup needs no projection maps. Allocate the two grids after the GPU load, before declaring ready.
+  from openpilot.selfdrive.alpamayo.geometry import lens_rays
+  from openpilot.selfdrive.alpamayo.camera_input import calibrated_image
+  from openpilot.selfdrive.alpamayo.selected.camera import library
+  geometry_json = json.dumps(config['geometry'], sort_keys=True)
+  for camera in CAMERAS:
+    lens_rays(camera, geometry_json)
+  library(str(config['cache']))
+  preparer = Preparer(config['geometry'], sampler=functools.partial(calibrated_image, cache_dir=config['cache']),
+                      segmented=segmented, free=period_ms == 0,
+                      period_ns=period_ms*1_000_000 if period_ms in (100, 250, 500) else 500_000_000,
+                      default_navigation=default_navigation_text(config), navigation_within_m=navigation_within(config))
   if segmented and hasattr(adapter, 'encode_ahead'):
     def encode_ahead(views):
       marks['ahead_start_ns'] = time.monotonic_ns()
       adapter.encode_ahead(views, queued_inputs(views))
       marks['ahead_end_ns'] = time.monotonic_ns()
     preparer.on_current = encode_ahead
-  if hasattr(adapter, 'warmup'):
-    warmup_adapter(adapter)
   # A full collection over the model's object graph stalls a prediction for up to ~0.9 s. Freeze the startup objects and
   # collect only young generations, after each plan is published.
   gc.collect()

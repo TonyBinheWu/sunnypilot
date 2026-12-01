@@ -4,7 +4,6 @@ import json
 import math
 
 import numpy as np
-from scipy.ndimage import map_coordinates
 from scipy.spatial.transform import Rotation
 
 VIEW = np.array([[0., 1., 0.], [0., 0., 1.], [1., 0., 0.]])
@@ -18,14 +17,17 @@ def lens_rays(camera, geometry_json):
   fx, fy = src['focal_pixels']
   if src['projection'] not in ('equidistant', 'pinhole') or min(fx, fy, right-left, bottom-top) <= 0:
     raise ValueError('Invalid source lens geometry')
-  yy, xx = np.mgrid[:h, :w]
+  yy, xx = np.ogrid[:h, :w]
   fov = src.get('output_fov', 120 if camera == 1 else 30)  # degrees across the model image; NVIDIA's rig is 120/30
   fraction = fx*math.radians(fov)/w if src['projection'] == 'equidistant' else 2*fx*math.tan(math.radians(fov/2))/w
   tx, ty = (xx-(w-1)/2)*fraction/fx, (yy-(h-1)/2)*fraction/fy
   radius = np.hypot(tx, ty)
   theta = radius if src['projection'] == 'equidistant' else np.arctan(radius)
   scale = np.divide(np.sin(theta), radius, out=np.ones_like(radius), where=radius > 0)
-  rays = np.stack([tx*scale, ty*scale, np.cos(theta)], axis=-1)
+  rays = np.empty((h, w, 3), dtype=scale.dtype)
+  np.multiply(tx, scale, out=rays[..., 0])
+  np.multiply(ty, scale, out=rays[..., 1])
+  np.cos(theta, out=rays[..., 2])
   rays.flags.writeable = False
   return rays
 
@@ -58,6 +60,7 @@ def coordinates(source_shape, camera, geometry_json, rpy, wide_rpy):
 
 
 def calibrated_image(array, camera, geometry, calibration):
+  from scipy.ndimage import map_coordinates
   if camera not in (1, 6) or array.dtype != np.uint8 or array.ndim != 3 or array.shape[0] != 3:
     raise ValueError('Expected front-camera uint8 CHW RGB')
   sy, sx = coordinates(tuple(array.shape[-2:]), camera, json.dumps(geometry, sort_keys=True),

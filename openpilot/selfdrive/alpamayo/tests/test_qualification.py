@@ -9,7 +9,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from openpilot.selfdrive.alpamayo import carrot, install, qualify, runtime, selected
+from openpilot.selfdrive.alpamayo import carrot, inference, install, qualify, runtime, selected
 
 
 def test_published_graph_recipe_is_byte_identical():
@@ -21,6 +21,73 @@ def test_published_graph_recipe_is_byte_identical():
     digest.update(path.relative_to(install.HERE).as_posix().encode())
     digest.update(path.read_bytes())
   assert digest.hexdigest() == '40178f3cb0bda500d23cf0d9d60b88504e946b0bc0245d60f8a5b9c69e6c679a'
+
+
+@pytest.mark.parametrize('damage', [None, 'short', 'long', 'proof', 'tail'])
+def test_weight_upload_reuses_one_host_buffer_and_preserves_gpu_verification(tmp_path, monkeypatch, damage):
+  data = bytes(range(31))
+  chunk, leaf_group = 7, 8
+  monkeypatch.setattr(inference, 'WEIGHT_CHUNK_BYTES', chunk)
+  uploaded = bytearray(len(data))
+  staging = []
+  pending = []
+  copied_lengths = []
+  checked = []
+  class Buffer:
+    def __init__(self, device, size, opaque=None):
+      self.device, self.size, self.opaque = device, size, opaque
+    def ensure_allocated(self):
+      return self
+    def view(self, size, offset):
+      self.at = offset
+      return self
+    def copy_from(self, host):
+      assert not pending and host.device == 'NPY'
+      staging.append(id(host.opaque.obj))
+      pending.append((self.at, host.opaque))
+  def synchronize():
+    offset, view = pending.pop()
+    copied_lengths.append(len(view))
+    uploaded[offset:offset+len(view)] = view
+  class Device(dict):
+    DEFAULT = 'AMD'
+  devices = Device(AMD=SimpleNamespace(synchronize=synchronize))
+  monkeypatch.setitem(sys.modules, 'tinygrad', SimpleNamespace(Device=devices))
+  monkeypatch.setitem(sys.modules, 'tinygrad.device', SimpleNamespace(Buffer=Buffer))
+  def verify(storage, size, proofs, tail):
+    assert not pending and storage.device == 'AMD' and size == len(data)
+    assert bytes(uploaded) == data and tail == data[-(len(data) % leaf_group):]
+    checked.append(proofs)
+    if damage in ('proof', 'tail'):
+      raise ValueError('GPU verification failed')
+  monkeypatch.setattr(selected, 'weights', SimpleNamespace(_LEAF=leaf_group, _LANES=1, _verify_storage=verify), raising=False)
+  file = tmp_path/'weights.bin'
+  file.write_bytes(data)
+  with file.open('rb') as stream:
+    if damage in ('long', 'short'):
+      advertised = len(data) + (1 if damage == 'short' else -1)
+      with pytest.raises(ValueError, match='size differs'):
+        inference._upload_weights(stream, advertised, b'proofs')
+      assert not staging and not checked
+      return
+    if damage:
+      with pytest.raises(ValueError, match='GPU verification failed'):
+        inference._upload_weights(stream, len(data), b'proofs')
+    else:
+      assert inference._upload_weights(stream, len(data), b'proofs').device == 'AMD'
+  assert copied_lengths == [7, 7, 7, 7, 3] and len(set(staging)) == 1 and checked == [b'proofs']
+
+
+@pytest.mark.parametrize('size', [0, 1, 2, 13, 14, 15, 16, 127])
+def test_bf16_reference_checksum_matches_global_indices_and_zero_padded_tail(monkeypatch, size):
+  rng = np.random.default_rng(51)
+  halves = rng.integers(0, 65536, size=size, dtype=np.uint16)
+  halves.flags.writeable = False
+  monkeypatch.setattr(inference, 'HASH_BLOCK_WORDS', 7)
+  multiplier = 2654435761
+  words = [int(halves[i]) | ((int(halves[i+1]) if i+1 < size else 0) << 16) for i in range(0, size, 2)]
+  expected = sum(word * (i*multiplier + 1) for i, word in enumerate(words)) & 0xffffffff
+  assert inference._weight_word_hash(halves, multiplier) == expected
 
 
 def test_graph_cache_repairs_legacy_marker_and_missing_files_offline(tmp_path, monkeypatch):

@@ -193,7 +193,7 @@ def supervise(config, config_path, python, root, handoff, cache, boot):
         else:
           msg = messaging.new_message('alpamayoPlan', valid=False)
       pm.send('alpamayoPlan', msg)
-  store = Store()
+  store = Store(rolling_period_ns=slots.period_ns if rolling else None)
   producer = NativeProducer(store)
   cameras_started = False
   child = None
