@@ -23,7 +23,7 @@ from typing import Protocol
 import numpy as np
 
 from openpilot.selfdrive.alpamayo.segments import FrontImages
-from openpilot.selfdrive.alpamayo.inference import ResourceShortage
+from openpilot.selfdrive.alpamayo.inference import ResourceShortage, trim_startup_heap
 
 from openpilot.selfdrive.alpamayo.frontend import (CAMERAS, FRAME_SLACK_NS, FRAME_TOLERANCE_NS, OFFSETS_NS, ROLLING_PERIODS_NS, Frame, Selection, State,
                                                    Unavailable, anchor_window, ring_offsets, slot_exposures)
@@ -532,9 +532,21 @@ def load_adapter(config, *, startup_path=None):
       with contextlib.suppress(OSError, RuntimeError):
         atomic_json(startup_path, dict(stage=stage, time_ns=time.monotonic_ns(), **facts))
   record('loading_adapter')
-  # Asius initializes tinygrad and the USB backend inside ShadowAdapter.
-  # Opening Device before this point changes the pinned runtime's startup order.
-  adapter = ShadowAdapter(settings)
+  from openpilot.selfdrive.alpamayo.inputs import prepared_input_assets, supports_prepared_inputs
+  if supports_prepared_inputs(Path(settings['checkpoint'])):
+    from openpilot.selfdrive.alpamayo.inference import verify_nvidia_source
+    from openpilot.selfdrive.alpamayo.selected.runtime import Config, environment
+    selected_config = Config(**settings)
+    environment(selected_config.cache_dir, selected_config.power_limit_w)
+    verify_nvidia_source()
+    import torch
+    torch.set_num_threads(2)
+    # The frozen adapter alone opens the GPU and checks its weights. Its loader thread receives the
+    # exact CPU objects prepared here after the tokenizer and image-processing peaks have passed.
+    with prepared_input_assets(selected_config.checkpoint):
+      adapter = ShadowAdapter(selected_config)
+  else:
+    adapter = ShadowAdapter(settings)
   board = {'arch': adapter.manifest['arch']}
   with contextlib.suppress(AttributeError, ValueError, OSError):
     reported, nominal = chestnut_vram(adapter.runtime.backend.device)
@@ -574,17 +586,6 @@ def warmup_serial_chain(adapter):
   if not block_ms:
     raise RuntimeError('lat2v synthetic warmup did not exercise serial decoding')
   print(f'Alpamayo startup: serial chain block ms {block_ms}', file=sys.stderr, flush=True)
-
-
-def trim_startup_heap():
-  """Return freed native buffers between startup stages, while no live frame is being timed."""
-  if sys.platform == 'linux':
-    import ctypes
-    with contextlib.suppress(AttributeError, OSError):
-      trim = ctypes.CDLL(None).malloc_trim
-      trim.argtypes = (ctypes.c_size_t,)
-      trim.restype = ctypes.c_int
-      trim(0)
 
 
 def warmup_adapter(adapter):

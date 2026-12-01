@@ -3,6 +3,7 @@ import sys
 from pathlib import Path
 from types import SimpleNamespace
 
+import numpy as np
 import pytest
 
 from openpilot.selfdrive.alpamayo import inputs
@@ -27,10 +28,11 @@ def test_other_processors_use_original_nvidia_loader(tmp_path, monkeypatch, vers
   marker = object()
   config = SimpleNamespace(_name_or_path=str(tmp_path))
   monkeypatch.setattr(inputs, 'pinned_processor_inputs', lambda root: matches)
-  monkeypatch.setitem(sys.modules, 'transformers', SimpleNamespace(__version__=version))
+  monkeypatch.setattr(inputs.metadata, 'version', lambda _: version)
   monkeypatch.setitem(sys.modules, 'alpamayo2_edge.config', SimpleNamespace(build_alpamayo2_edge_tokenizer=lambda path: (marker, path)))
   monkeypatch.setitem(sys.modules, 'alpamayo2_edge.helper', SimpleNamespace(get_processor=lambda tokenizer, cfg: (tokenizer, cfg)))
-  assert inputs.checkpoint_processor(tmp_path, config) == ((marker, str(tmp_path)), config)
+  assert not inputs.supports_prepared_inputs(tmp_path)
+  assert inputs.checkpoint_processor(tmp_path, config, None) == ((marker, str(tmp_path)), config)
 
 
 @pytest.mark.parametrize('missing', [None, '<i0>', '<i1000>', '<i3999>', 'pad'])
@@ -55,11 +57,66 @@ def test_single_saved_tokenizer_keeps_ids_and_original_image_video_processors(tm
   monkeypatch.setitem(sys.modules, 'transformers.models.cosmos3_edge.processing_cosmos3_edge', SimpleNamespace(Cosmos3EdgeProcessor=processor))
   if missing:
     with pytest.raises(ValueError, match='required trajectory token|pad_token_id'):
-      inputs.checkpoint_processor(tmp_path, None)
+      inputs.saved_tokenizer(tmp_path)
   else:
-    (image_part, tokenizer_part, video_part), opts, kwargs = inputs.checkpoint_processor(tmp_path, None)
+    (image_part, tokenizer_part, video_part), opts, kwargs = inputs.checkpoint_processor(tmp_path, None, inputs.saved_tokenizer(tmp_path))
     assert (image_part, video_part) == (('image', tmp_path), ('video', tmp_path))
     assert tokenizer_part.pad_token_id == 0 and opts == settings and kwargs == {'chat_template': template}
     assert checked == ['<i0>', '<i1000>', '<i3999>']
   assert calls == [dict(tokenizer_file=str(tmp_path/'tokenizer.json'), name_or_path=str(tmp_path), padding_side='left',
                         processor_class='Cosmos3EdgeProcessor', pad_token='<unk>')]
+
+
+@pytest.mark.parametrize('outcome', ['claim', 'error', 'unclaimed'])
+def test_cpu_assets_are_one_shot_per_config_even_for_the_same_path(tmp_path, monkeypatch, outcome):
+  from concurrent.futures import ThreadPoolExecutor
+  from contextlib import nullcontext
+  events = []
+  def assets(root, pinned):
+    events.append(('load', id(root), pinned))
+    return object(), SimpleNamespace(tokenizer=object()), object()
+  monkeypatch.setattr(inputs, 'load_input_assets', assets)
+  monkeypatch.setattr(inputs, 'supports_prepared_inputs', lambda _: False)
+  monkeypatch.setattr(inputs, 'trim_startup_heap', lambda: events.append('trim'))
+  ctx = nullcontext() if outcome == 'claim' else pytest.raises(RuntimeError, match='unclaimed|did not claim|early failure')
+  with ctx, inputs.prepared_input_assets(tmp_path):
+    assert events == [('load', id(tmp_path), True), 'trim']
+    other = Path(str(tmp_path))
+    assert other == tmp_path and other is not tmp_path
+    independent = inputs.InputAdapter(other)
+    if outcome == 'error':
+      raise RuntimeError('early failure')
+    if outcome == 'claim':
+      with ThreadPoolExecutor(max_workers=1) as worker:
+        claimed = worker.submit(inputs.InputAdapter, tmp_path).result()
+      assert claimed.tokenizer is not independent.tokenizer
+      assert len(events) == 3  # the real loader thread reused the staged CPU assets
+  assert id(tmp_path) not in inputs._prepared_inputs
+
+
+def test_pinned_cpu_inputs_precede_first_gpu_access(tmp_path, monkeypatch):
+  from openpilot.selfdrive.alpamayo import inference, runtime, selected
+  from openpilot.selfdrive.alpamayo.selected import runtime as frozen
+  events = []
+  config = {'cache': str(tmp_path), 'inference': dict(checkpoint=tmp_path, fp8_cache=tmp_path, prefill_calibration=tmp_path,
+                                                     initial_noise=tmp_path/'noise.npy')}
+  np.save(config['inference']['initial_noise'], np.zeros((1, 64, 2), dtype=np.float32))
+  monkeypatch.setattr(inputs, 'supports_prepared_inputs', lambda root: True)
+  monkeypatch.setattr(frozen, 'environment', lambda *_: events.append('environment'))
+  monkeypatch.setattr(inference, 'verify_nvidia_source', lambda: events.append('verify'))
+  monkeypatch.setitem(sys.modules, 'tinygrad', None)
+  monkeypatch.setitem(sys.modules, 'torch', SimpleNamespace(set_num_threads=lambda n: events.append(('threads', n))))
+  def cpu_assets(root, pinned):
+    assert root == tmp_path and pinned
+    events.append('cpu')
+    return object(), SimpleNamespace(tokenizer=object()), object()
+  monkeypatch.setattr(inputs, 'load_input_assets', cpu_assets)
+  monkeypatch.setattr(inputs, 'trim_startup_heap', lambda: events.append('trim'))
+  def gpu_adapter(chosen):
+    assert isinstance(chosen, frozen.Config)
+    events.append('gpu')
+    inputs.InputAdapter(chosen.checkpoint)
+    return SimpleNamespace(manifest={'arch': 'gfx1200', 'fp8_weights_sha256': 'd'*64})
+  monkeypatch.setattr(selected, 'ShadowAdapter', gpu_adapter)
+  runtime.load_adapter(config)
+  assert events == ['environment', 'verify', ('threads', 2), 'cpu', 'trim', 'gpu']

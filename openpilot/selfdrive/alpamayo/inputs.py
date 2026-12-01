@@ -1,12 +1,18 @@
 """NVIDIA CPU input preparation, retained from comma's prototype (MIT)."""
+from contextlib import contextmanager
 from functools import partial
+from importlib import metadata
 import json
 from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np
 
-from openpilot.selfdrive.alpamayo.inference import sha
+from openpilot.selfdrive.alpamayo.inference import sha, trim_startup_heap
+
+# Only the original Config.checkpoint object can claim its prepared assets, even when two runtimes
+# use the same on-disk path. The loader thread claims an entry once; its owner always removes it.
+_prepared_inputs = {}
 
 
 def pinned_processor_inputs(root):
@@ -22,17 +28,19 @@ def pinned_processor_inputs(root):
   return all((root/name).is_file() and sha(root/name) == expected[name]['sha256'] for name in inputs)
 
 
-def checkpoint_processor(root, config):
-  import transformers
-  if transformers.__version__ != '5.17.0' or not pinned_processor_inputs(root):
-    from alpamayo2_edge.config import build_alpamayo2_edge_tokenizer
-    from alpamayo2_edge.helper import get_processor
-    return get_processor(build_alpamayo2_edge_tokenizer(config._name_or_path), config)
+def supports_prepared_inputs(root):
+  if not pinned_processor_inputs(root):
+    return False
+  try:
+    return metadata.version('transformers') == '5.17.0'
+  except metadata.PackageNotFoundError:
+    return False
 
+
+def saved_tokenizer(root):
   # AutoTokenizer 5.17 deep-copies the Rust vocabulary, then NVIDIA's get_processor loads a second
   # tokenizer. This release supplies a complete serialized backend and uses the saved left-padded tokenizer.
-  from transformers import AutoImageProcessor, AutoVideoProcessor, TokenizersBackend
-  from transformers.models.cosmos3_edge.processing_cosmos3_edge import Cosmos3EdgeProcessor
+  from transformers import TokenizersBackend
   options = json.loads((root/'tokenizer_config.json').read_text(encoding='utf-8'))
   options.pop('tokenizer_class')
   tokenizer = TokenizersBackend(tokenizer_file=str(root/'tokenizer.json'), name_or_path=str(root), padding_side='left', **options)
@@ -41,24 +49,61 @@ def checkpoint_processor(root, config):
       raise ValueError(f'Checkpoint tokenizer is missing required trajectory token {name}')
   if tokenizer.pad_token_id is None:
     raise ValueError('Checkpoint tokenizer must define pad_token_id')
+  trim_startup_heap()  # Release the Rust parser's scratch before importing the vision and expert classes.
+  return tokenizer
+
+
+def checkpoint_processor(root, config, tokenizer):
+  if tokenizer is None:
+    from alpamayo2_edge.config import build_alpamayo2_edge_tokenizer
+    from alpamayo2_edge.helper import get_processor
+    return get_processor(build_alpamayo2_edge_tokenizer(config._name_or_path), config)
+  from transformers import AutoImageProcessor, AutoVideoProcessor
+  from transformers.models.cosmos3_edge.processing_cosmos3_edge import Cosmos3EdgeProcessor
   settings, kwargs = Cosmos3EdgeProcessor.get_processor_dict(root)
   components = [AutoImageProcessor.from_pretrained(root), tokenizer, AutoVideoProcessor.from_pretrained(root)]
   return Cosmos3EdgeProcessor.from_args_and_dict(components, settings, **kwargs)
 
 
+def load_input_assets(root, pinned):
+  # Building the NVIDIA config imports the Torch expert/vision implementations. Keep those imports
+  # after tokenizer construction, where their resident memory cannot overlap its parsing peak.
+  tokenizer = saved_tokenizer(root) if pinned else None
+  from alpamayo2_edge.config import Alpamayo2EdgeConfig
+  from safetensors import safe_open
+  config = Alpamayo2EdgeConfig(**json.loads((root/'config.json').read_text()))
+  config._name_or_path = str(root)
+  processor = checkpoint_processor(root, config, tokenizer)
+  name = 'vlm.model.visual.embeddings.position_embedding.weight'
+  index = json.loads((root/'model.safetensors.index.json').read_text())['weight_map']
+  with safe_open(root/index[name], framework='pt', device='cpu') as source:
+    position_weight = source.get_tensor(name).reshape(16, 16, -1)
+  return config, processor, position_weight
+
+
+@contextmanager
+def prepared_input_assets(checkpoint):
+  key = id(checkpoint)
+  if key in _prepared_inputs:
+    raise RuntimeError('Input assets already staged for this runtime')
+  _prepared_inputs[key] = load_input_assets(checkpoint, pinned=True)
+  try:
+    trim_startup_heap()
+    yield
+    if key in _prepared_inputs:
+      raise RuntimeError('Selected runtime did not claim its prepared input assets')
+  finally:
+    _prepared_inputs.pop(key, None)
+
+
 class InputAdapter:
   def __init__(self, checkpoint):
-    from alpamayo2_edge.config import Alpamayo2EdgeConfig
-    from safetensors import safe_open
-    root = Path(checkpoint)
-    self.config = Alpamayo2EdgeConfig(**json.loads((root/'config.json').read_text()))
-    self.config._name_or_path = str(root.resolve())
-    self.processor = checkpoint_processor(root.resolve(), self.config)
+    assets = _prepared_inputs.pop(id(checkpoint), None)
+    if assets is None:
+      root = Path(checkpoint).resolve()
+      assets = load_input_assets(root, supports_prepared_inputs(root))
+    self.config, self.processor, self.position_weight = assets
     self.tokenizer = self.processor.tokenizer
-    name = 'vlm.model.visual.embeddings.position_embedding.weight'
-    index = json.loads((root/'model.safetensors.index.json').read_text())['weight_map']
-    with safe_open(root/index[name], framework='pt', device='cpu') as source:
-      self.position_weight = source.get_tensor(name).reshape(16, 16, -1)
 
   def prepare(self, arrays):
     import torch

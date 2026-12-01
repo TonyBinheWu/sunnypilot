@@ -1,14 +1,27 @@
 """Source revisions and device requirements for the isolated Alpamayo runtime."""
 from functools import partial
+import contextlib
 import hashlib
 import os
 from pathlib import Path
 import subprocess
+import sys
 
 TINYGRAD_REVISION = '89846dcfb383a98ee01cfec3bba440ae7dcf9b1e'
 NVIDIA_REVISION = '02f55a7aeabc1a2b9f7a80445c08e40bddc89f5e'
 WEIGHT_CHUNK_BYTES = 8 << 20
 HASH_BLOCK_WORDS = (1 << 20) // 4
+
+
+def trim_startup_heap():
+  """Return free native heap pages during startup, before live inference begins."""
+  if sys.platform == 'linux':
+    import ctypes
+    with contextlib.suppress(AttributeError, OSError):
+      trim = ctypes.CDLL(None).malloc_trim
+      trim.argtypes = (ctypes.c_size_t,)
+      trim.restype = ctypes.c_int
+      trim(0)
 
 
 class ResourceShortage(RuntimeError):
@@ -96,17 +109,23 @@ def _weight_word_hash(halves, multiplier):
   return total & mask
 
 
-def verify_runtime():
+def verify_checkout(root, expected):
+  revision = subprocess.check_output(['git', '-C', str(root), 'rev-parse', 'HEAD'], text=True).strip()
+  if revision != expected:
+    raise RuntimeError(f'Alpamayo requires isolated source revision {expected}')
+  if subprocess.check_output(['git', '-C', str(root), 'status', '--porcelain', '--untracked-files=no'], text=True).strip():
+    raise RuntimeError(f'Modified runtime source: {root.name}')
+
+
+def verify_nvidia_source():
   import alpamayo2_edge
+  verify_checkout(Path(alpamayo2_edge.__file__).resolve().parents[2], NVIDIA_REVISION)
+
+
+def verify_runtime():
   import tinygrad
-  sources = ((Path(tinygrad.__file__).resolve().parents[1], TINYGRAD_REVISION),
-             (Path(alpamayo2_edge.__file__).resolve().parents[2], NVIDIA_REVISION))
-  for root, expected in sources:
-    revision = subprocess.check_output(['git', '-C', str(root), 'rev-parse', 'HEAD'], text=True).strip()
-    if revision != expected:
-      raise RuntimeError(f'Alpamayo requires isolated source revision {expected}')
-    if subprocess.check_output(['git', '-C', str(root), 'status', '--porcelain', '--untracked-files=no'], text=True).strip():
-      raise RuntimeError(f'Modified runtime source: {root.name}')
+  verify_checkout(Path(tinygrad.__file__).resolve().parents[1], TINYGRAD_REVISION)
+  verify_nvidia_source()
   # ShadowAdapter invokes this inside its dedicated process after setting the pinned environment.
   # Bound the host staging and reference checksum scratch. GPU verification, packing and graphs remain upstream.
   from openpilot.selfdrive.alpamayo.selected import weights
