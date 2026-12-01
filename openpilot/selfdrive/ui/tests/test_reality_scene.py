@@ -39,23 +39,96 @@ def test_session_and_timestamp_gate():
 def test_ego_lamps_follow_reported_phase_and_only_color_the_ego():
   from opendbc.car import structs
 
-  car = structs.CarState(canValid=True, brakeLights=True, leftBlinker=True, rightBlinker=True)
+  car = structs.CarState(canValid=True, brakeLampState="on", turnLampPhaseValid=True, leftBlinker=True, rightBlinker=True)
   for state, expected in (("dark", (True, False, False)), ("left", (True, True, False)),
-                          ("right", (True, False, True)), ("both", (True, True, True))):
+                          ("right", (True, False, True)), ("both", (True, True, True)), ("unknown", (True, False, False))):
     car.turnLampState = state
-    assert ego_lamps(car, .75) == expected
-  car.turnLampState = "unknown"
-  assert ego_lamps(car, .25) == (True, True, True)
-  assert ego_lamps(car, .75) == (True, False, False)
+    assert ego_lamps(car) == expected
+  car.turnLampState = "both"
+  car.turnLampPhaseValid = False
+  assert ego_lamps(car) == (True, False, False)
+  car.turnLampPhaseValid = True
+  car.brakeLights = car.brakePressed = True
+  for state in ("off", "unknown"):
+    car.brakeLampState = state
+    assert ego_lamps(car) == (False, True, True)
+  car.canTimeout = True
+  assert ego_lamps(car) == (False, False, False)
+  car.canTimeout = False
   car.canValid = False
-  assert ego_lamps(car, .25) == ego_lamps(None, .25) == (False, False, False)
+  assert ego_lamps(car) == ego_lamps(None) == (False, False, False)
   for profile in defaults()["devices"].values():
     scene = RealityScene(profile)
     rect = rl.Rectangle(0, 0, 536, 240)
     base = scene.geometry(rect, None, None, True)
     lit = scene.geometry(rect, None, None, True, (True, True, True))
-    assert len(lit) == len(base) + 4
+    assert len(lit) == len(base) + 7
     assert not scene.geometry(rect, None, None, False, (True, True, True))
+
+
+@pytest.mark.parametrize("device,w,h", [("c3x", 1600, 1000), ("c4", 476, 240)])
+@pytest.mark.parametrize("art", [None, 0, 1, 2, 3, 4])
+def test_native_mirrors_flash_with_the_same_side_and_all_brake_lamps_are_independent(device, w, h, art):
+  from openpilot.selfdrive.ui.onroad.reality_scene import VehicleStamp
+
+  scene = RealityScene(defaults()["devices"][device])
+  if art is not None:
+    scene.vehicle_texture, scene.ego_art = Obj(id=1), art
+  rect = rl.Rectangle(9, 11, w, h)
+
+  def lamps(brake, left, right):
+    faces = scene.geometry(rect, None, None, car_ok=True, lamps=(brake, left, right))
+    by_color = {"red": [], "amber": []}
+    for item in faces:
+      if isinstance(item, VehicleStamp):
+        continue
+      points, color = item
+      rgb = (color.r, color.g, color.b)
+      if rgb in ((255, 52, 52), (255, 176, 32)):
+        by_color["red" if rgb[1] == 52 else "amber"].append((sum(p.x for p in points)/4, sum(p.y for p in points)/4))
+    return by_color["red"], by_color["amber"]
+
+  dark, left = lamps(False, True, False)
+  _, right = lamps(False, False, True)
+  brakes, hazards = lamps(True, True, True)
+  assert not dark and lamps(False, False, False) == ([], [])
+  assert len(left) == len(right) == 2 and max(x for x, _ in left) < min(x for x, _ in right)
+  assert max(y for _, y in left) - min(y for _, y in left) > 1
+  assert sorted(y for _, y in left) == pytest.approx(sorted(y for _, y in right))
+  assert sorted(hazards) == sorted(left + right)
+  assert len(brakes) == 3 and (brakes, []) == lamps(True, False, False)
+
+
+def test_ego_flash_edges_refresh_without_a_new_driving_model_frame(monkeypatch):
+  from openpilot.selfdrive.ui.onroad import reality_scene
+
+  class Messages(dict):
+    valid = {"carState": True}
+    recv_frame = {"carState": 1}
+    logMonoTime = {"carState": 10_000_000_000}
+
+  car = Obj(canValid=True, canTimeout=False, brakeLampState="on", turnLampPhaseValid=True, turnLampState="both",
+            leftBlindspot=False, rightBlindspot=False)
+  state = Obj(sm=Messages(carState=car), started_frame=1, device_scene_eco=True)
+  scene = RealityScene(defaults()["devices"]["c4"])
+  scene.vehicle_texture = Obj(id=1)
+  scene.next_objects = scene.next_style_check = math.inf
+  now = [10.]
+  monkeypatch.setattr(reality_scene.time, "monotonic", lambda: now[0])
+  for draw in ("draw_rectangle_gradient_v", "draw_texture_pro", "draw_triangle_fan"):
+    monkeypatch.setattr(rl, draw, lambda *args: None)
+  rect = rl.Rectangle(0, 0, 476, 240)
+  scene.draw(rect, state)
+  assert len(scene.faces) == 8  # ego, three brake lights and four amber repeaters
+  now[0] += .006
+  car.turnLampState = "dark"
+  state.sm.recv_frame["carState"] += 1
+  state.sm.logMonoTime["carState"] = int(now[0] * 1e9)
+  scene.draw(rect, state)
+  assert len(scene.faces) == 4
+  now[0] += .51
+  scene.draw(rect, state)
+  assert not scene.faces
 
 
 def test_chase_uses_signed_rear_positions_and_suppresses_duplicates():
@@ -94,9 +167,11 @@ def test_unclassified_ground_returns_stay_at_measured_positions_behind_ego_art(d
     xs, ys = [p.x for p in vertices], [p.y for p in vertices]
     depth = z + 8 + rear_setback(rear)
     assert (min(xs) + max(xs)) / 2 == pytest.approx(rect.x + width * (435 + x * 740 / depth) / 1000)
-    assert (min(ys) + max(ys)) / 2 == pytest.approx(rect.y + height * (118 + 4 * 740 / depth) / 450)
-    assert max(xs) - min(xs) <= height * .036 + .001
-    assert max(ys) - min(ys) <= height * .036 + .001
+    assert max(ys) == pytest.approx(rect.y + height * (118 + 4 * 740 / depth) / 450)
+    assert max(xs) - min(xs) <= height * .05 + .001
+    assert max(ys) - min(ys) <= height * .03125 + .001
+    front, roof = faces[i*2:i*2+2]
+    assert len(front[0]) == len(roof[0]) == 6 and roof[1].r > front[1].r
 
 
 def test_blindspot_flags_and_invalid_ranges_do_not_create_ground_returns():

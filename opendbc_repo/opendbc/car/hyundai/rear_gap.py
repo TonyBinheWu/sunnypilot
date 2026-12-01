@@ -14,10 +14,10 @@ REAR_SOURCES = {
 
 
 def set_display_rear_slots(ret, adrv, ccnc):
-  """Copy a visible vehicle and its paired coordinates from one fresh OEM display slot per side."""
+  """Copy a visible object's paired coordinates from one fresh OEM display slot per side."""
   for side, prefix in (("LR", "displayRearLeft"), ("RR", "displayRearRight")):
     # ADRV state 4 hides the slot. CCNC state 4 is a white car.
-    for source, visible in ((adrv, (1, 2, 3)), (ccnc, (3, 4, 5, 6))):
+    for source, visible in ((adrv, REAR_SOURCES["ADRV_0x1ea"][1]), (ccnc, REAR_SOURCES["CCNC_0x162"][1])):
       if not source or source[side + "_DETECT"] not in visible:
         continue
       distance, lateral = source[side + "_DETECT_DISTANCE"], source[side + "_DETECT_LATERAL"]

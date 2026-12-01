@@ -3,7 +3,7 @@ from types import SimpleNamespace as NS
 
 import pytest
 
-from opendbc.can import CANPacker, CANDefine
+from opendbc.can import CANPacker, CANDefine, CANParser
 from opendbc.can.parser import get_raw_value
 from opendbc.car import structs
 from opendbc.car.hyundai import hyundaican, hyundaicanfd
@@ -197,3 +197,24 @@ def test_ev6_adas_navigation_and_lane_change_icons_follow_fresh_ecan():
   assert display() == ecan
   parser._last_update_nanos += 150_000_001
   assert display() == dict.fromkeys(ecan, 0)
+
+
+def test_ev6_adas_hud_curve_follows_centering_on_fresh_display():
+  name, dbc, now = "ADRV_0x161", "hyundai_canfd_generated", 200_000_000
+  packer = CANPacker(dbc)
+  parser = CANParser(dbc, [(name, 20)], 0)
+  cs = NS(out=structs.CarState(canValid=True, gearShifter="drive", steeringAngleDeg=-15.), cp=parser)
+  cc = structs.CarControl(latActive=True)
+
+  def curve(source_curve, age=0):
+    assert parser.update([now, [packer.make_can_msg(name, 0, {"LANELINE_CURVATURE": source_curve})]]) == {0x161}
+    cs.adrv_0x161 = parser.vl[name]
+    frame, = hyundaicanfd.create_lfa_icon_non_camera_scc(packer, cs, NS(ECAN=0), cc, ev6_hud=True, now_nanos=now + age)
+    shown = decode(packer, frame)
+    return shown["LANELINE_CURVATURE"], shown["LANELINE_CURVATURE_DIRECTION"]
+
+  assert curve(0) == (4, 1)
+  assert curve(7) == (7, 0)
+  assert curve(0, 150_000_001) == (0, 0)
+  cc.latActive = False
+  assert curve(0) == (0, 0)

@@ -124,7 +124,7 @@ def test_ego_art_and_unclassified_rear_returns(device, w, h):
   assert ego.destination.width > 0 and ego.destination.height > 0
   assert ego.destination.height / ego.destination.width == pytest.approx(200 / 256)
   lit = scene.geometry(rect, None, None, car_ok=True, lamps=(True, True, True))
-  assert len(lit) == 5
+  assert len(lit) == 8
   for vertices, _ in lit[1:]:
     assert all(rl.check_collision_point_rec(vertex, lit[0].destination) for vertex in vertices)
   assert not scene.geometry(rect, None, None, car_ok=False)

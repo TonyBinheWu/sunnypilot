@@ -22,8 +22,17 @@ class VehicleStamp(NamedTuple):
 
 EGO_ART = {"KIA_EV6": 1, "KIA_EV6_PE": 1, "HYUNDAI_IONIQ_5": 2, "HYUNDAI_IONIQ_5_PE": 2, "HYUNDAI_IONIQ_5_N": 2,
            "KIA_SPORTAGE_5TH_GEN": 3, "KIA_CARNIVAL_4TH_GEN": 4}
-# Rear lamp centerlines measured in the five unscaled, straight-ahead atlas cells.
-REAR_LAMP_Y = (126, 97, 133, 95, 95)
+# Pixel anchors on the straight-ahead (256 × 200) atlas cells. The car
+# centerline is at x=118; the baked drop shadow extends farther to the right.
+class LampAnchors(NamedTuple):
+  rear_y: int
+  high_stop_y: int
+  mirror_x: int  # left mirror, reflected across the car for the right
+  mirror_y: int
+
+
+EGO_LAMPS = (LampAnchors(126, 88, 45, 33), LampAnchors(97, 53, 50, 24),
+             LampAnchors(133, 49, 44, 23), LampAnchors(95, 56, 47, 24), LampAnchors(95, 55, 53, 26))
 
 
 def fresh(state, service, seconds, now):
@@ -112,17 +121,20 @@ def rear_setback(rear):
   return max((max(10, abs(x) * 2) - z for z, x in rear), default=0)
 
 
-def ego_lamps(car, now):
-  if car is None or not car.canValid:
+def ego_lamps(car):
+  if car is None or not car.canValid or car.canTimeout:
     return False, False, False
-  phase = getattr(car, "turnLampState", "unknown")
-  if phase == "unknown":
-    blink = now % 1.0 < 0.5
-    return car.brakeLights, car.leftBlinker and blink, car.rightBlinker and blink
-  return car.brakeLights, phase in ("left", "both"), phase in ("right", "both")
+  phase = car.turnLampState if getattr(car, "turnLampPhaseValid", False) else "unknown"
+  return getattr(car, "brakeLampState", "unknown") == "on", phase in ("left", "both"), phase in ("right", "both")
 
 
 # Half width, height and full length are icon dimensions, not size measurements.
+UNCLASSIFIED_BOX = (
+  (((-1., -.76), (-1., -.18), (-.83, 0.), (.83, 0.), (1., -.18), (1., -.76)), 0xB0BECA),
+  (((-1., -.76), (1., -.76), (.76, -1.18), (.61, -1.25), (-.61, -1.25), (-.76, -1.18)), 0xE5EBEF),
+)
+
+
 TRAFFIC_STYLE = {
   'car': (0.88, 1.35, 3.8, 0x72BDCF),
   'van': (1.0, 1.95, 4.65, 0x9CBFD0),
@@ -261,7 +273,7 @@ class RealityScene:
     if frame != self.corner_frame:
       self.corners, self.corner_sides = corner_observations(tracks, now)
       self.corner_frame = frame
-    lamps = ego_lamps(sm["carState"] if car_ok else None, now)
+    lamps = ego_lamps(sm["carState"] if car_ok else None)
     rear = rear_points(sm["carState"] if car_ok else None, sm["radarState"] if radar_ok else None, self.corners)
     if now >= self.next_objects:
       from openpilot.selfdrive.ui.onroad.scene_objects import read_scene
@@ -447,20 +459,18 @@ class RealityScene:
       vehicles = [(z, x) for z, x in vehicles if not any(abs(z-d) < 2 and abs(x-y) < 1.2 for d, y in rear)]
     if objects:
       vehicles = [(d, y) for d, y in vehicles if not any(abs(d - od) < 2 and abs(y - oy) < 1.2 for _, od, oy, *_ in objects)]
-    # Unclassified observations have a ground position but no measured body or
-    # extent. Keep their markers small and behind the vehicle artwork.
+    # A neutral box marks an unclassified return. Its bottom center is the
+    # measured ground point. The symmetric symbol conveys no vehicle heading.
     for z, x in sorted(chain(vehicles, rear), reverse=True):
       if not (isfinite(x) and isfinite(z) and z >= near_z):
         continue
       anchor = project('vehicle', x, z, 0)
-      radius = min(rect.height * .018, rect.width * .45 * 740 / (1000 * (z - camera_z)),
-                   anchor.x - rect.x, rect.x + rect.width - anchor.x, anchor.y - rect.y, rect.y + rect.height - anchor.y)
-      if radius <= 0:
+      half_width = min(rect.height * .025, rect.width * .80 * 740 / (1000 * (z - camera_z)),
+                       anchor.x - rect.x, rect.x + rect.width - anchor.x, (anchor.y - rect.y) / 1.25)
+      if half_width <= 0 or anchor.y > rect.y + rect.height:
         continue
-      left = rl.Vector2(anchor.x - radius, anchor.y)
-      right = rl.Vector2(anchor.x + radius, anchor.y)
-      faces.append(([left, right, rl.Vector2(anchor.x, anchor.y - radius)], tint(0xADBDCA)))
-      faces.append(([left, rl.Vector2(anchor.x, anchor.y + radius), right], tint(0x8495A5)))
+      for outline, shade in UNCLASSIFIED_BOX:
+        faces.append(([rl.Vector2(anchor.x + u * half_width, anchor.y + v * half_width) for u, v in outline], tint(shade)))
 
     # Far-to-near compositing for the classified bodies, occupied cells and ego.
     actors = [(kind, z, x, motion[0] if motion else None) for kind, z, x, *motion in objects]
@@ -497,12 +507,21 @@ class RealityScene:
         faces.append(VehicleStamp(source, destination, tint(body)))
         if any(lamps):
           brake, left, right = lamps
-          lamp_y = REAR_LAMP_Y[art]
-          for active, start, end, color in ((brake, 48, 70, 0xFF3434), (brake, 166, 188, 0xFF3434),
-                                            (left, 39, 49, 0xFFB020), (right, 187, 197, 0xFFB020)):
-            if active:
-              points = [(start, lamp_y-2), (start, lamp_y+3), (end, lamp_y+3), (end, lamp_y-2)]
-              faces.append(([rl.Vector2(destination.x + a*w/256, destination.y + b*h/200) for a,b in points], tint(color)))
+          anchors = EGO_LAMPS[art]
+
+          def strip(center_x, center_y, half_width, color):
+            points = [(center_x + dx, center_y + dy) for dx, dy in
+                      ((-half_width, -2), (-half_width, 3), (half_width, 3), (half_width, -2))]
+            faces.append(([rl.Vector2(destination.x + a*w/256, destination.y + b*h/200) for a, b in points], tint(color)))
+
+          if brake:
+            strip(118, anchors.high_stop_y, 13, 0xFF3434)
+          for side, indicator in ((-1, left), (1, right)):
+            if brake:
+              strip(118 + side * 58, anchors.rear_y, 10, 0xFF3434)
+            if indicator:
+              strip(118 + side * 73, anchors.rear_y, 5, 0xFFB020)
+              strip(118 + side * (118 - anchors.mirror_x), anchors.mirror_y, 5, 0xFFB020)
         continue
       else:
         panel([(-0.93, 0, 0.16), (0.93, 0, 0.16), (0.94, 0, 0.82), (-0.94, 0, 0.82)], tint(body, 0.75))
@@ -511,13 +530,18 @@ class RealityScene:
         panel([(side * 0.93, 0, 0.16), (side * 0.9, 4, 0.16), (side * 0.88, 4, 0.76), (side * 0.94, 0, 0.82)], tint(body, 0.62))
         panel([(-0.84, 0.4, 0.83), (0.84, 0.4, 0.83), (0.69, 1.3, 1.45), (-0.69, 1.3, 1.45)], tint(0x304451))
         panel([(-0.69, 1.3, 1.45), (0.69, 1.3, 1.45), (0.67, 2.7, 1.45), (-0.67, 2.7, 1.45)], tint(body, 0.94))
+        for sign in (-1, 1):
+          panel([(sign * a, 2.36, h) for a, h in ((0.79, 0.93), (1.08, 0.91), (1.12, 1.06), (0.87, 1.10))], tint(body, 0.65))
       if any(lamps):
         brake, left, right = lamps
+        if brake:
+          panel([(-0.23, 1.28, 1.38), (0.23, 1.28, 1.38), (0.23, 1.28, 1.45), (-0.23, 1.28, 1.45)], tint(0xFF3434))
         for sign, indicator in ((-1, left), (1, right)):
           if brake:
             panel([(sign * a, 0, h) for a, h in ((0.34, 0.52), (0.71, 0.52), (0.71, 0.69), (0.34, 0.69))], tint(0xFF3434))
           if indicator:
             panel([(sign * a, 0, h) for a, h in ((0.73, 0.52), (0.92, 0.52), (0.92, 0.69), (0.73, 0.69))], tint(0xFFB020))
+            panel([(sign * a, 2.35, h) for a, h in ((0.88, 0.94), (1.09, 0.94), (1.09, 1.04), (0.88, 1.04))], tint(0xFFB020))
     return faces
 
   def draw_map(self, rect, state, now):

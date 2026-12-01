@@ -716,7 +716,7 @@ class CarController(CarControllerBase):
         ))
         if not camera_scc and can_send_161:
           can_sends.extend(hyundaicanfd.create_lfa_icon_non_camera_scc(
-            self.packer, CS, self.CAN, CC, ev6_hud=ev6_adas_hud,
+            self.packer, CS, self.CAN, CC, ev6_hud=ev6_adas_hud, now_nanos=now_nanos,
           ))
 
       # blinkers
@@ -746,7 +746,8 @@ class CarController(CarControllerBase):
           if hda2:
             can_sends.extend(hyundaicanfd.create_adrv_messages(self.CP, self.packer, self.CAN, self.frame,
                                                               CS.cp if self.ev6_adas_display and CS.out.canValid else None, now_nanos=now_nanos,
-                                                              corners=corners, changing=changing if self.ev6_mode0_display else 0))
+                                                              corners=corners, changing=changing if self.ev6_mode0_display else 0,
+                                                              centering_state=CS.out if self.ev6_adas_display and CC.latActive else None))
           else:
             can_sends.extend(hyundaicanfd.create_fca_warning_light(self.CP, self.packer, self.CAN, self.frame))
         if self.frame % 2 == 0:

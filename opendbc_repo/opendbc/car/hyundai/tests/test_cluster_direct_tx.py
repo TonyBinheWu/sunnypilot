@@ -91,8 +91,7 @@ def test_ev6_cluster_scc_ownership(configuration, monkeypatch, mode, tracks, lon
         assert get_raw_value(data, sigs[key]) * sigs[key].factor + sigs[key].offset == pytest.approx(expected_value)
     if addr in (0x162, 0x1ea):
       sigs = controller.packer.dbc.addr_to_msg[addr].sigs
-      kind = 3 if addr == 0x162 else 1
-      assert get_raw_value(data, sigs["RF_DETECT"]) == (kind if corner_setting else 0)
+      assert get_raw_value(data, sigs["RF_DETECT"]) == (1 if corner_setting else 0)
       assert get_raw_value(data, sigs["RR_DETECT"]) == 0
 
 
@@ -112,6 +111,7 @@ def test_ev6_mode0_apply_display(configuration, monkeypatch, age, side, directio
   controller = carcontroller.CarController({Bus.pt: "hyundai_canfd_generated"}, cp)
   cs = carstate.CarState(cp)
   sm, cs.out, cc = driving()
+  cs.out.steeringAngleDeg = 12. if side == "left" else -12.
   sm["modelV2"].meta.laneChangeDirection = side
   cs.out.cruiseState.available = True
   cs.cp = CANParser("hyundai_canfd_generated", [("SCC_CONTROL", 50), ("ADRV_0x1ea", 20)], 1)
@@ -125,6 +125,7 @@ def test_ev6_mode0_apply_display(configuration, monkeypatch, age, side, directio
   decoder = CANParser("hyundai_canfd_generated", [("SCC_CONTROL", 50), ("ADRV_0x1ea", 20)], 1)
   assert decoder.update([STAMP + age, packets]) >= {0x1a0, 0x1ea}
   lanes, scc = decoder.vl["ADRV_0x1ea"], decoder.vl["SCC_CONTROL"]
+  assert (lanes["LANELINE_CURVATURE"], lanes["LANELINE_CURVATURE_DIRECTION"]) == ((4, 0) if side == "left" else (3, 1))
   assert (lanes["LF_DETECT"], lanes["RF_DETECT"], lanes["LR_DETECT"], lanes["RR_DETECT"]) == (1, 1, 0, 0)
   assert (lanes["LEFT_BLINK_HOLD"], lanes["RIGHT_BLINK_HOLD"]) == (0, 0)
   assert (lanes["HDA_MODE2"], lanes["LANE_CHANGING"], scc["NSCCOper"]) == ((0, direction, 2) if age == 0 else (0, 0, 0))
@@ -146,6 +147,7 @@ def test_ev6_camera_animation_changes_only_the_idle_direction(configuration, mon
   cp = make(CAR.KIA_EV6)
   dbc, name = "hyundai_canfd_generated", "ADRV_0x1ea"
   sm, state, cc = driving()
+  state.steeringAngleDeg = 12. if side == "left" else -12.
   sm["modelV2"].meta.laneChangeDirection = side
   state.cruiseState.enabled = True
   cc.cruiseControl.cancel = state.cruiseState.enabled and (not cc.enabled or not cp.pcmCruise)
@@ -172,6 +174,8 @@ def test_ev6_camera_animation_changes_only_the_idle_direction(configuration, mon
 
   previous, other = apply(STAMP - 1)
   actual, updated = apply(STAMP)
+  expected_curve = ((4, 0) if side == "left" else (3, 1)) if lfa_available else (0, 0)
+  assert (actual["LANELINE_CURVATURE"], actual["LANELINE_CURVATURE_DIRECTION"]) == expected_curve
   assert previous["LANE_CHANGING"] == 0 and actual["HDA_MODE2"] == 2
   assert updated == other
   del previous["CHECKSUM"], actual["CHECKSUM"]
