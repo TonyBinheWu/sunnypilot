@@ -304,3 +304,29 @@ def test_wrap_cache_is_bounded_and_keeps_recent_entries(renderer):
   assert len(r.namespace["_cache"]) == 1024
   assert r.wrap_text(font, "text 0", 20, 200) is recent
   assert not any(key[4] == "text 1" for key in r.namespace["_cache"])
+
+
+def test_gpu_font_releases_only_owned_bitmaps(monkeypatch):
+  rl = pytest.importorskip('pyray')
+  scope = {'rl': rl}
+  load_definitions(UI_DIR / 'lib/application.py', scope, {'_release_glyph_pixels'})
+  release = scope['_release_glyph_pixels']
+  # A real Raylib allocation works on headless builders and uses the same
+  # image destructor as a glyph cropped from a bitmap font atlas.
+  glyphs = rl.ffi.cast('GlyphInfo *', rl.mem_alloc(rl.ffi.sizeof('GlyphInfo')))
+  glyphs[0].value, glyphs[0].advanceX = ord('車'), 16
+  glyphs[0].image = rl.gen_image_color(12, 16, rl.WHITE)
+  font = rl.ffi.new('Font *', {'glyphs': glyphs, 'glyphCount': 1})[0]
+  try:
+    glyph = font.glyphs[0]
+    assert glyph.image.data != rl.ffi.NULL
+    with monkeypatch.context() as patch:
+      patch.setattr(rl, 'get_font_default', lambda: font)
+      release(font)
+      assert glyph.image.data != rl.ffi.NULL
+    release(font)
+    release(font)
+    assert glyph.image.data == rl.ffi.NULL
+    assert (glyph.value, glyph.advanceX, glyph.image.width, glyph.image.height) == (ord('車'), 16, 12, 16)
+  finally:
+    rl.unload_font_data(glyphs, 1)

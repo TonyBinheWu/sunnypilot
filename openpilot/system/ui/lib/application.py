@@ -154,6 +154,17 @@ def font_fallback(font: rl.Font, text: str | bytes | None = None) -> rl.Font:
   return font
 
 
+def _release_glyph_pixels(font: rl.Font) -> None:
+  # GPU text uses the atlas and metrics. ImageDrawTextEx requires these CPU copies.
+  if font.glyphs == rl.ffi.NULL or font.glyphs == rl.get_font_default().glyphs:
+    return
+  for i in range(font.glyphCount):
+    image = font.glyphs[i].image
+    if image.data != rl.ffi.NULL:
+      rl.unload_image(image)
+      image.data = rl.ffi.NULL  # UnloadFont later frees the glyph table and atlas.
+
+
 class MousePos(NamedTuple):
   x: float
   y: float
@@ -510,7 +521,8 @@ class GuiApplication:
   def request_close(self):
     self._window_close_requested = True
 
-  def init_window(self, title: str, fps: int = _DEFAULT_FPS, font_weights: Iterable[FontWeight] | None = None):
+  def init_window(self, title: str, fps: int = _DEFAULT_FPS, font_weights: Iterable[FontWeight] | None = None,
+                  *, gpu_only_fonts: bool = False):
     with self._startup_profile_context():
       self._closing = False
       def _close(sig, frame):
@@ -574,7 +586,7 @@ class GuiApplication:
       if C4_DISPLAY and not RECORD:
         # The manual screen recorder samples ~6.7 frames/s at the original 20 Hz.
         self._record_every_n = max(1, round(fps * 3 / 20))
-      self._load_fonts(font_weights)
+      self._load_fonts(font_weights, gpu_only_fonts=gpu_only_fonts)
       self._patch_text_functions()
       self._patch_scissor_mode()
       if BURN_IN_MODE and self._burn_in_shader is None:
@@ -1018,7 +1030,7 @@ class GuiApplication:
   def height(self):
     return self._height
 
-  def _load_fonts(self, font_weights: Iterable[FontWeight] | None = None):
+  def _load_fonts(self, font_weights: Iterable[FontWeight] | None = None, *, gpu_only_fonts: bool = False):
     # Bootstrap UIs run before SCons has generated the large multilingual font
     # atlases. Let them load only the small set they actually render.
     weights = tuple(FontWeight) if font_weights is None else tuple(dict.fromkeys((FontWeight.NORMAL, *font_weights)))
@@ -1029,6 +1041,8 @@ class GuiApplication:
         cloudlog.warning(f"Font atlas missing, loading source font instead: {font_path}")
 
       font = self._load_font_path(font_path, fw)
+      if gpu_only_fonts and self._font_texture_valid(font):
+        _release_glyph_pixels(font)
       if fw != FontWeight.UNIFONT and self._font_texture_valid(font):
         rl.gen_texture_mipmaps(font.texture)
         rl.set_texture_filter(font.texture, rl.TextureFilter.TEXTURE_FILTER_TRILINEAR)

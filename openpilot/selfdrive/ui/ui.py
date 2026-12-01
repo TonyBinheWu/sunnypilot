@@ -6,7 +6,7 @@ from openpilot.system.hardware import HARDWARE, TICI
 from openpilot.common.realtime import set_core_affinity
 from openpilot.common.display_scheduling import DisplayScheduler
 from openpilot.selfdrive.ui.carrot_ui_sched import C4DisplayRate, ensure_ui_sched_other
-from openpilot.system.ui.lib.application import C4_DISPLAY, OFFSCREEN, RECORD, gui_app
+from openpilot.system.ui.lib.application import C4_DISPLAY, OFFSCREEN, RECORD, FontWeight, gui_app
 from openpilot.selfdrive.ui.layouts.main import MainLayout
 from openpilot.selfdrive.ui.mici.layouts.main import MiciMainLayout
 from openpilot.selfdrive.ui.ui_state import ui_state
@@ -30,7 +30,9 @@ def main():
   scheduler.update(False, force=True)
 
   from openpilot.selfdrive.ui.device_screen import DeviceScreen
-  gui_app.init_window("UI")
+  # The update spinner runs separately and owns its Pretendard atlas.
+  font_weights = tuple(weight for weight in FontWeight if weight != FontWeight.PRETENDARD) if C4_DISPLAY else None
+  gui_app.init_window("UI", font_weights=font_weights, gpu_only_fonts=C4_DISPLAY)
   gui_app.remote_screen = DeviceScreen()
   layout = MainLayout() if BIG_UI else MiciMainLayout()
   gui_app.remote_screen.driving_visible = lambda: (ui_state.started and gui_app.get_active_widget() is layout and
