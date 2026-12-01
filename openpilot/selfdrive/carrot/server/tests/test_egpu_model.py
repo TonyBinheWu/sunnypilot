@@ -358,12 +358,28 @@ def test_lat2v_card_distinguishes_failed_retried_and_ready_attempts(feature, tmp
   retry = output/'current-200'
   retry.mkdir()
   assert state() == 'lat2v_retrying'
+  marker = output/'current-100'/'supervisor-error.json'
+  def stopped(detail):
+    marker.write_text(json.dumps(dict(type='WorkerStopped', detail=detail, time_ns=102)))
+  stopped('Device health stopped inference')
+  assert feature.build_status_payload(params)['last_health_stop'] == 'unspecified'
+  stopped('Device health stopped inference: wideRoadCameraState frequency out of range')
+  timed_out = SimpleNamespace(get_bool={'UsbGpuHardwareSeen', 'UsbGpuStartupFailed'}.__contains__)
+  card = feature.build_status_payload(timed_out)
+  assert (card['state'], card['last_health_stop']) == ('lat2v_unavailable', 'wideRoadCameraState')
+  stopped('Device health stopped inference: deviceState thermalStatus=red')
+  assert feature.build_status_payload(params)['last_health_stop'] == 'deviceState thermalStatus'
+  stopped('Inference worker exited')
+  assert feature.build_status_payload(params)['last_health_stop'] is None
+  stopped('Small-model health stopped inference: modelV2 invalid or stale')
+  assert feature.build_status_payload(params)['last_health_stop'] == 'modelV2'
   (retry/'ready.json').write_text('{}')
   assert state() == 'lat2v_waiting_plan'
   card = feature.build_status_payload(params)
   feature.published_status(card, {'source': 'usbGpu', 'id': 'lat2v'})
   assert card['active'] and card['state'] == 'installed'
   (output/'current-90000000000').mkdir()
+  assert feature.build_status_payload(timed_out)['last_health_stop'] is None
   assert state() == 'lat2v_warming'
 
 

@@ -336,6 +336,7 @@ window.CarrotTranslations.register("en", {
     egpu_model_title: "eGPU big model",
     egpu_model_checking: "Checking model",
     egpu_model_lat2v_retrying: "Retrying lat2v after an error",
+    egpu_model_lat2v_health_stop: "A device or input health check stopped the previous attempt.",
     egpu_model_lat2v_retrying_detail: "The previous attempt stopped. The internal model continues driving while lat2v restarts. Diagnostics include the last recorded error.",
     egpu_model_lat2v_waiting_plan: "lat2v warmup complete · waiting for plans",
     egpu_model_lat2v_waiting_plan_detail: "The eGPU completed warmup. The internal model continues driving until lat2v supplies stable, valid plans and both controls are disengaged.",

@@ -17,8 +17,13 @@ from openpilot.selfdrive.alpamayo.selected.frozen import manifest, verify_assets
 from openpilot.selfdrive.controls.lib.near_radar import ClosingLead, occupied_side
 
 
-@pytest.mark.parametrize('worker_ready', [False, True])
-def test_supervisor_defers_both_camera_histories_until_worker_warmup(tmp_path, monkeypatch, worker_ready):
+@pytest.mark.parametrize('scenario,expected', [
+  ('success', None), ('child_exit', 'Inference worker exited'), ('brief_jitter', None),
+  ('sustained_jitter', 'wideRoadCameraState frequency out of range'), ('hot', 'thermalStatus=red'),
+  ('live_jitter', 'wideRoadCameraState frequency out of range'), ('monitor_stall', 'health monitor missing or stale'),
+  ('stale_model', 'modelV2 invalid or stale'),
+])
+def test_supervisor_health_during_warmup_and_live_capture(tmp_path, monkeypatch, scenario, expected):
   from openpilot.selfdrive.alpamayo import capture, runtime, shadowd
   from openpilot.selfdrive.alpamayo.frontend import Store
   producer = capture.NativeProducer(Store())
@@ -32,30 +37,69 @@ def test_supervisor_defers_both_camera_histories_until_worker_warmup(tmp_path, m
   child.poll = lambda: child.returncode
   monkeypatch.setattr(shadowd.subprocess, 'Popen', lambda *args, **kwargs: child)
   monkeypatch.setattr(shadowd, 'stop_worker', lambda _: None)
-  tick = 0
-
+  tick, now = 0, 10_000_000_000
+  monkeypatch.setattr(shadowd, 'time', SimpleNamespace(monotonic_ns=lambda: now, monotonic=lambda: now/1e9))
   def health():
-    producer.health = dict(device_valid=True, model_alive=True, thermal_status='green',
-                           time_ns=shadowd.time.monotonic_ns(), model_age_ns=0)
+    producer.health = dict(device_issue=None, cadence_issue=None, model_alive=True, time_ns=now, model_ns=now)
 
   def advance(_):
-    nonlocal tick
+    nonlocal tick, now
     tick += 1
-    if tick == 1:
-      assert started == [('states', ())]
-      if worker_ready:
-        (tmp_path/'ready.json').write_text('{}')
-      else:
-        child.returncode = 1
-    if tick == 3:
-      raise KeyboardInterrupt
+    now += 500_000_000
     health()
+    if tick == 1:
+      assert started == [('monitor_health', ()), ('states', ())]
+      if scenario == 'child_exit':
+        child.returncode = 1
+      elif scenario == 'monitor_stall':
+        producer.health['time_ns'] -= 500_000_000
+      elif scenario == 'stale_model':
+        producer.health['model_ns'] -= 250_000_000
+      elif scenario in ('success', 'live_jitter', 'brief_jitter', 'sustained_jitter'):
+        (tmp_path/'ready.json').write_text('{}')
+    if (tick == 1 and scenario in ('brief_jitter', 'hot') or scenario == 'sustained_jitter' or
+        tick == 2 and scenario == 'live_jitter'):
+      producer.health['cadence_issue'] = 'wideRoadCameraState frequency out of range'
+    if tick == 2 and scenario == 'hot':
+      producer.health['device_issue'] = 'deviceState thermalStatus=red'
+    if tick == 2 and scenario == 'brief_jitter':
+      assert all(name != 'camera' for name, _ in started)
+    if tick == 5:
+      raise KeyboardInterrupt
 
   monkeypatch.setattr(producer.stop, 'wait', advance)
   health()
-  with pytest.raises(KeyboardInterrupt if worker_ready else shadowd.WorkerStopped):
+  with pytest.raises(shadowd.WorkerStopped if expected else KeyboardInterrupt, match=expected):
     shadowd.supervise({'period_ms': 0, 'tinygrad': str(tmp_path)}, 'config', 'python', tmp_path, tmp_path, tmp_path, 'boot')
-  assert started == [('states', ())] + ([('camera', (1,)), ('camera', (6,))] if worker_ready else [])
+  cameras = [ids for name, ids in started if name == 'camera']
+  assert cameras == ([(1,), (6,)] if scenario in ('success', 'brief_jitter', 'live_jitter') else [])
+
+
+def test_health_snapshot_identifies_the_blocking_service_and_condition():
+  from openpilot.selfdrive.alpamayo.capture import CAMERA_STATES, DEVICE_SERVICES, health_snapshot
+  class States(dict):
+    pass
+  sm = States(deviceState=SimpleNamespace(deviceType='mici', thermalStatus='green'),
+              **{s: SimpleNamespace(sensor='os04c10') for s in CAMERA_STATES})
+  sm.valid, sm.alive, sm.freq_ok = (dict.fromkeys((*DEVICE_SERVICES, 'modelV2'), True) for _ in range(3))
+  sm.logMonoTime = {'modelV2': 100}
+  sm.freq_ok['roadCameraState'] = False
+  assert health_snapshot(sm, 105) == dict(time_ns=105, device_issue=None, cadence_issue='roadCameraState frequency out of range',
+                                         model_alive=True, model_ns=100)
+  for service in DEVICE_SERVICES:
+    sm.valid[service] = False
+    assert health_snapshot(sm, 105)['device_issue'] == service + ' invalid'
+    sm.valid[service] = True
+    sm.alive[service] = False
+    assert health_snapshot(sm, 105)['device_issue'] == service + ' missing or stale'
+    sm.alive[service] = True
+  sm['deviceState'].deviceType = 'tici'
+  assert 'deviceType=tici' in health_snapshot(sm, 105)['device_issue']
+  sm['deviceState'].thermalStatus = 'danger'
+  assert 'thermalStatus=danger' in health_snapshot(sm, 105)['device_issue']
+  sm['deviceState'].deviceType, sm['deviceState'].thermalStatus = 'mici', 'yellow'
+  sm['wideRoadCameraState'].sensor = 'ar0231'
+  assert health_snapshot(sm, 105)['device_issue'] == 'wideRoadCameraState sensor=ar0231'
 
 
 def test_debug_model_comparison_cannot_stop_live_capture(monkeypatch):

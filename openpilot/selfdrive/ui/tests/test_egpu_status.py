@@ -37,6 +37,8 @@ def test_both_device_huds_render_egpu_badge_with_shared_runtime_state():
     for state in ("active", "loading", "error", "compile_pending", "not_compiled", "ready"):
       assert repr(state) in badge_source
     assert "eGPU REBOOT" in badge_source
+    assert "if state == 'error' and ui_state.lat2v_no_plan:" in badge_source
+    assert "tr('lat2v unavailable')" in badge_source
 
 
 def test_ui_state_reads_modeld_egpu_active_param():

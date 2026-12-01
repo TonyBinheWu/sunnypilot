@@ -9,6 +9,7 @@ let lastStatus = null;
 let restartPending = false;
 
 const FALLBACK_STRINGS = {
+  lat2v_health_stop: "A device or input health check stopped the previous attempt.",
   lat2v_retrying: "Retrying lat2v after an error",
   lat2v_retrying_detail: "The previous attempt stopped. The internal model continues driving while lat2v restarts. Diagnostics include the last recorded error.",
   lat2v_waiting_plan: "lat2v warmup complete · waiting for plans",
@@ -250,6 +251,10 @@ function render(status = lastStatus) {
   detailEl.textContent = status.error_code
     ? t(Object.hasOwn(FALLBACK_STRINGS, failureKey) ? failureKey : "error_detail")
     : t(active ? "active_detail" : `${state}_detail`);
+  if (status.model_id === "lat2v" && ["lat2v_unavailable", "lat2v_retrying"].includes(state) && status.last_health_stop) {
+    const source = status.last_health_stop;
+    detailEl.textContent += " " + t("lat2v_health_stop") + (source === "unspecified" ? "" : ` (${source})`);
+  }
   recoveryEl.hidden = !runtimeFailure;
   recoveryEl.textContent = runtimeFailure ? t("recovery_restart") : "";
   if (["recovering", "recovery_stopped"].includes(state) && ["usb", "pcie", "timeout"].includes(status.recovery?.failure_code)) {

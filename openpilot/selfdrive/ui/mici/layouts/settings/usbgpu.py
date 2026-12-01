@@ -33,7 +33,7 @@ class UsbGpuInfoLayout(Widget):
     self._next_status = now + 1.
     status = usbgpu_status(ui_state.usbgpu_compiled, ui_state.usbgpu_loading, ui_state.usbgpu_active,
                           ui_state.usbgpu_startup_failed, compile_pending=ui_state.usbgpu_compile_pending)
-    self._status_value = localize_hardware_status(status)
+    self._status_value = tr("lat2v unavailable") if status == "startup failed" and ui_state.lat2v_no_plan else localize_hardware_status(status)
     recovery = getattr(ui_state, 'usbgpu_recovery_badge', None)
     if recovery and not ui_state.usbgpu_active:
       self._status_value = recovery[0]

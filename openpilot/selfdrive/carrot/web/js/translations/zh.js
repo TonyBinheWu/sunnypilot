@@ -243,6 +243,7 @@ window.CarrotTranslations.register("zh", {
     egpu_model_title: "eGPU 大模型",
     egpu_model_checking: "正在检查模型",
     egpu_model_lat2v_retrying: "lat2v 启动失败，正在重试",
+    egpu_model_lat2v_health_stop: "上次推理在设备或输入数据的健康检查中停止。",
     egpu_model_lat2v_retrying_detail: "上一轮推理进程已退出，当前仍由内置模型提供驾驶输出。下载诊断可查看上次记录的错误。",
     egpu_model_lat2v_waiting_plan: "lat2v 预热完成，等待有效轨迹",
     egpu_model_lat2v_waiting_plan_detail: "eGPU 已完成预热，当前仍由内置模型提供驾驶输出。等待 lat2v 持续产生有效轨迹，且转向与巡航辅助都解除后才会切换。",

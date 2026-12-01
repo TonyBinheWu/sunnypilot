@@ -352,6 +352,7 @@ window.CarrotTranslations.register("ko", {
     egpu_model_title: "eGPU 빅모델",
     egpu_model_checking: "모델 확인 중",
     egpu_model_lat2v_retrying: "lat2v 오류 후 재시도 중",
+    egpu_model_lat2v_health_stop: "이전 추론은 장치 또는 입력 데이터 상태 점검 중에 중단되었습니다.",
     egpu_model_lat2v_retrying_detail: "이전 추론 프로세스가 종료되었습니다. 재시도 중에는 내장 모델이 주행 출력을 제공합니다. 진단 파일에서 마지막으로 기록된 오류를 확인할 수 있습니다.",
     egpu_model_lat2v_waiting_plan: "lat2v 준비 완료 · 유효한 경로 대기 중",
     egpu_model_lat2v_waiting_plan_detail: "eGPU 준비가 끝났습니다. lat2v가 유효한 경로를 지속적으로 출력하고 조향 및 크루즈 보조가 모두 해제될 때까지 내장 모델이 주행 출력을 제공합니다.",

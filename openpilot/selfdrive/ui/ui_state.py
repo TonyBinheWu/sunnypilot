@@ -127,6 +127,7 @@ class UIState:
     self.usbgpu_loading: bool = False
     self.usbgpu_active: bool = False
     self.usbgpu_startup_failed: bool = False
+    self.lat2v_no_plan: bool = False
     self.jetlink_badge = None
 
     self.update_params()
@@ -245,7 +246,8 @@ class UIState:
     # UI completion state tied to the active model so that fallback use does
     # not look like the newly downloaded model was already compiled.
     from openpilot.common import sunny_models
-    if sunny_models.key_for(True, boot=True) == sunny_models.LAT2V and not sunny_models.internal_primary(True):
+    lat2v = sunny_models.key_for(True, boot=True) == sunny_models.LAT2V and not sunny_models.internal_primary(True)
+    if lat2v:
       from openpilot.selfdrive.alpamayo.install import ready
       self.usbgpu_compiled = ready()
       self.usbgpu_compile_pending = False
@@ -260,6 +262,7 @@ class UIState:
     self.usbgpu_loading = self.params.get_bool("UsbGpuLoading")
     self.usbgpu_active = self.params.get_bool("UsbGpuActive")
     self.usbgpu_startup_failed = self.params.get_bool("UsbGpuStartupFailed")
+    self.lat2v_no_plan = lat2v and self.usbgpu_compiled and self.usbgpu_present and self.usbgpu_startup_failed
 
     self._param_update_time = time.monotonic()
 

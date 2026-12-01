@@ -35,6 +35,33 @@ def _lat2v_card() -> bool:
   return sunny_models.key_for(True, True) == sunny_models.LAT2V and not sunny_models.internal_primary(True)
 
 
+def _lat2v_attempt_status(state, latest, failure):
+  if not latest:
+    return state, None
+  error = (failure or {}).get('supervisor-error') or (failure or {}).get('worker-error') or {}
+  ended = error.get('time_ns')
+  same = bool(failure and latest['started_ns'] == failure['started_ns'])
+  consecutive = type(ended) is int and 0 <= latest['started_ns'] - ended < 60_000_000_000
+  if state == 'lat2v_warming':
+    if same:
+      state = 'lat2v_unavailable'
+    elif latest['warmup_completed']:
+      state = 'lat2v_waiting_plan'
+    elif consecutive:
+      state = 'lat2v_retrying'
+  if state in ('lat2v_unavailable', 'lat2v_retrying') and (same or consecutive) and error.get('type') == 'WorkerStopped':
+    detail = str(error.get('detail', ''))
+    kind, _, condition = detail.partition(': ')
+    if kind == 'Small-model health stopped inference':
+      return state, 'modelV2'
+    if kind == 'Device health stopped inference':
+      for source in ('deviceState thermalStatus', 'deviceState', 'roadCameraState', 'wideRoadCameraState', 'health monitor'):
+        if condition == source or condition.startswith((source + ' ', source + '=')):
+          return state, source
+      return state, 'unspecified'  # Older supervisors recorded only the combined health check.
+  return state, None
+
+
 def build_status_payload(params: Any | None = None) -> dict[str, Any]:
   params = params if params is not None else (Params() if HAS_PARAMS and Params is not None else None)
   hardware_seen = _params_bool(params, "UsbGpuHardwareSeen") if params is not None else False
@@ -50,22 +77,13 @@ def build_status_payload(params: Any | None = None) -> dict[str, Any]:
     state = ('installed' if active else 'lat2v_unavailable' if failed and compiled else 'lat2v_prepare' if not compiled else
              'waiting_disengaged' if waiting else
              'lat2v_warming' if _params_bool(params, 'UsbGpuLoading') else 'installed')
-    if state == 'lat2v_warming':
+    health_stop = None
+    if state in ('lat2v_warming', 'lat2v_unavailable'):
       from openpilot.common.big_model_catalog import boot_id
       from openpilot.selfdrive.alpamayo.install import ROOT
-      latest, failure = lat2v_attempt_history(ROOT/'output', boot_id())
-      if latest and failure and latest['started_ns'] == failure['started_ns']:
-        state = 'lat2v_unavailable'
-      elif latest and latest['warmup_completed']:
-        state = 'lat2v_waiting_plan'
-      elif latest and failure:
-        error = failure.get('supervisor-error') or failure.get('worker-error') or {}
-        ended = error.get('time_ns')
-        # Only label consecutive attempts. An exit from a previous drive on this boot is historical.
-        if type(ended) is int and 0 <= latest['started_ns'] - ended < 60_000_000_000:
-          state = 'lat2v_retrying'
+      state, health_stop = _lat2v_attempt_status(state, *lat2v_attempt_history(ROOT/'output', boot_id()))
     return dict(ok=True, available=True, display_name=sunny_models.LAT2V_NAME, model_id=sunny_models.LAT2V,
-                state=state,
+                state=state, last_health_stop=health_stop,
                 compiled=compiled, active=active, can_restart=False, engaged=_params_bool(params, 'IsEngaged'),
                 error_code=None, recovery={}, rejection={})
 
@@ -160,7 +178,7 @@ def published_status(payload, runtime):
   hashed = len(usb_id) in (16, 64) and all(c in '0123456789abcdef' for c in usb_id)
   payload['active'] = bool(usb_id and (usb_id == payload.get('model_id') or (hashed and digest.startswith(usb_id))))
   if payload['active'] and usb_id == sunny_models.LAT2V:
-    payload.update(state='installed', error_code=None)
+    payload.update(state='installed', error_code=None, last_health_stop=None)
   if hashed:
     if digest.startswith(usb_id) and payload.get('display_name'):
       return {**runtime, 'name': payload['display_name']}

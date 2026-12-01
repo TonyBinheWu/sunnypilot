@@ -2117,6 +2117,9 @@ msgstr "外接 GPU 須重啟"
 msgid "eGPU ERROR"
 msgstr "外接 GPU 錯誤"
 
+msgid "lat2v unavailable"
+msgstr "lat2v 尚無可用軌跡"
+
 msgid "CAN Error: Enable CameraSCC"
 msgstr "CAN 錯誤：請啟用 CameraSCC"
 

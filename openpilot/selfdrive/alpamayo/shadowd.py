@@ -18,6 +18,7 @@ ANCHOR_WAIT_NS = 200_000_000  # Allows two-camera priming in this slot after a s
 START_LATENESS_NS = 200_000_000  # the worker predicts a slot only if it picks it up within this time of its opening
 RING_LATENESS_NS = 80_000_000  # the same with 100 ms slots, where a later slot opens soon after
 RING_STARVATION_NS = 400_000_000  # with 100 ms slots, a slot after this long without a prediction uses START_LATENESS_NS
+WARMUP_CADENCE_GRACE_NS = 1_500_000_000  # Three nominal deviceState samples. No live inputs or outputs during this wait.
 
 def planner_mode():
   """Alpamayo takes the place of the big driving model: installed, not turned off, and not in record-only mode."""
@@ -151,7 +152,7 @@ def main():
 
 
 def supervise(config, config_path, python, root, handoff, cache, boot):
-  from openpilot.selfdrive.alpamayo.capture import NativeProducer, device_healthy, healthy
+  from openpilot.selfdrive.alpamayo.capture import NativeProducer, device_issue
   from openpilot.selfdrive.alpamayo.frontend import AwaitingFrame, Store, Unavailable
   from openpilot.selfdrive.alpamayo.planner import FREE_WINDOW, deliverable
   from openpilot.selfdrive.alpamayo.frontend import CAMERAS, Selection, anchor_window, slot_exposures
@@ -187,7 +188,7 @@ def supervise(config, config_path, python, root, handoff, cache, boot):
   admission = None
   backlog = []  # Superseded slots that still owe their camera pair to the worker's history ring.
   served_plan = False
-  model_seen = False
+  cadence_lost_ns = None
   last_query, last_current = 0, {}
   last_priors, early_slot, last_slot_start = {}, None, None
   predicted, flips, flips_until = {}, {}, 0  # Early predictions and recent +-1 frame flips of the selected priors.
@@ -199,24 +200,23 @@ def supervise(config, config_path, python, root, handoff, cache, boot):
         now = time.monotonic_ns()
         if producer.error is not None:
           raise RuntimeError('Shadow input capture failed') from producer.error
-        if not device_healthy(health, now):
+        issue = device_issue(health, now)
+        if issue is not None:
           if child is not None:
-            raise WorkerStopped('Device health stopped inference')
+            raise WorkerStopped(f'Device health stopped inference: {issue}')
           producer.stop.wait(.05)
           continue
-        model_healthy = healthy(health, now)
-        if model_seen and not model_healthy:
-          raise WorkerStopped('Small-model health stopped inference')
-        if not model_healthy:
-          admission = None  # Offroad or small model restarting: keep the warm worker, admit nothing.
-          backlog.clear()
-        model_seen |= model_healthy
+        if not health['model_alive'] or not 0 <= now - health['model_ns'] < 250_000_000:
+          if child is not None:
+            raise WorkerStopped('Small-model health stopped inference: modelV2 invalid or stale')
+          producer.stop.wait(.05)
+          continue
         if not memory_ok() or not storage_ok(root, 128*1024**2):
           raise RuntimeError('Shadow resource reserve reached')
         if child is None:
           # Without keep-warm, power Chestnut up only after the small model runs: Karel dropped USB when the
           # warmup overlapped the onroad camera and Adreno load. With keep-warm the worker loads offroad.
-          if not model_healthy:
+          if health['cadence_issue']:
             producer.stop.wait(.05)
             continue
           child = subprocess.Popen([str(python), '-m', 'openpilot.selfdrive.alpamayo.shadowd', str(config_path), str(root), str(handoff)],
@@ -228,10 +228,15 @@ def supervise(config, config_path, python, root, handoff, cache, boot):
         # Weights (~70 s) plus the graph warmup run before ready. A cold compiler cache takes considerably longer.
         if not ready and time.monotonic()-worker_start > 1500:
           raise WorkerStopped('Inference initialization timed out')
-        # No slot or plan can be admitted until the small model is healthy.
-        if not model_healthy:
+        if health['cadence_issue']:
+          # Receipt-rate jitter can be transient under startup load. Only a warming worker can wait.
+          if cadence_lost_ns is None:
+            cadence_lost_ns = now
+          if cameras_started or now - cadence_lost_ns >= WARMUP_CADENCE_GRACE_NS:
+            raise WorkerStopped(f"Device health stopped inference: {health['cadence_issue']}")
           producer.stop.wait(.05)
           continue
+        cadence_lost_ns = None
         if ready and not cameras_started:
           # Warmup uses the model's own inputs. Fill the two camera histories only once live slots can use them.
           producer.start_cameras()
@@ -339,7 +344,7 @@ def supervise(config, config_path, python, root, handoff, cache, boot):
         now = time.monotonic_ns()
         # The worker projects early pairs on a separate thread and encodes them between predictions, so a busy worker
         # still receives them: at 4 Hz the GPU is never idle before an opening.
-        if (ready and model_healthy and len(last_priors) == len(CAMERAS) and upcoming is not None and last_slot_start is not None and
+        if (ready and len(last_priors) == len(CAMERAS) and upcoming is not None and last_slot_start is not None and
             early_slot != upcoming and upcoming-EARLY_LEAD_NS <= now < upcoming-EARLY_CUTOFF_NS and not (handoff/'early.bin').exists()):
           # At 20 FPS the next slot's -0.1 s exposures are normally period/50 ms frames after this slot's. The slot still selects
           # its frames with the normal rules; a matching early encoding only turns into cache hits.

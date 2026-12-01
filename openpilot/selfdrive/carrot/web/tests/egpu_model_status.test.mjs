@@ -144,6 +144,13 @@ test("delivery failures explain automatic recovery and installed files do not im
     assert.match(elements.get("egpuModelDetail").textContent, /internal model continues driving/i);
     assert.equal(diagnostics.hidden, false);
   }
+  const stopped = { available: true, model_id: "lat2v", state: "lat2v_unavailable", last_health_stop: "unspecified" };
+  CarrotEgpuModel.render(stopped);
+  assert.match(elements.get("egpuModelDetail").textContent, /health check stopped the previous attempt\.$/);
+  CarrotEgpuModel.render({ ...stopped, last_health_stop: "wideRoadCameraState" });
+  assert.match(elements.get("egpuModelDetail").textContent, /\(wideRoadCameraState\)$/);
+  CarrotEgpuModel.render({ ...stopped, state: "installed", active: true });
+  assert.doesNotMatch(elements.get("egpuModelDetail").textContent, /previous attempt/);
   CarrotEgpuModel.render({ available: true, state: "error", error_code: "future_code", detail: "internal stack trace" });
   assert.equal(diagnostics.hidden, true);
   assert.match(elements.get("egpuModelDetail").textContent, /screenshot/);
