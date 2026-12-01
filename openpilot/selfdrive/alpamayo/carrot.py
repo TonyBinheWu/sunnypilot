@@ -161,18 +161,28 @@ def replay_parked():
   from openpilot.common.params import Params
   from openpilot.selfdrive.alpamayo import install
   from openpilot.selfdrive.alpamayo.shadowd import worker_environment
-  from openpilot.system.hardware.usbgpu import get_usbgpu_device
+  from openpilot.system.hardware.usbgpu import get_usbgpu_device, get_usbgpu_power_status
   from openpilot.system.hardware.hw import Paths
   params = Params()
   mode = parking_mode(params)
-  def parked():
-    return mode is not None and strictly_parked(params, mode) and not sunny_models.lat2v_request()
-  if not sunny_models.lat2v_supported() or not parked() or not install.ready():
+  def parked(*, wait=False):
+    return mode is not None and strictly_parked(params, mode, wait=wait) and not sunny_models.lat2v_request()
+  if not sunny_models.lat2v_supported() or not parked(wait=True) or not install.ready():
     raise ValueError('Park the C4 and finish installing lat2v before replay')
   bridge = get_usbgpu_device()
   if bridge is None or bridge.speed_mbps < 5000:
     raise ValueError('lat2v downloaded; connect a powered 5 Gbps Chestnut to verify')
   if not install.replay_passed():
+    # USB bus power can keep the bridge visible when the GPU's switched 12 V is off.
+    # Bridges without readable telemetry still use the existing PCIe/inference checks.
+    try:
+      supply = get_usbgpu_power_status()
+    except (OSError, RuntimeError, ImportError, ValueError):
+      supply = None
+    if supply is not None and (problem := supply.supply_problem()):
+      detail = f'Waiting for eGPU power: {problem}'
+      install.status('waiting_egpu', detail, voltage_mv=supply.voltage_mv, current_ma=supply.current_ma, power_fault=supply.fault)
+      raise ValueError(detail)
     config = json.loads(install.CONFIG.read_bytes())
     install.status('verify', 'Finding paired C4 recordings', phase='verifying', stage='scan')
     command = [config['python'], '-m', 'openpilot.selfdrive.alpamayo.qualify', Paths.log_root()]

@@ -460,6 +460,7 @@ def test_parked_install_selects_without_gpu_or_recordings_and_keeps_current_boot
 
 
 def test_only_explicit_parked_replay_can_write_replay_proof(monkeypatch, tmp_path):
+  import json
   from openpilot.common import params as params_module
   from openpilot.selfdrive.alpamayo import carrot, shadowd
   from openpilot.system.hardware import usbgpu
@@ -481,6 +482,13 @@ def test_only_explicit_parked_replay_can_write_replay_proof(monkeypatch, tmp_pat
     carrot.replay_parked()
   assert not install.replay_passed()
   bridge = SimpleNamespace(speed_mbps=5000)
+  monkeypatch.setattr(usbgpu, 'get_usbgpu_power_status', lambda: usbgpu.UsbGpuPowerStatus(685, 1, False))
+  with pytest.raises(ValueError, match='Waiting for eGPU power: 12V off'):
+    carrot.replay_parked()
+  state = json.loads(install.STATUS.read_bytes())
+  assert (state['step'], state['voltage_mv'], state['power_fault']) == ('waiting_egpu', 685, False)
+  assert not install.replay_passed()
+  monkeypatch.setattr(usbgpu, 'get_usbgpu_power_status', lambda: usbgpu.UsbGpuPowerStatus(12100, 850, False))
   passes = False
   def guarded(command, parked, *args, mode, idle_timeout):
     assert command[:3] == ['worker', '-m', 'openpilot.selfdrive.alpamayo.qualify']
@@ -492,6 +500,9 @@ def test_only_explicit_parked_replay_can_write_replay_proof(monkeypatch, tmp_pat
     carrot.replay_parked()
   assert not install.replay_passed()
   passes = True
+  def unavailable():
+    raise OSError('No power telemetry')
+  monkeypatch.setattr(usbgpu, 'get_usbgpu_power_status', unavailable)
   carrot.replay_parked()
   assert install.replay_passed() and not sunny_models.key_for(True)
 

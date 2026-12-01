@@ -284,6 +284,8 @@ def test_lat2v_export_distinguishes_pending_request_from_current_driver(feature,
   bridge = SimpleNamespace(get_usbgpu_device=lambda: SimpleNamespace(speed_mbps=5000))
   monkeypatch.setitem(sys.modules, 'openpilot.system.hardware.usbgpu', bridge)
   (tmp_path/'replay-result.json').write_text('{"old":"result"}')
+  monkeypatch.setattr(install, 'STATUS', tmp_path/'status.json')
+  install.STATUS.write_text('{"step":"waiting_egpu","time":100,"voltage_mv":685,"current_ma":1,"power_fault":false}')
   previous = tmp_path/'output'/'old-123'
   previous.mkdir(parents=True)
   (previous/'worker-error.json').write_text('{"type":"ValueError","detail":"failed during initialization","time_ns":456}')
@@ -294,6 +296,7 @@ def test_lat2v_export_distinguishes_pending_request_from_current_driver(feature,
   data = json.loads(response.text)
   assert data['current_action'] == current and data['installation']['state'] == 'preparing'
   assert data['package_complete'] and not data['gpu_replay_passed'] and data['replay'] is None
+  assert data['parked_replay_power'] == {'time': 100, 'voltage_mv': 685, 'current_ma': 1, 'power_fault': False}
   assert data['last_worker_attempt'] is None
   assert data['last_failed_worker_attempt']['worker-error']['detail'] == 'failed during initialization'
   assert data['last_failed_worker_attempt']['same_boot'] is False

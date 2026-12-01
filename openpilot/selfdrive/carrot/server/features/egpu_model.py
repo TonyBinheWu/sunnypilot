@@ -327,13 +327,17 @@ async def api_lat2v_diagnostics(request: web.Request) -> web.Response:
     selector = driving_models.selection_status(driving_models.device_params())
     bridge = get_usbgpu_device()
     replayed = install.replay_passed()
+    preparation = read_json(install.STATUS) or {}
+    replay_power = None
+    if preparation.get('step') == 'waiting_egpu' and 'voltage_mv' in preparation:
+      replay_power = {key: preparation.get(key) for key in ('time', 'voltage_mv', 'current_ma', 'power_fault')}
     manager, action = lat2v_process_snapshot(selector['offroad'])
     latest, failure = lat2v_attempt_history(install.ROOT/'output', boot_id(), include_previous_boot=True)
     return {'model_id': 'lat2v', 'boot': selector['boot'], 'next': selector['next'], 'offroad': selector['offroad'],
             'park_block': selector['lat2v_park_block'], 'installation': selector['lat2v_install'],
             'package_complete': install.complete(), 'gpu_replay_passed': replayed,
             'package_ready': install.ready(), 'last_worker_attempt': latest, 'last_failed_worker_attempt': failure,
-            'manager': manager, 'current_action': action,
+            'manager': manager, 'current_action': action, 'parked_replay_power': replay_power,
             'recent_process_exits': recent_process_exits(Path(REPORT_DIR)),
             'bridge_mbps': bridge.speed_mbps if bridge else None,
             'replay': read_json(install.ROOT/'replay-result.json') if replayed else None}

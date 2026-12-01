@@ -36,6 +36,13 @@ class UsbGpuPowerStatus:
   current_ma: int
   fault: bool
 
+  def supply_problem(self) -> str | None:
+    if self.fault:
+      return f"eGPU power fault ({self.voltage_mv} mV, {self.current_ma} mA)"
+    if self.voltage_mv < USBGPU_MIN_POWER_MV:
+      return f"12V off ({self.voltage_mv} mV)"
+    return None
+
 
 def _read(path: Path) -> str:
   try:
@@ -177,11 +184,7 @@ def check_usbgpu_power(devices_path: Path = USB_DEVICES_PATH) -> str | None:
     return f"power status unavailable: {exc}"
   if status is None:
     return "USB not connected"
-  if status.fault:
-    return f"eGPU power fault ({status.voltage_mv} mV, {status.current_ma} mA)"
-  if status.voltage_mv < USBGPU_MIN_POWER_MV:
-    return f"12V off ({status.voltage_mv} mV)"
-  return None
+  return status.supply_problem()
 
 
 def check_usbgpu(devices_path: Path = USB_DEVICES_PATH, timeout: float = 15.0,
