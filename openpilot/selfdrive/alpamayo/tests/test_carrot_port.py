@@ -26,9 +26,11 @@ from openpilot.selfdrive.controls.lib.near_radar import ClosingLead, occupied_si
 def test_supervisor_health_during_warmup_and_live_capture(tmp_path, monkeypatch, scenario, expected):
   from openpilot.selfdrive.alpamayo import capture, runtime, shadowd
   from openpilot.selfdrive.alpamayo.frontend import Store
+  streams = SimpleNamespace(VISION_STREAM_WIDE_ROAD=object(), VISION_STREAM_ROAD=object())
+  monkeypatch.setitem(sys.modules, 'msgq.visionipc', SimpleNamespace(VisionStreamType=streams))
   producer = capture.NativeProducer(Store())
   started = []
-  monkeypatch.setattr(producer, '_start_thread', lambda fn, *args: started.append((fn.__name__, args[:1])))
+  monkeypatch.setattr(producer, '_start_thread', lambda fn, *args: started.append((fn.__name__, args)))
   monkeypatch.setattr(capture, 'NativeProducer', lambda store: producer)
   monkeypatch.setattr(shadowd, 'planner_mode', lambda: False)
   monkeypatch.setattr(runtime, 'resource_shortage', lambda *_: runtime.ResourceShortage('system_ram', 511, 768)
@@ -74,8 +76,9 @@ def test_supervisor_health_during_warmup_and_live_capture(tmp_path, monkeypatch,
   with pytest.raises(error if expected else KeyboardInterrupt, match=expected):
     shadowd.supervise({'period_ms': 0, 'tinygrad': str(tmp_path)}, 'config', 'python', tmp_path, tmp_path, tmp_path, 'boot')
   assert stopped == [child]
-  cameras = [ids for name, ids in started if name == 'camera']
-  assert cameras == ([(1,), (6,)] if scenario in ('success', 'brief_jitter', 'live_jitter') else [])
+  cameras = [args for name, args in started if name == 'camera']
+  expected_cameras = [(1, streams.VISION_STREAM_WIDE_ROAD), (6, streams.VISION_STREAM_ROAD)]
+  assert cameras == (expected_cameras if scenario in ('success', 'brief_jitter', 'live_jitter') else [])
 
 
 def test_warmup_preserves_car_params_before_subscribing_to_live_history(monkeypatch):
