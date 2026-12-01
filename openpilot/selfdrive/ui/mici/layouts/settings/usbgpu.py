@@ -92,7 +92,10 @@ class UsbGpuLayoutMici(NavScroller):
     compile_button.set_click_callback(self._force_compile)
     self.choices = ModelChoices(ui_state.is_offroad, ui_state.params)
     self.group_button = BigButton(tr("Model list"), self.choices.group_text(), scroll=True)
+    self.group_button.set_visible(lambda: not self.choices.managing)
     self.group_button.set_click_callback(self.choices.next_group)
+    self.downloads = BigButton(tr("Downloaded models"), self.choices.management_text(), scroll=True)
+    self.downloads.set_click_callback(self.choices.toggle_downloads)
     self.search = BigButton(tr("Search models"), "", scroll=True)
     self.search.set_click_callback(self._search)
     empty = BigButton(tr("No matching models"), "")
@@ -106,10 +109,19 @@ class UsbGpuLayoutMici(NavScroller):
       button = BigButton(name, "", scroll=True)
       button.set_visible(lambda b=big, k=key: self.choices.includes(b,k))
       button.set_enabled(lambda k=key: self.choices.can_choose(k))
-      button.set_click_callback(lambda b=big, k=key: self.choices.choose(b, k))
+      button.set_click_callback(lambda b=big, k=key: self._model_action(b, k))
       self.model_buttons.append((button, big, key))
-    self._scroller.add_widgets([self.group_button, self.search, empty, self.role, *(b for b, _, _ in self.model_buttons),
+    self._scroller.add_widgets([self.downloads, self.group_button, self.search, empty, self.role, *(b for b, _, _ in self.model_buttons),
                                 UsbGpuInfoLayout(), CheckUsbGpuButton(), compile_button])
+
+  def _model_action(self, big, key):
+    if not self.choices.managing:
+      return self.choices.choose(big, key)
+    if not self.choices.can_choose(key):
+      return
+    icon = gui_app.texture("icons_mici/settings/network/new/trash.png", 64, 64)
+    title = tr("Delete download") + " · " + self.choices.download_name(key)
+    gui_app.push_widget(BigConfirmationDialog(title, icon, lambda: self.choices.remove(big, key), red=True))
 
   def _search(self):
     gui_app.push_widget(BigInputDialog(tr("Search models"), self.choices.query, minimum_length=0, confirm_callback=self.choices.set_query))
@@ -121,6 +133,7 @@ class UsbGpuLayoutMici(NavScroller):
       return
     self._next_labels = now + .25
     self.group_button.set_value(self.choices.group_text())
+    self.downloads.set_value(self.choices.management_text())
     self.search.set_value(self.choices.query or tr("All models"))
     self.role.set_value(self.choices.primary_text())
     for button, big, key in self.model_buttons:

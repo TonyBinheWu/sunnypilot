@@ -1,3 +1,5 @@
+import { appendDownloads } from "./model_downloads.js";
+
 const EN = {
   title: "sunnypilot driving model selector", small: "Small model · built-in GPU", large: "Large model · eGPU",
   primary: "Primary model after reboot", auto: "Prefer external large model", internal: "Internal small model",
@@ -243,4 +245,5 @@ export async function renderDrivingLibrary(root, library) {
     link.download = "lat2v-diagnostics.json";
     root.append(link);
   }
+  appendDownloads(root, Boolean(state.offroad && !state.connection_lost && job?.state !== "preparing"));
 }

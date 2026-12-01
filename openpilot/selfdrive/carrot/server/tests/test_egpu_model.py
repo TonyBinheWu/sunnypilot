@@ -561,6 +561,35 @@ def test_library_retired_entry_cannot_be_selected(feature, monkeypatch, tmp_path
   assert not (tmp_path / 'selection.json').exists()
 
 
+def test_device_local_download_routes(feature, monkeypatch, tmp_path):
+  from aiohttp import web
+  from aiohttp.test_utils import TestClient, TestServer
+  from openpilot.common import sunny_models as sunny
+  from openpilot.selfdrive.carrot.server import driving_models
+  flags = {'IsOffroad'}
+  monkeypatch.setenv('CARROT_BIG_MODEL_DIR', str(tmp_path))
+  monkeypatch.setattr(driving_models, 'device_params', lambda: SimpleNamespace(get_bool=flags.__contains__))
+  weights = sunny.model_file(sunny.ETCW)
+  weights.parent.mkdir()
+  weights.write_bytes(b'weights')
+  async def run():
+    app = web.Application()
+    driving_models.register(app)
+    path = '/api/driving-models/downloads'
+    body = {'model': sunny.ETCW}
+    async with TestClient(TestServer(app)) as client:
+      assert (await (await client.get(path)).json())['models'][0]['bytes'] == 7
+      assert (await client.post(path+'/remove', json=body, headers={'Sec-Fetch-Site':'cross-site'})).status == 403
+      flags.add('IsOnroad')
+      assert (await client.post(path+'/remove', json=body)).status == 409
+      assert weights.is_file()
+      flags.remove('IsOnroad')
+      assert (await client.post(path+'/remove', json={'model':'../'})).status == 409
+      assert (await client.post(path+'/remove', json=body)).status == 200
+      assert (await (await client.get(path)).json()) == {'models': []}
+  asyncio.run(run())
+
+
 def test_web_model_selector_without_egpu(feature, monkeypatch, tmp_path):
   from aiohttp import web
   from aiohttp.test_utils import TestClient, TestServer

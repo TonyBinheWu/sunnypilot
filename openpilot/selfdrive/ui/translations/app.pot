@@ -1824,3 +1824,27 @@ msgstr ""
 #: openpilot/selfdrive/ui/onroad/reality_scene.py
 msgid "van"
 msgstr ""
+
+#: openpilot/selfdrive/ui/lib/model_choices.py
+msgid "Downloaded models"
+msgstr ""
+
+#: openpilot/selfdrive/ui/lib/model_choices.py
+msgid "Back to model selection"
+msgstr ""
+
+#: openpilot/selfdrive/ui/lib/model_choices.py
+msgid "Reading downloads…"
+msgstr ""
+
+#: openpilot/selfdrive/ui/lib/model_choices.py
+msgid "Delete download"
+msgstr ""
+
+#: openpilot/selfdrive/ui/lib/model_choices.py
+msgid "In use or reserved"
+msgstr ""
+
+#: openpilot/selfdrive/ui/lib/model_choices.py
+msgid "Could not manage downloads"
+msgstr ""

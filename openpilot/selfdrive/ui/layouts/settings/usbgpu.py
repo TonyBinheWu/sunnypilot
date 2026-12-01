@@ -18,16 +18,18 @@ class UsbGpuLayout(Widget):
     self.choices = ModelChoices(ui_state.is_offroad, ui_state.params)
     model_items = [button_item(name, lambda b=big, k=key: self.choices.status(b, k),
                                lambda b=big: tr("External") if b else tr("Internal"),
-                               callback=lambda b=big, k=key: self.choices.choose(b, k),
+                               callback=lambda b=big, k=key: self._model_action(b, k),
                                enabled=lambda k=key: self.choices.can_choose(k))
                    for big, key, name in self.choices.items]
     for item, (big, key, _) in zip(model_items, self.choices.items, strict=True):
       item.set_visible(lambda b=big, k=key: self.choices.includes(b,k))
     group = button_item(lambda: tr("Model list"), self.choices.group_text, callback=self.choices.next_group)
+    group.set_visible(lambda: not self.choices.managing)
+    downloads = button_item(lambda: tr("Downloaded models"), self.choices.management_text, callback=self.choices.toggle_downloads)
     search = button_item(lambda: tr("Search models"), lambda: self.choices.query or tr("All models"), callback=self._search)
     empty = text_item(lambda: tr("No matching models"), "")
     empty.set_visible(lambda: not self.choices.visible_models)
-    self._scroller = Scroller([group, search, empty, button_item(lambda: tr("Primary driving model after reboot"), self.choices.primary_text,
+    self._scroller = Scroller([downloads, group, search, empty, button_item(lambda: tr("Primary driving model after reboot"), self.choices.primary_text,
                   lambda: tr("Choose which selected driving model runs as primary."),
                   callback=self.choices.toggle_primary, enabled=ui_state.is_offroad), *model_items,
       text_item(lambda: tr("eGPU Status"), self._status),
@@ -37,6 +39,18 @@ class UsbGpuLayout(Widget):
                   lambda: tr("Checks USB 5 Gbps, firmware, 12V/PCIe, and GPU execution."),
                   callback=self._start_check, enabled=ui_state.is_offroad),
     ], line_separator=True, spacing=0)
+
+  def _model_action(self, big, key):
+    if not self.choices.managing:
+      return self.choices.choose(big, key)
+    if not self.choices.can_choose(key):
+      return
+    from openpilot.system.ui.lib.application import gui_app
+    from openpilot.system.ui.widgets import DialogResult
+    from openpilot.system.ui.widgets.confirm_dialog import ConfirmDialog
+    name = self.choices.download_name(key)
+    gui_app.push_widget(ConfirmDialog(name, tr("Delete download"),
+                                     callback=lambda result: self.choices.remove(big, key) if result == DialogResult.CONFIRM else None))
 
   def _search(self):
     from openpilot.system.ui.lib.application import gui_app

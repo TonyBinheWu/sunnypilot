@@ -7,6 +7,7 @@ import pytest
 
 from openpilot.common import big_model_catalog as C
 from openpilot.selfdrive.modeld import model_library as library
+from openpilot.selfdrive.modeld import model_downloads
 from tools.jetlink import model_library as wire  # noqa: TID251 -- standalone host protocol
 
 
@@ -28,6 +29,85 @@ def test_selection_waits_for_real_reboot_and_recovers_corrupt_settings(store, mo
   (store / 'selection.json').write_text('{invalid')
   assert C.preferences()['selected'] == 'n16'
   assert C.effective_id() == 'flip-flop'
+
+
+def test_remove_download_protects_shared_weights_and_driving_fallback(store):
+  from openpilot.common import sunny_models as sunny
+  weights = sunny.model_file(sunny.ETCW)
+  weights.parent.mkdir()
+  weights.write_bytes(b'weights')
+  sunny.warp_directory().mkdir()
+  shared_warp = sunny.warp_directory() / next(iter(sunny.WARPS))
+  shared_warp.write_bytes(b'warp')
+  for boot, selection in ((True, {'big': sunny.ETCW_CHOICE}), (False, {'big': sunny.ETCW}),
+                          (True, {'big': sunny.LAT2V, 'drive_big': sunny.ETCW}), (False, {'big': sunny.LAT2V})):
+    path = sunny.directory() / ('boot.json' if boot else 'selection.json')
+    C.atomic_json(path, {**selection, 'boot': C.boot_id()})
+    row, = model_downloads.downloaded()
+    assert row['protected'] and row['bytes'] == 7 and len(row['names']) == 2
+    for key in (sunny.ETCW, sunny.ETCW_CHOICE):
+      with pytest.raises(ValueError, match='boot'):
+        model_downloads.remove_download(key, lambda: True)
+    path.unlink()
+  with sunny.installer_lock(blocking=True), pytest.raises(BlockingIOError):
+    model_downloads.remove_download(sunny.ETCW, lambda: True)
+  with sunny.choice_lock(), pytest.raises(BlockingIOError):
+    model_downloads.remove_download(sunny.ETCW, lambda: True)
+  with pytest.raises(ValueError, match='Offroad'):
+    model_downloads.remove_download(sunny.ETCW, iter([True, False]).__next__)
+  assert weights.is_file()
+  model_downloads.remove_download(sunny.ETCW_CHOICE, lambda: True)
+  assert not weights.exists() and shared_warp.is_file() and not model_downloads.downloaded()
+
+
+def test_model_downloads_remove_only_owned_files(store):
+  from openpilot.common import internal_models as internal
+  files = model_downloads._files('rebel')
+  files[0].parent.mkdir()
+  for path in [*files, internal.artifact('rebel', '.pkl.chunk01of02')]:
+    path.write_bytes(b'ab')
+  C.atomic_json(internal.directory() / 'selection.json', {'selected': 'rebel'})
+  with pytest.raises(ValueError, match='boot'):
+    model_downloads.remove_download('rebel', lambda: True)
+  C.atomic_json(internal.directory() / 'selection.json', {'selected': 'cd210'})
+  external, partial, compiled = library.paths('flip-flop')
+  external.write_bytes(b'a')
+  partial.write_bytes(b'b')
+  compiled.mkdir(parents=True)
+  (compiled/'weights').write_bytes(b'c')
+  lat = store/'lat2v'
+  for name in ('output/private', 'overrides.json', 'models/personal/config', 'models/lat2v/checkpoint/w', 'runtime/program'):
+    (lat/name).parent.mkdir(parents=True, exist_ok=True)
+    (lat/name).write_bytes(b't')
+  assert {m['id']: m['bytes'] for m in model_downloads.downloaded()} == {'rebel': 8, 'lat2v': 2, 'flip-flop': 3}
+  for key in ('../other', 'cd210', 'n16'):
+    with pytest.raises(ValueError):
+      model_downloads.remove_download(key, lambda: True)
+  for key in ('rebel', 'lat2v', 'flip-flop'):
+    model_downloads.remove_download(key, lambda: True)
+    model_downloads.remove_download(key, lambda: True)
+  assert not model_downloads.downloaded()
+  assert (lat/'output/private').exists() and (lat/'overrides.json').exists() and (lat/'models/personal/config').exists()
+  assert not (store/'jetson-delete.json').exists()
+
+
+def test_model_downloads_ignore_redirected_target_and_keep_nested_link_target(store, tmp_path_factory):
+  external = tmp_path_factory.mktemp('unowned') / 'weights'
+  external.write_bytes(b'keep')
+  redirected = library.paths('flip-flop')[0]
+  try:
+    redirected.symlink_to(external)
+  except OSError as exc:
+    pytest.skip(f'symlinks unavailable: {exc}')
+  runtime = store / 'lat2v/runtime'
+  runtime.mkdir(parents=True)
+  (runtime/'python').symlink_to(external)
+  (runtime/'package').write_bytes(b'local')
+  assert {r['id']: r['bytes'] for r in model_downloads.downloaded()} == {'lat2v': 5}
+  with pytest.raises(ValueError, match='path'):
+    model_downloads.remove_download('flip-flop', lambda: True)
+  model_downloads.remove_download('lat2v', lambda: True)
+  assert not runtime.exists() and redirected.is_symlink() and external.read_bytes() == b'keep'
 
 
 @pytest.mark.parametrize('key', ['../n16', '', 'unknown', 'https://example/model'])

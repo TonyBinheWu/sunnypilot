@@ -163,6 +163,24 @@ async def change(request):
     return web.json_response({'ok': False, 'error': str(exc)}, status=409)
 
 
+async def downloads(request):
+  from openpilot.selfdrive.modeld import model_downloads
+  if request.method in ('GET', 'HEAD'):
+    rows = await asyncio.to_thread(model_downloads.downloaded)
+    return web.json_response({'models': rows}, headers={'Cache-Control': 'no-store'})
+  if request.content_type != 'application/json' or request.headers.get('Sec-Fetch-Site') == 'cross-site':
+    raise web.HTTPForbidden()
+  try:
+    body = await request.json()
+    if not isinstance(body, dict) or set(body) != {'model'} or not isinstance(body['model'], str):
+      raise ValueError('Invalid model')
+    params = device_params()
+    await asyncio.to_thread(model_downloads.remove_download, body['model'], lambda: offroad(params))
+    return web.json_response({'ok': True})
+  except (ValueError, OSError) as exc:
+    return web.json_response({'ok': False, 'error': str(exc)}, status=409)
+
+
 def register(app):
   app[PREPARATION] = ModelPreparation()
   app[PUBLISHED_MODEL] = PublishedModel()
@@ -175,3 +193,5 @@ def register(app):
   app.cleanup_ctx.append(lifecycle)
   app.router.add_get('/api/driving-models/catalog', catalog)
   app.router.add_post('/api/driving-models/selection', change)
+  app.router.add_get('/api/driving-models/downloads', downloads)
+  app.router.add_post('/api/driving-models/downloads/remove', downloads)

@@ -37,7 +37,8 @@ def main():
   params = Params()
   while True:
     if request := sunny.lat2v_request():
-      delay = prepare_once(params, request)
+      with sunny.installer_lock(blocking=True):
+        delay = prepare_once(params, request)
       if delay is None and sunny.lat2v_request():
         return
       if delay is not None:
@@ -51,10 +52,12 @@ def main():
     if not allowed():
       return
     try:
-      sunny.prepare_catalog_model(True, sunny.ETCW, allowed)
-      if allowed():
-        sunny.library.atomic_json(sunny.directory() / 'etcw-ready.json', {
-          'sha256': sunny.catalog()[sunny.ETCW]['sha256'], 'mtime_ns': sunny.model_file(sunny.ETCW).stat().st_mtime_ns})
+      with sunny.installer_lock(blocking=True):
+        if allowed():
+          sunny.prepare_catalog_model(True, sunny.ETCW, allowed)
+        if allowed():
+          sunny.library.atomic_json(sunny.directory() / 'etcw-ready.json', {
+            'sha256': sunny.catalog()[sunny.ETCW]['sha256'], 'mtime_ns': sunny.model_file(sunny.ETCW).stat().st_mtime_ns})
       return
     except (OSError, RuntimeError, ValueError):
       if not allowed():

@@ -2143,3 +2143,27 @@ msgstr "模型验证失败，点选可重试"
 #: openpilot/selfdrive/ui/onroad/reality_scene.py
 msgid "van"
 msgstr "厢式车"
+
+#: openpilot/selfdrive/ui/lib/model_choices.py
+msgid "Downloaded models"
+msgstr "已下载的模型"
+
+#: openpilot/selfdrive/ui/lib/model_choices.py
+msgid "Back to model selection"
+msgstr "返回模型选择"
+
+#: openpilot/selfdrive/ui/lib/model_choices.py
+msgid "Reading downloads…"
+msgstr "正在读取已下载模型…"
+
+#: openpilot/selfdrive/ui/lib/model_choices.py
+msgid "Delete download"
+msgstr "删除下载文件"
+
+#: openpilot/selfdrive/ui/lib/model_choices.py
+msgid "In use or reserved"
+msgstr "使用中或已保留"
+
+#: openpilot/selfdrive/ui/lib/model_choices.py
+msgid "Could not manage downloads"
+msgstr "管理下载文件失败"

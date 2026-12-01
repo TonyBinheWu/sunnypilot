@@ -279,22 +279,32 @@ def prepare_catalog_model(big, key, offroad, progress=None):
 
 
 _choice_lock = threading.Lock()
+_installer_lock = threading.Lock()
 
 
 @contextmanager
-def choice_lock():
-  """Admit one model change across native UI and web processes, without queuing a stale choice."""
-  if not _choice_lock.acquire(blocking=False):
+def _model_lock(lock, filename, blocking):
+  if not lock.acquire(blocking=blocking):
     raise BlockingIOError('Another model selection is in progress')
   try:
     directory().mkdir(parents=True, exist_ok=True)
-    with (directory() / '.choice.lock').open('a') as handle:
+    with (directory() / filename).open('a') as handle:
       if os.name == 'posix':
         import fcntl
-        fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        fcntl.flock(handle, fcntl.LOCK_EX | (0 if blocking else fcntl.LOCK_NB))
       yield
   finally:
-    _choice_lock.release()
+    lock.release()
+
+
+def choice_lock():
+  """Admit one model change across native UI and web without queuing a stale choice."""
+  return _model_lock(_choice_lock, '.choice.lock', False)
+
+
+def installer_lock(*, blocking):
+  # A selection may cancel the asynchronous worker before its last file write.
+  return _model_lock(_installer_lock, '.installer.lock', blocking)
 
 
 def model_items():

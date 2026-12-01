@@ -288,8 +288,11 @@ N16 supports these inputs; Flip Flop, Light speed and Light speed 2 do not. This
 route validity or driving performance. MD v3 has been retired from the list. Flip Flop uses
 the official ONNX replaced on 2026-10-24; its hash differs from the historical MD v3 ONNX.
 
-Choose a model in the dropdown to save it for the next reboot. The list is maintained by
-the developers; user hide, delete and restore controls are not available. Catalog updates
+Choose a model in the dropdown to save it for the next reboot. Open **Downloaded models**
+in model management or on the device model selector to see the space used by each local download.
+While parked and offroad, choose **Delete download** and confirm the model name. Names sharing
+one set of weights appear together. This boot's model, the next selection and fallbacks are
+protected. Selecting a removed model again downloads it from the catalog. Catalog updates
 arrive through Git Pull. Retired choices disappear from the list and their unused files
 are cleaned up automatically while offroad. A running retired model remains protected
 until the next boot selects the default and delivery switches the installed active model.

@@ -32,6 +32,10 @@ class ModelChoices:
     self.query = ""
     self.visible_models = set()
     self.group = 0
+    self.managing = False
+    self.downloads = {}
+    self.reading_downloads = False
+    self.download_error = False
     self._filter()
     self.busy = False
     self.error = self.error_detail = None
@@ -46,6 +50,12 @@ class ModelChoices:
     self.failed = False
 
   def status(self, big, key):
+    if self.managing:
+      row = self.downloads.get(key)
+      if not row:
+        return ""
+      action = tr("In use or reserved") if row['protected'] else tr("Delete download")
+      return f"{row['bytes'] / 1048576:.1f} MiB · {action}"
     if time.monotonic() >= self.next_refresh:
       self.next_refresh = time.monotonic() + 2
       self.load_errors = (sunny.failed_key(False), sunny.failed_key(True))
@@ -103,9 +113,65 @@ class ModelChoices:
   def _filter(self):
     query = self.query.casefold()
     catalog = sunny.catalog()
+    downloads = self.downloads if self.managing else None
     self.visible_models = {(big, key) for big, key, name in self.items
-                           if (self.group == 0 or self.group == (2 + int(big) if key in catalog else 1))
-                           and (query in name.casefold() or query in key.casefold())}
+                           if (key in downloads if downloads is not None else
+                               self.group == 0 or self.group == (2 + int(big) if key in catalog else 1))
+                           and (query in name.casefold() or query in key.casefold() or
+                                (downloads is not None and any(query in n.casefold() for n in downloads[key]['names'])))}
+
+  def toggle_downloads(self):
+    if self.busy or self.reading_downloads:
+      return
+    self.managing = not self.managing
+    self.download_error = False
+    self.query = ""
+    self._filter()
+    if self.managing:
+      self.refresh_downloads()
+
+  def refresh_downloads(self):
+    from openpilot.selfdrive.modeld.model_downloads import downloaded
+    self.reading_downloads = True
+    def run():
+      try:
+        self.downloads = {row['id']: row for row in downloaded()}
+      except (ValueError, OSError):
+        self.downloads = {}
+        self.download_error = True
+      finally:
+        self._filter()
+        self.reading_downloads = False
+    threading.Thread(target=run, name='download-inventory', daemon=True).start()
+
+  def management_text(self):
+    if self.download_error:
+      return tr("Could not manage downloads")
+    if self.reading_downloads:
+      return tr("Reading downloads…")
+    return tr("Back to model selection") if self.managing else tr("Open")
+
+  def download_name(self, key):
+    return " / ".join(self.downloads[key]['names'])
+
+  def remove(self, big, key):
+    if not self.managing or not self.can_choose(key):
+      return
+    from openpilot.selfdrive.modeld.model_downloads import remove_download
+    self.busy, self.download_error = (big, key), False
+    def run():
+      try:
+        remove_download(key, self._offroad_for_delete)
+      except (ValueError, OSError):
+        self.download_error = True
+      finally:
+        self.refresh_downloads()
+        self.busy = False
+    threading.Thread(target=run, name='remove-model-download', daemon=True).start()
+
+  def _offroad_for_delete(self):
+    return (self.offroad() and self.params.get_bool('IsOffroad') and not self.params.get_bool('IsOnroad')
+            and not self.params.get_bool('IsEngaged'))
 
   def group_text(self):
     return (tr("All models"), "carrot-wip", tr("sunnypilot small models"), tr("sunnypilot large models"))[self.group]
@@ -114,11 +180,14 @@ class ModelChoices:
     return (big, key) in self.visible_models
 
   def can_choose(self, key):
+    if self.managing:
+      return (not self.busy and not self.reading_downloads and key in self.downloads and
+              not self.downloads[key]['protected'] and self._offroad_for_delete())
     return self.offroad() and not self.busy and (key != sunny.LAT2V or
            (self.lat2v_supported and self.lat2v_block in (None, 'forced_offroad')))
 
   def choose(self, big, key):
-    if not self.can_choose(key):
+    if self.managing or not self.can_choose(key):
       return
     self.busy, self.error, self.error_detail = (big, key), None, None
     self.park_error = False

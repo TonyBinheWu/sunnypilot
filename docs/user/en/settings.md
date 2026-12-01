@@ -2,6 +2,8 @@
 
 [한국어](../ko/settings.md)
 
+Open **Downloaded models** in the device model selector or the web model manager to see each download's size. Park and confirm a model name to delete its local files. The list marks models used by this boot, the next boot or a fallback as reserved.
+
 ## C3X and C4 driving controls
 
 **Driving → Start & Auto → Daily driving → Cruise speed planner** takes effect on the next drive with openpilot longitudinal control. Use **0** for the existing planner, **1** for sunnypilot release-mici cruise with the vehicle's radar/vision lead estimates, or **2** for the same cruise planner with camera leads. The factory radar remains available for display in mode 2. Modes 1 and 2 plan the set speed and both leads together. In Experimental Mode, DEC selects cruise following on a clear road and blends in the camera model when a scene calls for slowing. With DEC off, Experimental Mode continuously considers model braking. A distant slower vehicle can still constrain speed. **Vehicle details → Driving plan** shows the active profile, mode and speed constraint.

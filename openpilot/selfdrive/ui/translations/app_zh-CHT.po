@@ -3128,3 +3128,27 @@ msgstr "導航即將抵達目的地"
 #: openpilot/selfdrive/ui/onroad/reality_scene.py
 msgid "van"
 msgstr "廂型車"
+
+#: openpilot/selfdrive/ui/lib/model_choices.py
+msgid "Downloaded models"
+msgstr "已下載的模型"
+
+#: openpilot/selfdrive/ui/lib/model_choices.py
+msgid "Back to model selection"
+msgstr "返回模型選擇"
+
+#: openpilot/selfdrive/ui/lib/model_choices.py
+msgid "Reading downloads…"
+msgstr "正在讀取已下載模型…"
+
+#: openpilot/selfdrive/ui/lib/model_choices.py
+msgid "Delete download"
+msgstr "刪除下載檔"
+
+#: openpilot/selfdrive/ui/lib/model_choices.py
+msgid "In use or reserved"
+msgstr "使用中或已保留"
+
+#: openpilot/selfdrive/ui/lib/model_choices.py
+msgid "Could not manage downloads"
+msgstr "管理下載檔失敗"

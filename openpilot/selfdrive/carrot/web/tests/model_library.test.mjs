@@ -1,6 +1,7 @@
 ﻿import assert from 'node:assert/strict';
 import test from 'node:test';
 import { renderLibrary } from '../src/features/tools/model_library.js';
+import { appendDownloads } from '../src/features/tools/model_downloads.js';
 class Element {
   constructor(tag) { this.tag = tag; this.children = []; this.dataset = {}; this.events = {}; this.style = {}; this.attributes = {}; }
   append(...children) { this.children.push(...children); }
@@ -15,6 +16,30 @@ const data = { effective: 'n16', selected: 'flip-flop', reboot_required: true, m
   { id: 'n16', name: 'N16 Nav', noo: true, hidden: false, protected: true, egpu_bytes: 100, jetson_bytes: null },
   { id: 'flip-flop', name: 'Flip Flop', noo: false, hidden: false, protected: true, egpu_bytes: 200, jetson_bytes: 300 },
 ] };
+
+test('download drawer confirms the named local package, disables protected rows and refreshes after removal', async t => {
+  const old = {document: globalThis.document, postJson: globalThis.postJson, getJson: globalThis.getJson, appConfirm: globalThis.appConfirm};
+  t.after(() => Object.assign(globalThis, old));
+  globalThis.document = {createElement: tag => new Element(tag)};
+  const root = new Element('section'), requests = [];
+  const rows = [{id:'active', names:['Active'], bytes:1024, protected:true},
+                {id:'sp', names:['SP', 'SP variant'], bytes:1048576, protected:false}];
+  globalThis.getJson = async url => { assert.equal(url, '/api/driving-models/downloads'); return {models:[...rows]}; };
+  let confirm = false;
+  globalThis.appConfirm = async prompt => { assert.match(prompt, /SP \/ SP variant/); return confirm; };
+  globalThis.postJson = async (url, body) => { requests.push([url, body]); rows.pop(); };
+  appendDownloads(root, true);
+  const drawer = root.querySelector('details');
+  drawer.open = true;
+  await drawer.events.toggle();
+  assert.equal(drawer.querySelectorAll('button')[0].disabled, true);
+  await drawer.querySelectorAll('button')[1].events.click();
+  assert.deepEqual(requests, []);
+  confirm = true;
+  await drawer.querySelectorAll('button')[1].events.click();
+  assert.deepEqual(requests, [['/api/driving-models/downloads/remove', {model:'sp'}]]);
+  assert.equal(drawer.querySelectorAll('button').length, 1);
+});
 
 test('shared tools render both model catalogs without an eGPU and submit the selected device field', async t => {
   const old = {document: globalThis.document, postJson: globalThis.postJson, getJson: globalThis.getJson};
