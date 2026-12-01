@@ -109,6 +109,15 @@ def test_model_downloads_ignore_redirected_target_and_keep_nested_link_target(st
   model_downloads.remove_download('lat2v', lambda: True)
   assert not runtime.exists() and redirected.is_symlink() and external.read_bytes() == b'keep'
 
+  # A redirected installer lock must be rejected before opening/creating its target.
+  lock = store / 'sunnypilot/.installer.lock'
+  lock.unlink()
+  outside_lock = external.with_name('foreign.lock')
+  lock.symlink_to(outside_lock)
+  with pytest.raises(ValueError, match='lock path'):
+    model_downloads.remove_download('lat2v', lambda: True)
+  assert not outside_lock.exists()
+
 
 @pytest.mark.parametrize('key', ['../n16', '', 'unknown', 'https://example/model'])
 def test_only_reviewed_models_selectable(store, key):

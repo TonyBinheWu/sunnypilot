@@ -287,8 +287,15 @@ def _model_lock(lock, filename, blocking):
   if not lock.acquire(blocking=blocking):
     raise BlockingIOError('Another model selection is in progress')
   try:
+    path = directory() / filename
+    try:
+      safe = path.resolve() == library.storage().resolve() / 'sunnypilot' / filename
+    except (OSError, RuntimeError):
+      safe = False
+    if not safe:
+      raise ValueError('Invalid model lock path')
     directory().mkdir(parents=True, exist_ok=True)
-    with (directory() / filename).open('a') as handle:
+    with path.open('a') as handle:
       if os.name == 'posix':
         import fcntl
         fcntl.flock(handle, fcntl.LOCK_EX | (0 if blocking else fcntl.LOCK_NB))
