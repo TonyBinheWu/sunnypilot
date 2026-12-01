@@ -129,3 +129,5 @@ The pixel eyes page displays takeover alerts. If a red CAN error appears, take o
 All three driving views keep the driver monitor and takeover alerts on screen. The 3D model view uses the road-facing camera for its labeled road users.
 
 With **lat2v (Nvidia)** selected, the driver-facing monitoring process continues to evaluate attention while the external GPU plans from the forward cameras. A hardware replay result or a radar observation does not establish driver readiness. Respond to driver-monitoring alerts and take over when the road or a narrow turn requires it.
+
+On a C4 using Chinese, the caption translator starts once lat2v supplies stable trajectories. The display shows the explanation for the trajectory currently in use.
