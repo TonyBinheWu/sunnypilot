@@ -1,5 +1,6 @@
 """Supervise the isolated GPU worker and forward plans only in planner mode."""
 import json
+from contextlib import suppress
 import os
 from pathlib import Path
 import signal
@@ -27,6 +28,17 @@ def planner_mode():
 
 class WorkerStopped(RuntimeError):
   """A fresh worker can recover without restarting modeld or interrupting the local model."""
+
+
+def record_failure(root, stage, error):
+  # The worker has separate stderr. Preserve the cause without copying camera inputs or predictions.
+  cause = error.__cause__ or error
+  with suppress(OSError):
+    path = root / (stage + '-error.json')
+    temporary = path.with_suffix('.tmp')
+    temporary.write_text(json.dumps({'type': type(cause).__name__, 'detail': str(cause)[:512],
+                                     'time_ns': time.monotonic_ns()}))
+    temporary.replace(path)
 
 
 def worker_cpu_ticks(pid):
@@ -128,10 +140,14 @@ def main():
         supervise(config, config_path, python, root, Path(handoff), cache, boot)
       return
     except WorkerStopped as exc:
+      record_failure(root, 'supervisor', exc)
       (root/'worker-exit.txt').write_text(str(exc)+'\n')
       if attempt == 2:
         raise
       time.sleep(2**attempt)
+    except Exception as exc:
+      record_failure(root, 'supervisor', exc)
+      raise
 
 
 def supervise(config, config_path, python, root, handoff, cache, boot):
@@ -366,6 +382,10 @@ if __name__ == '__main__':
     # runtime.worker moves per-slot threads to cores 5 and 7 once the onroad policy brings them online.
     os.sched_setaffinity(0, set(range(6)))
     from openpilot.selfdrive.alpamayo.runtime import worker
-    worker(json.loads(Path(sys.argv[1]).read_text()), sys.argv[2], sys.argv[3])
+    try:
+      worker(json.loads(Path(sys.argv[1]).read_text()), sys.argv[2], sys.argv[3])
+    except Exception as exc:
+      record_failure(Path(sys.argv[2]), 'worker', exc)
+      raise
   else:
     main()

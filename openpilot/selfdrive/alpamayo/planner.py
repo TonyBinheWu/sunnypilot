@@ -39,7 +39,7 @@ GAP_FAIL_S = 2.  # road gaps without a usable plan lasted 0.25 to 1.2 s (2026-11
 
 class BigModelState:
   """Latch fallback on an unusable engaged frame. Activation requires stable plans and idle control axes."""
-  LOADING, ACTIVE, FAILED = 'loading', 'active', 'failed'
+  LOADING, WAITING, ACTIVE, FAILED = 'loading', 'waiting_disengaged', 'active', 'failed'
 
   def __init__(self, now_s):
     self.state = self.LOADING
@@ -53,16 +53,13 @@ class BigModelState:
     # The first plans after a load can be followed by a gap of several seconds (first-use GPU work).
     self.usable_since = (now_s if self.usable_since is None else self.usable_since) if plan_usable else None
     stable = self.usable_since is not None and now_s-self.usable_since >= STABLE_S
-    if self.state == self.LOADING:
-      if stable and not engaged:
-        self.state = self.ACTIVE
-      elif now_s-self.started > LOAD_TIMEOUT_S:
-        self.state = self.FAILED
-    elif self.state == self.ACTIVE:
+    if self.state == self.ACTIVE:
       if (engaged and not plan_usable) or now_s-self.last_plan > GAP_FAIL_S:
         self.state = self.FAILED
-    elif stable and not engaged:
-      self.state = self.ACTIVE
+    elif stable:
+      self.state = self.WAITING if engaged else self.ACTIVE
+    elif self.state == self.WAITING or now_s-self.started > LOAD_TIMEOUT_S:
+      self.state = self.FAILED
     return self.state == self.ACTIVE and plan_usable
 
 

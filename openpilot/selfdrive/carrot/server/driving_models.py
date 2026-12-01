@@ -42,6 +42,14 @@ def selection_status(params):
           'internal_build_failed': bool(internal_models.state().get('failed'))}
 
 
+def action_identity(event):
+  model = event.modelV2
+  source = str(model.actionModelSource)
+  if event.valid and source in ('internal', 'usbGpu', 'jetlink') and model.actionModelId:
+    return {'source': source, 'id': str(model.actionModelId)}
+  return None
+
+
 class PublishedModel:
   """Read the newest model action without blocking the web server or retaining a prediction."""
   def __init__(self):
@@ -64,10 +72,7 @@ class PublishedModel:
       event = messaging.recv_one_or_none(self.sock)
       if event is not None:
         self.stamp = event.logMonoTime
-        model = event.modelV2
-        source = str(model.actionModelSource)
-        self.identity = {'source': source, 'id': str(model.actionModelId)} if event.valid and source in (
-          'internal', 'usbGpu', 'jetlink') else None
+        self.identity = action_identity(event)
       if self.stamp > 0 and 0 <= time.monotonic_ns() - self.stamp < 1_000_000_000:
         return self.identity
     except (messaging.IpcError, OSError, RuntimeError, ValueError, AttributeError):

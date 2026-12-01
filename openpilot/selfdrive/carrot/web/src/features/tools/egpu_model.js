@@ -9,6 +9,14 @@ let lastStatus = null;
 let restartPending = false;
 
 const FALLBACK_STRINGS = {
+  lat2v_warming: "Warming up lat2v",
+  lat2v_warming_detail: "The internal model provides driving actions while lat2v prepares its first usable plans.",
+  waiting_disengaged: "lat2v ready · waiting to switch",
+  waiting_disengaged_detail: "The internal model is in use. Once steering and cruise assistance are both off, lat2v can take over if plans remain valid.",
+  lat2v_prepare: "lat2v preparation required",
+  lat2v_prepare_detail: "Park and open the model selector to check package preparation.",
+  lat2v_unavailable: "No usable lat2v plan",
+  lat2v_unavailable_detail: "The internal model provides driving actions. Download diagnostics to see worker and process status.",
   recovering: "eGPU reconnecting",
   recovering_detail: "The internal model remains in use while eGPU recovery is attempted, up to three times.",
   recovery_ready: "eGPU READY",
@@ -191,7 +199,7 @@ function render(status = lastStatus) {
     const sha = status.sha256 || "";
     diagnostics.href = lat2v ? "./api/egpu/model/lat2v/diagnostics" : `./api/egpu/model/diagnostics?sha256=${encodeURIComponent(sha)}`;
     diagnostics.download = lat2v ? "lat2v-diagnostics.json" : "egpu-diagnostics.json";
-    diagnostics.hidden = !status.available || status.active || !["error", "recovery_stopped"].includes(state) || (!lat2v && !/^[0-9a-f]{64}$/.test(sha));
+    diagnostics.hidden = !status.available || (!lat2v && (status.active || !["error", "recovery_stopped"].includes(state) || !/^[0-9a-f]{64}$/.test(sha)));
     diagnostics.textContent = t("diagnostics");
   }
 

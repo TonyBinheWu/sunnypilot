@@ -285,6 +285,7 @@ def test_lat2v_export_distinguishes_pending_request_from_current_driver(feature,
   monkeypatch.setitem(sys.modules, 'openpilot.system.hardware.usbgpu', bridge)
   (tmp_path/'replay-result.json').write_text('{"old":"result"}')
   current = {'source': 'usbGpu', 'id': 'sunny-28-24-b42fec8f40'}
+  monkeypatch.setattr(feature, 'lat2v_process_snapshot', lambda parked: (None, current))
   request = SimpleNamespace(query={}, app={models.PUBLISHED_MODEL: SimpleNamespace(read=lambda _: current)})
   response = asyncio.run(feature.api_lat2v_diagnostics(request))
   data = json.loads(response.text)
@@ -294,6 +295,56 @@ def test_lat2v_export_distinguishes_pending_request_from_current_driver(feature,
   monkeypatch.setattr(feature, '_lat2v_card', lambda: True)
   legacy = asyncio.run(feature.api_diagnostics(request))
   assert json.loads(legacy.text) == data and 'lat2v-diagnostics.json' in legacy.headers['Content-Disposition']
+
+
+def test_lat2v_ready_and_engaged_is_not_a_failed_gpu(feature, monkeypatch):
+  from openpilot.selfdrive.alpamayo import install
+  monkeypatch.setattr(feature, '_lat2v_card', lambda: True)
+  monkeypatch.setattr(install, 'ready', lambda: True)
+  flags = {'UsbGpuHardwareSeen', 'Lat2vWaitingDisengaged', 'IsEngaged'}
+  card = feature.build_status_payload(SimpleNamespace(get_bool=flags.__contains__))
+  assert card['state'] == 'waiting_disengaged' and not card['active'] and card['error_code'] is None
+  feature.published_status(card, {'source': 'internal', 'id': 'cd210'})
+  assert card['state'] == 'waiting_disengaged' and not card['active']
+  feature.published_status(card, {'source': 'usbGpu', 'id': 'lat2v'})
+  assert card['state'] == 'installed' and card['active']
+
+
+def test_lat2v_diagnostics_select_one_boot_and_omit_private_crash_data(feature, tmp_path):
+  from openpilot.selfdrive.alpamayo.shadowd import record_failure
+  for folder in ['earlier-999', 'boot-20', 'boot-9']:
+    (tmp_path/folder).mkdir()
+  assert feature.latest_lat2v_attempt(tmp_path, 'other') is None
+  with pytest.raises(ValueError) as exc:
+    raise ValueError('test error')
+  record_failure(tmp_path/'boot-20', 'worker', exc.value)
+  (tmp_path/'boot-9'/'ready.json').write_text('{}')
+  attempt = feature.latest_lat2v_attempt(tmp_path, 'boot')
+  assert attempt['started_ns'] == 20 and not attempt['warmup_completed']
+  assert attempt['worker-error']['detail'] == 'test error'
+  (tmp_path/'report.json').write_text(json.dumps({'event': {'name': 'alpamayod', 'exitcode': 1, 'time': 123,
+                                                           'dongle_id': 'private'}, 'payload': {'private': True}}))
+  assert feature.recent_process_exits(tmp_path) == [{'name': 'alpamayod', 'exit_code': 1, 'unix_time': 123}]
+
+
+@pytest.mark.parametrize('age,wanted', [(0, True), (2_000_000_000, False)])
+def test_process_snapshot_keeps_exit_separate_from_action(feature, monkeypatch, age, wanted):
+  from openpilot import cereal
+  from openpilot.cereal import log
+  now = 3_000_000_000
+  manager = log.Event.new_message(logMonoTime=now-age, valid=True)
+  manager.init('managerState').processes = [{'name': 'alpamayod', 'shouldBeRunning': True, 'running': False, 'exitCode': 1},
+                                           {'name': 'modeld', 'shouldBeRunning': True, 'running': True}]
+  model = log.Event.new_message(logMonoTime=now, valid=True)
+  model.init('modelV2').actionModelSource = 'internal'
+  model.modelV2.actionModelId = 'cd210'
+  bus = SimpleNamespace(sub_sock=lambda service, **kw: service, recv_one={'managerState': manager, 'modelV2': model}.get)
+  monkeypatch.setattr(cereal, 'messaging', bus, raising=False)
+  monkeypatch.setattr(feature.time, 'monotonic_ns', lambda: now)
+  state, action = feature.lat2v_process_snapshot(False)
+  assert action == {'id': 'cd210', 'source': 'internal'}
+  assert (state['not_running'] if state else None) == ([{'name': 'alpamayod', 'exit_code': 1}] if wanted else None)
+  assert feature.lat2v_process_snapshot(True)[1] is None
 
 
 @pytest.mark.parametrize('flag', [None, 'IsOnroad', 'IsEngaged', 'UsbGpuActive', 'UsbGpuLoading', 'no_offroad'])

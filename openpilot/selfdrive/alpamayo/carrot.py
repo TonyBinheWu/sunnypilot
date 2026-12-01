@@ -200,6 +200,7 @@ class CarrotPlan:
     self.state = BigModelState(time.monotonic()) if connected else None
     self.params.put_bool('UsbGpuActive', False)
     self.params.put_bool('UsbGpuLoading', connected)
+    self.params.put_bool('Lat2vWaitingDisengaged', False)
     self.params.put_bool('UsbGpuStartupFailed', False)
     sunny_models.mark_load(True, None)
 
@@ -244,10 +245,12 @@ class CarrotPlan:
       m.alpamayoReasoning = self.selector.reasoning
     if self.state.state != old:
       active = self.state.state == BigModelState.ACTIVE
+      failed = self.state.state == BigModelState.FAILED
       self.params.put_bool('UsbGpuActive', active)
       self.params.put_bool('UsbGpuLoading', False)
-      self.params.put_bool('UsbGpuStartupFailed', not active)
-      sunny_models.mark_load(True, None if active else sunny_models.LAT2V)
+      self.params.put_bool('UsbGpuStartupFailed', failed)
+      self.params.put_bool('Lat2vWaitingDisengaged', self.state.state == BigModelState.WAITING)
+      sunny_models.mark_load(True, sunny_models.LAT2V if failed else None)
 
 
 def run_parked(parent, mode, command, environment):

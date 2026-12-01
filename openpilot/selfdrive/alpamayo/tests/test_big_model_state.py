@@ -34,7 +34,7 @@ def test_load_timeout_fails_and_recovers_when_not_engaged():
   state = BigModelState(0.)
   assert not state.update(LOAD_TIMEOUT_S+1, False, False) and state.state == BigModelState.FAILED
   drives, t = run(state, LOAD_TIMEOUT_S+1, STABLE_S+1, True, True)
-  assert not drives and state.state == BigModelState.FAILED  # never takes over while engaged
+  assert not drives and state.state == BigModelState.WAITING
   drives, t = run(state, t, .1, True, False)
   assert drives and state.state == BigModelState.ACTIVE
 
@@ -51,7 +51,7 @@ def test_long_gap_fails_until_disengaged():
   drives, t = run(state, t, GAP_FAIL_S+.2, False, True)
   assert not drives and state.state == BigModelState.FAILED
   drives, t = run(state, t, STABLE_S+1, True, True)
-  assert not drives and state.state == BigModelState.FAILED
+  assert not drives and state.state == BigModelState.WAITING
   drives, t = run(state, t, .1, True, False)
   assert drives and state.state == BigModelState.ACTIVE
 
@@ -63,3 +63,13 @@ def test_first_unusable_frame_during_engagement_latches_local_fallback():
   drives, t = run(state, t+DT, STABLE_S+1, True, True)
   assert not drives
   assert state.update(t+DT, True, False)
+
+
+def test_ready_while_engaged_does_not_time_out_or_handoff_on_stale_plans():
+  state = BigModelState(0.)
+  drives, t = run(state, 0., LOAD_TIMEOUT_S+5, True, True)
+  assert not drives and state.state == BigModelState.WAITING
+  assert not state.update(t+DT, False, False)
+  assert not state.update(t+2*DT, True, False)
+  drives, t = run(state, t+2*DT, STABLE_S+.2, True, False)
+  assert drives and state.state == BigModelState.ACTIVE

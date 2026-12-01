@@ -46,6 +46,7 @@ def state_value(kind, msg):
                 carrotSourceMonoTime=int(msg.carrotSourceMonoTime)), True
   if kind == 'modelV2':
     value = msg.to_dict()
+    value.pop('rawPredictions', None)  # Optional binary debug output is not part of the comparison.
     if value.get('alpamayoQueryMonoTime'):
       value['action'] = value['localAction']  # Preserve the independent small-model comparison.
     return value, True
@@ -66,7 +67,11 @@ class SmallModelOutput:
   def decode(self):
     """The recorded dict, or None when it is not finite JSON (the row is then invalid)."""
     from openpilot.cereal import messaging
-    return finite_state(state_value('modelV2', messaging.log_from_bytes(self.raw).modelV2)[0])
+    value, _ = state_value('modelV2', messaging.log_from_bytes(self.raw).modelV2)
+    try:
+      return finite_state(value)
+    except (ValueError, TypeError):
+      return None  # An oversized or non-JSON audit row must not terminate the camera supervisor.
 
 
 class NativeProducer:

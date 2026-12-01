@@ -17,6 +17,20 @@ from openpilot.selfdrive.alpamayo.selected.frozen import manifest, verify_assets
 from openpilot.selfdrive.controls.lib.near_radar import ClosingLead, occupied_side
 
 
+def test_debug_model_comparison_cannot_stop_live_capture(monkeypatch):
+  from openpilot import cereal
+  from openpilot.selfdrive.alpamayo.capture import SmallModelOutput
+  monkeypatch.setattr(cereal, 'messaging', SimpleNamespace(log_from_bytes=lambda raw: event.as_reader()), raising=False)
+  event = log.Event.new_message(valid=True)
+  model = event.init('modelV2')
+  model.frameId = 42
+  model.rawPredictions = b'\xff' * 70000
+  row = SmallModelOutput(event.to_bytes(), model)
+  assert row.decode()['frameId'] == 42 and 'rawPredictions' not in row.decode()
+  model.alpamayoReasoning = 'x' * 70000
+  assert row.decode() is None
+
+
 @pytest.fixture
 def chestnut_device():
   # The USB aperture and the allocator reserve are separate from the reported capacity.
@@ -524,10 +538,12 @@ def test_late_bridge_and_reconnect_wait_for_fresh_plans_and_idle_axes(monkeypatc
   first_socket = adapter.sock
   sm['carControl'].longActive = True
   assert {frame() for _ in range(90)} == {'cd210'}
+  assert params['Lat2vWaitingDisengaged'] and not params['UsbGpuStartupFailed']
   adapter.set_connected(True)
   assert adapter.sock is first_socket
   sm['carControl'].longActive = False
   assert frame() == 'lat2v' and params['UsbGpuActive']
+  assert not params['Lat2vWaitingDisengaged']
   adapter.set_connected(False)
   assert frame() == 'cd210' and not params['UsbGpuActive']
   adapter.set_connected(True)

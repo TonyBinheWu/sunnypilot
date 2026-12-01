@@ -1,8 +1,11 @@
 from __future__ import annotations
 
 import asyncio
+import json
+import time
 from contextlib import suppress
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 
 from aiohttp import web
@@ -40,11 +43,15 @@ def build_status_payload(params: Any | None = None) -> dict[str, Any]:
     from openpilot.selfdrive.alpamayo.install import ready
     compiled = ready()
     active = compiled and _params_bool(params, 'UsbGpuActive') and not _params_bool(params, 'UsbGpuLoading')
-    failed = _params_bool(params, 'UsbGpuStartupFailed') or not compiled
+    waiting = _params_bool(params, 'Lat2vWaitingDisengaged')
+    failed = _params_bool(params, 'UsbGpuStartupFailed')
+    state = ('installed' if active else 'lat2v_unavailable' if failed and compiled else 'lat2v_prepare' if not compiled else
+             'waiting_disengaged' if waiting else
+             'lat2v_warming' if _params_bool(params, 'UsbGpuLoading') else 'installed')
     return dict(ok=True, available=True, display_name=sunny_models.LAT2V_NAME, model_id=sunny_models.LAT2V,
-                state='error' if failed else 'compiling' if _params_bool(params, 'UsbGpuLoading') else 'installed',
+                state=state,
                 compiled=compiled, active=active, can_restart=False, engaged=_params_bool(params, 'IsEngaged'),
-                error_code='runtime' if failed else None, recovery={}, rejection={})
+                error_code=None, recovery={}, rejection={})
 
   status = read_big_model_status(model_cache_dir()) or {}
   manifest = active_manifest()
@@ -136,6 +143,8 @@ def published_status(payload, runtime):
   usb_id = runtime['id'] if runtime and runtime['source'] == 'usbGpu' else ''
   hashed = len(usb_id) in (16, 64) and all(c in '0123456789abcdef' for c in usb_id)
   payload['active'] = bool(usb_id and (usb_id == payload.get('model_id') or (hashed and digest.startswith(usb_id))))
+  if payload['active'] and usb_id == sunny_models.LAT2V:
+    payload.update(state='installed', error_code=None)
   if hashed:
     if digest.startswith(usb_id) and payload.get('display_name'):
       return {**runtime, 'name': payload['display_name']}
@@ -177,23 +186,87 @@ async def api_diagnostics(request: web.Request) -> web.Response:
                                     'Content-Disposition': 'attachment; filename="egpu-diagnostics.json"'})
 
 
+def latest_lat2v_attempt(output, boot):
+  """Read only bounded status files for the newest attempt in this boot."""
+  prefix = boot+'-'
+  try:
+    attempts = [(int(p.name[len(prefix):]), p) for p in output.glob(prefix+'*')
+                if p.name[len(prefix):].isascii() and p.name[len(prefix):].isdigit() and p.is_dir()]
+    if not attempts:
+      return None
+    started, folder = max(attempts)
+    result = {'started_ns': started, 'warmup_completed': (folder/'ready.json').is_file()}
+    for key in ('worker-error', 'supervisor-error', 'unavailable'):
+      try:
+        with (folder/(key+'.json')).open('rb') as f:
+          item = json.loads(f.read(4097))
+        if isinstance(item, dict):
+          result[key] = {k: item[k] for k in ('type', 'detail', 'time_ns', 'reason', 'rejected_ns') if k in item}
+      except (OSError, ValueError):
+        pass
+    return result
+  except OSError:
+    return None
+
+
+def lat2v_process_snapshot(parked):
+  try:
+    from openpilot.cereal import messaging
+  except ImportError:
+    return None, None
+  try:
+    model_sock = messaging.sub_sock('modelV2', conflate=True, timeout=150) if not parked else None
+    sock = messaging.sub_sock('managerState', conflate=True, timeout=1200)
+    event = messaging.recv_one(sock)
+    model = messaging.recv_one(model_sock) if model_sock is not None else None
+    now = time.monotonic_ns()
+    action = driving_models.action_identity(model) if model is not None and 0 <= now-model.logMonoTime < 1_000_000_000 else None
+    if event is not None and event.valid and 0 <= now-event.logMonoTime < 2_000_000_000:
+      processes = event.managerState.processes
+      return {'sample_ns': event.logMonoTime,
+              'not_running': [{'name': p.name, 'exit_code': p.exitCode} for p in processes if p.shouldBeRunning and not p.running],
+              'lat2v': next(({'running': p.running, 'expected': p.shouldBeRunning} for p in processes if p.name == 'alpamayod'), None)}, action
+    return None, action
+  except (messaging.IpcError, OSError, RuntimeError):
+    pass
+  return None, None
+
+
+def recent_process_exits(root):
+  """Minimal saved manager exit records, including after ignition off. Exclude tmux and device identifiers."""
+  exits = []
+  for path in root.glob('*.json'):
+    try:
+      with path.open('rb') as f:
+        event = json.loads(f.read(16385))['event']
+      if isinstance(event['name'], str) and type(event['exitcode']) is int and isinstance(event['time'], (int, float)):
+        exits.append({'name': event['name'], 'exit_code': event['exitcode'], 'unix_time': event['time']})
+    except (OSError, KeyError, ValueError, TypeError):
+      continue
+  return sorted(exits, key=lambda e: e['unix_time'], reverse=True)[:5]
+
+
 async def api_lat2v_diagnostics(request: web.Request) -> web.Response:
-  from openpilot.common.big_model_catalog import read_json
+  from openpilot.common.big_model_catalog import boot_id, read_json
   from openpilot.selfdrive.alpamayo import install
   from openpilot.system.hardware.usbgpu import get_usbgpu_device
 
   def snapshot():
+    from openpilot.system.manager.process_crash import REPORT_DIR
     selector = driving_models.selection_status(driving_models.device_params())
     bridge = get_usbgpu_device()
     replayed = install.replay_passed()
+    manager, action = lat2v_process_snapshot(selector['offroad'])
     return {'model_id': 'lat2v', 'boot': selector['boot'], 'next': selector['next'], 'offroad': selector['offroad'],
             'park_block': selector['lat2v_park_block'], 'installation': selector['lat2v_install'],
             'package_complete': install.complete(), 'gpu_replay_passed': replayed,
+            'package_ready': install.ready(), 'last_worker_attempt': latest_lat2v_attempt(install.ROOT/'output', boot_id()),
+            'manager': manager, 'current_action': action,
+            'recent_process_exits': recent_process_exits(Path(REPORT_DIR)),
             'bridge_mbps': bridge.speed_mbps if bridge else None,
             'replay': read_json(install.ROOT/'replay-result.json') if replayed else None}
 
   data = await asyncio.to_thread(snapshot)
-  data['current_action'] = request.app[driving_models.PUBLISHED_MODEL].read(data['offroad'])
   return web.json_response(data, headers={'Cache-Control': 'no-store',
                                          'Content-Disposition': 'attachment; filename="lat2v-diagnostics.json"'})
 
