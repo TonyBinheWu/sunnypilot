@@ -576,8 +576,20 @@ def warmup_serial_chain(adapter):
   print(f'Alpamayo startup: serial chain block ms {block_ms}', file=sys.stderr, flush=True)
 
 
+def trim_startup_heap():
+  """Return freed native buffers between startup stages, while no live frame is being timed."""
+  if sys.platform == 'linux':
+    import ctypes
+    with contextlib.suppress(AttributeError, OSError):
+      trim = ctypes.CDLL(None).malloc_trim
+      trim.argtypes = (ctypes.c_size_t,)
+      trim.restype = ctypes.c_int
+      trim(0)
+
+
 def warmup_adapter(adapter):
   """Capture every upload count for ten image inputs from two cameras using the upstream synthetic sample."""
+  trim_startup_heap()  # The tokenizer and weight loader have both finished.
   warmup_serial_chain(adapter)
   selected = adapter.runtime
   inputs = selected.inputs
@@ -635,6 +647,8 @@ def worker(config, directory, handoff):
   adapter = load_adapter(config, startup_path=root/'gpu-startup.json')
   if hasattr(adapter, 'warmup'):
     warmup_adapter(adapter)
+  gc.collect()
+  trim_startup_heap()
   # The synthetic warmup needs no projection maps. Allocate the two grids after the GPU load, before declaring ready.
   from openpilot.selfdrive.alpamayo.geometry import lens_rays
   from openpilot.selfdrive.alpamayo.camera_input import calibrated_image
@@ -655,7 +669,6 @@ def worker(config, directory, handoff):
     preparer.on_current = encode_ahead
   # A full collection over the model's object graph stalls a prediction for up to ~0.9 s. Freeze the startup objects and
   # collect only young generations, after each plan is published.
-  gc.collect()
   gc.freeze()
   gc.disable()
   # Per-slot CPU work (projection, patch packing, dispatch) takes ~2.5x longer on the A55 cores 0-3.
