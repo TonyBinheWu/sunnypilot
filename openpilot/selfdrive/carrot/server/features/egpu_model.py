@@ -49,8 +49,14 @@ def _lat2v_attempt_status(state, latest, failure):
       state = 'lat2v_waiting_plan'
     elif consecutive:
       state = 'lat2v_retrying'
-  if state in ('lat2v_unavailable', 'lat2v_retrying') and (same or consecutive) and error.get('type') == 'WorkerStopped':
+  if state in ('lat2v_unavailable', 'lat2v_retrying') and (same or consecutive):
     detail = str(error.get('detail', ''))
+    if error.get('type') == 'ResourceShortage' and error.get('resource') in ('system_ram', 'recording_disk'):
+      return state, error['resource']
+    if detail == 'Shadow resource reserve reached':
+      return state, 'ram_or_disk'
+    if error.get('type') != 'WorkerStopped':
+      return state, None
     kind, _, condition = detail.partition(': ')
     if kind == 'Small-model health stopped inference':
       return state, 'modelV2'
@@ -238,7 +244,8 @@ def lat2v_attempt_history(output, boot, *, include_previous_boot=False):
           if item.get('stage') in ('opening_device', 'device_verified', 'weights_verified'):
             result['gpu_startup'] = {k: item[k] for k in ('stage', 'time_ns', 'arch', 'vram_bytes', 'nominal_vram_bytes', 'weights_sha256') if k in item}
         else:
-          result[key] = {k: item[k] for k in ('type', 'detail', 'time_ns', 'reason', 'rejected_ns') if k in item}
+          result[key] = {k: item[k] for k in ('type', 'detail', 'time_ns', 'reason', 'rejected_ns',
+                                              'resource', 'available_bytes', 'required_bytes') if k in item}
       except (OSError, ValueError):
         pass
     return result

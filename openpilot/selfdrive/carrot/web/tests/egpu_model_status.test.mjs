@@ -149,6 +149,11 @@ test("delivery failures explain automatic recovery and installed files do not im
   assert.match(elements.get("egpuModelDetail").textContent, /health check stopped the previous attempt\.$/);
   CarrotEgpuModel.render({ ...stopped, last_health_stop: "wideRoadCameraState" });
   assert.match(elements.get("egpuModelDetail").textContent, /\(wideRoadCameraState\)$/);
+  for (const [source, text] of [["system_ram", /system RAM\.$/], ["recording_disk", /recording disk\.$/],
+                                ["ram_or_disk", /did not record which\.$/]]) {
+    CarrotEgpuModel.render({ ...stopped, last_health_stop: source });
+    assert.match(elements.get("egpuModelDetail").textContent, text);
+  }
   CarrotEgpuModel.render({ ...stopped, state: "installed", active: true });
   assert.doesNotMatch(elements.get("egpuModelDetail").textContent, /previous attempt/);
   for (const [gpu_stage, message] of [["device_verified", /identified the AMD GPU/], ["weights_verified", /verified its weights on the AMD GPU/]]) {

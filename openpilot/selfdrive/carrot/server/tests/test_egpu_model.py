@@ -375,6 +375,13 @@ def test_lat2v_card_distinguishes_failed_retried_and_ready_attempts(feature, tmp
   assert feature.build_status_payload(params)['last_health_stop'] == 'deviceState thermalStatus'
   stopped('Inference worker exited')
   assert feature.build_status_payload(params)['last_health_stop'] is None
+  marker.write_text(json.dumps(dict(type='RuntimeError', detail='Shadow resource reserve reached', time_ns=102)))
+  assert feature.build_status_payload(params)['last_health_stop'] == 'ram_or_disk'
+  for resource in ('system_ram', 'recording_disk'):
+    failure = dict(type='ResourceShortage', resource=resource, available_bytes=123, required_bytes=456, time_ns=102)
+    marker.write_text(json.dumps(dict(failure, private='excluded')))
+    assert feature.build_status_payload(params)['last_health_stop'] == resource
+    assert feature.lat2v_attempt_history(output, 'current')[1]['supervisor-error'] == failure
   stopped('Small-model health stopped inference: modelV2 invalid or stale')
   assert feature.build_status_payload(params)['last_health_stop'] == 'modelV2'
   (retry/'ready.json').write_text('{}')

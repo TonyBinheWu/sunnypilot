@@ -602,6 +602,8 @@ Open Device → FormosaLink (C3X) or Settings → FormosaLink (C4) for independe
 
 ## Low-speed radar and lat2v
 
+While lat2v loads on C4, extra camera classifications in the 3D view pause to free system RAM. If RAM or recording disk space reaches its reserve, lat2v waits before retrying. The cockpit shows which resource triggered the stop when the device recorded that information.
+
 **lat2v ready · waiting to switch** means the external model has produced usable plans continuously for three seconds. While steering or cruise assistance is engaged, the internal model continues to supply the driving action. Both must be inactive and the plans must still be valid for the handoff. If the device asks you to take over, take control. Once parked, download diagnostics from the lat2v card to see the last worker attempt, the name and exit code of any expected process found stopped, and recent saved process exits. A missing current model sample is reported as `null`.
 
 Select **lat2v (Nvidia)** under **Large model · eGPU** on the parked C4 or in Carrot Web. The C4 can download and check the pinned runtime, weights and published RX 9060 graphs while the Chestnut is disconnected. Downloads resume offroad. **Next boot** means the files are prepared and the selection is saved. Keep **Prefer external large model** selected and restart the C4 once. No recorded drive or parked replay is required.

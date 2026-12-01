@@ -107,6 +107,10 @@ def signal_color_observer(started: bool, params: Params, CP: car.CarParams) -> b
 def driving_scene_objects(started: bool, params: Params, CP: car.CarParams) -> bool:
   if not started:
     return False
+  # This second camera detector only supplies display classifications. On a C4,
+  # give lat2v the host RAM during initial loading; the ordinary 3D view still renders.
+  if params.get_bool("UsbGpuLoading") and lat2v_enabled(started, params, CP):
+    return False
   view = params.get("DrivingSceneView", return_default=True)
   if view in (0, 2):
     return True

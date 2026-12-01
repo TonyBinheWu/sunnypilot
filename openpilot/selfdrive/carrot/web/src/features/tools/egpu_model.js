@@ -12,6 +12,9 @@ const FALLBACK_STRINGS = {
   lat2v_device_verified: "The latest attempt identified the AMD GPU and its VRAM.",
   lat2v_weights_verified: "The latest attempt loaded the model and verified its weights on the AMD GPU.",
   lat2v_health_stop: "A device or input health check stopped the previous attempt.",
+  lat2v_system_ram: "The previous attempt had too little available system RAM.",
+  lat2v_recording_disk: "The previous attempt had too little free space on the recording disk.",
+  lat2v_ram_or_disk: "The previous attempt ran low on system RAM or recording disk space. This version did not record which.",
   lat2v_retrying: "Retrying lat2v after an error",
   lat2v_retrying_detail: "The previous attempt stopped. The internal model continues driving while lat2v restarts. Diagnostics include the last recorded error.",
   lat2v_waiting_plan: "lat2v warmup complete · waiting for plans",
@@ -255,7 +258,9 @@ function render(status = lastStatus) {
     : t(active ? "active_detail" : `${state}_detail`);
   if (status.model_id === "lat2v" && ["lat2v_unavailable", "lat2v_retrying"].includes(state) && status.last_health_stop) {
     const source = status.last_health_stop;
-    detailEl.textContent += " " + t("lat2v_health_stop") + (source === "unspecified" ? "" : ` (${source})`);
+    const detail = ["system_ram", "recording_disk", "ram_or_disk"].includes(source)
+      ? t(`lat2v_${source}`) : t("lat2v_health_stop") + (source === "unspecified" ? "" : ` (${source})`);
+    detailEl.textContent += " " + detail;
   }
   if (status.model_id === "lat2v" && !active && ["device_verified", "weights_verified"].includes(status.gpu_stage)) {
     detailEl.textContent += " " + t("lat2v_" + status.gpu_stage);

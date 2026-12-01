@@ -23,11 +23,14 @@ from typing import Protocol
 import numpy as np
 
 from openpilot.selfdrive.alpamayo.segments import FrontImages
+from openpilot.selfdrive.alpamayo.inference import ResourceShortage
 
 from openpilot.selfdrive.alpamayo.frontend import (CAMERAS, FRAME_SLACK_NS, FRAME_TOLERANCE_NS, OFFSETS_NS, ROLLING_PERIODS_NS, Frame, Selection, State,
                                                    Unavailable, anchor_window, ring_offsets, slot_exposures)
 
 INPUT_LIMIT = 32*1024**2
+MEMORY_RESERVE = 768*1024**2
+OUTPUT_HEADROOM = 128*1024**2
 HEADER_LIMIT = 4*1024**2
 INPUT_MAGIC = b'ALPAIN01'
 INPUT_PREFIX = struct.Struct('<8sI')
@@ -57,9 +60,13 @@ class FixedSlots:
     self.missed += 1
 
 
-def memory_ok(upcoming=0):
+def available_memory():
   memory = dict(line.split(':', 1) for line in Path('/proc/meminfo').read_text().splitlines())
-  return int(memory['MemAvailable'].split()[0])*1024-upcoming >= 768*1024**2
+  return int(memory['MemAvailable'].split()[0])*1024
+
+
+def memory_ok(upcoming=0):
+  return available_memory() >= MEMORY_RESERVE + upcoming
 
 
 def input_storage_ok(path, upcoming=0):
@@ -79,6 +86,9 @@ def shm_is_tmpfs():
 def ram_handoff():
   """Private single-slot lifetime; never fall back to a disk-backed temp directory."""
   if not input_storage_ok('/dev/shm', INPUT_LIMIT):
+    available = available_memory()
+    if available < MEMORY_RESERVE + INPUT_LIMIT:
+      raise ResourceShortage('system_ram', available, MEMORY_RESERVE + INPUT_LIMIT)
     raise RuntimeError('Shadow input requires available tmpfs and system RAM reserves')
   return tempfile.TemporaryDirectory(prefix='alpamayo-', dir='/dev/shm')
 
@@ -97,9 +107,24 @@ class InferenceAdapter(Protocol):
   def close(self) -> None: ...
 
 
+def disk_reserve(total):
+  return max((total + 9)//10, 5*1024**3)
+
+
 def storage_ok(path, upcoming=0):
   usage = shutil.disk_usage(path)
-  return usage.free-upcoming >= max(usage.total*.1, 5*1024**3)
+  return usage.free >= disk_reserve(usage.total) + upcoming
+
+
+def resource_shortage(path, upcoming_ram=0):
+  available, required = available_memory(), MEMORY_RESERVE + upcoming_ram
+  if available < required:
+    return ResourceShortage('system_ram', available, required)
+  usage = shutil.disk_usage(path)
+  required = disk_reserve(usage.total) + OUTPUT_HEADROOM
+  if usage.free < required:
+    return ResourceShortage('recording_disk', usage.free, required)
+  return None
 
 
 def private_output(path):
@@ -505,6 +530,10 @@ def load_adapter(config, *, startup_path=None):
   # Keep board checks outside selected/: the released graphs hash those exact source bytes.
   recipe = Config(**settings)
   environment(recipe.cache_dir, recipe.power_limit_w)
+  # Compile missing kernels in this isolated process. Spawning an LLVM process per core
+  # competes with the internal driving model for host RAM, including on parked replay.
+  from tinygrad.helpers import PARALLEL
+  PARALLEL.value = 0
   require_firmware(recipe.cache_dir)
   def record(stage, **facts):
     if startup_path is not None:

@@ -7,6 +7,12 @@ TINYGRAD_REVISION = '89846dcfb383a98ee01cfec3bba440ae7dcf9b1e'
 NVIDIA_REVISION = '02f55a7aeabc1a2b9f7a80445c08e40bddc89f5e'
 
 
+class ResourceShortage(RuntimeError):
+  def __init__(self, resource, available, required):
+    self.snapshot = dict(resource=resource, available_bytes=available, required_bytes=required)
+    super().__init__(f'{resource} reserve: {available} bytes available, {required} required')
+
+
 def check_llvm():
   import ctypes
   from tinygrad.runtime.autogen import llvm

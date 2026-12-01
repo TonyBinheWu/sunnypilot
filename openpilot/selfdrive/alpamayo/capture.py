@@ -80,6 +80,7 @@ class NativeProducer:
   def __init__(self, store):
     self.store = store
     self.stop = threading.Event()
+    self.live_inputs = threading.Event()
     self.threads = []
     self.error = self.health = None
 
@@ -106,10 +107,12 @@ class NativeProducer:
 
   def states(self):
     from openpilot.cereal import messaging
-    kinds = (*STATE_LIMITS, 'modelV2')
-    # Every queued message, not only the latest: a delayed loop must not leave gaps in the measured motion history.
-    socks = {kind: messaging.sub_sock(SERVICES.get(kind, kind)) for kind in kinds}
+    # carParams is infrequent. Retain it through warmup without buffering live model and motion history.
+    socks = {'carParams': messaging.sub_sock('carParams')}
     while not self.stop.is_set():
+      if self.live_inputs.is_set() and 'modelV2' not in socks:
+        # Drain every queued message once live: motion history needs consecutive samples.
+        socks.update({kind: messaging.sub_sock(SERVICES.get(kind, kind)) for kind in (*STATE_LIMITS, 'modelV2') if kind != 'carParams'})
       for kind, sock in socks.items():
         raws = messaging.drain_sock_raw(sock)
         received = time.monotonic_ns()  # after the drain: no message is stamped later than its receipt
@@ -120,7 +123,7 @@ class NativeProducer:
           stamp = int(msg.timestamp) if kind == 'deviceMotion' and msg.timestamp > 0 else int(event.logMonoTime)
           # state_value constructs detached Python values. The store can keep them without copying the full modelV2 again.
           self.store.add_state(kind, stamp, received, value, bool(event.valid and valid), owned=True)
-      self.stop.wait(.005)
+      self.stop.wait(.005 if self.live_inputs.is_set() else .05)
 
   def monitor_health(self):
     from openpilot.cereal import messaging
@@ -140,6 +143,7 @@ class NativeProducer:
 
   def start_cameras(self):
     from msgq.visionipc import VisionStreamType
+    self.live_inputs.set()
     self._start_thread(self.camera, 1, VisionStreamType.VISION_STREAM_WIDE_ROAD)
     self._start_thread(self.camera, 6, VisionStreamType.VISION_STREAM_ROAD)
 

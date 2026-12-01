@@ -33,12 +33,13 @@ class WorkerStopped(RuntimeError):
 
 def record_failure(root, stage, error):
   # The worker has separate stderr. Preserve the cause without copying camera inputs or predictions.
+  from openpilot.selfdrive.alpamayo.inference import ResourceShortage
   cause = error.__cause__ or error
   with suppress(OSError):
     path = root / (stage + '-error.json')
     temporary = path.with_suffix('.tmp')
-    temporary.write_text(json.dumps({'type': type(cause).__name__, 'detail': str(cause)[:512],
-                                     'time_ns': time.monotonic_ns()}))
+    facts = cause.snapshot if isinstance(cause, ResourceShortage) else {}
+    temporary.write_text(json.dumps(dict(type=type(cause).__name__, detail=str(cause)[:512], time_ns=time.monotonic_ns(), **facts)))
     temporary.replace(path)
 
 
@@ -112,7 +113,7 @@ def main():
   if not planner_mode():
     return
   os.sched_setaffinity(0, {0, 1, 2, 3, 6})  # Frame copies stay off the worker's cores 5 and 7.
-  from openpilot.selfdrive.alpamayo.runtime import private_output, ram_handoff, storage_ok
+  from openpilot.selfdrive.alpamayo.runtime import INPUT_LIMIT, ResourceShortage, private_output, ram_handoff, resource_shortage
   from openpilot.selfdrive.alpamayo.install import config_path as installed_config
   config_path = installed_config().resolve()
   config = json.loads(config_path.read_text())
@@ -122,8 +123,8 @@ def main():
   if not python.is_file() or python == Path(sys.executable):
     raise ValueError('Configure a separate, pinned Alpamayo Python environment')
   output = Path(config['output'])
-  if not output.is_absolute() or not output.is_dir() or not storage_ok(output, 128*1024**2):
-    raise ValueError('Configure an existing output directory with recording disk reserve')
+  if not output.is_absolute() or not output.is_dir():
+    raise ValueError('Configure an absolute existing output directory')
   output = private_output(output)
   if (limit := config.get('output_limit_gb')) is not None:
     prune_output(output, float(limit)*1024**3)
@@ -133,22 +134,35 @@ def main():
     raise KeyboardInterrupt
   signal.signal(signal.SIGTERM, stop)
   boot = Path('/proc/sys/kernel/random/boot_id').read_text().strip()
-  for attempt in range(3):
+  failures, resource_delay = 0, 15
+  while True:
     root = output/f'{boot}-{time.monotonic_ns()}'
     root.mkdir()
     try:
+      if shortage := resource_shortage(root, INPUT_LIMIT):
+        raise shortage
       with ram_handoff() as handoff:
         supervise(config, config_path, python, root, Path(handoff), cache, boot)
       return
+    except ResourceShortage as exc:
+      record_failure(root, 'supervisor', exc)
     except WorkerStopped as exc:
       record_failure(root, 'supervisor', exc)
       (root/'worker-exit.txt').write_text(str(exc)+'\n')
-      if attempt == 2:
+      failures += 1
+      if failures == 3:
         raise
-      time.sleep(2**attempt)
+      time.sleep(2**(failures-1))
+      continue
     except Exception as exc:
       record_failure(root, 'supervisor', exc)
       raise
+    # Release the stopped worker and capture buffers before waiting. A full disk
+    # or sustained RAM pressure must not relaunch the GPU or create session files in a loop.
+    time.sleep(resource_delay)
+    resource_delay = min(120, resource_delay*2)
+    while resource_shortage(root, INPUT_LIMIT) is not None:
+      time.sleep(5)
 
 
 def supervise(config, config_path, python, root, handoff, cache, boot):
@@ -156,7 +170,7 @@ def supervise(config, config_path, python, root, handoff, cache, boot):
   from openpilot.selfdrive.alpamayo.frontend import AwaitingFrame, Store, Unavailable
   from openpilot.selfdrive.alpamayo.planner import FREE_WINDOW, deliverable
   from openpilot.selfdrive.alpamayo.frontend import CAMERAS, Selection, anchor_window, slot_exposures
-  from openpilot.selfdrive.alpamayo.runtime import FixedSlots, memory_ok, save_selection, storage_ok
+  from openpilot.selfdrive.alpamayo.runtime import FixedSlots, resource_shortage, save_selection
   free = config.get('period_ms', 500) == 0
   slots = FixedSlots(500 if free else config.get('period_ms', 500))
   rolling = not free and slots.period_ms in (100, 250, 500)
@@ -211,8 +225,8 @@ def supervise(config, config_path, python, root, handoff, cache, boot):
             raise WorkerStopped('Small-model health stopped inference: modelV2 invalid or stale')
           producer.stop.wait(.05)
           continue
-        if not memory_ok() or not storage_ok(root, 128*1024**2):
-          raise RuntimeError('Shadow resource reserve reached')
+        if shortage := resource_shortage(root):
+          raise shortage
         if child is None:
           # Without keep-warm, power Chestnut up only after the small model runs: Karel dropped USB when the
           # warmup overlapped the onroad camera and Adreno load. With keep-warm the worker loads offroad.

@@ -63,12 +63,15 @@ def test_selected_adapter_checks_board_before_allocating_weights(tmp_path, monke
   class Devices(dict):
     DEFAULT = 'USB+AMD'
   calls = []
+  parallel = SimpleNamespace(value=6)
+  monkeypatch.setitem(sys.modules, 'tinygrad.helpers', SimpleNamespace(PARALLEL=parallel))
   monkeypatch.setitem(sys.modules, 'tinygrad', SimpleNamespace(Device=Devices({'USB+AMD': device})))
   monkeypatch.setattr(selected.runtime, 'environment', lambda cache, watts: calls.append(('environment', watts)))
   monkeypatch.setattr(selected.runtime, 'require_firmware', lambda cache: calls.append(('firmware', cache)))
   marker = tmp_path/'gpu-startup.json'
   digest = 'd'*64
   def load(recipe):
+    assert parallel.value == 0
     calls.append(('weights', recipe.power_limit_w))
     device_stage = json.loads(marker.read_bytes())
     assert device_stage['stage'] == 'device_verified' and device_stage['vram_bytes'] == mib << 20
@@ -85,6 +88,56 @@ def test_selected_adapter_checks_board_before_allocating_weights(tmp_path, monke
     done = json.loads(marker.read_bytes())
     assert (done['stage'], done['weights_sha256']) == ('weights_verified', digest)
     assert calls == [('environment', 100), ('firmware', tmp_path), ('weights', 100)]
+
+
+@pytest.mark.parametrize('ram_delta,disk_delta,reason', [(-1, 0, 'system_ram'), (0, -1, 'recording_disk'), (0, 0, None)])
+def test_resource_reserves_report_exact_boundary(tmp_path, monkeypatch, ram_delta, disk_delta, reason):
+  ram_min = runtime.MEMORY_RESERVE + runtime.INPUT_LIMIT
+  total = 60*1024**3 + 1
+  disk_min = (total + 9)//10 + runtime.OUTPUT_HEADROOM
+  monkeypatch.setattr(runtime, 'available_memory', lambda: ram_min + ram_delta)
+  monkeypatch.setattr(runtime.shutil, 'disk_usage', lambda _: SimpleNamespace(total=total, free=disk_min + disk_delta))
+  shortage = runtime.resource_shortage(tmp_path, runtime.INPUT_LIMIT)
+  assert runtime.memory_ok(runtime.INPUT_LIMIT) == (ram_delta >= 0)
+  assert runtime.storage_ok(tmp_path, runtime.OUTPUT_HEADROOM) == (disk_delta >= 0)
+  if reason:
+    required = ram_min if reason == 'system_ram' else disk_min
+    assert shortage.snapshot == dict(resource=reason, required_bytes=required, available_bytes=required-1)
+  else:
+    assert shortage is None
+  assert runtime.disk_reserve(10*1024**3) == 5*1024**3
+
+
+def test_supervisor_waits_for_reserves_before_retrying(tmp_path, monkeypatch):
+  from contextlib import nullcontext
+  from openpilot.selfdrive.alpamayo import shadowd
+  cfg, out = tmp_path/'config.json', tmp_path/'logs'
+  out.mkdir()
+  cfg.write_text(json.dumps(dict(output=str(out), python=str(cfg), inference={})))
+  monkeypatch.setattr(install, 'config_path', lambda: cfg)
+  monkeypatch.setattr(shadowd.os, 'sched_setaffinity', lambda *_: None)
+  monkeypatch.setattr(shadowd.os, 'umask', lambda *_: None)
+  monkeypatch.setattr(shadowd.signal, 'signal', lambda *_: None)
+  monkeypatch.setattr(shadowd, 'planner_mode', lambda: True)
+  monkeypatch.setattr(shadowd, 'cache_directory', lambda *_: tmp_path)
+  monkeypatch.setattr(runtime, 'private_output', lambda p: p)
+  monkeypatch.setattr(runtime, 'ram_handoff', lambda: nullcontext(tmp_path))
+  waits, sessions = [], []
+  paused = runtime.ResourceShortage('recording_disk', 12, 34)
+  probes = iter([None, paused, paused, None, None])
+  monkeypatch.setattr(runtime, 'resource_shortage', lambda *_: next(probes))
+  monkeypatch.setattr(shadowd.time, 'sleep', waits.append)
+  def supervise(config, config_path, python, root, handoff, cache, boot):
+    sessions.append(root)
+    if len(sessions) == 1:
+      raise runtime.ResourceShortage('system_ram', 11, 33)
+  monkeypatch.setattr(shadowd, 'supervise', supervise)
+  shadowd.main()
+  assert len(sessions) == len(list(out.iterdir())) == 2
+  assert waits == [15, 5, 5]
+  assert not (sessions[1]/'supervisor-error.json').exists()
+  recorded = json.loads((sessions[0]/'supervisor-error.json').read_bytes())
+  assert (recorded['resource'], recorded['available_bytes'], recorded['required_bytes']) == ('system_ram', 11, 33)
 
 
 def test_unreadable_camera_video_is_recoverable(tmp_path):

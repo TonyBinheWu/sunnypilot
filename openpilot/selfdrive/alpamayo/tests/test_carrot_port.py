@@ -21,7 +21,7 @@ from openpilot.selfdrive.controls.lib.near_radar import ClosingLead, occupied_si
   ('success', None), ('child_exit', 'Inference worker exited'), ('brief_jitter', None),
   ('sustained_jitter', 'wideRoadCameraState frequency out of range'), ('hot', 'thermalStatus=red'),
   ('live_jitter', 'wideRoadCameraState frequency out of range'), ('monitor_stall', 'health monitor missing or stale'),
-  ('stale_model', 'modelV2 invalid or stale'),
+  ('stale_model', 'modelV2 invalid or stale'), ('low_ram', 'system_ram reserve'),
 ])
 def test_supervisor_health_during_warmup_and_live_capture(tmp_path, monkeypatch, scenario, expected):
   from openpilot.selfdrive.alpamayo import capture, runtime, shadowd
@@ -31,12 +31,13 @@ def test_supervisor_health_during_warmup_and_live_capture(tmp_path, monkeypatch,
   monkeypatch.setattr(producer, '_start_thread', lambda fn, *args: started.append((fn.__name__, args[:1])))
   monkeypatch.setattr(capture, 'NativeProducer', lambda store: producer)
   monkeypatch.setattr(shadowd, 'planner_mode', lambda: False)
-  monkeypatch.setattr(runtime, 'memory_ok', lambda: True)
-  monkeypatch.setattr(runtime, 'storage_ok', lambda *args: True)
+  monkeypatch.setattr(runtime, 'resource_shortage', lambda *_: runtime.ResourceShortage('system_ram', 511, 768)
+                      if tick and scenario == 'low_ram' else None)
   child = SimpleNamespace(returncode=None)
   child.poll = lambda: child.returncode
   monkeypatch.setattr(shadowd.subprocess, 'Popen', lambda *args, **kwargs: child)
-  monkeypatch.setattr(shadowd, 'stop_worker', lambda _: None)
+  stopped = []
+  monkeypatch.setattr(shadowd, 'stop_worker', stopped.append)
   tick, now = 0, 10_000_000_000
   monkeypatch.setattr(shadowd, 'time', SimpleNamespace(monotonic_ns=lambda: now, monotonic=lambda: now/1e9))
   def health():
@@ -69,10 +70,30 @@ def test_supervisor_health_during_warmup_and_live_capture(tmp_path, monkeypatch,
 
   monkeypatch.setattr(producer.stop, 'wait', advance)
   health()
-  with pytest.raises(shadowd.WorkerStopped if expected else KeyboardInterrupt, match=expected):
+  error = runtime.ResourceShortage if scenario == 'low_ram' else shadowd.WorkerStopped
+  with pytest.raises(error if expected else KeyboardInterrupt, match=expected):
     shadowd.supervise({'period_ms': 0, 'tinygrad': str(tmp_path)}, 'config', 'python', tmp_path, tmp_path, tmp_path, 'boot')
+  assert stopped == [child]
   cameras = [ids for name, ids in started if name == 'camera']
   assert cameras == ([(1,), (6,)] if scenario in ('success', 'brief_jitter', 'live_jitter') else [])
+
+
+def test_warmup_preserves_car_params_before_subscribing_to_live_history(monkeypatch):
+  from openpilot.cereal import messaging
+  from openpilot.selfdrive.alpamayo import capture
+  producer = capture.NativeProducer(None)
+  subscriptions = []
+  monkeypatch.setattr(messaging, 'sub_sock', lambda name: subscriptions.append(name) or name)
+  monkeypatch.setattr(messaging, 'drain_sock_raw', lambda sock: [])
+  def advance(_):
+    if not producer.live_inputs.is_set():
+      assert subscriptions == ['carParams']
+      producer.live_inputs.set()
+    else:
+      producer.stop.set()
+  monkeypatch.setattr(producer.stop, 'wait', advance)
+  producer.states()
+  assert sorted(subscriptions) == sorted([capture.SERVICES.get(k, k) for k in capture.STATE_LIMITS] + ['modelV2'])
 
 
 def test_health_snapshot_identifies_the_blocking_service_and_condition():
