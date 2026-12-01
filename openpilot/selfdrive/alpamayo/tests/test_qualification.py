@@ -141,8 +141,64 @@ def test_unreadable_camera_video_is_recoverable(tmp_path):
     qualify.decode_windows(tmp_path, config, [(None, frames, None, 'left')])
 
 
-@pytest.mark.parametrize('outcome', ['pass', 'missing', 'incomplete', 'bad_trajectory', 'slow'])
-def test_replay_uses_complete_pairs_and_rejects_real_model_failures(tmp_path, monkeypatch, outcome):
+@pytest.mark.parametrize('stop', [False, True])
+def test_serial_warmup_chains_real_outputs_only_within_synthetic_run(stop):
+  prefill, cos, sin = object(), object(), object()
+  trace, fences = [], []
+  class Decoder:
+    def decode(self, logits, c, s, position, step, count):
+      assert c is cos and s is sin and count == 6
+      output = object()
+      trace.append((logits, output, position, step))
+      if stop:
+        raise RuntimeError('device stopped')
+      return output, [step]
+  decoder = Decoder()
+  def synthetic_run():
+    _, tokens = decoder.decode(prefill, cos, sin, 1999, 0, 6)
+    assert tokens == [0]
+  adapter = SimpleNamespace(runtime=SimpleNamespace(decoder=decoder), warmup=synthetic_run, synchronize=lambda: fences.append(True))
+  if stop:
+    with pytest.raises(RuntimeError, match='device stopped'):
+      runtime.warmup_serial_chain(adapter)
+  else:
+    runtime.warmup_serial_chain(adapter)
+    assert [row[0] for row in trace] == [prefill, trace[0][1], trace[1][1], trace[2][1], prefill]
+    assert [(row[2], row[3]) for row in trace] == [(1999, 0), (2005, 6), (2011, 12), (2017, 18), (1999, 0)]
+    assert len(fences) == 4
+  assert 'decode' not in vars(decoder)
+
+
+def test_all_fresh_image_counts_and_upload_paths_are_captured_before_first_real_input(monkeypatch):
+  synthetic_noise = object()
+  calls = []
+  batches = [(i * 720, (i + 1) * 720, 1) for i in range(10)]
+  # One shape already has both captures; it must not allocate a second pair or dispatch redundant uploads.
+  inputs = SimpleNamespace(batches=batches, uploads={4*720: (None, None, SimpleNamespace(cnt=4), SimpleNamespace(cnt=3))},
+                           static_dirty=False, rotary_dirty=False, rotary_transfer=SimpleNamespace(cnt=1))
+  def upload(noise, missing):
+    assert noise is synthetic_noise and list(missing) == list(range(len(missing)))
+    if inputs.rotary_dirty:
+      inputs.rotary_transfer.cnt += 1
+      inputs.rotary_dirty = False
+    path = 2 if inputs.static_dirty else 3
+    pair = inputs.uploads.setdefault(len(missing)*720, (None, None, SimpleNamespace(cnt=0), SimpleNamespace(cnt=0)))
+    pair[path].cnt += 1
+    calls.append((len(missing), path))
+    inputs.static_dirty = False
+  inputs.upload = upload
+  selected = SimpleNamespace(inputs=inputs, noise=synthetic_noise)
+  adapter = SimpleNamespace(runtime=selected, warmup=lambda: calls.append('upstream'), synchronize=lambda: calls.append('fence'))
+  monkeypatch.setattr(runtime, 'warmup_serial_chain', lambda adapter: adapter.warmup())
+  runtime.warmup_adapter(adapter)
+  assert calls[0] == 'upstream' and calls[2::2] == ['fence'] * 60
+  assert set(calls[1::2]) == {(n, path) for n in range(11) if n != 4 for path in (2, 3)}
+  assert all(min(full.cnt, ids.cnt) >= 3 for _, _, full, ids in inputs.uploads.values())
+  assert inputs.static_dirty and inputs.rotary_dirty and inputs.rotary_transfer.cnt == 3
+
+
+@pytest.mark.parametrize('outcome', ['pass', 'missing', 'incomplete', 'bad_trajectory', 'slow_first', 'bad_speed'])
+def test_replay_uses_complete_pairs_and_rejects_real_model_failures(tmp_path, monkeypatch, capsys, outcome):
   monkeypatch.setattr(install, 'ROOT', tmp_path)
   monkeypatch.setattr(install, 'CONFIG', tmp_path/'config.json')
   install.CONFIG.write_text('{}')
@@ -171,12 +227,17 @@ def test_replay_uses_complete_pairs_and_rejects_real_model_failures(tmp_path, mo
                                       'fp8_weights_sha256': 'digest'}, warmup=lambda: events.append('warmup'),
                             close=lambda: events.append('closed'))
   monkeypatch.setattr(runtime, 'load_adapter', lambda config: adapter)
+  monkeypatch.setattr(runtime, 'warmup_adapter', lambda adapter: adapter.warmup())
   def predict(adapter, arrays, meta, *, hash_inputs):
     events.append('predict')
     trajectory = ground.copy()
     if outcome == 'bad_trajectory':
       trajectory[-1, 1] = .51
-    return {'inference_ms': 751 if outcome == 'slow' else 100, 'prediction': {'xyz': trajectory[None]}}
+    if outcome == 'bad_speed':
+      trajectory[0, 0] += .21
+    latency = 751 if outcome == 'slow_first' and events.count('predict') == 1 else 100
+    return {'inference_ms': latency, 'prediction': {'xyz': trajectory[None], 'timings_ms': {'vision': 36.51},
+            'generated_tokens': 17, 'selected_metrics': {'vision_misses': 10}, 'reasoning': 'private sample text'}}
   monkeypatch.setattr(runtime, 'run_prediction', predict)
   report = tmp_path/'replay-result.json'
   if outcome == 'missing':
@@ -194,9 +255,18 @@ def test_replay_uses_complete_pairs_and_rejects_real_model_failures(tmp_path, mo
     assert [s['completed'] for _, s in states if s.get('stage') == 'predict'] == list(range(1, 10))
     assert events == ['warmup'] + ['predict'] * 9 + ['closed']
   else:
-    with pytest.raises(ValueError, match='error limit|latency limit'):
+    failure_count = 1 if outcome == 'slow_first' else 9
+    with pytest.raises(ValueError, match=rf'{failure_count}/9 samples failed.*(error limit|latency limit|speed error)'):
       qualify.qualify(tmp_path)
-    assert events == ['warmup', 'predict', 'closed'] and not report.exists()
+    assert events == ['warmup'] + ['predict'] * 9 + ['closed'] and not report.exists()
+  if outcome not in ('incomplete', 'missing'):
+    output = capsys.readouterr().out
+    rows = [json.loads(row.removeprefix('Alpamayo replay sample ')) for row in output.splitlines() if row.startswith('Alpamayo replay sample ')]
+    assert [row['sample'] for row in rows] == list(range(1, 10))
+    assert all((row['stage_wall_ms'], row['vision_misses'], row['generated_tokens']) == ({'vision': 36.5}, 10, 17) for row in rows)
+    assert 'private sample text' not in output
+    if outcome == 'slow_first':
+      assert rows[0]['errors'] and all(not row['errors'] for row in rows[1:])
 
 
 @pytest.mark.parametrize('advance', [False, True])

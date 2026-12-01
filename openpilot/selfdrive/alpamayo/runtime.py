@@ -544,6 +544,78 @@ def load_adapter(config, *, startup_path=None):
   return adapter
 
 
+def warmup_serial_chain(adapter):
+  # The author exercises the six-token block on synthetic images. A short answer can end in the first block.
+  # Reuse its actual synthetic prefill logits and rotary tensors to also exercise feeding block output back
+  # to the same captured graph, as happens on a longer answer. Keep this inside the author's warmup reset.
+  decoder = adapter.runtime.decoder
+  original = decoder.decode
+  override = vars(decoder).get('decode')
+  block_ms = []
+  def decode(logits, cos, sin, position, step, count):
+    if not block_ms and step == 0 and count == 6:
+      chained = logits
+      for offset in range(0, 24, 6):
+        start = time.monotonic()
+        chained, _ = original(chained, cos, sin, position+offset, offset, count)
+        adapter.synchronize()
+        block_ms.append(round((time.monotonic()-start)*1000, 1))
+    # Repeat the originally requested block from the unmodified prefill input. The upstream warmup
+    # receives its own tokens/KV rows; attention masks exclude later synthetic rows until overwritten.
+    return original(logits, cos, sin, position, step, count)
+  decoder.decode = decode
+  try:
+    adapter.warmup()
+  finally:
+    if override is None:
+      del decoder.decode
+    else:
+      decoder.decode = override
+  if not block_ms:
+    raise RuntimeError('lat2v synthetic warmup did not exercise serial decoding')
+  print(f'Alpamayo startup: serial chain block ms {block_ms}', file=sys.stderr, flush=True)
+
+
+def warmup_adapter(adapter):
+  """Capture every upload count for ten image inputs from two cameras using the upstream synthetic sample."""
+  warmup_serial_chain(adapter)
+  selected = adapter.runtime
+  inputs = selected.inputs
+  started = time.monotonic()
+  # The upstream warmup leaves CompactInputs from its last synthetic sample. For each number of
+  # missing images it owns two TinyJits: complete metadata upload and IDs-only when static data is clean.
+  # The first call executes eagerly, the second captures, and the third executes the captured graph.
+  if len(inputs.batches) != 10:
+    raise ValueError('lat2v warmup requires ten per-image upload batches')
+  warmed = 0
+  # The prefill rotary transfer is a third independent TinyJit. Changing navigation can make
+  # those tables dirty even when the image spans and cached camera uploads stay the same.
+  for _ in range(max(0, 3-inputs.rotary_transfer.cnt)):
+    inputs.rotary_dirty = True
+    inputs.upload(selected.noise, ())
+    adapter.synchronize()
+    warmed += 1
+  if inputs.rotary_transfer.cnt < 3:
+    raise RuntimeError('lat2v rotary upload capture did not finish')
+  for count in range(len(inputs.batches) + 1):
+    missing = range(count)
+    rows = sum(end - begin for begin, end, _ in inputs.batches[:count])
+    for static, slot in ((True, 2), (False, 3)):
+      calls = inputs.uploads[rows][slot].cnt if rows in inputs.uploads else 0
+      for _ in range(max(0, 3 - calls)):
+        inputs.static_dirty = static
+        inputs.upload(selected.noise, missing)
+        adapter.synchronize()
+        warmed += 1
+      if inputs.uploads[rows][slot].cnt < 3:
+        raise RuntimeError(f'lat2v upload capture did not finish for {count} exposures (static={static})')
+  # The first real sample must upload its own rotary tables, metadata and noise. Capture stores
+  # the transfer program and its buffers, not input values. No camera or token history was inserted.
+  inputs.static_dirty = inputs.rotary_dirty = True
+  elapsed = (time.monotonic() - started) * 1000
+  print(f'Alpamayo startup: captured camera uploads {warmed} calls in {elapsed:.0f} ms', file=sys.stderr, flush=True)
+
+
 def worker(config, directory, handoff):
   from openpilot.selfdrive.alpamayo.frontend import Preparer, Priming, Unavailable
   from openpilot.selfdrive.alpamayo.selected.policy import NoTrajectoryAnchor, PromptTooLong
@@ -556,7 +628,8 @@ def worker(config, directory, handoff):
   load_started = time.monotonic_ns()
   from functools import partial
   from openpilot.selfdrive.alpamayo.geometry import lens_rays
-  from openpilot.selfdrive.alpamayo.selected.camera import calibrated_image, library
+  from openpilot.selfdrive.alpamayo.camera_input import calibrated_image
+  from openpilot.selfdrive.alpamayo.selected.camera import library
   # The lens grid and sampler binary need no exposure or live calibration. Build them before the first timed camera pair.
   geometry_json = json.dumps(config['geometry'], sort_keys=True)
   for camera in CAMERAS:
@@ -580,7 +653,7 @@ def worker(config, directory, handoff):
       marks['ahead_end_ns'] = time.monotonic_ns()
     preparer.on_current = encode_ahead
   if hasattr(adapter, 'warmup'):
-    adapter.warmup()  # Compile every steady-state graph shape before ready; no live slot pays a mid-drive compile.
+    warmup_adapter(adapter)
   # A full collection over the model's object graph stalls a prediction for up to ~0.9 s. Freeze the startup objects and
   # collect only young generations, after each plan is published.
   gc.collect()

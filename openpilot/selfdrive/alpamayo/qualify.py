@@ -137,7 +137,7 @@ class RecordingUnavailable(ValueError):
 def decode_windows(directory, config, selections):
   import av
   from functools import partial
-  from openpilot.selfdrive.alpamayo.selected.camera import calibrated_image
+  from openpilot.selfdrive.alpamayo.camera_input import calibrated_image
   prep = Preparer(config['geometry'], sampler=partial(calibrated_image, cache_dir=config['cache']),
                   default_navigation=config['default_navigation'], navigation_within_m=config['navigation_within_m'])
   pixels = {}
@@ -182,11 +182,34 @@ def replay_recordings(root):
   return [directory for _, directory in sorted(candidates, reverse=True)], inventory.hexdigest()
 
 
+def score_prediction(result, source_speed, ground, scenario, index, total):
+  from openpilot.selfdrive.alpamayo.planner import MAX_LATENCY
+  prediction = result['prediction']
+  trajectory = np.asarray(prediction['xyz'])[0]
+  speed = np.linalg.norm(trajectory[0, :2]) / .1
+  forward, lateral = np.max(np.abs(trajectory[:15, :2]-ground), axis=0)
+  latency = result['inference_ms']
+  label = f'{scenario} replay {index}/{total}'
+  errors = []
+  if not 0 < latency <= MAX_LATENCY / 1e6:
+    errors.append(f'{label} missed the latency limit: {latency:.1f} ms (max {MAX_LATENCY / 1e6:g} ms)')
+  if not abs(speed-source_speed) <= 2.:
+    errors.append(f'{label} speed error: predicted {speed:.2f}, recorded {source_speed:.2f} m/s')
+  if not (lateral <= .5 and forward <= 2.):
+    errors.append(f'{label} exceeded the 1.5 s trajectory error limit: lateral {lateral:.2f} m, forward {forward:.2f} m')
+  # ShadowAdapter disables per-stage GPU fences. These timings cover host work and any waits within a stage.
+  metrics = prediction.get('selected_metrics', {})
+  return {'sample': index, 'scenario': scenario, 'inference_ms': round(latency, 1), 'lateral_error_m': round(float(lateral), 3),
+          'forward_error_m': round(float(forward), 3), 'speed_error_m_s': round(float(speed-source_speed), 3),
+          'stage_wall_ms': {k: round(v, 1) for k, v in prediction.get('timings_ms', {}).items()},
+          'generated_tokens': prediction.get('generated_tokens'), 'vision_hits': metrics.get('vision_hits'),
+          'vision_misses': metrics.get('vision_misses'), 'uploaded_pixel_bytes': metrics.get('uploaded_pixel_bytes'), 'errors': errors}
+
+
 def qualify(root):
   import capnp
   import zstandard
-  from openpilot.selfdrive.alpamayo.runtime import load_adapter, run_prediction
-  from openpilot.selfdrive.alpamayo.planner import MAX_LATENCY
+  from openpilot.selfdrive.alpamayo.runtime import load_adapter, run_prediction, warmup_adapter
   config = json.loads(install.CONFIG.read_bytes())
   candidates, inventory = replay_recordings(root)
   needed = {'left', 'right', 'straight'}
@@ -220,26 +243,18 @@ def qualify(root):
     stack.callback(adapter.close)
     loaded = time.monotonic()
     progress('warmup', 'Warming up GPU inference')
-    adapter.warmup()
+    warmup_adapter(adapter)
     warmed = time.monotonic()
     scores = []
     for index, (arrays, meta, ground, scenario) in enumerate(samples, 1):
       progress('predict', 'Checking recorded trajectories', index, len(samples))
       result = run_prediction(adapter, arrays, meta, hash_inputs=False)
-      latency = result['inference_ms']
-      if not 0 < latency <= MAX_LATENCY / 1e6:
-        raise ValueError(f'{scenario} replay {index}/{len(samples)} missed the latency limit: {latency:.1f} ms (max {MAX_LATENCY / 1e6:g} ms)')
-      trajectory = np.asarray(result['prediction']['xyz'])[0]
-      speed = np.linalg.norm(trajectory[0, :2]) / .1
-      source_speed = meta['vehicle_history']['speed_m_s']
-      if not abs(speed-source_speed) <= 2.:
-        raise ValueError(f'{scenario} replay {index}/{len(samples)} speed error: predicted {speed:.2f}, recorded {source_speed:.2f} m/s')
-      forward, lateral = np.max(np.abs(trajectory[:15, :2]-ground), axis=0)
-      if not (lateral <= .5 and forward <= 2.):
-        raise ValueError(f'{scenario} replay {index}/{len(samples)} exceeded the 1.5 s trajectory error limit: '
-                         f'lateral {lateral:.2f} m, forward {forward:.2f} m')
-      scores.append(dict(scenario=scenario, inference_ms=round(latency, 1),
-                         lateral_error_m=round(float(lateral), 3), forward_error_m=round(float(forward), 3)))
+      score = score_prediction(result, meta['vehicle_history']['speed_m_s'], ground, scenario, index, len(samples))
+      print('Alpamayo replay sample '+json.dumps(score), flush=True)
+      scores.append(score)
+    failures = [score for score in scores if score['errors']]
+    if failures:
+      raise ValueError(f"{len(failures)}/{len(scores)} samples failed. {failures[0]['errors'][0]}")
     report = {'arch': adapter.manifest['arch'], 'vram_bytes': adapter.manifest.get('vram_bytes'),
               'nominal_vram_bytes': adapter.manifest.get('nominal_vram_bytes'), 'samples': scores,
               'weights': adapter.manifest['fp8_weights_sha256'], 'load_s': round(loaded-start, 2), 'warmup_s': round(warmed-loaded, 2)}
