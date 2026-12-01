@@ -66,16 +66,24 @@ def test_selected_adapter_checks_board_before_allocating_weights(tmp_path, monke
   monkeypatch.setitem(sys.modules, 'tinygrad', SimpleNamespace(Device=Devices({'USB+AMD': device})))
   monkeypatch.setattr(selected.runtime, 'environment', lambda cache, watts: calls.append(('environment', watts)))
   monkeypatch.setattr(selected.runtime, 'require_firmware', lambda cache: calls.append(('firmware', cache)))
+  marker = tmp_path/'gpu-startup.json'
+  digest = 'd'*64
   def load(recipe):
     calls.append(('weights', recipe.power_limit_w))
-    return SimpleNamespace(manifest={})
+    device_stage = json.loads(marker.read_bytes())
+    assert device_stage['stage'] == 'device_verified' and device_stage['vram_bytes'] == mib << 20
+    return SimpleNamespace(manifest={'fp8_weights_sha256': digest})
   monkeypatch.setattr(selected, 'ShadowAdapter', load)
   if mib == 6144:
     with pytest.raises(ValueError, match='supports 8 or 16'):
-      runtime.load_adapter(config)
+      runtime.load_adapter(config, startup_path=marker)
+    assert json.loads(marker.read_bytes())['stage'] == 'opening_device'
     assert calls == [('environment', 100), ('firmware', tmp_path)]
   else:
-    assert runtime.load_adapter(config).manifest == dict(arch='gfx1200', vram_bytes=mib << 20, nominal_vram_bytes=8 << 30)
+    adapter = runtime.load_adapter(config, startup_path=marker)
+    assert adapter.manifest == dict(arch='gfx1200', vram_bytes=mib << 20, nominal_vram_bytes=8 << 30, fp8_weights_sha256=digest)
+    done = json.loads(marker.read_bytes())
+    assert (done['stage'], done['weights_sha256']) == ('weights_verified', digest)
     assert calls == [('environment', 100), ('firmware', tmp_path), ('weights', 100)]
 
 

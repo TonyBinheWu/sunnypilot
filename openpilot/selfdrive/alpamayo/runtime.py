@@ -487,7 +487,7 @@ def live_timing(selected, worker_started_ns, output_ready_ns, slot=None):
   return result
 
 
-def load_adapter(config):
+def load_adapter(config, *, startup_path=None):
   settings = dict(config['inference'])
   if settings.pop('variant', 'selected') != 'selected':
     raise ValueError('Only the selected Alpamayo variant exists')
@@ -506,11 +506,20 @@ def load_adapter(config):
   recipe = Config(**settings)
   environment(recipe.cache_dir, recipe.power_limit_w)
   require_firmware(recipe.cache_dir)
+  def record(stage, **facts):
+    if startup_path is not None:
+      # Observability must not interrupt the active loader if the diagnostic volume fills up.
+      with contextlib.suppress(OSError, RuntimeError):
+        atomic_json(startup_path, dict(stage=stage, time_ns=time.monotonic_ns(), **facts))
+  record('opening_device')
   from tinygrad import Device
   device = Device[Device.DEFAULT]
   reported, nominal = chestnut_vram(device)
+  board = dict(arch=device.arch, vram_bytes=reported, nominal_vram_bytes=nominal)
+  record('device_verified', **board)
   adapter = ShadowAdapter(recipe)
-  adapter.manifest.update(arch=device.arch, vram_bytes=reported, nominal_vram_bytes=nominal)
+  adapter.manifest.update(board)
+  record('weights_verified', **board, weights_sha256=adapter.manifest['fp8_weights_sha256'])
   return adapter
 
 
@@ -542,7 +551,7 @@ def worker(config, directory, handoff):
                       default_navigation=default_navigation_text(config), navigation_within_m=navigation_within(config))
   # Selected inference removes ALPAMAYO_* tuning variables during initialization.
   publish_plans = planner_mode()
-  adapter = load_adapter(config)
+  adapter = load_adapter(config, startup_path=root/'gpu-startup.json')
   if segmented and hasattr(adapter, 'encode_ahead'):
     def encode_ahead(views):
       marks['ahead_start_ns'] = time.monotonic_ns()

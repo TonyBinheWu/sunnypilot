@@ -175,6 +175,25 @@ def test_shipped_camera_patch_library_matches_the_selected_recipe():
   assert install.file_sha256(install.HERE/'selected'/OBJECT_NAME) == OBJECT_SHA256
 
 
+def test_parked_weight_preparation_rejects_bad_weights_without_opening_gpu(monkeypatch, tmp_path):
+  config = {'python': 'isolated-python', 'tinygrad': 'pinned-tinygrad', 'cache': str(tmp_path/'cache'),
+            'inference': {'fp8_cache': str(tmp_path/'fp8-cache')}}
+  monkeypatch.setattr(install, 'status', lambda *args: None)
+  monkeypatch.setenv('DEV', 'USB+AMD:LLVM')
+  monkeypatch.setenv('ALLOW_DEVICE_USAGE', '1')
+
+  def check(command, *, env, capture_output, text):
+    assert command[:2] == [config['python'], '-c'] and command[-1] == config['inference']['fp8_cache']
+    assert env['DEV'] == 'CPU' and env['ALLOW_DEVICE_USAGE'] == '0'
+    assert env['PYTHONPATH'].split(os.pathsep)[0] == config['tinygrad']
+    return subprocess.CompletedProcess(command, 1, stderr='ValueError: FP8 weight content differs')
+
+  monkeypatch.setattr(install.subprocess, 'run', check)
+  with pytest.raises(RuntimeError, match='FP8 weight content differs'):
+    install.prepare_weight_proofs(config)
+  assert os.environ['DEV'] == 'USB+AMD:LLVM' and os.environ['ALLOW_DEVICE_USAGE'] == '1'
+
+
 @pytest.mark.parametrize('command', [['-c', 'import tinygrad'], ['-m', 'tinygrad']])
 def test_worker_imports_pinned_tinygrad_from_any_launch_directory(tmp_path, command):
   from openpilot.selfdrive.alpamayo.shadowd import worker_environment

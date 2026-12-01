@@ -272,6 +272,22 @@ def install_firmware(release, cache):
       os.replace(temporary, path)
 
 
+def prepare_weight_proofs(config):
+  """Build the selected loader's CPU reference digests before the first onroad USB transfer."""
+  from openpilot.selfdrive.alpamayo.shadowd import worker_environment
+  status('weights', 'Preparing weight verification data on the C4')
+  env = worker_environment(config, Path(config['cache']))
+  env.update(DEV='CPU', ALLOW_DEVICE_USAGE='0')
+  script = ('from pathlib import Path\nimport json, sys\n'
+            'from openpilot.selfdrive.alpamayo.selected.weights import leaf_proofs\n'
+            'cache = Path(sys.argv[1])\n'
+            'leaf_proofs(cache, json.loads((cache / "index.json").read_bytes()))')
+  check = subprocess.run([config['python'], '-c', script, config['inference']['fp8_cache']], env=env, capture_output=True, text=True)
+  if check.returncode:
+    lines = check.stderr.strip().splitlines()
+    raise RuntimeError('lat2v weight preparation failed: ' + (lines[-1][:512] if lines else f'exit {check.returncode}'))
+
+
 def graph_cache_present(cache, pin):
   try:
     record = json.loads((cache/'graph-cache.installed').read_bytes())
@@ -381,6 +397,7 @@ def install():
   install_compiler(config)
   status('download', 'model files')
   install_model(release, ROOT/'models'/release['model'])
+  prepare_weight_proofs(config)
   install_firmware(release, ROOT/'cache')
   install_graphs(release, ROOT/'cache')
   write(CONFIG, json.dumps(config, indent=1)+'\n')

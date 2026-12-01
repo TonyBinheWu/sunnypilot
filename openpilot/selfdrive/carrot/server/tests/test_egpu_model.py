@@ -358,6 +358,10 @@ def test_lat2v_card_distinguishes_failed_retried_and_ready_attempts(feature, tmp
   retry = output/'current-200'
   retry.mkdir()
   assert state() == 'lat2v_retrying'
+  gpu = {'stage': 'device_verified', 'arch': 'gfx1200', 'vram_bytes': 8176 << 20, 'time_ns': 250}
+  (retry/'gpu-startup.json').write_text(json.dumps(dict(gpu, private='excluded')))
+  assert feature.build_status_payload(params)['gpu_stage'] == 'device_verified'
+  assert feature.lat2v_attempt_history(output, 'current')[0]['gpu_startup'] == gpu
   marker = output/'current-100'/'supervisor-error.json'
   def stopped(detail):
     marker.write_text(json.dumps(dict(type='WorkerStopped', detail=detail, time_ns=102)))
@@ -378,7 +382,9 @@ def test_lat2v_card_distinguishes_failed_retried_and_ready_attempts(feature, tmp
   card = feature.build_status_payload(params)
   feature.published_status(card, {'source': 'usbGpu', 'id': 'lat2v'})
   assert card['active'] and card['state'] == 'installed'
+  assert card['gpu_stage'] is None
   (output/'current-90000000000').mkdir()
+  assert feature.build_status_payload(timed_out)['gpu_stage'] is None
   assert feature.build_status_payload(timed_out)['last_health_stop'] is None
   assert state() == 'lat2v_warming'
 

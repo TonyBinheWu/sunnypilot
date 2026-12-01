@@ -411,6 +411,8 @@ window.CarrotTranslations.register("zh-tw", {
     egpu_model_title: "eGPU 大模型",
     egpu_model_checking: "正在檢查模型",
     egpu_model_lat2v_retrying: "lat2v 啟動失敗，正在重試",
+    egpu_model_lat2v_device_verified: "最近一次啟動已辨識 AMD 顯卡及顯示記憶體容量。",
+    egpu_model_lat2v_weights_verified: "最近一次啟動已將模型載入 AMD 顯卡，並在顯卡上核對權重。",
     egpu_model_lat2v_health_stop: "上次推論在車機或輸入資料的健康檢查中停止。",
     egpu_model_lat2v_retrying_detail: "上一輪推論程序已退出，目前仍由內建模型提供駕駛輸出。下載診斷可查看上次記錄的錯誤。",
     egpu_model_lat2v_waiting_plan: "lat2v 暖機完成，等待有效軌跡",

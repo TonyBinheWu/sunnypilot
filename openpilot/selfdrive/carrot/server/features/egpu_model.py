@@ -78,12 +78,16 @@ def build_status_payload(params: Any | None = None) -> dict[str, Any]:
              'waiting_disengaged' if waiting else
              'lat2v_warming' if _params_bool(params, 'UsbGpuLoading') else 'installed')
     health_stop = None
+    gpu_stage = None
     if state in ('lat2v_warming', 'lat2v_unavailable'):
       from openpilot.common.big_model_catalog import boot_id
       from openpilot.selfdrive.alpamayo.install import ROOT
-      state, health_stop = _lat2v_attempt_status(state, *lat2v_attempt_history(ROOT/'output', boot_id()))
+      latest, failure = lat2v_attempt_history(ROOT/'output', boot_id())
+      state, health_stop = _lat2v_attempt_status(state, latest, failure)
+      if latest:
+        gpu_stage = latest.get('gpu_startup', {}).get('stage')
     return dict(ok=True, available=True, display_name=sunny_models.LAT2V_NAME, model_id=sunny_models.LAT2V,
-                state=state, last_health_stop=health_stop,
+                state=state, last_health_stop=health_stop, gpu_stage=gpu_stage,
                 compiled=compiled, active=active, can_restart=False, engaged=_params_bool(params, 'IsEngaged'),
                 error_code=None, recovery={}, rejection={})
 
@@ -178,7 +182,7 @@ def published_status(payload, runtime):
   hashed = len(usb_id) in (16, 64) and all(c in '0123456789abcdef' for c in usb_id)
   payload['active'] = bool(usb_id and (usb_id == payload.get('model_id') or (hashed and digest.startswith(usb_id))))
   if payload['active'] and usb_id == sunny_models.LAT2V:
-    payload.update(state='installed', error_code=None, last_health_stop=None)
+    payload.update(state='installed', error_code=None, last_health_stop=None, gpu_stage=None)
   if hashed:
     if digest.startswith(usb_id) and payload.get('display_name'):
       return {**runtime, 'name': payload['display_name']}
@@ -224,11 +228,16 @@ def lat2v_attempt_history(output, boot, *, include_previous_boot=False):
   """Keep the newest attempt and the last recorded exception separate across supervisor restarts."""
   def read_attempt(started, folder):
     result = {'started_ns': started, 'warmup_completed': (folder/'ready.json').is_file()}
-    for key in ('worker-error', 'supervisor-error', 'unavailable'):
+    for key in ('worker-error', 'supervisor-error', 'unavailable', 'gpu-startup'):
       try:
         with (folder/(key+'.json')).open('rb') as f:
           item = json.loads(f.read(4097))
-        if isinstance(item, dict):
+        if not isinstance(item, dict):
+          continue
+        if key == 'gpu-startup':
+          if item.get('stage') in ('opening_device', 'device_verified', 'weights_verified'):
+            result['gpu_startup'] = {k: item[k] for k in ('stage', 'time_ns', 'arch', 'vram_bytes', 'nominal_vram_bytes', 'weights_sha256') if k in item}
+        else:
           result[key] = {k: item[k] for k in ('type', 'detail', 'time_ns', 'reason', 'rejected_ns') if k in item}
       except (OSError, ValueError):
         pass

@@ -151,6 +151,11 @@ test("delivery failures explain automatic recovery and installed files do not im
   assert.match(elements.get("egpuModelDetail").textContent, /\(wideRoadCameraState\)$/);
   CarrotEgpuModel.render({ ...stopped, state: "installed", active: true });
   assert.doesNotMatch(elements.get("egpuModelDetail").textContent, /previous attempt/);
+  for (const [gpu_stage, message] of [["device_verified", /identified the AMD GPU/], ["weights_verified", /verified its weights on the AMD GPU/]]) {
+    CarrotEgpuModel.render({ ...stopped, gpu_stage });
+    assert.match(elements.get("egpuModelDetail").textContent, message);
+    assert.equal(elements.get("egpuModelState").textContent, "No usable lat2v plan");
+  }
   CarrotEgpuModel.render({ available: true, state: "error", error_code: "future_code", detail: "internal stack trace" });
   assert.equal(diagnostics.hidden, true);
   assert.match(elements.get("egpuModelDetail").textContent, /screenshot/);
