@@ -1,6 +1,7 @@
 """Read-only driving display data shared by the device and the cockpit."""
 
 from math import isfinite
+from struct import pack, unpack
 
 from openpilot.common.forced_offroad import fresh
 from openpilot.common.lane_change_notice import TITLES, direction_name, notice_state
@@ -109,10 +110,15 @@ def _speed_reason(plan, car, control):
   return SPEED_REASONS.get(source, 'Speed reason unavailable')
 
 
-def corner_points(data, now):
+_CLIPPED_CORNER_MAX_M = unpack('f', pack('f', .2))[0]  # dRel is published as Float32.
+
+
+def corner_observations(data, now):
+  """Return positioned tracks and the sides observed without a longitudinal range."""
   if data is None or any(getattr(data.errors, name) for name in ('canError', 'wrongConfig', 'radarFault', 'radarUnavailableTemporary')):
-    return ()
+    return (), (False, False)
   points = []
+  left = right = False
   for point in data.displayPoints if data.hasDisplayData else data.points:
     source = str(point.radarSource)
     if not point.measured or source not in ('corner235', 'corner180', 'corner430'):
@@ -121,8 +127,17 @@ def corner_points(data, now):
       continue
     d, y = point.dRel, -point.yRel  # radar left-positive to display right-positive
     if -26 <= d <= 110 and abs(y) <= (13 if d < 1 else 18) and (abs(y) > 1.2 or d < -1 or d >= 1):
-      points.append((d, y))
-  return tuple(points)
+      if source in ('corner180', 'corner235') and 0 <= d <= _CLIPPED_CORNER_MAX_M:
+        if data.cornerScanMonoTime:
+          left |= y < 0
+          right |= y > 0
+      else:
+        points.append((d, y))
+  return tuple(points), (left, right)
+
+
+def corner_points(data, now):
+  return corner_observations(data, now)[0]
 
 
 def driving_intent(sm, now, started_frame=None):

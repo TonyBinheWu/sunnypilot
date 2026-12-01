@@ -110,11 +110,13 @@ This setting changes only the wait **before the lane change starts**. It does no
 
 ### `LaneChangeBsd` — vehicle BSD handling
 
-| Value | Behavior |
+A current blind-spot warning on the requested side holds a pending lane change at every setting. When supported corner radar is enabled, the system also waits for fresh, complete scans showing the nearby area on that side clear for 0.3 seconds. A missing or stale scan keeps the request waiting. Vehicles without a supported, enabled scanner continue to use their existing blind-spot and lane checks.
+
+| Value | After the blind-spot warning ends |
 |---:|---|
-| `-1` | Ignore the BSD signal in the entry gates |
-| `0` | Block automatic entry while BSD is active, but allow the driver to override by applying steering torque in the same direction |
-| `1` | Do not start while BSD is active, even with driver steering torque |
+| `-1` | Skip the additional BSD hold. |
+| `0` | A driver can retry during the hold by applying steering torque toward the requested lane. The other entry checks still apply. |
+| `1` | Wait until the hold clears before retrying, including requests confirmed with steering torque. |
 
 Vehicle BSD is an assistive signal. It cannot cover every fast-closing vehicle, motorcycle, object outside its sensing area, adverse condition, or sensor fault. Never interpret the absence of a BSD warning as proof that no vehicle is behind you.
 

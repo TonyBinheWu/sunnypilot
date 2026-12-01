@@ -13,10 +13,10 @@
 
 `LaneChangeBsd`
 
-0: BSD 檢測 (允許轉向力矩), 1: 阻止轉向力矩, -1: 忽略 BSD
+目標側盲點警示亮起時，各設定都會暫緩變換車道。已啟用且受支援的角雷達也要確認該側淨空。警示解除後，-1 略過警示保留時間，0 允許駕駛在保留期間向同側施加方向盤扭矩重試，1 等保留時間結束後再嘗試。
 
 <!-- CARROT:AUTO:BEGIN LaneChangeBsd -->
-<!-- CARROT:AUTO:SOURCE facts="17865f55ad3dd349d045c06eea175c86ba893b01e8f491df284a987296bba0cf" semantic="04954a5af52833d5de668494cc66d168955efdddb321270af7866ff7bd295569" review="needs_review" -->
+<!-- CARROT:AUTO:SOURCE facts="a29db30b5492717a3e63c05bc104fffcebff8854aad7186ab6e6ed3e71fa8c8b" semantic="20ce0fd44bb2044379d5384c8fd2309462fcf5e44a8ed1acd15c363e66e37a02" review="current" -->
 <!-- CARROT:SECTION:BEGIN OVERVIEW -->
 - **型別:** 分段選擇
 - **預設值:** `0`
@@ -27,15 +27,15 @@
 <!-- CARROT:AUTO:END LaneChangeBsd -->
 
 <!-- CARROT:MANUAL:BEGIN LaneChangeBsd -->
-<!-- CARROT:REVIEW reviewed-for="" -->
+<!-- CARROT:REVIEW reviewed-for="20ce0fd44bb2044379d5384c8fd2309462fcf5e44a8ed1acd15c363e66e37a02" reviewed-at="2026-12-01T14:23:35+00:00" -->
 <!-- CARROT:SECTION:BEGIN BEHAVIOR -->
 ### 運作方式
 
-選定值會依下列方式改變行為。
+目標側盲點警示亮起時，即使駕駛施加方向盤扭矩，系統仍會暫緩變換車道。已啟用且受支援的角雷達也要透過連續 0.3 秒的新掃描確認該側近處淨空。這項設定調整警示解除後的額外等待。
 
-- `0` — 偵測 BSD（允許駕駛施加轉向扭矩）
-- `1` — 阻擋駕駛施加轉向扭矩
-- `-1` — 忽略 BSD
+- `-1` — 略過額外的警示保留時間。
+- `0` — 駕駛可在保留期間向目標車道施加方向盤扭矩重試。其他變換車道條件仍須滿足。
+- `1` — 等保留時間結束後再重試，包括駕駛以方向盤扭矩確認的請求。
 <!-- CARROT:SECTION:END BEHAVIOR -->
 
 <!-- CARROT:SECTION:BEGIN USAGE -->

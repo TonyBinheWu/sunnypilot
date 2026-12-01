@@ -1,6 +1,75 @@
 from types import SimpleNamespace
 
+import pytest
+
 from openpilot.selfdrive.controls.lib.desire_lib.side_state import SideState
+from openpilot.selfdrive.controls.lib.desire_lib.corner_traffic import CornerTraffic, supported
+
+
+@pytest.mark.parametrize('side_sign', (1, -1))
+def test_measured_corner_scans_block_only_target_side_and_require_continuous_clearance(side_sign):
+  gate = CornerTraffic()
+  errors = SimpleNamespace(canError=False, radarFault=False, wrongConfig=False, radarUnavailableTemporary=False)
+  pt = SimpleNamespace(measured=True, radarSource='corner180', dRel=0., yRel=3.3*side_sign, vRel=5.)
+  tracks = SimpleNamespace(errors=errors, points=[], displayPoints=[pt], cornerScanMonoTime=0)
+  now = 1_000_000_000
+  def scan():
+    nonlocal now
+    now += 50_000_000
+    tracks.cornerScanMonoTime = now
+    return gate.update(tracks, now, now, True)
+  for _ in range(7):
+    result = scan()
+  assert result == (True, True)  # display-only objects cannot enter the driving gate
+  tracks.points = [pt]
+  index = int(side_sign < 0)
+  result = scan()
+  assert result[index] is False and result[1-index] is True
+  tracks.points = []
+  for _ in range(5):
+    assert scan()[index] is False
+  assert gate.update(tracks, now, now + 210_000_000, True) == (None, None)
+  now += 210_000_000
+  for _ in range(6):
+    assert scan()[index] is None
+    assert gate.update(tracks, now, now, True)[index] is None
+  assert scan() == (True, True)
+  errors.radarFault = True
+  assert scan() == (None, None)
+
+
+def test_corner_admission_uses_only_installed_and_enabled_scanners():
+  from opendbc.car.hyundai.values import HyundaiExtFlags as F
+  cp = SimpleNamespace(brand='hyundai', extFlags=F.CORNER_RADAR_OBJECTS_180)
+  assert supported(cp, 1) and not supported(cp, 0)
+  cp.extFlags = F.CORNER_RADAR_OBJECTS_235
+  assert supported(cp, 1)
+  cp.extFlags = F.CORNER_RADAR_OBJECTS_430
+  assert not supported(cp, 1)
+  cp.extFlags = 0
+  assert not supported(cp, 1)
+
+
+def test_only_measured_verified_corner_tracks_block_and_a_partial_update_cannot_clear_them():
+  gate = CornerTraffic()
+  errors = SimpleNamespace(canError=False, radarFault=False, wrongConfig=False, radarUnavailableTemporary=False)
+  def point(source, measured=True, x=0., y=3.):
+    return SimpleNamespace(radarSource=source, measured=measured, dRel=x, yRel=y)
+  ignored = [point('corner430'), point('frontRadar'), point('corner235', measured=False),
+             point('corner180', y=7.), point('corner235', y=float('nan'))]
+  tracks = SimpleNamespace(cornerScanMonoTime=0, errors=errors, points=ignored)
+  start = 2_000_000_000
+  assert gate.update(tracks, start, start, True) == (None, None)
+  for i in range(8):
+    stamp = start + i * 50_000_000
+    tracks.cornerScanMonoTime = stamp
+    allowed = gate.update(tracks, stamp, stamp, True)
+  assert allowed == (True, True)
+  tracks.points = [point('corner235', x=0.15, y=-3.4)]
+  assert gate.update(tracks, stamp+1, stamp+1, True) == (True, False)
+  tracks.points = []
+  assert gate.update(tracks, stamp+2, stamp+2, True) == (True, False)
+  assert gate.update(tracks, stamp+4, stamp+3, True) == (None, None)
 
 
 def lead(d_rel: float, v_rel: float, v_ego: float, d_path: float = 2.0, track_id: int = 1):

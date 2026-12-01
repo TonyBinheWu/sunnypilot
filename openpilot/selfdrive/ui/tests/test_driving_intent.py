@@ -6,7 +6,7 @@ from openpilot.cereal import log
 from openpilot.selfdrive.car.cruise import V_CRUISE_MAX
 from openpilot.selfdrive.carrot.server.features import ws
 from openpilot.selfdrive.controls.lib.desire_helper import DesireHelper
-from openpilot.selfdrive.ui.driving_intent import corner_points, driving_intent
+from openpilot.selfdrive.ui.driving_intent import corner_observations, corner_points, driving_intent
 from openpilot.selfdrive.ui.layout_profile import defaults
 from openpilot.selfdrive.ui.onroad import reality_scene
 
@@ -138,8 +138,8 @@ def test_speed_limit_requires_a_current_source(sm):
 
 
 def test_lane_wait_only_reports_target_side_observations():
-  left = SimpleNamespace(side_object_detected=True, object_detected_count=-2, bsd_hold_counter=0)
-  right = SimpleNamespace(side_object_detected=True, object_detected_count=2, bsd_hold_counter=2)
+  left = SimpleNamespace(side_object_detected=True, object_detected_count=-2, bsd_hold_counter=0, corner_clear=True, bsd_detected_now=False)
+  right = SimpleNamespace(side_object_detected=True, object_detected_count=2, bsd_hold_counter=2, corner_clear=True, bsd_detected_now=False)
   state = SimpleNamespace(lane_change_state=log.LaneChangeState.preLaneChange,
                           lane_change_direction=log.LaneChangeDirection.left, left=left, right=right, laneChangeBsd=1)
   def wait(radar, car):
@@ -161,12 +161,13 @@ def test_corner_geometry_and_cockpit_use_the_same_observations(sm, monkeypatch):
   tracks = sm.publish('liveTracks', cornerScanMonoTime=STAMP,
                       points=[point('corner180', 0, 3), point('corner235', -8, -3), point('corner430', 25, 4),
                               point('corner180', 33, 3, False), point('frontRadar', 12, 0), point('corner180', 0, 0)])
-  expected = ((0, -3), (-8, 3), (25, -4))
+  expected = ((-8, 3), (25, -4))
+  assert corner_observations(tracks, NOW) == (expected, (True, False))
   assert corner_points(tracks, NOW) == expected
   assert corner_points(tracks, NOW + .6) == ((25, -4),)
   sm['modelV2'].leadsV3 = [{'prob': .9, 'x': [25.5], 'y': [-4.2]}]
   assert len(reality_scene.vehicle_points(sm['modelV2'], None, expected)) == 1
-  assert reality_scene.rear_points(sm['carState'], None, expected) == expected[:2]
+  assert reality_scene.rear_points(sm['carState'], None, expected) == expected[:1]
   monkeypatch.setattr(ws.time, 'monotonic', lambda: NOW)
   status = ws._scene_status({'scene_sm': sm})
   assert status['corners'] == expected and 349 <= status['cornerTtlMs'] <= 350

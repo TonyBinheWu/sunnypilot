@@ -336,7 +336,8 @@ class DesireHelper:
         LaneChangeDirection.left, LaneChangeDirection.right):
       return False
     side = self.left if self.lane_change_direction == LaneChangeDirection.left else self.right
-    return bool((radar_fresh and side.side_object_detected and side.object_detected_count > 0) or
+    return bool(side.corner_clear is False or (car_fresh and side.bsd_detected_now) or
+                (radar_fresh and side.side_object_detected and side.object_detected_count > 0) or
                 (car_fresh and self.laneChangeBsd >= 0 and side.bsd_hold_counter))
 
   def _process_sides(self, carstate, modeldata, radarState):
@@ -726,7 +727,7 @@ class DesireHelper:
                               (self.auto_signal_request_id != 0 and
                                getattr(carstate, "autoTurnSignalReadyRequestId", 0) == self.auto_signal_request_id))
               can_start = False
-              if start_gate and not lever_undecided and signal_ready:
+              if start_gate and not lever_undecided and signal_ready and not side.bsd_detected_now and side.corner_clear is True:
                 if solid_line_blocked:
                   if atc_line_release or (torque_applied and not (bsd_active and block_lanechange_bsd)):
                     can_start = True

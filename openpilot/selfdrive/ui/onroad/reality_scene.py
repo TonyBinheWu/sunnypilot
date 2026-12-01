@@ -8,7 +8,7 @@ import time
 from typing import NamedTuple
 
 from openpilot.selfdrive.carrot.server.config import CARROT_WEB_SETTINGS_PATH, WEB_DIR
-from openpilot.selfdrive.ui.driving_intent import corner_points, driving_intent
+from openpilot.selfdrive.ui.driving_intent import corner_observations, driving_intent
 
 import numpy as np
 import pyray as rl
@@ -223,6 +223,7 @@ class RealityScene:
     self.objects = self.junction = self.unplaced = self.cells = ()
     self.next_objects = 0.
     self.corners = ()
+    self.corner_sides = (False, False)
     self.corner_frame = None
     self.opening = None
     self.next_style_check = 0
@@ -258,7 +259,8 @@ class RealityScene:
     scan = tracks.cornerScanMonoTime if tracks is not None else 0
     frame = (sm.recv_frame["liveTracks"], not scan or 0 <= now - scan / 1e9 < .5) if tracks is not None else None
     if frame != self.corner_frame:
-      self.corners, self.corner_frame = corner_points(tracks, now), frame
+      self.corners, self.corner_sides = corner_observations(tracks, now)
+      self.corner_frame = frame
     lamps = ego_lamps(sm["carState"] if car_ok else None, now)
     rear = rear_points(sm["carState"] if car_ok else None, sm["radarState"] if radar_ok else None, self.corners)
     if now >= self.next_objects:
@@ -342,6 +344,13 @@ class RealityScene:
     self.draw_map(rect, state, now)
     if car_ok:
       car = sm["carState"]
+      # Range-clipped returns establish a side only. Neutral radar arcs in the
+      # screen margin remain distinct from the amber blind-spot warning below.
+      for observed, side, angle in zip(self.corner_sides, (.055, .945), (180, 0), strict=True):
+        if observed:
+          center = rl.Vector2(rect.x + rect.width * side, rect.y + rect.height * .285)
+          for radius in (rect.height * .018, rect.height * .035):
+            rl.draw_ring(center, radius, radius + max(1., rect.height * .006), angle - 50, angle + 50, 10, tint(0x9CB6C4))
       for active, side in ((car.leftBlindspot, 0.012), (car.rightBlindspot, 0.975)):
         if active:
           rl.draw_rectangle_rec(

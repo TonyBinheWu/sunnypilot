@@ -73,6 +73,7 @@ class SideState:
   # BSD hold (after detection)
   bsd_hold_counter: int = 0
   bsd_detected_now: bool = False
+  corner_clear: bool | None = True  # None when an equipped scanner has no current data
   bsd_receding_track_id: int = -1
   bsd_receding_frames: int = 0
   bsd_receding_start_d_rel: float = 0.0
@@ -286,7 +287,8 @@ class SideState:
 
     # Include BSD/object checks in final lane-change availability.
     bsd_active = (self.bsd_hold_counter > 0) and (not ignore_bsd)
-    self.lane_change_available = self.lane_change_available_geom and (not self.side_object_detected) and (not bsd_active)
+    self.lane_change_available = (self.lane_change_available_geom and not self.side_object_detected and
+                                  not bsd_active and not self.bsd_detected_now and self.corner_clear is True)
     self.lane_change_available_released = self.lane_change_available and not self.lane_change_available_last
 
   def update_triggers(self):

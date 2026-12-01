@@ -68,6 +68,7 @@ jobs:
             openpilot/selfdrive/controls/tests/test_tesla_turn_journey.py \
             openpilot/selfdrive/controls/tests/test_tesla_traffic_stop.py \
             openpilot/selfdrive/controls/tests/test_desire_helper_stalk.py \
+            openpilot/selfdrive/controls/tests/test_lane_change_side_obstacles.py \
             openpilot/selfdrive/alpamayo/tests \
             openpilot/selfdrive/controls/tests/test_lane_change_takeover.py \
             openpilot/selfdrive/controls/tests/test_lane_change_completion.py \

@@ -5,6 +5,119 @@ from openpilot.cereal import log
 from openpilot.selfdrive.controls.lib.desire_helper import DesireHelper
 
 
+@pytest.fixture(params=['left', 'right'])
+def traffic_fsm(request, monkeypatch):
+  from openpilot.cereal import car
+  from openpilot.selfdrive.controls.lib import desire_helper
+  from openpilot.selfdrive.controls.lib.desire_lib.corner_traffic import CornerTraffic
+  from openpilot.selfdrive.modeld.constants import ModelConstants
+
+  monkeypatch.setattr(desire_helper, 'Params', lambda: SimpleNamespace(get_bool=lambda _key: False))
+  monkeypatch.setattr(desire_helper, 'CommandReader', lambda *_: SimpleNamespace(read=lambda allowed: None))
+  monkeypatch.setattr(desire_helper, 'read_json', lambda *_: {})
+  helper = DesireHelper()
+  monkeypatch.setattr(helper, '_update_params_periodic', lambda: None)
+  direction = request.param
+  sign = 1 if direction == 'left' else -1
+  side = getattr(helper, direction)
+  cs = car.CarState.new_message(canValid=True, gearShifter='drive', vEgo=20.)
+  md = log.ModelDataV2.new_message()
+  xs = [float(i * 2) for i in range(len(ModelConstants.T_IDXS))]
+  md.laneLines = [{'x': xs, 'y': [y] * len(xs)} for y in (-5.4, -1.8, 1.8, 5.4)]
+  md.roadEdges = [{'x': xs, 'y': [y] * len(xs)} for y in (-8., 8.)]
+  md.laneLineProbs = [1.] * 4
+  md.orientationRate.z = [0.] * len(xs)
+  md.meta.desireState = [1.] + [0.] * 7
+  nav = SimpleNamespace(atcType='', carrotCmdIndex=0, carrotCmd='', carrotArg='')
+  radar = log.RadarState.new_message()
+  tracks = car.RadarData.new_message()
+  gate = CornerTraffic()
+  now = 1_000_000_000
+
+  def step(*, lamp=True, bsd=False, corner=False, valid=True, equipped=True, torque=False, probability=.5):
+    nonlocal now
+    now += 50_000_000
+    md.frameId += 1
+    setattr(cs, direction + 'Blinker', lamp)
+    setattr(cs, direction + 'Blindspot', bsd)
+    cs.steeringPressed = torque
+    cs.steeringTorque = 200. * sign if torque else 0.
+    if equipped:
+      tracks.cornerScanMonoTime = now
+      tracks.points = [{'measured': True, 'radarSource': 'corner235', 'dRel': 0., 'yRel': 3.3 * sign}] if corner else []
+      helper.left.corner_clear, helper.right.corner_clear = gate.update(tracks, now, now, valid)
+    helper.update(cs, md, True, probability, nav, radar)
+    return helper.lane_change_state
+
+  return SimpleNamespace(step=step, helper=helper, side=side,
+                         desire=getattr(log.Desire, 'laneChange' + direction.title()))
+
+
+@pytest.mark.parametrize('first_clear', ['corner', 'bsd'])
+def test_lane_change_waits_for_both_independent_sources(traffic_fsm, first_clear):
+  f = traffic_fsm
+  for _ in range(10):
+    assert f.step(lamp=False, bsd=True, corner=True) == log.LaneChangeState.off
+  assert f.step(bsd=True, corner=True) == log.LaneChangeState.preLaneChange
+  for _ in range(45):  # longer than both the BSD hold and corner clearance confirmation
+    assert f.step(bsd=first_clear == 'corner', corner=first_clear == 'bsd') == log.LaneChangeState.preLaneChange
+    assert f.helper.desire == log.Desire.none
+  assert f.side.corner_clear is (first_clear == 'corner')
+  for _ in range(45):
+    if f.step() == log.LaneChangeState.laneChangeStarting:
+      break
+  assert f.side.corner_clear and f.helper.desire == f.desire
+  for _ in range(4):
+    assert f.step(bsd=True, corner=True) == log.LaneChangeState.laneChangeStarting
+    assert f.helper.desire == f.desire
+  for _ in range(20):
+    if f.step(bsd=True, corner=True, probability=0.) == log.LaneChangeState.laneChangeFinishing:
+      break
+  assert f.helper.lane_change_state == log.LaneChangeState.laneChangeFinishing and f.helper.desire == f.desire
+
+
+def test_lane_change_stays_pending_when_the_occupied_source_switches(traffic_fsm):
+  f = traffic_fsm
+  for _ in range(10):
+    f.step(lamp=False)
+  for tick in range(95):
+    # Each source clears for long enough to qualify, but they never clear together.
+    oem = tick < 45 or tick >= 90
+    assert f.step(bsd=oem, corner=not oem, torque=True) == log.LaneChangeState.preLaneChange
+    assert f.helper.desire == log.Desire.none
+
+
+@pytest.mark.parametrize('policy', [-1, 0, 1])
+@pytest.mark.parametrize('block', ['bsd', 'corner', 'unknown'])
+def test_current_warning_or_unknown_corner_blocks_matching_driver_torque(traffic_fsm, policy, block):
+  f = traffic_fsm
+  f.helper.laneChangeBsd = policy
+  for _ in range(10):
+    f.step(lamp=False)
+  warnings = dict(bsd=block == 'bsd', corner=block == 'corner', valid=block != 'unknown', torque=True)
+  for _ in range(10):
+    assert f.step(**warnings) == log.LaneChangeState.preLaneChange
+    assert f.helper.desire == log.Desire.none
+  # Releasing the physical intent while blocked must not queue a future change.
+  assert f.step(lamp=False, **warnings) == log.LaneChangeState.off
+  for _ in range(45):
+    assert f.step(lamp=False) == log.LaneChangeState.off
+    assert f.helper.desire == log.Desire.none
+
+
+def test_vehicle_without_corner_source_still_uses_factory_blindspot(traffic_fsm):
+  f = traffic_fsm
+  for _ in range(10):
+    f.step(lamp=False, equipped=False)
+  for _ in range(10):
+    assert f.step(bsd=True, equipped=False, torque=True) == log.LaneChangeState.preLaneChange
+  assert f.side.corner_clear is True
+  for _ in range(45):
+    if f.step(equipped=False) == log.LaneChangeState.laneChangeStarting:
+      break
+  assert f.helper.desire == f.desire
+
+
 def make_car_state(left_blinker=False):
   return SimpleNamespace(
     canValid=True,

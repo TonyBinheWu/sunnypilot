@@ -72,3 +72,14 @@ def test_complete_corner_scan_requires_every_slot_and_parser_health():
   assert corner_scan_time(parser, 0x180, 4, 'SLOT1_QUAL_LEVEL') == 1000+0x180
   parser.can_valid = False
   assert not corner_scan_time(parser, 0x180, 4, 'SLOT1_QUAL_LEVEL')
+
+
+def test_two_enabled_corner_scanners_need_fresh_data_from_both():
+  from opendbc.car.hyundai.radar_interface import complete_corner_scan_time
+  recent = SimpleNamespace(can_valid=True, ts_nanos={i: {'SLOT1_QUAL_LEVEL': 2000} for i in range(0x180, 0x185)})
+  older = SimpleNamespace(can_valid=True, ts_nanos={i: {'OBJ_QUAL_LEVEL': 1000} for i in range(0x235, 0x249)})
+  assert complete_corner_scan_time(None, None) == 0
+  assert complete_corner_scan_time(None, recent) == 2000
+  assert complete_corner_scan_time(older, recent) == 1000
+  older.can_valid = False
+  assert complete_corner_scan_time(older, recent) == 0

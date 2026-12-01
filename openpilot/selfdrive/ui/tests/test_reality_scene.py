@@ -109,30 +109,62 @@ def test_blindspot_flags_and_invalid_ranges_do_not_create_ground_returns():
   assert not rear_points(car, None, ((-3, float('nan')), (-40, 2), (-3, 14)))
 
 
-@pytest.mark.parametrize('left,right', [(True, False), (False, True), (True, True)])
-def test_native_flag_only_keeps_corresponding_edge_warning(monkeypatch, left, right):
+@pytest.mark.parametrize('left,right', [(False, False), (True, False), (False, True), (True, True)])
+@pytest.mark.parametrize('corners', [(), ('left',), ('right',), ('left', 'right')])
+def test_native_distinguishes_side_only_returns_and_blindspot_warnings(monkeypatch, left, right, corners):
   from openpilot.selfdrive.ui.onroad import reality_scene
 
   class Messages(dict):
-    valid = {'carState': True}
-    recv_frame = {'carState': 1}
-    logMonoTime = {'carState': 1_000_000_000}
+    valid = {'carState': True, 'liveTracks': True}
+    recv_frame = {'carState': 1, 'liveTracks': 1}
+    logMonoTime = {'carState': 1_000_000_000, 'liveTracks': 1_000_000_000}
 
   car = Obj(canValid=True, canTimeout=False, brakeLights=False, turnLampState='dark', leftBlindspot=left, rightBlindspot=right)
-  state = Obj(sm=Messages(carState=car), started_frame=1)
+  errors = Obj(canError=False, wrongConfig=False, radarFault=False, radarUnavailableTemporary=False)
+  points = [Obj(radarSource='corner180' if side == 'left' else 'corner235', measured=True, dRel=.1,
+                yRel=3 if side == 'left' else -3) for side in corners]
+  tracks = Obj(errors=errors, hasDisplayData=False, points=points, cornerScanMonoTime=1_000_000_000)
+  state = Obj(sm=Messages(carState=car, liveTracks=tracks), started_frame=1)
   scene = RealityScene(defaults()['devices']['c4'])
   scene.vehicle_texture = Obj(id=1)
   scene.next_objects = scene.next_style_check = float('inf')
-  monkeypatch.setattr(reality_scene.time, 'monotonic', lambda: 1.2)
+  now = [1.2]
+  monkeypatch.setattr(reality_scene.time, 'monotonic', lambda: now[0])
   monkeypatch.setattr(scene, 'draw_map', lambda *_: None)
   monkeypatch.setattr(rl, 'draw_rectangle_gradient_v', lambda *_: None)
   monkeypatch.setattr(rl, 'draw_texture_pro', lambda *_: None)
   bars = []
+  rings = []
+  monkeypatch.setattr(rl, 'draw_ring', lambda center, *_: rings.append(center.x))
   monkeypatch.setattr(rl, 'draw_rectangle_rec', lambda rect, _color: bars.append(rect.x))
   rect = rl.Rectangle(0, 0, 476, 240)
   scene.draw(rect, state)
   assert len(scene.faces) == 1 and isinstance(scene.faces[0], reality_scene.VehicleStamp)
   assert bars == pytest.approx([rect.width * side for active, side in ((left, .012), (right, .975)) if active])
+  assert rings == pytest.approx([rect.width * (.055 if side == 'left' else .945) for side in corners for _ in range(2)])
+  now[0] = 1.4  # The radar packet expires while carState is still fresh.
+  rings.clear()
+  scene.draw(rect, state)
+  assert not rings and not scene.corners and scene.corner_sides == (False, False)
+
+
+def test_corner_clipping_preserves_real_ranges_and_requires_a_fresh_scan():
+  from openpilot.selfdrive.ui.driving_intent import corner_observations
+  from openpilot.cereal import car
+
+  now = 10.
+  data = car.RadarData.new_message(cornerScanMonoTime=int(now * 1e9), hasDisplayData=True)
+  data.displayPoints = [dict(radarSource=source, dRel=d, yRel=y, measured=measured) for source, d, y, measured in (
+    ('corner180', 0., 3., True), ('corner235', .2, -3., True), ('corner235', .201, -4., True),
+    ('corner430', .2, 2., True), ('corner235', -5., 4., True), ('frontRadar', 0., 5., True))]
+  points, sides = corner_observations(data, now)
+  assert sides == (True, True) and len(points) == 3
+  assert points[0] == pytest.approx((.201, 4.)) and points[1] == pytest.approx((.2, -2.)) and points[2] == (-5., -4.)
+  assert corner_observations(data, now + .5) == ((points[1],), (False, False))
+  data.cornerScanMonoTime = 0
+  assert corner_observations(data, now)[1] == (False, False)
+  data.errors.radarFault = True
+  assert corner_observations(data, now) == ((), (False, False))
 
 
 def test_near_plane_clips_vehicle_faces_before_projection():

@@ -509,6 +509,9 @@ def main(demo=False):
   # The camera-only profile leaves lane changes to the driver. A neutral
   # desire prevents radar-assisted maneuvers from feeding the next model frame.
   vision_only = camera_only(active_planner_mode(CP, params))
+  from openpilot.selfdrive.controls.lib.desire_lib.corner_traffic import CornerTraffic, supported as corner_traffic_supported
+  corner_traffic = CornerTraffic() if not vision_only and corner_traffic_supported(CP, params.get_int('EnableCornerRadar')) else None
+  corner_sm = SubMaster(['liveTracks']) if corner_traffic is not None else None
   DH = DesireHelper(fingerprint=CP.carFingerprint, native_voice_signal=native_indicator(CP) is not None,
                     tesla_auto_signals=CP.brand == "tesla" and bool(CP.flags & TeslaFlags.AUTO_TURN_SIGNALS),
                     boundary_indicator_supported=CP.carFingerprint == 'HYUNDAI_IONIQ_5_PE')
@@ -716,6 +719,13 @@ def main(demo=False):
         radar_now = boot_time_ns()
         radar_turn_sides = {s: occupied_side(sm, s, radar_now) for s in ('left', 'right')}
       if not vision_only:
+        if corner_sm is not None:
+          corner_sm.update(0)
+          now_ns = time.clock_gettime_ns(getattr(time, 'CLOCK_BOOTTIME', time.CLOCK_MONOTONIC))
+          DH.left.corner_clear, DH.right.corner_clear = corner_traffic.update(
+            corner_sm['liveTracks'], corner_sm.logMonoTime['liveTracks'], now_ns,
+            indicator_valid and sm['carState'].canValid and not sm['carState'].canTimeout and
+            corner_sm.valid['liveTracks'] and corner_sm.alive['liveTracks'])
         DH.update(sm['carState'], modelv2_send.modelV2, sm['carControl'].latActive, lane_change_prob, sm['carrotMan'], sm['radarState'],
                   indicator_valid=indicator_valid, indicator_curvature=sm['carControl'].actuators.curvature,
                   indicator_yaw_rate=indicator_yaw_rate,

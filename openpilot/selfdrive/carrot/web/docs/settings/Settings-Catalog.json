@@ -1,6 +1,6 @@
 {
   "catalogCommit": "ad1527ba489150548e7ad26ff37296afae103ce3",
-  "contentHash": "0b009fe097df8c411c9f023e2413b8b46823702f48874586fd789a8e5d88b4b7",
+  "contentHash": "2b4158bd91f1d95e778c69156a3a80cb0ce6eb73315e1aba8d717d4d535a4300",
   "generatedAt": "2026-11-29T16:08:03+00:00",
   "locales": [
     "ko",
@@ -342,8 +342,8 @@
       "hash": "dc940b6776499c5647dca2015e32d2fdbba62b58dc25b750e79dc59b2e4f124a"
     },
     "EN-LaneChange-BSD.md": {
-      "bytes": 2022,
-      "hash": "dc71eafea3e822f8181dcc69bf04818868225022e1f9c4da6661af3973488010"
+      "bytes": 2634,
+      "hash": "ded022f6abf28ef2bc50b988c5448f27be0b83a6e4cd8da34da69fb6539e6af0"
     },
     "EN-LaneChange-LineCheck.md": {
       "bytes": 2080,
@@ -1158,8 +1158,8 @@
       "hash": "921f2c000ff52ad263ce69fc96bac563e012d6a3fe68c0a03755d5b819331492"
     },
     "KO-차선변경-BSD.md": {
-      "bytes": 2071,
-      "hash": "b43fe0c4f355d8f176bc318d4601c9fa8195cafff0eac0207a934eee058fcacf"
+      "bytes": 2846,
+      "hash": "0cab389649da7cc39d21d3716ac33aa8c7cf72999c7a035d5abb56da04c8d47b"
     },
     "KO-차선변경-조향토크-사용.md": {
       "bytes": 2130,
@@ -1846,8 +1846,8 @@
       "hash": "11201f06d8222224ab0d766494236729e858e71c21ba2c0126e18b7ca8df2561"
     },
     "ZH-TW-變道盲點監測-(BSD).md": {
-      "bytes": 1965,
-      "hash": "9fb8f16f6bf858b600f3d71e36d657455f9f9fd1b35391c81f48e755c46d0b5f"
+      "bytes": 2625,
+      "hash": "7969c43d6149f08badd8f9a1ca93c8d490f10e08b58ecede074d3e161b559b69"
     },
     "ZH-TW-變道自定義轉向增大斜率(0).md": {
       "bytes": 2238,
@@ -2110,8 +2110,8 @@
       "hash": "5b083b3d0bef3c147379f4e7046ce56af847fcbdcbdad0bd46c992304c53010f"
     },
     "ZH-变道盲点监测-(BSD).md": {
-      "bytes": 1220,
-      "hash": "5ffa987f071cbc56f1faaa8ba85d3f634589dafcb847787f1b96ad3b12cbd3d2"
+      "bytes": 2108,
+      "hash": "55fe0c046f6e7e70917e37db298fe4d3e81598455162a58cb7ce3e85c55bba41"
     },
     "ZH-变道自定义转向减小斜率(0).md": {
       "bytes": 1456,
@@ -2623,8 +2623,8 @@
     }
   },
   "review": {
-    "current": 28,
-    "needs_review": 135
+    "current": 29,
+    "needs_review": 134
   },
   "schemaVersion": 1,
   "settings": {
@@ -4927,31 +4927,31 @@
       "locales": {
         "en": {
           "anchor": "LaneChangeBsd",
-          "factsHash": "e4ef47cf967046f0cbf5cd9565179628603762c1f787e7a4602db04da0015e57",
+          "factsHash": "486e646969ef8402bba67170483cfd7274461dcaf04d4e69686808c3a75a10cf",
           "page": "EN-LaneChange-BSD.md",
           "reviewStatus": "current"
         },
         "ko": {
           "anchor": "LaneChangeBsd",
-          "factsHash": "8efcf399132ae8f8c8fdde603d643f88bfc018c67b9cadbae7d40c3f4bcfbdf8",
+          "factsHash": "4c0848b2460a5f2f71124d0f6f9117e2ba909bafa5e97711a4110747e89b84cb",
           "page": "KO-차선변경-BSD.md",
           "reviewStatus": "current"
         },
         "zh": {
           "anchor": "LaneChangeBsd",
-          "factsHash": "2661be792476c5c473fdae10e0229645372f6dadba4f2583d5d42d36621dc55d",
+          "factsHash": "48831885b1c785ac697d72cec09468c8536abbc8fd183d81e85b5fdb80ca2c01",
           "page": "ZH-变道盲点监测-(BSD).md",
-          "reviewStatus": "needs_review"
+          "reviewStatus": "current"
         },
         "zh-tw": {
           "anchor": "LaneChangeBsd",
-          "factsHash": "17865f55ad3dd349d045c06eea175c86ba893b01e8f491df284a987296bba0cf",
+          "factsHash": "a29db30b5492717a3e63c05bc104fffcebff8854aad7186ab6e6ed3e71fa8c8b",
           "page": "ZH-TW-變道盲點監測-(BSD).md",
-          "reviewStatus": "needs_review"
+          "reviewStatus": "current"
         }
       },
-      "reviewStatus": "needs_review",
-      "semanticHash": "04954a5af52833d5de668494cc66d168955efdddb321270af7866ff7bd295569"
+      "reviewStatus": "current",
+      "semanticHash": "20ce0fd44bb2044379d5384c8fd2309462fcf5e44a8ed1acd15c363e66e37a02"
     },
     "LaneChangeDelay": {
       "group": "STEER_LANECHANGE",

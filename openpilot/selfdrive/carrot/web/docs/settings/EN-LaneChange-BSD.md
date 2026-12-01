@@ -13,10 +13,10 @@
 
 `LaneChangeBsd`
 
-0:BSD detect(allow steer torque), 1: block steer torque, -1: ignore BSD
+An active blind-spot warning on the requested side always holds entry. An enabled, supported corner radar must also confirm that side is clear. After the warning ends, -1 skips the BSD hold, 0 allows a same-direction steering-torque retry during the hold, and 1 waits until the hold clears.
 
 <!-- CARROT:AUTO:BEGIN LaneChangeBsd -->
-<!-- CARROT:AUTO:SOURCE facts="e4ef47cf967046f0cbf5cd9565179628603762c1f787e7a4602db04da0015e57" semantic="04954a5af52833d5de668494cc66d168955efdddb321270af7866ff7bd295569" review="current" -->
+<!-- CARROT:AUTO:SOURCE facts="486e646969ef8402bba67170483cfd7274461dcaf04d4e69686808c3a75a10cf" semantic="20ce0fd44bb2044379d5384c8fd2309462fcf5e44a8ed1acd15c363e66e37a02" review="current" -->
 <!-- CARROT:SECTION:BEGIN OVERVIEW -->
 - **Type:** Segmented choice
 - **Default:** `0`
@@ -27,15 +27,15 @@
 <!-- CARROT:AUTO:END LaneChangeBsd -->
 
 <!-- CARROT:MANUAL:BEGIN LaneChangeBsd -->
-<!-- CARROT:REVIEW reviewed-for="04954a5af52833d5de668494cc66d168955efdddb321270af7866ff7bd295569" reviewed-at="2026-08-22T10:36:15+09:00" -->
+<!-- CARROT:REVIEW reviewed-for="20ce0fd44bb2044379d5384c8fd2309462fcf5e44a8ed1acd15c363e66e37a02" reviewed-at="2026-12-01T14:23:35+00:00" -->
 <!-- CARROT:SECTION:BEGIN BEHAVIOR -->
 ### Behavior
 
-The selected value changes behavior as follows.
+A blind-spot warning on the requested side holds entry even when the driver applies steering torque. An enabled, supported corner radar must also show the nearby area on that side clear for 0.3 seconds on fresh scans. This setting controls the extra wait after the warning ends.
 
-- `0` — BSD detect(allow steer torque)
-- `1` — block steer torque
-- `-1` — ignore BSD
+- `-1` — Skip the additional BSD hold.
+- `0` — The driver can retry during the hold with steering torque toward the requested lane. Other entry checks still apply.
+- `1` — Wait for the hold to clear before retrying, including with steering torque.
 <!-- CARROT:SECTION:END BEHAVIOR -->
 
 <!-- CARROT:SECTION:BEGIN USAGE -->
