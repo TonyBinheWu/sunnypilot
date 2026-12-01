@@ -375,6 +375,8 @@ window.CarrotTranslations.register("ko", {
     egpu_model_waiting_for_ignition: "시동 대기 중",
     egpu_model_compiling: "eGPU 모델 컴파일 중",
     egpu_model_compiled: "사용 준비 완료",
+    egpu_model_gpu_warming: "eGPU 연결됨 · 모델 로딩 중",
+    egpu_model_gpu_warming_detail: "주행 모델의 첫 출력을 기다리고 있습니다.",
     egpu_model_error: "eGPU 준비 실패",
     egpu_model_checking_detail: "모델 정보를 확인하고 있습니다. openpilot은 계속 사용해도 됩니다.",
     egpu_model_downloading_detail: "주행 중에도 다운로드는 계속됩니다. 끝날 때까지 재시작하거나 전원을 끄지 마세요.",

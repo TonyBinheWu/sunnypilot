@@ -525,6 +525,53 @@ def test_prepare_only_a_previously_selected_lat2v_on_new_boot(monkeypatch, tmp_p
   assert not sunny_models.lat2v_request()
 
 
+@pytest.mark.parametrize('installed', [False, True])
+def test_select_lat2v_requests_external_role_for_next_boot(monkeypatch, tmp_path, installed):
+  from openpilot.system.hardware import usbgpu
+  monkeypatch.setenv('CARROT_BIG_MODEL_DIR', str(tmp_path))
+  monkeypatch.setattr(sunny_models, 'lat2v_supported', lambda: True)
+  monkeypatch.setattr(install, 'ready', lambda: installed)
+  monkeypatch.setattr(usbgpu, 'get_usbgpu_device', lambda: SimpleNamespace(speed_mbps=5000))
+  sunny_models.save('primary', 'internal')
+  params = SimpleNamespace(get_bool=lambda key: key == 'IsOffroad')
+  request = sunny_models.choose_model(True, 'lat2v', lambda: True, params=params)
+  assert not sunny_models.internal_primary()
+  if not installed:
+    assert sunny_models.queue_lat2v()['id'] == request['id']
+    installed = True
+  sunny_models.freeze_boot()
+  cp = SimpleNamespace(notCar=False)
+  assert not sunny_models.lat2v_enabled(False, params, cp)
+  assert sunny_models.lat2v_enabled(True, params, cp)
+  assert not sunny_models.lat2v_enabled(False, params, cp)
+
+
+def test_etcw_only_after_lat2v_failure_and_retry_next_drive(monkeypatch, tmp_path):
+  sunny = sunny_models
+  monkeypatch.setenv('CARROT_BIG_MODEL_DIR', str(tmp_path))
+  monkeypatch.setattr(sunny, 'lat2v_supported', lambda: True)
+  monkeypatch.setattr(install, 'ready', lambda: True)
+  monkeypatch.setattr(sunny, 'etcw_cached', lambda: cached)
+  sunny.queue_lat2v()
+  sunny.freeze_boot()
+  cached = True
+  sunny.choose_drive_fallback()
+  assert sunny.key_for(True, True) == sunny.LAT2V
+  sunny.mark_load(True, sunny.LAT2V)
+  cached = False
+  sunny.choose_drive_fallback()
+  assert sunny.key_for(True, True) == sunny.LAT2V
+  cached = True
+  sunny.choose_drive_fallback()
+  assert sunny.key_for(True) == sunny.LAT2V and sunny.key_for(True, True) == sunny.ETCW
+  sunny.choose_drive_fallback()
+  assert sunny.key_for(True, True) == sunny.LAT2V
+  sunny.mark_load(True, sunny.LAT2V)
+  sunny.mark_load(True, None)  # lat2v recovered before the next ignition.
+  sunny.choose_drive_fallback()
+  assert sunny.key_for(True, True) == sunny.LAT2V
+
+
 def test_parked_install_activates_on_next_ignition_without_another_reboot(monkeypatch, tmp_path):
   from openpilot.system.hardware import usbgpu
   from openpilot.common.sunny_models import lat2v_enabled
@@ -619,10 +666,12 @@ def test_installed_choice_reused_and_interrupted_save_recovered(monkeypatch, tmp
   assert not sunny_models.lat2v_request() and sunny_models.prefs()['big'] == 'lat2v'
   choose('flip-flop')
   assert choose('lat2v') == {} and not sunny_models.lat2v_request()
-  assert sunny_models.internal_primary() and sunny_models.key_for(True, boot=True) is None
+  assert not sunny_models.internal_primary() and sunny_models.key_for(True, boot=True) is None
+  assert sunny_models.internal_primary(True)
   choose('flip-flop')
   installed = False
   choose('lat2v')
+  sunny_models.set_primary('internal', lambda: True)  # An explicit later role selection wins.
   installed = True
   monkeypatch.setattr(sunny_models.library, 'boot_id', lambda: 'second')
   sunny_models.freeze_boot()

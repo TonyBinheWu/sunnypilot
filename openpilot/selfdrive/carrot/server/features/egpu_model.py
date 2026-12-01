@@ -122,6 +122,10 @@ def build_status_payload(params: Any | None = None) -> dict[str, Any]:
   progress = round(min(100.0, max(0.0, downloaded * 100.0 / total)), 1) if total > 0 else None
   engaged = _params_bool(params, "IsEngaged") if params is not None else False
   active = (_params_bool(params, "UsbGpuActive") and not _params_bool(params, "UsbGpuLoading")) if params is not None else False
+  if (compiled and _params_bool(params, 'UsbGpuLoading') and _params_bool(params, 'UsbGpuPresent')
+      and _params_bool(params, 'IsOnroad') and not sunny_models.key_for(True, True)
+      and not sunny_models.internal_primary(True)):
+    state = 'gpu_warming'
   error_code, detail = status.get('error_code'), status.get('detail')
   blocked = manifest is not None and (model_cache_dir() / 'precompiled' / manifest.sha256 / 'rejected').exists()
   rejection = rejection_status(model_cache_dir() / 'precompiled' / manifest.sha256) if same_model else {'blocked': False}

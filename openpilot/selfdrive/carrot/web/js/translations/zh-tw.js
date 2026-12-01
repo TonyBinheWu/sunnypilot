@@ -434,6 +434,8 @@ window.CarrotTranslations.register("zh-tw", {
     egpu_model_waiting_for_ignition: "等待點火",
     egpu_model_compiling: "正在編譯 eGPU 模型",
     egpu_model_compiled: "可以使用",
+    egpu_model_gpu_warming: "eGPU 已連線，模型載入中",
+    egpu_model_gpu_warming_detail: "正在等待駕駛模型送出第一筆結果。",
     egpu_model_error: "需要檢查",
     egpu_model_checking_detail: "正在檢查模型資訊，openpilot 可以繼續使用。",
     egpu_model_downloading_detail: "行駛時可繼續下載。完成前請勿重新啟動或斷電。",

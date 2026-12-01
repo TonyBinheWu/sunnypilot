@@ -359,6 +359,8 @@ window.CarrotTranslations.register("en", {
     egpu_model_waiting_for_ignition: "Waiting for ignition",
     egpu_model_compiling: "Compiling eGPU model",
     egpu_model_compiled: "Ready to use",
+    egpu_model_gpu_warming: "eGPU connected · model loading",
+    egpu_model_gpu_warming_detail: "Waiting for the driving model to publish its first output.",
     egpu_model_error: "eGPU setup failed",
     egpu_model_checking_detail: "Checking the model catalog. You can keep using openpilot.",
     egpu_model_downloading_detail: "Download may continue while driving. Do not restart or power off until it finishes.",

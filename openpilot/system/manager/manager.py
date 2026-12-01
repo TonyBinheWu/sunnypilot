@@ -220,6 +220,11 @@ def manager_thread(update_status: UpdateStatus) -> None:
     started = sm['deviceState'].started
 
     if started and not started_prev:
+      from openpilot.common.sunny_models import choose_drive_fallback
+      try:
+        choose_drive_fallback()
+      except OSError:
+        cloudlog.exception("Unable to update the drive's eGPU selection")
       params.clear_all(ParamKeyFlag.CLEAR_ON_ONROAD_TRANSITION)
     elif not started and started_prev:
       params.clear_all(ParamKeyFlag.CLEAR_ON_OFFROAD_TRANSITION)

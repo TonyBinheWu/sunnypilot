@@ -39,6 +39,20 @@ def test_live_recovery_status_overrides_old_failure_without_offering_reboot(feat
   assert not result['can_restart'] and not result['active']
 
 
+def test_connected_gpu_waits_for_first_output(feature, monkeypatch):
+  flags = {'UsbGpuHardwareSeen', 'UsbGpuPresent', 'UsbGpuLoading', 'IsOnroad'}
+  params = SimpleNamespace(get_bool=flags.__contains__)
+  monkeypatch.setattr(feature.sunny_models, 'key_for', lambda *args: None)
+  monkeypatch.setattr(feature.sunny_models, 'internal_primary', lambda *args: False)
+  waiting = feature.build_status_payload(params)
+  assert waiting['state'] == 'gpu_warming' and not waiting['active']
+  flags.add('UsbGpuStartupFailed')
+  assert feature.build_status_payload(params)['state'] == 'error'
+  flags.difference_update({'UsbGpuLoading', 'UsbGpuStartupFailed'})
+  flags.add('UsbGpuActive')
+  assert feature.build_status_payload(params)['active']
+
+
 def test_active_gpu_wins_over_recovery_status(feature, monkeypatch):
   monkeypatch.setattr(feature, 'read_egpu_recovery', lambda: {'state': 'ready'})
   params = SimpleNamespace(get_bool=lambda key: key in ('UsbGpuHardwareSeen', 'UsbGpuActive'))
@@ -633,7 +647,7 @@ def test_web_model_selector_without_egpu(feature, monkeypatch, tmp_path):
         assert selected['boot'][size] != selected['next'][size]
       assert (await change('large', 'flip-flop')).status == 202
       await app[driving_models.PREPARATION].task
-      assert (await state())['next'] == {'primary': 'internal', 'small': groups['small'][0], 'large': 'flip-flop'}
+      assert (await state())['next'] == {'primary': 'auto', 'small': groups['small'][0], 'large': 'flip-flop'}
       assert not (await state())['lat2v_install']
       result = await change('large', sunny.LAT2V)
       assert result.status == 202 and (await result.json())['lat2v_install'] == {'state': 'queued'}
@@ -646,7 +660,7 @@ def test_web_model_selector_without_egpu(feature, monkeypatch, tmp_path):
       sunny.update_lat2v_request(request_id, 'saved', verified=lambda: True)
       saved = await state()
       assert not saved['lat2v_install'] and saved['next']['large'] == 'lat2v'
-      assert saved['boot']['large'] == 'n16' and saved['next']['primary'] == 'internal'
+      assert saved['boot']['large'] == 'n16' and saved['next']['primary'] == 'auto'
       from openpilot.selfdrive.alpamayo import install as lat2v_install
       monkeypatch.setattr(lat2v_install, 'ready', lambda: True)
       result = await change('large', sunny.LAT2V)

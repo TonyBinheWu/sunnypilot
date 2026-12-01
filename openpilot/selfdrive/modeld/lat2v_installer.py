@@ -35,11 +35,31 @@ def prepare_once(params, request):
 def main():
   from openpilot.common.params import Params
   params = Params()
-  while request := sunny.lat2v_request():
-    delay = prepare_once(params, request)
-    if delay is None:
+  while True:
+    if request := sunny.lat2v_request():
+      delay = prepare_once(params, request)
+      if delay is None and sunny.lat2v_request():
+        return
+      if delay is not None:
+        time.sleep(delay)
+      continue
+    if not sunny.etcw_prepare_needed():
       return
-    time.sleep(delay)
+    mode = carrot.parking_mode(params)
+    def allowed():
+      return mode is not None and carrot.strictly_parked(params, mode) and sunny.key_for(True) == sunny.LAT2V and not sunny.internal_primary()
+    if not allowed():
+      return
+    try:
+      sunny.prepare_catalog_model(True, sunny.ETCW, allowed)
+      if allowed():
+        sunny.library.atomic_json(sunny.directory() / 'etcw-ready.json', {
+          'sha256': sunny.catalog()[sunny.ETCW]['sha256'], 'mtime_ns': sunny.model_file(sunny.ETCW).stat().st_mtime_ns})
+      return
+    except (OSError, RuntimeError, ValueError):
+      if not allowed():
+        return
+      time.sleep(60)
 
 
 if __name__ == '__main__':

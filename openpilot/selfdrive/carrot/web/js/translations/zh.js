@@ -266,6 +266,8 @@ window.CarrotTranslations.register("zh", {
     egpu_model_waiting_for_ignition: "等待点火",
     egpu_model_compiling: "正在编译 eGPU 模型",
     egpu_model_compiled: "可以使用",
+    egpu_model_gpu_warming: "eGPU 已连接，模型加载中",
+    egpu_model_gpu_warming_detail: "正在等待驾驶模型输出第一笔结果。",
     egpu_model_installed: "软件包已安装",
     egpu_model_installed_detail: "车机已准备好此软件包。上方的模型选择器显示当前实际输出驾驶预测的模型。",
     egpu_model_error: "需要检查",

@@ -41,6 +41,8 @@ const FALLBACK_STRINGS = {
   waiting_for_ignition: "Waiting for ignition",
   compiling: "Compiling eGPU model",
   compiled: "Ready to use",
+  gpu_warming: "eGPU connected · model loading",
+  gpu_warming_detail: "Waiting for the driving model to publish its first output.",
   error: "eGPU setup failed",
   runtime_error: "eGPU unavailable",
   recovery_restart: "Once parked, open User / System below and press Reboot once. If this happens again, send a screenshot of this card for support.",
