@@ -228,6 +228,9 @@ class CarController(CarControllerBase):
     self.CAN = CanBus(CP)
     self.params = CarControllerParams(CP)
     self.ev6_adas_torque = uses_ev6_adas_torque(CP)
+    self.ioniq5_camera_torque = (CP.carFingerprint == CAR.HYUNDAI_IONIQ_5 and CP.steerControlType == "torque"
+                                 and bool(CP.flags & HyundaiFlags.CANFD_HDA2) and bool(CP.flags & HyundaiFlags.CAMERA_SCC)
+                                 and not bool(CP.flags & HyundaiFlags.ANGLE_CONTROL))
     self.default_steer_max = EV6_LOW_SPEED_TORQUE_MAX if self.ev6_adas_torque else self.params.STEER_MAX
     self.low_speed_steer_reserve = LowSpeedSteerReserve()
     self.reserve_supported = supports_reserve(CP)
@@ -442,6 +445,12 @@ class CarController(CarControllerBase):
         # Panda can see driver torque or wheel-speed changes before the host.
         # Keep each increase within the factory rate even while using the reserve.
         self.params.STEER_DELTA_UP = self.steerDeltaUpOrg
+    if self.ioniq5_camera_torque:
+      # The camera LFA path must stay within the base Panda envelope even
+      # when a saved manual tune or low-speed reserve requests more torque.
+      reserve_max = min(reserve_max, self.default_steer_max)
+      self.params.STEER_DELTA_UP = min(self.params.STEER_DELTA_UP, self.steerDeltaUpOrg)
+      self.params.STEER_DELTA_DOWN = self.steerDeltaDownOrg
     apply_torque = apply_driver_steer_torque_limits(new_torque, self.apply_torque_last, CS.out.steeringTorque,
                                                    self.params, steer_max=reserve_max)
 
