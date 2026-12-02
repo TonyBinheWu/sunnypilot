@@ -168,23 +168,31 @@ def get_usbgpu_power_status(timeout_ms: int = 2000) -> UsbGpuPowerStatus | None:
       usb.util.dispose_resources(device)
 
 
-def check_usbgpu_power(devices_path: Path = USB_DEVICES_PATH) -> str | None:
-  """Check switched GPU power without changing PCIe or USB bridge state."""
+def usbgpu_power_snapshot(devices_path: Path = USB_DEVICES_PATH) -> tuple[str | None, dict]:
+  """Read the bridge and supply once, preserving only the values actually measured."""
   device = get_usbgpu_device(devices_path)
   if device is None:
-    return "USB not connected"
+    return "USB not connected", {}
+  sample = {"bridge_mbps": device.speed_mbps, "firmware": device.product}
   if device.speed_mbps < 5000:
-    return f"USB link {device.speed_mbps} Mbps"
+    return f"USB link {device.speed_mbps} Mbps", sample
   if not is_current_usbgpu_firmware(device.product):
-    return "firmware mismatch"
+    return "firmware mismatch", sample
 
   try:
     status = get_usbgpu_power_status()
   except Exception as exc:
-    return f"power status unavailable: {exc}"
+    return f"power status unavailable: {exc}", sample
   if status is None:
-    return "USB not connected"
-  return status.supply_problem()
+    return "USB not connected", sample
+  sample.update(voltage_mv=status.voltage_mv, current_ma=status.current_ma, fault=status.fault)
+  return status.supply_problem(), sample
+
+
+def check_usbgpu_power(devices_path: Path = USB_DEVICES_PATH) -> str | None:
+  """Check switched GPU power without changing PCIe or USB bridge state."""
+  problem, _ = usbgpu_power_snapshot(devices_path)
+  return problem
 
 
 def check_usbgpu(devices_path: Path = USB_DEVICES_PATH, timeout: float = 15.0,

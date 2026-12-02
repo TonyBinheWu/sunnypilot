@@ -118,6 +118,9 @@ def test_check_usbgpu_power_uses_firmware_rail_status(monkeypatch, tmp_path):
   monkeypatch.setattr(usbgpu, "get_usbgpu_power_status",
                       lambda: usbgpu.UsbGpuPowerStatus(12100, 850, False))
   assert usbgpu.check_usbgpu_power(tmp_path) is None
+  assert usbgpu.usbgpu_power_snapshot(tmp_path) == (None, {
+    "bridge_mbps": 5000, "firmware": "custom ed4e39b7-CLEAN", "voltage_mv": 12100, "current_ma": 850, "fault": False,
+  })
 
   monkeypatch.setattr(usbgpu, "get_usbgpu_power_status",
                       lambda: usbgpu.UsbGpuPowerStatus(120, 0, False))
@@ -126,6 +129,8 @@ def test_check_usbgpu_power_uses_firmware_rail_status(monkeypatch, tmp_path):
   monkeypatch.setattr(usbgpu, "get_usbgpu_power_status",
                       lambda: usbgpu.UsbGpuPowerStatus(11900, 0, True))
   assert usbgpu.check_usbgpu_power(tmp_path) == "eGPU power fault (11900 mV, 0 mA)"
+  monkeypatch.setattr(usbgpu, "get_usbgpu_power_status", lambda: None)
+  assert usbgpu.usbgpu_power_snapshot(tmp_path) == ("USB not connected", {"bridge_mbps": 5000, "firmware": "custom ed4e39b7-CLEAN"})
 
 
 def test_check_usbgpu_reports_new_link_errors(monkeypatch):

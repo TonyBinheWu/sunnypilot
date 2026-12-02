@@ -32,7 +32,7 @@ def _reap_worker(process):
 
 
 class PrecompiledModelState:
-  def __init__(self, cam_w: int, cam_h: int, pkl_path: Path, *, recovery_cancel=None):
+  def __init__(self, cam_w: int, cam_h: int, pkl_path: Path, *, recovery_cancel=None, validation_probe=False):
     self.pkl_path = pkl_path
     self.key = pkl_path.parent.name
     self.process = None
@@ -47,6 +47,7 @@ class PrecompiledModelState:
     self.last_good_time = None
     self.held_output = False
     self.recovery_cancel = recovery_cancel
+    self.validation_probe = validation_probe
     self.parser = Parser()
     self.prev_desire = np.zeros(ModelConstants.DESIRE_LEN, dtype=np.float32)
     # A named temporary file permits independently opened mmap in the worker.
@@ -71,10 +72,15 @@ class PrecompiledModelState:
     except BaseException as exc:
       self.failed = True
       self.close()
-      if isinstance(exc, Exception) and not (self.recovery_cancel is not None and self.recovery_cancel.is_set()):
-        from openpilot.selfdrive.modeld.precompiled_model import record_failure
-        record_failure(self.pkl_path, exc, 'load')
+      self._record_failure(exc, 'load')
       raise
+
+  def _record_failure(self, exc, phase):
+    # Manager shutdown and cancelled recovery are not model failures.
+    cancel = getattr(self, 'recovery_cancel', None)
+    if isinstance(exc, Exception) and not (cancel is not None and cancel.is_set()):
+      from openpilot.selfdrive.modeld.precompiled_model import record_failure
+      record_failure(self.pkl_path, exc, phase, validation_probe=getattr(self, 'validation_probe', False))
 
   def _receive(self, timeout: float) -> bytes:
     with selectors.DefaultSelector() as selector:
@@ -145,12 +151,7 @@ class PrecompiledModelState:
     except BaseException as exc:
       self.failed = True
       self.close()
-      # The manager sends SIGINT when ignition turns off. KeyboardInterrupt and
-      # SystemExit release the worker but must not blacklist a healthy artifact.
-      cancel = getattr(self, 'recovery_cancel', None)
-      if isinstance(exc, Exception) and not (cancel is not None and cancel.is_set()):
-        from openpilot.selfdrive.modeld.precompiled_model import record_failure
-        record_failure(self.pkl_path, exc, 'inference')
+      self._record_failure(exc, 'inference')
       raise
     if 'prev_feat' in self.views:
       self.views['prev_feat'][:] = result[self.output_slices['hidden_state']]
@@ -199,14 +200,14 @@ class PrecompiledModelState:
       self.close()
 
 
-def smoke_test(path: Path, camera_sizes=((1928, 1208), (1344, 760)), runs=5):
+def smoke_test(path: Path, camera_sizes=((1928, 1208), (1344, 760)), runs=5, *, validation_probe=False):
   """Load and execute the exact downloaded graph, without compiling model kernels."""
   from types import SimpleNamespace
   import time
   results = []
   for width, height in camera_sizes:
     started = time.monotonic()
-    model = PrecompiledModelState(width, height, path)
+    model = PrecompiledModelState(width, height, path, validation_probe=validation_probe)
     load_seconds = time.monotonic() - started
     try:
       frames = {k: SimpleNamespace(data=np.zeros(model.frame_size, dtype=np.uint8)) for k in ('img', 'big_img')}
@@ -226,6 +227,39 @@ def smoke_test(path: Path, camera_sizes=((1928, 1208), (1344, 760)), runs=5):
   return results
 
 
+def boot_smoke_test(path: Path, camera_sizes):
+  """Repeat the full validation once if a verified USB runtime loses a transfer."""
+  from openpilot.selfdrive.modeld.egpu_events import error_summary, log_event
+  from openpilot.selfdrive.modeld.egpu_usb_wait import usb_transfer_timeout
+  from openpilot.selfdrive.modeld.precompiled_model import gpu_usb_link_failure
+
+  sizes = tuple(camera_sizes)
+  try:
+    return smoke_test(path, sizes, validation_probe=True)
+  except RuntimeError as exc:
+    try:
+      manifest = json.loads((path.parent / 'installed.json').read_text())
+    except (OSError, ValueError):
+      manifest = None
+    runtime = manifest.get('runtime') if isinstance(manifest, dict) else None
+    if (not isinstance(runtime, dict) or (path.parent / 'rejected').exists() or
+        not (gpu_usb_link_failure(str(exc), manifest) or usb_transfer_timeout(str(exc), runtime.get('sha256')))):
+      raise
+
+    # The failed worker is closed by smoke_test. Check the bridge before
+    # allocating another GPU context, within the manager's original timeout.
+    try:
+      from openpilot.system.hardware.usbgpu import check_usbgpu_power
+      problem = check_usbgpu_power()
+    except Exception as probe_error:
+      problem = f'bridge check unavailable: {probe_error}'
+    log_event('boot_validation_usb_check', error=error_summary(exc), bridge=problem or 'ready', retry=problem is None)
+    if problem is not None:
+      raise
+
+  return smoke_test(path, sizes)
+
+
 if __name__ == '__main__':
   import argparse
   parser = argparse.ArgumentParser(description='Validate a precompiled model on selected camera resolutions')
@@ -233,4 +267,4 @@ if __name__ == '__main__':
   parser.add_argument('--camera', action='append', choices=('1928x1208', '1344x760'))
   args = parser.parse_args()
   sizes = tuple(tuple(map(int, size.split('x'))) for size in (args.camera or ('1928x1208', '1344x760')))
-  print(json.dumps(smoke_test(args.path, camera_sizes=sizes), indent=2))
+  print(json.dumps(boot_smoke_test(args.path, camera_sizes=sizes), indent=2))

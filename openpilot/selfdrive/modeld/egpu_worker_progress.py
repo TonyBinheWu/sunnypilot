@@ -69,7 +69,9 @@ def worker_snapshot(path: Path, pid: int, proc_root: Path = Path('/proc')) -> di
 
 def runtime_failure_code(error: str, runtime_sha256: str | None = None) -> str:
   # The isolated worker also imports WorkerProgress without the openpilot package on its path.
-  from openpilot.selfdrive.modeld.egpu_usb_wait import usb_link_error
+  from openpilot.selfdrive.modeld.egpu_usb_wait import usb_link_error, usb_transfer_timeout
+  if usb_transfer_timeout(error, runtime_sha256):
+    return 'timeout'
   if usb_link_error(error, runtime_sha256):
     return 'usb'
   text = error.rstrip().rpartition('\n')[2].lower()
@@ -125,7 +127,8 @@ def saved_failure(cache: Path, sha: str, *, current_only: bool = False) -> dict:
         runtime_sha = installed_sha
     if current_only and (scope != 'current' or not same_runtime):
       return {}
-    report = {key: value[key] for key in ('time', 'phase', 'rejected', 'classification', 'pickle_sha256', 'error', 'boot_id', 'worker') if key in value}
+    report = {key: value[key] for key in ('time', 'phase', 'rejected', 'classification', 'pickle_sha256', 'error', 'boot_id',
+                                           'worker', 'usb_after_failure') if key in value}
     return {**report, 'boot_scope': scope, 'runtime_sha256': runtime_sha, 'error_code': runtime_failure_code(value['error'], runtime_sha)}
   except (OSError, ValueError, TypeError, AttributeError, KeyError):
     return {}

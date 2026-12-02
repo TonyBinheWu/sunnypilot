@@ -25,6 +25,11 @@ def usb_link_error(detail: str, runtime_sha256: str | None) -> bool:
           re.fullmatch(r'(?:RuntimeError: )?AMD(?::[0-9]+)? failed with -?1', terminal_error_line(detail)) is not None)
 
 
+def usb_transfer_timeout(detail: str, runtime_sha256: str | None) -> bool:
+  return (isinstance(runtime_sha256, str) and runtime_sha256 in VERIFIED_USB_RUNTIMES and
+          re.fullmatch(r'(?:RuntimeError: )?AMD(?::[0-9]+)? failed with -7', terminal_error_line(detail)) is not None)
+
+
 def usb_sleep(self, timeout):
   time.sleep(SLEEP_SECONDS)
 

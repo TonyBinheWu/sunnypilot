@@ -1,5 +1,6 @@
 """Boot boundary and integrity checks for persisted numerical failures."""
 import json
+import sys
 from types import SimpleNamespace
 
 import pytest
@@ -17,6 +18,28 @@ BRIDGE_SETUP_ERROR = '''Traceback (most recent call last):
     raise RuntimeError(message)
 RuntimeError: TLP completion status: Unsupported Request: 0x1000018
 '''
+
+
+def test_usb_failure_export_retains_post_validation_power_sample(tmp_path, monkeypatch):
+  sha = 'a' * 64
+  root = tmp_path / 'precompiled' / sha
+  root.mkdir(parents=True)
+  (root / 'installed.json').write_text(json.dumps({'pickle': {'sha256': sha}, 'runtime': {'sha256': RUNTIME_SHA}}))
+  sample = {'bridge_mbps': 5000, 'voltage_mv': 685, 'current_ma': 1, 'fault': False}
+  checks = []
+  def probe():
+    checks.append(True)
+    return '12V off (685 mV)', sample
+
+  monkeypatch.setitem(sys.modules, 'openpilot.system.hardware.usbgpu', SimpleNamespace(usbgpu_power_snapshot=probe))
+  for phase in ('inference', 'boot_validation'):
+    assert not pm.record_failure(root / 'model.pkl', 'RuntimeError: AMD failed with -1', phase)
+    evidence = egpu_worker_progress.saved_failure(tmp_path, sha)
+    assert evidence['error_code'] == 'usb'
+    if phase == 'inference':
+      assert not checks and 'usb_after_failure' not in evidence
+    else:
+      assert checks == [True] and evidence['usb_after_failure'] == {**sample, 'status': '12V off (685 mV)'}
 
 
 @pytest.mark.parametrize('phase', ['load', 'boot_validation'])
@@ -108,6 +131,59 @@ def test_n16_disconnected_during_output_readback(tmp_path, monkeypatch):
   assert not pm.retry_usb_rejection(tmp_path, 'b' * 64)
   assert not pm.gpu_restart_failure(error + 'ValueError: checksum mismatch', manifest)
   assert not pm.gpu_restart_failure(error, {'runtime': {'sha256': 'unknown'}})
+
+
+def test_n16_output_readback_timeout_with_cleanup_retries_offline(tmp_path, monkeypatch):
+  from openpilot.selfdrive.modeld import egpu_usb_wait as usb
+  from openpilot.selfdrive.modeld.big_model import BigModelManifest
+  # The nested worker reports a driver timeout, and resource_tracker adds two stderr lines after the traceback.
+  error = ('[eGPU] {"phase":"inference","classification":"device_restart_required"}\n'
+           'Traceback (most recent call last):\n  result = self.copy_outputs().numpy()\nRuntimeError: AMD failed with -7\n\n'
+           '/usr/lib/python3.12/multiprocessing/resource_tracker.py:254: UserWarning: resource_tracker: '
+           "There appear to be 6 leaked semaphore objects to clean up at shutdown\n"
+           "  warnings.warn('resource_tracker: There appear to be %d '\n")
+  value, data = catalog(generic=True)
+  sha, runtime = value['pickle']['sha256'], value['runtime']['sha256']
+  model = BigModelManifest('test', 'selected.pkl', len(data['pickle']), sha, 'https://nas.example/weights/pickle')
+  monkeypatch.setattr(usb, 'VERIFIED_USB_RUNTIMES', frozenset([runtime]))
+  monkeypatch.setattr(pm, 'VERIFIED_USB_RUNTIMES', frozenset([runtime]))
+  def online(request, **kwargs):
+    name = request.full_url.rsplit('/', 1)[-1]
+    return Response(json.dumps(value).encode() if name == 'precompiled.json' else data[name])
+  monkeypatch.setattr(pm, 'urlopen', online)
+  monkeypatch.setattr(egpu_worker_progress, 'boot_identity', lambda: 'first')
+  monkeypatch.setitem(sys.modules, 'openpilot.system.hardware.usbgpu', SimpleNamespace(usbgpu_power_snapshot=lambda: (None, {'bridge_mbps': 5000})))
+  path = pm.ensure_precompiled(model, tmp_path)
+  assert not pm.record_failure(path, error, 'inference', validation_probe=True)
+  assert not (path.parent / 'rejected').exists()
+  assert pm.record_failure(path, error, 'boot_validation')
+  failure = egpu_worker_progress.saved_failure(tmp_path, sha)
+  assert (failure['error_code'], failure['classification'], failure['usb_after_failure']['bridge_mbps']) == ('timeout', 'device_restart_required', 5000)
+  # Migrate the already installed release's verdict without rewriting its evidence.
+  report = path.parent / 'last_failure.json'
+  failure = json.loads(report.read_bytes()) | {'classification': 'artifact_blocked'}
+  report.write_text(json.dumps(failure))
+  assert rejection.rejection_status(path.parent)['reason'] == 'device_restart_required'
+  assert pm.ensure_precompiled(model, tmp_path) is None
+  monkeypatch.setattr(egpu_worker_progress, 'boot_identity', lambda: 'second')
+  receipt = path.parent / 'boot_validation.json'
+  receipt.write_text('{"key":"old"}')
+  # An offline retry still checks same-sized local files. Leave the marker in
+  # place if damaged data needs to be downloaded while the car is offline.
+  path.write_bytes(b'x' * len(data['pickle']))
+  def offline(request, **kwargs):
+    assert request.full_url == model.url
+    raise OSError('offline')
+  monkeypatch.setattr(pm, 'urlopen', offline)
+  with pytest.raises(OSError, match='offline'):
+    pm.ensure_precompiled(model, tmp_path)
+  assert (path.parent / 'rejected').exists() and not receipt.exists()
+  path.write_bytes(data['pickle'])
+  monkeypatch.setattr(pm, 'urlopen', lambda *a, **kw: pytest.fail('verified USB retry should work offline'))
+  assert pm.ensure_precompiled(model, tmp_path) == pm.installed(model, tmp_path) == path
+  assert not receipt.exists() and json.loads(report.read_bytes()) == failure
+  assert not usb.usb_transfer_timeout(error + 'ValueError: bad output', runtime)
+  assert not usb.usb_transfer_timeout(error, 'different-runtime')
 
 
 @pytest.mark.parametrize('runtime', sorted(VERIFIED_USB_RUNTIMES))

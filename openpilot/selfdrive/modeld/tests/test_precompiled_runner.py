@@ -9,6 +9,81 @@ import numpy as np
 import pytest
 
 from openpilot.selfdrive.modeld import precompiled_runner as runner
+from openpilot.selfdrive.modeld.egpu_usb_wait import RUNTIME_SHA
+
+
+@pytest.mark.parametrize('terminal', ['AMD failed with -1', 'AMD failed with -7'])
+def test_boot_usb_retry_repeats_all_resolutions_with_fresh_workers(tmp_path, monkeypatch, terminal):
+  (tmp_path / 'installed.json').write_text(json.dumps({'runtime': {'sha256': RUNTIME_SHA}}))
+  workers = []
+  class Worker:
+    frame_size, checkpoint = 16, 'test'
+
+    def __init__(self, width, height, path, *, validation_probe):
+      assert all(w.closed for w in workers)
+      assert validation_probe == (len(workers) < 2)
+      self.camera, self.frames, self.closed = (width, height), 0, False
+      workers.append(self)
+
+    def run(self, *args):
+      self.frames += 1
+      if len(workers) == 2 and self.frames == 3:
+        raise RuntimeError(terminal)
+      return {}
+
+    def close(self):
+      self.closed = True
+
+  def check_power():
+    assert len(workers) == 2 and all(w.closed for w in workers)
+    return None
+
+  monkeypatch.setitem(sys.modules, 'openpilot.system.hardware.usbgpu', SimpleNamespace(check_usbgpu_power=check_power))
+  monkeypatch.setattr(runner, 'PrecompiledModelState', Worker)
+  sizes = [(1928, 1208), (1344, 760)]
+  results = runner.boot_smoke_test(tmp_path / 'model.pkl', iter(sizes))
+  assert [w.camera for w in workers] == sizes * 2
+  assert [w.frames for w in workers] == [5, 3, 5, 5] and all(w.closed for w in workers)
+  assert [(tuple(r['camera']), len(r['inference_seconds'])) for r in results] == [(size, 5) for size in sizes]
+
+
+@pytest.mark.parametrize('error,runtime,rejected,bridge,probes,attempts', [
+  (RuntimeError('AMD failed with -1'), RUNTIME_SHA, False, None, 1, 2),
+  (RuntimeError('AMD failed with -7'), RUNTIME_SHA, False, None, 1, 2),
+  (RuntimeError('AMD failed with -7'), RUNTIME_SHA, False, '12V off (685 mV)', 1, 1),
+  (RuntimeError('AMD failed with -7'), RUNTIME_SHA, True, None, 0, 1),
+  (RuntimeError('AMD failed with -7'), 'unknown', False, None, 0, 1),
+  (RuntimeError('AMD failed with -1'), RUNTIME_SHA, False, '12V off (685 mV)', 1, 1),
+  (RuntimeError('AMD failed with -1'), RUNTIME_SHA, False, OSError('probe failed'), 1, 1),
+  (RuntimeError('AMD failed with -1'), RUNTIME_SHA, True, None, 0, 1),
+  (RuntimeError('AMD failed with -1'), 'unknown', False, None, 0, 1),
+  (RuntimeError('AMD failed with -1'), None, False, None, 0, 1),
+  (RuntimeError('AMD failed with -4'), RUNTIME_SHA, False, None, 0, 1),
+  (ValueError('non-finite model output'), RUNTIME_SHA, False, None, 0, 1),
+])
+def test_boot_usb_retry_preserves_failure(tmp_path, monkeypatch, error, runtime, rejected, bridge, probes, attempts):
+  if runtime is not None:
+    (tmp_path / 'installed.json').write_text(json.dumps({'runtime': {'sha256': runtime}}))
+  if rejected:
+    (tmp_path / 'rejected').touch()
+  calls, checks = [], []
+  def smoke(path, sizes, *, validation_probe=False):
+    calls.append(validation_probe)
+    raise error
+
+  def check_power():
+    checks.append(True)
+    if isinstance(bridge, Exception):
+      raise bridge
+    return bridge
+
+  monkeypatch.setitem(sys.modules, 'openpilot.system.hardware.usbgpu', SimpleNamespace(check_usbgpu_power=check_power))
+  monkeypatch.setattr(runner, 'smoke_test', smoke)
+  with pytest.raises(type(error)) as failure:
+    runner.boot_smoke_test(tmp_path / 'model.pkl', [(1344, 760)])
+  assert failure.value is error
+  assert len(calls) == attempts and len(checks) == probes
+  assert calls == [True, False][:attempts]
 
 
 @pytest.mark.parametrize('cancel_mid_line', [False, True])
@@ -308,7 +383,7 @@ def test_hold_protocol_keeps_old_timestamp_and_desire_without_parsing(monkeypatc
   monkeypatch.setattr(runner.time, 'monotonic', lambda: clock.now)
   monkeypatch.setattr(model, 'close', lambda: None)
   from openpilot.selfdrive.modeld import precompiled_model
-  monkeypatch.setattr(precompiled_model, 'record_failure', lambda *a: None)
+  monkeypatch.setattr(precompiled_model, 'record_failure', lambda *a, **kw: None)
   model.pkl_path = Path('unused.pkl')
   frames = {name: SimpleNamespace(data=np.zeros(16, np.uint8)) for name in ('img', 'big_img')}
   transforms = {name: np.eye(3, dtype=np.float32) for name in frames}

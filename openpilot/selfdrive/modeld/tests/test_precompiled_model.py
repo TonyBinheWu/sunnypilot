@@ -20,10 +20,10 @@ class Response(io.BytesIO):
 BOOTLOADER_TIMEOUT = 'TimeoutError: BL not ready. Timed out after 10000 ms, condition not met: 0 != 2147483648\n'
 
 
-def catalog():
+def catalog(*, generic=False):
   runtime = io.BytesIO()
   with tarfile.open(fileobj=runtime, mode='w:gz') as tar:
-    for name in ['model_runtime.py', 'tinygrad/__init__.py']:
+    for name in ('examples/openpilot/compile_warp.py' if generic else 'model_runtime.py', 'tinygrad/__init__.py'):
       entry = tarfile.TarInfo(name)
       entry.size = 1
       tar.addfile(entry, io.BytesIO(b'\n'))
@@ -32,6 +32,9 @@ def catalog():
            'camera_resolutions': [[1928, 1208], [1344, 760]], 'onnx_sha256': 'a' * 64, 'model_checkpoint': 'checkpoint'}
   for name, content in data.items():
     value[name] = {'url': name, 'sha256': hashlib.sha256(content).hexdigest(), 'size': len(content)}
+  if generic:
+    del value['onnx_sha256']
+    value.update(format='comma-generic-onnx', model_sha256=value['pickle']['sha256'])
   return value, data
 
 
@@ -122,17 +125,7 @@ def test_generic_catalog_is_bound_to_the_pickle_hash():
 
 def test_generic_install_reuses_verified_download(tmp_path, monkeypatch):
   from openpilot.selfdrive.modeld.big_model import BigModelManifest, model_path
-  value, data = catalog()
-  value.update(format='comma-generic-onnx', model_sha256=value['pickle']['sha256'])
-  # The new runtime carries upstream's warp compiler in place of the old fused module.
-  runtime = io.BytesIO()
-  with tarfile.open(fileobj=runtime, mode='w:gz') as tar:
-    for name in ('examples/openpilot/compile_warp.py', 'tinygrad/__init__.py'):
-      entry = tarfile.TarInfo(name)
-      entry.size = 1
-      tar.addfile(entry, io.BytesIO(b'\n'))
-  data['runtime'] = runtime.getvalue()
-  value['runtime'].update(size=len(data['runtime']), sha256=hashlib.sha256(data['runtime']).hexdigest())
+  value, data = catalog(generic=True)
   model = BigModelManifest('v3', 'big_driving_tinygrad.pkl', len(data['pickle']), value['model_sha256'],
                            'https://nas.example/v3/big_driving_tinygrad.pkl')
   model_path(model, tmp_path).write_bytes(data['pickle'])
