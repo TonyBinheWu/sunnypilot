@@ -5,6 +5,7 @@ from numbers import Number
 
 from openpilot.cereal import car, log
 import openpilot.cereal.messaging as messaging
+from openpilot.common import sunny_models
 from openpilot.common.constants import CV
 from openpilot.common.driving_planner import SUNNY_PROFILES, active_planner_mode, camera_only
 from openpilot.common.params import Params
@@ -107,6 +108,7 @@ class Controls:
     }
 
     self.LoC = LongControl(self.CP)
+    self.lat2v2_selected = sunny_models.key_for(True, boot=True) == sunny_models.ETCW_CHOICE
     self.VM = VehicleModel(self.CP)
     self.LaC: LatControl
     if self.CP.steerControlType == car.CarParams.SteerControlType.angle:
@@ -214,7 +216,12 @@ class Controls:
     t_since_plan = (self.sm.frame - self.sm.recv_frame['longitudinalPlan']) * DT_CTRL
     vision_only = long_plan.plannerProfile in ('visionE2e', 'sunnyVision')
     control_leads = long_plan.cameraLeadState if vision_only else self.sm['radarState']
-    accel, aTarget, jerk = self.LoC.update(CC.longActive, CS, long_plan, pid_accel_limits, t_since_plan, control_leads)
+    model_stop = (self.lat2v2_selected and model_v2.actionModelSource == 'usbGpu' and model_v2.actionModelId == sunny_models.ETCW
+                  and self.sm.all_checks(['carState', 'modelV2', 'longitudinalPlan'])
+                  and (vision_only or self.sm.all_checks(['radarState']))
+                  and abs(self.sm.logMonoTime['modelV2'] - long_plan.modelMonoTime) <= 150_000_000)
+    accel, aTarget, jerk = self.LoC.update(CC.longActive, CS, long_plan, pid_accel_limits, t_since_plan, control_leads,
+                                           model_stop=model_stop)
     actuators.longControlState = self.LoC.long_control_state
     actuators.accel = float(accel)
     actuators.aTarget = float(aTarget)

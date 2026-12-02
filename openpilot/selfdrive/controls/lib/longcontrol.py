@@ -11,6 +11,9 @@ from openpilot.selfdrive.controls.lib.cruise_coasting import (
 )
 
 CONTROL_N_T_IDX = ModelConstants.T_IDXS[:CONTROL_N]
+STOP_APPROACH_TIME = 1.25  # seconds to stop at the current deceleration
+START_CONFIRM_NS = 150_000_000
+MAX_PLAN_GAP_NS = 100_000_000
 
 HYUNDAI_LONGITUDINAL_KP = 1.0
 HYUNDAI_LONGITUDINAL_KI = 0.0
@@ -61,6 +64,7 @@ class LongControl:
                              (CP.longitudinalTuning.kiBP, CP.longitudinalTuning.kiV),
                              k_f=CP.longitudinalTuning.kf, rate=1 / DT_CTRL)
     self.last_output_accel = 0.0
+    self.first_go_plan_ns = self.last_go_plan_ns = 0
     self.coasting = CruiseCoastingControl()
 
     self.stopping_accel = CP.stopAccel
@@ -97,15 +101,32 @@ class LongControl:
     self.pid.reset()
     self.coasting.reset()
 
-  def update(self, active, CS, long_plan, accel_limits, t_since_plan, radarState):
-
+  def update(self, active, CS, long_plan, accel_limits, t_since_plan, radarState, *, model_stop=False):
+    """Update the longitudinal state machine and acceleration controller."""
     soft_hold_active = CS.softHoldActive > 0
     a_target_ff = long_plan.aTarget
     v_target_now = long_plan.vTargetNow
     j_target_now = long_plan.jTargetNow
     should_stop = long_plan.shouldStop
+    model_stop = (model_stop and active and self.CP.openpilotLongitudinalControl and CS.canValid and not CS.canTimeout
+                  and CS.gearShifter == 'drive' and not (CS.brakePressed or CS.gasPressed or soft_hold_active)
+                  and 0 <= t_since_plan <= MAX_PLAN_AGE and long_plan.modelMonoTime > 0
+                  and all(map(math.isfinite, (CS.vEgo, CS.aEgo, a_target_ff))))
+    collision_alert = model_stop and (long_plan.fcw or CS.stockAeb or CS.stockFcw)
+    stationary_hold = model_stop and self.long_control_state == LongCtrlState.stopping and CS.standstill and abs(CS.vEgo) <= .1
+    if stationary_hold and collision_alert:
+      should_stop = True
+    # Only confirm a release from a stationary hold. A stop request takes effect
+    # on its first frame. Re-reading one plan at 100 Hz cannot confirm a launch.
+    if stationary_hold and not (should_stop or CS.cruiseState.standstill):
+      stamp = long_plan.modelMonoTime
+      if not self.first_go_plan_ns or not 0 <= stamp - self.last_go_plan_ns <= MAX_PLAN_GAP_NS:
+        self.first_go_plan_ns = stamp
+      self.last_go_plan_ns = stamp
+      should_stop = stamp - self.first_go_plan_ns < START_CONFIRM_NS
+    else:
+      self.first_go_plan_ns = self.last_go_plan_ns = 0
 
-    """Update longitudinal control. This updates the state machine and runs a PID loop"""
     self.pid.neg_limit = accel_limits[0]
     self.pid.pos_limit = accel_limits[1]
 
@@ -124,8 +145,16 @@ class LongControl:
 
       if soft_hold_active:
         output_accel = self.CP.stopAccel
-      # Restore the original one-way ramp. Do not unwind stronger braking.
-      if output_accel > self.stopping_accel:
+      approaching_stop = model_stop and should_stop and not CS.standstill and 0. < CS.vEgo <= 1.0
+      if approaching_stop:
+        output_accel = min(output_accel, a_target_ff)
+      # Avoid adding the parked holding effort while both the vehicle and the
+      # planner are already braking enough to complete a low-speed approach.
+      tracking_stop = (approaching_stop and not (CS.cruiseState.standstill or collision_alert)
+                       and not radarState.leadCutInRisk.status
+                       and all(not lead.status or lead.dRel > CS.vEgo * STOP_APPROACH_TIME for lead in (radarState.leadOne, radarState.leadTwo))
+                       and max(CS.aEgo, a_target_ff) <= -CS.vEgo / STOP_APPROACH_TIME)
+      if not tracking_stop and output_accel > self.stopping_accel:
         output_accel = min(output_accel, 0.0)
         output_accel -= self.CP.stoppingDecelRate * DT_CTRL
       self.reset()

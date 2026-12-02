@@ -46,24 +46,39 @@ def test_planner_uses_current_mpc_or_model_stop_without_early_override(mode, mpc
   assert ns['output_v_target_now'] == (.6 if direct_mpc else .4)
 
 
-def test_controlsd_publishes_new_longitudinal_state_in_same_cycle():
+@pytest.mark.parametrize('selected,source,matching,delta,invalid,vision,expected', [
+  (True, 'usbGpu', True, 50_000_000, None, True, True),
+  (False, 'usbGpu', True, 0, None, True, False),
+  (True, 'internal', True, 0, None, True, False),
+  (True, 'usbGpu', False, 0, None, True, False),
+  (True, 'usbGpu', True, 150_000_001, None, True, False),
+  (True, 'usbGpu', True, 0, 'modelV2', True, False),
+  (True, 'usbGpu', True, 0, 'radarState', False, False),
+  (True, 'usbGpu', True, 0, 'radarState', True, True),
+])
+def test_controlsd_publishes_new_longitudinal_state_in_same_cycle(selected, source, matching, delta, invalid, vision, expected):
+  from openpilot.common import sunny_models
   path = Path(__file__).resolve().parents[1] / 'controlsd.py'
   tree = ast.parse(path.read_text(encoding='utf-8'))
   method = next(n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef)
                 and any(isinstance(x, ast.Assign) and isinstance(x.value, ast.Call)
                         and ast.unparse(x.value.func) == 'self.LoC.update' for x in n.body))
   start = next(i for i, n in enumerate(method.body) if isinstance(n, ast.Assign)
-               and isinstance(n.value, ast.Call) and ast.unparse(n.value.func) == 'self.LoC.update')
+               and ast.unparse(n.targets[0]) == 'model_stop')
   end = next(i for i in range(start, len(method.body)) if isinstance(method.body[i], ast.Assign)
              and any(ast.unparse(t) == 'actuators.accel' for t in method.body[i].targets))
   control = SimpleNamespace(long_control_state='pid')
-  def update(*args):
+  def update(*args, model_stop):
+    assert model_stop is expected
     control.long_control_state = 'stopping'
     return -.5, -.5, 0.
   control.update = update
   actuators = SimpleNamespace(longControlState='pid')
-  ns = {'self': SimpleNamespace(LoC=control), 'CC': SimpleNamespace(longActive=True), 'control_leads': None,
-        'CS': None, 'long_plan': None, 'pid_accel_limits': None, 't_since_plan': 0., 'actuators': actuators}
+  sm = SimpleNamespace(logMonoTime={'modelV2': 1_000_000_000 + delta}, all_checks=lambda services: invalid not in services)
+  ns = {'self': SimpleNamespace(LoC=control, lat2v2_selected=selected, sm=sm), 'CC': SimpleNamespace(longActive=True),
+        'control_leads': None, 'CS': None, 'long_plan': SimpleNamespace(modelMonoTime=1_000_000_000), 'vision_only': vision,
+        'model_v2': SimpleNamespace(actionModelSource=source, actionModelId=sunny_models.ETCW if matching else 'different'),
+        'sunny_models': sunny_models, 'pid_accel_limits': None, 't_since_plan': 0., 'actuators': actuators}
   exec(compile(ast.Module(body=method.body[start:end+1], type_ignores=[]), str(path), 'exec'), ns)
   assert actuators.longControlState == 'stopping'
   assert actuators.accel == -.5
