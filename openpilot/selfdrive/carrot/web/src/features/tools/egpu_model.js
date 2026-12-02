@@ -54,6 +54,10 @@ const FALLBACK_STRINGS = {
   installing_detail: "Preparing the verified model and runtime. The current driving model continues running.",
   installed_detail: "This package is available on the device.",
   active_detail: "The eGPU is currently running the driving model.",
+  alternate_internal: "The built-in GPU is providing predictions.",
+  alternate_jetlink: "The Jetlink host is providing predictions.",
+  alternate_usbGpu: "Another USB eGPU model is providing predictions.",
+  failure_model_missing: "The selected weights are missing. While parked and offroad, reselect the model to download and verify its files.",
   failure_dns: "Cannot resolve the download server address. Check the internet connection; retry is automatic.",
   failure_clock: "Certificate not yet valid. Waiting for the device clock/network to recover; retry is automatic.",
   failure_network: "Download connection interrupted. Retrying automatically.",
@@ -236,7 +240,7 @@ function render(status = lastStatus) {
     card.hidden = false;
     card.dataset.state = host.severity === "error" ? "error" : "compiled";
     card.classList.remove("is-running");
-    document.getElementById("egpuModelTitle").textContent = `${host.label} · ${status.library?.models?.find(m => m.id === status.library.effective)?.name || "Jetson"}`;
+    document.getElementById("egpuModelTitle").textContent = host.label;
     stateEl.textContent = usbBlocked ? t("host_usb_error") : t(`host_${host.severity || "unknown"}`);
     detailEl.textContent = "";
     progressEl.hidden = true;
@@ -258,6 +262,7 @@ function render(status = lastStatus) {
   detailEl.textContent = status.error_code
     ? t(Object.hasOwn(FALLBACK_STRINGS, failureKey) ? failureKey : "error_detail")
     : t(active ? "active_detail" : `${state}_detail`);
+  if (status.alternate_source) detailEl.textContent += " " + t("alternate_" + status.alternate_source);
   if (status.model_id === "lat2v" && ["lat2v_unavailable", "lat2v_retrying"].includes(state) && status.last_health_stop) {
     const source = status.last_health_stop;
     const detail = ["system_ram", "recording_disk", "ram_or_disk"].includes(source)
@@ -308,7 +313,7 @@ async function refresh() {
     if (!lastStatus && root) renderModelConnectionError(root);
     if (lastStatus) {
       const {library, jetlink} = lastStatus;
-      render({...lastStatus, active: false,
+      render({...lastStatus, active: false, alternate_source: null,
         library: library?.selector ? {...library, selector: {...library.selector, offroad: false, runtime: null, connection_lost: true}} : library,
         jetlink: jetlink && {...jetlink, severity: "unknown", addresses: [], temp_c: null, reason: "", fresh: false}});
     }

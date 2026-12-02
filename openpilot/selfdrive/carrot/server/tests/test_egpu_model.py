@@ -53,6 +53,34 @@ def test_connected_gpu_waits_for_first_output(feature, monkeypatch):
   assert feature.build_status_payload(params)['active']
 
 
+def test_sunny_boot_selection_takes_precedence_over_light_preset(feature, tmp_path, monkeypatch):
+  sunny = feature.sunny_models
+  monkeypatch.setenv('CARROT_BIG_MODEL_DIR', str(tmp_path))
+  sunny.save('big', sunny.ETCW_CHOICE)
+  sunny.freeze_boot()
+  sunny.model_file(sunny.ETCW).touch()
+  monkeypatch.setattr(feature, 'active_manifest', lambda: pytest.fail('legacy preset consulted for sunny graph'))
+  flags = {'UsbGpuHardwareSeen', 'UsbGpuLoading', 'UsbGpuPresent', 'IsOnroad'}
+  params = SimpleNamespace(get_bool=flags.__contains__)
+  card = feature.build_status_payload(params)
+  assert card['model_id'] == sunny.ETCW and card['state'] == 'gpu_warming'
+  assert sunny.catalog()[sunny.ETCW]['name'] in card['display_name']
+  assert not card['active'] and not card['can_restart']
+  for runtime in (None, {'source': 'internal', 'id': 'cd210'}, {'source': 'jetlink', 'id': sunny.ETCW},
+                  {'source': 'usbGpu', 'id': 'light-speed-2'}):
+    feature.published_status(card, runtime)
+    assert not card['active']
+    assert card['alternate_source'] == (runtime['source'] if runtime else None)
+  feature.published_status(card, {'source': 'usbGpu', 'id': sunny.ETCW})
+  assert card['active'] and card['state'] == 'installed' and card['alternate_source'] is None
+  flags.discard('UsbGpuLoading')
+  flags.add('UsbGpuStartupFailed')
+  card = feature.build_status_payload(params)
+  assert not card['active'] and card['state'] == 'error'
+  sunny.model_file(sunny.ETCW).unlink()
+  assert feature.build_status_payload(params)['error_code'] == 'model_missing'
+
+
 def test_active_gpu_wins_over_recovery_status(feature, monkeypatch):
   monkeypatch.setattr(feature, 'read_egpu_recovery', lambda: {'state': 'ready'})
   params = SimpleNamespace(get_bool=lambda key: key in ('UsbGpuHardwareSeen', 'UsbGpuActive'))

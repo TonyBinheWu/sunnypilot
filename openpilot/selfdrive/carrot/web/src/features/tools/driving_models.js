@@ -17,6 +17,7 @@ const EN = {
   lat2v_offroad: "Turn the ignition off or enable forced offroad in Park.",
   lat2v_unsaved: "Preparation stopped before the choice was saved.",
   lat2v_retry: "Prepare lat2v again",
+  restore_large: "Download and verify selected model",
   lat2v_diagnostics: "Export lat2v diagnostics",
   lat2v_unsupported: "Requires a comma four",
   lat2v_queued: "Queued for download",
@@ -116,13 +117,17 @@ export async function renderDrivingLibrary(root, library) {
   const install = state.lat2v_install || {};
   const transfer = job?.state === "preparing" ? job :
     install.state === "preparing" ? {model: "lat2v", progress: install.progress} : null;
-  const name = id => models.find(model => model.id === id)?.name || id;
+  const name = id => {
+    const model = models.find(model => model.id === id);
+    const source = model?.source_model && models.find(item => item.id === model.source_model);
+    return source ? model.name + " · " + source.name : model?.name || id;
+  };
   const paused = install.state === "waiting_offroad" && install.previous_state;
   const verify = install.state === "verifying_gpu" || paused === "verifying_gpu";
   const replay = verify && install.progress?.stage ? t("lat2v_" + install.progress.stage) || install.progress.file : "";
   const item = replay && install.progress.count ? ` ${install.progress.completed}/${install.progress.count}` : "";
   const signature = JSON.stringify([{...state, runtime: undefined, lat2v_install: [install.state, install.detail, paused, paused && install.progress, replay, item],
-    job: [job?.state, job?.model, job?.park_block, job?.detail]}, library.selected, t("title")]);
+    job: [job?.state, job?.model, job?.park_block, job?.detail]}, library.selected, library.jetson_inventory_fresh, t("title")]);
   if (root.dataset.signature === signature) {
     updateTransfer(root, transfer, name(transfer?.model), state.connection_lost);
     return;
@@ -204,12 +209,20 @@ export async function renderDrivingLibrary(root, library) {
     const groups = ["carrot-wip", "sunnypilot"].map(source => [source, models.filter(m => m.source === source && m.size === size)
       .map(m => {
         const original = library.models.find(item => item.id === m.id);
-        return [m.id, original?.noo ? m.name + " · NOO" : m.name];
+        return [m.id, original?.noo ? name(m.id) + " · NOO" : name(m.id)];
       })]);
     addSelect(size, size === "large" && install.state ? "lat2v" : state.next[size], groups);
   }
   addSelect("primary", state.next.primary, [["", [["internal", t("internal")], ["auto", t("auto")]]]]);
   addSelect("scene", state.scene, [["", ["legacy", "dynamic", "camera", "perception"].map((label, i) => [i - 1, t(label)])]]);
+  if (state.missing_large_model && state.missing_large_model === state.next.large) {
+    const restore = element("button", t("restore_large"));
+    restore.type = "button";
+    restore.className = "btn btn-secondary";
+    restore.disabled = !state.offroad || state.connection_lost || job?.state === "preparing";
+    restore.addEventListener("click", () => !restore.disabled && submit("large", state.missing_large_model));
+    root.append(restore);
+  }
   if (job?.state === "failed" || (job?.state === "saved" && [state.next.small, state.next.large].includes(job.model))) {
     const detail = job.park_block ? t("lat2v_unsaved") : job.detail || t(job.state);
     const note = element("p", name(job.model) + " · " + detail);
@@ -227,7 +240,8 @@ export async function renderDrivingLibrary(root, library) {
   }
   for (const key of state.failed || []) root.append(element("p", t("load_failed") + " · " + name(key)));
   if (state.internal_build_failed) root.append(element("p", t("load_failed") + " · " + t("small")));
-  if (library.selected && library.selected !== state.next.large) root.append(element("p", t("jetson") + " · " + name(library.selected)));
+  if (!state.connection_lost && library.jetson_inventory_fresh && library.selected && library.selected !== state.next.large)
+    root.append(element("p", t("jetson") + " · " + name(library.selected)));
   if (install.state || state.next.large === "lat2v" || state.boot.large === "lat2v") {
     const link = element("a", t("lat2v_diagnostics"));
     link.href = "./api/egpu/model/lat2v/diagnostics";

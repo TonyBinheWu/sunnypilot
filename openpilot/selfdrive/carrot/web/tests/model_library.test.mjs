@@ -49,13 +49,13 @@ test('shared tools render both model catalogs without an eGPU and submit the sel
   const choices = [
     ['cd210', 'CD210', 'small', 'carrot-wip'], ['sunny-s', 'SP small', 'small', 'sunnypilot'],
     ['n16', 'N16', 'large', 'carrot-wip'], ['lat2v', 'lat2v (Nvidia)', 'large', 'carrot-wip'],
-    ['sunny-b', 'SP large', 'large', 'sunnypilot'],
+    ['sunny-b', 'SP large', 'large', 'sunnypilot'], ['sunny-r2', 'lat2v-2(Nvidia)', 'large', 'sunnypilot', 'sunny-b'],
   ];
   let loads = 0;
   globalThis.getJson = async url => {
     assert.equal(url, '/api/driving-models/catalog');
     loads++;
-    return {models: choices.map(([id, name, size, source]) => ({id, name, size, source}))};
+    return {models: choices.map(([id, name, size, source, source_model]) => ({id, name, size, source, source_model}))};
   };
   const calls = [];
   globalThis.postJson = async (url, body) => { calls.push([url, body]); return {ok: true}; };
@@ -67,6 +67,7 @@ test('shared tools render both model catalogs without an eGPU and submit the sel
   assert.deepEqual(small.children.map(e => e.label), ['carrot-wip (1)', 'sunnypilot (1)']);
   assert.deepEqual(large.children.map(e => e.children[0].value), ['n16', 'sunny-b']);
   assert.ok(root.children.every(e => !e.textContent?.includes('PhysicalAI-reason-VLA')));
+  assert.match(root.querySelectorAll('option').find(e => e.value === 'sunny-r2').textContent, /lat2v-2\(Nvidia\) · SP large/);
   assert.deepEqual(root.querySelectorAll('select').map(e => e.dataset.field), ['small', 'large', 'primary', 'scene']);
   scene.value = '2';
   await scene.events.change();
@@ -169,6 +170,21 @@ test('shared tools render both model catalogs without an eGPU and submit the sel
   await showInstall({}, {lat2v_supported: false});
   assert.ok(root.querySelectorAll('option').find(e => e.value === 'lat2v').disabled);
   assert.equal(loads, 1);
+  const sorento = {...selector, boot: {...boot, large: 'sunny-r2'}, next: {...boot, large: 'sunny-r2'}};
+  for (const fresh of [false, true, false]) {
+    await renderLibrary({...data, selected: 'light-speed-2', jetson_inventory_fresh: fresh, selector: sorento});
+    assert.match(paragraphs(), /Boot configuration.*lat2v-2\(Nvidia\) · SP large/);
+    assert.equal(paragraphs().includes('Jetson preset · light-speed-2'), fresh);
+  }
+  for (const offroad of [false, true]) {
+    await renderLibrary({...data, selector: {...sorento, missing_large_model: 'sunny-r2', offroad}});
+    const restore = root.querySelector('button');
+    assert.equal(restore.disabled, !offroad);
+    if (offroad) {
+      await restore.events.click();
+      assert.deepEqual(calls.at(-1), ['/api/driving-models/selection', {field: 'large', value: 'sunny-r2'}]);
+    }
+  }
 });
 test('model choice distinguishes current/pending/NOO and preserves in-flight choice across polls', t => {
   const old = globalThis.document;

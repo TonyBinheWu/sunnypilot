@@ -1,6 +1,6 @@
 const EN = {
   title: "Downloaded models", empty: "No model downloads on this device.",
-  remove: "Delete download", protected: "In use or reserved", busy: "Reading downloads…",
+  remove: "Delete download", protected: "Reserved · deletion locked", busy: "Reading downloads…",
   confirm: "Remove these model files from this device?", error: "Could not read model downloads.",
 };
 const t = key => typeof getUIText === "function" ? getUIText("model_downloads_" + key, EN[key]) : EN[key];

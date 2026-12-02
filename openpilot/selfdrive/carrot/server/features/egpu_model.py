@@ -97,6 +97,22 @@ def build_status_payload(params: Any | None = None) -> dict[str, Any]:
                 compiled=compiled, active=active, can_restart=False, engaged=_params_bool(params, 'IsEngaged'),
                 error_code=None, recovery={}, rejection={})
 
+  # A sunnypilot graph has its own selection and cache. The legacy manifest
+  # may still name the Jetson preset, even while the USB worker is running.
+  boot_key = sunny_models.key_for(True, True)
+  if boot_key and boot_key != sunny_models.LAT2V:
+    entry = sunny_models.catalog()[boot_key]
+    source_key = entry.get('source_key', boot_key)
+    installed = sunny_models.model_file(boot_key).is_file()
+    failed = sunny_models.failed_key(True) == boot_key or (
+      not sunny_models.internal_primary(True) and _params_bool(params, 'UsbGpuStartupFailed'))
+    error_code = 'model_missing' if not installed else 'runtime' if failed else None
+    state = 'error' if error_code else 'gpu_warming' if _params_bool(params, 'UsbGpuLoading') else 'installed'
+    display_name = entry['name'] if source_key == boot_key else f"{entry['name']} · {sunny_models.catalog()[source_key]['name']}"
+    return dict(ok=True, available=True, model_id=source_key, model_catalog='sunnypilot', display_name=display_name,
+                state=state, compiled=installed, active=False, can_restart=False, engaged=_params_bool(params, 'IsEngaged'),
+                error_code=error_code, recovery={}, rejection={})
+
   status = read_big_model_status(model_cache_dir()) or {}
   manifest = active_manifest()
   # Status describes the model being updated; active_manifest can still refer
@@ -191,6 +207,10 @@ def published_status(payload, runtime):
   usb_id = runtime['id'] if runtime and runtime['source'] == 'usbGpu' else ''
   hashed = len(usb_id) in (16, 64) and all(c in '0123456789abcdef' for c in usb_id)
   payload['active'] = bool(usb_id and (usb_id == payload.get('model_id') or (hashed and digest.startswith(usb_id))))
+  if payload.get('model_catalog') == 'sunnypilot':
+    payload['alternate_source'] = runtime['source'] if runtime and not payload['active'] else None
+    if payload['active']:
+      payload.update(state='installed', error_code=None)
   if payload['active'] and usb_id == sunny_models.LAT2V:
     payload.update(state='installed', error_code=None, last_health_stop=None, gpu_stage=None)
   if hashed:
@@ -210,6 +230,8 @@ async def api_status(request: web.Request) -> web.Response:
   selector['job'] = request.app[driving_models.PREPARATION].job
   payload = await asyncio.to_thread(build_status_payload)
   selector['runtime'] = published_status(payload, request.app[driving_models.PUBLISHED_MODEL].read(selector['offroad']))
+  if payload.get('model_catalog') == 'sunnypilot' and payload.get('error_code') == 'model_missing':
+    selector['missing_large_model'] = selector['boot']['large']
   return web.json_response({**payload, 'jetlink': jetlink_diagnostics(),
                             'library': {**library, 'selector': selector}}, headers={'Cache-Control': 'no-store'})
 

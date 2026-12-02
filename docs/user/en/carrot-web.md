@@ -290,6 +290,9 @@ the official ONNX replaced on 2026-10-24; its hash differs from the historical M
 
 Choose a model in the dropdown to save it for the next reboot. Open **Downloaded models**
 in model management or on the device model selector to see the space used by each local download.
+The `lat2v-2(Nvidia)` choice uses ETCW Driving weights. The separate `lat2v (Nvidia)` choice uses the lat2v package.
+The USB eGPU card shows “running” when fresh predictions match its model. A Jetson preset applies to the separate host.
+If the selected sunnypilot weights are missing, park, turn the ignition off and select **Download and verify selected model**.
 While parked and offroad, choose **Delete download** and confirm the model name. Names sharing
 one set of weights appear together. This boot's model, the next selection and fallbacks are
 protected. Selecting a removed model again downloads it from the catalog. Catalog updates
