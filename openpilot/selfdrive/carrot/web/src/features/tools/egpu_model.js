@@ -52,7 +52,7 @@ const FALLBACK_STRINGS = {
   active: "eGPU running",
   waiting_for_network_detail: "Keep an internet connection available. Installation retries automatically every 30 seconds.",
   installing_detail: "Preparing the verified model and runtime. The current driving model continues running.",
-  installed_detail: "This package is available on the device. The selector shows which model is producing predictions.",
+  installed_detail: "This package is available on the device.",
   active_detail: "The eGPU is currently running the driving model.",
   failure_dns: "Cannot resolve the download server address. Check the internet connection; retry is automatic.",
   failure_clock: "Certificate not yet valid. Waiting for the device clock/network to recover; retry is automatic.",

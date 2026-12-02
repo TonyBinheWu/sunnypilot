@@ -640,7 +640,7 @@ GPU의 12 V 전원이 꺼져도 Chestnut USB 브리지는 연결된 상태일 �
 
 C4 부팅 전에 lat2v를 선택했다면 업데이트 후 패키지를 다시 준비하는 동안에도 선택이 유지됩니다. 준비가 끝나기 전에 주행을 시작하면 내장 모델이 동작합니다. 주차 중 준비가 끝나면 C4를 다시 재시작하지 않아도 다음 주행에서 lat2v를 시작할 수 있습니다.
 
-전원이 공급되는 5 Gbps Chestnut과 8 GiB 또는 16 GiB gfx1200 GPU가 연결되면 모델이 예열을 시작합니다. 실제 출력은 **현재 주행 예측을 출력하는 모델**에서 확인하세요. 주차 중 녹화 재생은 별도의 진단 기능입니다. [설치 및 검증 안내](../../../openpilot/selfdrive/alpamayo/README.md)
+전원이 공급되는 5 Gbps Chestnut과 8 GiB 또는 16 GiB gfx1200 GPU가 연결되면 모델이 예열을 시작합니다. 실제 출력은 내보낸 lat2v 진단 파일에서 확인할 수 있습니다. 주차 중 녹화 재생은 별도의 진단 기능입니다. [설치 및 검증 안내](../../../openpilot/selfdrive/alpamayo/README.md)
 
 LowSpeedRadarGuard의 저속 가속 및 자동 회전 제한은 [레이더 안내](radar.md)를 참고하세요.
 

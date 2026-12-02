@@ -106,14 +106,17 @@ test('shared tools render both model catalogs without an eGPU and submit the sel
   const paragraphs = () => root.querySelectorAll('p').map(e => e.textContent).join(' ');
   const live = {source: 'usbGpu', id: 'sunny-b'};
   await showInstall({}, {offroad: false, runtime: {source: 'usbGpu', id: 'lat2v'}});
-  assert.match(paragraphs(), /Model producing driving predictions · lat2v \(Nvidia\) · USB eGPU/);
+  const onroadSelect = root.querySelector('select');
+  assert.match(paragraphs(), /Boot configuration.*N16/);
+  assert.doesNotMatch(paragraphs(), /Model producing driving predictions|lat2v \(Nvidia\) · USB eGPU/);
   await showInstall({}, {offroad: false, runtime: live});
-  assert.match(paragraphs(), /Model producing driving predictions · SP large · USB eGPU/);
-  await showInstall({}, {offroad: false, runtime: {source: 'internal', id: 'cd210'}});
-  assert.match(paragraphs(), /Model producing driving predictions · CD210 · Built-in GPU/);
-  await showInstall({}, {offroad: false, runtime: live, connection_lost: true});
-  assert.match(paragraphs(), /Waiting for a current model output/);
+  assert.equal(root.querySelector('select'), onroadSelect);
   assert.doesNotMatch(paragraphs(), /SP large · USB eGPU/);
+  await showInstall({}, {offroad: false, runtime: {source: 'internal', id: 'cd210'}});
+  assert.equal(root.querySelector('select'), onroadSelect);
+  assert.doesNotMatch(paragraphs(), /CD210 · Built-in GPU/);
+  await showInstall({}, {offroad: false, runtime: live, connection_lost: true});
+  assert.doesNotMatch(paragraphs(), /Waiting for a current model output|SP large · USB eGPU/);
   await showInstall({state: 'waiting_offroad', previous_state: 'retry_download', detail: 'Network interrupted'});
   assert.match(paragraphs(), /Last step · Download interrupted · will retry · Network interrupted/);
   await showInstall({state: 'waiting_offroad'}, {lat2v_park_block: 'forced_offroad'});
@@ -141,7 +144,7 @@ test('shared tools render both model catalogs without an eGPU and submit the sel
   assert.match(paragraphs(), /Last step · Verifying on eGPU · Checking paired recordings 2\/7/);
   await showInstall({state: 'waiting_recordings', detail: 'left, right'}, {runtime: live, offroad: false});
   assert.match(paragraphs(), /Waiting for synchronized road and wide-camera recordings · left, right/);
-  assert.match(paragraphs(), /SP large · USB eGPU/);
+  assert.doesNotMatch(paragraphs(), /SP large · USB eGPU/);
   const diagnostic = root.querySelector('a');
   for (const prefix of ['/', '/api/v1/devices/test/carrot/']) {
     assert.equal(new URL(diagnostic.href, 'https://example.test' + prefix + '?page=tools').pathname,

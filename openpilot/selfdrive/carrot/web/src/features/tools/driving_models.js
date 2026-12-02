@@ -6,8 +6,7 @@ const EN = {
   scene: "C3X / C4 device display", legacy: "Use device layout", dynamic: "Dynamic 3D", camera: "Camera", perception: "Model perception 3D",
   help: "Both model choices are saved separately. First use downloads and verifies the model. Restart the parked device to apply.",
   parked: "Turn the ignition off to change these settings.", boot: "Boot configuration", loading: "Loading models…",
-  runtime: "Model producing driving predictions", standby: "Offroad · model on standby", awaiting: "Waiting for a current model output",
-  unknown_model: "Model name unavailable", internal_chip: "Built-in GPU", last_step: "Last step",
+  last_step: "Last step",
   unavailable: "Cannot load the model list. Checking the connection…", preparing: "Preparing model…",
   connecting: "Connecting", downloading: "Downloading", verifying: "Verifying file", installing: "Installing",
   receiving: "received",
@@ -122,7 +121,7 @@ export async function renderDrivingLibrary(root, library) {
   const verify = install.state === "verifying_gpu" || paused === "verifying_gpu";
   const replay = verify && install.progress?.stage ? t("lat2v_" + install.progress.stage) || install.progress.file : "";
   const item = replay && install.progress.count ? ` ${install.progress.completed}/${install.progress.count}` : "";
-  const signature = JSON.stringify([{...state, lat2v_install: [install.state, install.detail, paused, paused && install.progress, replay, item],
+  const signature = JSON.stringify([{...state, runtime: undefined, lat2v_install: [install.state, install.detail, paused, paused && install.progress, replay, item],
     job: [job?.state, job?.model, job?.park_block, job?.detail]}, library.selected, t("title")]);
   if (root.dataset.signature === signature) {
     updateTransfer(root, transfer, name(transfer?.model), state.connection_lost);
@@ -131,16 +130,6 @@ export async function renderDrivingLibrary(root, library) {
   transferViews.delete(root);
   root.dataset.signature = signature;
   root.replaceChildren(element("h3", t("title")), element("p", t("help")));
-  const live = state.runtime;
-  const liveName = live?.name || models.find(m => m.id === live?.id)?.name ||
-    (live?.source === "jetlink" && library.models.find(m => m.jetson_sha256 === live.id)?.name) || t("unknown_model");
-  const source = {internal: t("internal_chip"), usbGpu: "USB eGPU", jetlink: "Jetson"};
-  const reading = live && source[live.source] && !state.offroad && !state.connection_lost
-    ? liveName + " · " + source[live.source] : t(state.offroad && !state.connection_lost ? "standby" : "awaiting");
-  const runtime = element("p", t("runtime") + " · " + reading);
-  runtime.className = "model-boot";
-  runtime.setAttribute("role", "status");
-  root.append(runtime);
   if (transfer) {
     transferView(root, name(transfer.model));
     updateTransfer(root, transfer, name(transfer.model), state.connection_lost);
