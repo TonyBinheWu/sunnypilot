@@ -60,6 +60,37 @@ def test_unrelated_failures_remain_blocked(tmp_path, detail, phase, runtime):
   assert json.loads((tmp_path / 'last_failure.json').read_text())['classification'] == 'artifact_blocked'
 
 
+def test_n16_boot_validator_with_resource_tracker_warning(tmp_path, monkeypatch):
+  error = 'RuntimeError: AMD failed with -1'
+  trailer = ("\n\n/usr/lib/python3.12/multiprocessing/resource_tracker.py:254: UserWarning: resource_tracker: " +
+             "There appear to be 6 leaked semaphore objects to clean up at shutdown\n" +
+             "  warnings.warn('resource_tracker: There appear to be %d '\n")
+  detail = error + trailer
+  manifest = {'pickle': {'sha256': 'a' * 64}, 'runtime': {'sha256': RUNTIME_SHA}}
+  (tmp_path / 'installed.json').write_text(json.dumps(manifest))
+  monkeypatch.setattr(egpu_worker_progress, 'boot_identity', lambda: 'first')
+  assert not pm.record_failure(tmp_path / 'model.pkl', detail, 'boot_validation')
+  assert not (tmp_path / 'rejected').exists()
+  saved = tmp_path / 'last_failure.json'
+  report = json.loads(saved.read_text())
+  assert report['classification'] == 'transient_device' and report['error'] == detail
+  assert egpu_worker_progress.runtime_failure_code(detail, RUNTIME_SHA) == 'usb'
+  # Already-installed devices recorded the same console output as an artifact rejection.
+  saved.write_text(json.dumps(report | {'rejected': True, 'classification': 'artifact_blocked'}))
+  pm.reject(tmp_path / 'model.pkl')
+  status = rejection.rejection_status(tmp_path)
+  assert status['error'] == error and status['reason'] == 'device_restart_required'
+  assert not pm.retry_usb_rejection(tmp_path, 'a' * 64)
+  monkeypatch.setattr(egpu_worker_progress, 'boot_identity', lambda: 'next')
+  assert pm.retry_usb_rejection(tmp_path, 'a' * 64)
+  saved.write_text(json.dumps(report | {'rejected': True, 'runtime_sha256': 'different-runtime'}))
+  assert not pm.retry_usb_rejection(tmp_path, 'a' * 64)
+  assert rejection.rejection_status(tmp_path)['reason'] == 'verification_required'
+  assert not pm.gpu_usb_link_failure(detail, {'runtime': {'sha256': 'unknown'}})
+  for other in (detail + 'ValueError: checksum mismatch', error + '\nValueError: bad output' + trailer):
+    assert not pm.gpu_usb_link_failure(other, manifest)
+
+
 def test_n16_disconnected_during_output_readback(tmp_path, monkeypatch):
   error = 'Traceback (most recent call last):\n  result = self.copy_outputs().numpy()\nRuntimeError: AMD failed with -4\n'
   manifest = {'pickle': {'sha256': 'a' * 64}, 'runtime': {'sha256': RUNTIME_SHA}}

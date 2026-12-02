@@ -7,6 +7,8 @@ CPU while the external GPU is working, without slowing modeld's dispatch.
 import re
 import time
 
+from openpilot.selfdrive.modeld.egpu_events import terminal_error_line
+
 RUNTIME_SHA = '90970e01f2ba70d553294c0f9d5c6fe1678827f750705cab679a7b19b7bcb0b2'
 MD_V3_RUNTIME_SHA = 'c7c58622652231359ecea1a4253b63e157d002242bf596ede1b853f941f937ac'
 LIGHT_SPEED_RUNTIME_SHA = 'cb9bf2cfa14746485f75b1dd89d8b7ab65011c10c8fc6c4aea4d41b45a47dc51'
@@ -20,7 +22,7 @@ def usb_link_error(detail: str, runtime_sha256: str | None) -> bool:
   # Only these USB runtimes bind AMD.error_state to the link's error word.
   # -1 is an I/O error or short transfer; +1 is the asynchronous transfer error.
   return (isinstance(runtime_sha256, str) and runtime_sha256 in VERIFIED_USB_RUNTIMES and
-          re.search(r'^(?:RuntimeError: )?AMD(?::[0-9]+)? failed with -?1\Z', detail.rstrip(), re.MULTILINE) is not None)
+          re.fullmatch(r'(?:RuntimeError: )?AMD(?::[0-9]+)? failed with -?1', terminal_error_line(detail)) is not None)
 
 
 def usb_sleep(self, timeout):

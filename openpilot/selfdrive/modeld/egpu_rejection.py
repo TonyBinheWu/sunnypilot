@@ -40,10 +40,12 @@ def rejection_status(root: Path) -> dict:
   result = {'blocked': True, 'retry_pending': False, 'can_request': False, 'reason': 'diagnostics_missing'}
   try:
     binding, manifest, failure = _binding(root)
-    from openpilot.selfdrive.modeld.precompiled_model import gpu_restart_failure
+    from openpilot.selfdrive.modeld.precompiled_model import gpu_restart_failure, gpu_usb_link_failure
     automatic = (isinstance(failure.get('boot_id'), str) and bool(failure['boot_id']) and
                  failure.get('phase') in ('load', 'boot_validation', 'inference') and
-                 gpu_restart_failure(failure.get('error', ''), manifest, failure['phase']))
+                 failure.get('runtime_sha256', binding['runtime_sha256']) == binding['runtime_sha256'] and
+                 (gpu_restart_failure(failure.get('error', ''), manifest, failure['phase']) or
+                  gpu_usb_link_failure(failure.get('error', ''), manifest)))
     result.update(can_request=bool(boot_identity()), phase=failure.get('phase'),
                   error=error_summary(failure.get('error', '')),
                   reason='device_restart_required' if automatic else 'verification_required')

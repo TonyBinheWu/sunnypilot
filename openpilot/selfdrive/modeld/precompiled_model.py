@@ -183,7 +183,7 @@ def gpu_restart_failure(detail: str, manifest: dict, phase: str = '') -> bool:
     return False
   trace = detail.rsplit('Traceback (most recent call last):', 1)[-1].rstrip()
   return (trace.endswith('\nRuntimeError: TLP completion status: Unsupported Request: 0x1000018') and
-          re.search(r'^  File "[^"\n]*/tinygrad/runtime/support/system\.py", line [0-9]+, in pci_setup_usb_bars\n'
+          re.search(r'^  File "[^"\n]*/tinygrad/runtime/support/system\.py", line [0-9]+, in pci_setup_usb_bars\n' +
                     r' +usb\.pcie_cfg_req\(pci\.PCI_PRIMARY_BUS,', trace, re.MULTILINE) is not None)
 
 
@@ -210,6 +210,8 @@ def retry_usb_rejection(root: Path, pickle_sha256: str) -> bool:
     manifest = json.loads((root / 'installed.json').read_text())
     return (isinstance(manifest, dict) and isinstance(manifest.get('pickle'), dict) and
             manifest['pickle'].get('sha256') == pickle_sha256 and
+            ('runtime_sha256' not in failure or isinstance(manifest.get('runtime'), dict) and
+             failure['runtime_sha256'] == manifest['runtime'].get('sha256')) and
             (gpu_usb_link_failure(failure['error'], manifest) or gpu_restart_failure(failure['error'], manifest, failure['phase']) or
              re.search(r'^(?:RuntimeError: )?PCIe link not up \(LTSSM=0x[0-9a-fA-F]+\)\Z',
                        failure['error'].rstrip(), re.MULTILINE) is not None))
