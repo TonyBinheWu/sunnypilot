@@ -81,13 +81,20 @@ def rear_lane_change_blocks(camera, bsm, sources):
 
 
 
-def tbt_bsd_inputs(bsm, now):
-  """Fresh OEM right BSD only; corner distance/display slots have no authority."""
+def oem_bsd_indicator(bsm, now, side):
+  """Return the physical blind-spot indicator, or None when its report is unavailable."""
   name = "BLINDSPOTS_REAR_CORNERS"
   if not _fresh(bsm, name, 0x1BA, 24, now):
-    return False, True
+    return None
   values = bsm.vl.get(name, {})
-  fields = ("FR_INDICATOR", "INDICATOR_RIGHT_TWO", "INDICATOR_RIGHT_FOUR")
+  fields = (("FL_INDICATOR", "INDICATOR_LEFT_TWO", "INDICATOR_LEFT_FOUR") if side == "LEFT" else
+            ("FR_INDICATOR", "INDICATOR_RIGHT_TWO", "INDICATOR_RIGHT_FOUR"))
   if any(key not in values for key in fields):
-    return False, True
-  return True, any(values[key] != 0 for key in fields)
+    return None
+  return any(values[key] != 0 for key in fields)
+
+
+def tbt_bsd_inputs(bsm, now):
+  """Fresh OEM right BSD only; corner distance/display slots have no authority."""
+  blocked = oem_bsd_indicator(bsm, now, "RIGHT")
+  return (False, True) if blocked is None else (True, blocked)

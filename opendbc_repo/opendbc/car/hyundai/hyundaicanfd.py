@@ -9,6 +9,7 @@ from opendbc.car.hyundai.values import CAR, HyundaiFlags, HyundaiExtFlags, has_h
 from opendbc.car.hyundai.stopping import MOVING_SPEED, STOP_LOWER_BAND
 from opendbc.car.hyundai.stop_object import apply_signal_stop_object
 from opendbc.car.hyundai.cluster_radar import healthy_radar
+from opendbc.car.hyundai.rear_gap import oem_bsd_indicator
 from openpilot.common.params import Params
 from openpilot.common.filter_simple import FirstOrderFilter
 from opendbc.car.common.conversions import Conversions as CV
@@ -853,8 +854,8 @@ def _patch_cluster_frame(packer, bus, parser, name, address, stock, edits):
   return address, bytes(data), bus
 
 
-def ev6_cluster_corners(parser):
-  source = _fresh_cluster_rx(parser, "ADRV_0x1ea", 0x1EA)
+def ev6_cluster_corners(parser, now_nanos=None):
+  source = _fresh_cluster_rx(parser, "ADRV_0x1ea", 0x1EA, now_nanos)
   if not source:
     return {}
   corners = {}
@@ -1259,7 +1260,7 @@ def _sorento_lane_indications(CS, desire, now):
   return (side, 0) if phase == LaneChangeState.off else (0, 0)
 
 
-def _sorento_hud_edits(stock, values, CS, CC, hud, target_lane, check_surroundings, lane_curve, centering):
+def _sorento_hud_edits(stock, values, CS, CC, hud, target_lane, check_surroundings, lane_curve, centering, now):
   # Overlay the existing cruise presentation on the stock wire image.
   edits = {key: values[key] for key in ("SETSPEED", "SETSPEED_HUD", "vSetDis", "DISTANCE",
                                        "DISTANCE_CAR", "DISTANCE_SPACING")}
@@ -1283,6 +1284,14 @@ def _sorento_hud_edits(stock, values, CS, CC, hud, target_lane, check_surroundin
   elif stock["BACKGROUND"] == 0:
     edits["BACKGROUND"] = _select_cluster_background(CC.enabled, CC.latActive, False, 0)
 
+  md = CS.modelV2
+  if (centering and not CS.out.steeringPressed and not stock["CENTERLINE"]
+      and edits.get("BACKGROUND", stock["BACKGROUND"]) not in (4, 6)
+      and not (stock["FCA_ICON"] or stock["FCA_ALT_ICON"] or stock["FCA_IMAGE"])
+      and hud.leftLaneVisible and hud.rightLaneVisible and md is not None and md.timestampEof > 0
+      and 0 <= now - md.timestampEof <= 250_000_000 and len(md.laneLineProbs) == 4
+      and all(0.5 <= md.laneLineProbs[i] <= 1 for i in (1, 2))):
+    edits["CENTERLINE"] = 1
   if lane_curve and not (stock["LANELINE_CURVATURE"] or stock["LANELINE_CURVATURE_DIRECTION"]):
     edits.update(lane_curve)
   if target_lane and not (stock["LANE_LEFT"] or stock["LANE_RIGHT"]):
@@ -1293,6 +1302,8 @@ def _sorento_hud_edits(stock, values, CS, CC, hud, target_lane, check_surroundin
     edits["ALERTS_3"] = 18  # OEM "Check surroundings" on clusters without the three-lane frame
   for side, blinker, blind, departing in (("LEFT", CS.out.leftBlinker, CS.out.leftBlindspot, hud.leftLaneDepart),
                                           ("RIGHT", CS.out.rightBlinker, CS.out.rightBlindspot, hud.rightLaneDepart)):
+    if not stock[f"BCA_{side}"] and oem_bsd_indicator(getattr(CS, "cp_bsm", None), now, side):
+      edits[f"BCA_{side}"] = 1  # Occupancy waves only. The vehicle owns collision warnings and sounds.
     if blinker and not stock[f"LCA_{side}_ARROW"]:
       edits[f"LCA_{side}_ARROW"] = 1
     if CC.latActive and (departing or blind) and stock[f"LANELINE_{side}"] in (0, 1, 2, 6):
@@ -1438,7 +1449,7 @@ def create_ccnc_messages(CP, packer, CAN, frame, CC, CS, hud_control,
       if sorento_hud and CS.adrv_0x161 is not None:
         cruise = _cluster_cruise_display(CS, CC, hud_control, _display_lead(radar))
         check_surroundings = sorento_change in (1, 2) and CS.adrv_0x1ea is None
-        edits = _sorento_hud_edits(sorento_hud, cruise, CS, CC, hud_control, target_lane, check_surroundings, lane_curve, centering)
+        edits = _sorento_hud_edits(sorento_hud, cruise, CS, CC, hud_control, target_lane, check_surroundings, lane_curve, centering, now_nanos)
         ret.append(_patch_cluster_frame(packer, CAN.ECAN, camera, "ADRV_0x161", 0x161, sorento_hud, edits))
       elif (not sorento_display and CS.adrv_0x161 is not None and
             (not ioniq_display or lane_stock)):
@@ -1578,10 +1589,14 @@ def create_ccnc_messages(CP, packer, CAN, frame, CC, CS, hud_control,
           if not stock["FF_DETECT"] and not stock["FF_DETECT_ALT"] and _display_lead(radar) is not None:
             edits.update(FF_DETECT=0, FF_DISTANCE=stock["FF_DISTANCE"], FF_LATERAL=stock["FF_LATERAL"])
             _apply_ccnc_lead(edits, radar, CC.enabled, md, hud_lateral, use_box=True)
-          if radar is not None:
-            neighbors = {key: stock[key] for key in ("LF_DETECT", "RF_DETECT")}
-            _add_front_neighbors(neighbors, radar, now_nanos)
-            edits.update({key: value for key, value in neighbors.items() if stock[key] != value})
+          neighbors = ev6_cluster_corners(camera, now_nanos) if enable_corner_radar > 0 else {}
+          _add_front_neighbors(neighbors, radar, now_nanos)
+          for side in ("LF", "RF", "LR", "RR"):
+            if not stock[f"{side}_DETECT"] and neighbors.get(f"{side}_DETECT"):
+              edits[f"{side}_DETECT"] = 1  # Neutral box; ADRV and ccNC use different class codes.
+              for field in ("DISTANCE", "LATERAL"):
+                key = f"{side}_DETECT_{field}"
+                edits[key] = neighbors[key]
           if not show_stock_signs:
             edits.update(SIGNS=0, SPEEDLIMIT=0, SPEEDLIMIT_FLASH=0, SPEEDLIMIT_WEATHER=0)
           elif not (stock["SPEEDLIMIT"] or stock["SPEEDLIMIT_FLASH"] or stock["SPEEDLIMIT_WEATHER"]) and CS.is_metric:

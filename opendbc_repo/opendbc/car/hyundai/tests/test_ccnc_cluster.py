@@ -309,7 +309,7 @@ def sorento_cluster(monkeypatch):
   config = {"HDPuse": 0}
   monkeypatch.setattr(hyundaicanfd, "Params", lambda: SimpleNamespace(get_int=lambda key: 0, get=config.get))
 
-  def send(hud=None, scene=None, animation=None, *, lanes=None, lane_age=0, age=0, signs=True):
+  def send(hud=None, scene=None, animation=None, *, lanes=None, lane_age=0, age=0, signs=True, corners=0):
     for address, fields in ((0x1b5, lanes), (0x161, hud), (0x162, scene), (0x1ea, animation)):
       if fields is None:
         continue
@@ -324,7 +324,7 @@ def sorento_cluster(monkeypatch):
       setattr(state, name.lower(), cam.vl[name])
     frames = {}
     for a, data, bus in hyundaicanfd.create_ccnc_messages(
-        cp, packer, SimpleNamespace(ECAN=0, CAM=2), 5, control, state, control.hudControl, 0, False, False, 0, False, 0, 1,
+        cp, packer, SimpleNamespace(ECAN=0, CAM=2), 5, control, state, control.hudControl, 0, False, False, corners, False, 0, 1,
         now_nanos=now + age, show_stock_signs=signs):
       assert bus == 0
       assert int.from_bytes(data[:2], "little") == hyundaicanfd.hkg_can_fd_checksum(a, None, data)
@@ -591,6 +591,56 @@ def test_sorento_unclassified_neighbors_use_boxes_and_preserve_oem_class(sorento
   assert scene["LF_DETECT"] == 0 and scene["RF_DETECT"] == 1
   radar.mdMonoTime -= 250_000_001
   assert f.send(scene={})[0x162]["RF_DETECT"] == 0
+
+
+def test_sorento_displays_four_located_neighbors_without_reusing_hidden_or_old_slots(sorento_cluster):
+  f = sorento_cluster
+  sides = ("LF", "RF", "LR", "RR")
+  targets = {}
+  for side, distance in zip(sides, (17., 26., 4., 8.), strict=True):
+    targets.update({f"{side}_DETECT": 2, f"{side}_DETECT_DISTANCE": distance, f"{side}_DETECT_LATERAL": 3.5})
+  frame = f.send(scene={"RF_DETECT": 7, "RF_DETECT_DISTANCE": 12.}, animation=targets, corners=1)[0x162]
+  assert [frame[s + "_DETECT"] for s in sides] == [1, 7, 1, 1]
+  assert [frame[s + "_DETECT_DISTANCE"] for s in sides] == [170, 120, 40, 80]
+  assert f.send(scene={}, animation=targets, corners=0)[0x162]["LR_DETECT"] == 0
+  for change in ({"LR_DETECT": 4}, {"LR_DETECT_DISTANCE": 24.9}, {"LR_DETECT_LATERAL": 0.}):
+    assert f.send(scene={}, animation=targets | change, corners=1)[0x162]["LR_DETECT"] == 0
+  f.state.cp_cam.ts_nanos["ADRV_0x1ea"]["COUNTER"] = f.now - 150_000_001
+  assert all(f.send(scene={}, corners=1)[0x162][s + "_DETECT"] == 0 for s in sides)
+
+
+def test_sorento_mirrors_physical_bsd_per_side_without_inventing_positions(sorento_cluster):
+  f = sorento_cluster
+  name = "BLINDSPOTS_REAR_CORNERS"
+  f.state.cp_bsm = CANParser("hyundai_canfd_generated", [(name, 20)], 0)
+  packer = CANPacker("hyundai_canfd_generated")
+  for left, right in ((0, 1), (1, 1), (1, 0), (0, 0)):
+    packet = packer.make_can_msg(name, 0, {"INDICATOR_LEFT_TWO": left, "INDICATOR_RIGHT_TWO": right})
+    f.state.cp_bsm.update([f.now, [packet]])
+    frames = f.send(hud={}, scene={})
+    assert (frames[0x161]["BCA_LEFT"], frames[0x161]["BCA_RIGHT"]) == (left, right)
+    assert frames[0x162]["LR_DETECT"] == frames[0x162]["RR_DETECT"] == 0
+  assert f.send(hud={"BCA_RIGHT": 2})[0x161]["BCA_RIGHT"] == 2
+  f.state.cp_bsm.update([f.now, [packer.make_can_msg(name, 0, {"INDICATOR_RIGHT_TWO": 1})]])
+  f.state.cp_bsm.ts_nanos[name] = {"COUNTER": f.now - 150_000_001}
+  assert f.send(hud={})[0x161]["BCA_RIGHT"] == 0
+
+
+def test_sorento_green_center_requires_active_centering_and_two_observed_boundaries(sorento_cluster):
+  f = sorento_cluster
+  f.control.hudControl.leftLaneVisible = f.control.hudControl.rightLaneVisible = True
+  f.model.laneLineProbs = [0., .9, .85, 0.]
+  assert f.send(hud={})[0x161]["CENTERLINE"] == 1
+  assert f.send(hud={"BACKGROUND": 6})[0x161]["CENTERLINE"] == 0
+  assert f.send(hud={"CENTERLINE": 3})[0x161]["CENTERLINE"] == 3
+  f.control.latActive = False
+  assert f.send(hud={})[0x161]["CENTERLINE"] == 0
+  f.control.latActive = True
+  f.model.laneLineProbs = [0., .9, .2, 0.]
+  assert f.send(hud={})[0x161]["CENTERLINE"] == 0
+  f.model.laneLineProbs = [0., .9, .85, 0.]
+  f.model.timestampEof -= 250_000_001
+  assert f.send(hud={})[0x161]["CENTERLINE"] == 0
 
 
 @pytest.mark.parametrize("blocked", ["leftBlindspot", "rightBlinker", "steeringPressed", "stockAeb", "cruiseCancelState", "stale_model"])
