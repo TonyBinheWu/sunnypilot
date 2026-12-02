@@ -150,7 +150,7 @@ class Car:
     self.CP.drivingPlannerMode = selected_sunny_mode(self.CP, cruise_planner)
     self.cluster_corners = getattr(self.CI.CC, 'cluster_corners', None)
     self.cluster_corner_sock = None
-    self.ev6_cluster_display = not self.CP.passive and getattr(self.CI.CC, 'ev6_adas_display', False)
+    self.ev6_cluster_display = not self.CP.passive and getattr(self.CI.CC, 'hda2_cluster_display', False)
     self.sorento_nav = None
     if (not self.CP.passive and self.CP.carFingerprint == HYUNDAI.KIA_SORENTO_2024
         and self.CP.openpilotLongitudinalControl and self.CP.flags & HyundaiFlags.CAMERA_SCC):

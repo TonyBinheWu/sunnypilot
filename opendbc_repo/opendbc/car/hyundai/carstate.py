@@ -17,7 +17,7 @@ from opendbc.car.hyundai.steering_touch import HyundaiSteeringTouch
 from opendbc.car.hyundai.rear_gap import set_display_rear_slots, tbt_bsd_inputs
 from opendbc.car.hyundai.lane_line_time import lane_line_time
 from opendbc.car.hyundai.vehicle_gps import VehicleGPS, register_vehicle_gps
-from opendbc.car.hyundai.values import HyundaiFlags, CAR, DBC, Buttons, CarControllerParams, CAMERA_SCC_CAR, HyundaiExtFlags, \
+from opendbc.car.hyundai.values import has_hda2_cluster, HyundaiFlags, CAR, DBC, Buttons, CarControllerParams, CAMERA_SCC_CAR, HyundaiExtFlags, \
                                        EV_MODE_ACTIVE_VALUES, EV_MODE_STATUS_ADDR, EV_MODE_STATUS_DLC, EV_MODE_STATUS_MSG, \
                                        EV_MODE_STATUS_SIGNAL
 from opendbc.car.interfaces import CarStateBase
@@ -1519,7 +1519,7 @@ class CarState(CarStateBase):
 
     speed_limit_cam = False
     corner = False
-    if self.CP.carFingerprint == CAR.KIA_EV6 and self.CP.flags & HyundaiFlags.CANFD_HDA2:
+    if has_hda2_cluster(self.CP):
       parser = cp_cam if self.CP.flags & HyundaiFlags.CAMERA_SCC else cp
       set_display_rear_slots(ret, _fresh_cluster_rx(parser, "ADRV_0x1ea", 0x1ea), _fresh_cluster_rx(parser, "CCNC_0x162", 0x162))
     corner_infos = [info for info in (self.adrv_0x1ea, self.ccnc_0x162) if info is not None]
@@ -1692,13 +1692,13 @@ class CarState(CarStateBase):
 
     CAN = CanBus(CP)
     pt_parser = register_vehicle_gps(CANParser(DBC[CP.carFingerprint][Bus.pt], msgs, CAN.ECAN))
-    if CP.carFingerprint == CAR.KIA_EV6 and CP.flags & HyundaiFlags.CANFD_HDA2 and not CP.flags & HyundaiFlags.CAMERA_SCC:
+    if has_hda2_cluster(CP) and not CP.flags & HyundaiFlags.CAMERA_SCC:
       # Optional display data received on ECAN with the ADAS-module harness.
       # Missing packets or a skipped counter must not invalidate vehicle controls.
       pt_parser._add_message("ADRV_0x161", math.nan, ignore_counter=True)
       pt_parser._add_message("ADRV_0x1ea", math.nan, ignore_counter=True)
       pt_parser._add_message("CCNC_0x162", math.nan, ignore_counter=True)
-      if CP.openpilotLongitudinalControl:
+      if CP.carFingerprint == CAR.KIA_EV6 and CP.openpilotLongitudinalControl:
         pt_parser._add_message("SCC_CONTROL", math.nan)
     if CP.extFlags & HyundaiExtFlags.EV_MODE_STATUS_230:
       # Display-only while the signal is fleet-validated: checksum and freshness

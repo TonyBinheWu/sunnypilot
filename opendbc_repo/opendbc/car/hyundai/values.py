@@ -1102,6 +1102,13 @@ def bosch_mrrevo14f_bus(candidate, flags: int, fingerprint: dict, buses) -> int 
   return None
 
 
+HDA2_CLUSTER_CARS = frozenset({CAR.KIA_EV6, CAR.HYUNDAI_IONIQ_5, CAR.HYUNDAI_IONIQ_5_PE, CAR.HYUNDAI_IONIQ_5_N, CAR.HYUNDAI_IONIQ_6})
+
+
+def has_hda2_cluster(CP) -> bool:
+  return getattr(CP, "carFingerprint", None) in HDA2_CLUSTER_CARS and bool(CP.flags & HyundaiFlags.CANFD_HDA2)
+
+
 DBC = CAR.create_dbc_map()
 
 # Calibration availability is separate from road-validation status. Other

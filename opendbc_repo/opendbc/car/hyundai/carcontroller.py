@@ -19,7 +19,7 @@ from opendbc.car.hyundai.hyundaicanfd import CanBus
 from opendbc.car.hyundai.values import HyundaiFlags, Buttons, CarControllerParams, CAR, CAN_GEARS, HyundaiExtFlags, uses_ev6_adas_torque
 from opendbc.car.interfaces import CarControllerBase
 from opendbc.car.vehicle_model import VehicleModel
-from opendbc.car.hyundai.values import get_pedal_interceptor_params
+from opendbc.car.hyundai.values import get_pedal_interceptor_params, has_hda2_cluster
 from opendbc.car.pedal_interceptor import PedalInterceptor
 from openpilot.common.filter_simple import MyMovingAverage
 
@@ -251,9 +251,9 @@ class CarController(CarControllerBase):
                            if CP.flags & HyundaiFlags.CANFD and CP.openpilotLongitudinalControl else None)
     self.apply_torque_last = 0
     self.car_fingerprint = CP.carFingerprint
-    self.ev6_adas_display = (self.car_fingerprint == CAR.KIA_EV6 and bool(CP.flags & HyundaiFlags.CANFD_HDA2)
-                             and CP.openpilotLongitudinalControl)
-    self.cluster_corners = EV6ClusterCorners() if self.ev6_adas_display else None
+    self.hda2_cluster_display = has_hda2_cluster(CP) and CP.openpilotLongitudinalControl
+    self.ev6_adas_display = self.hda2_cluster_display and self.car_fingerprint == CAR.KIA_EV6
+    self.cluster_corners = EV6ClusterCorners() if self.hda2_cluster_display else None
     self.ev6_mode0_display = bool(self.ev6_adas_display and not CP.flags & HyundaiFlags.CAMERA_SCC and self.CAN.ECAN == self.CAN.offset + 1)
     self.ev6_indicator_tick = (0, 0, False)
     self.raw_display_corners = None
@@ -703,9 +703,9 @@ class CarController(CarControllerBase):
 
       # LFA and HDA icons
       if self.frame % 5 == 0 and (not hda2 or hda2_long or camera_scc):
-        ev6_adas_hud = hda2_long and not camera_scc and self.car_fingerprint == CAR.KIA_EV6
+        cluster_adas_hud = self.hda2_cluster_display and not camera_scc
         # The HDA2 longitudinal whitelist permits the 32-byte 0x161 on local bus 0 only.
-        can_send_161 = not ev6_adas_hud or self.CAN.ECAN == self.CAN.offset
+        can_send_161 = not cluster_adas_hud or self.CAN.ECAN == self.CAN.offset
         can_sends.extend(hyundaicanfd.create_lfahda_cluster(
           self.packer, CS, self.CAN, CC.longActive, CC.latActive,
           suppress_camera_auto_disengage=bool(camera_scc and self.car_fingerprint in (
@@ -716,7 +716,8 @@ class CarController(CarControllerBase):
         ))
         if not camera_scc and can_send_161:
           can_sends.extend(hyundaicanfd.create_lfa_icon_non_camera_scc(
-            self.packer, CS, self.CAN, CC, ev6_hud=ev6_adas_hud, now_nanos=now_nanos,
+            self.packer, CS, self.CAN, CC, ev6_hud=cluster_adas_hud, now_nanos=now_nanos,
+            require_stock=cluster_adas_hud and not self.ev6_adas_display,
           ))
 
       # blinkers
@@ -745,9 +746,9 @@ class CarController(CarControllerBase):
           ))
           if hda2:
             can_sends.extend(hyundaicanfd.create_adrv_messages(self.CP, self.packer, self.CAN, self.frame,
-                                                              CS.cp if self.ev6_adas_display and CS.out.canValid else None, now_nanos=now_nanos,
+                                                              CS.cp if self.hda2_cluster_display and CS.out.canValid else None, now_nanos=now_nanos,
                                                               corners=corners, changing=changing if self.ev6_mode0_display else 0,
-                                                              centering_state=CS.out if self.ev6_adas_display and CC.latActive else None))
+                                                              centering_state=CS.out if self.hda2_cluster_display and CC.latActive else None))
           else:
             can_sends.extend(hyundaicanfd.create_fca_warning_light(self.CP, self.packer, self.CAN, self.frame))
         if self.frame % 2 == 0:

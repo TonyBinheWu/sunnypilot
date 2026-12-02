@@ -140,7 +140,9 @@ def test_cluster_objects_restore_corner_state_without_blinking_or_distance_clamp
 
 @pytest.mark.parametrize("age", [0, 150_000_000, 150_000_001, -1])
 @pytest.mark.parametrize("kind", [0, 1, 2, 3, 4])
-def test_ev6_adas_preserves_raw_corner_and_warning(age, kind):
+@pytest.mark.parametrize("candidate", [hyundaicanfd.CAR.KIA_EV6, hyundaicanfd.CAR.HYUNDAI_IONIQ_5, hyundaicanfd.CAR.HYUNDAI_IONIQ_5_N,
+                                       hyundaicanfd.CAR.HYUNDAI_IONIQ_6])
+def test_hda2_adas_preserves_raw_corner_and_warning(age, kind, candidate):
   name = "ADRV_0x1ea"
   stamp = 1_000_000_000
   packer = CANPacker("hyundai_canfd_generated")
@@ -152,7 +154,7 @@ def test_ev6_adas_preserves_raw_corner_and_warning(age, kind):
   data[16] = 0xa6  # Unnamed bits in this DBC.
   data[:2] = hyundaicanfd.hkg_can_fd_checksum(addr, None, data).to_bytes(2, "little")
   assert parser.update([stamp, [(addr, bytes(data), bus)]]) == {addr}
-  cp = SimpleNamespace(flags=HyundaiFlags.CANFD_HDA2, carFingerprint=hyundaicanfd.CAR.KIA_EV6)
+  cp = SimpleNamespace(flags=HyundaiFlags.CANFD_HDA2, carFingerprint=candidate)
   out = hyundaicanfd.create_adrv_messages(cp, packer, SimpleNamespace(ECAN=1), 5, parser, now_nanos=stamp+age)
   assert len(out) == 2
   address, payload, dest = out[0]
@@ -161,7 +163,8 @@ def test_ev6_adas_preserves_raw_corner_and_warning(age, kind):
     assert payload[3:] == data[3:]
   else:
     sigs = packer.dbc.addr_to_msg[addr].sigs
-    assert all(get_raw_value(payload, sigs[field]) == 0 for field in ("HDA_MODE2", "LANE_CHANGING", "LF_DETECT"))
+    assert get_raw_value(payload, sigs["HDA_MODE2"]) == int(candidate != hyundaicanfd.CAR.KIA_EV6)
+    assert all(get_raw_value(payload, sigs[field]) == 0 for field in ("LANE_CHANGING", "LF_DETECT"))
   assert int.from_bytes(payload[:2], "little") == hyundaicanfd.hkg_can_fd_checksum(addr, None, payload)
 
 
@@ -325,11 +328,49 @@ def sorento_cluster(monkeypatch):
         now_nanos=now + age, show_stock_signs=signs):
       assert bus == 0
       assert int.from_bytes(data[:2], "little") == hyundaicanfd.hkg_can_fd_checksum(a, None, data)
-      if a == 0x161:
+      if a == 0x161 and cp.carFingerprint != hyundaicanfd.CAR.KIA_EV6:
         assert data[4] & 0x80
       frames[a] = {k: get_raw_value(data, sig) for k, sig in packer.dbc.addr_to_msg[a].sigs.items()}
     return frames
-  return SimpleNamespace(send=send, control=control, state=state, model=model, config=config, now=now)
+  return SimpleNamespace(cp=cp, send=send, control=control, state=state, model=model, config=config, now=now)
+
+
+@pytest.mark.parametrize("candidate", [hyundaicanfd.CAR.HYUNDAI_IONIQ_5, hyundaicanfd.CAR.HYUNDAI_IONIQ_5_PE,
+                                       hyundaicanfd.CAR.HYUNDAI_IONIQ_5_N, hyundaicanfd.CAR.HYUNDAI_IONIQ_6])
+def test_ioniq_cluster_uses_present_hda2_messages(sorento_cluster, candidate):
+  f = sorento_cluster
+  f.cp.carFingerprint = candidate
+  assert not hyundaicanfd.has_hda2_cluster(f.cp)
+  f.cp.flags |= HyundaiFlags.CANFD_HDA2
+  assert hyundaicanfd.has_hda2_cluster(f.cp)
+  assert f.send() == {}
+  frames = f.send(hud={"NAV_ICON": 4}, scene={"SPEEDLIMIT": 80}, animation={"LR_DETECT": 2, "LR_DETECT_DISTANCE": 9})
+  assert frames[0x161]["NAV_ICON"] == 4
+  assert frames[0x162]["SPEEDLIMIT"] == 80
+  assert frames[0x1ea]["LR_DETECT"] == 2
+  assert f.send(age=150_000_001) == {}
+  f.state.out.canTimeout = True
+  assert f.send() == {}
+
+
+def test_ev6_white_lane_requires_recent_observation_per_side(sorento_cluster):
+  f = sorento_cluster
+  f.cp.carFingerprint = hyundaicanfd.CAR.KIA_EV6
+  f.cp.flags |= HyundaiFlags.CANFD_HDA2
+  f.control.latActive = False
+  f.control.hudControl.leftLaneVisible = f.control.hudControl.rightLaneVisible = True
+  f.model.laneLineProbs = [0, .85, .2, 0]
+  def colors(**stock):
+    hud = f.send(hud=stock)[0x161]
+    return hud["LANELINE_LEFT"], hud["LANELINE_RIGHT"]
+  assert colors() == (2, 0)
+  f.model.timestampEof = f.now - 250_000_001
+  assert colors() == (0, 0)
+  f.model.timestampEof = f.now
+  assert colors(LANELINE_LEFT=1, LANELINE_RIGHT=4) == (1, 4)
+  assert colors(LANELINE_LEFT=6) == (6, 0)
+  f.state.out.leftBlindspot = True
+  assert colors() == (4, 0)
 
 
 @pytest.mark.parametrize("kind", range(15))
