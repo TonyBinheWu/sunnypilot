@@ -120,6 +120,30 @@ def test_speed_sources_units_ceiling_and_expiry(sm):
   assert driving_intent(sm, NOW + .51)['speedKph'] is None
 
 
+def test_auto_hold_after_braking_shows_cruise_off_even_without_ceiling(sm, monkeypatch):
+  cs, cc, sd = sm['carState'], sm['carControl'], sm['selfdriveState']
+  cs.standstill, cs.vEgo, cs.vEgoCluster, cs.vCruise = True, 0., 0., 255.
+  cs.brakeHoldActive, cc.longActive = True, False
+  assert driving_intent(sm, NOW)['reason'] == 'Auto Hold active · Cruise off'
+  monkeypatch.setattr(ws.time, 'monotonic', lambda: NOW)
+  assert ws._scene_status({'scene_sm': sm})['reason'] == 'Auto Hold 作用中，巡航未啟用'
+
+  sd.alertType, sd.alertSize = 'brakeHold/noEntry', 'mid'
+  assert driving_intent(sm, NOW)['reason'] == ''
+  sd.alertSize = 'none'
+  cc.longActive = True
+  assert driving_intent(sm, NOW)['reason'] == ''
+  cc.longActive, cc.enabled = False, True
+  assert driving_intent(sm, NOW)['reason'] == ''
+  cc.enabled, cs.cruiseState.enabled = False, True
+  assert driving_intent(sm, NOW)['reason'] == ''
+  cs.cruiseState.enabled, cs.brakeHoldActive = False, False
+  assert driving_intent(sm, NOW)['reason'] == ''
+  cs.brakeHoldActive = True
+  sm.valid['carControl'] = False
+  assert driving_intent(sm, NOW)['reason'] == ''
+
+
 def test_speed_limit_requires_a_current_source(sm):
   native = sm.publish('navInstruction', speedLimit=25.)
   assert driving_intent(sm, NOW)['limitKph'] == 90

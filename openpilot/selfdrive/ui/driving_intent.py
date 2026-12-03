@@ -166,7 +166,11 @@ def driving_intent(sm, now, started_frame=None):
       event in ('preLaneChangeLeft', 'preLaneChangeRight', 'laneChangeBlocked', 'laneChange')):
     navigation = _navigation(instruction, now)
     lane = _lane(model.meta if model else None, car, control, event)
-    if speed is not None and ceiling is not None and round(speed) < round(ceiling) and str(car.gearShifter) == 'drive':
-      reason = _speed_reason(plan, car, control)
+    if speed is not None and str(car.gearShifter) == 'drive':
+      if (car.standstill and car.brakeHoldActive and control is not None and
+          not control.enabled and not control.longActive and not car.cruiseState.enabled):
+        reason = 'Auto Hold active · Cruise off'
+      elif ceiling is not None and round(speed) < round(ceiling):
+        reason = _speed_reason(plan, car, control)
   return {'speedKph': speed, 'cruiseKph': ceiling, 'limitKph': _road_limit(sample('carrotNavi', 2), instruction, sample('navInstruction', 2), now),
           'navigation': navigation, 'lane': lane, 'reason': reason}

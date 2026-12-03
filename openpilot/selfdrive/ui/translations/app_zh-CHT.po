@@ -2127,7 +2127,7 @@ msgid "SCC detected on camera bus"
 msgstr "在攝影機匯流排偵測到 SCC"
 
 msgid "Auto Hold Active"
-msgstr "自動駐車已啟用"
+msgstr "Auto Hold 作用中，無法啟用巡航"
 
 msgid "BRAKE! Tesla CAN Red Light"
 msgstr "請煞車！Tesla CAN 偵測到紅燈"
@@ -3096,6 +3096,10 @@ msgstr "原廠巡航控制車速"
 #: openpilot/selfdrive/ui/driving_intent.py
 msgid "Longitudinal assist inactive"
 msgstr "縱向輔助未介入"
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Auto Hold active · Cruise off"
+msgstr "Auto Hold 作用中，巡航未啟用"
 
 #: openpilot/selfdrive/ui/driving_intent.py
 msgid "Accelerating to cruise limit"

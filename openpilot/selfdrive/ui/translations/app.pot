@@ -1794,6 +1794,10 @@ msgid "Longitudinal assist inactive"
 msgstr ""
 
 #: openpilot/selfdrive/ui/driving_intent.py
+msgid "Auto Hold active · Cruise off"
+msgstr ""
+
+#: openpilot/selfdrive/ui/driving_intent.py
 msgid "Accelerating to cruise limit"
 msgstr ""
 
