@@ -62,6 +62,7 @@ Generated from `openpilot/selfdrive/carrot_settings.json`.
 ##### 속도 단위
 
 - [크루즈버튼속도단위 확장(10)](https://github.com/ajouatom/openpilot/wiki/KO-%ED%81%AC%EB%A3%A8%EC%A6%88%EB%B2%84%ED%8A%BC%EC%86%8D%EB%8F%84%EB%8B%A8%EC%9C%84-%ED%99%95%EC%9E%A5%2810%29) — `CruiseSpeedUnit`
+- [크루즈 길게 누르기 속도 단위](https://github.com/ajouatom/openpilot/wiki/KO-%ED%81%AC%EB%A3%A8%EC%A6%88-%EA%B8%B8%EA%B2%8C-%EB%88%84%EB%A5%B4%EA%B8%B0-%EC%86%8D%EB%8F%84-%EB%8B%A8%EC%9C%84) — `CruiseResLongPressStep`
 - [크루즈버튼롱딜레이(40)](https://github.com/ajouatom/openpilot/wiki/KO-%ED%81%AC%EB%A3%A8%EC%A6%88%EB%B2%84%ED%8A%BC%EB%A1%B1%EB%94%9C%EB%A0%88%EC%9D%B4%2840%29) — `CruiseButtonLongDelay`
 - [크루즈버튼속도단위 기본(1)](https://github.com/ajouatom/openpilot/wiki/KO-%ED%81%AC%EB%A3%A8%EC%A6%88%EB%B2%84%ED%8A%BC%EC%86%8D%EB%8F%84%EB%8B%A8%EC%9C%84-%EA%B8%B0%EB%B3%B8%281%29) — `CruiseSpeedUnitBasic`
 
@@ -350,6 +351,7 @@ Per-setting pages generated from the current settings catalog.
 ##### Speed Units
 
 - [Cruise Speed Unit Extra(10)](https://github.com/ajouatom/openpilot/wiki/EN-Cruise-Speed-Unit-Extra%2810%29) — `CruiseSpeedUnit`
+- [Cruise long-press speed step](https://github.com/ajouatom/openpilot/wiki/EN-Cruise-long-press-speed-step) — `CruiseResLongPressStep`
 - [Cruise Button Long Delay (40)](https://github.com/ajouatom/openpilot/wiki/EN-Cruise-Button-Long-Delay-%2840%29) — `CruiseButtonLongDelay`
 - [Cruise Speed Unit Baic(10)](https://github.com/ajouatom/openpilot/wiki/EN-Cruise-Speed-Unit-Baic%2810%29) — `CruiseSpeedUnitBasic`
 
@@ -638,6 +640,7 @@ Per-setting pages generated from the current settings catalog.
 ##### 速度单位
 
 - [巡航速度单位扩展(10)](https://github.com/ajouatom/openpilot/wiki/ZH-%E5%B7%A1%E8%88%AA%E9%80%9F%E5%BA%A6%E5%8D%95%E4%BD%8D%E6%89%A9%E5%B1%95%2810%29) — `CruiseSpeedUnit`
+- [巡航长按调速步幅](https://github.com/ajouatom/openpilot/wiki/ZH-%E5%B7%A1%E8%88%AA%E9%95%BF%E6%8C%89%E8%B0%83%E9%80%9F%E6%AD%A5%E5%B9%85) — `CruiseResLongPressStep`
 - [巡航按键长按延迟(40)](https://github.com/ajouatom/openpilot/wiki/ZH-%E5%B7%A1%E8%88%AA%E6%8C%89%E9%94%AE%E9%95%BF%E6%8C%89%E5%BB%B6%E8%BF%9F%2840%29) — `CruiseButtonLongDelay`
 - [巡航速度单位基础(10)](https://github.com/ajouatom/openpilot/wiki/ZH-%E5%B7%A1%E8%88%AA%E9%80%9F%E5%BA%A6%E5%8D%95%E4%BD%8D%E5%9F%BA%E7%A1%80%2810%29) — `CruiseSpeedUnitBasic`
 
@@ -926,6 +929,7 @@ Per-setting pages generated from the current settings catalog.
 ##### 速度單位
 
 - [巡航速度單位擴充套件(10)](https://github.com/ajouatom/openpilot/wiki/ZH-TW-%E5%B7%A1%E8%88%AA%E9%80%9F%E5%BA%A6%E5%96%AE%E4%BD%8D%E6%93%B4%E5%85%85%E5%A5%97%E4%BB%B6%2810%29) — `CruiseSpeedUnit`
+- [巡航長撥調速步幅](https://github.com/ajouatom/openpilot/wiki/ZH-TW-%E5%B7%A1%E8%88%AA%E9%95%B7%E6%92%A5%E8%AA%BF%E9%80%9F%E6%AD%A5%E5%B9%85) — `CruiseResLongPressStep`
 - [巡航按鍵長按延遲(40)](https://github.com/ajouatom/openpilot/wiki/ZH-TW-%E5%B7%A1%E8%88%AA%E6%8C%89%E9%8D%B5%E9%95%B7%E6%8C%89%E5%BB%B6%E9%81%B2%2840%29) — `CruiseButtonLongDelay`
 - [巡航速度單位基礎(10)](https://github.com/ajouatom/openpilot/wiki/ZH-TW-%E5%B7%A1%E8%88%AA%E9%80%9F%E5%BA%A6%E5%96%AE%E4%BD%8D%E5%9F%BA%E7%A4%8E%2810%29) — `CruiseSpeedUnitBasic`
 

@@ -115,6 +115,7 @@
               "params": [
                 "CruiseSpeedUnit",
                 "CruiseSpeedUnitBasic",
+                "CruiseResLongPressStep",
                 "CruiseButtonLongDelay"
               ],
               "zh-tw": "速度單位"
@@ -1494,6 +1495,26 @@
       "tgroup": "按鍵設定",
       "ttitle": "巡航速度單位擴充套件(10)",
       "tdescr": "SET/DECEL 加減速單位 (模式 1,2,3, GasTok)"
+    },
+    {
+      "group": "버튼설정",
+      "name": "CruiseResLongPressStep",
+      "title": "크루즈 길게 누르기 속도 단위",
+      "descr": "openpilot 크루즈에서 RES/+ 또는 SET/−를 누르고 있으면 0.5초마다 설정속도가 선택한 값만큼 올라가거나 내려갑니다. 바뀐 값은 즉시 표시됩니다. 순정 크루즈의 조절 단위는 차량 설정을 따릅니다.",
+      "egroup": "Button Settings",
+      "etitle": "Cruise long-press speed step",
+      "edescr": "When openpilot manages cruise, hold RES/+ or SET/− to raise or lower the displayed set speed by this step every 0.5 seconds. Factory cruise uses the vehicle’s own steps.",
+      "cgroup": "按键设置",
+      "ctitle": "巡航长按调速步幅",
+      "cdescr": "由 openpilot 管理巡航时，按住 RES/+ 上调或 SET/− 下调，每 0.5 秒按所选步幅更新显示的巡航上限。原车巡航使用车辆自身的步幅。",
+      "min": 1,
+      "max": 10,
+      "default": 5,
+      "unit": 1,
+      "display_unit": "speedKph",
+      "tgroup": "按鍵設定",
+      "ttitle": "巡航長撥調速步幅",
+      "tdescr": "由 openpilot 管理巡航時，長撥 RES/+ 上調或 SET/− 下調，每 0.5 秒依設定步幅更新畫面的巡航上限。原車巡航使用車輛本身的步幅。"
     },
     {
       "group": "버튼설정",

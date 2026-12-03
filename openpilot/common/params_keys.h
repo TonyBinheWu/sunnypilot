@@ -289,6 +289,7 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"CruiseButtonTest3", {PERSISTENT, INT, "1"}},
 
     {"CruiseSpeedUnit", {PERSISTENT, INT, "10"}},
+    {"CruiseResLongPressStep", {PERSISTENT, INT, "5"}},
     {"CruiseButtonLongDelay", {PERSISTENT, INT, "40"} },
     {"CruiseSpeedUnitBasic", {PERSISTENT, INT, "1"}},
     {"CruiseSpeed1", {PERSISTENT, INT, "30"}},

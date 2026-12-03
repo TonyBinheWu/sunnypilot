@@ -220,6 +220,7 @@ class Car:
     self.mock_carstate = MockCarState()
     self.v_cruise_helper = VCruiseCarrot(self.CP, cached_settings=True)
     self.driver_set_speed = VCruiseHelper(self.CP)
+    self.driver_set_speed.refresh_long_press_step(self.params)
 
     self.is_metric = self.params.get_bool("IsMetric")
     self.experimental_mode = self.params.get_bool("ExperimentalMode")
@@ -606,6 +607,7 @@ class Car:
       self.is_metric = self.params.get_bool("IsMetric")
       self.experimental_mode = self.params.get_bool("ExperimentalMode") and self.CP.openpilotLongitudinalControl
       try:
+        self.driver_set_speed.refresh_long_press_step(self.params)
         self.v_cruise_helper.refresh_params()
       except (OSError, ValueError):
         pass  # Keep the last complete preferences; age telemetry records a stalled refresh.

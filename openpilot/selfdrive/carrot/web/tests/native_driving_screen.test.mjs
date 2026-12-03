@@ -21,7 +21,7 @@ function viewer() {
     const item=[...timers].find(([,t])=>t.ms===ms);assert.ok(item);timers.delete(item[0]);item[1].fn();}};
 }
 
-test('web and cockpit display the device image on their current connection; duplicate frames still expire',async()=>{
+test('standalone web displays the device image on its current connection; duplicate frames still expire',async()=>{
   const v=viewer();const request=v.requests[0];
   assert.equal(request.url,'/api/driving-screen/frame');
   assert.equal(request.opts.headers['X-Carrot-View'],'driving');

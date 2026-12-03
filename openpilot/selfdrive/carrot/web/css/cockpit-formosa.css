@@ -111,13 +111,8 @@ body[data-panel="navigation"] #workspaceTitle {left:auto;right:8px;justify-conte
   body[data-panel="vision"][data-has-route="true"] #workspaceTitle {inset:auto 8px calc(50% + 8px) auto;max-width:100%}
 }
 
-/* Native images already include the instruments, plan and alerts. */
-body.native-driving-screen :is(#visionInstruments,#driveStatusPill,#resetView,#vehicleButton,#workspaceTitle),
 body:is([data-panel="overview"],[data-panel="terminal"]) .visual { display:none!important }
-body.native-driving-screen[data-panel="navigation"] #workspaceTitle { display:flex!important }
 body:is([data-panel="overview"],[data-panel="terminal"]) main { grid-template-columns:minmax(0,1fr) }
-body.native-driving-screen[data-panel="vision"]:not([data-has-route="true"]) #frames { grid-template-columns:minmax(0,1fr) }
-body.native-driving-screen[data-panel="vision"]:not([data-has-route="true"]) #features { grid-column:1 / -1 }
 
 /* Keep the driving cluster legible on the charcoal road in either shell appearance. */
 #visionAssist .assist-axis { color:#edf0f5 }

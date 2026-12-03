@@ -5,7 +5,7 @@
 > [!NOTE]
 > This is the canonical English user guide maintained with the `carrot-wip` code. When user-visible behavior changes, update this document together with the related code and tests.
 
-This page explains all **15 button and preset settings** from the current implementation, including short/long presses, custom cruise modes, and the conditions under which stock-SCC button messages are sent.
+This page explains all **16 button and preset settings** from the current implementation, including short/long presses, custom cruise modes, and the conditions under which stock-SCC button messages are sent.
 
 Change these values in **Carrot Web → Settings → Driving control → Buttons and presets**.
 
@@ -22,10 +22,10 @@ Change these values in **Carrot Web → Settings → Driving control → Buttons
 ## Key behavior to know first
 
 - These functions apply only when the vehicle interface reports the corresponding button event.
-- Short and long presses do not share the same increment. A **long press always uses a 10 km/h grid** in the current code.
+- When openpilot manages the cruise ceiling, hold RES/+ to raise it or SET/− to lower it. The displayed ceiling updates every 0.5 seconds while held. Factory-managed cruise follows the vehicle’s own button behavior.
 - In custom modes 1–3, `CruiseSpeedUnit` matters more than `CruiseSpeedUnitBasic`.
 - Resume logic can take priority over speed adjustment while cruise is off, ready, stopped, or returning from braking.
-- On an mph display, the short-press unit is interpreted as mph and converted internally. The fixed long-press unit remains 10 km/h, about 6.2 mph.
+- On an mph display, a short press uses mph. The long-press step for both directions is stored in km/h.
 
 ### Why initial values may differ
 
@@ -109,7 +109,7 @@ Vehicles that do not report paddle events will not respond. Left and right paddl
 
 | Button | Long press |
 |---|---|
-| RES/+ or SET/- | Move repeatedly to the next or previous 10 km/h grid point |
+| RES/+ or SET/− | Raise or lower the openpilot cruise ceiling by one selected step at each repeat |
 | Following-gap | Cycle `MyDrivingMode`: eco → safe → normal → high speed |
 | LFA | Temporarily toggle lane-mode speed application |
 | Cancel | Cancel cruise and disengage lateral control |
@@ -119,6 +119,7 @@ Vehicles that do not report paddle events will not respond. Left and right paddl
 
 | Setting | Range | Actual role |
 |---|---:|---|
+| `CruiseResLongPressStep` | 1–10 km/h (default 5) | At 10 km/h per step, holding RES/+ gives 50 → 60 → 70 and holding SET/− gives 70 → 60 → 50. Release to stop. |
 | `CruiseSpeedUnitBasic` | 1–100 | Normal-mode grid for short RES/SET presses |
 | `CruiseSpeedUnit` | 1–100 | Custom-mode grid, SET/- unit, and the unit after the last preset |
 | `CruiseButtonLongDelay` | 30–100 | Control frames before RES/SET is considered a long press |
@@ -138,7 +139,7 @@ Button processing runs at about 100 Hz:
 Gap, LFA, and cancel add 30 frames internally. Perceived timing can vary with the vehicle's button-message rate.
 
 > [!NOTE]
-> Neither speed-unit setting changes the fixed 10 km/h long-press grid.
+> The delay table describes Carrot button actions. The openpilot cruise ceiling uses its own 0.5-second repeat timer.
 
 Recommended order: verify normal mode and `CruiseSpeedUnitBasic=1`, tune only the long-press delay, and then test a custom mode with `CruiseSpeedUnit`.
 
@@ -206,7 +207,7 @@ Remember that SET/- in custom mode 3 does not walk backward through the preset t
 | Symptom | Check first |
 |---|---|
 | A short press changes speed by more than expected | `CruiseButtonMode`, both speed units |
-| Long-press unit differs from the setting | Current code uses a fixed 10 km/h grid |
+| Long-press unit differs from the setting | Check `CruiseResLongPressStep` and whether the vehicle manages the cruise ceiling |
 | Custom mode 3 skips steps | Ascending order and duplicates in presets 1–5 |
 | SET/- enters Carrot cruise | This can be normal in custom modes 2 and 3 |
 | LFA or paddle does not respond | Whether the vehicle reports that button event |

@@ -4,6 +4,7 @@ import numpy as np
 
 from openpilot.cereal import car
 from openpilot.common.constants import CV
+from openpilot.common.params import Params, UnknownKeyName
 from openpilot.selfdrive.carrot.carrot_man_input import get_carrot_man
 from openpilot.selfdrive.carrot.cruise_gap import next_gap_personality, supported_gap_levels
 from openpilot.selfdrive.carrot.bluetooth.model import BLUETOOTH_CANCEL, CommandReader, REMOTE_BUTTONS
@@ -28,13 +29,10 @@ IMPERIAL_INCREMENT = round(CV.MPH_TO_KPH, 1)  # round here to avoid rounding err
 ButtonEvent = car.CarState.ButtonEvent
 ButtonType = car.CarState.ButtonEvent.Type
 CRUISE_LONG_PRESS = 50
+DEFAULT_LONG_PRESS_STEP_KPH = 5
 # Keep automatic re-engagement out of parking/full-lock turns. Hyundai EPS
 # fault avoidance begins at 85 degrees, so leave margin below that boundary.
 AUTO_CRUISE_MAX_STEERING_ANGLE = 70.0
-CRUISE_NEAREST_FUNC = {
-  ButtonType.accelCruise: math.ceil,
-  ButtonType.decelCruise: math.floor,
-}
 CRUISE_INTERVAL_SIGN = {
   ButtonType.accelCruise: +1,
   ButtonType.decelCruise: -1,
@@ -51,12 +49,27 @@ class VCruiseHelper:
     self.v_cruise_kph = V_CRUISE_UNSET
     self.v_cruise_cluster_kph = V_CRUISE_UNSET
     self.v_cruise_kph_last = 0
+    self.long_press_step_kph = DEFAULT_LONG_PRESS_STEP_KPH
     self.button_timers = {ButtonType.decelCruise: 0, ButtonType.accelCruise: 0}
     self.button_change_states = {btn: {"standstill": False, "enabled": False} for btn in self.button_timers}
 
   @property
   def v_cruise_initialized(self):
     return self.v_cruise_kph != V_CRUISE_UNSET
+
+  def refresh_long_press_step(self, params):
+    try:
+      step = params.get("CruiseResLongPressStep")
+    except UnknownKeyName:
+      # The web settings service also persists this key on devices with an older params_pyx.
+      try:
+        with open(params.get_param_path("CruiseResLongPressStep"), "rb") as setting:
+          step = int(setting.read())
+      except (FileNotFoundError, ValueError):
+        step = None
+      except OSError:
+        return  # keep the last preference if storage is temporarily unavailable
+    self.long_press_step_kph = step if type(step) is int and 1 <= step <= 10 else DEFAULT_LONG_PRESS_STEP_KPH
 
   def update_v_cruise(self, CS, enabled, is_metric):
     self.v_cruise_kph_last = self.v_cruise_kph
@@ -66,7 +79,6 @@ class VCruiseHelper:
         # if stock cruise is completely disabled, then we can use our own set speed logic
         self._update_v_cruise_non_pcm(CS, enabled, is_metric)
         self.v_cruise_cluster_kph = self.v_cruise_kph
-        self.update_button_timers(CS, enabled)
       else:
         self.v_cruise_kph = CS.cruiseState.speed * CV.MS_TO_KPH
         self.v_cruise_cluster_kph = CS.cruiseState.speedCluster * CV.MS_TO_KPH
@@ -80,6 +92,9 @@ class VCruiseHelper:
       self.v_cruise_kph = V_CRUISE_UNSET
       self.v_cruise_cluster_kph = V_CRUISE_UNSET
 
+    if not self.CP.pcmCruise:
+      self.update_button_timers(CS, enabled and CS.cruiseState.available)
+
   def _update_v_cruise_non_pcm(self, CS, enabled, is_metric):
     # handle button presses. TODO: this should be in state_control, but a decelCruise press
     # would have the effect of both enabling and changing speed is checked after the state transition
@@ -89,13 +104,13 @@ class VCruiseHelper:
     long_press = False
     button_type = None
 
-    v_cruise_delta = 1. if is_metric else IMPERIAL_INCREMENT
-
     for b in CS.buttonEvents:
       if b.type.raw in self.button_timers and not b.pressed:
-        if self.button_timers[b.type.raw] > CRUISE_LONG_PRESS:
-          return  # end long press
         button_type = b.type.raw
+        timer = self.button_timers[button_type]
+        long_press = timer >= CRUISE_LONG_PRESS
+        if long_press and timer % CRUISE_LONG_PRESS:
+          return  # between repeats: releasing a hold adds no tap
         break
     else:
       for k, timer in self.button_timers.items():
@@ -116,11 +131,8 @@ class VCruiseHelper:
     if not self.button_change_states[button_type]["enabled"]:
       return
 
-    v_cruise_delta = v_cruise_delta * (5 if long_press else 1)
-    if long_press and self.v_cruise_kph % v_cruise_delta != 0:  # partial interval
-      self.v_cruise_kph = CRUISE_NEAREST_FUNC[button_type](self.v_cruise_kph / v_cruise_delta) * v_cruise_delta
-    else:
-      self.v_cruise_kph += v_cruise_delta * CRUISE_INTERVAL_SIGN[button_type]
+    step_kph = self.long_press_step_kph if long_press else (1. if is_metric else IMPERIAL_INCREMENT)
+    self.v_cruise_kph += step_kph * CRUISE_INTERVAL_SIGN[button_type]
 
     # If set is pressed while overriding, clip cruise speed to minimum of vEgo
     if CS.gasPressed and button_type in (ButtonType.decelCruise, ButtonType.setCruise):
@@ -133,6 +145,8 @@ class VCruiseHelper:
     for k in self.button_timers:
       if self.button_timers[k] > 0:
         self.button_timers[k] += 1
+        if not enabled:
+          self.button_change_states[k]["enabled"] = False
 
     for b in CS.buttonEvents:
       if b.type.raw in self.button_timers:
@@ -157,7 +171,6 @@ class VCruiseHelper:
 
 
 from openpilot.common.driving_planner import SUNNY_PROFILES, SUNNY_RELEASE_VISION, active_planner_mode, camera_only
-from openpilot.common.params import Params
 #from openpilot.selfdrive.selfdrived.events import Events
 #EventName = log.OnroadEvent.EventName
 

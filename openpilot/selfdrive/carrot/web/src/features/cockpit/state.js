@@ -20,12 +20,18 @@ export function telemetry(state){
       &&sd?.enabled===false&&cc?.latActive===false&&cc?.longActive===false)};
 }
 
-// Vehicle speed can arrive on the compact socket before the first planner response.
-export function compactSpeedKph(state, now) {
+// Keep the two speed readouts live even when the scene's planner feed is idle.
+export function compactInstruments(state, now) {
   const car = state.get('carState'), stamp = state.stamp('carState');
-  if (!car || car.canValid === false || car.canTimeout || !Number.isFinite(stamp) || now < stamp || now - stamp > 500) return null;
+  if (!car || car.canValid === false || car.canTimeout || !Number.isFinite(stamp) || now < stamp || now - stamp > 500) {
+    return {speedKph: null, cruiseKph: null};
+  }
   const speed = car.vEgoCluster > 0 ? car.vEgoCluster : car.vEgo ?? car.vEgoCluster;
-  return Number.isFinite(speed) && (speed >= 0 || car.standstill) ? Math.max(0, speed) * 3.6 : null;
+  const ceiling = car.vCruiseCluster;
+  return {
+    speedKph: Number.isFinite(speed) && (speed >= 0 || car.standstill) ? Math.max(0, speed) * 3.6 : null,
+    cruiseKph: Number.isFinite(ceiling) && ceiling > 0 && ceiling < 255 ? ceiling : null,
+  };
 }
 
 // The cockpit already owns a compact telemetry subscription independently of

@@ -43,6 +43,17 @@ def test_the_catalogue_is_readable_and_populated(params):
   assert all(isinstance(p.get("name"), str) and p["name"] for p in params)
 
 
+def test_res_hold_increment_in_shared_speed_units_menu(settings):
+  key = "CruiseResLongPressStep"
+  _, by_name, _ = group_index(settings)
+  sections = [section for category in build_menu_categories(settings, by_name) for group in category["groups"]
+              for section in group["sections"] if key in section["items"]]
+  assert [section["id"] for section in sections] == ["BUTTON_UNIT"]
+  setting = by_name[key]
+  assert (setting["min"], setting["max"], setting["unit"], setting["default"], setting["display_unit"]) == (1, 10, 1, 5, "speedKph")
+  assert '{"CruiseResLongPressStep", {PERSISTENT, INT, "5"}}' in PARAMS_KEYS_PATH.read_text(encoding="utf-8")
+
+
 def test_tesla_switches_have_a_dedicated_browser_group(settings):
   _, by_name, _ = group_index(settings)
   categories = build_menu_categories(settings, by_name)

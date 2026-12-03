@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createDrivingIntent, intentInstruments, intentText} from '../src/features/cockpit/driving_intent.js';
-import {cockpitHudPayload, compactSpeedKph, createCockpitState} from '../src/features/cockpit/state.js';
+import {cockpitHudPayload, compactInstruments, createCockpitState} from '../src/features/cockpit/state.js';
 import {cockpitTraffic} from '../src/features/cockpit/traffic.js';
 import {sceneProjection} from '../src/features/cockpit/scene_camera.js';
 import {sceneTargets} from '../src/features/drive/contents/vision/hud/scene_3d.js';
@@ -64,10 +64,22 @@ test('embedded HUD never substitutes the Carrot default limit for a missing sign
   assert.deepEqual([normal.vEgoKph, normal.speedLimitKph, normal.vSetKph], [72, 90, 110]);
   assert.equal(cockpitHudPayload(state, true, null, {...example, limitKph: null}).speedLimitKph, null);
   assert.equal(cockpitHudPayload(state, true, null, null).vSetKph, null);
-  assert.equal(compactSpeedKph(state, 30), 64.8);
-  assert.equal(compactSpeedKph(state, 550), null);
+  assert.deepEqual(compactInstruments(state, 30), {speedKph: 64.8, cruiseKph: 115});
+  assert.deepEqual(compactInstruments(state, 550), {speedKph: null, cruiseKph: null});
   state.accept({service: 'carState', sequence: 2, decoded: {vEgoCluster: 18, canValid: false}});
-  assert.equal(compactSpeedKph(state, 30), null);
+  assert.deepEqual(compactInstruments(state, 30), {speedKph: null, cruiseKph: null});
+});
+
+test('live cruise ceiling follows both directions without mixing in vehicle speed', () => {
+  let now = 0;
+  const state = createCockpitState(() => now);
+  for (const [sequence, ceiling] of [50, 60, 70, 60, 50, 255, 0, -1].entries()) {
+    now += 500;
+    state.accept({service: 'carState', sequence, decoded: {canValid: true, vEgoCluster: 10, vCruiseCluster: ceiling}});
+    const display = intentInstruments(compactInstruments(state, now), 'km/h');
+    assert.equal(display.speed, 36);
+    assert.equal(display.setSpeed, ceiling > 0 && ceiling < 255 ? ceiling : null);
+  }
 });
 
 test('observed corner positions deduplicate against leads and remain visible alongside and behind', () => {

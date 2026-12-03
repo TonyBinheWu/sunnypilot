@@ -561,6 +561,11 @@ function settleSwipe(frame, direction, commit, done, options = {}) {
 
 /* ── showPage / showSettingScreen / showCarScreen ───────── */
 function showPage(page, pushHistory = false, transition = null) {
+  if (page === "deviceVision" && window.parent !== window && new URLSearchParams(window.location.search).get("cockpit_embed") === "1") {
+    // Home and restored history entries must navigate the entire cockpit shell.
+    window.dispatchEvent(new CustomEvent("carrot:managementnavigate", {detail: page}));
+    return;
+  }
   const prevPage = CURRENT_PAGE;
   if (prevPage === page) {
     if (!window.__CARROT_WEB_BOOTSTRAPPING && typeof window.recordWebLastPage === "function") window.recordWebLastPage(page);

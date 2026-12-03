@@ -3,13 +3,114 @@ import itertools
 import numpy as np
 
 from openpilot.common.parameterized import parameterized_class
+from openpilot.common.params import UnknownKeyName
 from openpilot.cereal import log
-from openpilot.selfdrive.car.cruise import VCruiseHelper, V_CRUISE_MIN, V_CRUISE_MAX, V_CRUISE_INITIAL, IMPERIAL_INCREMENT
+from openpilot.selfdrive.car.cruise import VCruiseHelper, CRUISE_LONG_PRESS, V_CRUISE_MIN, V_CRUISE_MAX, V_CRUISE_INITIAL, IMPERIAL_INCREMENT
 from openpilot.cereal import car
 from openpilot.common.constants import CV
 
 ButtonEvent = car.CarState.ButtonEvent
 ButtonType = car.CarState.ButtonEvent.Type
+
+
+@pytest.mark.parametrize("step", range(1, 11))
+@pytest.mark.parametrize("metric", [True, False])
+def test_long_press_repeats_from_current_set_speed(step, metric):
+  helper = VCruiseHelper(car.CarParams(pcmCruise=False))
+  helper.refresh_long_press_step({"CruiseResLongPressStep": step})
+  helper.v_cruise_kph = 50
+  state = car.CarState(cruiseState={"available": True})
+  for button, sign in ((ButtonType.accelCruise, 1), (ButtonType.decelCruise, -1)):
+    start = helper.v_cruise_kph
+    state.buttonEvents = [ButtonEvent(type=button, pressed=True)]
+    helper.update_v_cruise(state, True, metric)
+    state.buttonEvents = []
+    for frame in range(1, CRUISE_LONG_PRESS * 2 + 1):
+      helper.update_v_cruise(state, True, metric)
+      assert helper.v_cruise_cluster_kph == helper.v_cruise_kph == start + sign * step * (frame // CRUISE_LONG_PRESS)
+    state.buttonEvents = [ButtonEvent(type=button, pressed=False)]
+    helper.update_v_cruise(state, True, metric)
+    assert helper.v_cruise_kph == start + sign * 2 * step
+
+
+@pytest.mark.parametrize("step", [None, 0, -1, 11, True])
+def test_invalid_hold_step_uses_default(step):
+  helper = VCruiseHelper(car.CarParams())
+  helper.refresh_long_press_step({"CruiseResLongPressStep": step})
+  assert helper.long_press_step_kph == 5
+
+
+def test_hold_step_live_refresh_with_old_key_table(tmp_path):
+  class OldParams:
+    def get(self, key):
+      raise UnknownKeyName(key)
+
+    def get_param_path(self, key):
+      return tmp_path / key
+
+  params = OldParams()
+  helper = VCruiseHelper(car.CarParams())
+  for saved, expected in ((None, 5), (b"10", 10), (b"2", 2), (b"99", 5), (b"broken", 5)):
+    if saved is not None:
+      params.get_param_path("CruiseResLongPressStep").write_bytes(saved)
+    helper.refresh_long_press_step(params)
+    assert helper.long_press_step_kph == expected
+
+
+@pytest.mark.parametrize("button,sign", [(ButtonType.accelCruise, 1), (ButtonType.decelCruise, -1)])
+@pytest.mark.parametrize("duration,increment", [(49, 1), (50, 3), (51, 3), (99, 3), (100, 6), (101, 6)])
+def test_release_at_hold_boundary(button, sign, duration, increment):
+  helper = VCruiseHelper(car.CarParams(pcmCruise=False))
+  helper.long_press_step_kph = 3
+  helper.v_cruise_kph = 103
+  state = car.CarState(cruiseState={"available": True})
+  state.buttonEvents = [ButtonEvent(type=button, pressed=True)]
+  helper.update_v_cruise(state, True, True)
+  state.buttonEvents = []
+  for _ in range(duration - 1):
+    helper.update_v_cruise(state, True, True)
+  state.buttonEvents = [ButtonEvent(type=button, pressed=False)]
+  helper.update_v_cruise(state, True, True)
+  assert helper.v_cruise_kph == 103 + sign * increment
+
+
+@pytest.mark.parametrize("button,start,expected", [(ButtonType.accelCruise, 143, V_CRUISE_MAX), (ButtonType.decelCruise, 12, V_CRUISE_MIN)])
+def test_hold_respects_cruise_limits(button, start, expected):
+  helper = VCruiseHelper(car.CarParams(pcmCruise=False))
+  helper.long_press_step_kph = 10
+  helper.v_cruise_kph = start
+  helper.button_timers[button] = CRUISE_LONG_PRESS
+  helper.button_change_states[button]["enabled"] = True
+  helper.update_v_cruise(car.CarState(cruiseState={"available": True}), True, True)
+  assert helper.v_cruise_kph == expected
+
+
+@pytest.mark.parametrize("button", [ButtonType.accelCruise, ButtonType.decelCruise])
+def test_hold_respects_factory_cruise(button):
+  helper = VCruiseHelper(car.CarParams(pcmCruise=True))
+  state = car.CarState(cruiseState={"available": True, "speed": 20., "speedCluster": 20.})
+  state.buttonEvents = [ButtonEvent(type=button, pressed=True)]
+  helper.update_v_cruise(state, True, True)
+  state.buttonEvents = []
+  for _ in range(2 * CRUISE_LONG_PRESS):
+    helper.update_v_cruise(state, True, True)
+    assert helper.v_cruise_cluster_kph == helper.v_cruise_kph == 72.
+
+
+@pytest.mark.parametrize("available", [True, False])
+def test_interrupted_hold_cannot_repeat_after_reengagement(available):
+  helper = VCruiseHelper(car.CarParams(pcmCruise=False))
+  state = car.CarState(cruiseState={"available": True})
+  state.buttonEvents = [ButtonEvent(type=ButtonType.accelCruise, pressed=True)]
+  helper.update_v_cruise(state, True, True)
+  state.buttonEvents = []
+  state.cruiseState.available = available
+  helper.update_v_cruise(state, False, True)
+  state.cruiseState.available = True
+  helper.v_cruise_kph = 50
+  for _ in range(2 * CRUISE_LONG_PRESS):
+    helper.update_v_cruise(state, True, True)
+    assert helper.v_cruise_kph == 50
 
 
 def run_cruise_simulation(cruise, e2e, personality, t_end=20., cruise_planner=0):

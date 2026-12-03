@@ -9,7 +9,7 @@ import {trackingReport} from '../features/drive/contents/vision/hud/perception_s
 import {combineParking,vehicleParkingSource} from '../features/drive/contents/vision/hud/vehicle_parking.js';
 import {parkingObservation,PARKING_VIEW} from '../features/drive/contents/vision/hud/parking_environment.js';
 import {drawDrivingScene} from '../features/drive/contents/vision/hud/driving_scene.js';
-import {createCockpitState,telemetry,cockpitHudPayload,compactSpeedKph,SERVICES,MODES} from '../features/cockpit/state.js';
+import {createCockpitState,telemetry,cockpitHudPayload,compactInstruments,SERVICES,MODES} from '../features/cockpit/state.js';
 import {drawCockpitVehicle,createVehicleSkinCache,selectedSkin,VEHICLE_SKINS} from '../features/cockpit/vehicle.js';
 import {cockpitClock,assistStates} from '../features/cockpit/status_display.js';
 import {vehicleLamps} from '../features/cockpit/vehicle_lamps.js';
@@ -55,9 +55,7 @@ function coreFailure(text){coreReady=false;coreFaulted=true;if(view!=='navigatio
 function coreWindow(){try{return coreReady&&core.contentWindow.location.origin===location.origin?core.contentWindow:null;}catch{return null;}}
 function selectCore(next){const w=coreWindow();if(!w||typeof w.showPage!=='function')return false;const theme=w.document.getElementById('cockpitEmbeddedTheme');
   if(theme)theme.disabled=next==='setting';
-  const nativeView = next==='vision' && !document.body.classList.contains('advanced-vision');
-  document.body.classList.toggle('native-driving-screen', nativeView);
-  w.document.body.dataset.cockpitPanel=next;w.showPage(next==='vision'?(nativeView?'deviceVision':'carrot'):next,false);w.CarrotVisionRaw?.syncDataActivity?.();w.CarrotVisionRaw?.markHudDirty?.();w.dispatchEvent?.(new w.Event('carrot:cockpitpanelchange'));return true;}
+  w.document.body.dataset.cockpitPanel=next;w.showPage(next==='vision'?'carrot':next,false);w.CarrotVisionRaw?.syncDataActivity?.();w.CarrotVisionRaw?.markHudDirty?.();w.dispatchEvent?.(new w.Event('carrot:cockpitpanelchange'));return true;}
 let appReturn = null;
 let requestedSettings = null;
 let modelsRequested = false;
@@ -124,7 +122,7 @@ core.addEventListener('load',()=>{
       if(w.__CARROT_BOOTSTRAP__?.intro?.shouldShow){if(view!=='setting')panel('setting');$('panelTitle').textContent='首次引導設定';status('');setTimeout(ready,500);return;}
       if(++attempts<40)setTimeout(ready,250);else coreFailure('功能頁尚未就緒。請確認車機連線後重新載入。');return;
     }
-    coreReady=true;coreFaulted=false;selectCore(visibleCore());status('');
+    coreReady=true;coreFaulted=false;selectCore(paused?'setting':visibleCore());status('');
     w.addEventListener('carrot:managementnavigate', event => {
       if (event.detail==='models') openModels();
       else if (event.detail==='deviceVision') panel('vision');
@@ -344,7 +342,7 @@ window.CarrotLocalVoice=new Proxy({}, {get(_target,key){
 }});
 const drivingIntent = createDrivingIntent((url, options) => fetch(url, options));
 function displayIntent() {
-  return drivingIntent.read() ?? {speedKph: compactSpeedKph(state, performance.now())};
+  return drivingIntent.read() ?? compactInstruments(state, performance.now());
 }
 function disconnect(){drivingIntent.clear();preview3d?.pause();sceneActivity.release();epoch++;clearTimeout(retry);retry=null;guard?.stop();guard=null;const old=socket;socket=null;if(old){old.onclose=null;old.onerror=null;old.onmessage=null;try{old.close();}catch{}}state.clear();}
 function connect(){
@@ -373,9 +371,9 @@ $('retryConnection').onclick=()=>{reconnect();coreWindow()?.CarrotVisionRaw?.rec
 function render(){
   if(document.hidden)return;vehicleSkin.refresh();const choice=coreWindow()?.getWebSettingByKey?.("vision_vehicle_model")||"auto";if(!modelSelect.disabled&&document.activeElement!==modelSelect)modelSelect.value=choice;const skin=paintedVehicle(selectedSkin(vehicleSkin.current(),choice),coreWindow()?.getWebSettingByKey?.("vision_vehicle_color"));$('vehicleSkinStatus').textContent=`本車外觀：${skin.identity||'車型未確認'} · ${skin.name}（示意）`;$('skinLabel').textContent=skin.name+' · 示意外觀';if(!savingPaint&&document.activeElement!==$('vehiclePaint'))showPaint(skin.paintId);const t=telemetry(state),model=state.get('modelV2'),radar=state.get('radarState');
   const frameWindow=coreWindow();
-  const webVision = visibleCore()==='vision' && document.body.classList.contains('advanced-vision');
+  const webVision = visibleCore()==='vision';
   const previewBounds = $('scene-surface').getBoundingClientRect();
-  const previewVisible = visibleCore() !== 'vision' && previewBounds.width > 0 && previewBounds.height > 0;
+  const previewVisible = !webVision && previewBounds.width > 0 && previewBounds.height > 0;
   drivingIntent.update(!paused && transportPhase === 'connected' && (webVision || previewVisible));
   const intent = displayIntent();
   if (frameWindow) frameWindow.CarrotCockpitDrivingIntent = displayIntent;

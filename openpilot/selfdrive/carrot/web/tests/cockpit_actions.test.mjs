@@ -49,9 +49,12 @@ function harness({ready=true}={}){
 }
 test('camera-independent cockpit sends one explicit expiry and never retains its last speed',()=>{
   const h=harness();h.tick();assert.equal(h.hud.length,0);
-  h.el('advancedVisionTools').onclick();
-  h.send('carState',{gearShifter:'drive',vEgoCluster:10,vCruiseCluster:90});h.tick();
-  assert.equal(h.hud.at(-1).vEgoKph,36);
+  assert.equal(h.pages.at(-1),'carrot');
+  for(const ceiling of [50,60,70,60,50]){
+    h.send('carState',{gearShifter:'drive',vEgoCluster:10,vCruiseCluster:ceiling});h.tick();
+    assert.equal(h.hud.at(-1).vEgoKph,36);
+    assert.equal(String(h.el('visionSetSpeed').textContent),String(ceiling));
+  }
   h.advance(1600);h.tick();assert.equal(h.hud.at(-1).sourceStale,true);assert.equal(h.hud.at(-1).vEgoKph,undefined);
   const count=h.hud.length;h.tick();assert.equal(h.hud.length,count);
   h.send('carState',{gearShifter:'park',vEgoCluster:0,vCruiseCluster:90});h.tick();assert.equal(h.hud.at(-1).vEgoKph,0);assert.equal(h.hud.at(-1).sourceStale,undefined);
@@ -65,7 +68,7 @@ test('cockpit management shortcuts open the shared overview and existing model s
   h.el('drivingModelsShortcut').onclick();
   assert.equal(h.pages.at(-1),'tools');assert.equal(selections,1);
   h.events['core:carrot:managementnavigate']({detail:'deviceVision'});
-  assert.equal(h.pages.at(-1),'deviceVision');assert.deepEqual(h.writes,[]);
+  assert.equal(h.pages.at(-1),'carrot');assert.deepEqual(h.writes,[]);
 });
 
 test('opening navigation starts address entry only for a known empty trip',()=>{
@@ -104,7 +107,7 @@ test('mobile navigation search closes without refocusing its hidden input; Back 
   h.el('searchNav').onclick();h.panel('vision').onclick();assert.equal(blurred,3);assert.equal(h.el('searchNav')['aria-expanded'],'false');assert.equal(h.writes.length,0);
 });
 
-test('road shortcuts open the shared native screen and preserve visual preferences',()=>{
+test('road shortcuts open the cockpit scene and preserve visual preferences',()=>{
   const h=harness();
   h.frame.CarrotWebSettingsState={vision_object_detection:true,vision_presentation:'bev'};
   let cameraStarts=0;h.register('btnStartVision',{disabled:false,click:()=>cameraStarts++});
@@ -112,7 +115,7 @@ test('road shortcuts open the shared native screen and preserve visual preferenc
     h.panel('navigation').onclick();h.el('appsButton').onclick();h.el(entry).onclick();h.tick();
     assert.equal(h.context.document.body.dataset.panel,'vision');
     assert.equal(h.context.document.body.classList.contains('scene-full'),false);
-    assert.equal(h.el('features').hidden,false);assert.equal(h.pages.at(-1),'deviceVision');
+    assert.equal(h.el('features').hidden,false);assert.equal(h.pages.at(-1),'carrot');
     assert.equal(h.el('apps').open,false);
     assert.equal(h.frame.CarrotWebSettingsState.vision_object_detection,true);
     assert.equal(h.frame.CarrotWebSettingsState.vision_presentation,'bev');
@@ -138,7 +141,7 @@ test('lost response is reported unknown and never automatically resubmitted',asy
 });
 test('existing feature pages and the complete native voice API stay routed to the same origin',()=>{
   const h=harness();h.panel('tools').onclick();h.panel('vision').onclick();
-  assert.deepEqual(h.pages.slice(-2),['tools','deviceVision']);
+  assert.deepEqual(h.pages.slice(-2),['tools','carrot']);
   assert.equal(h.context.CarrotLocalVoice.findSettings('速度','id'),'速度|id');
   assert.equal(h.context.CarrotLocalVoice.cruise('set',80),'set|80');
   assert.equal(h.context.CarrotLocalVoice.result('id'),'id');
@@ -166,8 +169,9 @@ test('silent socket is detached and replaced without reloading features or repla
 });
 test('native pause and online/pageshow events cannot reopen background sockets',()=>{
  const h=harness();h.context.CarrotCockpit.pause();const count=h.sockets.length;
+ h.el('features').emit('load');assert.equal(h.pages.at(-1),'setting');
  h.events.online();h.events.pageshow();h.run(60000);assert.equal(h.sockets.length,count);assert.equal(h.timers.size,0);
- h.context.CarrotCockpit.resume();assert.equal(h.sockets.length,count+1);h.park();h.tick();assert.equal(h.el('gear').textContent,'P');assert.equal(h.writes.length,0);
+ h.context.CarrotCockpit.resume();assert.equal(h.pages.at(-1),'carrot');assert.equal(h.sockets.length,count+1);h.park();h.tick();assert.equal(h.el('gear').textContent,'P');assert.equal(h.writes.length,0);
 });
 
 test('object detection settings require explicit action and never start a camera or write driving parameters',async()=>{
@@ -263,11 +267,14 @@ test('the log destination highlights its visible entry as the screen changes siz
 test('the driving split follows confirmed guidance and ignores an old thumbnail',()=>{
   const h=harness(),nav=h.el('navigation');let snapshot={known:true,active:false};
   h.register('map',{naturalWidth:512,hidden:false});
-  nav.contentWindow.CarrotNavigationView={snapshot:()=>snapshot,refreshIfDue(){}};
+  nav.contentWindow.CarrotNavigationView={snapshot:()=>snapshot,refresh(){},refreshIfDue(){}};
   const value=()=>{h.tick();return h.context.document.body.dataset.hasRoute;};
   assert.equal(value(),'false');snapshot.active=true;assert.equal(value(),'true');
   snapshot={known:true,active:false,mapReady:true};assert.equal(value(),'true');
   snapshot.known=false;assert.equal(value(),'false');
+  h.panel('navigation').onclick();assert.equal(h.el('features').hidden,true);
+  snapshot={known:true,active:true};value();assert.equal(h.el('features').hidden,false);
+  assert.equal(h.pages.at(-1),'carrot');assert.ok(!h.pages.includes('deviceVision'));
 });
 
 test('an early sound shortcut opens its section after the embedded page is ready',async()=>{
