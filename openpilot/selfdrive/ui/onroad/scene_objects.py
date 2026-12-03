@@ -360,6 +360,8 @@ def combine(observations):
   oldest = min((o[0] for o in current), key=lambda f: f.boot_eof)
   packet = {'frame': oldest.frame, 'eof': round(oldest.stamp*1e9), 'bootEof': oldest.boot_eof,
             'sources': {f.name: [f.frame, f.boot_eof] for f, _, _ in current}, 'objects': objects[:24], 'unplaced': unplaced}
+  packet['lensCounts'] = {f.name: {'placed': len(tracks), 'imageOnly': sum(image_only.values())}
+                          for f, tracks, image_only in current}
   if any(getattr(f, 'body_slots', None) for f, _, _ in current):
     refs = []
     for lens_index, (frame, _, _) in enumerate(current):

@@ -95,5 +95,49 @@ def test_nearly_expired_camera_frame_uses_local_path_without_disturbing_ready_ca
   frame = types.SimpleNamespace(stamp=99.48, image=np.zeros((20, 40, 3), np.uint8))
   d.detect_frame(frame)
   d.channel.send.assert_not_called()
-  d.cpu.detect.assert_called_once()
+  d.cpu.detect_frame.assert_called_once_with(frame)
   assert d.last_backend == 'cpu' and d.ready
+
+
+def test_weak_box_needs_same_lens_position_and_recent_strong_detection():
+  detector = yolo.YoloDetector.__new__(yolo.YoloDetector)
+  detector.side, detector.threshold, detector.confirmed = yolo.INPUT, .25, {}
+  image = np.zeros((20, 40, 3), np.uint8)
+
+  def run(ms, score, lens='road', x=8):
+    frame = types.SimpleNamespace(name=lens, image=image, size=(40, 20), boot_eof=ms * 1_000_000)
+    detector.infer = Mock(return_value=[] if score is None else [
+      {'kind': 'car', 'box': [x, 10, x+40, 40], 'score': score}])
+    return detector.detect_frame(frame)
+
+  assert run(1000, .8)
+  assert not run(1010, .2, 'wide')
+  assert run(1250, .19) and run(1500, .16)
+  assert not run(1700, .2)
+  assert run(1900, .8)
+  assert not run(2000, .2, x=100)
+  assert run(2200, .8)
+  assert not run(2300, None)
+  assert not run(2400, .23)
+  assert run(2500, .8)
+  assert not run(2450, .24)
+
+
+def test_chestnut_temporal_confirmation_is_local_to_lens_and_backend(monkeypatch):
+  cpu = yolo.YoloDetector.__new__(yolo.YoloDetector)
+  cpu.side, cpu.threshold, cpu.confirmed = yolo.INPUT, .25, {}
+  auto = usb.AutoDetector(cpu)
+  auto.ready, auto.budget, auto.next_probe = True, .1, float('inf')
+  auto.process, auto.channel = Mock(), Mock()
+  auto.shared = np.empty(usb.SHAPE, np.uint8)
+  monkeypatch.setattr(usb.time, 'monotonic', lambda: 10.)
+  image = np.zeros((40, 80, 3), np.uint8)
+  def run(lens, ms, score):
+    frame = types.SimpleNamespace(name=lens, stamp=10., size=(80, 40), image=image, boot_eof=ms * 1_000_000)
+    boxes = [{'kind': 'car', 'score': score, 'box': [40, 40, 100, 100]}]
+    auto.channel.recv.return_value = (auto.sequence + 1, boxes)
+    return auto.detect_frame(frame)
+  assert run('road', 1000, .8)
+  assert not run('wide', 1010, .2)
+  assert run('road', 1200, .2)
+  assert not run('road', 1800, .2)

@@ -143,7 +143,7 @@ def worker(channel, shared, parent_pid, threshold):
     dev = Device["AMD"]
     if not dev.is_usb() or dev.arch != "gfx1200":
       raise RuntimeError("display inference requires USB AMD gfx1200")
-    network = TinyYolo("AMD", threshold)
+    network = TinyYolo("AMD", min(.15, threshold))
     image = np.frombuffer(shared, dtype=np.uint8).reshape(SHAPE)
     for _ in range(3):  # compile, capture and run before accepting camera frames
       network.infer(image)
@@ -212,7 +212,7 @@ class AutoDetector:
         child.close()
       self.started = now
 
-  def external(self, bgr, now, deadline):
+  def external(self, bgr, now, deadline, frame=None):
     self.probe(now, bgr)
     if self.channel is None:
       return None
@@ -251,22 +251,24 @@ class AutoDetector:
       received = time.monotonic()
       if token == self.sequence and received < deadline:
         self.budget = min(MAX_WAIT, max(self.budget, (received - sent)*1.25 + .012))
-        return source_boxes(boxes, viewport)
+        if frame is not None:
+          return self.cpu.confirm_frame(frame, boxes, viewport, GPU_THRESHOLD)
+        return source_boxes([box for box in boxes if box['score'] >= GPU_THRESHOLD], viewport)
     self.stop()
     return None
 
   def detect_frame(self, frame):
-    return self.detect(frame.image, deadline=frame.stamp + .65)
+    return self.detect(frame.image, deadline=frame.stamp + .65, frame=frame)
 
-  def detect(self, bgr, deadline=float('inf')):
+  def detect(self, bgr, deadline=float('inf'), *, frame=None):
     self.last_backend = "cpu"
     try:
-      result = self.external(bgr, time.monotonic(), deadline)
+      result = self.external(bgr, time.monotonic(), deadline, frame)
     except (OSError, EOFError, RuntimeError, ValueError):
       logger.exception("Falling back to CPU display inference")
       self.stop()
       result = None
     if result is None:
-      return self.cpu.detect(bgr)
+      return self.cpu.detect_frame(frame) if frame is not None else self.cpu.detect(bgr)
     self.last_backend = "chestnut"
     return result

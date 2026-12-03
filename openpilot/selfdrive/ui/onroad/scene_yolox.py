@@ -83,6 +83,14 @@ def source_boxes(detections, viewport):
   return result
 
 
+def box_overlap(a, b):
+  """Return IoU and the fraction of a covered by b (detector pixel coordinates)."""
+  area = (a[2] - a[0]) * (a[3] - a[1])
+  overlap = max(0., min(a[2], b[2]) - max(a[0], b[0])) * max(0., min(a[3], b[3]) - max(a[1], b[1]))
+  union = area + (b[2] - b[0]) * (b[3] - b[1]) - overlap
+  return (overlap / union, overlap / area) if area > 0 and union > 0 else (0., 0.)
+
+
 def model_spec(side):
   return {INPUT: (MODEL, MODEL_SHA256), QUALITY_INPUT: (QUALITY_MODEL, QUALITY_SHA256)}[side]
 
@@ -107,11 +115,42 @@ class YoloDetector:
     self.grid, self.strides = output_grid(side)
     self.threshold = threshold
     self.side = side
+    self.confirmed = {}
 
-  def infer(self, image):
+  def infer(self, image, threshold=None):
     batch = np.ascontiguousarray(image.transpose(2, 0, 1)[None], dtype=np.float32)
     out, = self.session.run(None, {"images": batch})
-    return decode(out, self.grid, self.strides, self.threshold)
+    return decode(out, self.grid, self.strides, self.threshold if threshold is None else threshold)
+
+  def detect_frame(self, frame):
+    image, viewport = padded_input(frame.image, self.side)
+    boxes = self.infer(image, min(.15, self.threshold))
+    return self.confirm_frame(frame, boxes, viewport, self.threshold)
+
+  def confirm_frame(self, frame, boxes, viewport, threshold):
+    # A weak current box can bridge a brief contrast loss only after a strong
+    # observation from this same camera. Never carry a box across an empty frame.
+    stamp = frame.boot_eof
+    geometry = (frame.size, viewport, threshold)
+    last, previous_geometry, anchors = self.confirmed.get(frame.name, (0, None, []))
+    if previous_geometry != geometry or not 0 < stamp - last <= 650_000_000:
+      anchors = []
+    anchors = [(box, t) for box, t in anchors if stamp - t <= 650_000_000]
+    confirmed, visible = [], []
+    for box in boxes:  # NMS returns highest confidence first.
+      strong = box['score'] >= threshold
+      # A small tail lamp or body fragment inside a detected vehicle must not become another car.
+      if not strong and any(other['kind'] == box['kind'] and box_overlap(box['box'], other['box'])[1] >= .8 for other in visible):
+        continue
+      matches = [i for i, (old, _) in enumerate(anchors)
+                 if old['kind'] == box['kind'] and box_overlap(old['box'], box['box'])[0] >= .5]
+      if strong or len(matches) == 1:
+        confirmed.append((box, stamp if strong else anchors[matches[0]][1]))
+        visible.append(box)
+      for i in reversed(matches):
+        anchors.pop(i)
+    self.confirmed[frame.name] = (stamp, geometry, confirmed)
+    return source_boxes(visible, viewport)
 
   def detect(self, bgr):
     image, viewport = padded_input(bgr, self.side)

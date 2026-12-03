@@ -20,8 +20,10 @@ def test_shared_exposure_prefers_road_and_preserves_wide_heading_outside_overlap
   assert data['objects'] == [('car', 12., 0., 1.57), ('person', 4., -3., -1.57)]
   assert data['eof'] == 4_000_000_000 and data['sources'] == {'road': [1, 4_000_000_000], 'wide': [1, 4_025_000_000]}
   assert data['unplaced'] == {'motorcycle': 1}
+  assert data['lensCounts'] == {'road': {'placed': 1, 'imageOnly': 1}, 'wide': {'placed': 2, 'imageOnly': 1}}
   wide[0].boot_eof += 90_000_000
   assert objects.combine([wide, road])['objects'] == wide[1]
+  assert set(objects.combine([wide, road])['lensCounts']) == {'wide'}
 
 
 def test_boot_clock_and_stale_source_expire_even_across_suspend(tmp_path, monkeypatch):
