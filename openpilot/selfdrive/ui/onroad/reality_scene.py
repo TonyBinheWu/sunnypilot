@@ -160,11 +160,22 @@ def draw_detected(face, kind, z, x, heading, size, camera_z):
   width, height, length, color = TRAFFIC_STYLE[kind]
   width, height, half = width * size, height * size, length * size / 2
   if heading is None:
-    # The square footprint has no long axis or vehicle nose.
-    face('vehicle', [(x - width, z - width, 0), (x + width, z - width, 0), (x + width, z - width, height), (x - width, z - width, height)], tint(color, 0.78))
-    face(
-      'vehicle', [(x - width, z - width, height), (x + width, z - width, height), (x + width, z + width, height), (x - width, z + width, height)], tint(color)
-    )
+    # A camera-facing class symbol has no world-space heading or motion arrow.
+    def symbol(points, paint):
+      face('vehicle', [(x + dx, z, up) for dx, up in points], tint(paint))
+
+    if kind in ('motorcycle', 'bicycle'):
+      radius = half * .29
+      for axle in (-half * .68, half * .68):
+        symbol([(axle + radius * a, radius * (1 + b))
+                for a, b in ((1, 0), (.7, .7), (0, 1), (-.7, .7), (-1, 0), (-.7, -.7), (0, -1), (.7, -.7))], 0xABBDCA)
+      symbol([(-half * .76, radius), (half * .76, radius), (half * .46, height * .65), (-half * .46, height * .65)], color)
+    else:
+      symbol([(-width, 0), (width, 0), (width, height*.53), (-width, height*.53)], color)
+      roof = width * (.60 if kind == 'car' else .91)
+      symbol([(-width, height*.53), (width, height*.53), (roof, height), (-roof, height)], 0x637F91)
+      if kind == 'bus':
+        symbol([(-width*.08, height*.53), (width*.08, height*.53), (width*.08, height), (-width*.08, height)], color)
     return
   c, s = cos(heading), sin(heading)
 

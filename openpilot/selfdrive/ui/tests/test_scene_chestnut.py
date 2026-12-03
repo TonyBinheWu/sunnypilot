@@ -20,6 +20,29 @@ def test_yolox_preserves_unclipped_camera_boxes_and_letterbox_colour_order():
   assert out[0][1][0] < 0 and out[1][1] == pytest.approx((.25, .25, .25, .5))
 
 
+@pytest.mark.parametrize('lens', ['road', 'wide'])
+def test_nano_detail_strip_uses_one_inference_and_original_camera_coordinates(lens):
+  detector = yolo.YoloDetector.__new__(yolo.YoloDetector)
+  detector.side, detector.threshold, detector.confirmed = yolo.INPUT, .25, {}
+  source = np.full((480, 640, 3), 100, np.uint8)
+  frame = types.SimpleNamespace(image=source, name=lens, size=(1280, 960), boot_eof=10**9)
+  # 416 x 312 full view, 12 px gutter, 416 x 92 detail view of a 352 x 78 crop.
+  x, y = 144 + 80*352/416, 211 + 20*78/92
+  w, h = 40*352/416, 60*78/92
+  full_box = [x*.65, y*.65, (x+w)*.65, (y+h)*.65]
+  detector.infer = Mock(return_value=[
+    {'kind': 'motorcycle', 'score': .8, 'box': [80, 344, 120, 404]},
+    {'kind': 'car', 'score': .5, 'box': full_box},
+    {'kind': 'person', 'score': .45, 'box': full_box},
+    {'kind': 'motorcycle', 'score': .9, 'box': [80, 310, 120, 370]},  # seam
+    {'kind': 'bicycle', 'score': .9, 'box': [0, 344, 120, 404]},  # crop edge
+  ])
+  result = detector.detect_frame(frame)
+  detector.infer.assert_called_once()
+  assert [kind for kind, _ in result] == ['motorcycle', 'person']
+  assert result[0][1] == pytest.approx((x/640, y/480, w/640, h/480))
+
+
 def test_compact_gpu_decoder_and_dense_cpu_decoder_agree():
   raw = np.zeros((1, 3549, 85), np.float32)
   for k, obj, label in ((20, .9, 3), (30, .8, 2), (40, .45, 0), (80, .5, 9)):

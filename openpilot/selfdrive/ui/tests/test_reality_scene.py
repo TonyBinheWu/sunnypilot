@@ -263,7 +263,7 @@ def test_model_only_geometry_draws_observed_surface_and_separate_classes():
     rect = rl.Rectangle(0, 0, 536, 240)
     bare = scene.geometry(rect, model, None, model_only=True)
     objects = [('person', 8., -2.), ('motorcycle', 12., 1.)]
-    assert len(scene.geometry(rect, model, None, objects=objects, model_only=True)) == len(bare) + 4
+    assert len(scene.geometry(rect, model, None, objects=objects, model_only=True)) == len(bare) + 5
     model.roadEdgeStds[0] = .8
     assert len(scene.geometry(rect, model, None, model_only=True)) < len(bare)
     model.roadEdgeStds[0] = .1
@@ -362,6 +362,14 @@ def test_native_dynamic_mode_reads_observations_and_clears_stale_packet(monkeypa
   now[0] += 0.8
   scene.draw(rect, state, model_only=False)
   assert not scene.faces and not scene.objects and not scene.cells
+
+def test_motorcycle_with_unresolved_motion_has_two_wheels_without_a_direction():
+  from openpilot.selfdrive.ui.onroad.reality_scene import draw_detected
+  faces = []
+  draw_detected(lambda _, points, color: faces.append(points), 'motorcycle', 12., 0., None, 1., -8.)
+  assert [len(face) for face in faces] == [8, 8, 4]
+  assert all(z == 12. for points in faces for _, z, _ in points)
+
 
 def test_crossing_motorcycle_wheels_and_arrow_follow_observed_motion():
   import math
