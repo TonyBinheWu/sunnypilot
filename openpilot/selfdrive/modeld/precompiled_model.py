@@ -182,6 +182,14 @@ def gpu_restart_failure(detail: str, manifest: dict, phase: str = '') -> bool:
   if runtime['sha256'] != RUNTIME_SHA or phase not in ('load', 'boot_validation'):
     return False
   trace = detail.rsplit('Traceback (most recent call last):', 1)[-1].rstrip()
+  # An older worker may have quarantined a valid model when its 150 W request failed.
+  # Only retry via the existing next-boot validation if the replacement profile omits that request.
+  if (manifest.get('gpu_arch') == 'gfx1200' and
+      re.fullmatch(r'TimeoutError: SMU msg 0x32 timeout\. Timed out after 10000 ms, condition not met: [0-9]+ != 1', terminal) and
+      re.search(r'^  File "[^"\n]*/tinygrad/runtime/support/am/ip\.py", line [0-9]+, in set_power_limit\n' +
+                r' +self\._send_msg\(self\.smu_mod\.PPSMC_MSG_SetPptLimit, ppt_limit\)', trace, re.MULTILINE)):
+    from openpilot.selfdrive.modeld.egpu_power import chestnut_power_env
+    return 'AM_POWER_LIMIT' not in chestnut_power_env()
   return (trace.endswith('\nRuntimeError: TLP completion status: Unsupported Request: 0x1000018') and
           re.search(r'^  File "[^"\n]*/tinygrad/runtime/support/system\.py", line [0-9]+, in pci_setup_usb_bars\n' +
                     r' +usb\.pcie_cfg_req\(pci\.PCI_PRIMARY_BUS,', trace, re.MULTILINE) is not None)

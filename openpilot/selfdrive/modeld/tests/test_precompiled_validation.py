@@ -82,6 +82,7 @@ def test_camera_change_invalidates(receipt):
 
 
 def test_n16_receipt_matches_worker_power_profile(receipt, monkeypatch):
+  from openpilot.selfdrive.modeld import egpu_power
   from openpilot.selfdrive.modeld.egpu_usb_wait import RUNTIME_SHA
   path, device, _ = receipt
   catalog_path = path.parent / 'installed.json'
@@ -91,8 +92,11 @@ def test_n16_receipt_matches_worker_power_profile(receipt, monkeypatch):
   monkeypatch.delenv('AM_PERF_LEVEL', raising=False)
   monkeypatch.delenv('AM_POWER_LIMIT', raising=False)
   sizes = pv.camera_sizes('mici')
+  monkeypatch.setattr(egpu_power, '_toyota_vehicle', lambda: True)
   default_key = pv.validation_key(path, device, sizes)
   pv.save_validation(path, default_key)
+  monkeypatch.setattr(egpu_power, '_toyota_vehicle', lambda: False)
+  assert not pv.validation_cached(path, pv.validation_key(path, device, sizes))
   monkeypatch.setenv('AM_POWER_LIMIT', '150')
   assert pv.validation_cached(path, pv.validation_key(path, device, sizes))
   monkeypatch.setenv('AM_POWER_LIMIT', '0')

@@ -19,6 +19,36 @@ BRIDGE_SETUP_ERROR = '''Traceback (most recent call last):
 RuntimeError: TLP completion status: Unsupported Request: 0x1000018
 '''
 
+POWER_LIMIT_TIMEOUT = '''Traceback (most recent call last):
+  File "/runtime/tinygrad/runtime/support/am/ip.py", line 251, in set_power_limit
+    self._send_msg(self.smu_mod.PPSMC_MSG_SetPptLimit, ppt_limit)
+  File "/runtime/tinygrad/helpers.py", line 571, in wait_cond
+    raise TimeoutError(message)
+TimeoutError: SMU msg 0x32 timeout. Timed out after 10000 ms, condition not met: 255 != 1'''
+
+
+def test_old_n16_power_rejection_revalidates_after_reboot_only_when_profile_changes(tmp_path, monkeypatch):
+  from openpilot.selfdrive.modeld import egpu_power
+  sha = 'a' * 64
+  manifest = {'pickle': {'sha256': sha}, 'runtime': {'sha256': RUNTIME_SHA}, 'gpu_arch': 'gfx1200'}
+  (tmp_path / 'installed.json').write_text(json.dumps(manifest))
+  monkeypatch.setattr(egpu_worker_progress, 'boot_identity', lambda: 'first')
+  monkeypatch.setattr(egpu_power, 'chestnut_power_env', lambda: {'AM_POWER_LIMIT': '150'})
+  assert pm.record_failure(tmp_path / 'model.pkl', POWER_LIMIT_TIMEOUT, 'load')
+  assert json.loads((tmp_path / 'last_failure.json').read_text())['classification'] == 'artifact_blocked'
+  monkeypatch.setattr(egpu_power, 'chestnut_power_env', dict)
+  assert not pm.retry_usb_rejection(tmp_path, sha)
+  monkeypatch.setattr(egpu_worker_progress, 'boot_identity', lambda: 'next')
+  assert pm.retry_usb_rejection(tmp_path, sha)
+  assert (tmp_path / 'rejected').exists() and not (tmp_path / 'boot_validation.json').exists()
+  assert not pm.gpu_restart_failure(POWER_LIMIT_TIMEOUT, manifest, 'inference')
+  assert not pm.gpu_restart_failure(POWER_LIMIT_TIMEOUT.splitlines()[-1], manifest, 'load')
+  assert not pm.gpu_restart_failure(POWER_LIMIT_TIMEOUT.replace('0x32', '0x31'), manifest, 'load')
+  assert not pm.gpu_restart_failure(POWER_LIMIT_TIMEOUT + '\nValueError: invalid output', manifest, 'load')
+  assert not pm.gpu_restart_failure(POWER_LIMIT_TIMEOUT, manifest | {'gpu_arch': 'gfx1201'}, 'load')
+  monkeypatch.setattr(egpu_power, 'chestnut_power_env', lambda: {'AM_POWER_LIMIT': '110'})
+  assert not pm.retry_usb_rejection(tmp_path, sha)
+
 
 def test_usb_failure_export_retains_post_validation_power_sample(tmp_path, monkeypatch):
   sha = 'a' * 64
