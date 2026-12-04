@@ -9,6 +9,7 @@ import sys
 import tempfile
 
 from openpilot.common.basedir import BASEDIR
+from openpilot.selfdrive.modeld.egpu_power import chestnut_power_env, n16_chestnut_runtime
 
 
 def camera_sizes(device_type: str) -> tuple[tuple[int, int], ...]:
@@ -40,7 +41,7 @@ def validation_key(path: Path, device: dict, sizes: tuple[tuple[int, int], ...])
   sources = [
     'openpilot/selfdrive/modeld/' + name for name in (
       'precompiled_validation.py', 'precompiled_runner.py', 'precompiled_worker.py', 'precompiled_model.py',
-      'egpu_output_recovery.py', 'output_validation.py', 'egpu_usb_wait.py', 'egpu_usb_wrap.py',
+      'egpu_output_recovery.py', 'output_validation.py', 'egpu_power.py', 'egpu_usb_wait.py', 'egpu_usb_wrap.py',
       'generic_model_runtime.py', 'precompiled_artifact.py', 'local_gpu_warp.py', 'helpers.py', 'parse_model_outputs.py', 'constants.py',
     )
   ] + ['openpilot/common/file_chunker.py', 'openpilot/system/camerad/cameras/nv12_info.py']
@@ -53,6 +54,8 @@ def validation_key(path: Path, device: dict, sizes: tuple[tuple[int, int], ...])
   runtime_sources = {p.relative_to(runtime).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
                      for p in runtime.rglob('*') if p.is_file() and p.suffix in ('.py', '.cl', '.so', '.h', '.c', '.cpp', '.s')}
   identity = {'schema': 1, 'catalog': catalog, 'device': device, 'camera_sizes': sizes, 'sources': inputs, 'runtime_sources': runtime_sources}
+  if n16_chestnut_runtime(catalog):
+    identity['chestnut_power'] = chestnut_power_env()
   return hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()
 
 

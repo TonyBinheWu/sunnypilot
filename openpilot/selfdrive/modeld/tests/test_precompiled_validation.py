@@ -81,6 +81,27 @@ def test_camera_change_invalidates(receipt):
   assert pv.validation_key(path, device, pv.camera_sizes('tici')) != old_key
 
 
+def test_n16_receipt_matches_worker_power_profile(receipt, monkeypatch):
+  from openpilot.selfdrive.modeld.egpu_usb_wait import RUNTIME_SHA
+  path, device, _ = receipt
+  catalog_path = path.parent / 'installed.json'
+  catalog = json.loads(catalog_path.read_text())
+  catalog.update(gpu_arch='gfx1200', runtime={'sha256': RUNTIME_SHA})
+  catalog_path.write_text(json.dumps(catalog))
+  monkeypatch.delenv('AM_PERF_LEVEL', raising=False)
+  monkeypatch.delenv('AM_POWER_LIMIT', raising=False)
+  sizes = pv.camera_sizes('mici')
+  default_key = pv.validation_key(path, device, sizes)
+  pv.save_validation(path, default_key)
+  monkeypatch.setenv('AM_POWER_LIMIT', '150')
+  assert pv.validation_cached(path, pv.validation_key(path, device, sizes))
+  monkeypatch.setenv('AM_POWER_LIMIT', '0')
+  assert not pv.validation_cached(path, pv.validation_key(path, device, sizes))
+  monkeypatch.setenv('AM_POWER_LIMIT', '150')
+  monkeypatch.setenv('AM_PERF_LEVEL', 'high')
+  assert not pv.validation_cached(path, pv.validation_key(path, device, sizes))
+
+
 def test_extracted_runtime_edit_invalidates_but_bytecode_does_not(receipt):
   path, device, old_key = receipt
   (path.parent / 'runtime/model_runtime.pyc').write_bytes(b'bytecode')

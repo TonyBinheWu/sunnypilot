@@ -24,7 +24,9 @@ def load_engine(key, w, h, validate_device=None):
     raise ValueError('sunnypilot model or camera kernel checksum mismatch')
   if big:
     from openpilot.selfdrive.modeld.precompiled_worker import claim_gpu_owner
+    from openpilot.selfdrive.modeld.egpu_power import configure_chestnut_power
     claim_gpu_owner()
+    configure_chestnut_power()
   sys.path.insert(0, str(library.runtime()))
   os.environ.update(DEV='USB+AMD:LLVM' if big else 'QCOM', GMMU='0', JIT_BATCH_SIZE='0')
   from tinygrad import Device
