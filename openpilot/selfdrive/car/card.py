@@ -482,14 +482,14 @@ class Car:
             self.scene_tracks = tracks
           if self.cluster_radar_enabled:
             self.cluster_corners.update(tracks, model_v2 if CS.canValid else None, now_nanos)
-      if self.scene_sock is not None and self.CI.CC.frame % 5 == 0:
-        scene = messaging.recv_one_or_none(self.scene_sock)
-        if scene is not None:
-          self.scene_event = scene
-        self.CI.CS.cluster_scene_slots = (kia_cluster_scene.scene_slots(
-          self.scene_event, self.scene_tracks, model_v2, radar_state, now_nanos,
-          None if REPLAY else time.clock_gettime_ns(getattr(time, 'CLOCK_BOOTTIME', time.CLOCK_MONOTONIC)),
-        ) if CS.canValid and not CS.canTimeout else {})
+        if self.scene_sock is not None and self.CI.CC.frame % 5 == 0:
+          scene = messaging.recv_one_or_none(self.scene_sock)
+          if scene is not None:
+            self.scene_event = scene
+          self.CI.CS.cluster_scene_slots = (kia_cluster_scene.scene_slots(
+            self.scene_event, self.scene_tracks, model_v2, radar_state, now_nanos,
+            None if REPLAY else time.clock_gettime_ns(getattr(time, 'CLOCK_BOOTTIME', time.CLOCK_MONOTONIC)),
+          ) if CS.canValid and not CS.canTimeout else {})
       native_cancelled = CS.cruiseCancelState and (CC.leftBlinker or CC.rightBlinker or CC.assistantLaneSignalId)
       if native_cancelled or (CC.assistantLaneSignalId and not (CC.latActive and model_v2 is not None and
           model_v2.meta.assistantLaneSignalRoute == 'native' and model_v2.meta.assistantLaneSignalId == CC.assistantLaneSignalId and
