@@ -45,13 +45,13 @@ def test_nano_detail_strip_uses_one_inference_and_original_camera_coordinates(le
 
 def test_compact_gpu_decoder_and_dense_cpu_decoder_agree():
   raw = np.zeros((1, 3549, 85), np.float32)
-  for k, obj, label in ((20, .9, 3), (30, .8, 2), (40, .45, 0), (80, .5, 9)):
+  for k, obj, label in ((20, .9, 3), (30, .8, 2), (40, .45, 0), (80, .5, 9), (100, .7, 10)):
     raw[0, k, 4], raw[0, k, label+5] = obj, 1.
   cls = raw[0,:,5:]
   grid, strides = yolo.output_grid()
-  cpu = yolo.decode(raw, grid, strides, .35)
+  cpu = yolo.decode(raw, grid, strides, .35, include_signals=True)
   compact = yolo.decode_candidates(raw[0,:,:4], cls.max(axis=1)*raw[0,:,4], cls.argmax(axis=1).astype(np.float32), grid, strides, .35)
-  assert compact == cpu and [d['kind'] for d in cpu] == ['motorcycle', 'car', 'person']
+  assert compact == cpu and [d['kind'] for d in cpu] == ['motorcycle', 'car', 'traffic light', 'person']
 
 
 def test_cross_class_nms_retains_overlapping_neighbours_and_pedestrians():

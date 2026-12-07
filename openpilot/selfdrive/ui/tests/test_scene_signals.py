@@ -1,0 +1,157 @@
+import json
+import math
+from types import SimpleNamespace
+
+import cv2
+import numpy as np
+import pyray as rl
+import pytest
+
+from openpilot.selfdrive.ui.layout_profile import device_layout
+from openpilot.selfdrive.ui.onroad import scene_objects, scene_signals, scene_yolox
+from openpilot.selfdrive.ui.onroad.reality_scene import RealityScene, SIGNAL_COLORS
+
+
+def observation(i, name, speed=8.0, rate=0.04, color='red', height=5.5):
+  t = i * 0.25
+  angle = rate * t
+  df, dr = (speed * math.sin(angle) / rate, speed * (1 - math.cos(angle)) / rate) if rate else (speed * t, 0.0)
+  c, s = math.cos(angle), math.sin(angle)
+  forward, right = c * (35 - df) + s * (4 - dr), -s * (35 - df) + c * (4 - dr)
+  focal = 560.0 if name == 'road' else 420.0
+  proj = np.array([[320.0, focal, 0.0], [180.0, 0.0, focal], [1.0, 0.0, 0.0]])
+  u, v = 320.0 + right / forward * focal, 180.0 + (1.45 - height) / forward * focal
+  w, h = focal * 1.5 / forward, focal * 0.48 / forward
+  image = np.zeros((360, 640, 3), np.uint8)
+  cv2.circle(image, (round(u), round(v)), max(2, round(h * 0.25)), {'red': (20, 20, 240), 'green': (40, 240, 20)}[color], -1)
+  frame = scene_objects.LensFrame(name, i, int((1 + t) * 1e9), 1 + t, image, (640, 360), np.linalg.inv(proj), (0.0, 0.0, 0.0, 1.45), focal, (speed, rate))
+  return frame, ((u - w / 2) / 640, (v - h / 2) / 360, w / 640, h / 360), (forward, right, height)
+
+
+def test_two_lenses_to_chase_renderer_with_measured_height_and_colour(tmp_path, monkeypatch):
+  lenses = [scene_objects.Lens(name, None, signals=True) for name in ('road', 'wide')]
+  for i in range(7):
+    batch = []
+    for lens in lenses:
+      frame, box, truth = observation(i, lens.name)
+      tracks, missing = lens.classify(frame, SimpleNamespace(detect=lambda _, box=box: [('traffic light', box)]))
+      assert not tracks and not missing
+      batch.append((frame, tracks, missing))
+    packet = scene_objects.combine(batch)
+    if i == 0:
+      assert not packet['signalHeads']
+  monkeypatch.setattr(scene_objects, 'PACKET', tmp_path / 'objects.json')
+  monkeypatch.setattr(scene_objects, 'camera_clock', lambda: frame.stamp)
+  scene_objects.PACKET.write_text(json.dumps(packet))
+  objs, _, _, signals = scene_objects.read_scene(frame.stamp, positions_only=True, include_signals=True)
+  assert not objs and len(signals) == 1
+  assert signals[0][:3] == pytest.approx(truth, abs=0.04)
+  assert signals[0][3:5] == (True, 'red')
+  assert not scene_objects.cluster_observations(packet, frame.stamp, frame.stamp).drivingSceneObjects.objects
+  scene = RealityScene(device_layout('c4'), compact_chase=True)
+  rect = rl.Rectangle(0, 0, 476, 240)
+
+  def bulb_y(height):
+    scene.signals = [(*signals[0][:2], height, *signals[0][3:])]
+    faces = scene.geometry(rect, None, None)
+    (vertices,) = [vs for vs, color in faces if color.r << 16 | color.g << 8 | color.b == SIGNAL_COLORS['red']]
+    return sum(v.y for v in vertices) / len(vertices)
+
+  assert bulb_y(5.5) < bulb_y(2.5)
+  assert not scene.geometry(rect, None, None, model_only=True)
+  assert scene_objects.read_scene(frame.stamp + 0.7, include_signals=True) == ((), (), (), ())
+
+
+@pytest.mark.parametrize('failure', ['stationary', 'no_pose', 'clipped', 'ambiguous', 'below_ground', 'gap', 'no_calibration'])
+def test_unconstrained_heads_do_not_acquire_positions(failure):
+  tracker = scene_signals.SignalHeads()
+  for i in range(7):
+    f, box, _ = observation(i, 'road', speed=0.0 if failure == 'stationary' else 8.0, height=-1.0 if failure == 'below_ground' else 5.0)
+    if failure == 'no_pose':
+      f.ego = None
+    if failure == 'no_calibration':
+      f.inverse = None
+    if failure == 'clipped':
+      box = (-0.01, *box[1:])
+    if failure == 'gap':
+      f.stamp += i
+    assert not tracker.update(f, [box, box] if failure == 'ambiguous' else [box])
+
+
+def test_phase_transition_unknown_until_observed_twice_then_clear_on_loss():
+  tracker = scene_signals.SignalHeads()
+  for i in range(7):
+    f, box, _ = observation(i, 'road', color='red' if i < 5 else 'green')
+    heads = tracker.update(f, [box])
+    if i >= 4:
+      assert heads[0][4] == {4: 'red', 5: 'unknown', 6: 'green'}[i]
+  f.image[:] = 45
+  assert scene_signals.lamp_sample(f.image, box) == ('unknown', 0.5)
+  assert not tracker.update(f, [])
+
+
+def test_detector_keeps_coco_traffic_light_box():
+  output = np.zeros((1, 1, 85), np.float32)
+  output[0, 0, 4] = output[0, 0, 5 + 9] = 0.9
+  boxes = scene_yolox.decode(output, np.zeros((1, 2)), np.ones((1, 1)), include_signals=True)
+  assert boxes[0]['kind'] == scene_objects.CLASSES[9] == 'traffic light'
+
+
+def test_angular_expansion_needs_consistent_observed_size_and_baseline():
+  world = np.array([40.0, 0.0, 3.0])
+  rays = []
+  for travel in (0.0, 2.0, 4.0, 6.0, 8.0, 10.0):
+    origin = np.array([travel, 0.0, 1.5])
+    delta = world - origin
+    distance = np.linalg.norm(delta)
+    rays.append((origin, delta / distance, 0.9 / distance))
+  assert scene_signals.intersection(rays) == pytest.approx(world)
+  assert scene_signals.intersection([(o, d, 0.03) for o, d, _ in rays]) is None
+  origin, direction, scale = rays[2]
+  rays[2] = origin, direction, scale * 1.5
+  assert scene_signals.intersection(rays) is None
+
+
+def test_known_depth_stays_at_rest_while_fresh_and_similar_heads_remain_separate():
+  tracker = scene_signals.SignalHeads()
+  for i in range(7):
+    f, box, truth = observation(i, 'road', rate=0.0)
+    heads = tracker.update(f, [box])
+  assert len(heads) == 1
+  # No spurious integrated movement between the synthetic moving and parked samples.
+  tracker.ego = f.ego = (0.0, 0.0)
+  for _ in range(20):
+    f.stamp += 0.25
+    heads = tracker.update(f, [box])
+    assert heads[0][:3] == pytest.approx(truth)
+  other = (*heads[0][:1], heads[0][1] + 2.0, *heads[0][2:])
+  sources = {'road': (f.stamp, f.ego, (heads[0], other)), 'wide': (f.stamp, f.ego, heads)}
+  assert len(scene_signals.visible_signals(sources, f.stamp + 0.2)) == 2
+
+
+def test_signal_detections_do_not_take_ground_target_slots():
+  n = 48
+  grid = np.column_stack((np.arange(n) * 4, np.zeros(n)))
+  classes = np.r_[np.full(16, 9), np.full(32, 2)]
+  result = scene_yolox.decode_candidates(np.zeros((n, 4)), np.linspace(0.95, 0.5, n), classes, grid, np.ones((n, 1)), 0.35)
+  assert sum(box['kind'] == 'car' for box in result) == 24
+  assert sum(box['kind'] == 'traffic light' for box in result) == 12
+
+
+def test_fresh_empty_lens_supersedes_its_old_pair_and_keeps_the_other_lens(tmp_path, monkeypatch):
+  path = tmp_path / 'objects.json'
+  monkeypatch.setattr(scene_objects, 'PACKET', path)
+  monkeypatch.setattr(scene_objects, 'camera_clock', lambda: 4.2)
+
+  def packet(stamp, cameras, heads):
+    return {'eof': int(stamp * 1e9), 'bootEof': int(stamp * 1e9), 'sources': cameras, 'objects': [], 'signalHeads': heads}
+
+  def head(y):
+    return (4.0, (0.0, 0.0), [(15.0, y, 5.0, False, 'yellow', 0.5)])
+
+  pair = packet(4.0, {'road': [], 'wide': []}, {'road': head(1.0), 'wide': head(-5.0)})
+  fresh = packet(4.2, {'road': []}, {})
+  path.write_text(json.dumps(dict(fresh, previousPair=pair)))
+  signals = scene_objects.read_scene(4.2, include_signals=True)[-1]
+  assert len(signals) == 1 and signals[0][1] == -5.0
+  assert not scene_objects.read_scene(4.6, include_signals=True)[-1]

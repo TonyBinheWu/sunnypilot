@@ -12,17 +12,18 @@ CPU_THRESHOLD = .25
 GPU_THRESHOLD = .35
 QUALITY_MODEL = MODEL.with_name("yolox_s.onnx")
 QUALITY_SHA256 = "c5c2d13e59ae883e6af3b45daea64af4833a4951c92d116ec270d9ddbe998063"
-NAMES = {0: "person", 1: "bicycle", 2: "car", 3: "motorcycle", 5: "bus", 7: "truck"}
+NAMES = {0: "person", 1: "bicycle", 2: "car", 3: "motorcycle", 5: "bus", 7: "truck", 9: "traffic light"}
 VEHICLES = frozenset((2, 5, 7))
 
 
-def decode(output, grids, strides, threshold=.5):
+def decode(output, grids, strides, threshold=.5, *, include_signals=False):
   predictions = output[0]
   if predictions.shape != (len(grids), 85):
     raise ValueError("unexpected YOLOX output")
   labels = predictions[:, 5:].argmax(axis=1)
   scores = predictions[:, 4] * predictions[np.arange(len(labels)), 5 + labels]
-  return decode_candidates(predictions[:, :4], scores, labels, grids, strides, threshold)
+  result = decode_candidates(predictions[:, :4], scores, labels, grids, strides, threshold)
+  return result if include_signals else [d for d in result if d['kind'] != 'traffic light']
 
 
 def decode_candidates(boxes, scores, labels, grids, strides, threshold):
@@ -32,10 +33,13 @@ def decode_candidates(boxes, scores, labels, grids, strides, threshold):
   sizes = np.exp(np.clip(boxes[indices, 2:4], -12, 8)) * strides[indices]
   mins, maxs = centers - sizes / 2, centers + sizes / 2
   keep, result = [], []
+  heads = 0
   for i, index in enumerate(indices):
     if not np.isfinite(mins[i]).all() or not np.isfinite(maxs[i]).all():
       continue
     kind = labels[index]
+    if (kind == 9 and heads == 12) or (kind != 9 and len(result)-heads == 24):
+      continue
     related = [k for k in keep if labels[indices[k]] == kind or kind in VEHICLES and labels[indices[k]] in VEHICLES]
     if related:
       overlap = np.maximum(0, np.minimum(maxs[i], maxs[related]) - np.maximum(mins[i], mins[related])).prod(axis=1)
@@ -46,9 +50,10 @@ def decode_candidates(boxes, scores, labels, grids, strides, threshold):
       if np.any((same & (overlap > .45 * union)) | (~same & (overlap >= .82 * union))):
         continue
     keep.append(i)
+    heads += int(kind == 9)
     result.append({"kind": NAMES[labels[index]], "score": float(scores[index]),
                    "box": [float(v) for v in (*mins[i], *maxs[i])]})
-    if len(result) == 24:
+    if len(result) == 36:
       break
   return result
 
@@ -175,7 +180,7 @@ class YoloDetector:
   def infer(self, image, threshold=None):
     batch = np.ascontiguousarray(image.transpose(2, 0, 1)[None], dtype=np.float32)
     out, = self.session.run(None, {"images": batch})
-    return decode(out, self.grid, self.strides, self.threshold if threshold is None else threshold)
+    return decode(out, self.grid, self.strides, self.threshold if threshold is None else threshold, include_signals=True)
 
   def detect_frame(self, frame):
     image, viewport = padded_input(frame.image, self.side)

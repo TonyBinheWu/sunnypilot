@@ -13,11 +13,12 @@ from openpilot.selfdrive.ui.onroad.scene_flow import CrossingFlow
 from openpilot.selfdrive.ui.onroad.scene_occupancy import camera_clock
 from openpilot.selfdrive.ui.onroad.scene_van import CameraPixels
 from openpilot.selfdrive.ui.onroad.scene_body_results import AsyncBodies, apply_results, exposure, merge_counts
+from openpilot.selfdrive.ui.onroad.scene_signals import SignalHeads, visible_signals
 
 PACKET = Path('/dev/shm/driving-scene-objects.json')
 MODEL = Path(__file__).resolve().parents[2] / 'carrot/web/vendor/bev-detector/efficientdet_lite0.tflite'
-CLASSES = {0: 'person', 1: 'bicycle', 2: 'car', 3: 'motorcycle', 5: 'bus', 7: 'truck'}
-DISPLAY_CLASSES = frozenset(CLASSES.values()) | {'van'}
+CLASSES = {0: 'person', 1: 'bicycle', 2: 'car', 3: 'motorcycle', 5: 'bus', 7: 'truck', 9: 'traffic light'}
+DISPLAY_CLASSES = (frozenset(CLASSES.values()) - {'traffic light'}) | {'van'}
 
 
 def anchors():
@@ -118,7 +119,9 @@ class RoadDetector:
     if not len(boxes):
       return []
     indices = cv2.dnn.NMSBoxesBatched(boxes.tolist(), conf.tolist(), labels.tolist(), .49, .45)
-    return [(CLASSES[labels[i]], boxes[i]) for i in np.asarray(indices).flatten()[:24]]
+    indices = np.asarray(indices, dtype=int).ravel()
+    selected = np.concatenate((indices[labels[indices] != 9][:24], indices[labels[indices] == 9][:12]))
+    return [(CLASSES[labels[i]], boxes[i]) for i in selected]
 
 
 def project(box, size, inverse, height):
@@ -145,14 +148,22 @@ def visible_packet(packet, now, boot):
   return previous if previous is not None and fresh_packet(previous, now, boot) else packet
 
 
-def read_scene(now, *, positions_only=False):
+def read_scene(now, *, positions_only=False, include_signals=False):
+  empty = ((), (), (), ()) if include_signals else ((), (), ())
   try:
     with PACKET.open('rb') as f:
       packet = json.loads(f.read(32768))
     boot = camera_clock()
+    signals = ()
+    if include_signals and fresh_packet(packet, now, boot):
+      previous = packet.get('previousPair')
+      old_heads = previous.get('signalHeads', {}) if previous and fresh_packet(previous, now, boot) else {}
+      heads = {k: v for k, v in old_heads.items() if k not in packet['sources']}
+      heads.update(packet.get('signalHeads', {}))
+      signals = visible_signals(heads, now)
     packet = visible_packet(packet, now, boot)
     if not fresh_packet(packet, now, boot):
-      return (), (), ()
+      return empty
     if not positions_only:
       apply_results(packet, now, boot)
     objects = []
@@ -167,9 +178,10 @@ def read_scene(now, *, positions_only=False):
                  if 2 <= len(line) <= 16 and all(math.isfinite(x) and math.isfinite(z) and abs(x)<75 and abs(z)<110 for x,z in line))
     unplaced = tuple((kind, count) for kind, count in packet.get('unplaced', {}).items()
                      if kind in DISPLAY_CLASSES and type(count) is int and 0 < count <= 24)
-    return tuple(objects), arms, () if positions_only else unplaced
+    scene = (tuple(objects), arms, () if positions_only else unplaced)
+    return (*scene, signals) if include_signals else scene
   except (OSError, ValueError, TypeError, KeyError, IndexError, AttributeError):
-    return (), (), ()
+    return empty
 
 
 def read_objects(now):
@@ -190,6 +202,7 @@ class LensFrame:
   ego: tuple | None
   source: CameraPixels | None = None
   body_slots: dict | None = None
+  signals: tuple = ()
 
 
 def resized_bgr(buf, width, height, crop=None):
@@ -229,11 +242,12 @@ def camera_geometry(sm, name, size, frame_id, boot_eof):
 
 
 class Lens:
-  def __init__(self, name, client, subtypes=None):
+  def __init__(self, name, client, subtypes=None, *, signals=False):
     self.subtypes = subtypes
     self.name, self.client = name, client
     self.tracker = SceneMotion()
     self.flow = CrossingFlow()
+    self.signal_tracker = SignalHeads() if signals else None
     self.previous_frame = self.previous_calibration = None
     self.previous_clocks = None
     self.next_connect = 0.
@@ -289,12 +303,19 @@ class Lens:
         abs(calib[-1] - previous[-1]) > .025 or any(abs(v-p) > .004 for v, p in zip(calib[:-1], previous[:-1], strict=True))):
       self.tracker = SceneMotion()
       self.flow = CrossingFlow()
+      if self.signal_tracker is not None:
+        self.signal_tracker = SignalHeads()
     self.previous_frame, self.previous_calibration = frame.frame, calib
     self.previous_clocks = frame.boot_eof, frame.stamp
     objects, placed_boxes, unplaced = [], [], {}
     unscored, pending_bodies = set(), set()
     detect_frame = getattr(detector, 'detect_frame', None)
     detections = detect_frame(frame) if detect_frame else detector.detect(frame.image)
+    if self.signal_tracker is not None:
+      frame.signals = self.signal_tracker.update(frame, [box for kind, box in detections if kind == 'traffic light'])
+    # A suspended signal has no ground contact. Keep it out of ground object
+    # tracking, body classification and the OEM cluster object feed.
+    detections = [(kind, box) for kind, box in detections if kind != 'traffic light']
     if paint_model is not None:
       from openpilot.selfdrive.ui.onroad.scene_road_paint import publish_paint
       publish_paint(frame, paint_model, [box for _, box in detections])
@@ -369,6 +390,7 @@ def combine(observations):
   oldest = min((o[0] for o in current), key=lambda f: f.boot_eof)
   packet = {'frame': oldest.frame, 'eof': round(oldest.stamp*1e9), 'bootEof': oldest.boot_eof,
             'sources': {f.name: [f.frame, f.boot_eof] for f, _, _ in current}, 'objects': objects[:24], 'unplaced': unplaced}
+  packet['signalHeads'] = {f.name: (f.stamp, f.ego, f.signals) for f, _, _ in current if getattr(f, 'signals', ())}
   packet['lensCounts'] = {f.name: {'placed': len(tracks), 'imageOnly': sum(image_only.values())}
                           for f, tracks, image_only in current}
   if any(getattr(f, 'body_slots', None) for f, _, _ in current):
@@ -421,7 +443,7 @@ def main():
               'carState', 'livePose', 'gpsLocation', 'gpsLocationExternal']
   sm = messaging.SubMaster(services + (['modelV2'] if compact else []))
   display_pub, params, next_cluster_check = None, Params(), 0.
-  lenses = [Lens(name, VisionIpcClient('camerad', stream, True), subtypes)
+  lenses = [Lens(name, VisionIpcClient('camerad', stream, True), subtypes, signals=compact)
             for name, stream in (('road', VisionStreamType.VISION_STREAM_ROAD), ('wide', VisionStreamType.VISION_STREAM_WIDE_ROAD))]
   temporary = PACKET.with_suffix('.tmp')
   previous_pair = None

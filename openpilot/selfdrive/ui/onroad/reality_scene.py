@@ -286,6 +286,34 @@ def draw_detected(face, kind, z, x, heading, size, camera_z):
   oriented([(0,-half*.25,height+.03),(0,-half*.25,height+.32*size),(0,half*.42,height+.03)], arrow)
 
 
+def draw_signal_head(face, z, x, height, horizontal, color, fraction, camera_z):
+  # Enlarge distant housings for the small display while leaving their 3-D
+  # centre anchored to the measurement. Lamp positions follow the camera crop.
+  unit = max(.44, (z-camera_z) * .020)
+  half_w, half_h = (1.65, .62) if horizontal else (.62, 1.65)
+
+  def surface(points, paint):
+    face('vehicle', [(x+a*unit, z+b*unit, height+h*unit) for a,b,h in points], tint(paint))
+
+  side = -half_w if x >= 0 else half_w
+  cap = -half_h if height >= 4. else half_h
+  surface([(side,0,-half_h),(side,.7,-half_h),(side,.7,half_h),(side,0,half_h)], 0x465561)
+  surface([(-half_w,0,cap),(half_w,0,cap),(half_w,.7,cap),(-half_w,.7,cap)], 0x788893)
+  for inset, paint in ((0., 0x83949B), (.09, 0x253038)):
+    w, h = half_w-inset, half_h-inset
+    outline = [(-w,-h+.15),(-w+.15,-h),(w-.15,-h),(w,-h+.15),(w,h-.15),(w-.15,h),(-w+.15,h),(-w,h-.15)]
+    surface([(a, -inset, b) for a,b in outline], paint)
+  lit = min(2, int(fraction*3)) if color != 'unknown' else -1
+  for i in range(3):
+    cx, cy = (i-1, 0.) if horizontal else (0., 1-i)
+    bulb = [(cx+.40*a, -.11, cy+.40*b) for a,b in SIGNAL_DISC]
+    surface(bulb, SIGNAL_COLORS[color] if i == lit else 0x43535D)
+
+
+SIGNAL_DISC = tuple((cos(i*np.pi/4), sin(i*np.pi/4)) for i in range(8))
+SIGNAL_COLORS = {'red': 0xFF514C, 'yellow': 0xFFD64D, 'green': 0x51E7A2}
+
+
 class RealityScene:
   # Keep the ego artwork near the bottom of the 476 x 240 view at a constant scale.
   COMPACT_SETBACK = 1.5
@@ -308,6 +336,7 @@ class RealityScene:
     self.last_geometry = 0.
     self.geometry_guard = None
     self.objects = self.junction = self.unplaced = self.cells = ()
+    self.signals = ()
     self.next_objects = 0.
     self.corners = ()
     self.corner_sides = (False, False)
@@ -368,7 +397,11 @@ class RealityScene:
     if now >= self.next_objects:
       from openpilot.selfdrive.ui.onroad.scene_objects import read_scene
       from openpilot.selfdrive.ui.onroad.scene_occupancy import read_cells
-      self.objects, self.junction, self.unplaced = read_scene(now, positions_only=close_view)
+      if close_view:
+        self.objects, self.junction, self.unplaced, self.signals = read_scene(now, positions_only=True, include_signals=True)
+      else:
+        self.objects, self.junction, self.unplaced = read_scene(now)
+        self.signals = ()
       self.cells = read_cells(now)
       self.paint_packet = read_paint() if close_view and model_ok else (0, ())
       self.next_objects = now + .1
@@ -379,7 +412,7 @@ class RealityScene:
       self.vehicle_texture = gui_app.texture("vehicle_models/road_vehicles.png")
     self.ego_art = EGO_ART.get(getattr(getattr(state, "CP", None), "carFingerprint", ""), 0)
     # Drop expired sources and reflect lamp/view/viewport transitions immediately.
-    guard = (model_only, model_ok, radar_ok, car_ok, lamps, self.objects, self.junction, self.cells, self.ego_art,
+    guard = (model_only, model_ok, radar_ok, car_ok, lamps, self.objects, self.junction, self.cells, self.signals, self.ego_art,
              self.ego_scale, rect.x, rect.y, rect.width, rect.height, state.started_frame, len(rear), bool(self.corners), lane_codes, self.paint)
     key = (sm.recv_frame["modelV2"] if model_ok else -1, sm.recv_frame["radarState"] if radar_ok else -1, rear, frame, setback)
     period = 1 / (12 if getattr(state, "device_scene_eco", False) else 20)
@@ -673,11 +706,16 @@ class RealityScene:
 
     # Far-to-near compositing for the classified bodies, occupied cells and ego.
     actors = [(kind, z, x, motion[0] if motion else None) for kind, z, x, *motion in objects]
+    if close_view:
+      actors.extend(('signal', z, x, attributes) for z, x, *attributes in self.signals)
     if not close_view:
       actors.extend(('occupancy', z, x, up) for z, x, up in self.cells)
     if car_ok:
       actors.append(('ego', ego_z, 0.0, None))
     for kind, z, x, attribute in sorted(actors, key=lambda item: -item[1]):
+      if kind == 'signal':
+        draw_signal_head(face, z, x, *attribute, camera_z)
+        continue
       if kind == 'occupancy':
         # Occupied voxel centers and elevations are measured in meters on a 1m grid.
         top, low = attribute + 0.5, attribute - 0.5
