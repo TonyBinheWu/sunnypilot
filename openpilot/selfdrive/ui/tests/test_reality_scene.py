@@ -5,6 +5,7 @@ import pytest
 import pyray as rl
 
 from openpilot.selfdrive.ui.layout_profile import defaults
+from openpilot.selfdrive.controls.radar_constants import RADAR_TO_CAMERA
 from openpilot.selfdrive.ui.onroad.reality_scene import RealityScene, ego_lamps, fresh, vehicle_points
 
 
@@ -147,6 +148,111 @@ def test_chase_uses_signed_rear_positions_and_suppresses_duplicates():
   assert not rear_points(car, radar)
 
 
+@pytest.mark.parametrize('device,width,height', [('c4', 476, 240), ('c3x', 1248, 1000)])
+def test_follow_to_stop_keeps_one_visible_front_icon_through_sensor_handoff(device, width, height):
+  from openpilot.cereal import log
+  from openpilot.selfdrive.ui.onroad.reality_scene import VehicleStamp
+
+  scene = RealityScene(defaults()['devices'][device])
+  scene.vehicle_texture, scene.ego_art = Obj(id=1), 1
+  rect = rl.Rectangle(0, 0, width, height)
+  radar, model = log.RadarState.new_message(), log.ModelDataV2.new_message()
+  radar.leadOne.status = True
+  radar.leadOne.dRel = 3.4
+  model.leadsV3 = [dict(prob=.95, x=[3.4 + RADAR_TO_CAMERA], y=[0.])]
+  projections = []
+  for camera, fused in ((model, radar), (model, None), (None, radar)):
+    faces = scene.geometry(rect, camera, fused, car_ok=True, lamps=(True, False, False))
+    # The close lead is composited above ego, with brake lamps still independently visible.
+    assert isinstance(faces[0], VehicleStamp) and len(faces) == 6
+    assert [face[1].r for face in faces[1:3]] == [0xB0, 0xE5]
+    assert all((color.r, color.g, color.b) == (255, 52, 52) for _, color in faces[3:])
+    projections.append([axis for vertices, _ in faces[1:3] for p in vertices for axis in (p.x, p.y)])
+  assert projections[1] == pytest.approx(projections[0], abs=1e-4)
+  assert projections[2] == pytest.approx(projections[0], abs=1e-4)
+
+  # A fresh camera classification replaces the box at the same ground point.
+  typed = scene.geometry(rect, model, radar, True, objects=[('car', 3.4 + RADAR_TO_CAMERA, 0., None)])
+  assert isinstance(typed[0], VehicleStamp) and len(typed) == 3
+  assert all(color.r not in (0xB0, 0xE5) for _, color in typed[1:])
+  # The real lead pulling away updates immediately. Missing observations clear it.
+  radar.leadOne.dRel = 28.
+  far = scene.geometry(rect, None, radar, True)
+  assert isinstance(far[-1], VehicleStamp)
+  assert max(p.y for p in far[0][0]) < max(projections[0][1::2])
+  radar.leadOne.status = False
+  assert len(scene.geometry(rect, None, radar, True)) == 1
+
+
+def test_chase_camera_does_not_pump_or_retain_targets_on_intermittent_rear_scans():
+  from openpilot.selfdrive.ui.onroad.reality_scene import ChaseFraming
+
+  camera = ChaseFraming()
+  rear = ((-8., -3.),)
+  def update(frame, targets, session=1):
+    return camera.update(session, targets, frame / 20)
+
+  assert all(update(i, rear if i % 2 else ()) == 0 for i in range(20))
+  widened = [update(i, rear) for i in range(20, 71)]
+  assert widened[-1] == 18 and all(0 <= b-a <= .501 for a, b in zip(widened, widened[1:]))
+  for i in range(71, 171):
+    assert update(i, rear if i % 2 else ()) == widened[-1]
+  # Framing can outlive a sensor return; the return itself is never cached.
+  scene = RealityScene(defaults()['devices']['c4'])
+  rect = rl.Rectangle(0, 0, 476, 240)
+  assert scene.geometry(rect, None, None, rear=rear, setback=widened[-1])
+  assert not scene.geometry(rect, None, None, rear=(), setback=widened[-1])
+  assert update(172, (), session=2) == 0
+  assert update(173, rear, session=2) == 0
+  assert update(500, rear, session=2) == 0
+
+
+def test_live_view_holds_lead_position_when_rear_radar_drops_out(monkeypatch):
+  from opendbc.car import structs
+  from openpilot.cereal import log
+  from openpilot.selfdrive.ui.onroad import reality_scene
+
+  class Messages(dict):
+    pass
+
+  car = structs.CarState(canValid=True, standstill=True)
+  radar = log.RadarState.new_message()
+  radar.leadOne.status, radar.leadOne.dRel = True, 4.
+  sm = Messages(carState=car, radarState=radar)
+  sm.valid = dict.fromkeys(sm, True)
+  sm.recv_frame, sm.logMonoTime = {}, {}
+  state = Obj(sm=sm, started_frame=1)
+  scene = RealityScene(defaults()['devices']['c4'])
+  scene.next_objects = scene.next_style_check = math.inf
+  scene.vehicle_texture = Obj(id=1)
+  monkeypatch.setattr(scene, 'draw_map', lambda *_: None)
+  for op in ('draw_rectangle_gradient_v', 'draw_texture_pro', 'draw_triangle_fan'):
+    monkeypatch.setattr(rl, op, lambda *_: None)
+
+  def frame(i, rear):
+    now = i * .05
+    car.displayRearLeftDistance, car.displayRearLeftLateral = (8., 3.) if rear else (0., 0.)
+    for key in sm:
+      sm.recv_frame[key], sm.logMonoTime[key] = i, round(now * 1e9)
+    monkeypatch.setattr(reality_scene.time, 'monotonic', lambda: now)
+    scene.draw(rl.Rectangle(0, 0, 476, 240), state)
+    # The front return sits to the right of this independently measured left rear.
+    boxes = [vertices for item in scene.faces if not isinstance(item, reality_scene.VehicleStamp)
+             for vertices, color in (item,) if color.r == 0xB0]
+    centers = [sum(p.x for p in vertices) / len(vertices) for vertices in boxes]
+    return boxes[centers.index(max(centers))][0].y if centers else None
+
+  initial = frame(1, False)
+  assert initial is not None
+  assert all(frame(i, i % 2 == 0) == initial for i in range(2, 22))
+  for i in range(22, 90):
+    widened = frame(i, True)
+  assert widened is not None and widened != initial
+  assert all(frame(i, i % 2 == 0) == widened for i in range(90, 110))
+  radar.leadOne.status = False
+  assert frame(111, False) is None
+
+
 @pytest.mark.parametrize('device,width,height', [('c4', 476, 240), ('c3x', 1600, 1000)])
 def test_unclassified_ground_returns_stay_at_measured_positions_behind_ego_art(device, width, height):
   from openpilot.selfdrive.ui.onroad.reality_scene import VehicleStamp, rear_points, rear_setback
@@ -165,7 +271,7 @@ def test_unclassified_ground_returns_stay_at_measured_positions_behind_ego_art(d
   for i, (z, x) in enumerate(sorted((*scene.corners, *rear), reverse=True)):
     vertices = [p for corners, _ in faces[i*2:i*2+2] for p in corners]
     xs, ys = [p.x for p in vertices], [p.y for p in vertices]
-    depth = z + 8 + rear_setback(rear)
+    depth = z + RADAR_TO_CAMERA + 8 + rear_setback(rear)
     assert (min(xs) + max(xs)) / 2 == pytest.approx(rect.x + width * (435 + x * 740 / depth) / 1000)
     assert max(ys) == pytest.approx(rect.y + height * (118 + 4 * 740 / depth) / 450)
     assert max(xs) - min(xs) <= height * .05 + .001
