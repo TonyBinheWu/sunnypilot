@@ -748,6 +748,7 @@ class CarController(CarControllerBase):
             can_sends.extend(hyundaicanfd.create_adrv_messages(self.CP, self.packer, self.CAN, self.frame,
                                                               CS.cp if self.hda2_cluster_display and CS.out.canValid else None, now_nanos=now_nanos,
                                                               corners=corners, changing=changing if self.ev6_mode0_display else 0,
+                                                              lane_camera=hyundaicanfd.ev6_lane_camera(CS, CC, changing, now_nanos),
                                                               scene_slots=getattr(CS, "cluster_scene_slots", None),
                                                               centering_state=CS.out if self.hda2_cluster_display and CC.latActive else None))
           else:

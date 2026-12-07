@@ -191,6 +191,24 @@ def test_camera_animation_preserves_oem_states_and_requires_fresh_input(mode, oe
   assert not fd._ev6_three_lane_message(packer, 0, camera, STAMP+150_000_001, None, camera=True, changing=3)
 
 
+def test_lateral_only_geometry_ends_on_stale_phase_or_driver_cancellation():
+  sm, state, cc = driving()
+  cc.enabled = cc.longActive = False
+  model = sm["modelV2"]
+  cs = NS(out=state, modelV2=model, ev6_lane_camera=object(), trailer_connected=False)
+  assert fd.ev6_lane_camera(cs, cc, 0, STAMP) is cs.ev6_lane_camera
+  assert fd.ev6_lane_camera(cs, cc, 0, STAMP + 250_000_001) is None
+  state.cruiseCancelState = True
+  assert fd.ev6_lane_camera(cs, cc, 0, STAMP) is None
+  state.cruiseCancelState = False
+  model.meta.laneChangeState = "off"
+  assert fd.ev6_lane_camera(cs, cc, 0, STAMP) is None
+  state.rightBlinker = True
+  assert fd.ev6_lane_camera(cs, cc, 0, STAMP) is cs.ev6_lane_camera
+  state.rightBlindspot = True
+  assert fd.ev6_lane_camera(cs, cc, 0, STAMP) is None
+
+
 def scan(bus, counter, x):
   packer = CANPacker("hyundai_canfd_corner_radar_180_generated")
   frames = []

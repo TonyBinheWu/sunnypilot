@@ -486,7 +486,7 @@ def test_sorento_lane_change_requires_execution_and_camera_message(sorento_clust
   f.state.out.rightBlinker = True
   frames = f.send(hud={})
   assert set(frames) == {0x161}
-  assert (frames[0x161]["LANE_RIGHT"], frames[0x161]["LCA_RIGHT_ARROW"]) == (1, 1)
+  assert (frames[0x161]["LANE_RIGHT"], frames[0x161]["LCA_RIGHT_ARROW"]) == (1, 2)
   assert f.send(animation={})[0x1ea]["LANE_CHANGING"] == 4
   f.state.out.rightBlindspot = True
   frames = f.send(hud={}, animation={})
@@ -563,7 +563,7 @@ def test_sorento_cluster_distinguishes_checking_from_execution(sorento_cluster, 
   frames = f.send(hud={})
   assert set(frames) == {0x161}
   hud = frames[0x161]
-  assert (hud["ALERTS_3"], hud["LANE_" + side.upper()], hud["LCA_" + side.upper() + "_ARROW"]) == (18, 0, 1)
+  assert (hud["ALERTS_3"], hud["LANE_" + side.upper()], hud["LCA_" + side.upper() + "_ARROW"]) == (18, 0, 2)
   assert not any(hud[f"SOUNDS_{i}"] for i in range(1, 5))
   for warning in ({"ALERTS_2": 9}, {"ALERTS_3": 21}, {"BCA_LEFT": 2}, {"SOUNDS_1": 3}, {"BACKGROUND": 6}):
     hud = f.send(hud=warning)[0x161]
@@ -584,6 +584,41 @@ def test_sorento_cluster_distinguishes_checking_from_execution(sorento_cluster, 
   f.model.meta.laneChangeState = "off"
   frames = f.send(hud={}, animation={})
   assert (frames[0x161]["LANE_" + side.upper()], frames[0x1ea]["LANE_CHANGING"]) == (0, 0)
+
+
+@pytest.mark.parametrize("side", ["left", "right"])
+def test_sorento_ccnc_arrows_and_observed_lines_without_three_lane_frame(sorento_cluster, side):
+  f = sorento_cluster
+  state, hud = f.state.out, f.control.hudControl
+  setattr(state, side + "Blinker", True)
+  hud.leftLaneVisible = hud.rightLaneVisible = True
+  stock = dict(LANELINE_LEFT_POSITION=15, LANELINE_RIGHT_POSITION=15, LANELINE_LEFT=2, LANELINE_RIGHT=2)
+  lanes = dict(LEFT_POSITION=-1.2, RIGHT_POSITION=2.4, LEFT_QUAL=2, RIGHT_QUAL=3)
+  def positions(source=stock, **kw):
+    frames = f.send(hud=source, lanes=lanes, **kw)
+    assert set(frames) == {0x161}
+    msg = frames[0x161]
+    return msg["LANELINE_LEFT_POSITION"], msg["LANELINE_RIGHT_POSITION"], msg
+  left, right, msg = positions()
+  assert (left, right, msg["LCA_" + side.upper() + "_ARROW"]) == (10, 20, 2)
+  assert (msg["LANELINE_LEFT"], msg["LANELINE_RIGHT"]) == (6, 6)
+  lanes.update(LEFT_POSITION=-2.4, RIGHT_POSITION=1.2)
+  assert positions()[:2] == (20, 10)
+  assert positions(lane_age=150_000_001)[:2] == (15, 15)
+  assert positions(dict(stock, LANELINE_LEFT_POSITION=9, LANELINE_RIGHT_POSITION=21))[:2] == (9, 21)
+  for warning in (dict(ALERTS_3=21), dict(BCA_LEFT=1), dict(BACKGROUND=6)):
+    assert positions(dict(stock, **warning))[:2] == (15, 15)
+  for key, value, expected in (("RIGHT_QUAL", 1, (21, 15)), ("RIGHT_POSITION", 2.0248375, (21, 15)),
+                               ("LEFT_POSITION", 1.2, (15, 15)), ("RIGHT_POSITION", 6.0, (15, 15))):
+    old = lanes[key]
+    lanes[key] = value
+    assert positions()[:2] == expected
+    lanes[key] = old
+  state.leftBlinker = state.rightBlinker = True
+  assert positions()[:2] == (15, 15)
+  state.leftBlinker = state.rightBlinker = False
+  left, right, msg = positions()
+  assert (left, right, msg["LCA_LEFT_ARROW"], msg["LCA_RIGHT_ARROW"]) == (15, 15, 0, 0)
 
 
 def test_sorento_radar_only_fills_empty_target_slots(sorento_cluster):

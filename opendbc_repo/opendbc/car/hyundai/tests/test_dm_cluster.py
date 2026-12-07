@@ -188,8 +188,9 @@ def test_ev6_adas_navigation_and_lane_change_icons_follow_fresh_ecan():
   ecan = {"NAV_ICON": 2, "LCA_LEFT_ICON": 0, "LCA_RIGHT_ICON": 1, "LCA_LEFT_ARROW": 0, "LCA_RIGHT_ARROW": 1}
   for key in ecan:
     stock[key] = 0
-  parser = NS(ts_nanos={name: {"COUNTER": 100}}, _last_update_nanos=100, dat={0x161: bytes(32)}, vl={name: ecan})
-  cs = NS(adrv_0x161=stock, out=NS(latEnabled=False), cp=parser)
+  parser = CANParser("hyundai_canfd_generated", [(name, 20)], 1)
+  assert parser.update([100, [packer.make_can_msg(name, 1, ecan)]]) == {0x161}
+  cs = NS(adrv_0x161=stock, out=structs.CarState(), cp=parser)
   def display():
     msg, = hyundaicanfd.create_lfa_icon_non_camera_scc(packer, cs, NS(ECAN=1), structs.CarControl(), ev6_hud=True)
     values = decode(packer, msg)

@@ -1711,10 +1711,16 @@ class CarState(CarStateBase):
       # counter gaps must not affect vehicle CAN health.
       cam_parser._add_message("CCNC_0x1B5", math.nan, ignore_counter=True)
 
+    alt_parser = CANParser(DBC[CP.carFingerprint][Bus.pt], alt_msgs, CAN.ACAN)
+    if CP.carFingerprint == CAR.KIA_EV6 and CP.flags & HyundaiFlags.CANFD_HDA2:
+      # The EV6's stock front camera publishes boundary offsets on local bus 0.
+      self.ev6_lane_camera = pt_parser if CAN.ECAN == CAN.offset else alt_parser
+      self.ev6_lane_camera._add_message("CCNC_0x1B5", math.nan, ignore_counter=True)
+
     return {
       Bus.pt: pt_parser,
       Bus.cam: cam_parser,
-      Bus.alt: CANParser(DBC[CP.carFingerprint][Bus.pt], alt_msgs, CAN.ACAN),
+      Bus.alt: alt_parser,
     }
 
   def get_can_parsers(self, CP):

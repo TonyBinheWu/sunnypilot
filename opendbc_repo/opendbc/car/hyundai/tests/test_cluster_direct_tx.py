@@ -182,6 +182,52 @@ def test_ev6_camera_animation_changes_only_the_idle_direction(configuration, mon
   assert actual == {**previous, "LANE_CHANGING": direction if lfa_available else 0}
 
 
+@pytest.mark.parametrize("mode", [0, 1, 2])
+@pytest.mark.parametrize("side,direction", [("left", 3), ("right", 4)])
+def test_ev6_measured_lane_animation_on_both_harnesses(configuration, monkeypatch, mode, side, direction):
+  from opendbc.can import CANParser
+  from opendbc.car import Bus
+  from opendbc.car.hyundai import carcontroller
+  from opendbc.car.hyundai.cluster_indicators import executing_indicators
+  from opendbc.car.hyundai.tests.test_ev6_mode0_display import STAMP, driving
+
+  values, make = configuration
+  values.update(HyundaiCameraSCC=mode, EnableRadarTracks=1, CanfdHDA2=1)
+  monkeypatch.setattr(carcontroller, "Params", interface.Params)
+  cp = make(CAR.KIA_EV6)
+  dbc, name = "hyundai_canfd_generated", "ADRV_0x1ea"
+  controller = carcontroller.CarController({Bus.pt: dbc}, cp)
+  cs = carstate.CarState(cp)
+  parsers = cs.get_can_parsers(cp)
+  sm, cs.out, cc = driving()
+  cs.modelV2 = sm["modelV2"]
+  cs.modelV2.meta.laneChangeDirection = side
+  cs.out.cruiseState.enabled = True
+  sensor = cs.ev6_lane_camera
+  assert sensor.bus == 0 and sensor.message_states[0x1b5].ignore_alive
+  near, far = (-1., 2.6) if side == "left" else (-2.6, 1.)
+  measurement = dict(LEFT_POSITION=near, RIGHT_POSITION=far, LEFT_QUAL=3, RIGHT_QUAL=3)
+  assert sensor.update([STAMP, [controller.packer.make_can_msg("CCNC_0x1B5", sensor.bus, measurement)]]) == {0x1b5}
+  bus = controller.CAN.CAM if mode else controller.CAN.ECAN
+  stock = controller.packer.make_can_msg(name, bus, dict(LANELINE_LEFT_POSITION=15, LANELINE_RIGHT_POSITION=15))
+  if mode:
+    cs.cp_cam = CANParser(dbc, [(name, 20), ("LFA", 100)], bus)
+    assert cs.cp_cam.update([STAMP, [stock, controller.packer.make_can_msg("LFA", bus, {})]]) == {0x1ea, 0x12a}
+    cs.lfa, cs.adrv_0x1ea = cs.cp_cam.vl["LFA"], cs.cp_cam.vl[name]
+  else:
+    cs.cp = parsers[Bus.pt]
+    assert cs.cp.update([STAMP, [stock]]) == {0x1ea}
+  controller.ev6_indicator_tick = (STAMP, *executing_indicators(sm, cs.out, cc, STAMP, pcm_cruise=cp.pcmCruise))
+  _, packets = controller.update(cc.as_reader(), cs, STAMP)
+  output, = [msg for msg in packets if msg[0] == 0x1ea]
+  display = CANParser(dbc, [(name, 20)], controller.CAN.ECAN)
+  assert display.update([STAMP, [output]]) == {0x1ea}
+  fields = display.vl[name]
+  assert (fields["LANE_CHANGING"], fields["LANELINE_LEFT_POSITION"], fields["LANELINE_RIGHT_POSITION"]) == (
+    direction, 8 if side == "left" else 22, 22 if side == "left" else 8)
+  assert fields["LEFT_BLINK_HOLD"] == fields["RIGHT_BLINK_HOLD"] == 0
+
+
 @pytest.mark.parametrize("candidate", [c for c in CANFD_CAR if c in interfaces_module.get_torque_params()])
 @pytest.mark.parametrize("hda2", [0, 1])
 def test_configured_canfd_vehicles_default_off_and_manual_on(configuration, candidate, hda2):
