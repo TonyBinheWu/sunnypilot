@@ -6,13 +6,19 @@ from openpilot.cereal import log
 from openpilot.selfdrive.car.cruise import V_CRUISE_MAX
 from openpilot.selfdrive.carrot.server.features import ws
 from openpilot.selfdrive.controls.lib.desire_helper import DesireHelper
-from openpilot.selfdrive.ui.driving_intent import corner_observations, corner_points, driving_intent
+from openpilot.selfdrive.ui.driving_intent import corner_observations, corner_points, driving_intent, parking_sectors
 from openpilot.selfdrive.ui.layout_profile import defaults
 from openpilot.selfdrive.ui.onroad import reality_scene
 
 
 NOW = 100.
 STAMP = int(NOW * 1e9)
+
+
+def test_parking_sectors_require_observations_and_keep_clipped_returns_side_only():
+  assert parking_sectors([], (True, False)) == ('left',)
+  assert parking_sectors([(-3, 0), (4, 0), (0, -3), (0, 3)], (False, True)) == ('ahead', 'left', 'right', 'rear')
+  assert not parking_sectors([(7, 0), (float('nan'), 0), (0, 0)], (False, False))
 
 
 class Samples(dict):
@@ -195,9 +201,11 @@ def test_corner_geometry_and_cockpit_use_the_same_observations(sm, monkeypatch):
   monkeypatch.setattr(ws.time, 'monotonic', lambda: NOW)
   status = ws._scene_status({'scene_sm': sm})
   assert status['corners'] == expected and 349 <= status['cornerTtlMs'] <= 350
+  assert status['parkingSectors'] == ('left',)
   assert status['reason'] == '正加速回到巡航上限'
   tracks.errors.canError = True
   assert not ws._scene_status({'scene_sm': sm})['corners']
+  assert not ws._scene_status({'scene_sm': sm})['parkingSectors']
   tracks.errors.canError = False
   tracks.hasDisplayData = True
   assert not corner_points(tracks, NOW)

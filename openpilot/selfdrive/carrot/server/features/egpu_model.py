@@ -108,8 +108,7 @@ def build_status_payload(params: Any | None = None) -> dict[str, Any]:
       not sunny_models.internal_primary(True) and _params_bool(params, 'UsbGpuStartupFailed'))
     error_code = 'model_missing' if not installed else 'runtime' if failed else None
     state = 'error' if error_code else 'gpu_warming' if _params_bool(params, 'UsbGpuLoading') else 'installed'
-    display_name = entry['name'] if source_key == boot_key else f"{entry['name']} · {sunny_models.catalog()[source_key]['name']}"
-    return dict(ok=True, available=True, model_id=source_key, model_catalog='sunnypilot', display_name=display_name,
+    return dict(ok=True, available=True, model_id=source_key, model_catalog='sunnypilot', display_name=entry['name'],
                 state=state, compiled=installed, active=False, can_restart=False, engaged=_params_bool(params, 'IsEngaged'),
                 error_code=error_code, recovery={}, rejection={})
 

@@ -64,7 +64,7 @@ def test_sunny_boot_selection_takes_precedence_over_light_preset(feature, tmp_pa
   params = SimpleNamespace(get_bool=flags.__contains__)
   card = feature.build_status_payload(params)
   assert card['model_id'] == sunny.ETCW and card['state'] == 'gpu_warming'
-  assert sunny.catalog()[sunny.ETCW]['name'] in card['display_name']
+  assert card['display_name'] == sunny.catalog()[sunny.ETCW_CHOICE]['name']
   assert not card['active'] and not card['can_restart']
   for runtime in (None, {'source': 'internal', 'id': 'cd210'}, {'source': 'jetlink', 'id': sunny.ETCW},
                   {'source': 'usbGpu', 'id': 'light-speed-2'}):

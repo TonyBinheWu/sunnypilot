@@ -632,9 +632,12 @@ class DesireHelper:
         lever_decided_turn = False
 
       if (self.near_radar_enabled and new_type == "turn" and self.turn_direction == TurnDirection.none
-          and not driver_enabled and side is not None and 0 < v_ego <= 15/3.6
-          and (radar_turn_sides or {}).get(side.name) is not False):
-        new_type = "none"
+          and side is not None and 0 <= v_ego <= 15/3.6):
+        # The raw corner scan also sees objects clipped to bumper range zero.
+        # A classified side lead can be absent even though that side is occupied.
+        from openpilot.selfdrive.controls.lib.near_radar import turn_blocked
+        if turn_blocked(side.corner_clear, (radar_turn_sides or {}).get(side.name), driver_enabled):
+          new_type = "none"
 
       if trailer_maneuver_blocked and new_type in ("lane_change", "turn"):
         new_type = "none"

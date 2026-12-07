@@ -50,6 +50,33 @@ def test_corner_admission_uses_only_installed_and_enabled_scanners():
   assert not supported(cp, 1)
 
 
+@pytest.mark.parametrize('side', [0, 1])
+def test_two_distinct_closing_measurements_veto_before_the_vehicle_is_alongside(side):
+  gate = CornerTraffic()
+  errors = SimpleNamespace(canError=False, radarFault=False, wrongConfig=False, radarUnavailableTemporary=False)
+  p = SimpleNamespace(measured=True, radarSource='corner235', trackId=12, dRel=10., yRel=(3., -3.)[side], vRel=-5.)
+  tracks = SimpleNamespace(errors=errors, points=[], cornerScanMonoTime=0)
+  def tick():
+    tracks.cornerScanMonoTime += 50_000_000
+    stamp = tracks.cornerScanMonoTime
+    return gate.update(tracks, stamp, stamp, True)
+  for _ in range(10):
+    assert tick()[side] is not False
+  tracks.points = [p]
+  assert tick()[side] is True
+  p.trackId, p.dRel = 13, 9.75
+  assert tick()[side] is True
+  stamp = tracks.cornerScanMonoTime
+  assert gate.update(tracks, stamp+1, stamp+1, True)[side] is True
+  p.dRel = 9.5
+  result = tick()
+  assert result[side] is False and result[1-side] is True
+  p.vRel = 5.
+  for _ in range(7):
+    result = tick()
+  assert result == (True, True)
+
+
 def test_only_measured_verified_corner_tracks_block_and_a_partial_update_cannot_clear_them():
   gate = CornerTraffic()
   errors = SimpleNamespace(canError=False, radarFault=False, wrongConfig=False, radarUnavailableTemporary=False)

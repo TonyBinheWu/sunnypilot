@@ -125,8 +125,14 @@ class LongitudinalPlanner:
     self.planner_profile = 'visionE2e' if vision_only else 'sunny' if sunny else 'upstream'
     self.allow_throttle = True
     self.dec_enabled = False
+    self.near_guard = None
     if sunny:
       settings = Params()
+      # Explicit low-speed guard runs on the published target. Camera-only mode
+      # keeps its own lead inputs and MPC trajectory independent of radar.
+      if settings.get_bool('LowSpeedRadarGuard'):
+        from openpilot.selfdrive.controls.lib.near_radar import ClosingLead
+        self.near_guard = ClosingLead()
       self.dec_enabled = settings.get_bool("DynamicExperimentalControl")
       self.vision_curve = settings.get_bool("SunnyVisionCurve")
       self.map_curve = settings.get_bool("SunnyMapCurve")
@@ -385,6 +391,8 @@ class LongitudinalPlanner:
     plan_send = messaging.new_message('longitudinalPlan')
 
     if (self.vision_only or self.sunny) and not self.camera_input_valid:
+      if self.near_guard is not None:
+        self.near_guard.reset()
       plan_send.valid = False
       plan_send.longitudinalPlan.plannerProfile = self.planner_profile
       pm.send('longitudinalPlan', plan_send)
@@ -423,4 +431,7 @@ class LongitudinalPlanner:
     longitudinalPlan.jTargetNow = float(self.j_desired_trajectory[0])
     longitudinalPlan.cruiseTarget = self.cruise_target
     longitudinalPlan.tFollow = self.t_follow
+    if self.near_guard is not None:
+      from openpilot.selfdrive.controls.lib.near_radar import guard_plan, boot_time_ns
+      guard_plan(self.near_guard, longitudinalPlan, sm, boot_time_ns(), plan_send.valid and self.CP.openpilotLongitudinalControl)
     pm.send('longitudinalPlan', plan_send)

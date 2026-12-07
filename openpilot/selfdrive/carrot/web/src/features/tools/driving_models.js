@@ -117,11 +117,7 @@ export async function renderDrivingLibrary(root, library) {
   const install = state.lat2v_install || {};
   const transfer = job?.state === "preparing" ? job :
     install.state === "preparing" ? {model: "lat2v", progress: install.progress} : null;
-  const name = id => {
-    const model = models.find(model => model.id === id);
-    const source = model?.source_model && models.find(item => item.id === model.source_model);
-    return source ? model.name + " · " + source.name : model?.name || id;
-  };
+  const name = id => models.find(model => model.id === id)?.name || id;
   const paused = install.state === "waiting_offroad" && install.previous_state;
   const verify = install.state === "verifying_gpu" || paused === "verifying_gpu";
   const replay = verify && install.progress?.stage ? t("lat2v_" + install.progress.stage) || install.progress.file : "";
@@ -209,7 +205,7 @@ export async function renderDrivingLibrary(root, library) {
     const groups = ["carrot-wip", "sunnypilot"].map(source => [source, models.filter(m => m.source === source && m.size === size)
       .map(m => {
         const original = library.models.find(item => item.id === m.id);
-        return [m.id, original?.noo ? name(m.id) + " · NOO" : name(m.id)];
+        return [m.id, original?.noo ? m.name + " · NOO" : m.name];
       })]);
     addSelect(size, size === "large" && install.state ? "lat2v" : state.next[size], groups);
   }

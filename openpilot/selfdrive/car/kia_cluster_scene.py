@@ -1,0 +1,112 @@
+"""Map measured display objects to the physical slots of a Kia cluster."""
+from bisect import bisect_right
+from itertools import chain, islice
+from math import isfinite
+
+from opendbc.car.hyundai.cluster_radar import healthy_radar
+from opendbc.car.hyundai.values import CAR, HyundaiFlags, has_hda2_cluster
+from openpilot.common.params import UnknownKeyName
+from openpilot.selfdrive.ui.driving_intent import corner_observations
+
+
+def enabled(cp, params):
+  has_display_route = cp.flags & HyundaiFlags.CAMERA_SCC or (cp.carFingerprint == CAR.KIA_EV6 and has_hda2_cluster(cp))
+  if (cp.passive or not cp.openpilotLongitudinalControl or cp.brand != 'hyundai' or not cp.carFingerprint.startswith('KIA_')
+      or not cp.flags & HyundaiFlags.CANFD or not has_display_route):
+    return False
+  try:
+    return params.get('KiaClusterSceneObjects', return_default=True)
+  except UnknownKeyName:
+    return False
+
+
+def _fresh(stamp, now, ttl):
+  return stamp > 0 and 0 <= now - stamp < ttl
+
+
+def _boundaries(model):
+  if model is None or len(model.laneLines) != 4 or len(model.laneLineProbs) != 4:
+    return ()
+  lines = []
+  for line, prob in zip(model.laneLines, model.laneLineProbs, strict=True):
+    if prob >= .5 and 2 <= len(line.x) == len(line.y) <= 64:
+      xs, ys = tuple(line.x), tuple(line.y)
+      if all(map(isfinite, (*xs, *ys))) and all(a < b for a, b in zip(xs, xs[1:])):
+        lines.append((xs, ys))
+        continue
+    lines.append(((), ()))
+  return lines
+
+
+def _slot(d, y, lines):
+  if not (isfinite(d) and abs(y) <= 12.7):
+    return None
+  if d < 0:
+    # The rear slots have no rear-centre counterpart and reserve the end of their range.
+    if .1 <= -d <= 24.8 and 1.25 <= abs(y) <= 6.3:
+      return ('LR' if y < 0 else 'RR'), abs(y)
+    return None
+  if not .1 <= d <= 110:
+    return None
+  x = d + 1.52  # model lane geometry is camera-relative
+  bounds = []
+  for xs, ys in lines:
+    if xs and xs[0] <= x <= xs[-1]:
+      i = min(bisect_right(xs, x), len(xs) - 1)
+      bounds.append(ys[i-1] + (ys[i]-ys[i-1]) * (x-xs[i-1]) / (xs[i]-xs[i-1]))
+    else:
+      bounds.append(None)
+  for side, left, right in zip(('LF', 'FF', 'RF'), bounds, bounds[1:]):
+    if (left is not None and right is not None and 2.4 <= right-left <= 5
+        and left + .3 < y < right - .3):
+      if side == 'FF':
+        return side, y - (left+right)/2
+      if (side == 'LF' and y < -.1) or (side == 'RF' and y > .1):
+        return side, abs(y)
+  # At parking distances the immediate physical front and flanks are meaningful
+  # even without painted lanes. Do not extrapolate this corridor down the road.
+  if d <= 6 and not any(b is not None for b in bounds):
+    if abs(y) <= 1:
+      return 'FF', y
+    if 1.5 <= abs(y) <= 5.5:
+      return ('LF' if y < 0 else 'RF'), abs(y)
+  return None
+
+
+def scene_slots(scene, tracks, model, radar, now, boot_now=None):
+  if model is not None and not _fresh(model.timestampEof, now, 250_000_000):
+    model = None
+  candidates = []
+  if scene is not None and scene.valid and _fresh(scene.logMonoTime, now, 650_000_000):
+    observations = scene.drivingSceneObjects
+    if boot_now is None or _fresh(observations.exposureBootNanos, boot_now, 650_000_000):
+      for p in islice(observations.objects, 24):
+        kind = str(p.kind)
+        if kind in ('car', 'van', 'bus', 'truck', 'motorcycle', 'bicycle', 'person') and 1.62 <= p.forward <= 65:
+          candidates.append((p.forward - 1.52, p.right, kind))
+  if tracks is not None and tracks.valid and _fresh(tracks.logMonoTime, now, 350_000_000):
+    points, _ = corner_observations(tracks.liveTracks, now * 1e-9)
+    candidates.extend((d, y, 'box') for d, y in points)
+  if radar is not None and _fresh(radar.mdMonoTime, now, 250_000_000) and healthy_radar(radar.radarErrors):
+    for p in chain((radar.leadOne, radar.leadTwo), islice(radar.leadsCenter, 24), islice(radar.leadsLeft, 24), islice(radar.leadsRight, 24)):
+      if p.status and (p.dRel >= 1 or (p.dRel < 0 and p.radar)):
+        candidates.append((p.dRel, -p.yRel, 'box'))
+  if model is not None:
+    candidates.extend((p.x[0] - 1.52, p.y[0], 'box') for p in model.leadsV3 if p.prob > .5 and len(p.x) and len(p.y) and p.x[0] >= 1.62)
+  lines = _boundaries(model) if candidates else ()
+  slots = {}
+  classified_positions = {}
+  for d, y, kind in candidates:
+    if kind == 'box' and any(abs(d-x) < 2 and abs(y-r) < 1.2 for x, r in classified_positions.values()):
+      continue
+    location = _slot(d, y, lines)
+    if location is None:
+      continue
+    side, lateral = location
+    old = slots.get(side)
+    if old is not None and abs(d) >= old[0]:
+      continue
+    slots[side] = (abs(d), lateral, kind)
+    if kind != 'box':
+      classified_positions[side] = d, y
+  return slots

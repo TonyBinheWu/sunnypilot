@@ -38,6 +38,10 @@ def measure(args, parent_pid):
   from .gpu_priority_bench import metric
 
   check_bridge(get_usbgpu_device(), is_current_usbgpu_firmware)
+  if args.drive_first:
+    from .usb_gpu_drive_first import compare
+    compare(args)
+    return
   artifact = installed()
   if artifact is None:
     raise RuntimeError("installed driving-model runtime unavailable")
@@ -88,14 +92,17 @@ def measure(args, parent_pid):
 
 
 def main():
-  from openpilot.cereal import messaging
-  from openpilot.common.params import Params
-  from openpilot.system.hardware.usbgpu import get_usbgpu_device, is_current_usbgpu_firmware
   parser = argparse.ArgumentParser(description=__doc__)
   for name in ("model", "road", "wide"):
     parser.add_argument(name, type=Path)
+  parser.add_argument("--drive-first", action="store_true",
+                      help="compare the boot-selected sunnypilot USB model alone and with YOLOX-S; "
+                           "supply the shipped yolox_s.onnx and two native padded NV12 frames")
   parser.add_argument("--pairs", type=int, default=20, choices=range(3, 61), metavar="3..60")
   args = parser.parse_args()
+  from openpilot.cereal import messaging
+  from openpilot.common.params import Params
+  from openpilot.system.hardware.usbgpu import get_usbgpu_device, is_current_usbgpu_firmware
   check_bridge(get_usbgpu_device(), is_current_usbgpu_firmware)
   sm, params = messaging.SubMaster(["deviceState", "pandaStates"]), Params()
   until = time.monotonic() + 4
@@ -105,7 +112,7 @@ def main():
     time.sleep(.05)
   worker = multiprocessing.get_context("spawn").Process(target=measure, args=(args, os.getpid()))
   worker.start()
-  deadline = time.monotonic() + 180
+  deadline = time.monotonic() + (420 if args.drive_first else 180)
   try:
     while worker.is_alive():
       if not parked(sm, params) or time.monotonic() > deadline:

@@ -335,6 +335,33 @@ def sorento_cluster(monkeypatch):
   return SimpleNamespace(cp=cp, send=send, control=control, state=state, model=model, config=config, now=now)
 
 
+def test_kia_positioned_objects_wire(sorento_cluster):
+  f = sorento_cluster
+  f.state.cluster_scene_slots = {"FF": (4., -.4, "person"), "LF": (5., 3., "motorcycle"), "RF": (5.2, 4., "car"),
+                                "LR": (2., 2.4, "box"), "RR": (3., 2.8, "box")}
+  # Stock's hidden left-rear ADRV slot and occupied right-rear ccNC slot win on both packets.
+  frames = f.send(scene={"RR_DETECT": 2, "RR_DETECT_DISTANCE": 9.}, animation={"LR_DETECT": 4, "LR_DETECT_DISTANCE": 12.})
+  ccnc, adrv = frames[0x162], frames[0x1ea]
+  assert (ccnc["FF_DETECT"], ccnc["FF_DISTANCE"], ccnc["FF_LATERAL"]) == (7, 40, 124)
+  assert (ccnc["LF_DETECT"], ccnc["RF_DETECT"], ccnc["LR_DETECT"], ccnc["RR_DETECT_DISTANCE"]) == (11, 3, 0, 90)
+  assert (adrv["LF_DETECT"], adrv["RF_DETECT"], adrv["RF_DETECT_DISTANCE"], adrv["RF_DETECT_LATERAL"]) == (0, 1, 52, 40)
+  assert (adrv["LR_DETECT"], adrv["LR_DETECT_DISTANCE"], adrv["RR_DETECT"]) == (4, 120, 0)
+  assert 0x162 not in f.send(age=150_000_001)
+  assert 0x1ea not in f.send(age=150_000_001)
+  f.state.cluster_scene_slots = {}
+  assert f.send(scene={}, animation={})[0x162]["LF_DETECT"] == 0
+
+
+def test_kia_nearer_object_replaces_only_a_host_side_box():
+  values = {"RF_DETECT": 1, "RF_DETECT_DISTANCE": 24., "RF_DETECT_LATERAL": 3.}
+  slots = {"RF": (6., 2.5, "motorcycle")}
+  original = values.copy()
+  hyundaicanfd._fill_cluster_scene(values, original, slots, ccnc=True)
+  assert values == original
+  hyundaicanfd._fill_cluster_scene(values, {"RF_DETECT": 0}, slots, ccnc=True)
+  assert values == {"RF_DETECT": 11, "RF_DETECT_DISTANCE": 6., "RF_DETECT_LATERAL": 2.5}
+
+
 @pytest.mark.parametrize("candidate", [hyundaicanfd.CAR.HYUNDAI_IONIQ_5, hyundaicanfd.CAR.HYUNDAI_IONIQ_5_PE,
                                        hyundaicanfd.CAR.HYUNDAI_IONIQ_5_N, hyundaicanfd.CAR.HYUNDAI_IONIQ_6])
 def test_ioniq_cluster_uses_present_hda2_messages(sorento_cluster, candidate):
@@ -703,9 +730,10 @@ def test_sorento_camera_lane_measurement_is_optional_and_display_only():
   from opendbc.car import Bus
   from opendbc.car.hyundai.carstate import CarState
   cp = structs.CarParams(carFingerprint=hyundaicanfd.CAR.KIA_SORENTO_2024, flags=int(HyundaiFlags.CAMERA_SCC))
-  cam = CarState.get_can_parsers_canfd(None, cp)[Bus.cam]
+  parser_config = SimpleNamespace(ev6_accelerator_gear=False)
+  cam = CarState.get_can_parsers_canfd(parser_config, cp)[Bus.cam]
   state = cam.message_states[0x1b5]
   assert state.ignore_alive and state.ignore_counter
   assert 0x1b5 not in cam.dat
   cp.carFingerprint = hyundaicanfd.CAR.KIA_EV6
-  assert 0x1b5 not in CarState.get_can_parsers_canfd(None, cp)[Bus.cam].addresses
+  assert 0x1b5 not in CarState.get_can_parsers_canfd(parser_config, cp)[Bus.cam].addresses

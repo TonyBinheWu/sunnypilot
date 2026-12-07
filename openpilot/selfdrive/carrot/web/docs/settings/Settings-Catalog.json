@@ -1,7 +1,7 @@
 {
-  "catalogCommit": "bacfa4713e6911487f27a7ddee00635b231f33ec",
-  "contentHash": "b92172c912c67b65b319b23e902b9d3e81295a3b9a0d8bb1e2d513bfef365dca",
-  "generatedAt": "2026-12-03T07:41:19+00:00",
+  "catalogCommit": "693dcb52641a961afa730b9341be06c3023e7541",
+  "contentHash": "e8166432ba9f64413330bc91100374ee32e87c13e23b461f4f0934b7ed76b71e",
+  "generatedAt": "2026-12-07T04:52:41Z",
   "locales": [
     "ko",
     "en",
@@ -549,6 +549,10 @@
       "bytes": 1578,
       "hash": "0cfc7d9c5095ba1b84e6f0f4a568259554f8d552056264cbd57884bb8c1a3f2d"
     },
+    "EN-Show-nearby-objects-on-the-Kia-cluster.md": {
+      "bytes": 1715,
+      "hash": "cdafcc804a164a2226724c28573cf71721fad1700248075c98f999429057bb2d"
+    },
     "EN-Sound-Language.md": {
       "bytes": 1595,
       "hash": "442bdd2a49294e44c6d008b3b108bb83d0ed7b5453506e3235993fc6d7967e4e"
@@ -884,6 +888,10 @@
     "KO-광각-전방-카메라-사용.md": {
       "bytes": 1430,
       "hash": "5a7c70016a6b6b0f51fc63244b8db21004f9be54c9f8c810a4165fa2f843721c"
+    },
+    "KO-기아-계기판에-주변-물체-표시.md": {
+      "bytes": 1814,
+      "hash": "b2a18d145c545f4e197b0300c68011b3d328285d8779112d79a4328a9fc8110b"
     },
     "KO-깜박이-자동제어.md": {
       "bytes": 4258,
@@ -1322,8 +1330,8 @@
       "hash": "cf252cd5e267e23e89b3ed9a3beb8339cca6e3f5708b9d9e9da208a15c8d423f"
     },
     "Settings-Catalog.md": {
-      "bytes": 108352,
-      "hash": "c8b9e40d2984e76949ff5d2d76eb7b091abedcb63179a2d437bdbdace8779db5"
+      "bytes": 109209,
+      "hash": "f402f91a469659766f70ba537e5f29c31954734dc7315211688634d197680f9e"
     },
     "ZH-ATC-自动转向控制.md": {
       "bytes": 2106,
@@ -1560,6 +1568,10 @@
     "ZH-TW-單觸變道請求等待-5-次閃爍.md": {
       "bytes": 2027,
       "hash": "ef77fad1504b165ba5676bfee5f52a6c896b7cc08ffb776deba4a3790402a62d"
+    },
+    "ZH-TW-在-Kia-原廠儀表顯示周遭物件.md": {
+      "bytes": 1679,
+      "hash": "b42853ec7e4ba773d5fcd056a1f546b2d30e184224faf7991b5df3364bbbbe0d"
     },
     "ZH-TW-地圖彎速輔助.md": {
       "bytes": 1222,
@@ -2149,6 +2161,10 @@
       "bytes": 1623,
       "hash": "00f0684c4b68e78a9c657552894fcbced80f158eddcfe50cf84adeb6841d1ea4"
     },
+    "ZH-在起亚原厂仪表显示周围物体.md": {
+      "bytes": 1692,
+      "hash": "b0ebb46eb37aae091c98e75aeed26c1e218c6390ddb2cbcb02e25001f9ce3425"
+    },
     "ZH-地图弯速辅助.md": {
       "bytes": 1216,
       "hash": "ebbbf3046dc6aec20a947c31376d7ded7f05afe683b4cc59ae881b97a59a0734"
@@ -2639,7 +2655,7 @@
     }
   },
   "review": {
-    "current": 30,
+    "current": 31,
     "needs_review": 134
   },
   "schemaVersion": 1,
@@ -4968,6 +4984,37 @@
       },
       "reviewStatus": "needs_review",
       "semanticHash": "34f98ba7f7fd321a9bdd1b0e97bda0d45664cf5d320a3024bcfddb0784f5c889"
+    },
+    "KiaClusterSceneObjects": {
+      "group": "VEH_HYUNDAI",
+      "locales": {
+        "en": {
+          "anchor": "KiaClusterSceneObjects",
+          "factsHash": "42a4fe5f5b8b184953d1099b3de67eecbfc90d174f8101a8595900384dba4c4a",
+          "page": "EN-Show-nearby-objects-on-the-Kia-cluster.md",
+          "reviewStatus": "current"
+        },
+        "ko": {
+          "anchor": "KiaClusterSceneObjects",
+          "factsHash": "06150fa815b292f5bfadc76b6913c55b1803aeb99bc6be691ae6b7491562a16a",
+          "page": "KO-기아-계기판에-주변-물체-표시.md",
+          "reviewStatus": "current"
+        },
+        "zh": {
+          "anchor": "KiaClusterSceneObjects",
+          "factsHash": "aaa3f69a2272486e0d522021d776966e0bfa7080e2f99ab3ee7f3d3cd97fe260",
+          "page": "ZH-在起亚原厂仪表显示周围物体.md",
+          "reviewStatus": "current"
+        },
+        "zh-tw": {
+          "anchor": "KiaClusterSceneObjects",
+          "factsHash": "7aba9c1931fa217e0ad680cdfa4450bdcd854b2d4e313ff56c29446d811f07bf",
+          "page": "ZH-TW-在-Kia-原廠儀表顯示周遭物件.md",
+          "reviewStatus": "current"
+        }
+      },
+      "reviewStatus": "current",
+      "semanticHash": "b11b2d7a9e4b1d1a8c8cc226ade4763a22651b1e2e2e760c14c067f985d4f22c"
     },
     "LaneChangeBsd": {
       "group": "STEER_LANECHANGE",

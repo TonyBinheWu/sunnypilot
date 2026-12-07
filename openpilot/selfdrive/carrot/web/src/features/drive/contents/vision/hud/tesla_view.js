@@ -406,6 +406,8 @@ export function createTeslaView(doc,target) {
       if(attitude)details.push(text('parking_roll','Body roll')+' '+Math.round(attitude.roll*180/Math.PI)+'°');
       if(!remoteGpu && Number.isFinite(displayData.measuredRoadWheelDeg))details.push(text('parking_wheel_angle','Front wheel angle')+' '+Math.round(displayData.measuredRoadWheelDeg)+'°');
       if(details.length)parkingStatus.textContent=text('parking_forward','Front view')+' · '+details.join(' · ');
+      const sectors=displayStale?[]:intent?.parkingSectors||[];
+      if(sectors.length)parkingStatus.textContent+=' · '+text('parking_radar_return','Corner radar target')+' · '+sectors.map(s=>text('parking_radar_'+s,s)).join(' / ');
       if(vehicleFrame)parkingStatus.textContent+=' · '+text('parking_usb_model','車機 USB eGPU 模型')+(vehicleFrame.slots.length?' · '+text('parking_paint_verified','車機影像覆核車格')+' '+vehicleFrame.slots.length:'');
     }
     if(parking.spin){predictionLegend.hidden=true;scene.tracks=[];scene.model=null;scene.radar=null;scene.vision=null;scene.road=null;scene.parking=[];scene.environment=null;}
@@ -434,7 +436,7 @@ export function createTeslaView(doc,target) {
     }
     place();
     if(tesla){
-      setText(notice,parking.spin?text('parking_spin','Parked · vehicle presentation; not a camera view'):parking.overhead?text('parking_front_only','Front camera paint estimates · no rear/side coverage'):bev.frozen?text('bev_frozen','Annotation snapshot · not live'):text(scene.model?'scene_live_notice':'vision_tesla_wait',scene.model?'Live observations · front camera / native targets; not 360°':'Waiting for fresh model data'));
+      setText(notice,parking.spin?text('parking_spin','Parked · vehicle presentation; not a camera view'):parking.overhead?text('parking_front_only','Body clearance unknown · check surroundings and factory parking warnings'):bev.frozen?text('bev_frozen','Annotation snapshot · not live'):text(scene.model?'scene_live_notice':'vision_tesla_wait',scene.model?'Live observations · front camera / native targets; not 360°':'Waiting for fresh model data'));
       const vw=root.clientWidth||536,vh=root.clientHeight||300;
       const quality=meter.quality(settings.vision_render_quality);
       const {width:w,height:h,factor}=sceneRenderSize(vw,vh,quality,target.devicePixelRatio);

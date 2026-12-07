@@ -140,14 +140,17 @@ def fresh_packet(packet, now, boot):
           and ('bootEof' not in packet or 0 <= boot - packet['bootEof'] * 1e-9 < .65))
 
 
+def visible_packet(packet, now, boot):
+  previous = packet.get('previousPair')
+  return previous if previous is not None and fresh_packet(previous, now, boot) else packet
+
+
 def read_scene(now):
   try:
     with PACKET.open('rb') as f:
       packet = json.loads(f.read(32768))
     boot = camera_clock()
-    previous = packet.get('previousPair')
-    if previous is not None and fresh_packet(previous, now, boot):
-      packet = previous
+    packet = visible_packet(packet, now, boot)
     if not fresh_packet(packet, now, boot):
       return (), (), ()
     apply_results(packet, now, boot)
@@ -377,10 +380,26 @@ def combine(observations):
   return packet
 
 
+def cluster_observations(packet, now, boot):
+  from openpilot.cereal import log
+  packet = visible_packet(packet, now, boot).copy()
+  event = log.Event.new_message(logMonoTime=packet['eof'], valid=fresh_packet(packet, now, boot))
+  scene = event.init('drivingSceneObjects')
+  scene.exposureBootNanos = packet['bootEof']
+  if event.valid:
+    apply_results(packet, now, boot)
+    scene.objects = [dict(kind=kind, forward=d, right=y) for kind, d, y, *_ in packet['objects'][:24]
+                     if kind in DISPLAY_CLASSES and 1 <= d <= 65 and abs(y) <= 18]
+  return event
+
+
 def main():
   import cv2
+  from capnp import KjException
   from msgq.visionipc import VisionIpcClient, VisionStreamType
-  from openpilot.cereal import messaging
+  from openpilot.cereal import car, messaging
+  from openpilot.common.params import Params
+  from openpilot.selfdrive.car import kia_cluster_scene
   from openpilot.selfdrive.ui.onroad.scene_junction import JunctionView
   from openpilot.selfdrive.ui.onroad.scene_occupancy import SceneOccupancy
 
@@ -392,12 +411,25 @@ def main():
   detector, subtypes, junction, occupancy = create_detector(), AsyncBodies(), JunctionView(), SceneOccupancy()
   sm = messaging.SubMaster(['liveCalibration', 'deviceState', 'roadCameraState', 'wideRoadCameraState',
                             'carState', 'livePose', 'gpsLocation', 'gpsLocationExternal'])
+  display_pub, params, next_cluster_check = None, Params(), 0.
   lenses = [Lens(name, VisionIpcClient('camerad', stream, True), subtypes)
             for name, stream in (('road', VisionStreamType.VISION_STREAM_ROAD), ('wide', VisionStreamType.VISION_STREAM_WIDE_ROAD))]
   temporary = PACKET.with_suffix('.tmp')
   previous_pair = None
   while True:
     started = time.monotonic()
+    if started >= next_cluster_check:
+      # CarParams is cleared before each drive and written after fingerprinting.
+      next_cluster_check = started + 1.
+      cp_bytes = params.get('CarParams')
+      if cp_bytes:
+        try:
+          with car.CarParams.from_bytes(cp_bytes) as cp:
+            if kia_cluster_scene.enabled(cp, params):
+              display_pub = messaging.PubMaster(['drivingSceneObjects'])
+          next_cluster_check = math.inf
+        except KjException:
+          pass
     occupancy.poll(started)
     frames = [(lens, frame) for lens in lenses if (frame := lens.capture(sm, occupancy)) is not None]
     observations = []
@@ -425,6 +457,8 @@ def main():
         previous_pair = None
       temporary.write_text(json.dumps(packet))
       temporary.replace(PACKET)
+      if display_pub is not None:
+        display_pub.send('drivingSceneObjects', cluster_observations(packet, time.monotonic(), camera_clock()))
     # Alternate inference priority when one camera consumes the entire frame budget.
     lenses.reverse()
     time.sleep(max(.025, .25 - (time.monotonic()-started)))

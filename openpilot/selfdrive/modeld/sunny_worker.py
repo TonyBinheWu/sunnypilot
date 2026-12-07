@@ -65,9 +65,15 @@ def main():
     frames = {name: np.frombuffer(shared, np.uint8, size, i * size)
               for i, name in enumerate((adapter._road_key, adapter._wide_key))}
     # Exercise the selected model's actual output contract before declaring it loadable.
-    dummy = dict(desire_pulse=np.zeros(8), lateral_control_params=np.zeros(2), action_t=np.zeros(2), traffic_convention=np.array([1., 0.]))
+    dummy = {'desire_pulse': np.zeros(8), 'lateral_control_params': np.zeros(2),
+             'action_t': np.zeros(2), 'traffic_convention': np.array([1., 0.])}
     transforms = {name: np.eye(3, dtype=np.float32) for name in ('img', 'big_img')}
-    engine.run(frames, transforms, dummy)
+    # Exercise consecutive queue submissions and AMD readback before handing
+    # the worker to modeld. A single successful warp does not cover frame two.
+    for _ in range(3 if engine.chestnut else 1):
+      engine.run(frames, transforms, dummy)
+      if engine.chestnut and Device['AMD'].error_state.host.view(fmt='q')[0]:
+        raise RuntimeError('AMD runtime error during sunnypilot warmup')
     engine.reset()
     conn.send((True, [k for k in ('nav_map', 'navigation') if k in adapter.numpy_inputs]))
     while True:

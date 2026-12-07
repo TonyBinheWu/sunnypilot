@@ -303,6 +303,7 @@
           "params": [
             "HyundaiCameraSCC",
             "HyundaiShowStockSigns",
+            "KiaClusterSceneObjects",
             "IsLdwsCar",
             "HapticFeedbackWhenSpeedCamera"
           ],
@@ -2945,6 +2946,27 @@
       "tgroup": "啟動設定",
       "ttitle": "最大角度幀數 (89)",
       "tdescr": "建議保留 89。2024 Sorento 使用鏡頭 SCC 與扭力轉向時，控制器會依鏡頭更新頻率的特性，自動將有效設定限制在 92 至 94 幀。 使用 ADAS ECU 的 EV6 HDA2 扭矩轉向在左右持續達到 85 度時，固定送出 89 幀轉向請求，再暫停 2 幀。"
+    },
+    {
+      "group": "시작",
+      "name": "KiaClusterSceneObjects",
+      "brands": ["hyundai"],
+      "title": "기아 계기판에 주변 물체 표시",
+      "descr": "지원되는 기아 계기판의 빈 위치에 카메라와 레이더가 감지한 물체를 표시합니다. 다음 시동부터 적용됩니다.",
+      "egroup": "START",
+      "etitle": "Show nearby objects on the Kia cluster",
+      "edescr": "Fill available positions on compatible Kia clusters with camera and radar observations. Applies on the next drive.",
+      "cgroup": "启动设置",
+      "ctitle": "在起亚原厂仪表显示周围物体",
+      "cdescr": "将摄像头与雷达已定位的物体显示在兼容仪表的空位。下次点火时生效。",
+      "tgroup": "啟動設定",
+      "ttitle": "在 Kia 原廠儀表顯示周遭物件",
+      "tdescr": "將鏡頭與雷達已定位的物件顯示在相容儀表的空位，下次點火時生效。",
+      "min": 0,
+      "max": 1,
+      "default": 1,
+      "unit": 1,
+      "control": "toggle"
     },
     {
       "group": "시작",

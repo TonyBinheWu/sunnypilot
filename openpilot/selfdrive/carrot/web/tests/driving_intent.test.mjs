@@ -8,7 +8,7 @@ import {sceneTargets} from '../src/features/drive/contents/vision/hud/scene_3d.j
 
 const nextTick = () => new Promise(resolve => setImmediate(resolve));
 const example = {navigation: ['導航建議靠右', 120], lane: '等待左側車輛通過', reason: '跟隨前車',
-  speedKph: 72., cruiseKph: 110., limitKph: 90., cornerTtlMs: 150, corners: [[0,-3], [-8,3], [16,0]]};
+  speedKph: 72., cruiseKph: 110., limitKph: 90., cornerTtlMs: 150, parkingSectors: ['left'], corners: [[0,-3], [-8,3], [16,0]]};
 
 test('navigation, the active maneuver and the governing speed reason remain distinct', () => {
   assert.equal(intentText(example), '導航建議靠右 · 120 m\n等待左側車輛通過\n跟隨前車');
@@ -34,6 +34,7 @@ test('one outstanding display request, with independent track expiry and disconn
   assert.deepEqual(feed.read(), example);
   now += 151;
   assert.deepEqual(feed.read().corners, []);
+  assert.deepEqual(feed.read().parkingSectors, []);
   assert.equal(feed.read().lane, example.lane);
   feed.update(true);
   assert.equal(requests.length, 1);

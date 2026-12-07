@@ -107,7 +107,7 @@ def _cockpit_translations():
 def _scene_status(state):
   from openpilot.cereal import messaging
   from openpilot.common.forced_offroad import fresh
-  from openpilot.selfdrive.ui.driving_intent import SERVICES, corner_points, driving_intent
+  from openpilot.selfdrive.ui.driving_intent import SERVICES, corner_observations, driving_intent, parking_sectors
 
   if 'scene_sm' not in state:
     state['scene_sm'] = messaging.SubMaster(list(SERVICES))
@@ -122,10 +122,12 @@ def _scene_status(state):
     label, distance = display['navigation']
     display['navigation'] = (translations.get(label) or label, distance)
   display['corners'] = ()
+  display['parkingSectors'] = ()
   if (fresh(sm, 'liveTracks', .35, now) and fresh(sm, 'carState', .5, now) and
       sm['carState'].canValid and not sm['carState'].canTimeout):
     tracks = sm['liveTracks']
-    display['corners'] = corner_points(tracks, now)
+    display['corners'], sides = corner_observations(tracks, now)
+    display['parkingSectors'] = parking_sectors(display['corners'], sides)
     expires = min(sm.logMonoTime['liveTracks'] / 1e9 + .35, sm.logMonoTime['carState'] / 1e9 + .5)
     if tracks.cornerScanMonoTime and now <= tracks.cornerScanMonoTime / 1e9 + .5:
       expires = min(expires, tracks.cornerScanMonoTime / 1e9 + .5)

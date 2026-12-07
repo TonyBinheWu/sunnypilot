@@ -34,6 +34,7 @@ from openpilot.selfdrive.car.tesla_turn_signals import TeslaTurnSignals
 from openpilot.selfdrive.car.voice_indicator import NativeVoiceIndicator, native_indicator
 from openpilot.selfdrive.car.tesla_lane_signals import TeslaLaneSignals
 from openpilot.selfdrive.car.hyundai_spas import SpasSignals
+from openpilot.selfdrive.car import kia_cluster_scene
 from openpilot.selfdrive.controls.lib.lateral_readiness import LateralStartupGate
 from openpilot.selfdrive.controls.lib.desire_lib.tesla_turn import turn_signal_context
 from openpilot.selfdrive.carrot.xiaoge.xiaoge_vision import (
@@ -150,22 +151,27 @@ class Car:
     self.CP.drivingPlannerMode = selected_sunny_mode(self.CP, cruise_planner)
     self.cluster_corners = getattr(self.CI.CC, 'cluster_corners', None)
     self.cluster_corner_sock = None
+    self.scene_sock = None
+    self.scene_event = self.scene_tracks = None
+    if kia_cluster_scene.enabled(self.CP, self.params):
+      self.scene_sock = messaging.sub_sock('drivingSceneObjects', conflate=True)
     self.ev6_cluster_display = not self.CP.passive and getattr(self.CI.CC, 'hda2_cluster_display', False)
     self.sorento_nav = None
     if (not self.CP.passive and self.CP.carFingerprint == HYUNDAI.KIA_SORENTO_2024
         and self.CP.openpilotLongitudinalControl and self.CP.flags & HyundaiFlags.CAMERA_SCC):
       self.sorento_nav = messaging.SubMaster(['navInstructionCarrot', 'carrotNavi'])
     self.raw_display_corners = None
-    if self.cluster_corners is not None and not self.CP.passive and self.params.get_int("EnableCornerRadar") > 0:
+    self.cluster_radar_enabled = self.cluster_corners is not None and not self.CP.passive and self.params.get_int("EnableCornerRadar") > 0
+    if self.scene_sock is not None or self.cluster_radar_enabled:
       self.cluster_corner_sock = messaging.sub_sock('liveTracks', conflate=True)
-      if self.CI.CC.ev6_mode0_display:
-        can = self.CI.CC.CAN
-        try:
-          self.raw_display_corners = EV6DisplayCorner180((can.ACAN, can.ECAN, can.CAM), self.cluster_corners)
-        except (OSError, KeyError) as exc:
-          cloudlog.warning(f"EV6 cluster corner radar DBC unavailable: {exc}")
-        else:
-          self.CI.CC.raw_display_corners = self.raw_display_corners
+    if self.cluster_radar_enabled and self.CI.CC.ev6_mode0_display:
+      can = self.CI.CC.CAN
+      try:
+        self.raw_display_corners = EV6DisplayCorner180((can.ACAN, can.ECAN, can.CAM), self.cluster_corners)
+      except (OSError, KeyError) as exc:
+        cloudlog.warning(f"EV6 cluster corner radar DBC unavailable: {exc}")
+      else:
+        self.CI.CC.raw_display_corners = self.raw_display_corners
     if self.CP.passive:
       if self.CP.visionPlannerSetup:
         self.CP.visionPlannerSetup = "passive"
@@ -472,7 +478,18 @@ class Car:
       if self.cluster_corner_sock is not None:
         tracks = messaging.recv_one_or_none(self.cluster_corner_sock)
         if tracks is not None:
-          self.cluster_corners.update(tracks, model_v2 if CS.canValid else None, now_nanos)
+          if self.scene_sock is not None:
+            self.scene_tracks = tracks
+          if self.cluster_radar_enabled:
+            self.cluster_corners.update(tracks, model_v2 if CS.canValid else None, now_nanos)
+      if self.scene_sock is not None and self.CI.CC.frame % 5 == 0:
+        scene = messaging.recv_one_or_none(self.scene_sock)
+        if scene is not None:
+          self.scene_event = scene
+        self.CI.CS.cluster_scene_slots = (kia_cluster_scene.scene_slots(
+          self.scene_event, self.scene_tracks, model_v2, radar_state, now_nanos,
+          None if REPLAY else time.clock_gettime_ns(getattr(time, 'CLOCK_BOOTTIME', time.CLOCK_MONOTONIC)),
+        ) if CS.canValid and not CS.canTimeout else {})
       native_cancelled = CS.cruiseCancelState and (CC.leftBlinker or CC.rightBlinker or CC.assistantLaneSignalId)
       if native_cancelled or (CC.assistantLaneSignalId and not (CC.latActive and model_v2 is not None and
           model_v2.meta.assistantLaneSignalRoute == 'native' and model_v2.meta.assistantLaneSignalId == CC.assistantLaneSignalId and

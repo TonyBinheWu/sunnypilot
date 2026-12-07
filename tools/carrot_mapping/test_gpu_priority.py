@@ -23,6 +23,22 @@ def test_auxiliary_overrun_disables_future_dispatch():
     DriveFirst(float("nan"))
 
 
+def test_parked_drive_first_alternates_lenses_and_latches_on_overrun():
+  from .usb_gpu_drive_first import timing_run
+  now = [0.]
+  lenses = []
+  def advance(seconds):
+    now[0] += seconds
+  def detect(lens):
+    lenses.append(lens)
+    advance(.012 if len(lenses) == 4 else .006)
+  stats = timing_run(20, lambda: advance(.03), detect, DriveFirst(10), clock=lambda: now[0], sleep=advance)
+  assert stats['suspended'] and stats['driving']['n'] == 20 and lenses == [0, 1, 0, 1]
+  assert stats['deadline_misses'] == stats['skipped_releases'] == 0
+  no_room = timing_run(20, lambda: advance(.044), detect, DriveFirst(10), clock=lambda: now[0], sleep=advance)
+  assert no_room['lens_runs'] == [0, 0]
+
+
 def test_relay_cannot_extend_capture_lifetime_with_duplicates_or_invalid_payloads():
   clock = [10.]
   relay = GpuSceneRelay(lambda: clock[0])

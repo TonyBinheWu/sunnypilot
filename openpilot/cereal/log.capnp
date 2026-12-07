@@ -2802,7 +2802,7 @@ struct Event {
     carrotNaviMedia @109 :Custom.CarrotNaviMedia;
     alpamayoPlan @110 :Custom.AlpamayoPlan;
     alpamayoSubtitle @111 :Custom.AlpamayoSubtitle;
-    customReserved5 @112 :Custom.CustomReserved5;
+    drivingSceneObjects @112 :Custom.DrivingSceneObjects;
     customReserved6 @113 :Custom.CustomReserved6;
     customReserved7 @114 :Custom.CustomReserved7;
     customReserved8 @115 :Custom.CustomReserved8;

@@ -67,7 +67,7 @@ test('shared tools render both model catalogs without an eGPU and submit the sel
   assert.deepEqual(small.children.map(e => e.label), ['carrot-wip (1)', 'sunnypilot (1)']);
   assert.deepEqual(large.children.map(e => e.children[0].value), ['n16', 'sunny-b']);
   assert.ok(root.children.every(e => !e.textContent?.includes('PhysicalAI-reason-VLA')));
-  assert.match(root.querySelectorAll('option').find(e => e.value === 'sunny-r2').textContent, /lat2v-2\(Nvidia\) · SP large/);
+  assert.equal(root.querySelectorAll('option').find(e => e.value === 'sunny-r2').textContent, 'lat2v-2(Nvidia)');
   assert.deepEqual(root.querySelectorAll('select').map(e => e.dataset.field), ['small', 'large', 'primary', 'scene']);
   scene.value = '2';
   await scene.events.change();
@@ -173,7 +173,7 @@ test('shared tools render both model catalogs without an eGPU and submit the sel
   const sorento = {...selector, boot: {...boot, large: 'sunny-r2'}, next: {...boot, large: 'sunny-r2'}};
   for (const fresh of [false, true, false]) {
     await renderLibrary({...data, selected: 'light-speed-2', jetson_inventory_fresh: fresh, selector: sorento});
-    assert.match(paragraphs(), /Boot configuration.*lat2v-2\(Nvidia\) · SP large/);
+    assert.match(paragraphs(), /Boot configuration.*lat2v-2\(Nvidia\) \/ Prefer external large model/);
     assert.equal(paragraphs().includes('Jetson preset · light-speed-2'), fresh);
   }
   for (const offroad of [false, true]) {

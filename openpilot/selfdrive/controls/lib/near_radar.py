@@ -37,6 +37,11 @@ def occupied_side(sm, side, now):
   return False if 0 < stamp <= now and now-stamp <= FRESH_NS else None
 
 
+def turn_blocked(corner_clear, occupied, driver_requested):
+  """Admission of a new assisted turn only. Missing data cannot release an automatic request."""
+  return corner_clear is not True or occupied is True or (not driver_requested and occupied is None)
+
+
 class ClosingLead:
   """Three distinct radar publications with the same closing lead inside 2 s."""
   def __init__(self):
@@ -63,3 +68,20 @@ class ClosingLead:
       self.track, self.stamp = lead.radarTrackId, stamp
       self.count = min(3, self.count+1)
     return self.count >= 3
+
+
+def guard_plan(guard, plan, sm, now, enabled):
+  """Veto positive acceleration only while the live longitudinal controller owns it."""
+  cs = sm['carState']
+  if (not enabled or cs.gasPressed or cs.brakePressed or cs.canTimeout or
+      not sm.all_checks(['carControl', 'selfdriveState']) or not sm['carControl'].longActive or not sm['selfdriveState'].enabled or
+      not all(0 <= now-sm.logMonoTime[k] <= FRESH_NS for k in ('carControl', 'selfdriveState'))):
+    guard.reset()
+    return
+  if guard.update(sm, now):
+    if plan.aTarget > 0:
+      plan.speedConstraint = 'nearRadar'
+    plan.allowThrottle = False
+    plan.aTarget = min(0., plan.aTarget)
+    plan.vTargetNow = min(cs.vEgo, plan.vTargetNow)
+    plan.jTargetNow = min(0., plan.jTargetNow)

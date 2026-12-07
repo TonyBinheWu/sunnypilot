@@ -243,7 +243,26 @@ struct AlpamayoSubtitle @0x80ae746ee2596b11 {
   traditional @3 :Text;
 }
 
-struct CustomReserved5 @0xa5cd762cd951a455 {
+struct DrivingSceneObjects @0xa5cd762cd951a455 {
+  # Classified ground contacts from the native ROAD / WIDE_ROAD display.
+  # Event.logMonoTime is the oldest contributing exposure in CLOCK_MONOTONIC.
+  exposureBootNanos @0 :UInt64;
+  objects @1 :List(Object);
+  struct Object {
+    kind @0 :Kind;
+    forward @1 :Float32;  # metres from camera
+    right @2 :Float32;
+    enum Kind {
+      unknown @0;
+      person @1;
+      bicycle @2;
+      car @3;
+      motorcycle @4;
+      bus @5;
+      truck @6;
+      van @7;
+    }
+  }
 }
 
 struct CustomReserved6 @0xf98d843bfd7004a3 {

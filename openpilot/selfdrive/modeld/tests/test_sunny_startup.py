@@ -1,0 +1,121 @@
+import mmap
+from multiprocessing.connection import Connection
+import os
+import queue
+import socket
+import struct
+import threading
+import time
+from types import SimpleNamespace
+
+import pytest
+
+from openpilot.selfdrive.modeld import sunny_runner as runner
+
+
+@pytest.fixture
+def pair():
+  parent, child = socket.socketpair()
+  model = object.__new__(runner.SunnyModelState)
+  model.connection, peer = Connection(parent.detach()), Connection(child.detach())
+  model.responses = queue.SimpleQueue()
+  reader = threading.Thread(target=runner.read_responses, args=(model.connection, model.responses), daemon=True)
+  reader.start()
+  model.process = None
+  model.shared = mmap.mmap(-1, 8)
+  model.dims, model.stride, model.uv_offset, model.size = (2, 1), 2, 2, 4
+  model.key, model.startup_grace_available, model.drain_deadline = 'test-big', True, None
+
+  def frame(number, prepare=False):
+    buf = SimpleNamespace(data=bytes([number]) * 4, width=2, height=1, stride=2, uv_offset=2)
+    return model.run(dict.fromkeys(model.vision_input_names, buf), {}, {}, prepare)
+
+  try:
+    yield model, peer, frame
+  finally:
+    model.close()
+    peer.close()
+    reader.join(2)
+    assert not reader.is_alive()
+
+
+def wait_for_reader(model):
+  deadline = time.monotonic() + 2
+  while model.responses.empty():
+    assert time.monotonic() < deadline
+    time.sleep(.001)
+
+
+def test_prepare_frame_then_late_first_output(pair):
+  model, peer, frame = pair
+  peer.send((True, 'prepared'))
+  assert frame(1, prepare=True) is None
+  peer.recv()
+  assert frame(2) is None
+  peer.recv()
+  # Another camera pair arrives while the worker is reading frame two.
+  assert frame(3) is None
+  assert model.shared[:] == bytes([2]) * 8
+  assert not peer.poll()
+  peer.send((True, 'late prediction'))
+  peer.send((True, 'new camera history'))
+  wait_for_reader(model)
+  assert frame(4) is None
+  peer.recv()
+  assert model.shared[:] == bytes([4]) * 8
+  peer.send((True, 'current prediction'))
+  assert frame(5) == 'current prediction'
+  peer.recv()
+  with pytest.raises(TimeoutError):
+    frame(6)
+  assert model.shared is None
+
+
+def test_unresponsive_startup_closes_before_reusing_buffers(pair, monkeypatch):
+  model, peer, frame = pair
+  monkeypatch.setattr(runner, 'time', SimpleNamespace(monotonic=lambda: 10.))
+  assert frame(1) is None
+  peer.recv()
+  monkeypatch.setattr(runner, 'time', SimpleNamespace(monotonic=lambda: 10. + runner.STARTUP_DRAIN_TIMEOUT))
+  with pytest.raises(TimeoutError, match='startup inference'):
+    frame(2)
+  assert model.connection is None
+
+
+def test_late_worker_error_is_not_accepted(pair):
+  model, peer, frame = pair
+  assert frame(1) is None
+  peer.recv()
+  peer.send((False, 'GPU fault'))
+  wait_for_reader(model)
+  with pytest.raises(RuntimeError, match='GPU fault'):
+    frame(2)
+  assert model.connection is None
+
+
+def test_successful_first_output_keeps_runtime_timeout(pair):
+  model, peer, frame = pair
+  peer.send((True, 'valid'))
+  assert frame(1) == 'valid'
+  peer.recv()
+  # A stalled worker can write the IPC header without delivering the prediction.
+  os.write(peer.fileno(), struct.pack('!i', 1024))
+  with pytest.raises(TimeoutError):
+    frame(2)
+  assert model.connection is None
+
+
+def test_corrupt_response_fails_immediately(pair):
+  model, peer, frame = pair
+  peer.send_bytes(b'not a prediction')
+  with pytest.raises(RuntimeError, match='worker response failed'):
+    frame(1)
+  assert model.connection is None
+
+
+def test_internal_model_never_uses_startup_grace(pair):
+  model, _, frame = pair
+  model.startup_grace_available = False
+  with pytest.raises(TimeoutError):
+    frame(1)
+  assert model.connection is None

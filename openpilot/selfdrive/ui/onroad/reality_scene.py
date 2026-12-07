@@ -8,7 +8,7 @@ import time
 from typing import NamedTuple
 
 from openpilot.selfdrive.carrot.server.config import CARROT_WEB_SETTINGS_PATH, WEB_DIR
-from openpilot.selfdrive.ui.driving_intent import corner_observations, driving_intent
+from openpilot.selfdrive.ui.driving_intent import corner_observations, driving_intent, parking_sectors
 
 import numpy as np
 import pyray as rl
@@ -247,6 +247,7 @@ class RealityScene:
     self.next_objects = 0.
     self.corners = ()
     self.corner_sides = (False, False)
+    self.parking_sectors = ()
     self.corner_frame = None
     self.opening = None
     self.next_style_check = 0
@@ -283,6 +284,7 @@ class RealityScene:
     frame = (sm.recv_frame["liveTracks"], not scan or 0 <= now - scan / 1e9 < .5) if tracks is not None else None
     if frame != self.corner_frame:
       self.corners, self.corner_sides = corner_observations(tracks, now)
+      self.parking_sectors = parking_sectors(self.corners, self.corner_sides)
       self.corner_frame = frame
     lamps = ego_lamps(sm["carState"] if car_ok else None)
     rear = rear_points(sm["carState"] if car_ok else None, sm["radarState"] if radar_ok else None, self.corners)
@@ -369,9 +371,11 @@ class RealityScene:
       car = sm["carState"]
       # Range-clipped returns establish a side only. Neutral radar arcs in the
       # screen margin remain distinct from the amber blind-spot warning below.
-      for observed, side, angle in zip(self.corner_sides, (.055, .945), (180, 0), strict=True):
-        if observed:
-          center = rl.Vector2(rect.x + rect.width * side, rect.y + rect.height * .285)
+      low_speed = abs(getattr(car, 'vEgo', float('inf'))) <= 15 / 3.6
+      for name, x, y, angle in (('left', .055, .285, 180), ('right', .945, .285, 0), ('ahead', .50, .26, 270), ('rear', .50, .94, 90)):
+        if ((low_speed and name in self.parking_sectors) or (name == 'left' and self.corner_sides[0])
+            or (name == 'right' and self.corner_sides[1])):
+          center = rl.Vector2(rect.x + rect.width * x, rect.y + rect.height * y)
           for radius in (rect.height * .018, rect.height * .035):
             rl.draw_ring(center, radius, radius + max(1., rect.height * .006), angle - 50, angle + 50, 10, tint(0x9CB6C4))
       for active, side in ((car.leftBlindspot, 0.012), (car.rightBlindspot, 0.975)):
