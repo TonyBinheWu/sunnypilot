@@ -145,7 +145,7 @@ def visible_packet(packet, now, boot):
   return previous if previous is not None and fresh_packet(previous, now, boot) else packet
 
 
-def read_scene(now):
+def read_scene(now, *, positions_only=False):
   try:
     with PACKET.open('rb') as f:
       packet = json.loads(f.read(32768))
@@ -153,18 +153,21 @@ def read_scene(now):
     packet = visible_packet(packet, now, boot)
     if not fresh_packet(packet, now, boot):
       return (), (), ()
-    apply_results(packet, now, boot)
+    if not positions_only:
+      apply_results(packet, now, boot)
     objects = []
     for item in packet['objects'][:24]:
       kind, d, y, *extra = item
       heading = extra[0] if extra else None
-      if kind in DISPLAY_CLASSES and 1 <= d <= 65 and abs(y) <= 18 and (heading is None or math.isfinite(heading)):
+      if positions_only and 1 <= d <= 65 and abs(y) <= 18:
+        objects.append((None, d, y, None))
+      elif kind in DISPLAY_CLASSES and 1 <= d <= 65 and abs(y) <= 18 and (heading is None or math.isfinite(heading)):
         objects.append((kind, d, y, heading))
     arms = tuple(tuple((x,z) for x,z in line) for line in packet.get('junction', [])[:8]
                  if 2 <= len(line) <= 16 and all(math.isfinite(x) and math.isfinite(z) and abs(x)<75 and abs(z)<110 for x,z in line))
     unplaced = tuple((kind, count) for kind, count in packet.get('unplaced', {}).items()
                      if kind in DISPLAY_CLASSES and type(count) is int and 0 < count <= 24)
-    return tuple(objects), arms, unplaced
+    return tuple(objects), arms, () if positions_only else unplaced
   except (OSError, ValueError, TypeError, KeyError, IndexError, AttributeError):
     return (), (), ()
 
@@ -272,7 +275,7 @@ class Lens:
       return None
     return LensFrame(self.name, frame, boot_eof, stamp, image, size, inverse, calib, focal, ego, source)
 
-  def classify(self, frame, detector):
+  def classify(self, frame, detector, paint_model=None):
     previous = self.previous_calibration
     calib = frame.calibration
     clocks_match = True
@@ -292,6 +295,9 @@ class Lens:
     unscored, pending_bodies = set(), set()
     detect_frame = getattr(detector, 'detect_frame', None)
     detections = detect_frame(frame) if detect_frame else detector.detect(frame.image)
+    if paint_model is not None:
+      from openpilot.selfdrive.ui.onroad.scene_road_paint import publish_paint
+      publish_paint(frame, paint_model, [box for _, box in detections])
     if self.subtypes is not None:
       detections = self.subtypes.refine(frame, detections, unscored)
     slots = getattr(frame, 'body_slots', None)
@@ -402,6 +408,7 @@ def main():
   from openpilot.selfdrive.car import kia_cluster_scene
   from openpilot.selfdrive.ui.onroad.scene_junction import JunctionView
   from openpilot.selfdrive.ui.onroad.scene_occupancy import SceneOccupancy
+  from openpilot.system.hardware import HARDWARE
 
   os.nice(15)
   cores = os.sched_getaffinity(0) & {0, 1, 2, 3}
@@ -409,8 +416,10 @@ def main():
     os.sched_setaffinity(0, cores)
   cv2.setNumThreads(1)
   detector, subtypes, junction, occupancy = create_detector(), AsyncBodies(), JunctionView(), SceneOccupancy()
-  sm = messaging.SubMaster(['liveCalibration', 'deviceState', 'roadCameraState', 'wideRoadCameraState',
-                            'carState', 'livePose', 'gpsLocation', 'gpsLocationExternal'])
+  compact = HARDWARE.get_device_type() == 'mici'
+  services = ['liveCalibration', 'deviceState', 'roadCameraState', 'wideRoadCameraState',
+              'carState', 'livePose', 'gpsLocation', 'gpsLocationExternal']
+  sm = messaging.SubMaster(services + (['modelV2'] if compact else []))
   display_pub, params, next_cluster_check = None, Params(), 0.
   lenses = [Lens(name, VisionIpcClient('camerad', stream, True), subtypes)
             for name, stream in (('road', VisionStreamType.VISION_STREAM_ROAD), ('wide', VisionStreamType.VISION_STREAM_WIDE_ROAD))]
@@ -437,7 +446,8 @@ def main():
     for lens, frame in frames:
       if camera_clock() - frame.boot_eof * 1e-9 >= .65:
         continue
-      observations.append((frame, *lens.classify(frame, detector)))
+      paint_model = sm['modelV2'] if compact and frame.name == 'road' and sm.valid['modelV2'] and sm.alive['modelV2'] else None
+      observations.append((frame, *lens.classify(frame, detector, paint_model)))
       backends[frame.name] = getattr(detector, 'last_backend', 'cpu')
       packet = combine(observations)
       packet['detectorBackends'] = {name: backends[name] for name in packet['sources']}

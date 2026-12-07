@@ -170,7 +170,7 @@ class AugmentedRoadView(CameraView):
     self._model_renderer = ModelRenderer()
     from openpilot.selfdrive.ui.layout_profile import device_layout
     from openpilot.selfdrive.ui.onroad.reality_scene import RealityScene
-    self._reality = RealityScene(device_layout("c4"), font=gui_app.font(FontWeight.DISPLAY), translate=tr)
+    self._reality = RealityScene(device_layout("c4"), font=gui_app.font(FontWeight.DISPLAY), translate=tr, compact_chase=True)
     self._hud_renderer = HudRenderer()
     self._alpamayo_caption = AlpamayoCaption()
     self._overlay_state = OverlayState()

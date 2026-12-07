@@ -3156,3 +3156,7 @@ msgstr "使用中或已保留"
 #: openpilot/selfdrive/ui/lib/model_choices.py
 msgid "Could not manage downloads"
 msgstr "管理下載檔失敗"
+
+#: openpilot/selfdrive/ui/onroad/reality_scene.py
+msgid "Rear"
+msgstr "後方"

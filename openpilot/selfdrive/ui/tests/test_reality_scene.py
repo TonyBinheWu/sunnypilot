@@ -452,7 +452,7 @@ def test_native_dynamic_mode_reads_observations_and_clears_stale_packet(monkeypa
   for i in range(6):
     row = tracker.update([('car', 20.0, -2 + i * 0.7)], 9 + i * 0.2, (0, 0))[0]
   assert row[3] is not None
-  monkeypatch.setattr(scene_objects, 'read_scene', lambda stamp: ((row,), (), ()) if stamp < 10.5 else ((), (), ()))
+  monkeypatch.setattr(scene_objects, 'read_scene', lambda stamp, **_: ((row,), (), ()) if stamp < 10.5 else ((), (), ()))
   occupancy = Obj(read_cells=lambda stamp: ((21.0, -3.0, 1.0),) if stamp < 10.5 else ())
   monkeypatch.setitem(sys.modules, 'openpilot.selfdrive.ui.onroad.scene_occupancy', occupancy)
   monkeypatch.setattr(reality_scene.time, 'monotonic', lambda: now[0])
