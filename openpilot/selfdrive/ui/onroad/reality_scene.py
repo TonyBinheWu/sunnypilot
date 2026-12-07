@@ -10,7 +10,7 @@ from typing import NamedTuple
 from openpilot.selfdrive.carrot.server.config import CARROT_WEB_SETTINGS_PATH, WEB_DIR
 from openpilot.selfdrive.controls.radar_constants import RADAR_TO_CAMERA
 from openpilot.selfdrive.ui.driving_intent import corner_observations, driving_intent, parking_sectors
-from openpilot.selfdrive.ui.onroad.scene_road_paint import WHITE, YELLOW, current_paint, read_paint
+from openpilot.selfdrive.ui.onroad.scene_road_paint import WHITE, YELLOW, LaneChangeMarkings, changing_lanes, current_paint, lane_change_paint, read_paint
 from openpilot.selfdrive.ui.road_markings import lane_dash_segments
 
 import numpy as np
@@ -295,6 +295,8 @@ class RealityScene:
     self.compact_chase = compact_chase
     self.paint_packet = (0, ())
     self.paint = ()
+    self.lane_markings = LaneChangeMarkings()
+    self.lane_session = None
     self.font = font
     self.translate = translate
     self.map_input = self.texture = None
@@ -353,6 +355,9 @@ class RealityScene:
     lamps = ego_lamps(sm["carState"] if car_ok else None)
     rear = rear_points(sm["carState"] if car_ok else None, sm["radarState"] if radar_ok else None, self.corners)
     close_view = self.compact_chase and not model_only
+    if self.lane_session != state.started_frame:
+      self.lane_markings = LaneChangeMarkings()
+      self.lane_session = state.started_frame
     setback = self.COMPACT_SETBACK if close_view else self.framing.update((state.started_frame, model_only), rear, now)
     lane_codes = ()
     if close_view and model_ok and car_ok:
@@ -474,6 +479,7 @@ class RealityScene:
                lane_codes=()):
     v = self.style
     close_view = self.compact_chase and not model_only
+    continued = self.lane_markings.update(model if close_view else None)
     show_road = model_only or close_view
     self.opening = road_opening(model) if show_road and model is not None else None
     faces = []
@@ -582,7 +588,10 @@ class RealityScene:
           previous = pair
       guides = {i for i, p in enumerate(model.laneLineProbs) if p > .5}
       guides.update(4+i for i, std in enumerate(getattr(model, "roadEdgeStds", ())) if 0 <= std < .5)
-      strokes = tuple(s for s in self.paint if s[0] in guides) if close_view else ()
+      strokes = ()
+      if close_view:
+        strokes = (lane_change_paint(self.paint, model, guides) if changing_lanes(model)
+                   else tuple(s for s in self.paint if s[0] in guides))
       painted = {idx for idx, _, _ in strokes}
       typed = set()
       for edge, std in zip(getattr(model, "roadEdges", ()), getattr(model, "roadEdgeStds", ())):
@@ -590,26 +599,38 @@ class RealityScene:
           ribbon("lane", zip(edge.x, edge.y), 0.09, 85)
       ribbon("path", zip(model.position.x, model.position.y), 1.65, 132)
       for i, (line, prob) in enumerate(zip(model.laneLines, model.laneLineProbs)):
-        if not prob > .5:
+        weak = i in continued
+        if not prob > .5 and not weak:
           continue
+        if weak and i in painted:
+          continue  # Use the measured stripe, including any gaps, at its observed position.
         code = lane_codes[i] if i < len(lane_codes) else None
-        alpha = int(255 * min(prob, 1))
+        max_distance = 25. if weak else 110.
+        samples = zip(line.x, line.y)
+        if weak:
+          samples = [(z, x) for z, x in samples if 0 <= z <= max_distance]
+          # The model may still call the crossed stripe "left" after it is
+          # already on the right. The OEM paint type belongs to the current side.
+          if samples and ((i == 1 and samples[0][1] >= 0) or (i == 2 and samples[0][1] <= 0)):
+            code = None
+        alpha = 100 if weak else int(255 * min(prob, 1))
         if close_view and code is not None and 1 <= code // 10 <= 3 and code % 10 in (0, 1, 4, 5):
           typed.add(i)
           color = {1: WHITE, 2: YELLOW, 3: 0x5AB6FF}[code // 10]
+          samples = list(samples)
           if code % 10 in (4, 5):
             # Only the inner stripe pattern is encoded in the OEM double-line type.
-            ribbon("lane", zip(line.x, line.y), .12, alpha // 2, color, -.30 if i == 1 else .30)
+            ribbon("lane", samples, .12, alpha // 2, color, -.30 if i == 1 else .30)
           if code % 10 in (0, 5):
-            samples = np.array([(z, x, 0.) for z, x in zip(line.x, line.y)])
-            if len(samples) >= 2 and np.isfinite(samples).all() and (np.diff(samples[:, 0]) > 0).all():
-              for segment in lane_dash_segments(samples, 110.):
+            curve = np.array([(z, x, 0.) for z, x in samples])
+            if len(curve) >= 2 and np.isfinite(curve).all() and (np.diff(curve[:, 0]) > 0).all():
+              for segment in lane_dash_segments(curve, max_distance):
                 ribbon("lane", segment[:, :2], .12, alpha, color)
           else:
-            ribbon("lane", zip(line.x, line.y), .12, alpha, color)
+            ribbon("lane", samples, .12, alpha, color)
           continue
         if i not in painted:
-          ribbon("lane", zip(line.x, line.y), .12, min(alpha, 125) if close_view else alpha)
+          ribbon("lane", samples, .12, min(alpha, 125) if close_view else alpha)
       for idx, color, points in strokes:
         if idx not in typed:
           ribbon("lane", points, .16, 255, color)

@@ -75,6 +75,67 @@ def test_oem_double_yellow_and_white_dashes_follow_observed_lanes():
   assert not any(c in (paint.YELLOW, paint.WHITE) for _, c in colors(24, 10))
 
 
+def test_changing_lane_tracks_physical_stripes_across_slots_and_draws_current_positions():
+  view, model = scene(), model_scene()
+  model.laneLineStds = [.1] * 4
+  model.laneLineProbs = [.95, .95, 0., 0.]
+  view.geometry(RECT, model, None)
+  model.meta.laneChangeState = 'laneChangeStarting'
+  model.timestampEof += 50_000_000
+  model.laneLineProbs = [.01] * 4
+  # Both previously strong physical stripes have moved to different slots.
+  for line, side in zip(model.laneLines, (-7.7, -4.2, -1.9, 2.1)):
+    line.y = [side] * len(line.x)
+  faces = view.geometry(RECT, model, None, lane_codes=(None, 24, 11, None))
+  assert view.lane_markings.continued == {1, 2}
+  assert any(rgb(c) == paint.YELLOW for _, c in faces)
+  assert all(rgb(c) != paint.WHITE for _, c in faces)  # Slot 2 is still physically on the left.
+  near = [vs for vs, c in faces if c.a == 100 and rgb(c) == view.style['lane_color']]
+  assert near
+  model.meta.laneChangeState = 'laneChangeFinishing'
+  model.timestampEof += 50_000_000
+  model.laneLines[2].y = [-1.65] * len(model.laneLines[2].x)
+  next_faces = view.geometry(RECT, model, None, lane_codes=(None, 24, 11, None))
+  shifted = [vs for vs, c in next_faces if c.a == 100 and rgb(c) == view.style['lane_color']]
+  assert len(near) == len(shifted) and all(b[0].x > a[0].x for a, b in zip(near, shifted, strict=True))
+  assert len(near) == sum(z <= 25 for z in model.laneLines[2].x) - 1
+  model.meta.laneChangeState = 'off'
+  model.timestampEof += 50_000_000
+  assert not any(c.a == 100 for _, c in view.geometry(RECT, model, None))
+
+
+def test_lane_continuation_requires_recent_strong_observation_and_precise_new_geometry():
+  model = model_scene()
+  model.laneLineStds = [.1] * 4
+  for failure in ('cold', 'gap', 'rewind', 'session', 'std', 'geometry', 'duplicate', 'expired'):
+    tracker = paint.LaneChangeMarkings()
+    model.timestampEof = 10_000_000_000
+    model.laneLineProbs = [0., 1., 0., 0.]
+    model.laneLineStds = [.1] * 4
+    for line, side in zip(model.laneLines, (-5., -1.75, 1.75, 5.)):
+      line.y = [side] * len(line.x)
+    if failure != 'cold':
+      tracker.update(model)
+    model.meta.laneChangeState = 'laneChangeStarting'
+    model.laneLineProbs = [.01] * 4
+    model.timestampEof += {'gap': 300_000_000, 'rewind': -50_000_000}.get(failure, 50_000_000)
+    if failure == 'session':
+      tracker.update(None)
+    elif failure == 'std':
+      model.laneLineStds = [1.] * 4
+    elif failure == 'geometry':
+      model.laneLines[1].y = [float('nan')] * len(model.laneLines[1].x)
+    elif failure == 'duplicate':
+      model.laneLines[2].y = [-1.7] * len(model.laneLines[2].x)
+      assert tracker.update(model) == {1}
+      continue
+    elif failure == 'expired':
+      for _ in range(20):
+        assert tracker.update(model) == {1}
+        model.timestampEof += 200_000_000
+    assert not tracker.update(model), failure
+
+
 def test_c4_draw_marks_rear_ranges_and_expires_oem_paint_without_waiting_for_new_model(monkeypatch):
   class Messages(dict):
     pass
@@ -140,6 +201,21 @@ def test_calibrated_visible_paint_preserves_gaps_and_rejects_occlusion_and_stale
   white = [points for idx, c, points in lines if c == paint.WHITE and idx == 2]
   assert len(white) == 2 and max(z for z, _ in white[0]) < min(z for z, _ in white[1])-2
   assert not paint.observed_paint(frame, model, [(0., 0., 1., 1.)])
+  model.meta.laneChangeState = 'laneChangeStarting'
+  model.laneLineProbs = [.01] * 4
+  model.laneLineStds = [.1] * 4
+  assert paint.observed_paint(frame, model) == lines
+  assert not paint.observed_paint(frame, model, [(0., 0., 1., 1.)])
+  # A camera packet from just before the slot switch keeps its measured
+  # coordinates and gets associated with the current slot only once.
+  old_lane = model.laneLines[2].y[0]
+  model.laneLines[2].y = [5.] * len(model.laneLines[2].x)
+  model.laneLines[1].y = [old_lane] * len(model.laneLines[1].x)
+  result = paint.lane_change_paint(lines, model, {4, 5})
+  assert [pts for i, color, pts in result if i == 1 and color == paint.WHITE] == white
+  assert all(color != paint.YELLOW for _, color, _ in result)
+  model.laneLines[1].y = [-1.75] * len(model.laneLines[1].x)
+  model.laneLines[2].y = [old_lane] * len(model.laneLines[2].x)
   monkeypatch.setattr(paint, 'PACKET', tmp_path/'marks.json')
   paint.publish_paint(frame, model, [])
   packet = paint.read_paint()

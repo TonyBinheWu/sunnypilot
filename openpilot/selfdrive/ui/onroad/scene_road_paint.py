@@ -11,6 +11,81 @@ PACKET = Path('/dev/shm/driving-scene-paint.json')
 WHITE, YELLOW, RED = 0xF4F5F2, 0xFFCD42, 0xE65052
 FORWARD = np.arange(4., 30.1, .5)
 OFFSETS = np.arange(-9, 10) * .075
+LANE_ANCHORS = (6., 14., 25.)
+
+
+def changing_lanes(model):
+  return str(getattr(getattr(model, 'meta', None), 'laneChangeState', 'off')) in ('laneChangeStarting', 'laneChangeFinishing')
+
+
+def precise_lane(model, index):
+  stds = getattr(model, 'laneLineStds', ())
+  return index < len(stds) and 0 < stds[index] <= .4
+
+
+class LaneChangeMarkings:
+  """Follow a previously visible physical stripe using the current frame's geometry."""
+  def __init__(self):
+    self.eof = 0
+    self.tracks = []
+    self.continued = frozenset()
+
+  def update(self, model):
+    eof = getattr(model, 'timestampEof', 0)
+    if eof and eof == self.eof:
+      return self.continued
+    changing = changing_lanes(model)
+    previous = self.tracks if changing and 0 < eof - self.eof <= 250_000_000 else ()
+    tracks, continued, candidates = [], set(), []
+    if eof:
+      for i, (line, prob) in enumerate(zip(model.laneLines, model.laneLineProbs)):
+        if i >= 4 or not 0 <= prob <= 1 or (prob <= .5 and not (previous and precise_lane(model, i))):
+          continue
+        z, x = np.asarray(line.x), np.asarray(line.y)
+        if (len(z) < 2 or z.shape != x.shape or not np.isfinite(z).all() or not np.isfinite(x).all()
+            or z[0] > LANE_ANCHORS[0] or z[-1] < LANE_ANCHORS[-1] or not (np.diff(z) > 0).all()):
+          continue
+        anchor = np.interp(LANE_ANCHORS, z, x)
+        if prob > .5:
+          tracks.append((anchor, eof))
+        else:
+          candidates.append((i, anchor))
+    # Slot numbers can shift by one as ego crosses the stripe. Match in metres,
+    # one-to-one, at several distances. Never draw the previous frame's curve.
+    available = [k for k, (old, stamp) in enumerate(previous) if eof - stamp <= 4_000_000_000
+                 and not any(max(abs(anchor - old)) <= .8 for anchor, _ in tracks)]
+    matches = sorted((max(abs(anchor - previous[k][0])), i, k, anchor) for i, anchor in candidates for k in available)
+    for error, i, k, anchor in matches:
+      if error + model.laneLineStds[i] <= .8 and k in available and i not in continued:
+        tracks.append((anchor, previous[k][1]))
+        available.remove(k)
+        continued.add(i)
+    self.eof, self.tracks, self.continued = eof, tracks, frozenset(continued)
+    return self.continued
+
+
+def lane_change_paint(strokes, model, guides):
+  """Assign measured paint to the current lane slots by position as ego crosses a line."""
+  if not strokes:
+    return ()
+  curves = {}
+  for i, line in enumerate(model.laneLines):
+    if i in guides or precise_lane(model, i):
+      z, x = np.asarray(line.x), np.asarray(line.y)
+      if len(z) >= 2 and z.shape == x.shape and np.isfinite(x).all() and np.isfinite(z).all() and (np.diff(z) > 0).all():
+        curves[i] = (z, x)
+  result = []
+  for idx, color, points in strokes:
+    if idx >= 4:
+      if idx in guides:
+        result.append((idx, color, points))
+      continue
+    distances, offsets = np.asarray(points).T
+    error, slot = min(((np.max(abs(np.interp(distances, z, x) - offsets)), i) for i, (z, x) in curves.items()
+                       if z[0] <= distances[0] and distances[-1] <= z[-1]), default=(float('inf'), idx))
+    if error <= .8:
+      result.append((slot, color, points))
+  return tuple(result)
 
 
 def observed_paint(frame, model, boxes=()):
@@ -24,7 +99,11 @@ def observed_paint(frame, model, boxes=()):
   camera = np.linalg.inv(frame.inverse)
   ih, iw = frame.image.shape[:2]
   camera = np.diag((iw / frame.size[0], ih / frame.size[1], 1.)) @ camera
-  guides = [(i, line) for i, (line, p) in enumerate(zip(model.laneLines, model.laneLineProbs)) if i < 4 and p > .5]
+  changing = changing_lanes(model)
+  # During a lane change a precise curve can still guide a pixel search. Only
+  # contrasting, unoccluded paint actually seen in this image is published.
+  guides = [(i, line) for i, (line, p) in enumerate(zip(model.laneLines, model.laneLineProbs))
+            if i < 4 and (p > .5 or (changing and 0 <= p <= .5 and precise_lane(model, i)))]
   guides += [(4+i, edge) for i, (edge, std) in enumerate(zip(model.roadEdges, model.roadEdgeStds)) if i < 2 and 0 <= std < .5]
   strokes = []
   for index, line in guides:
