@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="zh-Hant"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>個人駕駛偏好回放</title>
+<link rel="stylesheet" href="/device-tools.css?v=3"><script src="/js/shared/device_tool_theme.js"></script>
+<style>input[type=checkbox],input[type=radio]{width:1.25rem;height:1.25rem} td,th{padding:.45rem} h3{overflow-wrap:anywhere}</style>
+</head><body><main>
+<section><h2>行車中學習</h2>
+<label><input id="online" type="checkbox" disabled> 學習我的跟車與減速習慣</label>
+<p>請在自己駕駛時開啟教學，換人時可關閉。系統依車型及模型分開保存，使用你手動控制轉向與踏板時的跟車距離和煞停紀錄。小模型先預測、再比對你的操作並學習。行車中使用車機 CPU，成果只用於預測與回放比較。</p>
+<p id="onlineStatus" role="status"></p><p id="onlineResult"></p></section>
+<section><h2>比較我的駕駛習慣</h2>
+<p>勾選你親自駕駛的學習行程，另選一趟作獨立對照。完整回放在停車時執行；熄火後 eGPU 斷電時可用車機 CPU 完成。</p>
+<table><thead><tr><th>行程</th><th>學習</th><th>回放</th></tr></thead><tbody id="routes"></tbody></table>
+<div class="actions"><button id="more" hidden>更多行程</button><button id="start" class="primary" disabled>排入停車學習</button><button id="cancel" hidden>取消排程</button></div>
+<p id="status" role="status"></p></section>
+<section id="results" hidden><h2>上次完成的回放</h2><div id="comparison"></div></section>
+</main><script type="module" src="/driver-preference.js"></script></body></html>

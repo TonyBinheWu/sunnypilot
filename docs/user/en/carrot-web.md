@@ -4,6 +4,10 @@ For Android device discovery and the ChatGPT voice setting assistant, see the [C
 
 [한국어](../ko/carrot-web.md)
 
+### Learn from manual drives
+
+Open **Logs → Dashcam → 個人駕駛偏好回放** and enable learning for your own drives. The small model learns following time and the onset of deceleration on the device while both steering and speed are under manual control. It scores predictions before updating and saves progress across trips. Choose a separate route to compare braking predictions with recorded driver actions. The results are for feedback and replay. Turn learning off when another driver uses the car.
+
 Carrot Web is a local web interface for viewing and managing carrotpilot from a phone, tablet, or PC connected to the same network as the device. It provides driving status, settings, logs, updates, and diagnostic tools.
 
 > [!WARNING]
