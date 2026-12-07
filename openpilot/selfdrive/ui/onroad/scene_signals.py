@@ -2,17 +2,23 @@
 
 from dataclasses import dataclass
 import math
+from typing import NamedTuple
 
 import numpy as np
 
 
-def lamp_sample(image, box):
+def lamp_sample(image, box, *, margin=0):
   """Return the visible lamp colour and its position along the housing, or unknown."""
   import cv2
 
   x, y, w, h = box
   ih, iw = image.shape[:2]
-  crop = image[round(y * ih) : round((y + h) * ih), round(x * iw) : round((x + w) * iw)]
+  x0, x1 = round(x * iw), round((x + w) * iw)
+  y0, y1 = round(y * ih), round((y + h) * ih)
+  if min(x1 - x0, y1 - y0) < 5:
+    return 'unknown', 0.5
+  left_edge, top_edge = max(0, x0 - margin), max(0, y0 - margin)
+  crop = image[top_edge : min(ih, y1 + margin), left_edge : min(iw, x1 + margin)]
   if min(crop.shape[:2]) < 5:
     return 'unknown', 0.5
   hue, sat, val = cv2.split(cv2.cvtColor(crop, cv2.COLOR_BGR2HSV))
@@ -24,6 +30,9 @@ def lamp_sample(image, box):
     count, _, stats, centers = cv2.connectedComponentsWithStats((lit & hues).astype(np.uint8))
     for k in range(1, count):
       left, top, width, height, area = stats[k]
+      u, v = centers[k] + (0.5 + left_edge, 0.5 + top_edge)
+      overlap_w = max(0, min(x1, left_edge + left + width) - max(x0, left_edge + left))
+      overlap_h = max(0, min(y1, top_edge + top + height) - max(y0, top_edge + top))
       if (
         2 <= min(width, height)
         and max(width, height) <= 2.6 * min(width, height)
@@ -33,9 +42,11 @@ def lamp_sample(image, box):
         and top > 0
         and left + width < val.shape[1]
         and top + height < val.shape[0]
+        and x0 <= u < x1
+        and y0 <= v < y1
+        and overlap_w * overlap_h >= 0.7 * width * height
       ):
-        axis = 0 if crop.shape[1] > crop.shape[0] else 1
-        lamps.append((color, (centers[k][axis] + 0.5) / crop.shape[1 - axis]))
+        lamps.append((color, (u - x0) / (x1 - x0) if x1 - x0 > y1 - y0 else (v - y0) / (y1 - y0)))
   return lamps[0] if len(lamps) == 1 else ('unknown', 0.5)
 
 
@@ -47,6 +58,66 @@ class Head:
   lamp: tuple
   scale: float
   seen: float
+
+
+class SignalDirection(NamedTuple):
+  reference: str
+  x: float
+  y: float
+  horizontal: bool
+  color: str
+  fraction: float
+
+
+def signal_motion(frame):
+  return (0.0, 0.0) if getattr(frame, 'standstill', False) else frame.ego
+
+
+def stopped_housings(image, boxes):
+  """A detector can box both a lit bulb and its housing. Join overlapping pairs only."""
+
+  def sample(box):
+    lamp = lamp_sample(image, box)
+    # Tight detector boxes can cut through the lit disc. Inspect its immediate
+    # surround; the centre and most of the component must still lie in the box.
+    return lamp if lamp[0] != 'unknown' else lamp_sample(image, box, margin=2)
+
+  bounds = [(x, y, x + w, y + h) for x, y, w, h in boxes]
+  partners = [[] for _ in bounds]
+  for i, (x1, y1, x2, y2) in enumerate(bounds):
+    for j in range(i):
+      a, b, c, d = bounds[j]
+      overlap = max(0.0, min(x2, c) - max(x1, a)) * max(0.0, min(y2, d) - max(y1, b))
+      if overlap > 0.60 * min((x2 - x1) * (y2 - y1), (c - a) * (d - b)):
+        partners[i].append(j)
+        partners[j].append(i)
+  for i, box in enumerate(boxes):
+    if len(partners[i]) != 1 or len(partners[partners[i][0]]) != 1:
+      yield box, sample(box)
+      continue
+    j = partners[i][0]
+    if j < i:
+      continue
+    a, b, c, d = bounds[j]
+    x1, y1, x2, y2 = bounds[i]
+    x, y = min(x1, a), min(y1, b)
+    w, h = max(x2, c) - x, max(y2, d) - y
+    merged = (x, y, w, h)
+    lamp = sample(merged)
+    # A full housing can have too little contrast, even when the smaller bulb
+    # crop is clear. Express that sample in the housing's long-axis coordinates.
+    ih, iw = image.shape[:2]
+    votes = [] if lamp[0] == 'unknown' else [lamp]
+    for ox, oy, ow, oh in (box, boxes[j]):
+      color, frac = sample((ox, oy, ow, oh))
+      if color != 'unknown':
+        along_x = ow * iw > oh * ih
+        u, v = ox + ow * (frac if along_x else 0.5), oy + oh * (0.5 if along_x else frac)
+        votes.append((color, (u - x) / w if w * iw > h * ih else (v - y) / h))
+    if votes and all(color == votes[0][0] and abs(pos - votes[0][1]) < 0.25 for color, pos in votes):
+      yield merged, votes[0]
+    else:
+      yield merged, ('unknown', 0.5)
 
 
 def intersection(rays):
@@ -90,8 +161,10 @@ class SignalHeads:
     self.heads = []
 
   def update(self, frame, boxes):
-    ego = frame.ego
-    if frame.inverse is None or not frame.calibration or not frame.focal_length > 0 or ego is None or not (0 <= ego[0] < 65 and abs(ego[1]) < 1.5):
+    stopped = getattr(frame, 'standstill', False)
+    calibrated = frame.inverse is not None and bool(frame.calibration) and frame.focal_length > 0
+    ego = signal_motion(frame)
+    if (not calibrated and not stopped) or ego is None or not (0 <= ego[0] < 65 and abs(ego[1]) < 1.5):
       self.stamp = self.ego = None
       self.heads = []
       return ()
@@ -105,26 +178,28 @@ class SignalHeads:
       travel = (self.ego[0] + ego[0]) * 0.5 * dt
       self.origin[:2] += travel * np.array([math.cos(self.yaw + angle / 2), math.sin(self.yaw + angle / 2)])
       self.yaw += angle
-    self.origin[2] = frame.calibration[-1]
+    self.origin[2] = frame.calibration[-1] if calibrated else 0.0
     self.ego, self.stamp = ego, frame.stamp
     self.heads = [head for head in self.heads if frame.stamp - head.seen <= 0.85]
     c, s = math.cos(self.yaw), math.sin(self.yaw)
     world_from_car = np.array([[c, -s, 0.0], [s, c, 0.0], [0.0, 0.0, -1.0]])  # camera down -> world up
     observations = []
-    for box in boxes[:12]:
+    valid_boxes = [box for box in boxes[:12] if 0 < box[0] < box[0] + box[2] < 1 and 0 < box[1] < box[1] + box[3] < 1]
+    samples = stopped_housings(frame.image, valid_boxes) if stopped else ((box, None) for box in valid_boxes)
+    for box, sampled in samples:
       x, y, w, h = box
-      if not (0 < x < x + w < 1 and 0 < y < y + h < 1):
-        continue
       u, v = (x + w / 2) * frame.size[0], (y + h / 2) * frame.size[1]
-      if frame.name == 'wide' and math.hypot(u - frame.size[0] / 2, v - frame.size[1] / 2) > 0.6 * frame.focal_length:
+      if calibrated and frame.name == 'wide' and math.hypot(u - frame.size[0] / 2, v - frame.size[1] / 2) > 0.6 * frame.focal_length:
         continue
-      ray = frame.inverse @ [u, v, 1.0]
+      # Without calibration, these image coordinates are used only to associate
+      # consecutive boxes from this lens. They cannot seed a metric position.
+      ray = frame.inverse @ [u, v, 1.0] if calibrated else np.array((1.0, x + w / 2 - 0.5, y + h / 2 - 0.5))
       if not np.isfinite(ray).all() or ray[0] <= 0:
         continue
       direction = world_from_car @ ray / np.linalg.norm(ray)
       horizontal = bool(w * frame.size[0] > h * frame.size[1])
-      scale = max(w * frame.size[0], h * frame.size[1]) / frame.focal_length
-      observations.append((direction, horizontal, lamp_sample(frame.image, box), scale))
+      scale = max(w * frame.size[0], h * frame.size[1]) / frame.focal_length if calibrated else max(w, h)
+      observations.append((direction, horizontal, sampled or lamp_sample(frame.image, box), scale))
 
     # Use a unique match in both directions. Nearby lights can govern different lanes.
     choices = [[] for _ in observations]
@@ -150,19 +225,25 @@ class SignalHeads:
       old = self.heads[j] if j is not None and closest(references[j]) == i else None
       sample = (self.origin.copy(), direction, scale)
       rays = (*old.rays[-11:], sample) if old else (sample,)
-      point = intersection(rays)
-      if point is None and old is not None and old.position is not None:
+      point = intersection(rays) if calibrated else None
+      if point is None and calibrated and old is not None and old.position is not None:
         delta = old.position - self.origin
         if np.linalg.norm(delta / max(1e-8, np.linalg.norm(delta)) - direction) < 0.007:
           point = old.position
+      same_lamp = old and frame.stamp - old.seen <= 0.55 and old.lamp[0] == lamp[0] and abs(old.lamp[1] - lamp[1]) < 0.18
+      color, fraction = lamp if same_lamp else ('unknown', 0.5)
       if point is not None:
         forward, right, _ = world_from_car.T @ (point - self.origin)
         if 2.0 < forward < 95 and abs(right) < 28 and 2.0 <= point[2] <= 12.0:
-          same_lamp = old and frame.stamp - old.seen <= 0.55 and old.lamp[0] == lamp[0] and abs(old.lamp[1] - lamp[1]) < 0.18
-          color, fraction = lamp if same_lamp else ('unknown', 0.5)
           visible.append((float(forward), float(right), float(point[2]), horizontal, color, float(fraction)))
         else:
           point = None
+      if stopped and point is None:
+        forward, right, down = world_from_car.T @ direction
+        if calibrated:
+          visible.append(('bearing', float(right / forward), float(-down / forward), horizontal, color, float(fraction), self.origin[2]))
+        else:
+          visible.append(('image', float(0.5 + right / forward), float(0.5 + down / forward), horizontal, color, float(fraction), None))
       heads.append(Head(rays, point, horizontal, lamp, scale, frame.stamp))
     # A brief missed box can be matched again by its projected bearing. Hidden
     # tracks contribute no visible lamp and ambiguous associations are discarded.
@@ -174,6 +255,8 @@ class SignalHeads:
 def visible_signals(sources, now):
   """Move each capture into the display's car frame before matching ROAD and WIDE."""
   visible = []
+  positioned_lenses = []
+  directions = []
   try:
     for lens in ('road', 'wide'):
       if lens not in sources:
@@ -187,8 +270,22 @@ def visible_signals(sources, now):
       travel = speed * age
       df, dr = travel * math.cos(yaw / 2), travel * math.sin(yaw / 2)
       primary = tuple(visible)
-      for d, y, h, horizontal, color, fraction in signals[:12]:
-        if not (type(horizontal) is bool and color in ('unknown', 'green', 'red', 'yellow') and 0 <= fraction <= 1 and 2 <= h <= 12):
+      for row in signals[:12]:
+        d, y, h, horizontal, color, fraction, *extra = row
+        if not (type(horizontal) is bool and color in ('unknown', 'green', 'red', 'yellow') and 0 <= fraction <= 1):
+          continue
+        if d in ('image', 'bearing'):
+          if (
+            speed == rate == 0
+            and len(extra) == 1
+            and (
+              (d == 'image' and 0 < y < 1 and 0 < h < 1)
+              or (d == 'bearing' and abs(y) < 4 and abs(h) < 4 and isinstance(extra[0], (float, int)) and 0.5 <= extra[0] <= 3)
+            )
+          ):
+            directions.append((lens, SignalDirection(d, y, h, horizontal, color, fraction), extra[0]))
+          continue
+        if extra or not 2 <= h <= 12:
           continue
         z, x = c * (d - df) + s * (y - dr), -s * (d - df) + c * (y - dr)
         if not (2 < z < 95 and abs(x) < 28):
@@ -198,6 +295,21 @@ def visible_signals(sources, now):
         if any(abs(z - pz) < 2 + 0.15 * z and abs(x / z - px / pz) < 0.022 and abs(h - ph) < 1.0 for pz, px, ph, *_ in primary):
           continue
         visible.append((z, x, h, horizontal, color, fraction))
+        positioned_lenses.append(lens)
   except (ValueError, TypeError, OverflowError):
     return ()
-  return tuple(visible)
+  confirmed = list(zip(positioned_lenses, visible, strict=True))
+  selected = []
+  # Image coordinates cannot be compared across uncalibrated lenses. Prefer a
+  # single lens for that fallback. Calibrated bearings can be matched directly.
+  bearings = [entry for entry in directions if entry[1].reference == 'bearing']
+  if visible or bearings:
+    for lens, marker, height in bearings:
+      if any(other != lens and abs(marker.x - x / z) < 0.025 and abs(marker.y - (up - height) / z) < 0.025 for other, (z, x, up, *_) in confirmed):
+        continue
+      if any(other != lens and abs(marker.x - old.x) < 0.025 and abs(marker.y - old.y) < 0.025 for other, old in selected):
+        continue
+      selected.append((lens, marker))
+  elif directions:
+    selected = [(lens, marker) for lens, marker, _ in directions if lens == directions[0][0]]
+  return (*visible, *(marker for _, marker in selected))

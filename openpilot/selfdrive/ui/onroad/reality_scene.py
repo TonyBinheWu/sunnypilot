@@ -1,7 +1,7 @@
 """Read-only perspective display of current model, lead and navigation messages."""
 
 from itertools import chain, islice
-from math import cos, hypot, isfinite, sin
+from math import cos, hypot, isfinite, sin, tanh
 import json
 from pathlib import Path
 import time
@@ -11,6 +11,7 @@ from openpilot.selfdrive.carrot.server.config import CARROT_WEB_SETTINGS_PATH, W
 from openpilot.selfdrive.controls.radar_constants import RADAR_TO_CAMERA
 from openpilot.selfdrive.ui.driving_intent import corner_observations, driving_intent, parking_sectors
 from openpilot.selfdrive.ui.onroad.scene_road_paint import WHITE, YELLOW, LaneChangeMarkings, changing_lanes, current_paint, lane_change_paint, read_paint
+from openpilot.selfdrive.ui.onroad.scene_signals import SignalDirection
 from openpilot.selfdrive.ui.road_markings import lane_dash_segments
 
 import numpy as np
@@ -314,6 +315,39 @@ SIGNAL_DISC = tuple((cos(i*np.pi/4), sin(i*np.pi/4)) for i in range(8))
 SIGNAL_COLORS = {'red': 0xFF514C, 'yellow': 0xFFD64D, 'green': 0x51E7A2}
 
 
+def draw_signal_direction(faces, rect, style, marker):
+  # A fixed-size viewfinder symbol carries direction only. Omit the shaded
+  # sides and perspective scaling reserved for a localized 3-D housing.
+  if marker.reference == 'bearing':
+    u = .435 + .74*marker.x + style['vehicle_x']/100
+    elevation = 740*marker.y/450
+    # Overhead heads often sit above the chase view's horizon. Compress that
+    # angular span smoothly instead of stacking them on the top screen edge.
+    v = 118/450 - (.23*tanh(elevation/.23) if elevation > 0 else elevation) + style['vehicle_y']/100
+  else:
+    u, v = marker.x, marker.y
+  unit = max(3., rect.height*.021)
+  w, h = (1.8, .8) if marker.horizontal else (.8, 1.8)
+  cx = rect.x + min(max(u*rect.width, (w+1)*unit), rect.width-(w+1)*unit)
+  cy = rect.y + min(max(v*rect.height, (h+1)*unit), rect.height-(h+1)*unit)
+
+  def polygon(points, color):
+    faces.append(([rl.Vector2(cx+x*unit, cy-y*unit) for x, y in points], tint(color)))
+
+  polygon([(-w,-h), (w,-h), (w,h), (-w,h)], 0x283744)
+  for sx in (-1, 1):
+    for sy in (-1, 1):
+      x, y = sx*(w+.25), sy*(h+.25)
+      for dx, dy in ((.56,.18), (.18,.56)):
+        x1, x2 = sorted((x, x-sx*dx))
+        y1, y2 = sorted((y, y-sy*dy))
+        polygon([(x1,y1), (x2,y1), (x2,y2), (x1,y2)], 0xA2BDC9)
+  lit = min(2, int(marker.fraction*3)) if marker.color in SIGNAL_COLORS else -1
+  for i in range(3):
+    bx, by = (i-1, 0.) if marker.horizontal else (0., 1-i)
+    polygon([(bx+.42*a, by+.42*b) for a,b in SIGNAL_DISC], SIGNAL_COLORS[marker.color] if i == lit else 0x566772)
+
+
 class RealityScene:
   # Keep the ego artwork near the bottom of the 476 x 240 view at a constant scale.
   COMPACT_SETBACK = 1.5
@@ -405,6 +439,8 @@ class RealityScene:
       self.cells = read_cells(now)
       self.paint_packet = read_paint() if close_view and model_ok else (0, ())
       self.next_objects = now + .1
+    if self.signals and not (car_ok and sm["carState"].standstill and abs(sm["carState"].vEgo) < .1):
+      self.signals = tuple(row for row in self.signals if not isinstance(row, SignalDirection))
     self.paint = current_paint(self.paint_packet, sm["modelV2"].timestampEof) if close_view and model_ok else ()
     self.update_appearance(now)
     if not model_only and self.vehicle_texture is None:
@@ -707,7 +743,10 @@ class RealityScene:
     # Far-to-near compositing for the classified bodies, occupied cells and ego.
     actors = [(kind, z, x, motion[0] if motion else None) for kind, z, x, *motion in objects]
     if close_view:
-      actors.extend(('signal', z, x, attributes) for z, x, *attributes in self.signals)
+      for signal in self.signals:
+        if not isinstance(signal, SignalDirection):
+          z, x, *attributes = signal
+          actors.append(('signal', z, x, attributes))
     if not close_view:
       actors.extend(('occupancy', z, x, up) for z, x, up in self.cells)
     if car_ok:
@@ -779,6 +818,10 @@ class RealityScene:
           if indicator:
             panel([(sign * a, 0, h) for a, h in ((0.73, 0.52), (0.92, 0.52), (0.92, 0.69), (0.73, 0.69))], tint(0xFFB020))
             panel([(sign * a, 2.35, h) for a, h in ((0.88, 0.94), (1.09, 0.94), (1.09, 1.04), (0.88, 1.04))], tint(0xFFB020))
+    if close_view:
+      for signal in self.signals:
+        if isinstance(signal, SignalDirection):
+          draw_signal_direction(faces, rect, v, signal)
     return faces
 
   def draw_map(self, rect, state, now):

@@ -155,3 +155,84 @@ def test_fresh_empty_lens_supersedes_its_old_pair_and_keeps_the_other_lens(tmp_p
   signals = scene_objects.read_scene(4.2, include_signals=True)[-1]
   assert len(signals) == 1 and signals[0][1] == -5.0
   assert not scene_objects.read_scene(4.6, include_signals=True)[-1]
+
+
+@pytest.mark.parametrize('calibrated', [True, False])
+def test_stopped_cold_start_without_pose_through_native_renderer(calibrated, tmp_path, monkeypatch):
+  lenses = [scene_objects.Lens(name, None, signals=True) for name in ('road', 'wide')]
+  monkeypatch.setattr(scene_objects, 'PACKET', tmp_path / 'objects.json')
+  scene = RealityScene(device_layout('c4'), compact_chase=True)
+  for i, phase in enumerate(('red', 'red', 'green', 'green', None)):
+    batch = []
+    for lens in lenses:
+      frame, box, _ = observation(i, lens.name, speed=0, rate=0, color=phase or 'red')
+      frame.standstill, frame.ego = True, None
+      if not calibrated:
+        frame.inverse, frame.calibration, frame.focal_length = None, (), 0.0
+      boxes = [('traffic light', box)] if phase else []
+      tracks, missing = lens.classify(frame, SimpleNamespace(detect=lambda _, result=boxes: result))
+      assert not tracks and not missing
+      batch.append((frame, tracks, missing))
+    packet = scene_objects.combine(batch)
+    assert not packet['objects']
+    scene_objects.PACKET.write_text(json.dumps(packet))
+    monkeypatch.setattr(scene_objects, 'camera_clock', lambda t=frame.stamp: t)
+    scene.signals = scene_objects.read_scene(frame.stamp, positions_only=True, include_signals=True)[-1]
+    faces = scene.geometry(rl.Rectangle(0, 0, 476, 240), None, None)
+    if phase is None:
+      assert not scene.signals and not faces
+    else:
+      (marker,) = scene.signals
+      assert marker.reference == ('bearing' if calibrated else 'image')
+      assert marker.color == ('unknown', 'red', 'unknown', 'green')[i]
+      assert faces
+      assert {c.r << 16 | c.g << 8 | c.b for _, c in faces} & set(SIGNAL_COLORS.values()) == (
+        {SIGNAL_COLORS[marker.color]} if marker.color != 'unknown' else set()
+      )
+
+
+def test_positioned_wide_head_replaces_only_its_matching_road_direction():
+  left = ('bearing', -0.12, 0.13, True, 'green', 0.8, 1.4)
+  right = ('bearing', 0.20, 0.10, True, 'unknown', 0.5, 1.4)
+  metric = (20.0, -2.4, 4.0, True, 'green', 0.8)
+  sources = {'road': (2.0, (0.0, 0.0), (left, right)), 'wide': (2.0, (0.0, 0.0), (metric,))}
+  positioned, marker = scene_signals.visible_signals(sources, 2.1)
+  assert positioned == metric and marker.x == 0.20
+  assert not scene_signals.visible_signals(sources, 2.6)
+
+
+def test_standstill_marker_replaced_with_metric_depth_after_pullaway():
+  tracker = scene_signals.SignalHeads()
+  for i in range(8):
+    parked = i < 2
+    f, box, truth = observation(max(0.0, i - 1.5), 'road', speed=8.0, rate=0.0)
+    f.stamp = 1 + i * 0.25
+    f.standstill = parked
+    heads = tracker.update(f, [box])
+    if parked:
+      assert heads[0][0] == 'bearing'
+    else:
+      assert all(isinstance(head[0], float) for head in heads)
+  assert heads[0][:3] == pytest.approx(truth, abs=0.1)
+
+
+def test_stopped_bulb_box_merges_into_its_housing_without_collapsing_two_neighbours():
+  image = np.zeros((100, 200, 3), np.uint8)
+  cv2.circle(image, (49, 30), 4, (10, 10, 245), -1)
+  housing = (0.20, 0.2, 0.30, 0.2)
+  bulb = (0.21, 0.22, 0.08, 0.16)
+  neighbour = (0.52, 0.2, 0.30, 0.2)
+  found = list(scene_signals.stopped_housings(image, [housing, bulb, neighbour]))
+  assert len(found) == 2
+  assert found[0][0] == pytest.approx(housing)
+  assert found[0][1][0] == 'red' and found[0][1][1] < 1 / 3
+  assert found[1] == (neighbour, ('unknown', 0.5))
+
+
+@pytest.mark.parametrize('cx, expected', [(23, 'red'), (18, 'unknown')])
+def test_stopped_tight_housing_keeps_only_its_own_lamp(cx, expected):
+  image = np.zeros((100, 100, 3), np.uint8)
+  cv2.circle(image, (cx, 30), 4, (10, 10, 245), -1)
+  box = (0.20, 0.20, 0.33, 0.19)
+  assert scene_signals.lamp_sample(image, box)[0] == 'unknown'
+  assert list(scene_signals.stopped_housings(image, [box]))[0][1][0] == expected

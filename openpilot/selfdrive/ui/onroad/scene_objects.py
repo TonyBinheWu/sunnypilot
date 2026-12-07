@@ -13,7 +13,7 @@ from openpilot.selfdrive.ui.onroad.scene_flow import CrossingFlow
 from openpilot.selfdrive.ui.onroad.scene_occupancy import camera_clock
 from openpilot.selfdrive.ui.onroad.scene_van import CameraPixels
 from openpilot.selfdrive.ui.onroad.scene_body_results import AsyncBodies, apply_results, exposure, merge_counts
-from openpilot.selfdrive.ui.onroad.scene_signals import SignalHeads, visible_signals
+from openpilot.selfdrive.ui.onroad.scene_signals import SignalHeads, signal_motion, visible_signals
 
 PACKET = Path('/dev/shm/driving-scene-objects.json')
 MODEL = Path(__file__).resolve().parents[2] / 'carrot/web/vendor/bev-detector/efficientdet_lite0.tflite'
@@ -203,6 +203,7 @@ class LensFrame:
   source: CameraPixels | None = None
   body_slots: dict | None = None
   signals: tuple = ()
+  standstill: bool = False
 
 
 def resized_bgr(buf, width, height, crop=None):
@@ -279,15 +280,17 @@ class Lens:
         occupancy.offer(buf, stamp, boot_eof, inverse, calib[-1], focal, resized_bgr)
     ego = None
     cs, pose = sm['carState'], sm['livePose']
-    if (all(sm.valid[k] and sm.alive[k] and abs(stamp - sm.logMonoTime[k]*1e-9) < .15 for k in ('carState', 'livePose'))
-        and cs.canValid and (cs.gearShifter == 'drive' or (cs.standstill and abs(cs.vEgo) < .1))
+    car_fresh = sm.valid['carState'] and sm.alive['carState'] and abs(stamp - sm.logMonoTime['carState']*1e-9) < .15 and cs.canValid
+    stopped = car_fresh and not cs.canTimeout and cs.standstill and abs(cs.vEgo) < .1
+    if (car_fresh and sm.valid['livePose'] and sm.alive['livePose'] and abs(stamp - sm.logMonoTime['livePose']*1e-9) < .15
+        and (cs.gearShifter == 'drive' or (cs.standstill and abs(cs.vEgo) < .1))
         and pose.inputsOK and pose.sensorsOK and pose.posenetOK and pose.angularVelocityDevice.valid):
       ego = cs.vEgo, pose.angularVelocityDevice.z
     image = resized_bgr(buf, *preview_size(*size))
     source = CameraPixels.capture(buf, frame, boot_eof) if self.subtypes and not self.subtypes.disabled else None
     if buf.frame_id != frame:
       return None
-    return LensFrame(self.name, frame, boot_eof, stamp, image, size, inverse, calib, focal, ego, source)
+    return LensFrame(self.name, frame, boot_eof, stamp, image, size, inverse, calib, focal, ego, source, standstill=stopped)
 
   def classify(self, frame, detector, paint_model=None):
     previous = self.previous_calibration
@@ -299,12 +302,14 @@ class Lens:
       # CLOCK_BOOTTIME advances through suspend. A fresh exposure after wake
       # must not inherit a pre-suspend track even when monotonic hardly moved.
       clocks_match = 0 < elapsed <= .85 and abs(elapsed - (frame.stamp-last_stamp)) <= .08
-    if (not previous or not calib or not clocks_match or frame.frame <= self.previous_frame or
-        abs(calib[-1] - previous[-1]) > .025 or any(abs(v-p) > .004 for v, p in zip(calib[:-1], previous[:-1], strict=True))):
+    discontinuity = not clocks_match or self.previous_frame is None or frame.frame <= self.previous_frame
+    calibration_changed = (previous != calib and (not previous or not calib or len(calib) != len(previous) or
+                           abs(calib[-1] - previous[-1]) > .025 or any(abs(v-p) > .004 for v,p in zip(calib[:-1], previous[:-1], strict=True))))
+    if not previous or not calib or discontinuity or calibration_changed:
       self.tracker = SceneMotion()
       self.flow = CrossingFlow()
-      if self.signal_tracker is not None:
-        self.signal_tracker = SignalHeads()
+    if self.signal_tracker is not None and (discontinuity or calibration_changed):
+      self.signal_tracker = SignalHeads()
     self.previous_frame, self.previous_calibration = frame.frame, calib
     self.previous_clocks = frame.boot_eof, frame.stamp
     objects, placed_boxes, unplaced = [], [], {}
@@ -390,7 +395,7 @@ def combine(observations):
   oldest = min((o[0] for o in current), key=lambda f: f.boot_eof)
   packet = {'frame': oldest.frame, 'eof': round(oldest.stamp*1e9), 'bootEof': oldest.boot_eof,
             'sources': {f.name: [f.frame, f.boot_eof] for f, _, _ in current}, 'objects': objects[:24], 'unplaced': unplaced}
-  packet['signalHeads'] = {f.name: (f.stamp, f.ego, f.signals) for f, _, _ in current if getattr(f, 'signals', ())}
+  packet['signalHeads'] = {f.name: (f.stamp, signal_motion(f), f.signals) for f, _, _ in current if getattr(f, 'signals', ())}
   packet['lensCounts'] = {f.name: {'placed': len(tracks), 'imageOnly': sum(image_only.values())}
                           for f, tracks, image_only in current}
   if any(getattr(f, 'body_slots', None) for f, _, _ in current):
