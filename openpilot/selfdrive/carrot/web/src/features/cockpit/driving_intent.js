@@ -27,6 +27,10 @@ export function createDrivingIntent(fetchStatus, now = () => performance.now()) 
     const data = last.data;
     let current=age < data.cornerTtlMs ? data : {...data, corners: [], parkingSectors: []};
     if(data.sceneObjects && !(age < data.sceneTtlMs))current={...current,sceneObjects:[]};
+    if(Array.isArray(data.radarSceneObjects)){
+      const linked=data.radarSceneObjects.filter(row=>Array.isArray(row)&&age<row[5]);
+      current={...current,sceneObjects:[...linked,...(current.sceneObjects||[])]};
+    }
     if(data.signalHeads && !(age < data.signalTtlMs))current={...current,signalHeads:[]};
     return current;
   }

@@ -15,7 +15,7 @@ const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 export function sceneTargets(scene){
   return (scene?.tracks??[...surroundingTargets(scene?.radar),...(scene?.vision?.objects||[]),...(scene?.road?.objects||[])])
     .filter(o=>o&&(!o.state||o.state==='confirmed'||o.state==='predicted')&&(o.origin==='device_signal'||o.kind==='unknown'||ROAD_CLASSES.includes(o.kind)||roadModelKind(o)!==null)
-      &&finite(o.x)&&finite(o.y)&&(o.x>0||(o.origin==='device_scene'&&o.x>=-.52)||(o.rearRadar===true&&o.x>=-26))&&o.x<=(o.nativeVehicleMarker||o.origin==='device_signal'?110:75)&&Math.abs(o.y)<=(o.origin==='device_signal'?28:20)).slice(0,80);
+      &&finite(o.x)&&finite(o.y)&&(o.x>0||(o.origin==='device_scene'&&o.x>=-.52)||(o.rearRadar===true&&o.x>=-26))&&o.x<=(o.nativeVehicleMarker||o.measuredClass||o.origin==='device_signal'?110:75)&&Math.abs(o.y)<=(o.origin==='device_signal'?28:20)).slice(0,80);
 }
 export {sceneCamera} from '../../../../cockpit/scene_camera.js';
 import {sceneCamera} from '../../../../cockpit/scene_camera.js';

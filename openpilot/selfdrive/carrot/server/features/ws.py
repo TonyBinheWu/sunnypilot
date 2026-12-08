@@ -109,9 +109,10 @@ def _scene_status(state):
   from openpilot.common.forced_offroad import fresh
   from openpilot.selfdrive.ui.driving_intent import SERVICES, corner_observations, driving_intent, parking_sectors
   from openpilot.selfdrive.ui.onroad.scene_objects import cockpit_classifications
+  from openpilot.selfdrive.ui.onroad.scene_radar_classes import RadarClasses
 
   if 'scene_sm' not in state:
-    state['scene_sm'] = messaging.SubMaster(list(SERVICES))
+    state['scene_sm'] = messaging.SubMaster([*SERVICES, 'radarState'])
   sm = state['scene_sm']
   sm.update(0)
   now = time.monotonic()
@@ -122,7 +123,10 @@ def _scene_status(state):
   if display['navigation']:
     label, distance = display['navigation']
     display['navigation'] = (translations.get(label) or label, distance)
-  display['sceneObjects'], display['sceneTtlMs'], display['signalHeads'], display['signalTtlMs'] = cockpit_classifications(now)
+  rows, display['sceneTtlMs'], display['signalHeads'], display['signalTtlMs'], stamp = cockpit_classifications(now, with_stamp=True)
+  if 'radar_classes' not in state:
+    state['radar_classes'] = RadarClasses()
+  display['sceneObjects'], display['radarSceneObjects'] = state['radar_classes'].resolve(sm, rows, stamp, now)
   display['corners'] = ()
   display['parkingSectors'] = ()
   if (fresh(sm, 'liveTracks', .35, now) and fresh(sm, 'carState', .5, now) and

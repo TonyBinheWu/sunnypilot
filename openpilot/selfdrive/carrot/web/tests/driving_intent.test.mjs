@@ -118,3 +118,25 @@ test('a delayed response cannot revive an expired device classification or signa
   now+=60;
   assert.deepEqual(feed.read().sceneObjects,[]);
 });
+
+test('radar-backed classes move, merge on reacquisition and expire on the sensor clock',async()=>{
+  let now=1000;
+  let data;
+  const feed=createDrivingIntent(async()=>({ok:true,json:async()=>data}),()=>now);
+  for(const kind of ['motorcycle','person']){
+    feed.clear();
+    for(const [frame,d] of [18,17,16,15].entries()){
+      const linked=[kind,d+1.52,2,null,'frontRadar:42',270,-4];
+      data={sceneObjects:[],sceneTtlMs:0,radarSceneObjects:[linked]};
+      feed.update(true);
+      await nextTick();
+      const radar={leadOne:{radarTrackId:42,radar:true,status:true,dRel:d-.1,yRel:-2}};
+      const returned=frame===3?[{id:'optical',kind,state:'confirmed',x:d,y:2}]:[];
+      const targets=cockpitTraffic(null,radar,{radarState:now},now,returned,null,[],feed.read().sceneObjects);
+      assert.deepEqual(targets.map(t=>[t.id,t.kind,t.x]),[['frontRadar:42',kind,d-.1]]);
+      now+=210;
+    }
+    now+=65;
+    assert.deepEqual(feed.read().sceneObjects,[]);
+  }
+});

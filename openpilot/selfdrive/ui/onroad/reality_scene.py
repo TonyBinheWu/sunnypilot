@@ -10,6 +10,7 @@ from typing import NamedTuple
 from openpilot.selfdrive.carrot.server.config import CARROT_WEB_SETTINGS_PATH, WEB_DIR
 from openpilot.selfdrive.controls.radar_constants import RADAR_TO_CAMERA
 from openpilot.selfdrive.ui.driving_intent import corner_observations, driving_intent, parking_sectors
+from openpilot.selfdrive.ui.onroad.scene_radar_classes import RadarClasses
 from openpilot.selfdrive.ui.onroad.scene_road_paint import WHITE, YELLOW, LaneChangeMarkings, changing_lanes, current_paint, lane_change_paint, read_paint
 from openpilot.selfdrive.ui.onroad.scene_signals import SignalDirection
 from openpilot.selfdrive.ui.road_markings import lane_dash_segments
@@ -77,7 +78,7 @@ def road_opening(model):
   return None
 
 
-def vehicle_points(model, radar, corners=(), *, measured_only=False):
+def vehicle_points(model, radar, corners=(), *, measured_only=False, with_ids=False):
   """Deduplicate unclassified observations in the radar distance frame."""
   found = []
   if radar is not None and not any(
@@ -87,17 +88,23 @@ def vehicle_points(model, radar, corners=(), *, measured_only=False):
       (radar.leadOne, radar.leadTwo), islice(radar.leadsCenter, 24), islice(radar.leadsLeft, 24), islice(radar.leadsRight, 24)
     ):
       if lead.status and (not measured_only or lead.radar):
-        found.append((lead.dRel, -lead.yRel))
+        track_id = getattr(lead, "radarTrackId", -1)
+        found.append((lead.dRel, -lead.yRel, track_id if with_ids and track_id > 0 else -1))
   if model is not None:
     for lead in model.leadsV3:
       if lead.prob > 0.5 and len(lead.x) and len(lead.y):
-        found.append((lead.x[0] - RADAR_TO_CAMERA, lead.y[0]))
+        found.append((lead.x[0] - RADAR_TO_CAMERA, lead.y[0], -1))
   points = []
   # Side and rear corner returns below one metre are handled by rear_points.
-  for z, x in chain(found, (p for p in corners if p[0] >= 1)):
-    if 0 < z <= 110 and abs(x) <= 18 and not any(abs(z - a) < 2 and abs(x - b) < 1.2 for a, b in points):
-      points.append((z, x))
-  return sorted(points, reverse=True)
+  for z, x, ident in chain(found, ((d, y, -1) for d, y in corners if d >= 1)):
+    if not (0 < z <= 110 and abs(x) <= 18):
+      continue
+    if any((ident >= 0 and ident == other) or
+           ((ident < 0 or other < 0) and abs(z-a) < 2 and abs(x-b) < 1.2) for a, b, other in points):
+      continue
+    points.append((z, x, ident))
+  ordered = sorted(points, reverse=True)
+  return ordered if with_ids else [(z, x) for z, x, _ in ordered]
 
 
 def tint(rgb, shade=1.0, alpha=255):
@@ -351,6 +358,8 @@ class RealityScene:
     self.paint = ()
     self.lane_markings = LaneChangeMarkings()
     self.lane_session = None
+    self.radar_classes = RadarClasses()
+    self.scene_exposure = None
     self.font = font
     self.translate = translate
     self.map_input = self.texture = None
@@ -413,6 +422,8 @@ class RealityScene:
     if self.lane_session != state.started_frame:
       self.lane_markings = LaneChangeMarkings()
       self.lane_session = state.started_frame
+      self.radar_classes = RadarClasses()
+      self.scene_exposure = None
     setback = self.COMPACT_SETBACK if close_view else self.framing.update((state.started_frame, model_only), rear, now)
     lane_codes = ()
     if close_view and model_ok and car_ok:
@@ -424,7 +435,7 @@ class RealityScene:
       from openpilot.selfdrive.ui.onroad.scene_objects import read_scene
       from openpilot.selfdrive.ui.onroad.scene_occupancy import read_cells
       if close_view:
-        self.objects, self.junction, self.unplaced, self.signals = read_scene(now, include_signals=True)
+        self.objects, self.junction, self.unplaced, self.signals, self.scene_exposure = read_scene(now, include_signals=True, with_stamp=True)
       else:
         self.objects, self.junction, self.unplaced = read_scene(now)
         self.signals = ()
@@ -442,14 +453,20 @@ class RealityScene:
       from openpilot.system.ui.lib.application import gui_app
       self.vehicle_texture = gui_app.texture("vehicle_models/road_vehicles.png")
     self.ego_art = EGO_ART.get(getattr(getattr(state, "CP", None), "carFingerprint", ""), 0)
+    objects = self.objects
+    class_keys = ()
+    if close_view:
+      unbound, linked = self.radar_classes.resolve(sm, objects, self.scene_exposure, now, valid=car_ok)
+      objects = tuple(unbound) + tuple((*row[:5], row[6]) for row in linked)
+      class_keys = tuple((row[0], row[4]) for row in linked)
     # Drop expired sources and reflect lamp/view/viewport transitions immediately.
-    guard = (model_only, model_ok, radar_ok, car_ok, lamps, self.objects, self.junction, self.cells, self.signals, self.ego_art,
+    guard = (model_only, model_ok, radar_ok, car_ok, lamps, self.objects, class_keys, self.junction, self.cells, self.signals, self.ego_art,
              self.ego_scale, rect.x, rect.y, rect.width, rect.height, state.started_frame, len(rear), bool(self.corners), lane_codes, self.paint)
     key = (sm.recv_frame["modelV2"] if model_ok else -1, sm.recv_frame["radarState"] if radar_ok else -1, rear, frame, setback)
     period = 1 / (12 if getattr(state, "device_scene_eco", False) else 20)
     if guard != self.geometry_guard or (key != self.key and now - self.last_geometry >= period):
       self.faces = self.geometry(rect, sm["modelV2"] if model_ok else None, sm["radarState"] if radar_ok else None,
-                                 car_ok, lamps, rear, self.objects, model_only, setback=setback, lane_codes=lane_codes)
+                                 car_ok, lamps, rear, objects, model_only, setback=setback, lane_codes=lane_codes)
       self.rendered_setback = setback
       self.key = key
       self.geometry_guard, self.last_geometry = guard, now
@@ -698,26 +715,32 @@ class RealityScene:
       for idx, color, points in strokes:
         if idx not in typed:
           ribbon("lane", points, .16, 255, color)
-    vehicles = vehicle_points(None if close_view else model, radar, () if model_only else self.corners, measured_only=close_view)
+    vehicles = vehicle_points(None if close_view else model, radar, () if model_only else self.corners, measured_only=close_view, with_ids=close_view)
     if rear:
-      vehicles = [(z, x) for z, x in vehicles if not any(abs(z-d) < 2 and abs(x-y) < 1.2 for d, y in rear)]
+      vehicles = [p for p in vehicles if not any(abs(p[0]-d) < 2 and abs(p[1]-y) < 1.2 for d, y in rear)]
     if close_view:
       # A class change cannot move a radar return. Match camera observations once
       # each so two distinct targets in close traffic do not collapse into one.
-      available = list(chain(vehicles, rear))
+      available = list(chain(vehicles, ((d, y, -1) for d, y in rear)))
       classified = []
-      for kind, d, y, *motion in objects:
+      # Reserve measured positions before matching the remaining camera-only rows.
+      for kind, d, y, *motion in sorted(objects, key=lambda row: len(row) < 5):
         if kind not in TRAFFIC_STYLE and kind != 'person':
           continue
         z = d - RADAR_TO_CAMERA
-        match = min((point for point in available if abs(z-point[0]) < 2 and abs(y-point[1]) < 1.2),
-                    key=lambda p: hypot(z-p[0], y-p[1]), default=None)
+        ident = int(motion[1].split(':')[1]) if len(motion) > 1 else None
+        # Fused radarState and raw radar can reach the UI at different times.
+        range_slack = .35 * abs(motion[2]) if len(motion) > 2 else 0.
+        match = min((p for p in available if abs(y-p[1]) < 1.2 and (ident is None or p[2] in (-1, ident))
+                     and abs(z-p[0]) < 2 + (range_slack if ident == p[2] else 0.)),
+                    key=lambda p: (ident is not None and p[2] != ident, hypot(z-p[0], y-p[1])), default=None)
         if match is not None:
           available.remove(match)
-          d, y = match[0] + RADAR_TO_CAMERA, match[1]
+          if len(motion) < 2:
+            d, y = match[0] + RADAR_TO_CAMERA, match[1]
         classified.append((kind, d, y, *motion))
       objects = classified
-      vehicles = [point for point in available if point[0] >= 0]
+      vehicles = [(z, x) for z, x, _ in available if z >= 0]
       rear = ()
     elif objects:
       vehicles = [(d, y) for d, y in vehicles if not any(abs(d + RADAR_TO_CAMERA - od) < 2 and abs(y - oy) < 1.2 for _, od, oy, *_ in objects)]

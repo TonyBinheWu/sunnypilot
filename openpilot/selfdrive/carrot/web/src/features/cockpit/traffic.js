@@ -59,11 +59,18 @@ export function cockpitTraffic(model, radar, stamps, now, tracks = [], car = nul
   corners.forEach(([x,y], index) => add('corner' + index, x, y, x < 1));
   const observations = tracks.filter(t => !['native_lead_reference', 'driving_model_lead'].includes(t.origin));
   const camera = [];
-  for(const [index,row] of (sceneObjects || []).slice(0,24).entries()){
+  for(const [index,row] of (sceneObjects || []).slice(0,48).entries()){
     if(!Array.isArray(row))continue;
-    const [kind,forward,y,heading]=row;
-    if(!sceneKinds.has(kind)||!Number.isFinite(forward)||forward<1||forward>65||!Number.isFinite(y)||Math.abs(y)>18)continue;
+    const [kind,forward,y,heading,radarKey]=row;
+    const linked=['person','motorcycle'].includes(kind) && typeof radarKey==='string' && /^(?:radar|frontRadar|corner180|corner235|corner430):[0-9]+$/.test(radarKey);
+    if(!sceneKinds.has(kind)||!Number.isFinite(forward)||forward<(linked?-26+RADAR_TO_CAMERA:1)||forward>(linked?110+RADAR_TO_CAMERA:65)||!Number.isFinite(y)||Math.abs(y)>18)continue;
     const point={id:`device:${index}`, origin:'device_scene', state:'confirmed', kind, x:forward-RADAR_TO_CAMERA,y};
+    if(linked){
+      point.id=radarKey;
+      point.measuredClass=true;
+      point.radarSpeed=Number.isFinite(row[6])?row[6]:0;
+      if(point.x<0)point.rearRadar=true;
+    }
     if(Number.isFinite(heading))point.heading=heading;
     // The browser may independently track this object. Consume at most one
     // compatible track, keeping a rider separate from their motorcycle.
@@ -71,17 +78,19 @@ export function cockpitTraffic(model, radar, stamps, now, tracks = [], car = nul
       (carBodies.has(t.kind)&&carBodies.has(kind)));
     if(i>=0){
       const sibling=observations.splice(i,1)[0];
-      point.id=`device-browser:${sibling.id}`;
+      if(!linked)point.id=`device-browser:${sibling.id}`;
     }
     camera.push(point);
   }
   const visible=[];
   for(const track of [...camera,...observations]){
     if(track.state==='confirmed' && sceneKinds.has(track.kind)){
-      const i=nearest(vehicles,track);
+      const exact=track.measuredClass ? vehicles.findIndex(v=>v.id==='radar:'+track.id.split(':')[1] &&
+        Math.abs(v.x-track.x)<2+.35*Math.abs(track.radarSpeed) && Math.abs(v.y-track.y)<1.2) : -1;
+      const i=exact>=0 ? exact : nearest(vehicles,track,v=>!track.measuredClass || !v.id.startsWith('radar:'));
       if(i>=0){
         const match=vehicles.splice(i,1)[0];
-        const aligned=track.origin==='device_scene'?{...track,x:match.x,y:match.y}:track;
+        const aligned=track.origin==='device_scene' && (!track.measuredClass || exact>=0)?{...track,x:match.x,y:match.y}:track;
         visible.push(match.rearRadar?{...aligned,rearRadar:true}:aligned);
       }else visible.push(track);
     }else if((sceneObjects===null || track.kind!=='unknown') &&

@@ -237,3 +237,55 @@ def test_native_instruments_draw_separate_readouts_and_cues(sm, monkeypatch, dev
     assert captions[top].y + captions[top].height <= captions[bottom].y + .001
   assert captions['Road speed limit'].y < captions['Cruise ceiling'].y
   assert all(r.x >= 0 and r.y >= 0 and r.x + r.width <= width and r.y + r.height <= height for r in captions.values())
+
+@pytest.mark.parametrize('kind', ['person', 'motorcycle'])
+def test_c4_draw_and_cockpit_endpoint_follow_one_radar_id_through_occlusion(sm, monkeypatch, tmp_path, kind):
+  import json
+  import pyray as rl
+  from openpilot.selfdrive.controls.radar_constants import RADAR_TO_CAMERA
+  from openpilot.selfdrive.ui.onroad import scene_objects
+
+  clock = [NOW]
+  monkeypatch.setattr(ws.time, 'monotonic', lambda: clock[0])
+  monkeypatch.setattr(scene_objects, 'camera_clock', lambda: clock[0])
+  packet = tmp_path / 'scene.json'
+  monkeypatch.setattr(scene_objects, 'PACKET', packet)
+  from openpilot.selfdrive.ui.layout_profile import device_layout
+  view = reality_scene.RealityScene(device_layout('c4'), compact_chase=True)
+  view.vehicle_texture = SimpleNamespace(id=1)
+  view.next_style_check = float('inf')
+  monkeypatch.setattr(view, 'draw_map', lambda *_: None)
+  for fn in ('draw_rectangle_gradient_v','draw_texture_pro','draw_triangle_fan','draw_rectangle_rec'):
+    monkeypatch.setattr(rl, fn, lambda *_: None)
+  actors = []
+  def draw_actor(face, name, z, y, *_, **kwargs):
+    actors.append((name, z, y))
+  monkeypatch.setattr(reality_scene, 'draw_detected', draw_actor)
+  state = SimpleNamespace(sm=sm, started_frame=1)
+  server = {'scene_sm': sm}
+  for i in range(13):
+    clock[0] = NOW + .12*i
+    stamp = round(clock[0]*1e9)
+    distance = 18.-.12*i
+    key = 23 if i < 12 else 24
+    visible = i in (0,9)
+    packet.write_text(json.dumps({'eof':stamp, 'bootEof':stamp, 'objects':[[kind,distance+RADAR_TO_CAMERA,1.,None]] if visible else []}))
+    radar = sm.publish('radarState', leadOne={'status':True,'radar':True,'radarTrackId':key,'dRel':distance,'yRel':-1.})
+    sm.publish('liveTracks', points=[{'radarSource':'frontRadar','measured':True,'trackId':key,'dRel':distance,'yRel':-1.,'vRel':-1.}])
+    for service in sm:
+      sm.logMonoTime[service] = stamp
+      sm.recv_frame[service] = 10+i
+    actors.clear()
+    view.draw(rl.Rectangle(0,0,476,240), state)
+    display = ws._scene_status(server)
+    assert not display['sceneObjects']
+    boxes = [f for f in view.faces if not isinstance(f, reality_scene.VehicleStamp) and
+             (f[1].r, f[1].g, f[1].b) == (0xB0,0xBE,0xCA)]
+    if i < 12:
+      row, = display['radarSceneObjects']
+      assert row[0] == kind and row[4] == 'frontRadar:23'
+      assert actors == [(kind, row[1], row[2])]
+      assert row[1] == pytest.approx(radar.leadOne.dRel + RADAR_TO_CAMERA)
+      assert not boxes
+    else:
+      assert actors == [] and not display['radarSceneObjects'] and boxes

@@ -168,7 +168,7 @@ def signal_sources(packet, now, boot):
   return heads
 
 
-def cockpit_classifications(now):
+def cockpit_classifications(now, *, with_stamp=False):
   """Return the same exposure as the C4 chase view, with its remaining lifetime."""
   try:
     with PACKET.open('rb') as file:
@@ -182,14 +182,17 @@ def cockpit_classifications(now):
     if fresh_packet(packet, now, boot):
       apply_results(packet, now, boot)
       age = max(now - packet['eof'] * 1e-9, boot - packet['bootEof'] * 1e-9)
-      return positioned_objects(packet), max(0, int((.65 - age) * 1000)), lights, max(0, light_ttl)
+      result = positioned_objects(packet), max(0, int((.65 - age) * 1000)), lights, max(0, light_ttl)
+      return (*result, packet['eof'] * 1e-9) if with_stamp else result
   except (OSError, ValueError, TypeError, KeyError, IndexError, AttributeError):
     pass
-  return [], 0, [], 0
+  return ([], 0, [], 0, None) if with_stamp else ([], 0, [], 0)
 
 
-def read_scene(now, *, positions_only=False, include_signals=False):
+def read_scene(now, *, positions_only=False, include_signals=False, with_stamp=False):
   empty = ((), (), (), ()) if include_signals else ((), (), ())
+  if with_stamp:
+    empty = (*empty, None)
   try:
     with PACKET.open('rb') as f:
       packet = json.loads(f.read(32768))
@@ -208,7 +211,9 @@ def read_scene(now, *, positions_only=False, include_signals=False):
     unplaced = tuple((kind, count) for kind, count in packet.get('unplaced', {}).items()
                      if kind in DISPLAY_CLASSES and type(count) is int and 0 < count <= 24)
     scene = (tuple(objects), arms, () if positions_only else unplaced)
-    return (*scene, signals) if include_signals else scene
+    if include_signals:
+      scene = (*scene, signals)
+    return (*scene, packet['eof'] * 1e-9) if with_stamp else scene
   except (OSError, ValueError, TypeError, KeyError, IndexError, AttributeError):
     return empty
 

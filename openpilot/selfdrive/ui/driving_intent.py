@@ -110,7 +110,7 @@ def _speed_reason(plan, car, control):
   return SPEED_REASONS.get(source, 'Speed reason unavailable')
 
 
-_CLIPPED_CORNER_MAX_M = unpack('f', pack('f', .2))[0]  # dRel is published as Float32.
+CLIPPED_CORNER_MAX_M = unpack('f', pack('f', .2))[0]  # dRel is published as Float32.
 
 
 def corner_observations(data, now):
@@ -127,7 +127,7 @@ def corner_observations(data, now):
       continue
     d, y = point.dRel, -point.yRel  # radar left-positive to display right-positive
     if -26 <= d <= 110 and abs(y) <= (13 if d < 1 else 18) and (abs(y) > 1.2 or d < -1 or d >= 1):
-      if source in ('corner180', 'corner235') and 0 <= d <= _CLIPPED_CORNER_MAX_M:
+      if source in ('corner180', 'corner235') and 0 <= d <= CLIPPED_CORNER_MAX_M:
         if data.cornerScanMonoTime:
           left |= y < 0
           right |= y > 0
