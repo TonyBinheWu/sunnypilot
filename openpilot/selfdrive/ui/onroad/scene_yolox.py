@@ -174,7 +174,7 @@ class YoloDetector:
   def __init__(self, threshold=None, side=INPUT, *, adapt_to_budget=False):
     import onnxruntime as ort
     options = ort.SessionOptions()
-    options.intra_op_num_threads = 3
+    options.intra_op_num_threads = 1 if adapt_to_budget else 3
     options.inter_op_num_threads = 1
     for group in ("intra", "inter"):
       options.add_session_config_entry(f"session.{group}_op.allow_spinning", "0")

@@ -67,7 +67,7 @@ def create_detector(*, compact=False):
     cpu = YoloDetector(side=ROAD_INPUT, adapt_to_budget=True) if compact else YoloDetector()
   except Exception as exc:  # ONNX Runtime has independent native load/graph exception types.
     logging.getLogger(__name__).warning('YOLOX unavailable; using EfficientDet: %s', exc)
-    return RoadDetector()
+    return RoadDetector(threads=1 if compact else 2)
   if not Path('/TICI').exists():
     return cpu
   from openpilot.selfdrive.ui.onroad.scene_chestnut import AutoDetector
@@ -77,7 +77,7 @@ def create_detector(*, compact=False):
 class RoadDetector:
   last_backend = "efficientdet-cpu"
 
-  def __init__(self):
+  def __init__(self, threads=2):
     self.anchors = anchors()
     try:
       from ai_edge_litert.interpreter import Interpreter
@@ -85,10 +85,10 @@ class RoadDetector:
       import cv2
 
       self.interpreter = None
-      cv2.setNumThreads(2)
+      cv2.setNumThreads(threads)
       self.net = cv2.dnn.readNetFromTFLite(np.fromfile(MODEL, dtype=np.uint8))
     else:
-      self.interpreter = Interpreter(model_path=str(MODEL), num_threads=2)
+      self.interpreter = Interpreter(model_path=str(MODEL), num_threads=threads)
       self.interpreter.allocate_tensors()
       self.input_index = self.interpreter.get_input_details()[0]['index']
       outputs = {info['name']: info['index'] for info in self.interpreter.get_output_details()}
@@ -514,6 +514,21 @@ def cluster_observations(packet, now, boot):
   return event
 
 
+class SceneCpuBudget:
+  def __init__(self, cores):
+    self.cores = tuple(cores)
+    self.resume_after = 0.
+
+  def available(self, usage, sample_time, now):
+    # hardwared samples CPU at 2 Hz. Check the cores this worker can actually use.
+    if not self.cores or max(self.cores) >= len(usage) or not 0 <= now - sample_time < 1.5:
+      return False
+    if sum(usage[c] for c in self.cores) >= 93 * len(self.cores):
+      self.resume_after = now + 2.
+      return False
+    return now >= self.resume_after
+
+
 def main():
   import cv2
   from capnp import KjException
@@ -531,6 +546,7 @@ def main():
     os.sched_setaffinity(0, cores)
   cv2.setNumThreads(1)
   compact = HARDWARE.get_device_type() == 'mici'
+  budget = SceneCpuBudget(cores or os.sched_getaffinity(0)) if compact else None
   detector, subtypes, junction, occupancy = create_detector(compact=compact), AsyncBodies(), JunctionView(), SceneOccupancy()
   services = ['liveCalibration', 'deviceState', 'roadCameraState', 'wideRoadCameraState',
               'carState', 'livePose', 'gpsLocation', 'gpsLocationExternal']
@@ -560,6 +576,11 @@ def main():
     observations = []
     backends = {}
     for lens in lenses:
+      if budget is not None:
+        sm.update(0)
+        if not sm.valid['deviceState'] or not budget.available(sm['deviceState'].cpuUsagePercent,
+                                                              sm.logMonoTime['deviceState'] * 1e-9, time.monotonic()):
+          break
       # Acquire at dispatch. A slow ROAD inference must not age the WIDE
       # image in a queue. combine() still pairs exposures within 80 ms.
       frame = lens.capture(sm, occupancy)
