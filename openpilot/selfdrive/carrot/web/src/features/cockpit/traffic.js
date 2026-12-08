@@ -107,3 +107,10 @@ export function cockpitTraffic(model, radar, stamps, now, tracks = [], car = nul
   }
   return [...visible,...vehicles].sort((a,b)=>b.x-a.x);
 }
+
+
+export function cockpitDisplayTraffic(...args) {
+  return cockpitTraffic(...args).map(track => sceneKinds.has(track.kind)
+    ? {...track, kind:'unknown', nativeVehicleMarker:true}
+    : track);
+}

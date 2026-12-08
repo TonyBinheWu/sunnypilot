@@ -37,10 +37,7 @@ def test_rear_range_never_moves_the_c4_camera_and_objects_need_no_class():
                             objects=[(observation, 3.6+RADAR_TO_CAMERA, 0, None), (None, 18, -3, None)])
       stamp, = [i for i, f in enumerate(faces) if isinstance(f, VehicleStamp)]
       colors = [rgb(f[1]) for f in faces if not isinstance(f, VehicleStamp)]
-      assert colors.count(0xB0BECA) == int(observation is None)
-      if observation is not None:
-        assert (0xFCB971 if observation == 'person' else 0x344651) in colors
-        assert any(not isinstance(f, VehicleStamp) for f in faces[stamp+1:])
+      assert colors.count(0xB0BECA) == 1
       dest = faces[stamp].destination
       assert dest.width > RECT.width * .17
       destinations.append((dest.x, dest.y, dest.width, dest.height))

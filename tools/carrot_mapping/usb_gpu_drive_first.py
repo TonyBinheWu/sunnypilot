@@ -44,6 +44,7 @@ def timing_run(steps, drive, detect=None, budget=None, *, clock=time.monotonic, 
 def compare(args):
   import cv2
   from openpilot.common import sunny_models
+  from openpilot.selfdrive.ui.onroad.scene_shared_gpu import qualification, save_comparison
   from openpilot.selfdrive.modeld.sunny_worker import load_engine
   from openpilot.selfdrive.ui.onroad.scene_chestnut import TinyYolo
   from openpilot.selfdrive.ui.onroad.scene_yolox import ROAD_INPUT, MODEL_SHA256, padded_input
@@ -69,6 +70,9 @@ def compare(args):
     inputs.append(padded_input(cv2.cvtColorTwoPlane(y, uv, cv2.COLOR_YUV2BGR_NV12), ROAD_INPUT)[0])
   if np.array_equal(*inputs):
     raise ValueError("duplicate road and wide exposures")
+
+  path, _ = qualification(key, width, height)
+  path.unlink(missing_ok=True)  # A failed or interrupted repeat must revoke old timings.
 
   def check_device(dev):
     is_usb = dev.is_usb() if callable(dev.is_usb) else dev.is_usb
@@ -112,6 +116,7 @@ def compare(args):
   within = (min(shared['lens_runs']) >= 5 and not shared['suspended']
             and baseline['deadline_misses'] == shared['deadline_misses'] == 0
             and baseline['skipped_releases'] == shared['skipped_releases'] == 0)
+  save_comparison(key, width, height, budget.cost, within)
   print(json.dumps(dict(model=key, detector='YOLOX-Nano', detector_sha256=MODEL_SHA256, detector_input=ROAD_INPUT, runtime=sunny_models.RUNTIME_REF, gpu=gpu.arch, period_ms=PERIOD*1000,
                         baseline=baseline, shared=shared, warmup=metric(warm), both_lenses_within_budget=within,
                         cost_ms=round(budget.cost*1000, 2), reserve_ms=budget.reserve*1000)), flush=True)

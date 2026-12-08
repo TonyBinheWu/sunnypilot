@@ -91,3 +91,10 @@ FormosaLink 裝置資訊頁顯示的 USB 連線速率來自車機目前枚舉到
 顯示程序在 CPU 繼續辨識的同時準備顯卡。啟動時會驗證模型與八份 AMD 微碼的 SHA-256，使用既有的 GPU 獨占鎖，並以一張實際鏡頭影像完成預熱。程式以預熱後五次推理耗時計算這張卡的等候上限，保留傳輸餘裕，最長 180 毫秒。每次只送出一張仍有足夠剩餘顯示時間的影格；若回應逾時、程序離開或識別碼不一致，便使用該張原始影格走 CPU 辨識。每筆原生顯示封包的 `detectorBackends` 記載當次各鏡頭實際使用的 `cpu` 或 `chestnut`。外接駕駛模型即使正在等候插卡或嘗試恢復，仍保留顯卡使用權。[上游模型來源與規格](https://github.com/Megvii-BaseDetection/YOLOX/blob/main/demo/ONNXRuntime/README.md)
 
 可用 `python -m tools.carrot_mapping.compile_scene_yolox` 離線編譯 Nano 的 gfx1200 圖，核對 AMD GPU ELF 和 5040×6 輸出。要量測與駕駛模型共卡時的延遲和掉幀，停車時使用 `python -m tools.carrot_mapping.usb_gpu_objects yolox_nano.onnx road.nv12 wide.nv12 --drive-first`。此測試需要已供電的 RX 9060、支援的 sunnypilot 目錄駕駛模型，以及兩顆鏡頭各自錄製的原始 NV12 影格。
+
+
+### RX 9060 與 sunnypilot 駕駛模型共卡
+
+上面的停車 `--drive-first` 測試通過後，工具會在該模型檔旁保存 `.scene-budget.json`，記下實測的 YOLO 耗時、車機、模型、執行環境和相機尺寸。下次載入相符的外接駕駛模型時，駕駛程序會在同一個 GPU 連線預熱 Nano。每次先送出駕駛結果，再依最近的幀間隔、實測耗時與 6 毫秒預留時間決定是否接受一張影像。超時會停止本次共卡。辨識結果保留原鏡頭與曝光時間，只供畫面使用。場景封包中 `detectorBackends` 的 `chestnut-shared` 表示這次曝光確實取得共卡結果。
+
+C4 和座艙仍按分類配對相機與雷達，配對後以相同的中性方塊標示地面目標。號誌沿用獨立的方向或空間標記。N16 預編譯與獨立 lat2v 程序目前仍沿用原有 CPU 顯示辨識路徑。

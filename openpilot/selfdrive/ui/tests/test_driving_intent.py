@@ -284,8 +284,8 @@ def test_c4_draw_and_cockpit_endpoint_follow_one_radar_id_through_occlusion(sm, 
     if i < 12:
       row, = display['radarSceneObjects']
       assert row[0] == kind and row[4] == 'frontRadar:23'
-      assert actors == [(kind, row[1], row[2])]
+      assert actors == []
       assert row[1] == pytest.approx(radar.leadOne.dRel + RADAR_TO_CAMERA)
-      assert not boxes
+      assert len(boxes) == 1
     else:
       assert actors == [] and not display['radarSceneObjects'] and boxes

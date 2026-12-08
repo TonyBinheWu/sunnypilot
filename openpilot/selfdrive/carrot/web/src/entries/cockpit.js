@@ -5,7 +5,7 @@ import {cockpitPerceptionReport,modelPerceptionSource} from '../features/cockpit
 import {installCockpitDialogHeaders,closeEmbeddedDialog} from '../features/cockpit/interactions.js';
 import {nightAppearance,readAppearance,setCockpitTextScale,tireLabels} from '../features/cockpit/appearance.js';
 import {drawKiaCluster} from '../features/cockpit/kia_cluster.js';
-import {cockpitTraffic} from '../features/cockpit/traffic.js';
+import {cockpitDisplayTraffic} from '../features/cockpit/traffic.js';
 import {trackingReport} from '../features/drive/contents/vision/hud/perception_scene.js';
 import {combineParking,vehicleParkingSource} from '../features/drive/contents/vision/hud/vehicle_parking.js';
 import {parkingObservation,PARKING_VIEW} from '../features/drive/contents/vision/hud/parking_environment.js';
@@ -474,7 +474,7 @@ function render(){
     $('kiaLimit').textContent=speedValue(intent?.limitKph);
     $('kiaGear').textContent=validCar?$('gear').textContent:'—';
     const stamps={carState:stamp,modelV2:state.stamp('modelV2'),radarState:state.stamp('radarState')};
-    const traffic=cockpitTraffic(model,radar,stamps,now,[],car,intent?.corners,intent?.sceneObjects ?? [],intent?.signalHeads);
+    const traffic=cockpitDisplayTraffic(model,radar,stamps,now,[],car,intent?.corners,intent?.sceneObjects ?? [],intent?.signalHeads);
     const freshModel=!model?._sourceInvalid && Number.isFinite(stamps.modelV2) && now>=stamps.modelV2 && now-stamps.modelV2<=500;
     drawKiaCluster($('kiaRoad'),traffic,freshModel?model:null,validCar?car:null,skin,vehicleLamps(car,!validCar,now),document.body.classList.contains('night'));
   }
@@ -486,7 +486,7 @@ function render(){
   $('sceneTurn').hidden=!cue;
   $('sceneTurn').textContent=cue;
   const parkingAssist=coreWindow()?.CarrotWebSettingsState?.vision_parking_assist===true;
-  const preview={model:t.parked&&!parkingAssist?null:model,radar,tracks:cockpitTraffic(model,radar,{modelV2:state.stamp('modelV2'),radarState:state.stamp('radarState'),carState:state.stamp('carState')},at,[],car,intent?.corners,intent?.sceneObjects ?? [],intent?.signalHeads)};
+  const preview={model:t.parked&&!parkingAssist?null:model,radar,tracks:cockpitDisplayTraffic(model,radar,{modelV2:state.stamp('modelV2'),radarState:state.stamp('radarState'),carState:state.stamp('carState')},at,[],car,intent?.corners,intent?.sceneObjects ?? [],intent?.signalHeads)};
   const camera=t.parked&&parkingAssist?{...PARKING_VIEW}:null,night=document.body.classList.contains('night');
   vehicleParking.update(!!camera&&coreWindow()?.__CARROT_BOOTSTRAP__?.vehicleParkingScene===true&&!document.hidden&&!paused);
   const observed=vehicleParking.sample();

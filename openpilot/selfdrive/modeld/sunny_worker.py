@@ -74,8 +74,16 @@ def main():
       engine.run(frames, transforms, dummy)
       if engine.chestnut and Device['AMD'].error_state.host.view(fmt='q')[0]:
         raise RuntimeError('AMD runtime error during sunnypilot warmup')
+    scene = None
+    if workload:
+      try:
+        from openpilot.selfdrive.ui.onroad.scene_shared_gpu import SharedOwner
+        scene = SharedOwner.open(key, int(w), int(h), Device['AMD'])
+      except Exception as exc:
+        print(f"Shared display detector unavailable: {exc}", file=sys.stderr)
     engine.reset()
     conn.send((True, [k for k in ('nav_map', 'navigation') if k in adapter.numpy_inputs]))
+    last_start = None
     while True:
       cmd = conn.recv()
       if isinstance(cmd, str) and cmd == 'reset':
@@ -89,6 +97,18 @@ def main():
         conn.send((True, output))
         if workload:
           workload.completed(started, time.monotonic())
+        # A burst after a delayed camera frame leaves less than a nominal period.
+        interval = 0. if last_start is None else min(.05, started-last_start)
+        last_start = started
+        if scene is not None and not conn.poll():
+          try:
+            keep = time.monotonic() < started+.05 and scene.service(started+interval)
+          except Exception as exc:
+            print(f"Stopping shared display inference: {exc}", file=sys.stderr)
+            keep = False
+          if not keep:
+            scene.close()
+            scene = None
   except (EOFError, BrokenPipeError):
     pass
   except Exception as exc:

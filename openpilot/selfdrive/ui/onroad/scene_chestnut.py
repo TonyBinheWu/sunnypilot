@@ -173,6 +173,7 @@ class AutoDetector:
     self.ready = False
     self.budget = 0.
     self.sequence = 0
+    self.next_shared = 0.
 
   def stop(self):
     if self.channel is not None:
@@ -258,6 +259,17 @@ class AutoDetector:
     return None
 
   def detect_frame(self, frame):
+    from openpilot.selfdrive.ui.onroad.scene_shared_gpu import request
+    now = time.monotonic()
+    if now >= self.next_shared:
+      try:
+        rows = request(frame, self.cpu)
+        if rows is not None:
+          self.last_backend = 'chestnut-shared'
+          return rows
+      except (OSError, ValueError):
+        pass
+      self.next_shared = now + .5
     return self.detect(frame.image, deadline=frame.stamp + .65, frame=frame)
 
   def detect(self, bgr, deadline=float('inf'), *, frame=None):

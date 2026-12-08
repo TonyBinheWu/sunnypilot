@@ -739,8 +739,11 @@ class RealityScene:
           if len(motion) < 2:
             d, y = match[0] + RADAR_TO_CAMERA, match[1]
         classified.append((kind, d, y, *motion))
-      objects = classified
+      # Class information has already matched camera and radar. Draw one neutral
+      # marker at each resulting ground contact, independent of its class.
+      objects = ()
       vehicles = [(z, x) for z, x, _ in available if z >= 0]
+      vehicles.extend((d - RADAR_TO_CAMERA, y) for _, d, y, *_ in classified)
       rear = ()
     elif objects:
       vehicles = [(d, y) for d, y in vehicles if not any(abs(d + RADAR_TO_CAMERA - od) < 2 and abs(y - oy) < 1.2 for _, od, oy, *_ in objects)]
