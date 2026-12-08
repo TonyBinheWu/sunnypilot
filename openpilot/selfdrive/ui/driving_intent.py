@@ -113,7 +113,7 @@ def _speed_reason(plan, car, control):
 CLIPPED_CORNER_MAX_M = unpack('f', pack('f', .2))[0]  # dRel is published as Float32.
 
 
-def corner_observations(data, now):
+def corner_observations(data, now, *, sources=('corner235', 'corner180', 'corner430')):
   """Return positioned tracks and the sides observed without a longitudinal range."""
   if data is None or any(getattr(data.errors, name) for name in ('canError', 'wrongConfig', 'radarFault', 'radarUnavailableTemporary')):
     return (), (False, False)
@@ -121,7 +121,7 @@ def corner_observations(data, now):
   left = right = False
   for point in data.displayPoints if data.hasDisplayData else data.points:
     source = str(point.radarSource)
-    if not point.measured or source not in ('corner235', 'corner180', 'corner430'):
+    if not point.measured or source not in sources:
       continue
     if source != 'corner430' and data.cornerScanMonoTime and not 0 <= now - data.cornerScanMonoTime / 1e9 < .5:
       continue

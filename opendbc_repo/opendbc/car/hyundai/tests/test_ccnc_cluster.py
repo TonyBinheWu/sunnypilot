@@ -249,7 +249,8 @@ def test_ev6_camera_scc_oem_icons(monkeypatch, age, stock_mode):
   frames = {addr:data for addr,data,_ in msgs}
   def raw(addr,key):
     return get_raw_value(frames[addr], packer.dbc.addr_to_msg[addr].sigs[key])
-  assert [raw(0x161,k) for k in ("NAV_ICON","LCA_RIGHT_ICON","LCA_LEFT_ARROW")] == [4,1,1]
+  assert raw(0x161, "NAV_ICON") == (4 if age <= 150_000_000 else 0)
+  assert [raw(0x161,k) for k in ("LCA_RIGHT_ICON","LCA_LEFT_ARROW")] == [1,1]
   assert (raw(0x161, "LANELINE_LEFT"), raw(0x161, "LANELINE_RIGHT")) == (6, 4)
   assert (0x1ea in frames) == (age <= 150_000_000)
   if 0x1ea in frames:
@@ -378,6 +379,25 @@ def test_ioniq_cluster_uses_present_hda2_messages(sorento_cluster, candidate):
   assert f.send(age=150_000_001) == {}
   f.state.out.canTimeout = True
   assert f.send() == {}
+
+
+@pytest.mark.parametrize("candidate", [hyundaicanfd.CAR.KIA_SORENTO_2024, hyundaicanfd.CAR.KIA_EV6])
+def test_kia_nav_icon_follows_the_current_oem_indication(sorento_cluster, candidate):
+  f = sorento_cluster
+  f.cp.carFingerprint = candidate
+  if candidate == hyundaicanfd.CAR.KIA_EV6:
+    f.cp.flags |= HyundaiFlags.CANFD_HDA2
+  f.state.out.vehicleNaviAvailable = True
+  f.state.hda_info_4a3 = {"LinkClass": 1}
+  f.state.vehicleNaviRoadClass = 2
+  f.control.hudControl.activeCarrot = 2
+  for icon in (0, 1, 2, 4, 0):
+    frame = f.send(hud={"NAV_ICON": icon, "ALERTS_2": 7})[0x161]
+    assert (frame["NAV_ICON"], frame["ALERTS_2"]) == (icon, 7)
+  f.send(hud={"NAV_ICON": 2})
+  # An idle parser clock cannot extend the lifetime of a lit NAV icon.
+  stale = f.send(age=150_000_001)
+  assert 0x161 not in stale or stale[0x161]["NAV_ICON"] == 0
 
 
 def test_ev6_white_lane_requires_recent_observation_per_side(sorento_cluster):

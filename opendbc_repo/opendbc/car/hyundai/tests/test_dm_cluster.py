@@ -155,7 +155,9 @@ def test_ev6_adas_hud_units_lead_and_oem_indicators(metric, expected_speed):
   packer = CANPacker("hyundai_canfd_generated")
   stock = source(packer, "ADRV_0x161")
   stock.update(HDA_ICON=1, NAV_ICON=2, LCA_LEFT_ICON=1, LCA_RIGHT_ICON=0, LANELINE_LEFT=1, LANELINE_RIGHT=4)
-  cs = NS(adrv_0x161=stock, out=structs.CarState(latEnabled=True), is_metric=metric)
+  parser = CANParser("hyundai_canfd_generated", [("ADRV_0x161", 20)], 2)
+  assert parser.update([100, [packer.make_can_msg("ADRV_0x161", 2, {"NAV_ICON": 2})]]) == {0x161}
+  cs = NS(adrv_0x161=stock, out=structs.CarState(latEnabled=True, canValid=True), is_metric=metric, cp_cam=parser)
   cc = structs.CarControl(latActive=True, longActive=True)
   hud = cc.hudControl
   hud.speedVisible, hud.setSpeed = True, 95 / 3.6
@@ -190,14 +192,24 @@ def test_ev6_adas_navigation_and_lane_change_icons_follow_fresh_ecan():
     stock[key] = 0
   parser = CANParser("hyundai_canfd_generated", [(name, 20)], 1)
   assert parser.update([100, [packer.make_can_msg(name, 1, ecan)]]) == {0x161}
-  cs = NS(adrv_0x161=stock, out=structs.CarState(), cp=parser)
+  cs = NS(adrv_0x161=stock, out=structs.CarState(canValid=True), cp=parser)
   def display():
     msg, = hyundaicanfd.create_lfa_icon_non_camera_scc(packer, cs, NS(ECAN=1), structs.CarControl(), ev6_hud=True)
     values = decode(packer, msg)
     return {key: values[key] for key in ecan}
   assert display() == ecan
+  stock["NAV_ICON"] = 2  # Stale secondary template must not relight NAV.
+  cs.out.canTimeout = True
+  assert display()["NAV_ICON"] == 0
+  cs.out.canTimeout = False
   parser._last_update_nanos += 150_000_001
   assert display() == dict.fromkeys(ecan, 0)
+  # A live cancellation on E-CAN outranks the camera's still-lit HUD.
+  stamp = parser._last_update_nanos + 1
+  cs.cp_cam = CANParser("hyundai_canfd_generated", [(name, 20)], 2)
+  assert cs.cp_cam.update([stamp, [packer.make_can_msg(name, 2, {"NAV_ICON": 4})]]) == {0x161}
+  assert parser.update([stamp, [packer.make_can_msg(name, 1, {"NAV_ICON": 0})]]) == {0x161}
+  assert display()["NAV_ICON"] == 0
 
 
 def test_ev6_adas_hud_curve_follows_centering_on_fresh_display():

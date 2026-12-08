@@ -557,6 +557,8 @@ from opendbc.car.hyundai.radar_bosch import (  # noqa: E402
 
 
 class RadarInterface(RadarInterfaceBase):
+  CORNER_SCAN_CLOCK_SUPPORTED = True
+
   def __init__(self, CP):
     super().__init__(CP)
     
@@ -898,7 +900,7 @@ class RadarInterface(RadarInterfaceBase):
     self.updated_corner_objects_180.clear()
     self.updated_corner_objects_430.clear()
 
-    ret = structs.RadarData()
+    ret = structs.RadarData(hasCornerScanClock=self.CORNER_SCAN_CLOCK_SUPPORTED)
     if self.bosch is not None:
       ret.errors.canError = self.bosch.can_error
       ret.errors.wrongConfig = self.bosch.wrong_config

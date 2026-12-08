@@ -445,7 +445,11 @@ def create_lfa_icon_non_camera_scc(packer, CS, CAN, CC, *, ev6_hud=False, now_na
           values.update({k: stock[k] for k in ("LANELINE_CURVATURE", "LANELINE_CURVATURE_DIRECTION")})
         elif not (values["LANELINE_CURVATURE"] or values["LANELINE_CURVATURE_DIRECTION"]):
           values.update(_cluster_curve_fields(CS.out.steeringAngleDeg))
-      for key in ("NAV_ICON", "LCA_LEFT_ICON", "LCA_RIGHT_ICON", "LCA_LEFT_ARROW", "LCA_RIGHT_ARROW"):
+      # NAV represents navigation-based cruise. Read its current OEM state,
+      # including off, even when the rest of the HUD uses a cached template.
+      nav_stock = stock or _fresh_cluster_rx(getattr(CS, "cp_cam", None), "ADRV_0x161", 0x161, now_nanos)
+      values["NAV_ICON"] = nav_stock.get("NAV_ICON", 0) if CS.out.canValid and not CS.out.canTimeout else 0
+      for key in ("LCA_LEFT_ICON", "LCA_RIGHT_ICON", "LCA_LEFT_ARROW", "LCA_RIGHT_ARROW"):
         if key in stock:
           values[key] = stock[key]
       hud = CC.hudControl
@@ -1368,9 +1372,10 @@ def _sorento_hud_edits(stock, values, CS, CC, hud, target_lane, change, lane_cur
   if values["HDA_ICON"] == 5:
     edits.update(HDA_ICON=5, LFA_ICON=values["LFA_ICON"], CAR_CIRCLE=2)
 
-  for key in ("NAV_ICON", "LKA_ICON"):
-    if not stock[key]:
-      edits[key] = values[key]
+  # A map feed, road class or phone route cannot establish NSCC readiness.
+  # The Sorento's live wire image already carries the authoritative NAV_ICON.
+  if not stock["LKA_ICON"]:
+    edits["LKA_ICON"] = values["LKA_ICON"]
   if not stock["TARGET"] and values["TARGET"]:
     edits.update(TARGET=values["TARGET"], TARGET_DISTANCE=values["TARGET_DISTANCE"])
   if not stock["DISTANCE_LEAD"] and values["DISTANCE_LEAD"]:
@@ -1661,7 +1666,8 @@ def create_ccnc_messages(CP, packer, CAN, frame, CC, CS, hud_control,
         if cluster_display:
           # Preserve the OEM icon state, including standby and cancellation.
           _white_observed_lanes(values, lane_stock, CS, hud_control, now_nanos)
-          for key in ("NAV_ICON", "LCA_LEFT_ICON", "LCA_RIGHT_ICON", "LCA_LEFT_ARROW", "LCA_RIGHT_ARROW"):
+          values["NAV_ICON"] = lane_stock.get("NAV_ICON", 0)
+          for key in ("LCA_LEFT_ICON", "LCA_RIGHT_ICON", "LCA_LEFT_ARROW", "LCA_RIGHT_ARROW"):
             values[key] = stock.get(key, 0)
         _apply_driver_monitoring_alert(values, hud_control, CS.adrv_0x161)
         if ioniq_display:

@@ -8,6 +8,11 @@ def healthy_radar(errors):
   return not (errors.canError or errors.radarFault or errors.wrongConfig or errors.radarUnavailableTemporary)
 
 
+def fresh_corner_scan(event, now):
+  stamp = event.liveTracks.cornerScanMonoTime
+  return stamp if 0 < stamp <= event.logMonoTime <= now and now - stamp <= 150_000_000 else 0
+
+
 class EV6ClusterCorners:
   """Measured adjacent-lane corner targets for the instrument cluster only."""
 
@@ -18,9 +23,18 @@ class EV6ClusterCorners:
     self.neighbors = {}
 
   def update(self, event, model, now):
-    points = ((str(p.radarSource), p.trackId, p.dRel, p.yRel, p.vLead) for p in event.liveTracks.points
+    data = event.liveTracks
+    # liveTracks can republish the same corner scan on the front radar's clock.
+    # Only a new physical scan can confirm motion or renew an icon.
+    stamp = fresh_corner_scan(event, now)
+    valid = event.valid and healthy_radar(data.errors)
+    source = data.displayPoints if data.hasDisplayData else data.points
+    if (stamp and stamp == self.stamp and valid and len(source) and model is not None and
+        0 < model.timestampEof <= now <= self.expires and now - model.timestampEof <= 250_000_000):
+      return
+    points = ((str(p.radarSource), p.trackId, p.dRel, p.yRel, p.vLead) for p in source
               if p.measured and str(p.radarSource) in ("corner180", "corner235"))
-    self.observe(event.logMonoTime, model, now, points, event.valid and healthy_radar(event.liveTracks.errors))
+    self.observe(stamp, model, now, points, valid)
 
   def observe(self, stamp, model, now, points, valid):
     previous = self.previous if 0 < stamp - self.stamp <= 150_000_000 else {}
@@ -35,17 +49,20 @@ class EV6ClusterCorners:
       return
     self.expires = min(stamp + 150_000_000, model.timestampEof + 250_000_000)
 
-    lanes = {}
-    for side, start in (("LF", 0), ("RF", 2)):
-      boundaries = []
-      for index in (start, start + 1):
-        line = model.laneLines[index]
-        x, y = list(line.x), list(line.y)
-        if (model.laneLineProbs[index] >= 0.5 and len(x) == len(y) and len(x) >= 2
-            and all(math.isfinite(v) for v in (*x, *y)) and all(a < b for a, b in zip(x, x[1:]))):
-          boundaries.append((np.asarray(x), np.asarray(y)))
-      if len(boundaries) == 2:
-        lanes[side] = boundaries
+    lines = []
+    for line, prob in zip(model.laneLines, model.laneLineProbs, strict=True):
+      x, y = list(line.x), list(line.y)
+      if (prob >= .5 and 2 <= len(x) == len(y) <= 64 and all(math.isfinite(v) for v in (*x, *y))
+          and all(a < b for a, b in zip(x, x[1:]))):
+        lines.append((np.asarray(x), np.asarray(y)))
+      else:
+        lines.append(None)
+
+    def boundary(index, distance):
+      line = lines[index]
+      if line is not None and line[0][0] <= distance <= line[0][-1]:
+        return np.interp(distance, *line)
+      return None
 
     for source, track_id, d, y, speed in points:
       # These sensors clip alongside/behind objects to zero longitudinal range.
@@ -53,11 +70,20 @@ class EV6ClusterCorners:
       if not (1 <= d <= 110 and 0.1 <= abs(y) <= 12.7 and math.isfinite(speed) and abs(speed) > 2.5):
         continue
       side = "LF" if y > 0 else "RF"
-      bounds = lanes.get(side)
       x = d + 1.52  # model camera reference
-      if not bounds or not all(xs[0] <= x <= xs[-1] for xs, _ in bounds):
-        continue
-      left, right = (np.interp(x, xs, ys) for xs, ys in bounds)
+      start = 0 if side == "LF" else 2
+      left, right = boundary(start, x), boundary(start + 1, x)
+      if left is None or right is None:
+        # When only the outer stripe is lost, bound a measured contact to one
+        # ego-lane width beyond the inner stripe, at the contact's own range.
+        outer = 0 if side == "LF" else 3
+        if not 0 <= model.laneLineProbs[outer] < .5:
+          continue
+        inner_left, inner_right = boundary(1, x), boundary(2, x)
+        if inner_left is None or inner_right is None or not 2.4 <= inner_right - inner_left <= 5:
+          continue
+        width = inner_right - inner_left
+        left, right = (inner_left - width, inner_left) if side == "LF" else (inner_right, inner_right + width)
       if not (2.4 <= right - left <= 5 and left + 0.3 < -y < right - 0.3):
         continue
       key = (source, track_id, side)

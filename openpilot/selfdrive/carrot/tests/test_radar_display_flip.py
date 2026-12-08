@@ -61,7 +61,7 @@ def test_host_input_error_preserves_display_capability_and_empty_payload(capabil
     message.init(service)
     return message
 
-  namespace = {"radar": SimpleNamespace(DISPLAY_POINTS_SUPPORTED=capability), "radar_track_flip": True,
+  namespace = {"radar": SimpleNamespace(DISPLAY_POINTS_SUPPORTED=capability, CORNER_SCAN_CLOCK_SUPPORTED=capability), "radar_track_flip": True,
                "messaging": SimpleNamespace(new_message=new_message), "cloudlog": SimpleNamespace(error=lambda _: None),
                "pm": SimpleNamespace(send=lambda service, message: sent.append((service, message.to_dict())))}
   exec(compile(ast.fix_missing_locations(ast.Module(body=[wrapper], type_ignores=[])), str(path), "exec"), namespace)
@@ -73,5 +73,6 @@ def test_host_input_error_preserves_display_capability_and_empty_payload(capabil
   assert service == "liveTracks" and message["valid"] is False
   data = message["liveTracks"]
   assert data["hasDisplayData"] is supported and data["radarTrackFlipped"] is True
+  assert data["hasCornerScanClock"] is supported and data["cornerScanMonoTime"] == 0
   assert data["errors"]["canError"] is True
   assert not data.get("points") and not data.get("displayPoints")

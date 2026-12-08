@@ -8,7 +8,7 @@ from opendbc.car import structs
 from opendbc.car.hyundai import hyundaicanfd as fd
 from opendbc.car.hyundai.cluster_indicators import executing_indicators
 from opendbc.car.hyundai.cluster_radar import EV6ClusterCorners, EV6DisplayCorner180
-from opendbc.car.hyundai.tests.test_ev6_cluster_radar import STAMP, lanes
+from opendbc.car.hyundai.tests.test_ev6_cluster_radar import STAMP, lanes, sample
 
 
 class Messages(dict):
@@ -225,6 +225,76 @@ def scan(bus, counter, x):
     wire[:2] = fd.hkg_can_fd_checksum(addr, None, wire).to_bytes(2, "little")
     frames.append((addr, bytes(wire), bus))
   return frames
+
+
+@pytest.mark.parametrize("source,display_only,y,side", [("corner180", False, 3.5, "LF"), ("corner235", True, -3.5, "RF")])
+def test_mode0_live_corners_follow_physical_scan_clock(source, display_only, y, side):
+  packer = CANPacker("hyundai_canfd_generated")
+  parser = CANParser("hyundai_canfd_generated", [("ADRV_0x1ea", 20)], 1)
+  decoder = CANParser("hyundai_canfd_generated", [("ADRV_0x1ea", 20)], 1)
+  corners = EV6ClusterCorners()
+  # Two publications of one scan must not qualify. Later repeats must not renew it.
+  for time_ms, scan_ms, visible in [(0, 0, False), (20, 0, False), (50, 40, True), (180, 40, True),
+                                    (191, 40, False), (200, None, False), (230, None, False)]:
+    now = STAMP + time_ms * 1_000_000
+    event = sample(now, radarSource=source, yRel=y)
+    event.liveTracks.cornerScanMonoTime = STAMP + scan_ms * 1_000_000 if scan_ms is not None else 0
+    if display_only:
+      event.liveTracks.hasDisplayData = True
+      event.liveTracks.displayPoints = [event.liveTracks.points[0].to_dict()]
+      event.liveTracks.points[0].yRel = -y
+    corners.update(event, lanes(now), now)
+    frame, = fd._ev6_three_lane_message(packer, 1, parser, now, corners)
+    assert decoder.update([now, [frame]]) == {0x1ea}
+    fields = decoder.vl["ADRV_0x1ea"]
+    occupied = [s for s in ("LF", "RF", "LR", "RR") if fields[f"{s}_DETECT"]]
+    assert occupied == ([side] if visible else [])
+    if visible:
+      assert fields[f"{side}_DETECT_DISTANCE"] == pytest.approx(10.)
+      assert fields[f"{side}_DETECT_LATERAL"] == pytest.approx(abs(y))
+
+
+def test_mode0_legacy_publication_leaves_physical_corner_scan_available():
+  live = EV6ClusterCorners()
+  reader = EV6DisplayCorner180((0, 1, 2), live)
+  sm, cs, _ = driving()
+  for i in range(2):
+    now = STAMP + i * 30_000_000
+    model = sm["modelV2"]
+    model.timestampEof = now
+    event = sample(now, dRel=45.)
+    event.liveTracks.cornerScanMonoTime = 0
+    live.update(event, model, now)
+    reader.update([(now, scan(1, i, 12.))], model, cs, now)
+  fields = {}
+  live.fill(fields, now)
+  assert not fields
+  reader.fill(fields, now)
+  assert fields["LF_DETECT_DISTANCE"] == fields["RF_DETECT_DISTANCE"] == 12.
+
+
+@pytest.mark.parametrize('case', ['radarFault', 'invalid', 'empty', 'before-scan', 'future-publication'])
+def test_mode0_repeated_invalid_scan_clears_confirmed_object(case):
+  corners = EV6ClusterCorners()
+  for now in (STAMP, STAMP + 30_000_000):
+    corners.update(sample(now), lanes(now), now)
+  fields = {}
+  corners.fill(fields, now)
+  assert fields["LF_DETECT"]
+  repeated = sample(now)
+  repeated.liveTracks.errors.radarFault = case == 'radarFault'
+  repeated.valid = case != 'invalid'
+  if case == 'empty':
+    repeated.liveTracks.hasDisplayData = True
+    repeated.liveTracks.displayPoints = []
+  if case == 'before-scan':
+    repeated.logMonoTime = now - 1
+  if case == 'future-publication':
+    repeated.logMonoTime = now + 1
+  corners.update(repeated, lanes(now), now)
+  fields = {}
+  corners.fill(fields, now)
+  assert not fields
 
 
 @pytest.mark.parametrize("bus", [0, 1, 2, 129])

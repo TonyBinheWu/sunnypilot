@@ -153,6 +153,7 @@ class TestMandoRadar:
     active_dat = bytes.fromhex("0060589b03fec0b2")
     lower_bank = [(addr, bytes(8), 1) for addr in range(0x500, 0x520)]
     radar_data = radar_interface.update([0, lower_bank + [(0x52D, active_dat, 1)]])
+    assert radar_data.hasCornerScanClock and radar_data.cornerScanMonoTime == 0
     point = next(point for point in radar_data.points if point.trackId == 77)
 
     assert not radar_data.errors.canError
@@ -535,6 +536,7 @@ class TestCornerRadar430CandidateFilter:
 
     radar_data = self.update_frames(radar_interface, packets)
 
+    assert radar_data.hasCornerScanClock and radar_data.cornerScanMonoTime == 0
     assert all(str(point.radarSource) != "corner430" for point in radar_data.points)
 
   def test_430_expires_noncenter_inward_yvrel(self, monkeypatch):

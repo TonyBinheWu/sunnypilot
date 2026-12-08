@@ -204,6 +204,8 @@ def get_nn_model(car, eps_firmware) -> tuple[FluxModel | None, float]:
 
 # generic car and radar interfaces
 class RadarInterfaceBase(ABC):
+  CORNER_SCAN_CLOCK_SUPPORTED = False
+
   def __init__(self, CP: structs.CarParams):
     self.CP = CP
     self.rcp = None
@@ -285,7 +287,7 @@ class RadarInterfaceBase(ABC):
   def update(self, can_packets: list[tuple[int, list[CanData]]]) -> structs.RadarDataT | None:
     self.frame += 1
     if (self.frame % 5) == 0:  # 20 Hz is very standard
-      return structs.RadarData()
+      return structs.RadarData(hasCornerScanClock=self.CORNER_SCAN_CLOCK_SUPPORTED)
     return None
 
 

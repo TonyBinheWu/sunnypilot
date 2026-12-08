@@ -18,6 +18,7 @@ STAMP = 1_000_000_000
 def sample(stamp=STAMP, **overrides):
   event = log.Event.new_message(logMonoTime=stamp, valid=True)
   tracks = event.init("liveTracks")
+  tracks.cornerScanMonoTime = stamp
   p, = tracks.init("points", 1)
   for key, value in dict(trackId=12, radarSource="corner180", dRel=10., yRel=3.5,
                          vLead=8., measured=True).items():
@@ -73,6 +74,36 @@ def test_reject_uncertain_corner(case):
   result = {}
   corners.fill(result, now)
   assert result == {}
+
+
+@pytest.mark.parametrize("y,side,outer", [(3.2, "LF", 0), (-3.8, "RF", 3)])
+def test_adjacent_corner_uses_observed_ego_lane_width(y, side, outer):
+  model = lanes()
+  for line in model.laneLines:
+    line.y = [line.y[0], line.y[0] + 1.]
+  model.laneLineProbs[outer] = .1
+
+  def detected(lateral):
+    corners = EV6ClusterCorners()
+    for i in range(2):
+      stamp = STAMP + i * 50_000_000
+      corners.observe(stamp, model, stamp, [("corner180", 12, 10., lateral, 8.)], True)
+      values = {}
+      corners.fill(values, stamp)
+      if not i:
+        assert not values
+    return values
+
+  assert detected(y) == {side + "_DETECT": 1, side + "_DETECT_DISTANCE": 10., side + "_DETECT_LATERAL": abs(y)}
+  for ambiguous in (y * .3, y * 2):
+    assert not detected(ambiguous)
+  # A visible outer stripe that contradicts the track must win over the width estimate.
+  model.laneLineProbs[outer] = 1.
+  model.laneLines[outer].y = [-3., -2.] if side == "LF" else [3., 4.]
+  assert not detected(y)
+  model.laneLineProbs[outer] = .1
+  model.laneLineProbs[2 if side == "LF" else 1] = .1
+  assert not detected(y)
 
 
 @pytest.mark.parametrize("state", [0, 1, 2])

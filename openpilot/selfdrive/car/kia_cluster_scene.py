@@ -3,7 +3,7 @@ from bisect import bisect_right
 from itertools import chain, islice
 from math import isfinite
 
-from opendbc.car.hyundai.cluster_radar import healthy_radar
+from opendbc.car.hyundai.cluster_radar import fresh_corner_scan, healthy_radar
 from opendbc.car.hyundai.values import CAR, HyundaiFlags, has_hda2_cluster
 from openpilot.common.params import UnknownKeyName
 from openpilot.selfdrive.ui.driving_intent import corner_observations
@@ -99,7 +99,12 @@ def scene_slots(scene, tracks, model, radar, now, boot_now=None, *, adrv_only=Fa
         if kind in ('car', 'van', 'bus', 'truck', 'motorcycle', 'bicycle', 'person') and 1.62 <= p.forward <= 65:
           candidates.append((p.forward - 1.52, p.right, kind, False))
   if tracks is not None and tracks.valid and _fresh(tracks.logMonoTime, now, 350_000_000):
-    points, _ = corner_observations(tracks.liveTracks, now * 1e-9)
+    # Old records have only the publication time. Clock-aware producers use zero to
+    # report an incomplete scan. A positive timestamp is always checked.
+    data = tracks.liveTracks
+    legacy = not data.hasCornerScanClock and not data.cornerScanMonoTime
+    sources = ('corner235', 'corner180', 'corner430') if legacy or fresh_corner_scan(tracks, now) else ('corner430',)
+    points, _ = corner_observations(tracks.liveTracks, now * 1e-9, sources=sources)
     candidates.extend((d, y, 'box', True) for d, y in points)
   if radar is not None and _fresh(radar.mdMonoTime, now, 250_000_000) and healthy_radar(radar.radarErrors):
     for p in chain((radar.leadOne, radar.leadTwo), islice(radar.leadsCenter, 24), islice(radar.leadsLeft, 24), islice(radar.leadsRight, 24)):

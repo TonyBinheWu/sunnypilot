@@ -39,6 +39,31 @@ def test_radar_keeps_measured_rear_ranges_and_drops_clipped_points():
   assert not scene_slots(None, msg, None, None, NOW)
 
 
+@pytest.mark.parametrize('dedicated,source', [(False, 'corner180'), (True, 'corner235')])
+@pytest.mark.parametrize('supports_clock', [False, True])
+@pytest.mark.parametrize('age,publication_age,visible', [
+  (150_000_000, 0, True), (150_000_001, 0, False), (NOW, 0, False),
+  (0, 1, False), (0, -1, False), (NOW, 350_000_000, False),
+])
+def test_cluster_filters_republished_corner_scan(dedicated, source, supports_clock, age, publication_age, visible):
+  tracks = log.Event.new_message(logMonoTime=NOW - publication_age, valid=True)
+  data = tracks.init('liveTracks')
+  data.cornerScanMonoTime = NOW - age
+  data.hasCornerScanClock = supports_clock
+  data.hasDisplayData = dedicated
+  contacts = [dict(radarSource=source, dRel=4., yRel=3., measured=True),
+              dict(radarSource='corner430', dRel=5., yRel=-3., measured=True)]
+  if dedicated:
+    data.displayPoints = contacts
+    data.points = [dict(contacts[0], dRel=1.)]
+  else:
+    data.points = contacts
+  expected = {'RF': (5., 3., 'box')} if 0 <= publication_age < 350_000_000 else {}
+  if visible or (not supports_clock and age == NOW and publication_age == 0):
+    expected['LF'] = (4., 3., 'box')
+  assert scene_slots(None, tracks, None, None, NOW) == expected
+
+
 def test_distant_positions_follow_observed_curved_lanes():
   model = log.ModelDataV2.new_message(timestampEof=NOW)
   model.laneLineProbs = [.9]*4
