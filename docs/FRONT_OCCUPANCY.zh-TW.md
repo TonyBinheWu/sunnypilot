@@ -98,3 +98,5 @@ FormosaLink 裝置資訊頁顯示的 USB 連線速率來自車機目前枚舉到
 上面的停車 `--drive-first` 測試通過後，工具會在該模型檔旁保存 `.scene-budget.json`，記下實測的 YOLO 耗時、車機、模型、執行環境和相機尺寸。下次載入相符的外接駕駛模型時，駕駛程序會在同一個 GPU 連線預熱 Nano。每次先送出駕駛結果，再依最近的幀間隔、實測耗時與 6 毫秒預留時間決定是否接受一張影像。超時會停止本次共卡。辨識結果保留原鏡頭與曝光時間，只供畫面使用。場景封包中 `detectorBackends` 的 `chestnut-shared` 表示這次曝光確實取得共卡結果。
 
 C4 和座艙仍按分類配對相機與雷達，配對後以相同的中性方塊標示地面目標。號誌沿用獨立的方向或空間標記。N16 預編譯與獨立 lat2v 程序目前仍沿用原有 CPU 顯示辨識路徑。
+
+停車回放可在 rlog 或 qlog 選取 `sceneDetectorFrame`。每次完成辨識都記錄 `lens`（road 或 wide）、`frameId`、相機曝光結束時間及 `backend`。YOLOX 的 `cpu`、`chestnut`、`chestnut-shared` 分別代表 CPU、獨占外接卡與共卡；`efficientdet-cpu` 表示替代偵測器。即使結果為空或畫面因過期未採用，也會留下這次運算紀錄。`imageDetections` 是影像偵測數（含號誌），`signalBoxes` 是其中的號誌框數，`groundObjects` 是該鏡頭回傳的地面目標數。這些數值都在跨鏡頭合併前取得。舊版行程沒有此事件。

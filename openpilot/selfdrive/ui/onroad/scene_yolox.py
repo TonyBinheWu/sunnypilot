@@ -169,6 +169,8 @@ def verified_model(side=INPUT):
 
 
 class YoloDetector:
+  last_backend = "cpu"
+
   def __init__(self, threshold=None, side=INPUT, *, adapt_to_budget=False):
     import onnxruntime as ort
     options = ort.SessionOptions()

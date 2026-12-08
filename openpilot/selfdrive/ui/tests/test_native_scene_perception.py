@@ -158,3 +158,18 @@ def test_new_lamp_exposure_does_not_refresh_old_scene(tmp_path, monkeypatch):
   assert objects.cockpit_classifications(2.92)[2] == list(lamps)
   monkeypatch.setattr(objects, 'camera_clock', lambda: 6.0)
   assert not objects.read_scene(2.92, include_signals=True)[3]
+
+
+@pytest.mark.parametrize('backend', ['cpu', 'chestnut', 'chestnut-shared', 'efficientdet-cpu', 'unknown'])
+def test_detector_trace_roundtrip_for_empty_and_located_exposures(backend):
+  from openpilot.cereal import log
+  from openpilot.cereal.services import SERVICE_LIST
+  service = SERVICE_LIST['sceneDetectorFrame']
+  assert service.should_log and service.decimation == 1
+  for lens, boxes, lamps, ground in [('wide', 0, 0, 0), ('road', 5, 2, 1)]:
+    frame = NS(name=lens, frame=123, boot_eof=456, image_detections=boxes, signal_count=lamps)
+    with log.Event.from_bytes(objects.detector_observation(frame, backend, ground).to_bytes()) as msg:
+      assert msg.valid and msg.which() == 'sceneDetectorFrame'
+      trace = msg.sceneDetectorFrame
+      assert (trace.backend, trace.lens, trace.frameId, trace.exposureBootNanos) == (backend, lens, 123, 456)
+      assert (trace.imageDetections, trace.signalBoxes, trace.groundObjects) == (boxes, lamps, ground)

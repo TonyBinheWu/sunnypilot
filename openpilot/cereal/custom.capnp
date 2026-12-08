@@ -265,7 +265,15 @@ struct DrivingSceneObjects @0xa5cd762cd951a455 {
   }
 }
 
-struct CustomReserved6 @0xf98d843bfd7004a3 {
+# One entry per completed display-detector exposure, before fusion or freshness filtering.
+struct SceneDetectorFrame @0xf98d843bfd7004a3 {
+  lens @0 :Text;
+  frameId @1 :UInt32;
+  exposureBootNanos @2 :UInt64;
+  backend @3 :Text;  # cpu, chestnut, chestnut-shared, efficientdet-cpu or unknown
+  imageDetections @4 :UInt16;
+  signalBoxes @5 :UInt16;
+  groundObjects @6 :UInt16;
 }
 
 struct CustomReserved7 @0xb86e6369214c01c8 {

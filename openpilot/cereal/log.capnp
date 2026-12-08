@@ -2803,7 +2803,7 @@ struct Event {
     alpamayoPlan @110 :Custom.AlpamayoPlan;
     alpamayoSubtitle @111 :Custom.AlpamayoSubtitle;
     drivingSceneObjects @112 :Custom.DrivingSceneObjects;
-    customReserved6 @113 :Custom.CustomReserved6;
+    sceneDetectorFrame @113 :Custom.SceneDetectorFrame;
     customReserved7 @114 :Custom.CustomReserved7;
     customReserved8 @115 :Custom.CustomReserved8;
     customReserved9 @116 :Custom.CustomReserved9;
