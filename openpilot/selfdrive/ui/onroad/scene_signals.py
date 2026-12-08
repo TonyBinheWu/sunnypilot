@@ -73,7 +73,7 @@ def signal_motion(frame):
   return (0.0, 0.0) if getattr(frame, 'standstill', False) else frame.ego
 
 
-def stopped_housings(image, boxes):
+def signal_housings(image, boxes):
   """A detector can box both a lit bulb and its housing. Join overlapping pairs only."""
 
   def sample(box):
@@ -185,8 +185,7 @@ class SignalHeads:
     world_from_car = np.array([[c, -s, 0.0], [s, c, 0.0], [0.0, 0.0, -1.0]])  # camera down -> world up
     observations = []
     valid_boxes = [box for box in boxes[:12] if 0 < box[0] < box[0] + box[2] < 1 and 0 < box[1] < box[1] + box[3] < 1]
-    samples = stopped_housings(frame.image, valid_boxes) if stopped else ((box, None) for box in valid_boxes)
-    for box, sampled in samples:
+    for box, sampled in signal_housings(frame.image, valid_boxes):
       x, y, w, h = box
       u, v = (x + w / 2) * frame.size[0], (y + h / 2) * frame.size[1]
       if calibrated and frame.name == 'wide' and math.hypot(u - frame.size[0] / 2, v - frame.size[1] / 2) > 0.6 * frame.focal_length:
@@ -199,7 +198,7 @@ class SignalHeads:
       direction = world_from_car @ ray / np.linalg.norm(ray)
       horizontal = bool(w * frame.size[0] > h * frame.size[1])
       scale = max(w * frame.size[0], h * frame.size[1]) / frame.focal_length if calibrated else max(w, h)
-      observations.append((direction, horizontal, sampled or lamp_sample(frame.image, box), scale))
+      observations.append((direction, horizontal, sampled, scale))
 
     # Use a unique match in both directions. Nearby lights can govern different lanes.
     choices = [[] for _ in observations]
@@ -238,7 +237,7 @@ class SignalHeads:
           visible.append((float(forward), float(right), float(point[2]), horizontal, color, float(fraction)))
         else:
           point = None
-      if stopped and point is None:
+      if point is None:
         forward, right, down = world_from_car.T @ direction
         if calibrated:
           visible.append(('bearing', float(right / forward), float(-down / forward), horizontal, color, float(fraction), self.origin[2]))
@@ -275,15 +274,21 @@ def visible_signals(sources, now):
         if not (type(horizontal) is bool and color in ('unknown', 'green', 'red', 'yellow') and 0 <= fraction <= 1):
           continue
         if d in ('image', 'bearing'):
-          if (
-            speed == rate == 0
-            and len(extra) == 1
-            and (
-              (d == 'image' and 0 < y < 1 and 0 < h < 1)
-              or (d == 'bearing' and abs(y) < 4 and abs(h) < 4 and isinstance(extra[0], (float, int)) and 0.5 <= extra[0] <= 3)
-            )
-          ):
-            directions.append((lens, SignalDirection(d, y, h, horizontal, color, fraction), extra[0]))
+          if len(extra) != 1:
+            continue
+          if d == 'image':
+            if speed != 0 or rate != 0 or not (0 < y < 1 and 0 < h < 1):
+              continue
+          else:
+            if not (abs(y) < 4 and abs(h) < 4 and isinstance(extra[0], (float, int)) and 0.5 <= extra[0] <= 3):
+              continue
+            # A ray can be rotated into the current view, but translation
+            # requires depth. Bound its age and travel until depth is known.
+            forward = c + s * y
+            if forward <= 0 or ((speed or rate) and (age > 0.35 or travel > 4.0)):
+              continue
+            y, h = (c * y - s) / forward, h / forward
+          directions.append((lens, SignalDirection(d, y, h, horizontal, color, fraction), extra[0]))
           continue
         if extra or not 2 <= h <= 12:
           continue

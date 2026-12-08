@@ -439,8 +439,11 @@ class RealityScene:
       self.cells = read_cells(now)
       self.paint_packet = read_paint() if close_view and model_ok else (0, ())
       self.next_objects = now + .1
-    if self.signals and not (car_ok and sm["carState"].standstill and abs(sm["carState"].vEgo) < .1):
-      self.signals = tuple(row for row in self.signals if not isinstance(row, SignalDirection))
+    if self.signals:
+      stopped = car_ok and sm["carState"].standstill and abs(sm["carState"].vEgo) < .1
+      if not stopped:
+        driving = car_ok and sm["carState"].gearShifter == 'drive'
+        self.signals = tuple(row for row in self.signals if not isinstance(row, SignalDirection) or (driving and row.reference == 'bearing'))
     self.paint = current_paint(self.paint_packet, sm["modelV2"].timestampEof) if close_view and model_ok else ()
     self.update_appearance(now)
     if not model_only and self.vehicle_texture is None:

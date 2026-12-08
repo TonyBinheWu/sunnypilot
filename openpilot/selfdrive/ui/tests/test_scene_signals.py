@@ -39,7 +39,11 @@ def test_two_lenses_to_chase_renderer_with_measured_height_and_colour(tmp_path, 
       batch.append((frame, tracks, missing))
     packet = scene_objects.combine(batch)
     if i == 0:
-      assert not packet['signalHeads']
+      (marker,) = scene_signals.visible_signals(packet['signalHeads'], frame.stamp + 0.1)
+      assert marker.reference == 'bearing' and marker.color == 'unknown'
+      scene = RealityScene(device_layout('c4'), compact_chase=True)
+      scene.signals = [marker]
+      assert scene.geometry(rl.Rectangle(0, 0, 476, 240), None, None)
   monkeypatch.setattr(scene_objects, 'PACKET', tmp_path / 'objects.json')
   monkeypatch.setattr(scene_objects, 'camera_clock', lambda: frame.stamp)
   scene_objects.PACKET.write_text(json.dumps(packet))
@@ -75,7 +79,13 @@ def test_unconstrained_heads_do_not_acquire_positions(failure):
       box = (-0.01, *box[1:])
     if failure == 'gap':
       f.stamp += i
-    assert not tracker.update(f, [box, box] if failure == 'ambiguous' else [box])
+    # Two close but non-overlapping housings can have ambiguous associations.
+    neighbour = (box[0], box[1] + box[3] * 1.1, box[2], box[3])
+    heads = tracker.update(f, [box, neighbour] if failure == 'ambiguous' else [box])
+    if failure in ('no_pose', 'clipped', 'no_calibration'):
+      assert not heads
+    else:
+      assert all(head[0] == 'bearing' for head in heads)
 
 
 def test_phase_transition_unknown_until_observed_twice_then_clear_on_loss():
@@ -209,10 +219,9 @@ def test_standstill_marker_replaced_with_metric_depth_after_pullaway():
     f.stamp = 1 + i * 0.25
     f.standstill = parked
     heads = tracker.update(f, [box])
-    if parked:
+    assert len(heads) == 1
+    if i <= 2:
       assert heads[0][0] == 'bearing'
-    else:
-      assert all(isinstance(head[0], float) for head in heads)
   assert heads[0][:3] == pytest.approx(truth, abs=0.1)
 
 
@@ -222,7 +231,7 @@ def test_stopped_bulb_box_merges_into_its_housing_without_collapsing_two_neighbo
   housing = (0.20, 0.2, 0.30, 0.2)
   bulb = (0.21, 0.22, 0.08, 0.16)
   neighbour = (0.52, 0.2, 0.30, 0.2)
-  found = list(scene_signals.stopped_housings(image, [housing, bulb, neighbour]))
+  found = list(scene_signals.signal_housings(image, [housing, bulb, neighbour]))
   assert len(found) == 2
   assert found[0][0] == pytest.approx(housing)
   assert found[0][1][0] == 'red' and found[0][1][1] < 1 / 3
@@ -235,4 +244,15 @@ def test_stopped_tight_housing_keeps_only_its_own_lamp(cx, expected):
   cv2.circle(image, (cx, 30), 4, (10, 10, 245), -1)
   box = (0.20, 0.20, 0.33, 0.19)
   assert scene_signals.lamp_sample(image, box)[0] == 'unknown'
-  assert list(scene_signals.stopped_housings(image, [box]))[0][1][0] == expected
+  assert list(scene_signals.signal_housings(image, [box]))[0][1][0] == expected
+
+
+def test_moving_direction_compensates_yaw_and_expires_by_age_or_travel():
+  bearing = ('bearing', 0.2, 0.1, True, 'red', 0.4, 1.45)
+  image = ('image', 0.45, 0.3, True, 'red', 0.4, None)
+  sources = {'road': (2.0, (10.0, 0.3), (bearing, image))}
+  (marker,) = scene_signals.visible_signals(sources, 2.2)
+  assert marker.x == pytest.approx(math.tan(math.atan(0.2) - 0.06))
+  assert marker.y == pytest.approx(0.1 / (math.cos(0.06) + 0.2 * math.sin(0.06)))
+  assert not scene_signals.visible_signals(sources, 2.36)
+  assert not scene_signals.visible_signals({'wide': (2.0, (30.0, 0), (bearing,))}, 2.15)
