@@ -96,8 +96,8 @@ def main():
   for name in ("model", "road", "wide"):
     parser.add_argument(name, type=Path)
   parser.add_argument("--drive-first", action="store_true",
-                      help="compare the boot-selected sunnypilot USB model alone and with YOLOX-S; "
-                           "supply the shipped yolox_s.onnx and two native padded NV12 frames")
+                      help="compare the boot-selected sunnypilot USB model alone and with YOLOX-Nano; "
+                           "supply the shipped yolox_nano.onnx and two native padded NV12 frames")
   parser.add_argument("--pairs", type=int, default=20, choices=range(3, 61), metavar="3..60")
   args = parser.parse_args()
   from openpilot.cereal import messaging

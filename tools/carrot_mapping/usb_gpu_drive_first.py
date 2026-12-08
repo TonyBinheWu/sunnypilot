@@ -46,15 +46,15 @@ def compare(args):
   from openpilot.common import sunny_models
   from openpilot.selfdrive.modeld.sunny_worker import load_engine
   from openpilot.selfdrive.ui.onroad.scene_chestnut import TinyYolo
-  from openpilot.selfdrive.ui.onroad.scene_yolox import QUALITY_INPUT, QUALITY_SHA256, padded_input
+  from openpilot.selfdrive.ui.onroad.scene_yolox import ROAD_INPUT, MODEL_SHA256, padded_input
   from openpilot.system.camerad.cameras.nv12_info import get_nv12_info
 
   key = sunny_models.key_for(True, boot=True)
   if sunny_models.internal_primary(boot=True) or not sunny_models.catalog().get(key, {}).get('big'):
     raise ValueError("this benchmark needs a boot-selected sunnypilot catalog USB driving model")
   with args.model.open('rb') as f:
-    if hashlib.file_digest(f, 'sha256').hexdigest() != QUALITY_SHA256:
-      raise ValueError("drive-first comparison requires the shipped YOLOX-S weights")
+    if hashlib.file_digest(f, 'sha256').hexdigest() != MODEL_SHA256:
+      raise ValueError("drive-first comparison requires the shipped YOLOX-Nano weights")
   dims = next(((w, h) for w, h in ((1344, 760), (1928, 1208))
                if args.road.stat().st_size == args.wide.stat().st_size == get_nv12_info(w, h)[3]), None)
   if dims is None:
@@ -66,7 +66,7 @@ def compare(args):
   for buf in raw:
     y = buf[:stride*rows].reshape(rows, stride)[:height, :width]
     uv = buf[stride*rows:stride*(rows+height//2)].reshape(height//2, stride//2, 2)[:, :width//2]
-    inputs.append(padded_input(cv2.cvtColorTwoPlane(y, uv, cv2.COLOR_YUV2BGR_NV12), QUALITY_INPUT)[0])
+    inputs.append(padded_input(cv2.cvtColorTwoPlane(y, uv, cv2.COLOR_YUV2BGR_NV12), ROAD_INPUT)[0])
   if np.array_equal(*inputs):
     raise ValueError("duplicate road and wide exposures")
 
@@ -112,6 +112,6 @@ def compare(args):
   within = (min(shared['lens_runs']) >= 5 and not shared['suspended']
             and baseline['deadline_misses'] == shared['deadline_misses'] == 0
             and baseline['skipped_releases'] == shared['skipped_releases'] == 0)
-  print(json.dumps(dict(model=key, runtime=sunny_models.RUNTIME_REF, gpu=gpu.arch, period_ms=PERIOD*1000,
+  print(json.dumps(dict(model=key, detector='YOLOX-Nano', detector_sha256=MODEL_SHA256, detector_input=ROAD_INPUT, runtime=sunny_models.RUNTIME_REF, gpu=gpu.arch, period_ms=PERIOD*1000,
                         baseline=baseline, shared=shared, warmup=metric(warm), both_lenses_within_budget=within,
                         cost_ms=round(budget.cost*1000, 2), reserve_ms=budget.reserve*1000)), flush=True)

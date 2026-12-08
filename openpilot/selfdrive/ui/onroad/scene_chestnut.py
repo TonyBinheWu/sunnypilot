@@ -12,10 +12,10 @@ import time
 
 import numpy as np
 
-from openpilot.selfdrive.ui.onroad.scene_yolox import GPU_THRESHOLD, QUALITY_INPUT, decode_candidates, model_spec, output_grid, padded_input, source_boxes, verified_model
+from openpilot.selfdrive.ui.onroad.scene_yolox import ROAD_THRESHOLD, ROAD_INPUT, decode_candidates, model_spec, output_grid, padded_input, source_boxes, verified_model
 
 logger = logging.getLogger(__name__)
-SHAPE = (QUALITY_INPUT, QUALITY_INPUT, 3)
+SHAPE = (ROAD_INPUT[1], ROAD_INPUT[0], 3)
 FIRMWARE = Path(__file__).resolve().parents[3] / 'system/hardware/chestnut/gfx1200'
 FW_BASE = 'https://gitlab.com/kernel-firmware/linux-firmware/-/raw/1e2c15348485939baf1b6d1f5a7a3b799d80703d/amdgpu/'
 MAX_WAIT = .18
@@ -46,7 +46,7 @@ def bridge_available():
 
 
 class TinyYolo:
-  def __init__(self, device, threshold, side=QUALITY_INPUT):
+  def __init__(self, device, threshold, side=ROAD_INPUT):
     from tinygrad import Tensor, TinyJit, dtypes
     from tinygrad.helpers import Context
     from tinygrad.nn.onnx import OnnxRunner
@@ -200,12 +200,12 @@ class AutoDetector:
       return
     if self.process is None:
       ctx = multiprocessing.get_context("spawn")
-      self.shared = ctx.RawArray("B", QUALITY_INPUT * QUALITY_INPUT * 3)
+      self.shared = ctx.RawArray("B", math.prod(SHAPE))
       # The first actual exposure is used only to warm and time this card.
       # It remains immutable until ready; CPU inference continues meanwhile.
-      np.copyto(np.frombuffer(self.shared, dtype=np.uint8).reshape(SHAPE), padded_input(bgr, QUALITY_INPUT)[0])
+      np.copyto(np.frombuffer(self.shared, dtype=np.uint8).reshape(SHAPE), padded_input(bgr, ROAD_INPUT)[0])
       self.channel, child = ctx.Pipe()
-      self.process = ctx.Process(target=worker, args=(child, self.shared, os.getpid(), GPU_THRESHOLD), daemon=True)
+      self.process = ctx.Process(target=worker, args=(child, self.shared, os.getpid(), ROAD_THRESHOLD), daemon=True)
       try:
         self.process.start()
       finally:
@@ -238,7 +238,7 @@ class AutoDetector:
     # Single in-flight frame. Never apply a delayed response to the next lens.
     if time.monotonic() + self.budget >= deadline:
       return None
-    image, viewport = padded_input(bgr, QUALITY_INPUT)
+    image, viewport = padded_input(bgr, ROAD_INPUT)
     self.sequence += 1
     np.copyto(np.frombuffer(self.shared, dtype=np.uint8).reshape(SHAPE), image)
     timeout = min(self.budget, deadline - time.monotonic())
@@ -252,8 +252,8 @@ class AutoDetector:
       if token == self.sequence and received < deadline:
         self.budget = min(MAX_WAIT, max(self.budget, (received - sent)*1.25 + .012))
         if frame is not None:
-          return self.cpu.confirm_frame(frame, boxes, viewport, GPU_THRESHOLD)
-        return source_boxes([box for box in boxes if box['score'] >= GPU_THRESHOLD], viewport)
+          return self.cpu.confirm_frame(frame, boxes, viewport, ROAD_THRESHOLD)
+        return source_boxes([box for box in boxes if box['score'] >= ROAD_THRESHOLD], viewport)
     self.stop()
     return None
 

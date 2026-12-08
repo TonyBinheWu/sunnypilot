@@ -86,8 +86,8 @@ FormosaLink 裝置資訊頁顯示的 USB 連線速率來自車機目前枚舉到
 
 ### 動態 3D 物件辨識使用的處理器
 
-原生顯示讀取本次開機的駕駛模型選擇。當 Chestnut 保留給 lat2v 或其他外接駕駛模型時，車道物件由車機 CPU 執行 YOLOX-Nano。模型使用 416×416 輸入、0.25 信心門檻及三個不忙等的 CPU 執行緒。選擇內建駕駛模型且接上韌體相符的 5 Gbps Chestnut 時，顯示程序會在獨立工作程序啟動 YOLOX-S，使用 640×640 輸入及 0.35 門檻。廣角與窄角各自保留影像座標；高解析度模型能辨識較小的物件。前方佔用格沿用獨立的道路佔用網路。
+廣角與遠角的物件辨識使用 YOLOX-Nano。當 Chestnut 保留給外接駕駛模型時，由車機 CPU 辨識。C4 使用 640×384 輸入和 0.40 信心門檻，連續三幀各超過 100 ms 就降到 416×416 和 0.25。C3X 的 CPU 使用 416×416。選擇內建駕駛模型且接上韌體相符的 5 Gbps Chestnut 時，顯示程序可由 RX 9060 執行同一份 Nano 權重，使用 640×384 和 0.40。
 
 顯示程序在 CPU 繼續辨識的同時準備顯卡。啟動時會驗證模型與八份 AMD 微碼的 SHA-256，使用既有的 GPU 獨占鎖，並以一張實際鏡頭影像完成預熱。程式以預熱後五次推理耗時計算這張卡的等候上限，保留傳輸餘裕，最長 180 毫秒。每次只送出一張仍有足夠剩餘顯示時間的影格；若回應逾時、程序離開或識別碼不一致，便使用該張原始影格走 CPU 辨識。每筆原生顯示封包的 `detectorBackends` 記載當次各鏡頭實際使用的 `cpu` 或 `chestnut`。外接駕駛模型即使正在等候插卡或嘗試恢復，仍保留顯卡使用權。[上游模型來源與規格](https://github.com/Megvii-BaseDetection/YOLOX/blob/main/demo/ONNXRuntime/README.md)
 
-停車且未接 Chestnut 的 C4 也可以用 `python -m tools.carrot_mapping.compile_scene_yolox` 檢查本機 LLVM 能否為 gfx1200 編譯整張 YOLOX-S 圖。工具只載入 tinygrad 的虛擬裝置，核對每個程式為 AMD GPU ELF，會回報 `hardware_executed: false`。本次在 C4 上用了 108.65 秒，完成 42 個不同的 AMD ELF 程式，輸出形狀為 8400×6。另在開發電腦的 RTX 5080 重跑 177 張相同的 KITTI 鏡頭影格，YOLOX-S 的 GPU 圖與 CPU 參考得到相同順序、類別與數量的 784 筆辨識。RX 9060 的實際推理時間要以接上該卡後的資料衡量。
+可用 `python -m tools.carrot_mapping.compile_scene_yolox` 離線編譯 Nano 的 gfx1200 圖，核對 AMD GPU ELF 和 5040×6 輸出。要量測與駕駛模型共卡時的延遲和掉幀，停車時使用 `python -m tools.carrot_mapping.usb_gpu_objects yolox_nano.onnx road.nv12 wide.nv12 --drive-first`。此測試需要已供電的 RX 9060、支援的 sunnypilot 目錄駕駛模型，以及兩顆鏡頭各自錄製的原始 NV12 影格。
