@@ -73,6 +73,35 @@ def signal_motion(frame):
   return (0.0, 0.0) if getattr(frame, 'standstill', False) else frame.ego
 
 
+def refreshed_boxes(previous, image, boxes):
+  """Re-observe a recent YOLO housing in a newer exposure from the same lens."""
+  import cv2
+  if previous.shape != image.shape:
+    return []
+  height, width = image.shape[:2]
+  result = []
+  for x, y, w, h in boxes[:12]:
+    left, top, right, bottom = (round(x*width), round(y*height), round((x+w)*width), round((y+h)*height))
+    sw, sh = right-left, bottom-top
+    if min(sw, sh) < 4 or not (0 <= left < right <= width and 0 <= top < bottom <= height):
+      continue
+    radius = min(36, max(12, sw, sh))
+    x0, y0 = max(0, left-radius), max(0, top-radius)
+    template = cv2.cvtColor(previous[top:bottom, left:right], cv2.COLOR_BGR2GRAY)
+    if template.std() < 12:
+      continue
+    patch = image[y0:min(height, bottom+radius), x0:min(width, right+radius)]
+    scores = cv2.matchTemplate(cv2.cvtColor(patch, cv2.COLOR_BGR2GRAY), template, cv2.TM_CCOEFF_NORMED)
+    _, score, _, (u, v) = cv2.minMaxLoc(scores)
+    if score < .85:
+      continue
+    scores[max(0,v-sh//2):v+sh//2+1, max(0,u-sw//2):u+sw//2+1] = -1
+    if scores.max() > score-.08:
+      continue
+    result.append(((x0+u)/width, (y0+v)/height, sw/width, sh/height))
+  return result
+
+
 def signal_housings(image, boxes):
   """A detector can box both a lit bulb and its housing. Join overlapping pairs only."""
 

@@ -256,3 +256,16 @@ def test_moving_direction_compensates_yaw_and_expires_by_age_or_travel():
   assert marker.y == pytest.approx(0.1 / (math.cos(0.06) + 0.2 * math.sin(0.06)))
   assert not scene_signals.visible_signals(sources, 2.36)
   assert not scene_signals.visible_signals({'wide': (2.0, (30.0, 0), (bearing,))}, 2.15)
+
+
+def test_reobserve_housing_requires_unique_current_pixels():
+  rng = np.random.default_rng(123)
+  original = np.zeros((80, 100, 3), np.uint8)
+  original[24:36, 30:46] = rng.integers(0, 255, (12, 16, 3), dtype=np.uint8)
+  box = (.30, .30, .16, .15)
+  current = np.roll(original, 6, axis=1)
+  (updated,) = scene_signals.refreshed_boxes(original, current, [box])
+  assert updated == pytest.approx((.36, .30, .16, .15))
+  assert not scene_signals.refreshed_boxes(original, np.zeros_like(original), [box])
+  current[24:36, 16:32] = original[24:36, 30:46]
+  assert not scene_signals.refreshed_boxes(original, current, [box])

@@ -144,3 +144,17 @@ def test_lens_class_disagreement_does_not_duplicate_a_vehicle_or_hide_a_rider():
   wide = (sample('wide', 3), [('car', 18.4, 2.1, None), ('bus', 23., 2., None),
                               ('motorcycle', 8., -2., None), ('person', 8., -2., None)], {})
   assert [row[0] for row in objects.combine([wide, road])['objects']] == ['truck', 'motorcycle', 'bus', 'person']
+
+
+def test_new_lamp_exposure_does_not_refresh_old_scene(tmp_path, monkeypatch):
+  path = tmp_path / 'objects.json'
+  monkeypatch.setattr(objects, 'PACKET', path)
+  monkeypatch.setattr(objects, 'camera_clock', lambda: 4.92)
+  packet = dict(eof=2_000_000_000, bootEof=4_000_000_000, objects=[['car', 5, 1, None]],
+                signalSamples={'road': [2.8, 4_800_000_000, [0, 0], [['image', .25, .3, True, 'red', .2, None]]]})
+  path.write_text(json.dumps(packet))
+  actors, _, _, lamps = objects.read_scene(2.92, include_signals=True)
+  assert not actors and lamps[0].color == 'red'
+  assert objects.cockpit_classifications(2.92)[2] == list(lamps)
+  monkeypatch.setattr(objects, 'camera_clock', lambda: 6.0)
+  assert not objects.read_scene(2.92, include_signals=True)[3]

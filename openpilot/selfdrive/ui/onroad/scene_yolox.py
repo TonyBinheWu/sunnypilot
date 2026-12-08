@@ -101,20 +101,20 @@ def box_overlap(a, b):
   return (overlap / union, overlap / area) if area > 0 and union > 0 else (0., 0.)
 
 
-def add_detail_strip(image, viewport, bgr):
+def add_detail_strip(image, viewport, bgr, *, overhead=False):
   """Use the Nano input's lower letterbox for a larger view around the road horizon."""
   import cv2
   width, height = viewport
   side = image.shape[0]
-  top = height + 12  # leave padding between independent views
+  top = height + (8 if overhead else 12)  # leave padding between independent views
   strip_height = side - top
   src_h, src_w = bgr.shape[:2]
   if width != side or strip_height < 72 or src_w <= side:
     return None
-  crop_w = round(src_w * .55)
+  crop_w = round(src_w * (.62 if overhead else .55))
   crop_h = round(crop_w * strip_height / side)
   left = (src_w - crop_w) // 2
-  upper = min(src_h - crop_h, max(0, round(src_h * .52) - crop_h // 2))
+  upper = min(src_h - crop_h, max(0, round(src_h * (.34 if overhead else .52)) - crop_h // 2))
   if not 0 < crop_h <= src_h:
     return None
   crop = bgr[upper:upper + crop_h, left:left + crop_w]
@@ -122,7 +122,7 @@ def add_detail_strip(image, viewport, bgr):
   return top, left * width / src_w, upper * height / src_h, crop_w / src_w, crop_h * height / (src_h * strip_height)
 
 
-def merge_detail_strip(boxes, viewport, transform):
+def merge_detail_strip(boxes, viewport, transform, *, overhead=False):
   top, offset_x, offset_y, scale_x, scale_y = transform
   width, height = viewport
   candidates = []
@@ -130,7 +130,7 @@ def merge_detail_strip(boxes, viewport, transform):
     x1, y1, x2, y2 = det['box']
     if y1 < height and y2 < top:
       candidates.append((det, False))
-    elif det['kind'] in ('motorcycle', 'bicycle') and 1 < x1 < x2 < width-1 and top+1 < y1 < y2 < width-1:
+    elif (det['kind'] in ('motorcycle', 'bicycle') or overhead and det['kind'] in ('traffic light', 'person')) and 1 < x1 < x2 < width-1 and top+1 < y1 < y2 < width-1:
       mapped = [offset_x + scale_x*x1, offset_y + scale_y*(y1-top),
                 offset_x + scale_x*x2, offset_y + scale_y*(y2-top)]
       candidates.append(({**det, 'box': mapped}, True))
@@ -148,7 +148,7 @@ def merge_detail_strip(boxes, viewport, transform):
       overlap = box_overlap(box, other)[0]
       if det['kind'] == kept['kind'] and overlap > .45:
         break
-      if ('person' not in (det['kind'], kept['kind']) and overlap > .5
+      if ({det['kind'], kept['kind']} <= {'car', 'truck', 'bus', 'bicycle', 'motorcycle'} and overlap > .5
           and abs(box[3] - other[3]) < .15 * min(box[3]-box[1], other[3]-other[1])):
         break
     else:
@@ -192,10 +192,11 @@ class YoloDetector:
   def detect_frame(self, frame):
     started = time.monotonic()
     image, viewport = padded_input(frame.image, self.side)
-    strip = add_detail_strip(image, viewport, frame.image) if self.side == INPUT else None
+    overhead = frame.name == 'road' and getattr(self, 'adapt_to_budget', False)
+    strip = add_detail_strip(image, viewport, frame.image, overhead=overhead) if self.side == INPUT else None
     boxes = self.infer(image, min(.15, self.threshold))
     if strip is not None:
-      boxes = merge_detail_strip(boxes, viewport, strip)
+      boxes = merge_detail_strip(boxes, viewport, strip, overhead=overhead)
     detections = self.confirm_frame(frame, boxes, viewport, self.threshold)
     if self.side == ROAD_INPUT and self.adapt_to_budget:
       # Two lenses share a 250 ms cycle with tracking and rendering. Keep room

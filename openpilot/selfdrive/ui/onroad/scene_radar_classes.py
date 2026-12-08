@@ -1,5 +1,5 @@
 """Display-only continuity of an observed road user on a measured radar track."""
-from collections import Counter
+from collections import Counter, deque
 from dataclasses import dataclass
 from math import isfinite
 
@@ -9,7 +9,7 @@ from openpilot.selfdrive.ui.driving_intent import CLIPPED_CORNER_MAX_M
 
 HOLD = 2.0  # Seconds since camera exposure, never renewed by radar alone.
 RADAR_AGE = .35
-KINDS = ('motorcycle', 'person')
+KINDS = ('motorcycle', 'person', 'bicycle', 'car', 'van', 'truck', 'bus')
 FAULTS = ('canError', 'radarFault', 'wrongConfig', 'radarUnavailableTemporary')
 
 
@@ -68,6 +68,8 @@ def measured_points(sm, now):
 
 class RadarClasses:
   def __init__(self):
+    self.history = deque(maxlen=24)
+    self.since = {}
     self.points = {}
     self.labels = {}
     self.exposure = None
@@ -75,8 +77,7 @@ class RadarClasses:
     self.last = None
 
   def resolve(self, sm, rows, exposure, now, *, valid=True):
-    needs_radar = self.labels or any(row[0] in KINDS for row in rows)
-    points = measured_points(sm, now) if valid and needs_radar else {}
+    points = measured_points(sm, now) if valid else {}
     return self.update(rows, exposure, points, now)
 
   def update(self, rows, exposure, points, now):
@@ -84,23 +85,31 @@ class RadarClasses:
     if self.last is None or not 0 <= now - self.last <= RADAR_AGE:
       self.labels.clear()
       self.matches.clear()
+      self.history.clear()
+      self.points = {}
     self.last = now
-    for key, (_, seen) in list(self.labels.items()):
-      old, new = self.points[key], points.get(key)
-      if new is not None:
-        dt = new.stamp - old.stamp
-        if (0 <= dt <= RADAR_AGE and 0 <= now-seen < HOLD
-            and abs(new.d-old.d-old.v*dt) <= 1.1+4*dt and abs(new.y-old.y) <= .65+7*dt):
-          continue
-      del self.labels[key]
+    since = {}
+    for key, new in points.items():
+      old = self.points.get(key)
+      dt = new.stamp-old.stamp if old else -1.
+      continuous = old is not None and 0 <= dt <= RADAR_AGE and abs(new.d-old.d-old.v*dt) <= 1.1+4*dt and abs(new.y-old.y) <= .65+7*dt
+      since[key] = self.since[key] if continuous else now
+      if not continuous:
+        self.labels.pop(key, None)
+    self.since = since
+    self.labels = {key: label for key, label in self.labels.items() if key in points and 0 <= now-label[1] < HOLD}
     self.points = points
+    scan = (now, points, since)
+    if not self.history or now-self.history[-1][0] >= .045:
+      self.history.append(scan)
     if exposure is not None and 0 <= now-exposure < .65 and exposure != self.exposure:
       self.matches.clear()
       if self.exposure is not None and exposure < self.exposure:
         self.labels.clear()
       self.exposure = exposure
       # Time-align longitudinal range for association only. Render measured coordinates.
-      candidates = [[key for key, p in points.items() if abs(p.stamp-exposure) < RADAR_AGE
+      _, observed, observed_since = min((*self.history, scan), key=lambda sample: abs(sample[0]-exposure))
+      candidates = [[key for key, p in observed.items() if abs(p.stamp-exposure) < RADAR_AGE
                      and abs(p.d+p.v*(exposure-p.stamp)+RADAR_TO_CAMERA-d) < 2 and abs(p.y-y) < 1.2]
                     for _, d, y, *_ in rows]
       users = Counter(key for keys in candidates for key in keys)
@@ -110,10 +119,11 @@ class RadarClasses:
         unique = keys and all(users[key] == 1 for key in keys)
         sources = {key.split(':')[0] for key in keys}
         same = len(keys) == len(sources) and all(
-          abs(points[a].d-points[b].d) < .65 and abs(points[a].y-points[b].y) < .35 and abs(points[a].v-points[b].v) < 1.5
+          abs(observed[a].d-observed[b].d) < .65 and abs(observed[a].y-observed[b].y) < .35 and abs(observed[a].v-observed[b].v) < 1.5
           for j, a in enumerate(keys) for b in keys[j+1:])
-        if unique and same and row[0] in KINDS:
-          key = next((k for k in keys if k in self.labels), keys[0])
+        continuous = [k for k in keys if k in since and since[k] == observed_since[k]]
+        if unique and same and continuous and row[0] in KINDS:
+          key = next((k for k in continuous if k in self.labels), continuous[0])
           for other in keys:
             if other != key:
               self.labels.pop(other, None)

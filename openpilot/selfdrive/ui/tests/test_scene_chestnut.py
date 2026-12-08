@@ -187,3 +187,19 @@ def test_chestnut_temporal_confirmation_is_local_to_lens_and_backend(monkeypatch
   assert not run('wide', 1010, .2)
   assert run('road', 1200, .2)
   assert not run('road', 1800, .2)
+
+
+def test_compact_nano_accepts_upper_strip_lamps_and_people_only_inside_crop():
+  src = np.zeros((360, 640, 3), np.uint8)
+  image, viewport = yolo.padded_input(src)
+  transform = yolo.add_detail_strip(image, viewport, src, overhead=True)
+  top, ox, oy, sx, sy = transform
+  def box(kind, x, y):
+    return dict(kind=kind, score=.6, box=[x, y, x+8, y+6])
+  full = box('traffic light', 0, 0)
+  full['box'] = [ox+40*sx, oy+20*sy, ox+48*sx, oy+26*sy]
+  mapped = yolo.merge_detail_strip([full, box('traffic light', 40, top+20),
+                                    box('person', 66, top+40), box('traffic light', 70, top-2)],
+                                   viewport, transform, overhead=True)
+  assert [det['kind'] for det in mapped] == ['traffic light', 'person']
+  assert mapped[0]['box'] == full['box']

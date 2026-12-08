@@ -43,7 +43,15 @@ export function intentText(data) {
   const distance = nav?.[1];
   const turn = nav && Number.isFinite(distance) ?
     `${nav[0]} · ${distance < 1000 ? distance + ' m' : (distance / 1000).toFixed(1) + ' km'}` : '';
-  return [turn, data.lane, data.reason].filter(Boolean).join('\n');
+  // A single bearing has no measured depth. Show its direction in the HUD.
+  const heads = (data.signalHeads || []).filter(row => Array.isArray(row) && ['bearing','image'].includes(row[0]));
+  const lamps = heads.map(([reference,x,,,color]) => {
+    const offset = reference === 'image' ? x-.5 : x;
+    const arrow = offset < -.08 ? '↖' : offset > .08 ? '↗' : '↑';
+    const lamp = {red:'🔴',yellow:'🟡',green:'🟢',unknown:'🚦'}[color];
+    return lamp ? arrow + lamp : '';
+  });
+  return [turn, data.lane, data.reason, lamps.filter(Boolean).join(' ')].filter(Boolean).join('\n');
 }
 
 export function intentInstruments(data, unit) {

@@ -54,7 +54,7 @@ def test_class_expiry_ambiguity_and_observed_class_change():
   assert memory.update([a], 1.1, {**points(1.1),'frontRadar:6':Point(10.4,1.,0.,1.1)}, 1.1) == ([a], [])
   assert memory.update([a], 1.2, points(1.2), 1.2)[1]
   car = observation('car', 10.)
-  assert memory.update([car], 1.3, points(1.3), 1.3) == ([car], [])
+  assert [r[0] for r in memory.update([car], 1.3, points(1.3), 1.3)[1]] == ['car']
   assert memory.update([b], 2., points(2.), 2.)[1]
   for i in range(1,20):
     t = 2. + i/10
@@ -111,3 +111,18 @@ def test_only_real_measured_ids_and_fresh_corner_scans():
   assert set(measured_points(sm,10.1)) == {'radar:18'}
   radar.leadOne.radar = False
   assert not measured_points(sm,10.1)
+
+
+@pytest.mark.parametrize('broken', [False, True])
+def test_delayed_classification_uses_original_radar_scan(broken):
+  tracker = RadarClasses()
+  key = 'frontRadar:5'
+  row = observation('bus', 20.)
+  for n in range(13):
+    stamp = 1 + n*.05
+    points = {} if broken and n == 6 else {key: Point(20.-n*.4, 1., -8., stamp)}
+    rows, linked = tracker.update([row] if n == 12 else [], 1. if n == 12 else None, points, stamp)
+  if broken:
+    assert rows == [row] and not linked
+  else:
+    assert not rows and linked[0][:5] == ('bus', pytest.approx(15.2+RADAR_TO_CAMERA), 1., None, key)

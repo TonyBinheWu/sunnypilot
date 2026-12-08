@@ -62,7 +62,7 @@ export function cockpitTraffic(model, radar, stamps, now, tracks = [], car = nul
   for(const [index,row] of (sceneObjects || []).slice(0,48).entries()){
     if(!Array.isArray(row))continue;
     const [kind,forward,y,heading,radarKey]=row;
-    const linked=['person','motorcycle'].includes(kind) && typeof radarKey==='string' && /^(?:radar|frontRadar|corner180|corner235|corner430):[0-9]+$/.test(radarKey);
+    const linked=sceneKinds.has(kind) && typeof radarKey==='string' && /^(?:radar|frontRadar|corner180|corner235|corner430):[0-9]+$/.test(radarKey);
     if(!sceneKinds.has(kind)||!Number.isFinite(forward)||forward<(linked?-26+RADAR_TO_CAMERA:1)||forward>(linked?110+RADAR_TO_CAMERA:65)||!Number.isFinite(y)||Math.abs(y)>18)continue;
     const point={id:`device:${index}`, origin:'device_scene', state:'confirmed', kind, x:forward-RADAR_TO_CAMERA,y};
     if(linked){

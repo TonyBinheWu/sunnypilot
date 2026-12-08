@@ -140,3 +140,10 @@ test('radar-backed classes move, merge on reacquisition and expire on the sensor
     assert.deepEqual(feed.read().sceneObjects,[]);
   }
 });
+
+
+test('bearing-only lamps show direction without a guessed range or 3D ground object', () => {
+  const heads=[['bearing',-.3,.1,true,'red',.2],['image',.7,.3,true,'unknown',.5]];
+  assert.equal(intentText({signalHeads:heads}), '↖🔴 ↗🚦');
+  assert.deepEqual(cockpitTraffic(null,null,{},100,[],null,[],[],heads),[]);
+});
