@@ -83,7 +83,7 @@ def _slot(d, y, lines, measured_side=False):
   return None
 
 
-def scene_slots(scene, tracks, model, radar, now, boot_now=None):
+def scene_slots(scene, tracks, model, radar, now, boot_now=None, *, adrv_only=False):
   if model is not None and not _fresh(model.timestampEof, now, 250_000_000):
     model = None
   candidates = []
@@ -92,6 +92,10 @@ def scene_slots(scene, tracks, model, radar, now, boot_now=None):
     if boot_now is None or _fresh(observations.exposureBootNanos, boot_now, 650_000_000):
       for p in islice(observations.objects, 24):
         kind = str(p.kind)
+        # An unsupported camera class cannot occupy an ADRV slot. Let a
+        # measured radar contact, or another encodable vehicle, compete for it.
+        if adrv_only and kind in ('bicycle', 'motorcycle', 'person'):
+          continue
         if kind in ('car', 'van', 'bus', 'truck', 'motorcycle', 'bicycle', 'person') and 1.62 <= p.forward <= 65:
           candidates.append((p.forward - 1.52, p.right, kind, False))
   if tracks is not None and tracks.valid and _fresh(tracks.logMonoTime, now, 350_000_000):

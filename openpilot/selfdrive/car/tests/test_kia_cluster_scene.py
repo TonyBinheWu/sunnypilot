@@ -78,3 +78,17 @@ def test_adjacent_radar_tracks_fill_four_distinct_slots_through_missing_outer_st
   assert {k: v[0] for k, v in slots.items()} == {"LR": 11, "RR": 16, "LF": 17, "RF": 12}
   model.laneLineProbs = [.1, .1, .95, .1]
   assert set(scene_slots(None, None, model, radar, NOW)) == {"LR", "RR"}
+
+
+def test_ev6_adrv_keeps_all_four_corner_targets_when_camera_sees_riders():
+  tracks = log.Event.new_message(valid=True, logMonoTime=NOW)
+  data = tracks.init('liveTracks')
+  data.hasDisplayData = True
+  data.displayPoints = [dict(radarSource='corner430', measured=True, dRel=d, yRel=y)
+                        for d, y in ((4, 3), (5, -3), (-8, 3), (-9, -3))]
+  msg = camera([('motorcycle', 5.52, -3., None), ('person', 4.52, 3., None)])
+  slots = scene_slots(msg, tracks, None, None, NOW, BOOT, adrv_only=True)
+  assert slots == {'LF': (4., 3., 'box'), 'RF': (5., 3., 'box'),
+                   'LR': (8., 3., 'box'), 'RR': (9., 3., 'box')}
+  assert not scene_slots(msg, None, None, None, NOW, BOOT, adrv_only=True)
+  assert scene_slots(msg, tracks, None, None, NOW, BOOT)['LF'][2] == 'motorcycle'

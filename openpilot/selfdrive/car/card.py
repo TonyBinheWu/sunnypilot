@@ -489,6 +489,7 @@ class Car:
           self.CI.CS.cluster_scene_slots = (kia_cluster_scene.scene_slots(
             self.scene_event, self.scene_tracks, model_v2, radar_state, now_nanos,
             None if REPLAY else time.clock_gettime_ns(getattr(time, 'CLOCK_BOOTTIME', time.CLOCK_MONOTONIC)),
+            adrv_only=getattr(self.CI.CC, 'ev6_mode0_display', False),
           ) if CS.canValid and not CS.canTimeout else {})
       native_cancelled = CS.cruiseCancelState and (CC.leftBlinker or CC.rightBlinker or CC.assistantLaneSignalId)
       if native_cancelled or (CC.assistantLaneSignalId and not (CC.latActive and model_v2 is not None and
