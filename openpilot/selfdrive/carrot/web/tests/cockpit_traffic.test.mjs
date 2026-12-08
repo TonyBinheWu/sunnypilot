@@ -62,3 +62,22 @@ test('a turn cue expires when the route ends or instructions stop updating', asy
   assert.equal(navigationCue(nav,2000),'');
   assert.equal(navigationCue({...nav,nGoPosDist:0},20),'');
 });
+
+test('two close measured tracks pass the ego car while a third stays behind', async () => {
+  const {clusterProjection}=await import('../src/features/cockpit/kia_cluster.js');
+  const project=clusterProjection(840,400);
+  for(const x of [-18,-6,-.5,0,.5,1,8,19]){
+    const cars=[[41,x,3.1],[42,x-1.5,3.2],[43,-20,-3.5]];
+    const leads=cars.map(([radarTrackId,dRel,yRel])=>({status:true,radar:true,radarTrackId,dRel,yRel}));
+    const traffic=cockpitTraffic(null,{leadsLeft:leads.slice(0,2),leadsRight:leads.slice(2)},stamps,25);
+    assert.equal(traffic.length,3);
+    for(const [id,d,y] of cars){
+      const target=traffic.find(t=>t.id===`radar:${id}`);
+      assert.equal(target.x,d);
+      const [px,py]=project(d,-y);
+      assert.ok(px>0 && px<840 && py>0 && py<400);
+      assert.equal(px<420,y>0);
+      assert.equal(py>project(0,0)[1],d<0);
+    }
+  }
+});

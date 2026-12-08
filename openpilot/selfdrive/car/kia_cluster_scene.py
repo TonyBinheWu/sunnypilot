@@ -38,7 +38,7 @@ def _boundaries(model):
   return lines
 
 
-def _slot(d, y, lines):
+def _slot(d, y, lines, measured_side=False):
   if not (isfinite(d) and abs(y) <= 12.7):
     return None
   if d < 0:
@@ -63,6 +63,16 @@ def _slot(d, y, lines):
         return side, y - (left+right)/2
       if (side == 'LF' and y < -.1) or (side == 'RF' and y > .1):
         return side, abs(y)
+  # An outer stripe often falls outside the camera view during an overtake.
+  # Bound measured radar positions by the two visible ego stripes at this range.
+  if measured_side and len(bounds) == 4:
+    outer_left, left, right, outer_right = bounds
+    if left is not None and right is not None and 2.4 <= right - left <= 5:
+      width = right - left
+      if outer_left is None and y < 0 and left - width + .3 < y < left - .3:
+        return 'LF', abs(y)
+      if outer_right is None and y > 0 and right + .3 < y < right + width - .3:
+        return 'RF', abs(y)
   # At parking distances the immediate physical front and flanks are meaningful
   # even without painted lanes. Do not extrapolate this corridor down the road.
   if d <= 6 and not any(b is not None for b in bounds):
@@ -83,23 +93,23 @@ def scene_slots(scene, tracks, model, radar, now, boot_now=None):
       for p in islice(observations.objects, 24):
         kind = str(p.kind)
         if kind in ('car', 'van', 'bus', 'truck', 'motorcycle', 'bicycle', 'person') and 1.62 <= p.forward <= 65:
-          candidates.append((p.forward - 1.52, p.right, kind))
+          candidates.append((p.forward - 1.52, p.right, kind, False))
   if tracks is not None and tracks.valid and _fresh(tracks.logMonoTime, now, 350_000_000):
     points, _ = corner_observations(tracks.liveTracks, now * 1e-9)
-    candidates.extend((d, y, 'box') for d, y in points)
+    candidates.extend((d, y, 'box', True) for d, y in points)
   if radar is not None and _fresh(radar.mdMonoTime, now, 250_000_000) and healthy_radar(radar.radarErrors):
     for p in chain((radar.leadOne, radar.leadTwo), islice(radar.leadsCenter, 24), islice(radar.leadsLeft, 24), islice(radar.leadsRight, 24)):
       if p.status and (p.dRel >= 1 or (p.dRel < 0 and p.radar)):
-        candidates.append((p.dRel, -p.yRel, 'box'))
+        candidates.append((p.dRel, -p.yRel, 'box', p.radar))
   if model is not None:
-    candidates.extend((p.x[0] - 1.52, p.y[0], 'box') for p in model.leadsV3 if p.prob > .5 and len(p.x) and len(p.y) and p.x[0] >= 1.62)
+    candidates.extend((p.x[0] - 1.52, p.y[0], 'box', False) for p in model.leadsV3 if p.prob > .5 and len(p.x) and len(p.y) and p.x[0] >= 1.62)
   lines = _boundaries(model) if candidates else ()
   slots = {}
   classified_positions = {}
-  for d, y, kind in candidates:
+  for d, y, kind, measured_side in candidates:
     if kind == 'box' and any(abs(d-x) < 2 and abs(y-r) < 1.2 for x, r in classified_positions.values()):
       continue
-    location = _slot(d, y, lines)
+    location = _slot(d, y, lines, measured_side)
     if location is None:
       continue
     side, lateral = location

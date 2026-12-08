@@ -4,6 +4,7 @@ import {createCockpitSceneActivity} from '../features/cockpit/scene_activity.js'
 import {cockpitPerceptionReport,modelPerceptionSource} from '../features/cockpit/perception_status.js';
 import {installCockpitDialogHeaders,closeEmbeddedDialog} from '../features/cockpit/interactions.js';
 import {nightAppearance,readAppearance,setCockpitTextScale,tireLabels} from '../features/cockpit/appearance.js';
+import {drawKiaCluster} from '../features/cockpit/kia_cluster.js';
 import {cockpitTraffic} from '../features/cockpit/traffic.js';
 import {trackingReport} from '../features/drive/contents/vision/hud/perception_scene.js';
 import {combineParking,vehicleParkingSource} from '../features/drive/contents/vision/hud/vehicle_parking.js';
@@ -270,6 +271,21 @@ document.querySelectorAll('button[data-panel]').forEach(button => button.onclick
 // parent-only expansion had model/radar data but no classified camera objects.
 function expand(){$('apps').close();panel('vision');}
 $('expand').onclick=expand;$('sceneMode').onclick=expand;
+function selectClusterStyle(style) {
+  document.body.dataset.clusterStyle=style==='kia'?'kia':'standard';
+  for(const button of document.querySelectorAll('button[data-cluster-style]')){
+    const selected=button.dataset.clusterStyle===document.body.dataset.clusterStyle;
+    button.setAttribute('aria-pressed',String(selected));
+    button.classList.toggle('current',selected);
+  }
+}
+let clusterStyle='standard';
+try { clusterStyle=localStorage.getItem('carrot_cockpit_cluster_style'); } catch {}
+selectClusterStyle(clusterStyle);
+document.querySelectorAll('button[data-cluster-style]').forEach(button=>button.onclick=()=>{
+  selectClusterStyle(button.dataset.clusterStyle);
+  try { localStorage.setItem('carrot_cockpit_cluster_style',button.dataset.clusterStyle); } catch {}
+});
 let appearance=readAppearance(localStorage),appliedAppearance=null,appliedNight=null;
 function applyAppearance(){
   const night=nightAppearance(appearance);if(appearance===appliedAppearance&&night===appliedNight)return;appliedAppearance=appearance;appliedNight=night;document.body.classList.toggle('night',night);
@@ -377,7 +393,8 @@ function render(){
   drivingIntent.update(!paused && transportPhase === 'connected' && (webVision || previewVisible));
   const intent = displayIntent();
   if (frameWindow) frameWindow.CarrotCockpitDrivingIntent = displayIntent;
-  sceneActivity.sync(frameWindow,webVision&&!document.hidden&&!paused&&!document.body.classList.contains('scene-full'));
+  const kiaCluster=view==='vision' && document.body.dataset.clusterStyle==='kia' && !document.body.classList.contains('advanced-vision');
+  sceneActivity.sync(frameWindow,!kiaCluster&&webVision&&!document.hidden&&!paused&&!document.body.classList.contains('scene-full'));
   const report=cockpitPerceptionReport(frameWindow);
   if($('visionTools').textContent!=='視覺設定')$('visionTools').textContent='視覺設定';$('visionTools').dataset.attention=String(!report.camera||report.objects.enabled!==true||['load_error','inference_error','unsupported'].includes(report.objects.status));$('visionTools').title=report.summary;$('visionTools').setAttribute('aria-label',`視覺設定：${report.summary}`);$('advancedVisionTools').textContent=document.body.classList.contains('advanced-vision')?'收起進階影像工具':'進階影像工具';
   $('visionDiagnostic').textContent=report.summary;
@@ -449,6 +466,18 @@ function render(){
     syncSplit();
   }
   applyAppearance();
+  if(kiaCluster){
+    const now=performance.now(), car=state.get('carState'), stamp=state.stamp('carState');
+    const validCar=car?.canValid && !car.canTimeout && !car._sourceInvalid && Number.isFinite(stamp) && now>=stamp && now-stamp<=500;
+    $('kiaSpeed').textContent=speedValue(intent?.speedKph);
+    $('kiaCruise').textContent=speedValue(intent?.cruiseKph);
+    $('kiaLimit').textContent=speedValue(intent?.limitKph);
+    $('kiaGear').textContent=validCar?$('gear').textContent:'—';
+    const stamps={carState:stamp,modelV2:state.stamp('modelV2'),radarState:state.stamp('radarState')};
+    const traffic=cockpitTraffic(model,radar,stamps,now,[],car,intent?.corners);
+    const freshModel=!model?._sourceInvalid && Number.isFinite(stamps.modelV2) && now>=stamps.modelV2 && now-stamps.modelV2<=500;
+    drawKiaCluster($('kiaRoad'),traffic,freshModel?model:null,validCar?car:null,skin,vehicleLamps(car,!validCar,now),document.body.classList.contains('night'));
+  }
   const c=$('scene'),r=previewBounds;
   if(!r.width||!r.height||visibleCore()==='vision'){vehicleParking.update(false);preview3d?.pause();return;}
   const scale=Math.min(devicePixelRatio||1,1.5),w=Math.max(1,Math.round(r.width*scale)),h=Math.max(1,Math.round(r.height*scale));if(c.width!==w||c.height!==h){c.width=w;c.height=h;}ctx.setTransform(scale,0,0,scale,0,0);
@@ -473,10 +502,10 @@ function render(){
     previewOwner=factory;preview3d=factory(document,coreWindow());$('scene-surface').appendChild(preview3d.canvas);
   }}
   const rearPoints=preview.tracks.filter(o=>o.rearRadar);
-  const view=camera||(rearPoints.length?{roadOverview:true,rearPoints}:null);
-  const rendered=!!preview3d?.render(w,h,preview,{night,view,skin,lamps});
+  const previewCamera=camera||(rearPoints.length?{roadOverview:true,rearPoints}:null);
+  const rendered=!!preview3d?.render(w,h,preview,{night,view:previewCamera,skin,lamps});
   c.hidden=rendered;
-  if(!rendered)drawDrivingScene(ctx,r.width,r.height,preview,{camera:view,night,drawEgo:(context,project)=>drawCockpitVehicle(context,project,{skin,lamps}),text:(k,f)=>({scene_kind_person:'行人',scene_kind_motorcycle:'機車',scene_kind_bicycle:'自行車',scene_kind_bus:'公車',scene_kind_truck:'貨車'})[k]||f});
+  if(!rendered)drawDrivingScene(ctx,r.width,r.height,preview,{camera:previewCamera,night,drawEgo:(context,project)=>drawCockpitVehicle(context,project,{skin,lamps}),text:(k,f)=>({scene_kind_person:'行人',scene_kind_motorcycle:'機車',scene_kind_bicycle:'自行車',scene_kind_bus:'公車',scene_kind_truck:'貨車'})[k]||f});
   if(camera)vehicleParking.drawn(observed,preview);
 }
 async function modeRead(){try{const r=await fetch('/api/params_bulk?names=MyDrivingMode,MyDrivingModeAuto',{cache:'no-store'});if(!r.ok)throw Error();const d=await r.json();currentMode=Number(d.values?.MyDrivingMode);document.querySelectorAll('[data-mode]').forEach(b=>b.classList.toggle('current',Number(b.dataset.mode)===currentMode));$('profileStatus').textContent=Number(d.values?.MyDrivingModeAuto)>0?'自動駕駛模式目前開啟，實際模式可能依路況切換。':'選擇後會先確認；此處只在停車 P 檔開放修改。';}catch{$('profileStatus').textContent='無法讀取模式，請確認車機連線。';currentMode=null;}}

@@ -63,3 +63,18 @@ def test_default_kia_scope():
   assert enabled(cp, params)
   cp.passive = True
   assert not enabled(cp, params)
+
+
+def test_adjacent_radar_tracks_fill_four_distinct_slots_through_missing_outer_stripes():
+  model = log.ModelDataV2.new_message(timestampEof=NOW)
+  model.laneLineProbs = [.1, .95, .95, .1]
+  model.laneLines = [dict(x=[0, 50], y=[y, y+1.]) for y in (-5.4, -1.8, 1.8, 5.4)]
+  radar = log.RadarState.new_message(mdMonoTime=NOW)
+  def target(d, y, measured=True):
+    return dict(status=True, radar=measured, dRel=d, yRel=y)
+  radar.leadsLeft = [target(-11, 3), target(17, 3), target(9, 3, False)]
+  radar.leadsRight = [target(-16, -3), target(12, -4), target(8, -8)]
+  slots = scene_slots(None, None, model, radar, NOW)
+  assert {k: v[0] for k, v in slots.items()} == {"LR": 11, "RR": 16, "LF": 17, "RF": 12}
+  model.laneLineProbs = [.1, .1, .95, .1]
+  assert set(scene_slots(None, None, model, radar, NOW)) == {"LR", "RR"}

@@ -11,10 +11,13 @@ function near(a, b) {
 // Match the bounds, axes and observation priority of C4 reality_scene.vehicle_points.
 export function cockpitTraffic(model, radar, stamps, now, tracks = [], car = null, corners = []) {
   const vehicles = [];
-  function add(id, x, y, rearRadar=false) {
-    if (!Number.isFinite(x) || !Number.isFinite(y) || (rearRadar ? x < -26 || x >= 1 : x < 1 || x > 110) || Math.abs(y) > 18) return;
-    const point = {id, x, y, kind: 'unknown', nativeVehicleMarker: true, ...(rearRadar ? {rearRadar:true} : {})};
-    if (!vehicles.some(other => near(point, other))) vehicles.push(point);
+  function add(id, x, y, rearRadar=false, radarId=null, measured=false) {
+    if (!Number.isFinite(x) || !Number.isFinite(y) || (rearRadar ? x < -26 || x >= 1 : x < (measured ? 0 : 1) || x > 110) || Math.abs(y) > 18) return;
+    const point = {id: radarId === null ? id : `radar:${radarId}`, x, y, kind: 'unknown', nativeVehicleMarker: true, ...(rearRadar ? {rearRadar:true} : {})};
+    const match = vehicles.find(other => radarId !== null && other.id === point.id ||
+      near(point, other) && (radarId === null || !other.id.startsWith('radar:')));
+    if (!match) vehicles.push(point);
+    else if (radarId !== null) match.id = point.id;
   }
   if (fresh(car, stamps.carState, now) && car.canValid && !car.canTimeout) {
     for (const [prefix, sign] of [['displayRearLeft', -1], ['displayRearRight', 1]]) {
@@ -24,7 +27,9 @@ export function cockpitTraffic(model, radar, stamps, now, tracks = [], car = nul
   }
   if (fresh(radar, stamps.radarState, now) && !faultFlags.some(flag => radar.radarErrors?.[flag])) {
     function addLead(id, lead) {
-      if (lead?.status === true && Number.isFinite(lead.yRel)) add(id, lead.dRel, -lead.yRel, lead.radar===true && lead.dRel<0);
+      if (lead?.status !== true || !Number.isFinite(lead.yRel)) return;
+      const trackId = lead.radar === true && Number.isInteger(lead.radarTrackId) && lead.radarTrackId > 0 ? lead.radarTrackId : null;
+      add(id, lead.dRel, -lead.yRel, lead.radar===true && lead.dRel<0, trackId, lead.radar===true);
     }
     for (const slot of ['leadOne', 'leadTwo']) addLead(slot, radar[slot]);
     for (const slot of ['leadsCenter', 'leadsLeft', 'leadsRight']) {
