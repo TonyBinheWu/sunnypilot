@@ -8,8 +8,23 @@ function near(a, b) {
   return Math.abs(a.x - b.x) < 2 && Math.abs(a.y - b.y) < 1.2;
 }
 
+const carBodies = new Set(['van','car','vehicle','truck','bus']);
+const sceneKinds = new Set(['car','van','bus','truck','person','motorcycle','bicycle']);
+const RADAR_TO_CAMERA = 1.52;
+
+function nearest(points, target, compatible = () => true) {
+  let best = -1, distance = Infinity;
+  for (let i=0; i<points.length; i++) {
+    const p=points[i];
+    if (!compatible(p) || !near(p,target)) continue;
+    const d=(p.x-target.x)**2+(p.y-target.y)**2;
+    if(d<distance){best=i;distance=d;}
+  }
+  return best;
+}
+
 // Match the bounds, axes and observation priority of C4 reality_scene.vehicle_points.
-export function cockpitTraffic(model, radar, stamps, now, tracks = [], car = null, corners = []) {
+export function cockpitTraffic(model, radar, stamps, now, tracks = [], car = null, corners = [], sceneObjects = null, signalHeads = []) {
   const vehicles = [];
   function add(id, x, y, rearRadar=false, radarId=null, measured=false) {
     if (!Number.isFinite(x) || !Number.isFinite(y) || (rearRadar ? x < -26 || x >= 1 : x < (measured ? 0 : 1) || x > 110) || Math.abs(y) > 18) return;
@@ -27,7 +42,7 @@ export function cockpitTraffic(model, radar, stamps, now, tracks = [], car = nul
   }
   if (fresh(radar, stamps.radarState, now) && !faultFlags.some(flag => radar.radarErrors?.[flag])) {
     function addLead(id, lead) {
-      if (lead?.status !== true || !Number.isFinite(lead.yRel)) return;
+      if (lead?.status !== true || (sceneObjects !== null && lead.radar !== true) || !Number.isFinite(lead.yRel)) return;
       const trackId = lead.radar === true && Number.isInteger(lead.radarTrackId) && lead.radarTrackId > 0 ? lead.radarTrackId : null;
       add(id, lead.dRel, -lead.yRel, lead.radar===true && lead.dRel<0, trackId, lead.radar===true);
     }
@@ -36,20 +51,50 @@ export function cockpitTraffic(model, radar, stamps, now, tracks = [], car = nul
       (radar[slot] || []).slice(0, 24).forEach((lead, index) => addLead(slot + index, lead));
     }
   }
-  if (fresh(model, stamps.modelV2, now)) {
+  if (sceneObjects === null && fresh(model, stamps.modelV2, now)) {
     (model.leadsV3 || []).forEach((lead, index) => {
       if (lead?.prob > 0.5) add('model' + index, lead.x?.[0], lead.y?.[0]);
     });
   }
   corners.forEach(([x,y], index) => add('corner' + index, x, y, x < 1));
   const observations = tracks.filter(t => !['native_lead_reference', 'driving_model_lead'].includes(t.origin));
-  const classified = observations.filter(t => ['car','bus','truck','motorcycle','bicycle'].includes(t.kind) && t.state === 'confirmed');
-  const rearMatches = new Set();
-  const remaining = vehicles.filter(v => {
-    const match = classified.find(t => near(t, v));
-    if (match && v.rearRadar) rearMatches.add(match);
-    return !match;
-  });
-  const visible = observations.filter(t => t.state !== 'predicted' || !remaining.some(v => near(t, v)));
-  return [...visible.map(t => rearMatches.has(t) ? {...t, rearRadar: true} : t), ...remaining].sort((a, b) => b.x - a.x);
+  const camera = [];
+  for(const [index,row] of (sceneObjects || []).slice(0,24).entries()){
+    if(!Array.isArray(row))continue;
+    const [kind,forward,y,heading]=row;
+    if(!sceneKinds.has(kind)||!Number.isFinite(forward)||forward<1||forward>65||!Number.isFinite(y)||Math.abs(y)>18)continue;
+    const point={id:`device:${index}`, origin:'device_scene', state:'confirmed', kind, x:forward-RADAR_TO_CAMERA,y};
+    if(Number.isFinite(heading))point.heading=heading;
+    // The browser may independently track this object. Consume at most one
+    // compatible track, keeping a rider separate from their motorcycle.
+    const i=nearest(observations,point,t=>t.kind===kind||t.kind==='unknown'||
+      (carBodies.has(t.kind)&&carBodies.has(kind)));
+    if(i>=0){
+      const sibling=observations.splice(i,1)[0];
+      point.id=`device-browser:${sibling.id}`;
+    }
+    camera.push(point);
+  }
+  const visible=[];
+  for(const track of [...camera,...observations]){
+    if(track.state==='confirmed' && sceneKinds.has(track.kind)){
+      const i=nearest(vehicles,track);
+      if(i>=0){
+        const match=vehicles.splice(i,1)[0];
+        const aligned=track.origin==='device_scene'?{...track,x:match.x,y:match.y}:track;
+        visible.push(match.rearRadar?{...aligned,rearRadar:true}:aligned);
+      }else visible.push(track);
+    }else if((sceneObjects===null || track.kind!=='unknown') &&
+             (track.state!=='predicted' || !vehicles.some(v=>near(v,track))))visible.push(track);
+  }
+  for(const [i,row] of signalHeads.entries()){
+    if(!Array.isArray(row))continue;
+    const [d,y,height,horizontal,color,fraction]=row;
+    if(!Number.isFinite(d)||d<=2||d>=95||!Number.isFinite(y)||Math.abs(y)>=28||
+       !Number.isFinite(height)||height<2||height>12||typeof horizontal!=='boolean'||
+       !['unknown','green','yellow','red'].includes(color)||!Number.isFinite(fraction)||fraction<0||fraction>1)continue;
+    visible.push({id:`head:${i}`,kind:'traffic light',origin:'device_signal',state:'confirmed',
+      x:d-RADAR_TO_CAMERA,y,height,horizontal,color,fraction});
+  }
+  return [...visible,...vehicles].sort((a,b)=>b.x-a.x);
 }

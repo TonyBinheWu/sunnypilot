@@ -2,7 +2,7 @@ import * as T from 'three';
 import {parkingObservation, parkingDistanceText, parkingWheelTicks} from './parking_environment.js';
 import {createEgoVehicle3D} from '../../../../cockpit/ego_vehicle_3d.js';
 import {createRoadLibrary} from './road_model_library.js';
-import {metricSize,roadModelKind,roadModelLod} from './road_model_selection.js';
+import {displayHeading,metricSize,roadModelKind,roadModelLod} from './road_model_selection.js';
 import {createGpuSceneReceiver} from './gpu_scene_receiver.js';
 import {createSceneModels} from './scene_3d_models.js';
 import {surroundingTargets} from './scene_objects.js';
@@ -14,8 +14,8 @@ const finite=n=>typeof n==='number'&&Number.isFinite(n);
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 export function sceneTargets(scene){
   return (scene?.tracks??[...surroundingTargets(scene?.radar),...(scene?.vision?.objects||[]),...(scene?.road?.objects||[])])
-    .filter(o=>o&&(!o.state||o.state==='confirmed'||o.state==='predicted')&&(o.kind==='unknown'||ROAD_CLASSES.includes(o.kind)||roadModelKind(o)!==null)
-      &&finite(o.x)&&finite(o.y)&&(o.x>0||(o.rearRadar===true&&o.x>=-26))&&o.x<=(o.nativeVehicleMarker?110:75)&&Math.abs(o.y)<=20).slice(0,80);
+    .filter(o=>o&&(!o.state||o.state==='confirmed'||o.state==='predicted')&&(o.origin==='device_signal'||o.kind==='unknown'||ROAD_CLASSES.includes(o.kind)||roadModelKind(o)!==null)
+      &&finite(o.x)&&finite(o.y)&&(o.x>0||(o.origin==='device_scene'&&o.x>=-.52)||(o.rearRadar===true&&o.x>=-26))&&o.x<=(o.nativeVehicleMarker||o.origin==='device_signal'?110:75)&&Math.abs(o.y)<=(o.origin==='device_signal'?28:20)).slice(0,80);
 }
 export {sceneCamera} from '../../../../cockpit/scene_camera.js';
 import {sceneCamera} from '../../../../cockpit/scene_camera.js';
@@ -36,9 +36,9 @@ export function roadRibbon(path,left,right,{behind=false}={}){
   }return out;
 }
 
-export function createDrivingScene3D(doc,target,{onChange=()=>{},scenery=null,rendererFactory=options=>new T.WebGLRenderer(options)}={}){
+export function createDrivingScene3D(doc,target,{onChange=()=>{},scenery=null,localScene=false,rendererFactory=options=>new T.WebGLRenderer(options)}={}){
   const canvas=doc.createElement('canvas');canvas.className='tesla-scene tesla-scene-3d';canvas.hidden=true;canvas.setAttribute('aria-label','即時 3D 駕駛視覺');
-  if(target.__CARROT_BOOTSTRAP__?.visionGpuScene===true){
+  if(!localScene && target.__CARROT_BOOTSTRAP__?.visionGpuScene===true){
     const receiver=createGpuSceneReceiver(target,canvas);
     const pause=()=>{receiver.update(false);canvas.hidden=true;};
     return {canvas,pause,render(width,height,data,options={}){
@@ -264,11 +264,20 @@ export function createDrivingScene3D(doc,target,{onChange=()=>{},scenery=null,re
       let shadowCount=0;placeShadow(shadowCount++,0,0,0,5.2*(skin?.scale?.[0]||1),2.4*(skin?.scale?.[1]||1));
       for(const [i,o] of objects.entries()){
         const key=o.trackingId!==undefined?o.id:`${o.source||'observation'}:${o.id??i}:${o.kind}`;visible.add(key);let node=objectNodes.get(key);
+        if(o.origin==='device_signal'){
+          const kind='signalHead:'+o.color;
+          if(node&&node.userData.poolKind!==kind)changeKind(node,kind);
+          if(!node){node=acquire(kind);objectNodes.set(key,node);}
+          node.position.set(o.x,o.y,o.height);
+          node.rotation.x=o.horizontal?Math.PI/2:0;
+          if(node.children[1])node.children[1].position.z=(.5-o.fraction)*1.35;
+          continue;
+        }
         const modelKind=roadModelKind(o);
-        const fallback=['sedan','suv','mpv','pickup'].includes(modelKind)?'car':modelKind==='cone'?'traffic cone':(modelKind||(o.nativeVehicleMarker?'car':o.kind));
+        const fallback=['sedan','suv','mpv','pickup'].includes(modelKind)?'car':modelKind==='cone'?'traffic cone':(modelKind||(o.nativeVehicleMarker?'radarBox':o.kind));
         if(node&&node.userData.poolKind!==fallback)changeKind(node,fallback);
         if(!node){node=acquire(fallback);objectNodes.set(key,node);}
-        node.position.set(o.x,o.y,0);node.rotation.z=o.heading??0;appearance(node,o.state==='predicted');
+        node.position.set(o.x,o.y,0);node.rotation.z=displayHeading(o);appearance(node,o.state==='predicted');
         if(modelKind)library.ensure();
         const level=roadModelLod(Math.hypot(o.x,o.y),quality==='low',node.userData.roadLod);
         const asset=modelKind&&library.get(modelKind,level);

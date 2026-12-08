@@ -121,3 +121,26 @@ def test_manager_starts_actual_dynamic_3d_mode(started, view, loading, lat2v, ex
   ns = {'lat2v_enabled': lambda *_: lat2v}
   exec(compile(ast.fix_missing_locations(tree), str(source), 'exec'), ns)
   assert ns['driving_scene_objects'](started, NS(get=lambda key, return_default: view, get_bool=lambda key: loading), None) is expected
+
+
+def test_cockpit_uses_same_located_classes_as_c4_and_expires_at_exposure(tmp_path, monkeypatch):
+  from openpilot.selfdrive.ui.onroad import scene_objects as scene
+  path = tmp_path / 'objects.json'
+  monkeypatch.setattr(scene, 'PACKET', path)
+  monkeypatch.setattr(scene, 'camera_clock', lambda: 4.25)
+  packet = dict(eof=2_000_000_000, bootEof=4_000_000_000, sources={}, unplaced={'person': 3},
+                objects=[['person', 12, -2, None], ['motorcycle', 13, -2, 0.5], ['car', 1000, 2, None]],
+                signalHeads={'road': [2, [0, 0], [[25, 1, 6, True, 'red', .2]]]})
+  path.write_text(json.dumps(packet))
+  rows, ttl, lights, lamp_ttl = scene.cockpit_classifications(2.2)
+  actors, _, _, signals = scene.read_scene(2.2, include_signals=True)
+  assert rows == list(actors) and len(rows) == 2 and 399 <= ttl <= 400
+  assert lights == list(signals) and len(lights) == 1 and 349 <= lamp_ttl <= 350
+  assert scene.cockpit_classifications(2.7) == ([], 0, [], 0)
+
+
+def test_lens_class_disagreement_does_not_duplicate_a_vehicle_or_hide_a_rider():
+  road = (sample('road', 3), [('truck', 18., 2., None), ('motorcycle', 8., -2., None)], {})
+  wide = (sample('wide', 3), [('car', 18.4, 2.1, None), ('bus', 23., 2., None),
+                              ('motorcycle', 8., -2., None), ('person', 8., -2., None)], {})
+  assert [row[0] for row in objects.combine([wide, road])['objects']] == ['truck', 'motorcycle', 'bus', 'person']

@@ -1,3 +1,4 @@
+import {drawSceneObject} from '../drive/contents/vision/hud/driving_scene.js';
 import {drawCockpitVehicle} from './vehicle.js';
 
 // Keep the view fixed while cars pass. Positive x is forward and positive y is right.
@@ -54,9 +55,13 @@ export function drawKiaCluster(canvas, traffic, model, car, skin, lamps, night) 
     }
     ctx.stroke();
   });
-  for(const t of traffic)if(t.x>=0)marker(ctx,project,t.x,t.y,night);
+  function drawTarget(t){
+    if(t.kind==='unknown')marker(ctx,project,t.x,t.y,night);
+    else drawSceneObject(ctx,project,t,{night,labels:false});
+  }
+  for(const t of traffic)if(t.x>=0)drawTarget(t);
   drawCockpitVehicle(ctx,project,{skin,lamps});
-  for(const t of traffic)if(t.x<0)marker(ctx,project,t.x,t.y,night);
+  for(const t of traffic)if(t.x<0)drawTarget(t);
   for(const [sign,active] of [[-1,car?.leftBlindspot],[1,car?.rightBlindspot]]){
     if(active!==true)continue;
     const [cx,cy]=project(-1.6,sign*.7);

@@ -474,7 +474,7 @@ function render(){
     $('kiaLimit').textContent=speedValue(intent?.limitKph);
     $('kiaGear').textContent=validCar?$('gear').textContent:'—';
     const stamps={carState:stamp,modelV2:state.stamp('modelV2'),radarState:state.stamp('radarState')};
-    const traffic=cockpitTraffic(model,radar,stamps,now,[],car,intent?.corners);
+    const traffic=cockpitTraffic(model,radar,stamps,now,[],car,intent?.corners,intent?.sceneObjects ?? [],intent?.signalHeads);
     const freshModel=!model?._sourceInvalid && Number.isFinite(stamps.modelV2) && now>=stamps.modelV2 && now-stamps.modelV2<=500;
     drawKiaCluster($('kiaRoad'),traffic,freshModel?model:null,validCar?car:null,skin,vehicleLamps(car,!validCar,now),document.body.classList.contains('night'));
   }
@@ -486,7 +486,7 @@ function render(){
   $('sceneTurn').hidden=!cue;
   $('sceneTurn').textContent=cue;
   const parkingAssist=coreWindow()?.CarrotWebSettingsState?.vision_parking_assist===true;
-  const preview={model:t.parked&&!parkingAssist?null:model,radar,tracks:cockpitTraffic(model,radar,{modelV2:state.stamp('modelV2'),radarState:state.stamp('radarState'),carState:state.stamp('carState')},at,[],car,intent?.corners)};
+  const preview={model:t.parked&&!parkingAssist?null:model,radar,tracks:cockpitTraffic(model,radar,{modelV2:state.stamp('modelV2'),radarState:state.stamp('radarState'),carState:state.stamp('carState')},at,[],car,intent?.corners,intent?.sceneObjects ?? [],intent?.signalHeads)};
   const camera=t.parked&&parkingAssist?{...PARKING_VIEW}:null,night=document.body.classList.contains('night');
   vehicleParking.update(!!camera&&coreWindow()?.__CARROT_BOOTSTRAP__?.vehicleParkingScene===true&&!document.hidden&&!paused);
   const observed=vehicleParking.sample();
@@ -499,7 +499,7 @@ function render(){
   const lamps=vehicleLamps(car,!car,at);
   const factory=coreWindow()?.CarrotCreateDrivingScene3D;
   if(previewOwner!==factory){releasePreview();if(factory){
-    previewOwner=factory;preview3d=factory(document,coreWindow());$('scene-surface').appendChild(preview3d.canvas);
+    previewOwner=factory;preview3d=factory(document,coreWindow(),{localScene:true});$('scene-surface').appendChild(preview3d.canvas);
   }}
   const rearPoints=preview.tracks.filter(o=>o.rearRadar);
   const previewCamera=camera||(rearPoints.length?{roadOverview:true,rearPoints}:null);

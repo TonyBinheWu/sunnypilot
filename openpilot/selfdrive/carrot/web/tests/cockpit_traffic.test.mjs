@@ -81,3 +81,36 @@ test('two close measured tracks pass the ego car while a third stays behind', as
     }
   }
 });
+
+test('C4 observations replace colocated camera and measured radar once, independently of vehicle ID order', async () => {
+  const {roadModelKind}=await import('../src/features/drive/contents/vision/hud/road_model_selection.js');
+  const detected=[['motorcycle',11.52,-2,null],['person',12.52,-2,.4],['bus',25,4,null],['truck',40,4,null]];
+  const local=[{id:'bike',kind:'motorcycle',state:'confirmed',x:10.2,y:-2},{id:'rider',kind:'person',state:'confirmed',x:11,y:-2}];
+  const radar={leadsLeft:[[10,1],[11,2],[16,3]].map(([dRel,radarTrackId])=>({dRel,yRel:2,radar:true,status:true,radarTrackId})),
+    leadOne:{status:true,radar:false,dRel:32,yRel:0}};
+  const lights=[[32,3,5,true,'green',.82]];
+  const run=rows=>sceneTargets({tracks:cockpitTraffic(null,radar,stamps,25,local,null,[],rows,lights)});
+  for(const rows of [detected,detected.toReversed()]){
+    const actual=run(rows);
+    assert.deepEqual(actual.map(t=>t.kind).sort(),['bus','motorcycle','person','traffic light','truck','unknown']);
+    assert.equal(actual.find(t=>t.kind==='motorcycle').x,10);
+    assert.equal(actual.find(t=>t.kind==='person').x,11);
+    assert.equal(actual.find(t=>t.kind==='unknown').x,16);
+    assert.equal(actual.find(t=>t.kind==='traffic light').height,5);
+    for(const t of actual.filter(t=>t.origin==='device_scene'))assert.equal(roadModelKind(t),t.kind);
+  }
+  assert.equal(cockpitTraffic(null,radar,stamps,25,[],null,[],[]).filter(t=>t.kind==='unknown').length,3);
+});
+
+test('Kia canvas draws motorcycle wheels, pedestrian body and one neutral marker', async () => {
+  const {drawKiaCluster}=await import('../src/features/cockpit/kia_cluster.js');
+  const fills=[];
+  const ctx=new Proxy({fill(){fills.push(this.fillStyle);}}, {get:(obj,key)=>obj[key]??(()=>{})});
+  const canvas={width:800,height:400,clientWidth:800,clientHeight:400,getContext:()=>ctx};
+  const cars=cockpitTraffic(null,{leadsRight:[{status:true,radar:true,dRel:18,yRel:-3}]},
+    stamps,25,[],null,[],[['person',10,-1,null],['motorcycle',12,-2,null]]);
+  drawKiaCluster(canvas,cars,null,null,null,{},false);
+  assert.ok(fills.includes('#76899b'));
+  assert.ok(fills.includes('#344454'));
+  assert.equal(fills.filter(color=>color==='#eef3f5').length,1);
+});

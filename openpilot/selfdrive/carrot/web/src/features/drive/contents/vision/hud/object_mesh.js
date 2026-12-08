@@ -128,6 +128,7 @@ export function drawDetectedMesh(ctx,project,object){
     poly([[cx-l,cy-w,z+h],[cx+l,cy-w,z+h],[cx+l,cy+w,z+h],[cx-l,cy+w,z+h]],'#c4cdd5');
   };
   const disc=(cx,z,r,color)=>{const center=p(cx,0,z),edge=p(cx,0,z+r);if(!center||!edge)return;ctx.beginPath();ctx.arc(center[0],center[1],Math.max(1,Math.hypot(center[0]-edge[0],center[1]-edge[1])),0,Math.PI*2);ctx.fillStyle=color;ctx.fill();};
+  if(kind==='unknown' && object.nativeVehicleMarker){box(0,0,0,1.1,.675,.96,'#a7b6c4');return;}
   if(kind==='barrier'){box(0,0,.03,.9,.22,.8,'#ce785a');return;}
   if(kind==='drum'){
     for(let i=0;i<12;i++){

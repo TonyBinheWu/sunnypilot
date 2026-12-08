@@ -131,7 +131,8 @@ export function createTeslaView(doc,target) {
   const text=(key,fallback)=>target.getUIText?.(key,fallback)||fallback;
   const root=el(doc,'div',{class:'tesla-view'});
   const research=researchMap(target);
-  const remoteGpu=target.__CARROT_BOOTSTRAP__?.visionGpuScene===true;
+  const cockpitFrame=/(?:^|[?&])cockpit_embed=1(?:&|$)/.test(target.location?.search || '');
+  const remoteGpu=!cockpitFrame && target.__CARROT_BOOTSTRAP__?.visionGpuScene===true;
   const canvas=el(doc,'canvas',{class:'tesla-scene',attrs:{'aria-label':text('vision_tesla_name','Bird’s-eye view')}});
   const notice=el(doc,'div',{class:'tesla-notice'});
   const perceptionStatus=el(doc,'div',{class:'tesla-perception',attrs:{role:'status'}});
@@ -176,7 +177,7 @@ export function createTeslaView(doc,target) {
   const orbitWheel=e=>{if(orbitEnabled){parkingView.interact();e.preventDefault();e.stopPropagation();if(orbit.zoomBy(Math.exp(-Math.max(-120,Math.min(120,e.deltaY))*.003)))refreshOrbit();}};
   const orbitEvents={pointerdown:orbitDown,pointermove:orbitMove,pointerup:orbitEnd,pointercancel:orbitEnd,lostpointercapture:orbitEnd,keydown:orbitKey,click:orbitClick,wheel:orbitWheel};
   for(const [name,handler] of Object.entries(orbitEvents))canvas.addEventListener(name,handler,name==='wheel'?{passive:false}:undefined);
-  const scene3d=createDrivingScene3D(doc,target,{onChange:refreshOrbit});
+  const scene3d=createDrivingScene3D(doc,target,{onChange:refreshOrbit,localScene:cockpitFrame});
   for(const [name,handler] of Object.entries(orbitEvents))scene3d.canvas.addEventListener(name,handler,name==='wheel'?{passive:false}:undefined);
   const viewControls=Object.freeze({reset(){orbit.reset();refreshOrbit();},snapshot:()=>scene3d.snapshot()});target.CarrotVisionView=viewControls;
   let zoomFrame=null,zoomPaintedAt=-Infinity,destroyed=false;
@@ -324,7 +325,7 @@ export function createTeslaView(doc,target) {
     const trackingActive=tesla&&viewActive&&!doc.hidden&&!bev.frozen;
     let tracks=perceptionScene.update(liveScene,now(),trackingActive,target.CarrotVisionReplay?.status?.()?.active===true);
     if(trackingActive && doc.body.dataset.cockpitPanel==='vision'){
-      tracks=cockpitTraffic(liveScene.model,liveScene.radar,target.CarrotStateReceivedAtMonotonic||{},now(),tracks,target.CarrotHudState?.carState,intent?.corners);
+      tracks=cockpitTraffic(liveScene.model,liveScene.radar,target.CarrotStateReceivedAtMonotonic||{},now(),tracks,target.CarrotHudState?.carState,intent?.corners,replay?null:(intent?.sceneObjects ?? []),intent?.signalHeads);
     }
     if(scene.environment){
       scene.environmentMotion=surfaceMotion(perceptionScene.motion,now()-occ.capturedAt);

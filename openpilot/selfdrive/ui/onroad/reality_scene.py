@@ -77,7 +77,7 @@ def road_opening(model):
   return None
 
 
-def vehicle_points(model, radar, corners=()):
+def vehicle_points(model, radar, corners=(), *, measured_only=False):
   """Deduplicate unclassified observations in the radar distance frame."""
   found = []
   if radar is not None and not any(
@@ -86,7 +86,7 @@ def vehicle_points(model, radar, corners=()):
     for lead in chain(
       (radar.leadOne, radar.leadTwo), islice(radar.leadsCenter, 24), islice(radar.leadsLeft, 24), islice(radar.leadsRight, 24)
     ):
-      if lead.status:
+      if lead.status and (not measured_only or lead.radar):
         found.append((lead.dRel, -lead.yRel))
   if model is not None:
     for lead in model.leadsV3:
@@ -125,26 +125,6 @@ def rear_points(car, radar, corners=()):
 
 def rear_setback(rear):
   return max((max(10, abs(x) * 2) - z for z, x in rear), default=0)
-
-
-def surface_markers(cells, observed):
-  """One measured position per connected occupancy footprint, unless already marked."""
-  remaining = {(d, x) for d, x, _ in cells}
-  markers = []
-  while remaining:
-    group = [remaining.pop()]
-    for d, x in group:
-      for dz, dx in ((-1, 0), (1, 0), (0, -1), (0, 1), (-1, -1), (-1, 1), (1, -1), (1, 1)):
-        neighbor = (d+dz, x+dx)
-        if neighbor in remaining:
-          group.append(neighbor)
-          remaining.remove(neighbor)
-    if any(abs(d - RADAR_TO_CAMERA - z) < 2 and abs(x-y) < 1.2 for d, x in group for z, y in observed):
-      continue
-    center_z, center_x = (sum(p[i] for p in group)/len(group) for i in (0, 1))
-    d, x = min(group, key=lambda p: (hypot(p[0]-center_z, p[1]-center_x), *p))
-    markers.append((d - RADAR_TO_CAMERA, x))
-  return markers
 
 
 class ChaseFraming:
@@ -202,11 +182,20 @@ TRAFFIC_STYLE = {
 }
 
 
-def draw_detected(face, kind, z, x, heading, size, camera_z):
+def draw_detected(face, kind, z, x, heading, size, camera_z, *, volume=False):
   if kind == 'person':
     color = tint(0xFCB971)
-    face('vehicle', [(x + a * size, z, b * size) for a, b in ((-0.24, 0), (0.24, 0), (0.22, 1.3), (-0.22, 1.3))], color)
-    face('vehicle', [(x + a * size, z, b * size) for a, b in ((-0.18, 1.35), (0.18, 1.35), (0.16, 1.72), (-0.16, 1.72))], color)
+    if not volume:
+      face('vehicle', [(x + a * size, z, b * size) for a, b in ((-0.24, 0), (0.24, 0), (0.22, 1.3), (-0.22, 1.3))], color)
+      face('vehicle', [(x + a * size, z, b * size) for a, b in ((-0.18, 1.35), (0.18, 1.35), (0.16, 1.72), (-0.16, 1.72))], color)
+    if volume:
+      for left, right, bottom, top in ((-.20, -.04, 0, .66), (.04, .20, 0, .66),
+                                       (-.25, .25, .66, 1.3), (-.15, .15, 1.35, 1.72)):
+        for vertices, shade in (
+          (((left,-.13,bottom),(right,-.13,bottom),(right,-.13,top),(left,-.13,top)), .84),
+          (((right,-.13,bottom),(right,.13,bottom),(right,.13,top),(right,-.13,top)), .68),
+          (((left,-.13,top),(right,-.13,top),(right,.13,top),(left,.13,top)), 1.)):
+          face('vehicle', [(x+a*size, z+b*size, h*size) for a,b,h in vertices], tint(0xFCB971, shade))
     if heading is not None:
       c, s = cos(heading), sin(heading)
       # A walking direction is distinct from the direction a person is facing.
@@ -216,7 +205,7 @@ def draw_detected(face, kind, z, x, heading, size, camera_z):
 
   width, height, length, color = TRAFFIC_STYLE[kind]
   width, height, half = width * size, height * size, length * size / 2
-  if heading is None:
+  if heading is None and not volume:
     # A camera-facing class symbol has no world-space heading or motion arrow.
     def symbol(points, paint):
       face('vehicle', [(x + dx, z, up) for dx, up in points], tint(paint))
@@ -234,7 +223,8 @@ def draw_detected(face, kind, z, x, heading, size, camera_z):
       if kind == 'bus':
         symbol([(-width*.08, height*.53), (width*.08, height*.53), (width*.08, height), (-width*.08, height)], color)
     return
-  c, s = cos(heading), sin(heading)
+  pose = heading if heading is not None else .55  # illustrative oblique pose for a stationary icon
+  c, s = cos(pose), sin(pose)
 
   def oriented(points, paint):
     face('vehicle', [(x + a * c + b * s, z - a * s + b * c, h) for a, b, h in points], paint)
@@ -281,6 +271,8 @@ def draw_detected(face, kind, z, x, heading, size, camera_z):
       for start in (-0.85, -0.4, 0.05, 0.5):
         oriented([(side * width, b * half, h * height) for b, h in ((start, 0.58), (start + 0.32, 0.58), (start + 0.32, 0.86), (start, 0.86))], tint(0x465F6E))
   # This arrow is ground motion and changes sides when the measured travel reverses.
+  if heading is None:
+    return
   arrow = tint(0xFFF2BB)
   oriented([(-width * 0.65, -half * 0.25, height + 0.03), (width * 0.65, -half * 0.25, height + 0.03), (0, half * 0.42, height + 0.03)], arrow)
   # The vertical fin keeps a transverse arrow legible on the low, 240px chase view.
@@ -432,11 +424,11 @@ class RealityScene:
       from openpilot.selfdrive.ui.onroad.scene_objects import read_scene
       from openpilot.selfdrive.ui.onroad.scene_occupancy import read_cells
       if close_view:
-        self.objects, self.junction, self.unplaced, self.signals = read_scene(now, positions_only=True, include_signals=True)
+        self.objects, self.junction, self.unplaced, self.signals = read_scene(now, include_signals=True)
       else:
         self.objects, self.junction, self.unplaced = read_scene(now)
         self.signals = ()
-      self.cells = read_cells(now)
+      self.cells = () if close_view else read_cells(now)
       self.paint_packet = read_paint() if close_view and model_ok else (0, ())
       self.next_objects = now + .1
     if self.signals:
@@ -706,25 +698,27 @@ class RealityScene:
       for idx, color, points in strokes:
         if idx not in typed:
           ribbon("lane", points, .16, 255, color)
-    vehicles = vehicle_points(model, radar, () if model_only else self.corners)
+    vehicles = vehicle_points(None if close_view else model, radar, () if model_only else self.corners, measured_only=close_view)
     if rear:
       vehicles = [(z, x) for z, x in vehicles if not any(abs(z-d) < 2 and abs(x-y) < 1.2 for d, y in rear)]
     if close_view:
       # A class change cannot move a radar return. Match camera observations once
       # each so two distinct targets in close traffic do not collapse into one.
       available = list(chain(vehicles, rear))
-      for _, d, y, *_ in objects:
+      classified = []
+      for kind, d, y, *motion in objects:
+        if kind not in TRAFFIC_STYLE and kind != 'person':
+          continue
         z = d - RADAR_TO_CAMERA
         match = min((point for point in available if abs(z-point[0]) < 2 and abs(y-point[1]) < 1.2),
                     key=lambda p: hypot(z-p[0], y-p[1]), default=None)
-        if match is None:
-          vehicles.append((z, y))
-        else:
+        if match is not None:
           available.remove(match)
-      objects = ()
-      rear = tuple(point for point in rear if point[0] >= 0)
-      if self.cells:
-        vehicles.extend(surface_markers(self.cells, vehicles + list(rear)))
+          d, y = match[0] + RADAR_TO_CAMERA, match[1]
+        classified.append((kind, d, y, *motion))
+      objects = classified
+      vehicles = [point for point in available if point[0] >= 0]
+      rear = ()
     elif objects:
       vehicles = [(d, y) for d, y in vehicles if not any(abs(d + RADAR_TO_CAMERA - od) < 2 and abs(y - oy) < 1.2 for _, od, oy, *_ in objects)]
     # A neutral box marks an unclassified return. Its bottom center is the
@@ -766,7 +760,7 @@ class RealityScene:
         continue
       if kind != 'ego':
         start = len(faces)
-        draw_detected(face, kind, z, x, attribute, v["vehicle_size"] / 100, camera_z)
+        draw_detected(face, kind, z, x, attribute, v["vehicle_size"] / 100, camera_z, volume=close_view)
         if z > ego_z:  # Closer classified actors already draw after ego.
           preserve_front_icon(start, z - RADAR_TO_CAMERA, x)
         continue

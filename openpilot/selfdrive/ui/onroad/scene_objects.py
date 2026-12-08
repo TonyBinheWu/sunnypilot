@@ -148,6 +148,46 @@ def visible_packet(packet, now, boot):
   return previous if previous is not None and fresh_packet(previous, now, boot) else packet
 
 
+def positioned_objects(packet, positions_only=False):
+  objects = []
+  for item in packet['objects'][:24]:
+    kind, d, y, *extra = item
+    heading = extra[0] if extra else None
+    if positions_only and 1 <= d <= 65 and abs(y) <= 18:
+      objects.append((None, d, y, None))
+    elif kind in DISPLAY_CLASSES and 1 <= d <= 65 and abs(y) <= 18 and (heading is None or math.isfinite(heading)):
+      objects.append((kind, d, y, heading))
+  return objects
+
+
+def signal_sources(packet, now, boot):
+  previous = packet.get('previousPair')
+  old_heads = previous.get('signalHeads', {}) if previous and fresh_packet(previous, now, boot) else {}
+  heads = {k: v for k, v in old_heads.items() if k not in packet.get('sources', {})}
+  heads.update(packet.get('signalHeads', {}))
+  return heads
+
+
+def cockpit_classifications(now):
+  """Return the same exposure as the C4 chase view, with its remaining lifetime."""
+  try:
+    with PACKET.open('rb') as file:
+      packet = json.loads(file.read(32768))
+    boot = camera_clock()
+    heads = signal_sources(packet, now, boot) if fresh_packet(packet, now, boot) else {}
+    heads = {lens: row for lens, row in heads.items() if 0 <= now-row[0] < .55}
+    lights = [row for row in visible_signals(heads, now) if isinstance(row[0], (float, int))]
+    light_ttl = min((int((stamp+.55-now)*1000) for stamp, _, _ in heads.values()), default=0)
+    packet = visible_packet(packet, now, boot)
+    if fresh_packet(packet, now, boot):
+      apply_results(packet, now, boot)
+      age = max(now - packet['eof'] * 1e-9, boot - packet['bootEof'] * 1e-9)
+      return positioned_objects(packet), max(0, int((.65 - age) * 1000)), lights, max(0, light_ttl)
+  except (OSError, ValueError, TypeError, KeyError, IndexError, AttributeError):
+    pass
+  return [], 0, [], 0
+
+
 def read_scene(now, *, positions_only=False, include_signals=False):
   empty = ((), (), (), ()) if include_signals else ((), (), ())
   try:
@@ -156,24 +196,13 @@ def read_scene(now, *, positions_only=False, include_signals=False):
     boot = camera_clock()
     signals = ()
     if include_signals and fresh_packet(packet, now, boot):
-      previous = packet.get('previousPair')
-      old_heads = previous.get('signalHeads', {}) if previous and fresh_packet(previous, now, boot) else {}
-      heads = {k: v for k, v in old_heads.items() if k not in packet['sources']}
-      heads.update(packet.get('signalHeads', {}))
-      signals = visible_signals(heads, now)
+      signals = visible_signals(signal_sources(packet, now, boot), now)
     packet = visible_packet(packet, now, boot)
     if not fresh_packet(packet, now, boot):
       return empty
     if not positions_only:
       apply_results(packet, now, boot)
-    objects = []
-    for item in packet['objects'][:24]:
-      kind, d, y, *extra = item
-      heading = extra[0] if extra else None
-      if positions_only and 1 <= d <= 65 and abs(y) <= 18:
-        objects.append((None, d, y, None))
-      elif kind in DISPLAY_CLASSES and 1 <= d <= 65 and abs(y) <= 18 and (heading is None or math.isfinite(heading)):
-        objects.append((kind, d, y, heading))
+    objects = positioned_objects(packet, positions_only)
     arms = tuple(tuple((x,z) for x,z in line) for line in packet.get('junction', [])[:8]
                  if 2 <= len(line) <= 16 and all(math.isfinite(x) and math.isfinite(z) and abs(x)<75 and abs(z)<110 for x,z in line))
     unplaced = tuple((kind, count) for kind, count in packet.get('unplaced', {}).items()
@@ -366,7 +395,11 @@ def combine(observations):
     def same_position(candidate, reference):
       kind, distance, lateral, _ = candidate
       k, d, y, _ = reference
-      return compatible_kind(k, kind) and abs(distance-d) < 1.5+.07*d and abs(lateral-y) < .65+.025*d
+      if compatible_kind(k, kind):
+        return abs(distance-d) < 1.5+.07*d and abs(lateral-y) < .65+.025*d
+      # Overlapping lenses can disagree on car/bus/truck. Only admit a
+      # cross-class match at a tightly coincident ground contact.
+      return k in ('car', 'truck', 'bus') and kind in ('car', 'truck', 'bus') and abs(distance-d) < .7 and abs(lateral-y) < .35
 
     for j, item in enumerate(secondary):
       kind, distance, lateral, wide_heading = item

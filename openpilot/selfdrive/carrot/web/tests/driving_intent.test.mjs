@@ -105,3 +105,16 @@ test('observed corner positions deduplicate against leads and remain visible alo
   const matched = cockpitTraffic(null, null, stamp, 1050, [sideCar], car, [[-8, 3]]);
   assert.deepEqual(matched, [{...sideCar, rearRadar: true}]);
 });
+
+test('a delayed response cannot revive an expired device classification or signal',async()=>{
+  let now=1000;
+  const data={sceneObjects:[['person',14,0,null]],sceneTtlMs:140,signalHeads:[[30,1,5,true,'red',.2]],signalTtlMs:75};
+  const feed=createDrivingIntent(async()=>({ok:true,json:async()=>data}),()=>now);
+  feed.update(true);
+  now+=80;
+  await nextTick();
+  assert.deepEqual(feed.read().sceneObjects,data.sceneObjects);
+  assert.deepEqual(feed.read().signalHeads,[]);
+  now+=60;
+  assert.deepEqual(feed.read().sceneObjects,[]);
+});

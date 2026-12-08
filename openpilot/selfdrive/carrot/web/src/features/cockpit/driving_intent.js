@@ -25,7 +25,10 @@ export function createDrivingIntent(fetchStatus, now = () => performance.now()) 
     const age = now() - last.at;
     if (age < 0 || age >= 500) return null;
     const data = last.data;
-    return age < data.cornerTtlMs ? data : {...data, corners: [], parkingSectors: []};
+    let current=age < data.cornerTtlMs ? data : {...data, corners: [], parkingSectors: []};
+    if(data.sceneObjects && !(age < data.sceneTtlMs))current={...current,sceneObjects:[]};
+    if(data.signalHeads && !(age < data.signalTtlMs))current={...current,signalHeads:[]};
+    return current;
   }
   return {update, read, clear};
 }

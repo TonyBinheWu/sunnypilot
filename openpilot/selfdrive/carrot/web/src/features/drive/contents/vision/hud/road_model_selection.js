@@ -18,7 +18,17 @@ export function metricSize(track) {
   return d.length>=1.4 && d.length<=20 && d.width>=.75 && d.width<=3.3 && d.height>=.7 && d.height<=4.6 ? d : null;
 }
 
+// An oblique illustration keeps both wheels visible when no travel heading is measured.
+export function displayHeading(track) {
+  if(Number.isFinite(track.heading))return track.heading;
+  return track.origin==='device_scene' && ['bicycle','motorcycle'].includes(track.kind) ? .55 : 0;
+}
+
 export function roadModelKind(track) {
+  if(track.origin==='device_scene'){
+    if(track.kind==='bus' || track.kind==='truck')return track.kind;
+    if(track.kind==='van')return 'mpv';
+  }
   if(named.has(track.kind))return named.get(track.kind);
   const c=track.vehicleClass;
   const classified=reliable(c,track) && (bodies.has(c.type) || c.type==='vehicle');

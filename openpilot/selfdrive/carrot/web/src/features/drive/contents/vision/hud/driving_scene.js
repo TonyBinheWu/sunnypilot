@@ -1,6 +1,6 @@
 import {inclinedProjection, parkingDistanceText, parkingObservation, parkingWheelTicks} from './parking_environment.js';
 import {roadColors,pathChevrons,nearPathSurface,dashedRibbon,nearPathCar,parkingOutline} from './road_scene_style.js';
-import {roadModelKind} from './road_model_selection.js';
+import {displayHeading,roadModelKind} from './road_model_selection.js';
 import {paintStripes,stripePattern} from './road_paint.js';
 import {drawDetectedMesh} from './object_mesh.js';
 import {ANIMALS} from './object_classes.js';
@@ -30,19 +30,36 @@ export function drawSceneObject(ctx,project,object,options={}) {
     const fallback=['sedan','suv','mpv','pickup'].includes(style)?'car':style==='cone'?'traffic cone':style;
     if(fallback!==object.kind)object={...object,kind:fallback};
   }
-  const heading=object.heading||0, {x,y}=object, c=Math.cos(heading),s=Math.sin(heading);
+  const heading=displayHeading(object), {x,y}=object, c=Math.cos(heading),s=Math.sin(heading);
   const rotated=heading?(px,py,z)=>project(x+c*(px-x)-s*(py-y), y+s*(px-x)+c*(py-y),z):project;
   if(object.state!=='predicted')return paintSceneObject(ctx,rotated,object,options);
   ctx.save();ctx.globalAlpha*=.48;
   try {paintSceneObject(ctx,rotated,object,options);} finally {ctx.restore();}
 }
-function paintSceneObject(ctx,project,object,{ego=false,flat=false,night=false,text=(k,f)=>f}={}) {
+function paintSceneObject(ctx,project,object,{ego=false,flat=false,night=false,labels=true,text=(k,f)=>f}={}) {
   const {x,y,kind}=object;
   const polygon=(points,color)=>{
     const p=points.map(([dx,dy,z])=>project(x+dx,y+dy,z));if(p.some(v=>!v))return;
     ctx.fillStyle=color;ctx.beginPath();p.forEach((v,i)=>i?ctx.lineTo(...v):ctx.moveTo(...v));ctx.closePath();ctx.fill();
   };
-  if(kind==='unknown'&&!object.nativeVehicleMarker){
+  if(object.origin==='device_signal'){
+    const head=project(x,y,object.height);
+    if(!head)return;
+    const unit=Math.max(2,Math.min(14,Math.abs(head[1]-(project(x,y,object.height+.5)||head)[1])));
+    const w=unit*(object.horizontal?3:1.2),h=unit*(object.horizontal?1.2:3);
+    ctx.fillStyle='#344551';ctx.fillRect(head[0]-w/2,head[1]-h/2,w,h);
+    if(object.color!=='unknown'){
+      const offset=object.fraction-.5;
+      ctx.fillStyle={red:'#ff5146',yellow:'#ffd255',green:'#50dc88'}[object.color];
+      ctx.beginPath();ctx.arc(head[0]+(object.horizontal?offset*w:0),head[1]+(object.horizontal?0:offset*h),unit*.45,0,Math.PI*2);ctx.fill();
+    }
+    return;
+  }
+  if(kind==='unknown' && object.nativeVehicleMarker && !flat){
+    drawDetectedMesh(ctx,project,object);
+    return;
+  }
+  if(kind==='unknown'){
     const p=project(x,y,.1);if(!p)return;
     ctx.strokeStyle=flat||night?'#b1beca':'#4f606d';ctx.lineWidth=1.8;ctx.beginPath();
     if(flat)ctx.ellipse(p[0],p[1],6,6,0,0,Math.PI*2);
@@ -87,7 +104,7 @@ function paintSceneObject(ctx,project,object,{ego=false,flat=false,night=false,t
     polygon([[-roofL,-roofW,z],[-halfL*.85,-halfW*.88,z*.65],[-halfL*.85,halfW*.88,z*.65],[-roofL,roofW,z]],'#4b5966d9');
     for(const sign of [-1,1])polygon([[-halfL-.02,sign*halfW*.85,z*.45],[-halfL-.02,sign*halfW*.5,z*.45],[-halfL-.02,sign*halfW*.5,z*.57],[-halfL-.02,sign*halfW*.85,z*.57]],'#d95e62');
   }
-  if(!ego&&['person','motorcycle','bicycle','bus','truck','traffic cone',...ANIMALS].includes(kind)){
+  if(labels&&!ego&&['person','motorcycle','bicycle','bus','truck','traffic cone',...ANIMALS].includes(kind)){
     const p=project(x,y,kind==='person'?2:1.8);if(!p)return;
     const label=text(`scene_kind_${kind.replaceAll(' ','_')}`,kind);ctx.font='11px system-ui';ctx.textAlign='center';
     const tw=ctx.measureText(label).width+10;ctx.fillStyle=flat?'#10202ee8':'#ffffffdd';ctx.fillRect(p[0]-tw/2,p[1]-18,tw,16);

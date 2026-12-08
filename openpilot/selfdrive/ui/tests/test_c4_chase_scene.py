@@ -28,7 +28,7 @@ def rgb(color):
 def test_rear_range_never_moves_the_c4_camera_and_objects_need_no_class():
   view = scene()
   radar = log.RadarState.new_message()
-  radar.leadOne.status, radar.leadOne.dRel = True, 3.6
+  radar.leadOne.status, radar.leadOne.radar, radar.leadOne.dRel = True, True, 3.6
   view.cells = [(5.5, .5, 1.), (23.5, 4.5, 1.), (23.5, 4.5, 2.), (24.5, 4.5, 2.)]
   destinations = []
   for observation in ('person', 'motorcycle', None):
@@ -36,8 +36,11 @@ def test_rear_range_never_moves_the_c4_camera_and_objects_need_no_class():
       faces = view.geometry(RECT, None, radar, car_ok=True, rear=rear,
                             objects=[(observation, 3.6+RADAR_TO_CAMERA, 0, None), (None, 18, -3, None)])
       stamp, = [i for i, f in enumerate(faces) if isinstance(f, VehicleStamp)]
-      assert rgb(faces[stamp+1][1]) == 0xB0BECA  # The close, stopped lead is visible above ego.
-      assert [rgb(f[1]) for f in faces if not isinstance(f, VehicleStamp)].count(0xB0BECA) == 3
+      colors = [rgb(f[1]) for f in faces if not isinstance(f, VehicleStamp)]
+      assert colors.count(0xB0BECA) == int(observation is None)
+      if observation is not None:
+        assert (0xFCB971 if observation == 'person' else 0x344651) in colors
+        assert any(not isinstance(f, VehicleStamp) for f in faces[stamp+1:])
       dest = faces[stamp].destination
       assert dest.width > RECT.width * .17
       destinations.append((dest.x, dest.y, dest.width, dest.height))

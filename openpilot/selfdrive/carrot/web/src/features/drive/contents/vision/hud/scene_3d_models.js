@@ -37,6 +37,7 @@ export function createSceneModels(){
   function make(kind,skin,lamps){
     if(kind==='ego'||kind==='car')return vehicle(kind==='ego'?skin:{paint:'#c4c2be'},kind==='ego'?lamps:{});
     const g=new T.Group();
+    if(kind==='radarBox'){block(g,[0,0,.48],[2.2,1.35,.96],'#a7b6c4');return g;}
     if(kind==='unknown'){
       // Unclassified target: a neutral open volume, NEVER a car-shaped guess.
       const shape=geometry(new T.EdgesGeometry(new T.BoxGeometry(1.1,.8,.85)));
@@ -102,6 +103,15 @@ export function createSceneModels(){
     const result=new T.Group();result.add(new T.Mesh(g,materials.get('combined')));return result;
   }
   return {get(kind,{skin,lamps={}}={}){
+    if(kind.startsWith('signalHead:')){
+      if(!templates.has(kind)){
+        const head=new T.Group(),color=kind.slice('signalHead:'.length);
+        block(head,[0,0,0],[.3,.57,1.5],'#344551');
+        if(color!=='unknown')ball(head,[-.17,0,0],[.10,.23,.23],{red:'#ff5146',yellow:'#ffd255',green:'#50dc88'}[color]);
+        templates.set(kind,head);
+      }
+      return templates.get(kind).clone(true);
+    }
     const key=kind==='ego'?`ego:${skin?.id||'generic'}:${skin?.paint||'default'}:${!!lamps.brake}:${!!lamps.left}:${!!lamps.right}:${!!lamps.lowBeam}:${!!lamps.highBeam}`:kind;
     if(!templates.has(key))templates.set(key,combine(make(kind,skin,lamps)));
     else if(kind==='ego'){const value=templates.get(key);templates.delete(key);templates.set(key,value);}
