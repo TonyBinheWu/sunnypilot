@@ -1,14 +1,17 @@
 """Front-camera YOLOX inference with a common BGR input and source-camera box decoder."""
 import hashlib
+import time
 from pathlib import Path
 
 import numpy as np
 
 MODEL = Path(__file__).resolve().parents[1] / "models/yolox/yolox_nano.onnx"
-MODEL_SHA256 = "c789161ed43c8269fcd4e67c67eeeb4e80c622da2eb296a20bc6007bd18a0b7d"
+MODEL_SHA256 = "141e44b81fa421ce6715a34ea7d6f3b4045bf23397009bdad45a43e6da2e3b72"
 INPUT = 416
+ROAD_INPUT = (640, 384)  # width, height
 QUALITY_INPUT = 640
 CPU_THRESHOLD = .25
+ROAD_THRESHOLD = .40
 GPU_THRESHOLD = .35
 QUALITY_MODEL = MODEL.with_name("yolox_s.onnx")
 QUALITY_SHA256 = "c5c2d13e59ae883e6af3b45daea64af4833a4951c92d116ec270d9ddbe998063"
@@ -59,11 +62,12 @@ def decode_candidates(boxes, scores, labels, grids, strides, threshold):
 
 
 def output_grid(input_size=INPUT):
+  width, height = (input_size, input_size) if isinstance(input_size, int) else input_size
   grids, strides = [], []
   for stride in (8, 16, 32):
-    side = input_size // stride
-    grids.append(np.indices((side, side))[::-1].reshape(2, -1).T)
-    strides.append(np.full((side * side, 1), stride))
+    rows, cols = height // stride, width // stride
+    grids.append(np.indices((rows, cols))[::-1].reshape(2, -1).T)
+    strides.append(np.full((rows * cols, 1), stride))
   return np.concatenate(grids), np.concatenate(strides)
 
 
@@ -71,9 +75,10 @@ def padded_input(bgr, input_size=INPUT):
   # Match YOLOX ValTransform: top-left BGR, uint8 interpolation, gray 114 padding.
   import cv2
   height, width = bgr.shape[:2]
-  scale = input_size / max(width, height)
+  dst_w, dst_h = (input_size, input_size) if isinstance(input_size, int) else input_size
+  scale = min(dst_w / width, dst_h / height)
   w, h = max(1, int(width * scale)), max(1, int(height * scale))
-  image = np.full((input_size, input_size, 3), 114, np.uint8)
+  image = np.full((dst_h, dst_w, 3), 114, np.uint8)
   image[:h, :w] = cv2.resize(bgr, (w, h), interpolation=cv2.INTER_LINEAR)
   return image, (w, h)
 
@@ -152,7 +157,7 @@ def merge_detail_strip(boxes, viewport, transform):
 
 
 def model_spec(side):
-  return {INPUT: (MODEL, MODEL_SHA256), QUALITY_INPUT: (QUALITY_MODEL, QUALITY_SHA256)}[side]
+  return {INPUT: (MODEL, MODEL_SHA256), ROAD_INPUT: (MODEL, MODEL_SHA256), QUALITY_INPUT: (QUALITY_MODEL, QUALITY_SHA256)}[side]
 
 
 def verified_model(side=INPUT):
@@ -164,7 +169,7 @@ def verified_model(side=INPUT):
 
 
 class YoloDetector:
-  def __init__(self, threshold=CPU_THRESHOLD, side=INPUT):
+  def __init__(self, threshold=None, side=INPUT, *, adapt_to_budget=False):
     import onnxruntime as ort
     options = ort.SessionOptions()
     options.intra_op_num_threads = 3
@@ -173,9 +178,11 @@ class YoloDetector:
       options.add_session_config_entry(f"session.{group}_op.allow_spinning", "0")
     self.session = ort.InferenceSession(verified_model(side), options, providers=["CPUExecutionProvider"])
     self.grid, self.strides = output_grid(side)
-    self.threshold = threshold
+    self.threshold = (ROAD_THRESHOLD if side == ROAD_INPUT else CPU_THRESHOLD) if threshold is None else threshold
     self.side = side
     self.confirmed = {}
+    self.adapt_to_budget = adapt_to_budget
+    self.slow_frames = 0
 
   def infer(self, image, threshold=None):
     batch = np.ascontiguousarray(image.transpose(2, 0, 1)[None], dtype=np.float32)
@@ -183,12 +190,23 @@ class YoloDetector:
     return decode(out, self.grid, self.strides, self.threshold if threshold is None else threshold, include_signals=True)
 
   def detect_frame(self, frame):
+    started = time.monotonic()
     image, viewport = padded_input(frame.image, self.side)
     strip = add_detail_strip(image, viewport, frame.image) if self.side == INPUT else None
     boxes = self.infer(image, min(.15, self.threshold))
     if strip is not None:
       boxes = merge_detail_strip(boxes, viewport, strip)
-    return self.confirm_frame(frame, boxes, viewport, self.threshold)
+    detections = self.confirm_frame(frame, boxes, viewport, self.threshold)
+    if self.side == ROAD_INPUT and self.adapt_to_budget:
+      # Two lenses share a 250 ms cycle with tracking and rendering. Keep room
+      # for those stages and step down once if CPU inference repeatedly overruns.
+      self.slow_frames = self.slow_frames + 1 if time.monotonic() - started > .10 else 0
+      if self.slow_frames >= 3:
+        self.side = INPUT
+        self.threshold = CPU_THRESHOLD
+        self.grid, self.strides = output_grid(INPUT)
+        self.confirmed.clear()
+    return detections
 
   def confirm_frame(self, frame, boxes, viewport, threshold):
     # A weak current box can bridge a brief contrast loss only after a strong

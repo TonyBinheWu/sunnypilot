@@ -60,11 +60,11 @@ def camera_boxes(boxes, viewport):
   return (boxes * 320 - [left, top, 0, 0]) / [width, height, width, height]
 
 
-def create_detector():
+def create_detector(*, compact=False):
   import logging
-  from openpilot.selfdrive.ui.onroad.scene_yolox import YoloDetector
+  from openpilot.selfdrive.ui.onroad.scene_yolox import ROAD_INPUT, YoloDetector
   try:
-    cpu = YoloDetector()
+    cpu = YoloDetector(side=ROAD_INPUT, adapt_to_budget=True) if compact else YoloDetector()
   except Exception as exc:  # ONNX Runtime has independent native load/graph exception types.
     logging.getLogger(__name__).warning('YOLOX unavailable; using EfficientDet: %s', exc)
     return RoadDetector()
@@ -442,8 +442,8 @@ def main():
   if cores:
     os.sched_setaffinity(0, cores)
   cv2.setNumThreads(1)
-  detector, subtypes, junction, occupancy = create_detector(), AsyncBodies(), JunctionView(), SceneOccupancy()
   compact = HARDWARE.get_device_type() == 'mici'
+  detector, subtypes, junction, occupancy = create_detector(compact=compact), AsyncBodies(), JunctionView(), SceneOccupancy()
   services = ['liveCalibration', 'deviceState', 'roadCameraState', 'wideRoadCameraState',
               'carState', 'livePose', 'gpsLocation', 'gpsLocationExternal']
   sm = messaging.SubMaster(services + (['modelV2'] if compact else []))

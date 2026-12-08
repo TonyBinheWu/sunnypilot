@@ -1,4 +1,5 @@
 import sys
+import time
 import types
 from unittest.mock import Mock
 
@@ -18,6 +19,28 @@ def test_yolox_preserves_unclipped_camera_boxes_and_letterbox_colour_order():
   out = yolo.source_boxes([pad, clipped, exact], viewport)
   assert [k for k, _ in out] == ["car", "person"]
   assert out[0][1][0] < 0 and out[1][1] == pytest.approx((.25, .25, .25, .5))
+
+
+def test_rectangular_nano_keeps_the_full_view_and_matches_onnx_output():
+  img, viewport = yolo.padded_input(np.full((480, 640, 3), 10, np.uint8), yolo.ROAD_INPUT)
+  assert img.shape == (384, 640, 3) and viewport == (512, 384)
+  assert img[383, 511, 0] == 10 and img[383, 512, 0] == 114
+  detector = yolo.YoloDetector(side=yolo.ROAD_INPUT)
+  assert detector.grid.shape == (5040, 2)
+  np.testing.assert_array_equal(detector.grid[[79, 80, 3839]], [[79, 0], [0, 1], [79, 47]])
+  assert detector.infer(img) == []
+
+
+def test_rectangular_nano_steps_down_after_repeated_overruns(monkeypatch):
+  detector = yolo.YoloDetector(side=yolo.ROAD_INPUT, adapt_to_budget=True)
+  frame = types.SimpleNamespace(image=np.zeros((360, 640, 3), np.uint8), name='road', size=(640, 360), boot_eof=10**9)
+  ticks = iter((0, .12, 1, 1.03, 2, 2.12, 3, 3.12, 4, 4.12))
+  monkeypatch.setattr(time, 'monotonic', lambda: next(ticks))
+  for _ in range(5):
+    assert detector.side == yolo.ROAD_INPUT
+    assert detector.detect_frame(frame) == []
+  assert detector.side == 416 and len(detector.grid) == 3549
+  assert detector.detect(np.zeros((360, 640, 3), np.uint8)) == []
 
 
 @pytest.mark.parametrize('lens', ['road', 'wide'])

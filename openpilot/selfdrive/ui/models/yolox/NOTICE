@@ -1,11 +1,14 @@
-YOLOX-Nano and YOLOX-S official ONNX exports (0.1.1rc0, unchanged)
+YOLOX-Nano and YOLOX-S from the official ONNX exports (0.1.1rc0)
 Megvii BaseDetection and YOLOX contributors
 https://github.com/Megvii-BaseDetection/YOLOX
 https://github.com/Megvii-BaseDetection/YOLOX/releases/download/0.1.1rc0/yolox_nano.onnx
-SHA-256 c789161ed43c8269fcd4e67c67eeeb4e80c622da2eb296a20bc6007bd18a0b7d
+Upstream SHA-256 c789161ed43c8269fcd4e67c67eeeb4e80c622da2eb296a20bc6007bd18a0b7d
+Local Nano SHA-256 141e44b81fa421ce6715a34ea7d6f3b4045bf23397009bdad45a43e6da2e3b72
+The Nano graph uses symbolic input height/width and output anchor count.
+Fixed intermediate shape metadata was removed. All trained weights are unchanged.
 https://github.com/Megvii-BaseDetection/YOLOX/releases/download/0.1.1rc0/yolox_s.onnx
 SHA-256 c5c2d13e59ae883e6af3b45daea64af4833a4951c92d116ec270d9ddbe998063
 
 The upstream project publishes the Apache License, Version 2.0, included in LICENSE.
 The network is trained on COCO and predicts 80 object categories. The viewer uses
-the six road-user categories supported by its calibrated display pipeline.
+six road-user categories and traffic lights in its display pipeline.
