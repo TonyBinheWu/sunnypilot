@@ -54,9 +54,17 @@ function status(text,retry=false){$('panelStatusText').textContent=text;$('panel
 $('retryPanel').onclick=()=>{const frame=view==='navigation'?nav:core;if(frame===core){coreLoadEpoch++;coreReady=false;coreFaulted=false;}status('正在重新載入功能頁…');frame.src=frame.src;};
 function coreFailure(text){coreReady=false;coreFaulted=true;if(view!=='navigation')status(text,true);}
 function coreWindow(){try{return coreReady&&core.contentWindow.location.origin===location.origin?core.contentWindow:null;}catch{return null;}}
+let drivingOnDevice = false;
+let deviceScreenUnavailable = false;
+function useDeviceVision(){
+  return drivingOnDevice && !deviceScreenUnavailable && document.body.dataset.clusterStyle !== 'kia' && !document.body.classList.contains('advanced-vision');
+}
 function selectCore(next){const w=coreWindow();if(!w||typeof w.showPage!=='function')return false;const theme=w.document.getElementById('cockpitEmbeddedTheme');
   if(theme)theme.disabled=next==='setting';
-  w.document.body.dataset.cockpitPanel=next;w.showPage(next==='vision'?'carrot':next,false);w.CarrotVisionRaw?.syncDataActivity?.();w.CarrotVisionRaw?.markHudDirty?.();w.dispatchEvent?.(new w.Event('carrot:cockpitpanelchange'));return true;}
+  const native = next==='vision' && useDeviceVision();
+  document.body.dataset.deviceVision=String(native);
+  w.document.body.dataset.cockpitPassiveVision=String(next==='vision' && deviceScreenUnavailable && !document.body.classList.contains('advanced-vision'));
+  w.document.body.dataset.cockpitPanel=next;w.showPage(next==='vision'?(native?'deviceVision':'carrot'):next,false,null,true);w.CarrotVisionRaw?.syncDataActivity?.();w.CarrotVisionRaw?.markHudDirty?.();w.dispatchEvent?.(new w.Event('carrot:cockpitpanelchange'));return true;}
 let appReturn = null;
 let requestedSettings = null;
 let modelsRequested = false;
@@ -123,7 +131,13 @@ core.addEventListener('load',()=>{
       if(w.__CARROT_BOOTSTRAP__?.intro?.shouldShow){if(view!=='setting')panel('setting');$('panelTitle').textContent='首次引導設定';status('');setTimeout(ready,500);return;}
       if(++attempts<40)setTimeout(ready,250);else coreFailure('功能頁尚未就緒。請確認車機連線後重新載入。');return;
     }
-    coreReady=true;coreFaulted=false;selectCore(paused?'setting':visibleCore());status('');
+    coreReady=true;coreFaulted=false;deviceScreenUnavailable=false;
+    w.addEventListener('carrot:devicescreenunavailable', event => {
+      if (coreWindow()!==w || ![403,404].includes(event.detail) || document.body.dataset.deviceVision!=='true') return;
+      deviceScreenUnavailable=true;
+      selectCore(visibleCore());
+    });
+    selectCore(paused?'setting':visibleCore());status('');
     w.addEventListener('carrot:managementnavigate', event => {
       if (event.detail==='models') openModels();
       else if (event.detail==='deviceVision') panel('vision');
@@ -387,14 +401,21 @@ $('retryConnection').onclick=()=>{reconnect();coreWindow()?.CarrotVisionRaw?.rec
 function render(){
   if(document.hidden)return;vehicleSkin.refresh();const choice=coreWindow()?.getWebSettingByKey?.("vision_vehicle_model")||"auto";if(!modelSelect.disabled&&document.activeElement!==modelSelect)modelSelect.value=choice;const skin=paintedVehicle(selectedSkin(vehicleSkin.current(),choice),coreWindow()?.getWebSettingByKey?.("vision_vehicle_color"));$('vehicleSkinStatus').textContent=`本車外觀：${skin.identity||'車型未確認'} · ${skin.name}（示意）`;$('skinLabel').textContent=skin.name+' · 示意外觀';if(!savingPaint&&document.activeElement!==$('vehiclePaint'))showPaint(skin.paintId);const t=telemetry(state),model=state.get('modelV2'),radar=state.get('radarState');
   const frameWindow=coreWindow();
-  const webVision = visibleCore()==='vision';
+  const started = state.get('deviceState')?.started;
+  if(started===false) deviceScreenUnavailable=false;
+  if(typeof started==='boolean') drivingOnDevice=started && !t.parked;
+  const vision = visibleCore()==='vision';
+  const native = vision && useDeviceVision();
+  if(frameWindow && document.body.dataset.deviceVision!==String(native)) selectCore(visibleCore());
+  const webVision = vision && !native;
   const previewBounds = $('scene-surface').getBoundingClientRect();
-  const previewVisible = !webVision && previewBounds.width > 0 && previewBounds.height > 0;
+  const previewVisible = !vision && previewBounds.width > 0 && previewBounds.height > 0;
   drivingIntent.update(!paused && transportPhase === 'connected' && (webVision || previewVisible));
   const intent = displayIntent();
   if (frameWindow) frameWindow.CarrotCockpitDrivingIntent = displayIntent;
   const kiaCluster=view==='vision' && document.body.dataset.clusterStyle==='kia' && !document.body.classList.contains('advanced-vision');
   sceneActivity.sync(frameWindow,!kiaCluster&&webVision&&!document.hidden&&!paused&&!document.body.classList.contains('scene-full'));
+  if(native && preview3d) releasePreview();
   const report=cockpitPerceptionReport(frameWindow);
   if($('visionTools').textContent!=='視覺設定')$('visionTools').textContent='視覺設定';$('visionTools').dataset.attention=String(!report.camera||report.objects.enabled!==true||['load_error','inference_error','unsupported'].includes(report.objects.status));$('visionTools').title=report.summary;$('visionTools').setAttribute('aria-label',`視覺設定：${report.summary}`);$('advancedVisionTools').textContent=document.body.classList.contains('advanced-vision')?'收起進階影像工具':'進階影像工具';
   $('visionDiagnostic').textContent=report.summary;

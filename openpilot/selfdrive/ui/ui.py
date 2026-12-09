@@ -31,8 +31,9 @@ def main():
 
   from openpilot.selfdrive.ui.device_screen import DeviceScreen
   # The update spinner runs separately and owns its Pretendard atlas.
-  font_weights = tuple(weight for weight in FontWeight if weight != FontWeight.PRETENDARD) if C4_DISPLAY else None
-  gui_app.init_window("UI", font_weights=font_weights, gpu_only_fonts=C4_DISPLAY)
+  device_fonts = c3 or C4_DISPLAY
+  font_weights = tuple(weight for weight in FontWeight if weight != FontWeight.PRETENDARD) if device_fonts else None
+  gui_app.init_window("UI", font_weights=font_weights, gpu_only_fonts=device_fonts)
   gui_app.remote_screen = DeviceScreen()
   layout = MainLayout() if BIG_UI else MiciMainLayout()
   gui_app.remote_screen.driving_visible = lambda: (ui_state.started and gui_app.get_active_widget() is layout and

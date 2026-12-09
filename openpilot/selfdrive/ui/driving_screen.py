@@ -8,8 +8,7 @@ from openpilot.common import driving_screen as frames
 
 def encode_jpeg(width, height, rgba):
   from PIL import Image
-  with io.BytesIO() as out:
-    image = Image.frombytes('RGBA', (width, height), rgba).convert('RGB')
+  with Image.frombuffer('RGBA', (width, height), rgba, 'raw', 'RGBA', 0, 1) as source, source.convert('RGB') as image, io.BytesIO() as out:
     if image.getbbox() is None:
       return b''
     image.save(out, 'JPEG', quality=82)
@@ -47,6 +46,9 @@ class DrivingScreen:
       self.next_check = now + 400_000_000
       if not frames.wanted(self.root) or not eligible():
         self.clear()
+        if self.pool is not None:
+          self.pool.shutdown(wait=False)
+          self.pool = None
         return
       pixels = capture(864)
       if pixels is None:

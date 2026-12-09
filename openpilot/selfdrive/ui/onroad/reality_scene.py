@@ -331,7 +331,8 @@ def draw_signal_direction(faces, rect, style, marker):
   cy = rect.y + min(max(v*rect.height, (h+1)*unit), rect.height-(h+1)*unit)
 
   def polygon(points, color):
-    faces.append(([rl.Vector2(cx+x*unit, cy-y*unit) for x, y in points], tint(color)))
+    vertices = rl.ffi.new("Vector2[]", [(cx+x*unit, cy-y*unit) for x, y in points])
+    faces.append((vertices, tint(color)))
 
   polygon([(-w,-h), (w,-h), (w,h), (-w,h)], 0x283744)
   for sx in (-1, 1):
@@ -484,7 +485,7 @@ class RealityScene:
         rl.draw_texture_pro(self.vehicle_texture, item.source, item.destination, rl.Vector2(0, 0), 0, item.color)
       else:
         vertices, color = item
-        rl.draw_triangle_fan(vertices, len(vertices), color)
+        rl.draw_triangle_fan(rl.ffi.addressof(vertices, 0), len(vertices), color)
     if getattr(state, "device_scene_dim", False):
       rl.draw_rectangle_rec(rect, tint(0x0B1815, alpha=66))
     if not close_view and (model_only or self.objects or self.unplaced):
@@ -571,10 +572,13 @@ class RealityScene:
     camera_z = -8 - setback
     near_z = camera_z + 1.0
 
-    def project(layer, x, z, height):
+    def screen_xy(layer, x, z, height):
       scale = 740 / (z - camera_z)
-      return rl.Vector2(rect.x + rect.width * ((435 + x * scale) / 1000 + v[layer + '_x'] / 100),
-                        rect.y + rect.height * ((118 + (4 - height) * scale) / 450 + v[layer + '_y'] / 100))
+      return (rect.x + rect.width * ((435 + x * scale) / 1000 + v[layer + '_x'] / 100),
+              rect.y + rect.height * ((118 + (4 - height) * scale) / 450 + v[layer + '_y'] / 100))
+
+    def project(layer, x, z, height):
+      return rl.Vector2(*screen_xy(layer, x, z, height))
 
     ego_z = 1.3
     ego_rect = None
@@ -618,10 +622,13 @@ class RealityScene:
         if len(clipped) < 3:
           return
         points = clipped
-      vertices = [project(layer, x, z, y) for x, z, y in points]
-      a, b, c = vertices[:3]
+      # Retain one packed float32 fan for all redraws of this geometry.
+      coords = [screen_xy(layer, x, z, y) for x, z, y in points]
+      vertices = rl.ffi.new("Vector2[]", coords)
+      a, b, c = vertices[0], vertices[1], vertices[2]
       if (b.x - a.x) * (c.y - a.y) > (b.y - a.y) * (c.x - a.x):
-        vertices.reverse()
+        coords.reverse()
+        vertices[0:len(vertices)] = coords
       faces.append((vertices, color))
 
     def ribbon(layer, samples, width, alpha, rgb=None, offset=0.):
@@ -760,7 +767,8 @@ class RealityScene:
         continue
       start = len(faces)
       for outline, shade in UNCLASSIFIED_BOX:
-        faces.append(([rl.Vector2(anchor.x + u * half_width, anchor.y + v * half_width) for u, v in outline], tint(shade)))
+        vertices = rl.ffi.new("Vector2[]", [(anchor.x + u * half_width, anchor.y + v * half_width) for u, v in outline])
+        faces.append((vertices, tint(shade)))
       preserve_front_icon(start, z, x)
 
     # Far-to-near compositing for the classified bodies, occupied cells and ego.
@@ -810,7 +818,8 @@ class RealityScene:
           def strip(center_x, center_y, half_width, color):
             points = [(center_x + dx, center_y + dy) for dx, dy in
                       ((-half_width, -2), (-half_width, 3), (half_width, 3), (half_width, -2))]
-            faces.append(([rl.Vector2(destination.x + a*w/256, destination.y + b*h/200) for a, b in points], tint(color)))
+            vertices = rl.ffi.new("Vector2[]", [(destination.x + a*w/256, destination.y + b*h/200) for a, b in points])
+            faces.append((vertices, tint(color)))
 
           if brake:
             strip(118, anchors.high_stop_y, 13, 0xFF3434)

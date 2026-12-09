@@ -12,6 +12,14 @@ class LanguageLayoutMici(NavScroller):
     super().__init__()
     self._params = Params()
     self._buttons = {}
+
+  def show_event(self):
+    if not self._buttons:
+      self._build_buttons()
+    super().show_event()
+    self._refresh_selection()
+
+  def _build_buttons(self):
     for name, code in multilang.languages.items():
       button = BigButton(name)
       # Language names must be readable before that language has been selected.
@@ -20,10 +28,6 @@ class LanguageLayoutMici(NavScroller):
       button.set_click_callback(lambda code=code: self._select(code))
       self._buttons[code] = button
       self._scroller.add_widget(button)
-
-  def show_event(self):
-    super().show_event()
-    self._refresh_selection()
 
   def _refresh_selection(self):
     current = (self._params.get("LanguageSetting") or "en").removeprefix("main_")

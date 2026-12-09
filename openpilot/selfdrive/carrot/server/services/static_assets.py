@@ -60,7 +60,7 @@ def create_static_cache_middleware(web_dir: str) -> Middleware:
         response.headers["Content-Type"] = "text/javascript"
     # Windows registry MIME mappings can identify .mjs as text/plain. Browsers
     # reject ORT's dynamic module import in that case, even when download works.
-    if is_static_method and path.startswith('/vendor/road-detector/ort/') and response.status == 200:
+    if is_static_method and response.status == 200 and path.startswith(('/vendor/road-detector/ort/', '/vendor/raylib/', '/js/shared/')):
       if path.endswith('.mjs'):
         response.headers['Content-Type'] = 'text/javascript'
       elif path.endswith('.wasm'):

@@ -71,6 +71,22 @@ test('cockpit management shortcuts open the shared overview and existing model s
   assert.equal(h.pages.at(-1),'carrot');assert.deepEqual(h.writes,[]);
 });
 
+test('cockpit uses the device frame onroad, releases it in park and recovers when the frame capability is unavailable',()=>{
+  for (const status of [403,404]) {
+    const h=harness();
+    const start=()=>{h.send('deviceState',{started:true});h.send('carState',{gearShifter:'drive',vEgo:9});h.tick();};
+    start();assert.equal(h.pages.at(-1),'deviceVision');
+    h.park();h.tick();assert.equal(h.pages.at(-1),'carrot');
+    start();assert.equal(h.pages.at(-1),'deviceVision');
+    h.events['core:carrot:devicescreenunavailable']({detail:status});assert.equal(h.pages.at(-1),'carrot');
+    assert.equal(h.frame.document.body.dataset.cockpitPassiveVision,'true');
+    start();h.panel('tools').onclick();h.panel('vision').onclick();assert.equal(h.pages.at(-1),'carrot');
+    h.send('deviceState',{started:false});h.tick();start();assert.equal(h.pages.at(-1),'deviceVision');
+    assert.equal(h.frame.document.body.dataset.cockpitPassiveVision,'false');
+    h.context.CarrotCockpit.pause();assert.equal(h.pages.at(-1),'setting');assert.deepEqual(h.writes,[]);
+  }
+});
+
 test('opening navigation starts address entry only for a known empty trip',()=>{
   const h=harness(), nav=h.el('navigation');
   let trip, focused=0;

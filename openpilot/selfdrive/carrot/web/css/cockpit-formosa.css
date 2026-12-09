@@ -238,3 +238,6 @@ body[data-panel="vision"][data-cluster-style="kia"]:not(.advanced-vision) :is(#f
 .kia-dial small {font-size:clamp(10px,1.3vw,16px)}
 .kia-dial::after {content:"";height:clamp(4px,1vh,10px);width:85%;margin-top:.5em;background:linear-gradient(100deg,#3a92ba,#42c6bd);border-radius:0 0 90% 10%}
 .kia-left {left:3%}.kia-right {right:3%}.kia-right::after {transform:scaleX(-1)}
+
+/* The device frame already contains the native speed, gear, and alert HUD. */
+body[data-device-vision="true"] :is(#visionInstruments, #driveStatusPill, #resetView) { display:none !important }

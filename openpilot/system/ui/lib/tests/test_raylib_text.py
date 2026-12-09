@@ -330,3 +330,37 @@ def test_gpu_font_releases_only_owned_bitmaps(monkeypatch):
     assert (glyph.value, glyph.advanceX, glyph.image.width, glyph.image.height) == (ord('車'), 16, 12, 16)
   finally:
     rl.unload_font_data(glyphs, 1)
+
+
+def test_language_atlas_loads_on_first_use_only_in_device_ui():
+  from collections.abc import Iterable
+  from enum import StrEnum
+
+  tree = ast.parse((UI_DIR / 'lib/application.py').read_text(encoding='utf-8'))
+  weights = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == 'FontWeight')
+  app = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == 'GuiApplication')
+  app.body = [n for n in app.body if isinstance(n, ast.FunctionDef) and n.name in {'_load_fonts', 'font', 'has_font'}]
+  scope = {'BIG_UI': False, 'StrEnum': StrEnum, 'rl': SimpleNamespace(Font=object), 'Iterable': Iterable}
+  exec(compile(ast.Module(body=[weights, app], type_ignores=[]), 'application.py', 'exec'), scope)
+  weight = scope['FontWeight']
+  for gpu_only, requested in ((True, (weight.DISPLAY, weight.UNIFONT)), (False, (weight.UNIFONT,)),
+                              (True, (weight.NORMAL,))):
+    ui = scope['GuiApplication']()
+    ui._fonts = {}
+    loaded = []
+
+    def load(w, *, gpu_only):
+      loaded.append((w, gpu_only))
+      return object()
+
+    ui._load_font = load
+    ui._load_fonts(requested, gpu_only_fonts=gpu_only)
+    assert ui.has_font(weight.NORMAL)
+    assert ui.has_font(weight.UNIFONT) == (weight.UNIFONT in requested)
+    assert ((weight.UNIFONT, gpu_only) in loaded) == (weight.UNIFONT in requested and not gpu_only)
+    if weight.UNIFONT in requested:
+      assert ui.font(weight.UNIFONT) is ui.font(weight.UNIFONT)
+      assert loaded.count((weight.UNIFONT, gpu_only)) == 1
+    else:
+      with pytest.raises(KeyError):
+        ui.font(weight.UNIFONT)

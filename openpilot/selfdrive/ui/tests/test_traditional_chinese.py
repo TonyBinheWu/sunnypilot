@@ -82,6 +82,35 @@ def test_recovery_traditional_does_not_import_native_params():
   assert scope["BUTTON_KO"] == "Git 更新並重新啟動"
 
 
+def test_c4_language_buttons_request_their_atlas_on_first_open():
+  tree = ast.parse((UI / "mici/layouts/settings/language.py").read_text(encoding="utf-8"))
+  cls = next(node for node in tree.body if isinstance(node, ast.ClassDef))
+  rows, fonts = [], []
+
+  class Scroller:
+    def __init__(self):
+      self._scroller = SimpleNamespace(add_widget=rows.append)
+
+    def show_event(self):
+      pass
+
+  def button(name):
+    return SimpleNamespace(name=name, _label=SimpleNamespace(set_font_weight=fonts.append), set_enabled=lambda _: None,
+                           set_value=lambda _: None, set_click_callback=lambda _: None)
+
+  scope = {"NavScroller": Scroller, "Params": lambda: SimpleNamespace(get=lambda _: "en"), "BigButton": button,
+           "multilang": SimpleNamespace(languages={"English": "en", "繁體中文": "zh-CHT"}),
+           "FontWeight": SimpleNamespace(UNIFONT="unifont"), "ui_state": SimpleNamespace(is_offroad=lambda: True),
+           "tr": lambda value: value}
+  exec(compile(ast.Module(body=[cls], type_ignores=[]), "language.py", "exec"), scope)
+  page = scope["LanguageLayoutMici"]()
+  assert not rows and not fonts
+  for _ in range(2):
+    page.show_event()
+    assert [row.name for row in rows] == ["English", "繁體中文"]
+    assert fonts == ["unifont", "unifont"]
+
+
 def test_c4_language_selection_waits_for_offroad_and_never_reboots():
   tree = ast.parse((UI / "mici/layouts/settings/language.py").read_text(encoding="utf-8"))
   cls = next(node for node in tree.body if isinstance(node, ast.ClassDef))

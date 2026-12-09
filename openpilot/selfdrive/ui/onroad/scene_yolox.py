@@ -176,6 +176,11 @@ class YoloDetector:
     options = ort.SessionOptions()
     options.intra_op_num_threads = 1 if adapt_to_budget else 3
     options.inter_op_num_threads = 1
+    if adapt_to_budget:
+      # The C4 can step down from 640x384 to 416x416. Release CPU workspaces
+      # between runs instead of keeping allocations for both input shapes.
+      options.enable_cpu_mem_arena = False
+      options.enable_mem_pattern = False
     for group in ("intra", "inter"):
       options.add_session_config_entry(f"session.{group}_op.allow_spinning", "0")
     self.session = ort.InferenceSession(verified_model(side), options, providers=["CPUExecutionProvider"])

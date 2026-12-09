@@ -824,6 +824,7 @@ window.CarrotVisionStop = stopCarrotVisionRealtime;
 
 window.CarrotVisionStart = async function(options) {
   const automatic = options?.automaticPerception === true;
+  if (automatic && document.body?.dataset?.cockpitPassiveVision === "true") return;
   if (isCarrotVisionActive()) {
     syncCarrotVisionStartOverlay();
     return;

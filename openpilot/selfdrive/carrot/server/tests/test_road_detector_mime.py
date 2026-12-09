@@ -14,10 +14,15 @@ def test_ort_modules_and_wasm_have_browser_compatible_mime_even_with_bad_os_mapp
       return web.Response(body=b"export default 1", content_type="text/plain")
 
     app.router.add_get('/vendor/road-detector/ort/{name}', wrong_type)
+    app.router.add_get('/vendor/raylib/{name}', wrong_type)
+    app.router.add_get('/js/shared/{name}', wrong_type)
     app.router.add_get('/unrelated.mjs', wrong_type)
     async with TestClient(TestServer(app)) as client:
-      for filename, expected in [('runtime.mjs', 'text/javascript'), ('runtime.wasm', 'application/wasm')]:
-        response = await client.get('/vendor/road-detector/ort/' + filename)
+      for path, expected in [('/vendor/road-detector/ort/runtime.mjs', 'text/javascript'),
+                             ('/vendor/road-detector/ort/runtime.wasm', 'application/wasm'),
+                             ('/vendor/raylib/tiles.wasm', 'application/wasm'),
+                             ('/js/shared/raylib_web.mjs', 'text/javascript')]:
+        response = await client.get(path)
         assert response.content_type == expected
       response = await client.get('/unrelated.mjs')
       assert response.content_type == 'text/plain'

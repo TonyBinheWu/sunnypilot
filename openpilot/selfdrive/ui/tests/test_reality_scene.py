@@ -116,11 +116,22 @@ def test_ego_flash_edges_refresh_without_a_new_driving_model_frame(monkeypatch):
   scene.next_objects = scene.next_style_check = math.inf
   now = [10.]
   monkeypatch.setattr(reality_scene.time, "monotonic", lambda: now[0])
-  for draw in ("draw_rectangle_gradient_v", "draw_texture_pro", "draw_triangle_fan"):
+  for draw in ("draw_rectangle_gradient_v", "draw_texture_pro"):
     monkeypatch.setattr(rl, draw, lambda *args: None)
+  submitted = []
+  def record_fan(points, count, color):
+    assert rl.ffi.typeof(points) == rl.ffi.typeof("Vector2 *")
+    submitted.append((int(rl.ffi.cast("uintptr_t", points)), count))
+  monkeypatch.setattr(rl, "draw_triangle_fan", record_fan)
   rect = rl.Rectangle(0, 0, 476, 240)
   scene.draw(rect, state)
   assert len(scene.faces) == 8  # ego, three brake lights and four amber repeaters
+  # A redraw submits the cached, tightly packed float32 vertices without copying.
+  addresses = [(int(rl.ffi.cast("uintptr_t", vertices)), len(vertices)) for vertices, _ in scene.faces[1:]]
+  assert submitted == addresses
+  submitted.clear()
+  scene.draw(rect, state)
+  assert submitted == addresses
   now[0] += .006
   car.turnLampState = "dark"
   state.sm.recv_frame["carState"] += 1

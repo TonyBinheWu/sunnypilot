@@ -55,6 +55,8 @@ def test_rectangular_nano_keeps_the_full_view_and_matches_onnx_output():
 
 def test_rectangular_nano_steps_down_after_repeated_overruns(monkeypatch):
   detector = yolo.YoloDetector(side=yolo.ROAD_INPUT, adapt_to_budget=True)
+  options = detector.session.get_session_options()
+  assert not options.enable_cpu_mem_arena and not options.enable_mem_pattern
   frame = types.SimpleNamespace(image=np.zeros((360, 640, 3), np.uint8), name='road', size=(640, 360), boot_eof=10**9)
   ticks = iter((0, .12, 1, 1.03, 2, 2.12, 3, 3.12, 4, 4.12))
   monkeypatch.setattr(time, 'monotonic', lambda: next(ticks))

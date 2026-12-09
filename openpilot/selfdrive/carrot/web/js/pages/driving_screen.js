@@ -29,6 +29,8 @@
       if (response.status !== 200) {
         delay = response.status === 403 ? 2500 : 1000;
         clearFrame(response.status === 403 ? tr("native_screen_enable", "請先開啟車機的 Carrot Vision") : waiting());
+        if (response.status === 403 || response.status === 404)
+          window.dispatchEvent(new CustomEvent("carrot:devicescreenunavailable", {detail:response.status}));
         return;
       }
       const id = response.headers.get("X-Frame-Id");

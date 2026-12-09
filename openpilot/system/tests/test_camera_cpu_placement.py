@@ -72,8 +72,8 @@ def test_ui_updates_onroad_policy_even_without_a_render(big_ui, device_type, mon
     "ImpactDashcamPrompt": lambda: SimpleNamespace(render=lambda: None),
   })
   main()
-  expected_weights = tuple(weight for weight in fonts if weight != fonts.PRETENDARD) if c4 else None
-  init_window.assert_called_once_with("UI", font_weights=expected_weights, gpu_only_fonts=c4)
+  expected_weights = tuple(weight for weight in fonts if weight != fonts.PRETENDARD)
+  init_window.assert_called_once_with("UI", font_weights=expected_weights, gpu_only_fonts=True)
   assert events == ["gc_disabled", (0,), "sched_other"]
   assert calls == [False, True, False, True]
 

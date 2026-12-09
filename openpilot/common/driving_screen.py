@@ -10,7 +10,7 @@ MAX_AGE_NS = 1_500_000_000
 MAX_BYTES = 512 * 1024
 
 
-def request_frame(root=ROOT):
+def request_frame(root=ROOT, *, last_frame_id=None):
   root.mkdir(mode=0o700, exist_ok=True)
   lease = root/'viewer'
   now = time.monotonic_ns()
@@ -21,14 +21,24 @@ def request_frame(root=ROOT):
     os.utime(lease, ns=(now, now))
   try:
     with (root/'frame').open('rb') as stream:
-      data = stream.read(8 + MAX_BYTES + 1)
+      # The publisher replaces the complete file atomically. Check age and ID
+      # against this open inode before allocating the encoded image.
+      size = os.fstat(stream.fileno()).st_size - 8
+      if not 0 < size <= MAX_BYTES:
+        return None
+      header = stream.read(8)
+      if len(header) != 8:
+        return None
+      stamp, = struct.unpack('>Q', header)
+      if not 0 <= now - stamp < MAX_AGE_NS:
+        return None
+      if str(stamp) == last_frame_id:
+        return stamp, None
+      data = stream.read(size)
+      if len(data) == size:
+        return stamp, data
   except FileNotFoundError:
     return None
-  if not 8 < len(data) <= 8 + MAX_BYTES:
-    return None
-  stamp, = struct.unpack_from('>Q', data)
-  if 0 <= now - stamp < MAX_AGE_NS:
-    return stamp, data[8:]
   return None
 
 
@@ -43,6 +53,8 @@ def publish(root, stamp, jpeg):
   if not jpeg or len(jpeg) > MAX_BYTES:
     return False
   tmp = root/'frame.tmp'
-  tmp.write_bytes(struct.pack('>Q', stamp) + jpeg)
+  with tmp.open('wb') as stream:
+    stream.write(struct.pack('>Q', stamp))
+    stream.write(jpeg)
   tmp.replace(root/'frame')
   return True

@@ -20,14 +20,14 @@ async def driving_frame(request):
     return web.Response(status=403, headers=headers)
   if not params.get_bool('IsOnroad') or params.get_bool('IsOffroad'):
     return web.Response(status=204, headers=headers)
-  frame = await asyncio.to_thread(request_frame)
+  frame = await asyncio.to_thread(request_frame, last_frame_id=request.headers.get('X-Last-Frame'))
   if frame:
     stamp, jpeg = frame
     ttl = (MAX_AGE_NS - (time.monotonic_ns() - stamp)) // 1_000_000
     if ttl > 0:
       headers['X-Frame-Remaining-Ms'] = str(ttl)
       headers['X-Frame-Id'] = str(stamp)
-      if request.headers.get('X-Last-Frame') == str(stamp):
+      if jpeg is None:
         return web.Response(status=304, headers=headers)
       return web.Response(body=jpeg, content_type='image/jpeg', headers=headers)
   return web.Response(status=204, headers=headers)
