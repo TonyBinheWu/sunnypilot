@@ -2,6 +2,7 @@ from pathlib import Path
 import os
 import shutil
 import subprocess
+import sys
 
 import pytest
 
@@ -11,9 +12,29 @@ REPO_ROOT = Path(__file__).resolve().parents[3]
 
 def test_build_spinner_uses_only_bootstrap_fonts():
   spinner = (REPO_ROOT / "openpilot/system/ui/spinner.py").read_text(encoding="utf-8")
-  assert 'gui_app.init_window("Spinner", font_weights=(FontWeight.NORMAL, FontWeight.PRETENDARD))' in spinner
+  assert 'gui_app.init_window("Spinner", font_weights=(FontWeight.NORMAL, FontWeight.PRETENDARD), gpu_only_fonts=True, scale_text=False)' in spinner
   assert "FontWeight.DISPLAY" not in spinner[spinner.index("def main():"):]
   assert "FontWeight.UNIFONT" not in spinner[spinner.index("def main():"):]
+
+
+@pytest.mark.parametrize(("device", "big", "expected"), [("mici", "0", False), ("tizi", "0", True), ("pc", "1", True)])
+def test_manager_can_prepare_ui_without_graphics_or_subscriptions(device, big, expected):
+  # The manager imports this entry before forking. Only the hardware and OS
+  # scheduling interfaces are stubbed in this fresh interpreter.
+  code = '''
+import sys
+from types import SimpleNamespace
+device, expected = sys.argv[1:]
+sys.modules["openpilot.system.hardware"] = SimpleNamespace(HARDWARE=SimpleNamespace(get_device_type=lambda: device), TICI=True, PC=False)
+sys.modules["openpilot.common.realtime"] = SimpleNamespace(set_core_affinity=None, drop_realtime=None)
+sys.modules["openpilot.common.swaglog"] = SimpleNamespace(cloudlog=None)
+from openpilot.selfdrive.ui import ui
+assert ui.BIG_UI == (expected == "True")
+for name in ("pyray", "openpilot.selfdrive.ui.ui_state", "openpilot.selfdrive.ui.layouts.main", "openpilot.selfdrive.ui.mici.layouts.main"):
+  assert name not in sys.modules, name
+'''
+  subprocess.run([sys.executable, "-S", "-c", code, device, str(expected)], cwd=REPO_ROOT, env={**os.environ, "BIG": big},
+                 check=True, timeout=10)
 
 
 def test_continue_script_is_durable_before_installer_waits():

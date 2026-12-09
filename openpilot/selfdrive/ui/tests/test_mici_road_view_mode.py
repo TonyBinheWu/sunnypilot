@@ -40,6 +40,7 @@ def screen():
                "_traffic_light", "_confidence_ball", "_bookmark_icon", "_offroad_label", "_pm", "_overlay_state", "_selector", "_alpamayo_caption", "client"):
     setattr(view, name, Mock())
   view._reality = Mock(style={"scene_style": 0})
+  view._scene_profile = view._reality.style
   view.stream_type = 0
   view.rect = SimpleNamespace(x=0, y=0, width=540, height=960)
   view._fade_texture = object()

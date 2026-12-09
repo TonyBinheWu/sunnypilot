@@ -1,4 +1,7 @@
 from pathlib import Path
+import subprocess
+import sys
+from textwrap import dedent
 import time
 import types
 from unittest.mock import Mock
@@ -8,6 +11,28 @@ import pytest
 
 from openpilot.selfdrive.ui.onroad import scene_objects, scene_yolox as yolo
 from openpilot.selfdrive.ui.onroad.scene_objects import SceneCpuBudget
+
+
+def test_display_packet_reads_do_not_start_detector_workers():
+  # Test in a new interpreter since other tests intentionally load the workers.
+  source = """
+    from pathlib import Path
+    import sys
+    from tempfile import TemporaryDirectory
+    import numpy
+    before = set(sys.modules)
+    from openpilot.selfdrive.ui.onroad import scene_objects as objects, scene_occupancy as occupancy
+    with TemporaryDirectory() as directory:
+      objects.PACKET = Path(directory) / 'objects.json'
+      occupancy.PACKET = Path(directory) / 'occupancy.json'
+      assert objects.read_scene(10, include_signals=True) == ((), (), (), ())
+      assert occupancy.read_cells(10) == ()
+    worker_modules = {'concurrent.futures.thread', 'cv2', 'onnxruntime', 'openpilot.selfdrive.ui.onroad.scene_flow'}
+    assert not (worker_modules & (set(sys.modules) - before))
+    lens = objects.Lens('road', None)
+    assert lens.flow.__class__.__name__ == 'CrossingFlow'
+  """
+  subprocess.run([sys.executable, '-c', dedent(source)], cwd=Path(__file__).resolve().parents[4], check=True)
 
 
 @pytest.mark.parametrize('compact', [False, True])

@@ -34,7 +34,13 @@ class PanelType(IntEnum):
 @dataclass
 class PanelInfo:
   name: str
-  instance: Widget
+  widget: Widget | Callable[[], Widget]
+
+  @property
+  def instance(self) -> Widget:
+    if callable(self.widget):
+      self.widget = self.widget()
+    return self.widget
 
 
 class SettingsLayout(TouchMenu):
@@ -42,7 +48,7 @@ class SettingsLayout(TouchMenu):
     super().__init__()
     self._current_panel = PanelType.DEVICE
 
-    # Panel configuration
+    # Start the auto-hotspot policy and register vehicle transition callbacks at boot.
     wifi_manager = WifiManager(auto_tethering=True)
     wifi_manager.set_active(False)
 
@@ -50,13 +56,13 @@ class SettingsLayout(TouchMenu):
     self._more = False
     self._panels = {
       PanelType.DEVICE: PanelInfo(tr_noop("Device info"), device),
-      PanelType.NETWORK: PanelInfo(tr_noop("Network"), NetworkUI(wifi_manager)),
+      PanelType.NETWORK: PanelInfo(tr_noop("Network"), lambda: NetworkUI(wifi_manager)),
       PanelType.TOGGLES: PanelInfo(tr_noop("Toggles"), TogglesLayout()),
-      PanelType.SOFTWARE: PanelInfo(tr_noop("Software & power"), SoftwareLayout(device.power_buttons)),
-      PanelType.FIREHOSE: PanelInfo(tr_noop("Firehose"), FirehoseLayout()),
+      PanelType.SOFTWARE: PanelInfo(tr_noop("Software & power"), lambda: SoftwareLayout(device.power_buttons)),
+      PanelType.FIREHOSE: PanelInfo(tr_noop("Firehose"), FirehoseLayout),
       PanelType.DEVELOPER: PanelInfo(tr_noop("Developer"), DeveloperLayout()),
-      PanelType.EGPU: PanelInfo(tr_noop("Models & eGPU"), UsbGpuLayout()),
-      PanelType.DISPLAY: PanelInfo(tr_noop("Display & units"), DisplaySettings(ui_state)),
+      PanelType.EGPU: PanelInfo(tr_noop("Models & eGPU"), UsbGpuLayout),
+      PanelType.DISPLAY: PanelInfo(tr_noop("Display & units"), lambda: DisplaySettings(ui_state)),
       PanelType.CAMERA: PanelInfo(tr_noop("Camera & calibration"), device.camera_panel),
     }
 

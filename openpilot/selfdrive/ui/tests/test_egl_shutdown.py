@@ -85,7 +85,8 @@ def test_failed_import_closes_its_duplicate_without_entering_ledger(egl):
 
 
 @pytest.mark.parametrize('sharing', [False, True])
-def test_actual_application_close_releases_import_before_display(monkeypatch, egl, sharing):
+@pytest.mark.parametrize('loaded_emoji', [False, True])
+def test_actual_application_close_releases_import_before_display(monkeypatch, egl, sharing, loaded_emoji):
   value = image(egl)
   fd = value.fd
   calls = []
@@ -96,17 +97,22 @@ def test_actual_application_close_releases_import_before_display(monkeypatch, eg
     calls.append('window')
     ready[0] = False
   monkeypatch.setitem(sys.modules, 'openpilot.system.ui.lib.egl', egl)
+  if loaded_emoji:
+    monkeypatch.setitem(sys.modules, 'openpilot.system.ui.lib.emoji', NS(clear_emoji_cache=lambda: calls.append('emoji')))
+  else:
+    monkeypatch.delitem(sys.modules, 'openpilot.system.ui.lib.emoji', raising=False)
   monkeypatch.setitem(sys.modules, 'openpilot.system.ui.lib.native_text', NS(clear=lambda: None))
   monkeypatch.setitem(sys.modules, 'openpilot.system.ui.lib.text_measure', NS(_cache={}))
   tree = ast.parse((ROOT / 'system/ui/lib/application.py').read_text(encoding='utf-8'))
   cls = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == 'GuiApplication')
   close = next(n for n in cls.body if isinstance(n, ast.FunctionDef) and n.name == 'close')
   code = ast.Module(body=[close], type_ignores=[])
-  env = {'rl': NS(is_window_ready=lambda: ready[0], close_window=window_close), 'PC': True}
+  env = {'rl': NS(is_window_ready=lambda: ready[0], close_window=window_close), 'PC': True, 'sys': sys}
   exec(compile(code, 'actual_application_close', 'exec'), env)
   screen = NS(shutdown=lambda: calls.append('screen')) if sharing else None
   app = NS(_textures={}, _fonts={}, _render_texture=None, _burn_in_shader=None, remote_screen=screen,
            close_ffmpeg=lambda: None, stop_recording=lambda: None)
   env['close'](app)
   env['close'](app)
-  assert calls == (['screen', 'window'] if sharing else ['window'])
+  assert calls == (['screen'] if sharing else []) + (['emoji'] if loaded_emoji else []) + ['window']
+  assert ('openpilot.system.ui.lib.emoji' in sys.modules) == loaded_emoji

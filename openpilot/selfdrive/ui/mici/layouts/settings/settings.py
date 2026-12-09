@@ -20,22 +20,27 @@ from openpilot.selfdrive.ui.ui_state import ui_state
 class SettingsLayout(NavWidget):
   def __init__(self):
     super().__init__()
-    from openpilot.sunnypilot.formosalink.ui import mici_pair_button
+    def pairing_page():
+      from openpilot.sunnypilot.formosalink.ui import mici_pair_button
+      page = NavScroller()
+      page._scroller.add_widgets([PairBigButton(), mici_pair_button()])
+      return page
+
+    # Network starts the auto-hotspot service. Toggles and Developer register vehicle
+    # transition callbacks even when the settings grid has never been opened.
     device = DeviceLayoutMici()
-    links = NavScroller()
-    links._scroller.add_widgets([PairBigButton(), mici_pair_button()])
     pages = {
       "device": (tr_noop("Device info"), device),
-      "display": (tr_noop("Display & units"), DisplayPage(ui_state)),
+      "display": (tr_noop("Display & units"), lambda: DisplayPage(ui_state)),
       "network": (tr_noop("Network"), NetworkLayoutMici()),
-      "egpu": (tr_noop("Models & eGPU"), UsbGpuLayoutMici()),
+      "egpu": (tr_noop("Models & eGPU"), UsbGpuLayoutMici),
       "camera": (tr_noop("Camera & calibration"), device.camera_panel),
       "software": (tr_noop("Software & power"), device.software_panel),
       "toggles": (tr_noop("toggles"), TogglesLayoutMici()),
-      "language": (tr_noop("Language"), LanguageLayoutMici()),
+      "language": (tr_noop("Language"), LanguageLayoutMici),
       "developer": (tr_noop("developer"), DeveloperLayoutMici()),
-      "firehose": (tr_noop("firehose"), FirehoseLayout()),
-      "pair": (tr_noop("Pair Device"), links),
+      "firehose": (tr_noop("firehose"), FirehoseLayout),
+      "pair": (tr_noop("Pair Device"), pairing_page),
     }
     extra = [key for key in device_layout("c4")["order"] if key in ("toggles", "language", "developer", "firehose", "pair")]
     for title, page in pages.values():

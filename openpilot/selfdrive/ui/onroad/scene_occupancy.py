@@ -1,5 +1,4 @@
 """Optional native display of fresh elevated surfaces from the existing ROAD occupancy network."""
-from concurrent.futures import ThreadPoolExecutor
 import json
 import logging
 from pathlib import Path
@@ -116,6 +115,7 @@ class SceneOccupancy:
       return
     bgr = resize(buf, 224, 126, roi)
     if self.pool is None:
+      from concurrent.futures import ThreadPoolExecutor
       self.pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix='scene-occupancy')
     self.next_frame = stamp + .45
     self.job = self.pool.submit(self.infer, bgr, inverse, height, roi, stamp, boot_eof, self.generation)

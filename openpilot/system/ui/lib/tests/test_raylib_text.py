@@ -215,16 +215,69 @@ def test_emoji_splits_keep_korean_label_font_and_advance(korean_renderer, label_
     index = text.find("🙂")
     return [(index, index + 1, "🙂")] if index >= 0 else []
   r.namespace["find_emoji"] = find_emoji
-  r.namespace["emoji_tex"] = lambda emoji: SimpleNamespace(height=20)
+  textures = iter([SimpleNamespace(id=0, height=0), SimpleNamespace(id=0, height=20), SimpleNamespace(id=1, height=20)])
+  r.namespace["emoji_tex"] = lambda emoji: next(textures)
   r.measure_text_cached.__globals__["find_emoji"] = find_emoji
-  r.rl.draw_texture_ex = lambda *args: None
+  drawn = []
+  r.rl.draw_texture_ex = lambda tex, *args: drawn.append(tex.id)
   label = getattr(r, label_class)("AB🙂한글", font_size=20)
-  label.render(r.rl.Rectangle(0, 0, 300, 40))
-  calls = r.rl.draw_calls
-  assert [c[1] for c in calls] == ["AB", "한글"]
-  assert all(c[0] is r.display for c in calls)
-  # Two Latin glyphs in DISPLAY (40) plus the fixed emoji width (20).
-  assert calls[1][2].x - calls[0][2].x == 60
+  for expected_draws in ([], [], [1]):
+    r.rl.draw_calls.clear()
+    label.render(r.rl.Rectangle(0, 0, 300, 40))
+    assert drawn == expected_draws
+    calls = r.rl.draw_calls
+    assert [c[1] for c in calls] == ["AB", "한글"]
+    assert all(c[0] is r.display for c in calls)
+    # A missing texture still reserves the measured emoji width for the next frame.
+    assert calls[1][2].x - calls[0][2].x == 60
+
+
+def test_emoji_cache_owns_only_valid_textures_and_flushes_before_release(monkeypatch):
+  import importlib.util
+  import sys
+  from contextlib import nullcontext
+  from unittest.mock import Mock
+
+  calls = []
+  texture_ids = iter([0, 1, 2, 3, 4])
+  def upload(image):
+    assert (image.width, image.height, image.mipmaps, image.format) == (128, 128, 1, 7)
+    assert len(image.data) == 128 * 128 * 4
+    return SimpleNamespace(id=next(texture_ids))
+
+  rl = SimpleNamespace(Texture=object, Image=SimpleNamespace, ffi=SimpleNamespace(from_buffer=memoryview, cast=lambda _, buf: buf),
+                       PixelFormat=SimpleNamespace(PIXELFORMAT_UNCOMPRESSED_R8G8B8A8=7),
+                       load_texture_from_image=upload, rl_draw_render_batch_active=lambda: calls.append("flush"),
+                       unload_texture=lambda texture: calls.append(texture.id))
+  image = Mock()
+  image.tobytes.return_value = bytes(128 * 128 * 4)
+  pil = SimpleNamespace(Image=Mock(), ImageDraw=Mock(), ImageFont=Mock())
+  pil.Image.new.side_effect = lambda *args: nullcontext(image)
+  monkeypatch.setitem(sys.modules, "pyray", rl)
+  monkeypatch.setitem(sys.modules, "PIL", pil)
+  monkeypatch.setitem(sys.modules, "openpilot.system.ui.lib.application", SimpleNamespace(FONT_DIR=UI_DIR))
+  spec = importlib.util.spec_from_file_location("emoji_cache_test", UI_DIR / "lib/emoji.py")
+  emoji = importlib.util.module_from_spec(spec)
+  spec.loader.exec_module(emoji)
+  emoji._CACHE_LIMIT = 2
+
+  assert emoji.emoji_tex("🚘").id == 0
+  assert not emoji._cache
+  first = emoji.emoji_tex("🚘")
+  assert emoji.emoji_tex("🚦").id == 2
+  assert emoji.emoji_tex("🚘") is first
+  assert emoji.emoji_tex("🔋").id == 3
+  assert list(emoji._cache) == ["🚘", "🔋"]
+  assert calls == ["flush", 2]
+  emoji.clear_emoji_cache()
+  emoji.clear_emoji_cache()
+  assert calls == ["flush", 2, "flush", 1, 3]
+  assert not emoji._cache
+  pil.ImageFont.truetype.assert_called_once()
+  assert emoji.emoji_tex("🚘").id == 4
+  assert pil.ImageFont.truetype.call_count == 2
+  emoji.clear_emoji_cache()
+  assert calls[-2:] == ["flush", 4]
 
 
 def test_generated_and_source_fonts_cover_jamo_and_common_symbols(korean_renderer):

@@ -1,4 +1,5 @@
 import time
+from functools import cached_property
 import numpy as np
 import pyray as rl
 from openpilot.cereal import log, messaging
@@ -59,8 +60,7 @@ class AugmentedRoadView(CameraView):
     self.model_renderer = ModelRenderer()
     self._render_diagnostics = RenderDiagnostics('ui')
     from openpilot.selfdrive.ui.layout_profile import large_display_layout
-    from openpilot.selfdrive.ui.onroad.reality_scene import RealityScene
-    self._reality = RealityScene(large_display_layout(), font=gui_app.font(), translate=tr)
+    self._scene_profile = large_display_layout()
     self._hud_renderer = HudRenderer()
     self._alpamayo_caption = AlpamayoCaption()
     self._overlay_state = OverlayState()
@@ -78,6 +78,11 @@ class AugmentedRoadView(CameraView):
       BorderParamSnapshot(),
       lambda: read_border_params(ui_state.params, ui_state.params_memory),
     )
+
+  @cached_property
+  def _reality(self):
+    from openpilot.selfdrive.ui.onroad.reality_scene import RealityScene
+    return RealityScene(self._scene_profile, font=gui_app.font(), translate=tr)
 
   def _refresh_plot_mode(self, now: float) -> None:
     if now < self._plot_mode_next_t:
@@ -128,7 +133,7 @@ class AugmentedRoadView(CameraView):
     )
 
     view = ui_state.driving_scene_view
-    reality = (view in (0, 2) or (view == -1 and bool(self._reality.style["scene_style"]))) and not self._suppress_camera_for_cluster
+    reality = not self._suppress_camera_for_cluster and (view in (0, 2) or (view == -1 and bool(self._scene_profile["scene_style"])))
     _t = time.monotonic()
     if reality or self._suppress_camera_for_cluster:
       rl.draw_rectangle_rec(self._content_rect, rl.BLACK)

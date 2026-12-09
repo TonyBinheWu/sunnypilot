@@ -8,8 +8,6 @@ import time
 
 import numpy as np
 
-from openpilot.selfdrive.ui.onroad.scene_motion import SceneMotion, compatible_kind
-from openpilot.selfdrive.ui.onroad.scene_flow import CrossingFlow
 from openpilot.selfdrive.ui.onroad.scene_occupancy import camera_clock
 from openpilot.selfdrive.ui.onroad.scene_van import CameraPixels
 from openpilot.selfdrive.ui.onroad.scene_body_results import AsyncBodies, apply_results, exposure, merge_counts
@@ -298,12 +296,17 @@ class Lens:
   def __init__(self, name, client, subtypes=None, *, signals=False):
     self.subtypes = subtypes
     self.name, self.client = name, client
-    self.tracker = SceneMotion()
-    self.flow = CrossingFlow()
+    self._reset_motion()
     self.signal_tracker = SignalHeads() if signals else None
     self.previous_frame = self.previous_calibration = None
     self.previous_clocks = None
     self.next_connect = 0.
+
+  def _reset_motion(self):
+    from openpilot.selfdrive.ui.onroad.scene_flow import CrossingFlow
+    from openpilot.selfdrive.ui.onroad.scene_motion import SceneMotion
+    self.tracker = SceneMotion()
+    self.flow = CrossingFlow()
 
   def capture(self, sm, occupancy, *, signal_only=False):
     client = self.client
@@ -375,8 +378,7 @@ class Lens:
     calibration_changed = (previous != calib and (not previous or not calib or len(calib) != len(previous) or
                            abs(calib[-1] - previous[-1]) > .025 or any(abs(v-p) > .004 for v,p in zip(calib[:-1], previous[:-1], strict=True))))
     if not previous or not calib or discontinuity or calibration_changed:
-      self.tracker = SceneMotion()
-      self.flow = CrossingFlow()
+      self._reset_motion()
     if self.signal_tracker is not None and (discontinuity or calibration_changed):
       self.signal_tracker = SignalHeads()
     self.previous_frame, self.previous_calibration = frame.frame, calib
@@ -433,6 +435,7 @@ def combine(observations):
   secondary_targets = {}
   unplaced = dict(current[0][2])
   if len(current) == 2:
+    from openpilot.selfdrive.ui.onroad.scene_motion import compatible_kind
     _, secondary, image_only = current[1]
     used = set()
 

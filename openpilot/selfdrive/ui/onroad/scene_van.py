@@ -1,7 +1,5 @@
 """Display-only body classification from the current camera's car and truck crops."""
-from concurrent.futures import ThreadPoolExecutor, TimeoutError
 from dataclasses import dataclass
-import hashlib
 import logging
 import math
 from pathlib import Path
@@ -95,12 +93,14 @@ def is_van(base_kind, score, box=None):
 
 class VanClassifier:
   def __init__(self):
+    from concurrent.futures import ThreadPoolExecutor
     self.pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix='van-body')
     self.pending = self.session = self.interpreter = None
     self.disabled = False
     self.next_index = {}
 
   def load(self):
+    import hashlib
     try:
       from ai_edge_litert.interpreter import Interpreter
     except ImportError:

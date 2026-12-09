@@ -146,7 +146,8 @@ class Spinner:
 
 
 def main():
-  gui_app.init_window("Spinner", font_weights=(FontWeight.NORMAL, FontWeight.PRETENDARD))
+  # The splash draws at native pixel sizes directly from its font atlases.
+  gui_app.init_window("Spinner", font_weights=(FontWeight.NORMAL, FontWeight.PRETENDARD), gpu_only_fonts=True, scale_text=False)
   gui_app.set_display_rate(20)
   spinner = Spinner()
   stream = StatusInput(sys.stdin.fileno())

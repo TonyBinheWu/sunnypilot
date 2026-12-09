@@ -46,6 +46,8 @@ def _parse_quoted(s: str) -> str:
   if not (s.startswith('"') and s.endswith('"')):
     raise ValueError(f"Expected quoted string: {s!r}")
   s = s[1:-1]
+  if '\\' not in s:
+    return s
   result: list[str] = []
   i = 0
   while i < len(s):

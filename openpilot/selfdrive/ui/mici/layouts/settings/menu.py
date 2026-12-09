@@ -2,9 +2,10 @@ import pyray as rl
 
 from openpilot.selfdrive.ui.device_design import BASE, INK, MINT, SELECTED, TILE, SECTION_ICONS, DisplaySettings, caption, grid_cells
 from openpilot.selfdrive.ui.layout_profile import device_layout
-from openpilot.selfdrive.ui.mici.layouts.settings.navigation import DeviceTouchMenu, HEADER_HEIGHT, SettingsToolbar
+from openpilot.selfdrive.ui.mici.layouts.settings.navigation import DeviceTouchMenu, HEADER_HEIGHT, SettingsToolbar, add_section_navigation
 from openpilot.system.ui.lib.multilang import tr
 from openpilot.system.ui.widgets.nav_widget import NavWidget
+from openpilot.system.ui.widgets.scroller import NavScroller
 from openpilot.system.ui.lib.application import gui_app
 
 
@@ -88,7 +89,13 @@ class SettingsGrid(DeviceTouchMenu):
       self._pressed_target = None
 
   def activate(self, key):
-    gui_app.push_widget(self.pages[key][1])
+    title, page = self.pages[key]
+    if callable(page):
+      page = page()
+      if isinstance(page, NavScroller):
+        add_section_navigation(page, title)
+      self.pages[key] = (title, page)
+    gui_app.push_widget(page)
 
   def _render(self, rect):
     self.targets.clear()

@@ -55,17 +55,8 @@ class FirehoseLayoutBase(Widget):
     self._scroll_panel = GuiScrollPanel2(horizontal=False)
     self._content_height = 0
 
-    self._running = True
-    self._update_thread = threading.Thread(target=self._update_loop, daemon=True)
-    self._update_thread.start()
-
-  def __del__(self):
-    self._running = False
-    try:
-      if self._update_thread and self._update_thread.is_alive():
-        self._update_thread.join(timeout=1.0)
-    except Exception:
-      pass
+    self._next_stats_update = 0.
+    self._update_thread: threading.Thread | None = None
 
   def show_event(self):
     super().show_event()
@@ -214,11 +205,15 @@ class FirehoseLayoutBase(Widget):
     except Exception as e:
       cloudlog.error(f"Failed to fetch firehose stats: {e}")
 
-  def _update_loop(self):
-    while self._running:
-      if not ui_state.started and device._awake:
-        self._fetch_firehose_stats()
-      time.sleep(self.UPDATE_INTERVAL)
+  def _update_state(self):
+    super()._update_state()
+    now = time.monotonic()
+    if not self.is_visible or ui_state.started or not device.awake or now < self._next_stats_update:
+      return
+    if self._update_thread is None or not self._update_thread.is_alive():
+      self._next_stats_update = now + self.UPDATE_INTERVAL
+      self._update_thread = threading.Thread(target=self._fetch_firehose_stats, name="firehose-stats", daemon=True)
+      self._update_thread.start()
 
 
 class FirehoseLayout(SettingsDetail, NavRawScrollPanel, FirehoseLayoutBase):

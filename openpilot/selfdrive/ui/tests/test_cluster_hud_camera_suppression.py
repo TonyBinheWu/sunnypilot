@@ -131,6 +131,7 @@ def test_c3x_renders_sources_and_preserves_alert_and_cluster_priority(view, supp
   screen._suppress_camera_for_cluster = suppressed
   screen.stream_type = screen._plot_mode = 0
   screen._reality = Mock(style={"scene_style": 1})
+  screen._scene_profile = screen._reality.style
   screen.alert_renderer.get_alert.return_value = alert
   screen._render_diagnostics.call.side_effect = lambda label, callback, *args: callback(*args)
   screen._render(rl.Rectangle(0, 0, 2160, 1080))

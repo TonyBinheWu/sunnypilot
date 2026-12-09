@@ -61,7 +61,6 @@ class UIState:
         "carOutput",
         "carControl",
         "liveParameters",
-        "rawAudioData",
         "carrotMan",
         "carrotNavi",
         "navRoute",
