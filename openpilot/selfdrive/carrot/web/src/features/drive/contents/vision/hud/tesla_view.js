@@ -186,7 +186,15 @@ export function createTeslaView(doc,target) {
     zoomFrame=null;if(destroyed||doc.hidden||!viewActive)return;
     if(stamp-zoomPaintedAt>=40){zoomPaintedAt=stamp;render(data,stale,unit,metricVisible,viewActive);}else animateZoom();
   });};
-  const visibility=()=>{if(doc.hidden){parkingPoseActive(false);stopZoomAnimation();perceptionScene.clear();environment.update({active:false});scene3d.pause();}};doc.addEventListener?.('visibilitychange',visibility);
+  const visibility=()=>{
+    lastSignature='';
+    if(doc.hidden){
+      parkingPoseActive(false);stopZoomAnimation();perceptionScene.clear();environment.update({active:false});scene3d.pause();
+    }else if(viewActive){
+      render(data,stale,unit,metricVisible,true);
+    }
+  };
+  doc.addEventListener?.('visibilitychange',visibility);
   const editor=el(doc,'div',{class:'tesla-editor'});editor.hidden=true;
   const toggle=el(doc,'button',{class:'tesla-edit',attrs:{type:'button'}});
   let layout=metricLayout(target.CarrotWebSettingsState?.vision_metric_layout),editing=false,dirty=false,saving=false;
@@ -377,7 +385,7 @@ export function createTeslaView(doc,target) {
     const lot=parkingMap.scene(),inLot=lot.status==='ready'&&lot.areas.some(a=>a.kind==='parking'&&insidePolygon(lot.position,a.points));
     const speedKph=!displayStale&&Number.isFinite(displayData.vehicleSpeedMps)?displayData.vehicleSpeedMps*3.6:null;
     const parking=parkingView.update({enabled:parkingEnabled,fresh:!displayStale,active:viewActive&&!doc.hidden,speed:speedKph,gear:displayData.vehicleGear,inLot,now:now(),reducedMotion:target.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches===true});
-    parkingPoseActive(!remoteGpu&&parking.overhead&&!parking.spin);
+    parkingPoseActive(!remoteGpu&&parking.overhead&&!parking.spin&&!target.CarrotCockpitSharedServices?.includes('livePose'));
     parkingAnimation=parking.spin;
     parkingPanel.hidden=!parkingEnabled;parkingButton.hidden=!parkingEnabled;parkingButton.disabled=displayStale||speedKph===null||speedKph>20;
     parkingButton.textContent=text(parking.overhead?'parking_view_exit':'parking_view',parking.overhead?'Return to driving view':'Parking overhead');
@@ -419,7 +427,8 @@ export function createTeslaView(doc,target) {
     canvas.tabIndex=orbitEnabled?0:-1;
     canvas.title=orbitEnabled?text('vision_orbit_hint','Drag to rotate; arrow keys adjust the view; Home resets'):'';
     scene3d.canvas.style.pointerEvents=orbitEnabled?'auto':'none';scene3d.canvas.style.touchAction=orbitEnabled?'none':'';scene3d.canvas.tabIndex=canvas.tabIndex;scene3d.canvas.title=canvas.title;
-    if(!tesla||isBev||!viewActive)scene3d.pause();
+    if(!tesla||isBev||!viewActive||doc.hidden)scene3d.pause();
+    if(!viewActive||doc.hidden)lastSignature='';
     const lamps=vehicleLamps(displayData,displayStale,frozenHud?.lampTime??now());
     const drawEgo=(context,project)=>drawCockpitVehicle(context,project,{skin,lamps});
     const zoom=speedZoom.update(sceneSpeedKph(displayData,displayUnit,displayStale),now(),{
@@ -436,7 +445,7 @@ export function createTeslaView(doc,target) {
       setText(card.parts.units,displayUnit);card.setAttribute('aria-label',`${text(labels[key],key)} ${!displayStale&&Number.isFinite(v)?v:'—'} ${displayUnit}`);
     }
     place();
-    if(tesla){
+    if(tesla && viewActive && !doc.hidden){
       setText(notice,parking.spin?text('parking_spin','Parked · vehicle presentation; not a camera view'):parking.overhead?text('parking_front_only','Body clearance unknown · check surroundings and factory parking warnings'):bev.frozen?text('bev_frozen','Annotation snapshot · not live'):text(scene.model?'scene_live_notice':'vision_tesla_wait',scene.model?'Live observations · front camera / native targets; not 360°':'Waiting for fresh model data'));
       const vw=root.clientWidth||536,vh=root.clientHeight||300;
       const quality=meter.quality(settings.vision_render_quality);
