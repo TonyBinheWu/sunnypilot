@@ -40,7 +40,10 @@ jobs:
             openpilot/selfdrive/ui/tests/test_scene_crossing_flow.py \
             openpilot/selfdrive/ui/tests/test_scene_van.py \
             openpilot/selfdrive/ui/tests/test_scene_body_results.py \
-            openpilot/selfdrive/ui/tests/test_scene_chestnut.py
+            openpilot/selfdrive/ui/tests/test_scene_chestnut.py \
+            openpilot/selfdrive/ui/tests/test_scene_shared_gpu.py \
+            openpilot/selfdrive/ui/tests/test_yolox_resize.py \
+            openpilot/selfdrive/ui/tests/test_yolox_decode.py
       - name: Check remote screen framing and browser blackout recovery
         run: |
           python -m pytest -c /dev/null --rootdir=. --noconftest -q openpilot/common/tests/test_remote_screen_session.py

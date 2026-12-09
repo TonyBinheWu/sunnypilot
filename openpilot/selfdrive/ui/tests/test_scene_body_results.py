@@ -19,6 +19,20 @@ def publish(results, f, index):
   results.add(body.exposure(f), index)
 
 
+def test_classification_releases_sensor_pixels_after_subtype_handoff():
+  retained = []
+  def refine(observation, boxes, unscored):
+    retained.append(observation.source)
+    return boxes
+
+  pixels = object()
+  observation = scene.LensFrame('road', 1, 1, 0., None, (640, 360), None, (), 0., None, pixels)
+  lens = scene.Lens('road', None, SimpleNamespace(refine=refine))
+  assert lens.classify(observation, SimpleNamespace(detect=lambda image: [])) == ([], {})
+  assert retained == [pixels]
+  assert observation.source is None
+
+
 def test_individual_results_keep_position_heading_and_exact_fused_association(tmp_path):
   r = body.BodyResults(tmp_path/'labels.json')
   road, wide = frame(slots={5: 0, 2: 'truck'}), frame('wide', 8, slots={1: 0, 3: 1, 4: 'car'})

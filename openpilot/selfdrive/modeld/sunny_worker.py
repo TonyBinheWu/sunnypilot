@@ -102,7 +102,7 @@ def main():
         last_start = started
         if scene is not None and not conn.poll():
           try:
-            keep = time.monotonic() < started+.05 and scene.service(started+interval)
+            keep = time.monotonic() < started+.05 and scene.service(started+interval, driver_pending=conn.poll)
           except Exception as exc:
             print(f"Stopping shared display inference: {exc}", file=sys.stderr)
             keep = False

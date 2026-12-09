@@ -5,6 +5,16 @@ import pytest
 from openpilot.selfdrive.ui.onroad import scene_yolox as yolo
 
 
+def test_reused_gpu_input_replaces_the_previous_lens_and_all_padding():
+  dst = np.full((384, 640, 3), 255, np.uint8)
+  for shape in [(360, 640), (400, 640), (640, 360)]:
+    image = np.random.default_rng(5).integers(256, size=(*shape, 3), dtype=np.uint8)
+    expected, vp = yolo.padded_input(image, yolo.ROAD_INPUT)
+    actual, view = yolo.padded_input(image, yolo.ROAD_INPUT, out=dst)
+    assert actual is dst and view == vp
+    np.testing.assert_array_equal(actual, expected)
+
+
 @pytest.mark.parametrize("size,src_shape,viewport", [
   (yolo.INPUT, (760, 1344), (416, 235)),
   (yolo.ROAD_INPUT, (604, 964), (612, 384)),

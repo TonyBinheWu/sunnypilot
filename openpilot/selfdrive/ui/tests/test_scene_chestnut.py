@@ -10,6 +10,17 @@ from openpilot.selfdrive.ui.onroad import scene_chestnut as usb, scene_yolox as 
 from openpilot.selfdrive.ui.onroad.scene_objects import SceneCpuBudget
 
 
+def test_c3x_yields_when_cpu_pool_is_busy_and_returns_on_fresh_headroom():
+  budget = SceneCpuBudget(range(4), compact=False)
+  busy = [100, 97, 94, 88, 0, 0, 0, 0]
+  ready = [80, 65, 90, 85, 100, 100, 100, 100]
+  assert not budget.available(busy, 2., 2.1)
+  assert budget.available(ready, 2.5, 2.51)
+  budget.completed('cpu', 2.51, 2.85)
+  assert budget.available(ready, 2.5, 2.85)
+  assert not budget.available(ready, 2.5, 4.1)
+
+
 def test_scene_budget_yields_before_a_second_slow_cpu_exposure():
   budget = SceneCpuBudget(range(4))
   available = [76, 74, 62, 70, 57, 92, 98, 50]

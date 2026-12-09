@@ -204,7 +204,7 @@ class AutoDetector:
       self.shared = ctx.RawArray("B", math.prod(SHAPE))
       # The first actual exposure is used only to warm and time this card.
       # It remains immutable until ready; CPU inference continues meanwhile.
-      np.copyto(np.frombuffer(self.shared, dtype=np.uint8).reshape(SHAPE), padded_input(bgr, ROAD_INPUT)[0])
+      padded_input(bgr, ROAD_INPUT, out=np.frombuffer(self.shared, dtype=np.uint8).reshape(SHAPE))
       self.channel, child = ctx.Pipe()
       self.process = ctx.Process(target=worker, args=(child, self.shared, os.getpid(), ROAD_THRESHOLD), daemon=True)
       try:
@@ -239,9 +239,8 @@ class AutoDetector:
     # Single in-flight frame. Never apply a delayed response to the next lens.
     if time.monotonic() + self.budget >= deadline:
       return None
-    image, viewport = padded_input(bgr, ROAD_INPUT)
+    _, viewport = padded_input(bgr, ROAD_INPUT, out=np.frombuffer(self.shared, dtype=np.uint8).reshape(SHAPE))
     self.sequence += 1
-    np.copyto(np.frombuffer(self.shared, dtype=np.uint8).reshape(SHAPE), image)
     timeout = min(self.budget, deadline - time.monotonic())
     if timeout <= 0:
       return None

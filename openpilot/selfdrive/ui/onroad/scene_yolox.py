@@ -16,6 +16,7 @@ GPU_THRESHOLD = .35
 QUALITY_MODEL = MODEL.with_name("yolox_s.onnx")
 QUALITY_SHA256 = "c5c2d13e59ae883e6af3b45daea64af4833a4951c92d116ec270d9ddbe998063"
 NAMES = {0: "person", 1: "bicycle", 2: "car", 3: "motorcycle", 5: "bus", 7: "truck", 9: "traffic light"}
+DISPLAY_CLASS_COLUMNS = tuple(5 + label for label in NAMES)
 VEHICLES = frozenset((2, 5, 7))
 
 
@@ -23,6 +24,17 @@ def decode(output, grids, strides, threshold=.5, *, include_signals=False):
   predictions = output[0]
   if predictions.shape != (len(grids), 85):
     raise ValueError("unexpected YOLOX output")
+  # A displayed winner also wins among the display classes. Rule out rows
+  # by that score before doing an 80-class argmax, which copies strided data.
+  display_scores = predictions[:, DISPLAY_CLASS_COLUMNS[0]].copy()
+  for column in DISPLAY_CLASS_COLUMNS[1:]:
+    np.maximum(display_scores, predictions[:, column], out=display_scores)
+  display_scores *= predictions[:, 4]
+  rows = np.flatnonzero((display_scores >= threshold) & (display_scores <= 1))
+  if not len(rows):
+    return []
+  if len(rows) < len(predictions):
+    predictions, grids, strides = predictions[rows], grids[rows], strides[rows]
   labels = predictions[:, 5:].argmax(axis=1)
   scores = predictions[:, 4] * predictions[np.arange(len(labels)), 5 + labels]
   result = decode_candidates(predictions[:, :4], scores, labels, grids, strides, threshold)
@@ -30,7 +42,10 @@ def decode(output, grids, strides, threshold=.5, *, include_signals=False):
 
 
 def decode_candidates(boxes, scores, labels, grids, strides, threshold):
-  indices = np.flatnonzero((scores >= threshold) & (scores <= 1) & np.isin(labels, list(NAMES)))
+  indices = np.flatnonzero((scores >= threshold) & (scores <= 1))
+  if not len(indices):
+    return []
+  indices = indices[np.isin(labels[indices], list(NAMES))]
   indices = indices[np.argsort(-scores[indices], kind="stable")]
   centers = (boxes[indices, :2] + grids[indices]) * strides[indices]
   sizes = np.exp(np.clip(boxes[indices, 2:4], -12, 8)) * strides[indices]
@@ -82,13 +97,18 @@ def _resize_into(bgr, dst):
     dst[:] = result
 
 
-def padded_input(bgr, input_size=INPUT):
+def padded_input(bgr, input_size=INPUT, *, out=None):
   # Match YOLOX ValTransform: top-left BGR, uint8 interpolation, gray 114 padding.
   height, width = bgr.shape[:2]
   dst_w, dst_h = (input_size, input_size) if isinstance(input_size, int) else input_size
   scale = min(dst_w / width, dst_h / height)
   w, h = max(1, int(width * scale)), max(1, int(height * scale))
-  image = np.empty((dst_h, dst_w, 3), np.uint8)
+  if out is None:
+    image = np.empty((dst_h, dst_w, 3), np.uint8)
+  else:
+    if out.shape != (dst_h, dst_w, 3) or out.dtype != np.uint8:
+      raise ValueError("unexpected YOLOX input buffer")
+    image = out
   _resize_into(bgr, image[:h, :w])
   image[h:] = 114
   image[:h, w:] = 114

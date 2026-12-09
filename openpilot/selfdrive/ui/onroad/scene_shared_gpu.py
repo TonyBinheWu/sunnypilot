@@ -2,6 +2,7 @@
 import array
 import json
 import math
+import mmap
 import os
 from pathlib import Path
 import socket
@@ -75,7 +76,13 @@ class SharedOwner:
     except OSError:
       pass  # The closed socket cannot accept requests.
 
-  def service(self, deadline):
+  def reply(self, payload, address):
+    try:
+      self.sock.sendto(payload, address)
+    except (ConnectionRefusedError, FileNotFoundError, BlockingIOError):
+      pass  # The display may already have moved to its next exposure.
+
+  def service(self, deadline, driver_pending=None):
     if time.monotonic()+self.cost+RESERVE >= deadline:
       return True
     try:
@@ -96,14 +103,12 @@ class SharedOwner:
       if os.fstat(fds[0]).st_size != math.prod(SHAPE):
         return True
       raw = os.pread(fds[0], math.prod(SHAPE), 0)
-      if time.monotonic()+self.cost+RESERVE >= deadline:
+      if (driver_pending is not None and driver_pending()) or time.monotonic()+self.cost >= min(expires, deadline-RESERVE):
+        self.reply(b'', address)  # Give the same exposure back to the CPU immediately.
         return True
       boxes = self.net.infer(np.frombuffer(raw, np.uint8).reshape(SHAPE))
       if time.monotonic() < expires:
-        try:
-          self.sock.sendto(json.dumps(boxes).encode(), address)
-        except (ConnectionRefusedError, FileNotFoundError, BlockingIOError):
-          pass
+        self.reply(json.dumps(boxes).encode(), address)
       finish = time.monotonic()
       return finish-now <= self.cost and finish+RESERVE < deadline
     finally:
@@ -114,21 +119,23 @@ class SharedOwner:
 def request(frame, cpu):
   if not CHANNEL.exists():
     return None
-  image, viewport = padded_input(frame.image, ROAD_INPUT)
-  expires = min(frame.stamp+.65, time.monotonic()+.065)
-  if expires <= time.monotonic():
-    return None
   with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as client:
     client.bind('')
     client.setblocking(False)
     with tempfile.TemporaryFile(dir='/dev/shm') as frame_file:
       fd = frame_file.fileno()
-      if os.write(fd, memoryview(image).cast('B')) != image.nbytes:
+      # Prepare pixels directly in the file transferred to the GPU owner.
+      nbytes = math.prod(SHAPE)
+      os.ftruncate(fd, nbytes)
+      with mmap.mmap(fd, nbytes) as pixels:
+        viewport = padded_input(frame.image, ROAD_INPUT, out=np.ndarray(SHAPE, np.uint8, buffer=pixels))[1]
+      expires = min(frame.stamp+.65, time.monotonic()+.065)
+      if expires <= time.monotonic():
         return None
       client.sendmsg([int(expires*1e9).to_bytes(8, 'little')],
                      [(socket.SOL_SOCKET, socket.SCM_RIGHTS, array.array('i', [fd]))], 0, str(CHANNEL))
       client.settimeout(max(.001, expires-time.monotonic()))
-      boxes = json.loads(client.recv(65536))
-      if time.monotonic() < expires:
-        return cpu.confirm_frame(frame, boxes, viewport, ROAD_THRESHOLD)
+      reply = client.recv(65536)
+      if reply and time.monotonic() < expires:
+        return cpu.confirm_frame(frame, json.loads(reply), viewport, ROAD_THRESHOLD)
   return None

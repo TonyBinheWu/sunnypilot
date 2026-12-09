@@ -400,6 +400,9 @@ class Lens:
     frame.paint_masks = tuple(box for _, box in detections)
     if self.subtypes is not None:
       detections = self.subtypes.refine(frame, detections, unscored)
+      # Accepted body work owns its snapshot. The paired observation only needs
+      # the preview and metadata after classification.
+      frame.source = None
     slots = getattr(frame, 'body_slots', None)
     for index, (kind, box) in enumerate(detections):
       x, y, w, h = box
@@ -515,8 +518,9 @@ def cluster_observations(packet, now, boot):
 
 
 class SceneCpuBudget:
-  def __init__(self, cores):
+  def __init__(self, cores, *, compact=True):
     self.cores = tuple(cores)
+    self.compact = compact
     self.resume_after = 0.
 
   def available(self, usage, sample_time, now):
@@ -525,13 +529,14 @@ class SceneCpuBudget:
       return False
     # Reserve half a core across this pool for CAN, camera and logging work.
     if sum(100 - usage[c] for c in self.cores) <= 50:
-      self.resume_after = now + 2.
+      if self.compact:
+        self.resume_after = now + 2.
       return False
     return now >= self.resume_after
 
   def completed(self, backend, started, finished):
     duration = finished - started
-    if backend in ('cpu', 'efficientdet-cpu') and duration >= .25:
+    if self.compact and backend in ('cpu', 'efficientdet-cpu') and duration >= .25:
       # One CPU exposure consumed a complete two-camera cycle. Let other
       # processes run before admitting the next lens on a newer load sample.
       self.resume_after = max(self.resume_after, finished + max(.55, min(2., duration)))
@@ -553,8 +558,9 @@ def main():
   if cores:
     os.sched_setaffinity(0, cores)
   cv2.setNumThreads(1)
-  compact = HARDWARE.get_device_type() == 'mici'
-  budget = SceneCpuBudget(cores or os.sched_getaffinity(0)) if compact else None
+  device_type = HARDWARE.get_device_type()
+  compact = device_type == 'mici'
+  budget = SceneCpuBudget(cores or os.sched_getaffinity(0), compact=compact) if device_type in ('tizi', 'mici') else None
   detector, subtypes, junction, occupancy = create_detector(compact=compact), AsyncBodies(), JunctionView(), SceneOccupancy()
   services = ['liveCalibration', 'deviceState', 'roadCameraState', 'wideRoadCameraState',
               'carState', 'livePose', 'gpsLocation', 'gpsLocationExternal']
@@ -598,6 +604,7 @@ def main():
       if frame is None:
         continue
       if camera_clock() - frame.boot_eof * 1e-9 >= .65:
+        del frame
         continue
       paint_model = sm['modelV2'] if compact and frame.name == 'road' and sm.valid['modelV2'] and sm.alive['modelV2'] else None
       inference_start = time.monotonic()
