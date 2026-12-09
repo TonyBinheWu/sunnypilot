@@ -71,15 +71,27 @@ def output_grid(input_size=INPUT):
   return np.concatenate(grids), np.concatenate(strides)
 
 
+def _resize_into(bgr, dst):
+  import cv2
+  h, w, channels = dst.shape
+  # OpenCV can write into a subrectangle with a larger row pitch, but
+  # requires packed pixels. Preserve NumPy's cast/assignment for other views.
+  packed = dst.strides[1:] == (channels * dst.itemsize, dst.itemsize) and dst.strides[0] >= w * dst.strides[1]
+  result = cv2.resize(bgr, (w, h), dst=dst if packed else None, interpolation=cv2.INTER_LINEAR)
+  if result is not dst:
+    dst[:] = result
+
+
 def padded_input(bgr, input_size=INPUT):
   # Match YOLOX ValTransform: top-left BGR, uint8 interpolation, gray 114 padding.
-  import cv2
   height, width = bgr.shape[:2]
   dst_w, dst_h = (input_size, input_size) if isinstance(input_size, int) else input_size
   scale = min(dst_w / width, dst_h / height)
   w, h = max(1, int(width * scale)), max(1, int(height * scale))
-  image = np.full((dst_h, dst_w, 3), 114, np.uint8)
-  image[:h, :w] = cv2.resize(bgr, (w, h), interpolation=cv2.INTER_LINEAR)
+  image = np.empty((dst_h, dst_w, 3), np.uint8)
+  _resize_into(bgr, image[:h, :w])
+  image[h:] = 114
+  image[:h, w:] = 114
   return image, (w, h)
 
 
@@ -103,7 +115,6 @@ def box_overlap(a, b):
 
 def add_detail_strip(image, viewport, bgr, *, overhead=False):
   """Use the Nano input's lower letterbox for a larger view around the road horizon."""
-  import cv2
   width, height = viewport
   side = image.shape[0]
   top = height + (8 if overhead else 12)  # leave padding between independent views
@@ -118,7 +129,7 @@ def add_detail_strip(image, viewport, bgr, *, overhead=False):
   if not 0 < crop_h <= src_h:
     return None
   crop = bgr[upper:upper + crop_h, left:left + crop_w]
-  image[top:] = cv2.resize(crop, (side, strip_height), interpolation=cv2.INTER_LINEAR)
+  _resize_into(crop, image[top:])
   return top, left * width / src_w, upper * height / src_h, crop_w / src_w, crop_h * height / (src_h * strip_height)
 
 

@@ -93,6 +93,8 @@ FormosaLink 裝置資訊頁顯示的 USB 連線速率來自車機目前枚舉到
 可用 `python -m tools.carrot_mapping.compile_scene_yolox` 離線編譯 Nano 的 gfx1200 圖，核對 AMD GPU ELF 和 5040×6 輸出。要量測與駕駛模型共卡時的延遲和掉幀，停車時使用 `python -m tools.carrot_mapping.usb_gpu_objects yolox_nano.onnx road.nv12 wide.nv12 --drive-first`。此測試需要已供電的 RX 9060、支援的 sunnypilot 目錄駕駛模型，以及兩顆鏡頭各自錄製的原始 NV12 影格。
 
 
+YOLOX 在縮放影像時會直接寫入模型輸入影像的對應區域。停車 C4 以遠角及廣角各四張 1344×760 錄影影格回放。相同影格、兩種輸入尺寸的 16 組前處理影像及 ONNX 原始輸出均逐位元相同。單幀前處理峰值配置（Python／NumPy 追蹤）在 416×416 減少 286 KiB，在 640×384 減少 677 KiB，測量範圍只涵蓋縮圖、補邊和細節裁切。
+
 ### RX 9060 與 sunnypilot 駕駛模型共卡
 
 上面的停車 `--drive-first` 測試通過後，工具會在該模型檔旁保存 `.scene-budget.json`，記下實測的 YOLO 耗時、車機、模型、執行環境和相機尺寸。下次載入相符的外接駕駛模型時，駕駛程序會在同一個 GPU 連線預熱 Nano。每次先送出駕駛結果，再依最近的幀間隔、實測耗時與 6 毫秒預留時間決定是否接受一張影像。超時會停止本次共卡。辨識結果保留原鏡頭與曝光時間，只供畫面使用。場景封包中 `detectorBackends` 的 `chestnut-shared` 表示這次曝光確實取得共卡結果。
