@@ -13,7 +13,6 @@ from aiohttp import web
 
 from openpilot.selfdrive.carrot.realtime.compact_state import encode_carrot_state_batch, encode_carrot_state_frame
 from openpilot.selfdrive.carrot.server.services.web_settings import web_settings_client_spec
-from .gpu_objects import INPUT, WorkstationObjects
 from .gpu_scene_relay import GpuSceneRelay
 from .gpu_workstation import WorkstationOccupancy
 
@@ -68,7 +67,7 @@ async def parked_state(request):
   return ws
 
 
-def make_app(args, inference, lens_profiles=None):
+def make_app(args, inference):
   settings = {**SETTINGS, "vision_parking_assist": args.parking, "vision_presentation": "tesla"}
   relay = GpuSceneRelay()
   busy = asyncio.Lock()
@@ -101,20 +100,13 @@ def make_app(args, inference, lens_profiles=None):
     local(request)
     if request.path.endswith("config"):
       return web.json_response({"fx": args.fx, "fy": args.fy, "cx": args.cx, "cy": args.cy, "heightM": args.height_m,
-                                "rpy": args.rpy, "view": view, "objects": isinstance(inference, WorkstationObjects),
-                                "lenses": lens_profiles})
+                                "rpy": args.rpy, "view": view})
     return web.FileResponse(args.video if request.path.endswith("clip") else Path(__file__).with_name("gpu_replay.js"))
 
   async def infer(request):
     local(request)
     if busy.locked():
       raise web.HTTPTooManyRequests()
-    if isinstance(inference, WorkstationObjects):
-      if request.content_length != INPUT * INPUT * 4:
-        raise web.HTTPBadRequest()
-      async with busy:
-        detections = await asyncio.to_thread(inference.detect, await request.read())
-      return web.json_response(detections)
     if request.content_length != 224 * 126 * 4:
       raise web.HTTPBadRequest()
     async with busy:
@@ -201,37 +193,18 @@ def main():
   p.add_argument("--viewer", type=private, help="allow this handset along with loopback")
   p.add_argument("--port", type=int, default=7000)
   p.add_argument("--parking", action="store_true", help="show recorded front-camera observations in the parked overhead view")
-  p.add_argument("--objects", action="store_true", help="use YOLOX-Nano object detection instead of the occupancy network")
-  p.add_argument("--paired-profile", type=Path, help="calibration and crops for synchronized rectified road/wide images in one recording")
   p.add_argument("--adapter", type=int, default=0)
   args = p.parse_args()
   if bool(args.listen) != bool(args.viewer) or (args.viewer and args.listen == args.viewer):
     p.error("supply distinct --listen and --viewer LAN addresses together")
   if not args.video.is_file():
     p.error("recording not found")
-  profiles = None
-  if args.paired_profile:
-    if not args.objects:
-      p.error("paired replay requires --objects")
-    profiles = json.loads(args.paired_profile.read_text(encoding="utf-8"))
-    if not isinstance(profiles, dict) or set(profiles) != {"road", "wide"}:
-      p.error("supply both road and wide camera profiles")
-    for lens in profiles.values():
-      if not isinstance(lens, dict) or not all(type(lens.get(key)) is int and lens[key] >= 0 for key in ("left", "top", "width", "height")):
-        p.error("invalid calibrated crop")
-      if min(lens["width"], lens["height"]) < 2 or not valid_calibration(lens):
-        p.error("invalid paired camera calibration")
-    r, w = profiles["road"], profiles["wide"]
-    if (min(r["left"]+r["width"], w["left"]+w["width"]) > max(r["left"], w["left"]) and
-        min(r["top"]+r["height"], w["top"]+w["height"]) > max(r["top"], w["top"])):
-      p.error("the two camera crops overlap")
-  elif not valid_calibration({"fx":args.fx, "fy":args.fy, "cx":args.cx, "cy":args.cy, "heightM":args.height_m, "rpy":args.rpy}):
+  if not valid_calibration({"fx":args.fx, "fy":args.fy, "cx":args.cx, "cy":args.cy, "heightM":args.height_m, "rpy":args.rpy}):
     p.error("supply the calibrated focal lengths, principal point, height and roll/pitch/yaw")
   with tempfile.TemporaryDirectory() as profile:
-    inference = (WorkstationObjects(args.model, Path(profile)/"objects", args.adapter) if args.objects else
-                 WorkstationOccupancy(args.model, MODEL_HASH, Path(profile)/"occupancy", args.adapter))
+    inference = WorkstationOccupancy(args.model, MODEL_HASH, Path(profile)/"occupancy", args.adapter)
     try:
-      web.run_app(make_app(args, inference, profiles), host=[v for v in ("127.0.0.1", args.listen) if v], port=args.port, access_log=None)
+      web.run_app(make_app(args, inference), host=[v for v in ("127.0.0.1", args.listen) if v], port=args.port, access_log=None)
     finally:
       if inference.profile is not None:
         print("Executed kernels:", inference.verify_profile())

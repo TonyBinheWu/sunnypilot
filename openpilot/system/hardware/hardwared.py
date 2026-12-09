@@ -25,6 +25,7 @@ from openpilot.system.loggerd.config import get_available_percent
 from openpilot.system.statsd import statlog
 from openpilot.common.swaglog import cloudlog
 from openpilot.system.memory_trace import FullGCTrace
+from openpilot.system.cdsp_sleep import log_cdsp_sleep
 from openpilot.system.hardware.power_monitoring import PowerMonitoring
 from openpilot.system.hardware.fan_controller import FanController
 from openpilot.system.hardware.tici.pins import GPIO
@@ -105,12 +106,15 @@ def hw_state_thread(end_event, hw_queue):
   """Handles non critical hardware state, and sends over queue"""
   count = 0
   prev_hw_state = None
+  cdsp_params = Params() if TICI and HARDWARE.get_device_type() in ('mici', 'tizi') else None
 
   modem_version = None
 
   while not end_event.is_set():
     # these are expensive calls. update every 10s
     if (count % int(10. / DT_HW)) == 0:
+      if cdsp_params is not None:
+        log_cdsp_sleep(cdsp_params, cloudlog.event)
       try:
         network_type = HARDWARE.get_network_type()
         modem_temps = HARDWARE.get_modem_temperatures()

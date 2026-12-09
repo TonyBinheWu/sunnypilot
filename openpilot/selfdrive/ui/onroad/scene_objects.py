@@ -64,14 +64,10 @@ def create_detector(*, compact=False):
   import logging
   from openpilot.selfdrive.ui.onroad.scene_yolox import ROAD_INPUT, YoloDetector
   try:
-    cpu = YoloDetector(side=ROAD_INPUT, adapt_to_budget=True) if compact else YoloDetector()
+    return YoloDetector(side=ROAD_INPUT, adapt_to_budget=True) if compact else YoloDetector()
   except Exception as exc:  # ONNX Runtime has independent native load/graph exception types.
     logging.getLogger(__name__).warning('YOLOX unavailable; using EfficientDet: %s', exc)
     return RoadDetector(threads=1 if compact else 2)
-  if not Path('/TICI').exists():
-    return cpu
-  from openpilot.selfdrive.ui.onroad.scene_chestnut import AutoDetector
-  return AutoDetector(cpu)
 
 
 class RoadDetector:

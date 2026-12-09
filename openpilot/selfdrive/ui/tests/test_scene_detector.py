@@ -1,4 +1,4 @@
-import sys
+from pathlib import Path
 import time
 import types
 from unittest.mock import Mock
@@ -6,8 +6,27 @@ from unittest.mock import Mock
 import numpy as np
 import pytest
 
-from openpilot.selfdrive.ui.onroad import scene_chestnut as usb, scene_yolox as yolo
+from openpilot.selfdrive.ui.onroad import scene_objects, scene_yolox as yolo
 from openpilot.selfdrive.ui.onroad.scene_objects import SceneCpuBudget
+
+
+@pytest.mark.parametrize('compact', [False, True])
+def test_vehicle_detector_uses_only_the_onboard_cpu(monkeypatch, compact):
+  exists = Path.exists
+  monkeypatch.setattr(Path, 'exists', lambda path: path == Path('/TICI') or exists(path))
+  detector = scene_objects.create_detector(compact=compact)
+  assert type(detector) is yolo.YoloDetector
+  assert detector.last_backend == 'cpu'
+  assert detector.session.get_providers() == ['CPUExecutionProvider']
+
+
+@pytest.mark.parametrize('compact,threads', [(False, 2), (True, 1)])
+def test_vehicle_detector_falls_back_to_onboard_efficientdet(monkeypatch, compact, threads):
+  fallback = Mock()
+  monkeypatch.setattr(yolo, 'YoloDetector', Mock(side_effect=RuntimeError('cannot load model')))
+  monkeypatch.setattr(scene_objects, 'RoadDetector', fallback)
+  assert scene_objects.create_detector(compact=compact) is fallback.return_value
+  fallback.assert_called_once_with(threads=threads)
 
 
 def test_c3x_yields_when_cpu_pool_is_busy_and_returns_on_fresh_headroom():
@@ -32,12 +51,12 @@ def test_scene_budget_yields_before_a_second_slow_cpu_exposure():
   assert budget.available(available, 18.61, 18.73)
 
 
-@pytest.mark.parametrize('backend', ['cpu', 'efficientdet-cpu', 'chestnut-shared'])
+@pytest.mark.parametrize('backend', ['cpu', 'efficientdet-cpu'])
 def test_scene_budget_accounts_for_backend_and_rejects_stale_samples(backend):
   budget = SceneCpuBudget(range(4))
   usage = [70] * 4
   budget.completed(backend, 3., 3.8)
-  assert budget.available(usage, 3.7, 3.81) == (backend == 'chestnut-shared')
+  assert not budget.available(usage, 3.7, 3.81)
   assert not budget.available(usage, 3.7, 6.)
   assert budget.available(usage, 6., 6.01)
 
@@ -101,7 +120,7 @@ def test_nano_detail_strip_uses_one_inference_and_original_camera_coordinates(le
   assert result[0][1] == pytest.approx((x/640, y/480, w/640, h/480))
 
 
-def test_compact_gpu_decoder_and_dense_cpu_decoder_agree():
+def test_sparse_candidates_match_dense_cpu_decoder():
   raw = np.zeros((1, 3549, 85), np.float32)
   for k, obj, label in ((20, .9, 3), (30, .8, 2), (40, .45, 0), (80, .5, 9), (100, .7, 10)):
     raw[0, k, 4], raw[0, k, label+5] = obj, 1.
@@ -122,62 +141,9 @@ def test_cross_class_nms_retains_overlapping_neighbours_and_pedestrians():
   assert [o['kind'] for o in yolo.decode(raw, grid, strides)] == ['car', 'person', 'bus']
 
 
-def test_no_usb_probe_when_driving_reserves_the_card(monkeypatch):
-  from openpilot import common
-  get = Mock(side_effect=AssertionError("secondary user opened the driving GPU"))
-  monkeypatch.setattr(common, 'sunny_models', types.SimpleNamespace(internal_primary=lambda boot: False), raising=False)
-  monkeypatch.setitem(sys.modules, 'openpilot.system.hardware.usbgpu', types.SimpleNamespace(get_usbgpu_device=get, is_current_usbgpu_firmware=lambda product: True))
-  assert not usb.bridge_available()
-  get.assert_not_called()
-
-
-@pytest.mark.parametrize("reply, backend", [([], 'chestnut'), ('late', 'cpu'), ('wrong', 'cpu'), ('disconnected', 'cpu')])
-def test_no_stale_gpu_result_is_reused_or_confused_with_empty_detections(reply, backend):
-  cpu = Mock(threshold=.5)
-  cpu.detect.return_value = [('person', (.1, .1, .2, .2))]
-  d = usb.AutoDetector(cpu)
-  d.next_probe, d.ready = float('inf'), True
-  d.budget = .1
-  d.shared = np.empty(usb.SHAPE, dtype=np.uint8)
-  process, channel = Mock(pid=123), Mock()
-  d.process, d.channel = process, channel
-  process.is_alive.return_value = reply != 'disconnected'
-  channel.poll.return_value = reply != 'late'
-  channel.recv.return_value = (0 if reply == 'wrong' else 1, reply)
-  out = d.detect(np.zeros((200, 300, 3), dtype=np.uint8))
-  assert d.last_backend == backend
-  if backend == 'cpu':
-    assert out[0][0] == 'person'
-    cpu.detect.assert_called_once()
-    assert d.channel is None and d.next_probe > 0
-  else:
-    assert out == []
-    cpu.detect.assert_not_called()
-
-
 def test_onnx_cpu_session_loads_shipped_weights_and_empty_input():
   pytest.importorskip('onnxruntime')
   assert yolo.YoloDetector().detect(np.zeros((240, 536, 3), dtype=np.uint8)) == []
-
-
-def test_bridge_warmup_admits_slower_cards_with_margin_and_hard_ceiling():
-  assert usb.warm_budget([.088, .09, .091, .10, .093]) == pytest.approx(.093*1.25+.012)
-  assert usb.warm_budget([.149, .143, .158, .155, .15]) == usb.MAX_WAIT
-  assert usb.warm_budget([.15, .19, .2, .22, .27]) is None
-  assert usb.warm_budget([.03]*4+[float('nan')]) is None
-  assert usb.warm_budget([]) is None
-
-
-def test_nearly_expired_camera_frame_uses_local_path_without_disturbing_ready_card(monkeypatch):
-  d = usb.AutoDetector(Mock())
-  d.next_probe, d.ready, d.budget = float('inf'), True, .14
-  d.process, d.channel = Mock(), Mock()
-  monkeypatch.setattr(usb.time, 'monotonic', lambda: 100.)
-  frame = types.SimpleNamespace(stamp=99.48, image=np.zeros((20, 40, 3), np.uint8))
-  d.detect_frame(frame)
-  d.channel.send.assert_not_called()
-  d.cpu.detect_frame.assert_called_once_with(frame)
-  assert d.last_backend == 'cpu' and d.ready
 
 
 def test_weak_box_needs_same_lens_position_and_recent_strong_detection():
@@ -202,26 +168,6 @@ def test_weak_box_needs_same_lens_position_and_recent_strong_detection():
   assert not run(2400, .23)
   assert run(2500, .8)
   assert not run(2450, .24)
-
-
-def test_chestnut_temporal_confirmation_is_local_to_lens_and_backend(monkeypatch):
-  cpu = yolo.YoloDetector.__new__(yolo.YoloDetector)
-  cpu.side, cpu.threshold, cpu.confirmed = yolo.INPUT, .25, {}
-  auto = usb.AutoDetector(cpu)
-  auto.ready, auto.budget, auto.next_probe = True, .1, float('inf')
-  auto.process, auto.channel = Mock(), Mock()
-  auto.shared = np.empty(usb.SHAPE, np.uint8)
-  monkeypatch.setattr(usb.time, 'monotonic', lambda: 10.)
-  image = np.zeros((40, 80, 3), np.uint8)
-  def run(lens, ms, score):
-    frame = types.SimpleNamespace(name=lens, stamp=10., size=(80, 40), image=image, boot_eof=ms * 1_000_000)
-    boxes = [{'kind': 'car', 'score': score, 'box': [40, 40, 100, 100]}]
-    auto.channel.recv.return_value = (auto.sequence + 1, boxes)
-    return auto.detect_frame(frame)
-  assert run('road', 1000, .8)
-  assert not run('wide', 1010, .2)
-  assert run('road', 1200, .2)
-  assert not run('road', 1800, .2)
 
 
 def test_compact_nano_accepts_upper_strip_lamps_and_people_only_inside_crop():

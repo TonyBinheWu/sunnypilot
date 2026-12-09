@@ -5,7 +5,7 @@ import importlib.util
 from openpilot.cereal import car
 from openpilot.common.params import Params
 from openpilot.common.sunny_models import lat2v_enabled, lat2v_install_requested
-from openpilot.system.hardware import PC, TICI
+from openpilot.system.hardware import HARDWARE, PC, TICI
 from openpilot.system.manager.process import PythonProcess, NativeProcess, DaemonProcess
 
 try:
@@ -110,6 +110,9 @@ def signal_color_observer(started: bool, params: Params, CP: car.CarParams) -> b
 def driving_scene_objects(started: bool, params: Params, CP: car.CarParams) -> bool:
   if not started:
     return False
+  device_type = HARDWARE.get_device_type()
+  if device_type not in ('tizi', 'mici'):
+    return False
   # This second camera detector only supplies display classifications. On a C4,
   # give lat2v the host RAM during initial loading; the ordinary 3D view still renders.
   if params.get_bool("UsbGpuLoading") and lat2v_enabled(started, params, CP):
@@ -119,9 +122,8 @@ def driving_scene_objects(started: bool, params: Params, CP: car.CarParams) -> b
     return True
   if view == 1:
     return False
-  from openpilot.system.hardware import HARDWARE
   from openpilot.selfdrive.ui.layout_profile import device_layout, large_display_layout
-  style = device_layout("c4") if HARDWARE.get_device_type() == 'mici' else large_display_layout()
+  style = device_layout("c4") if device_type == 'mici' else large_display_layout()
   return bool(style["scene_style"])
 
 

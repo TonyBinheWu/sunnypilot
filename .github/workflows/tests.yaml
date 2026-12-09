@@ -33,15 +33,17 @@ jobs:
         with:
           node-version: '24'
       - run: python -m pip install pytest numpy fonttools scons aiohttp
-      - name: Check native camera headings, vehicle subtypes and Chestnut fallback
+      - name: Check native camera headings, onboard detection and CDSP sleep telemetry
         run: |
           python -m pip install opencv-python-headless onnxruntime==1.22.1 ai-edge-litert==2.4.1
           python -m pytest -c /dev/null --rootdir=. --noconftest -q \
             openpilot/selfdrive/ui/tests/test_scene_crossing_flow.py \
             openpilot/selfdrive/ui/tests/test_scene_van.py \
             openpilot/selfdrive/ui/tests/test_scene_body_results.py \
-            openpilot/selfdrive/ui/tests/test_scene_chestnut.py \
-            openpilot/selfdrive/ui/tests/test_scene_shared_gpu.py \
+            openpilot/selfdrive/ui/tests/test_scene_detector.py \
+            openpilot/selfdrive/ui/tests/test_native_scene_perception.py::test_manager_starts_actual_dynamic_3d_mode \
+            openpilot/selfdrive/modeld/tests/test_sunny_driving_worker.py \
+            openpilot/system/tests/test_cdsp_sleep.py \
             openpilot/selfdrive/ui/tests/test_yolox_resize.py \
             openpilot/selfdrive/ui/tests/test_yolox_decode.py
       - name: Check remote screen framing and browser blackout recovery

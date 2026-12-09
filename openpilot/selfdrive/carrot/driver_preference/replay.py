@@ -1,15 +1,22 @@
 """Fit a local replay-only assistant to the actions of one driver. No messaging publishers."""
 
 from collections import defaultdict
+import ctypes
+import hashlib
 import json
 import math
 import os
+from pathlib import Path
 from statistics import mean, median
 import sys
 
 import numpy as np
 
 from .samples import brake_onset, manual_runs, steady_gaps, stops, vehicle_key
+
+
+FIRMWARE = Path(__file__).resolve().parents[3] / 'system/hardware/chestnut/gfx1200'
+FW_BASE = 'https://gitlab.com/kernel-firmware/linux-firmware/-/raw/1e2c15348485939baf1b6d1f5a7a3b799d80703d/amdgpu/'
 
 
 def fit(x, y, device, *, weights=None, steps=128):
@@ -151,10 +158,42 @@ def compare(training, heldout, device):
 def training_device():
   from openpilot.common.big_model_catalog import storage
   from openpilot.selfdrive.modeld.egpu_power import configure_chestnut_power
-  from openpilot.selfdrive.ui.onroad.scene_chestnut import prepare_runtime
+  from openpilot.selfdrive.alpamayo.install import LLVM_FILE
 
   configure_chestnut_power()
-  prepare_runtime(cache=storage() / 'driver-preference-runtime')
+  root = storage()
+  cache = root / 'driver-preference-runtime'
+  if 'tinygrad' in sys.modules:
+    raise RuntimeError('Driver preference GPU setup requires a fresh process')
+  os.environ.update(DEV='USB+AMD:LLVM', GMMU="0", JIT_BATCH_SIZE="0", PARALLEL="0",
+                    ALLOW_DEVICE_USAGE="1", XDG_CACHE_HOME=str(cache), CACHEDB=str(cache / "compiler.db"))
+  # AGNOS provides LLVM; when present prefer the newer, verified gfx1200
+  # toolchain installed alongside lat2v. Its z3 dependency lives in the same directory.
+  compiler_dir = root / 'lat2v/runtime'
+  if (compiler_dir / LLVM_FILE).is_file():
+    if (compiler_dir / 'libz3.so.4').is_file():
+      ctypes.CDLL(str(compiler_dir / 'libz3.so.4'), mode=ctypes.RTLD_GLOBAL)
+    os.environ["LLVM_PATH"] = str(compiler_dir / LLVM_FILE)
+  sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "tinygrad_repo"))
+  from tinygrad.runtime.autogen.am.fw import hashes
+  # Populate only the checkout's matching tinygrad cache; its stock loader
+  # independently checks every digest again before handing it to the card.
+  directory = cache / 'tinygrad/downloads/fw'
+  directory.mkdir(parents=True, exist_ok=True)
+  firmware = sorted(FIRMWARE.glob('*.bin'))
+  if len(firmware) != 8:
+    raise RuntimeError('incomplete gfx1200 firmware bundle')
+  for file in firmware:
+    target = directory / hashlib.md5((FW_BASE + file.name).encode()).hexdigest()
+    expected = hashes[file.name]
+    if target.is_file() and hashlib.sha256(target.read_bytes()).hexdigest() == expected:
+      continue
+    data = file.read_bytes()
+    if hashlib.sha256(data).hexdigest() != expected:
+      raise ValueError(f'wrong gfx1200 firmware: {file.name}')
+    temp = target.with_name(target.name + f'.{os.getpid()}.tmp')
+    temp.write_bytes(data)
+    temp.replace(target)
   from tinygrad import Device
 
   gpu = Device['AMD']
@@ -165,7 +204,6 @@ def training_device():
 
 def main():
   # Only the supervisor supplies the input list. Stop even if it dies while a kernel is blocked.
-  import ctypes
   import signal
 
   parent_pid = int(sys.argv[1])

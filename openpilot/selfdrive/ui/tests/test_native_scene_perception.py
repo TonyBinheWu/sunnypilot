@@ -112,15 +112,16 @@ def test_occupancy_uses_actual_capture_timestamp_and_clears_on_calibration_chang
   (True,0,False,True,True), (True,2,False,True,True), (True,1,False,False,False), (False,0,True,True,False),
   (True,2,True,True,False), (True,2,True,False,True),
 ])
-def test_manager_starts_actual_dynamic_3d_mode(started, view, loading, lat2v, expected):
+@pytest.mark.parametrize('device', ['tizi', 'mici', 'tici', 'pc'])
+def test_manager_starts_actual_dynamic_3d_mode(started, view, loading, lat2v, expected, device):
   # Isolate the production manager predicate from hardware/IPC startup.
   source = Path(__file__).parents[3]/'system/manager/process_config.py'
   tree = ast.parse(source.read_text(encoding='utf-8'))
   tree.body = [ast.ImportFrom(module='__future__', names=[ast.alias(name='annotations')], level=0),
                next(n for n in tree.body if getattr(n,'name','')=='driving_scene_objects')]
-  ns = {'lat2v_enabled': lambda *_: lat2v}
+  ns = {'lat2v_enabled': lambda *_: lat2v, 'HARDWARE': NS(get_device_type=lambda: device)}
   exec(compile(ast.fix_missing_locations(tree), str(source), 'exec'), ns)
-  assert ns['driving_scene_objects'](started, NS(get=lambda key, return_default: view, get_bool=lambda key: loading), None) is expected
+  assert ns['driving_scene_objects'](started, NS(get=lambda key, return_default: view, get_bool=lambda key: loading), None) is (expected and device in ('tizi', 'mici'))
 
 
 def test_cockpit_uses_same_located_classes_as_c4_and_expires_at_exposure(tmp_path, monkeypatch):
