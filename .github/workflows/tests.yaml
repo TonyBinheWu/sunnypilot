@@ -203,8 +203,13 @@ jobs:
           python -m pytest -o addopts='' -q
           openpilot/selfdrive/carrot/server/tests/test_parking_display.py
           opendbc_repo/opendbc/car/hyundai/tests/test_display_lighting.py
-      - name: Check actual full-cereal offline lane extraction
-        run: python -m pytest -o addopts='' -q tools/carrot_mapping/test_native_extract.py
+      - name: Check recorded lane geometry, scene replay and model evaluation
+        run: >-
+          python -m pytest -o addopts='' -q
+          tools/carrot_mapping/test_native_extract.py
+          tools/carrot_mapping/test_lane_surface.py
+          tools/carrot_mapping/test_hexagon_scene_replay.py
+          tools/model_training/test_scene_five.py
       - name: Check recording quota and existing emergency cleanup
         run: python -m pytest -o addopts='' -q openpilot/system/loggerd/tests/test_recording_quota.py openpilot/system/loggerd/tests/test_deleter.py
       - name: Check read-only steering learning status and cache identity

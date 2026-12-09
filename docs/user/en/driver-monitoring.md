@@ -126,7 +126,7 @@ The new lane-change progress card yields to existing onroad alerts, including dr
 
 The pixel eyes page displays takeover alerts. If a red CAN error appears, take over steering and speed immediately. The system withdraws both requests when vehicle data becomes invalid, including with Always Lateral enabled. Once the warning clears, assistance requires a new accepted engagement.
 
-All three driving views keep the driver monitor and takeover alerts on screen. The 3D model view uses the road-facing camera for its labeled road users.
+All three driving views keep the driver monitor and takeover alerts on screen. The 3D model view labels road users from the road-facing camera. On C3X and C4, the device processes these images locally even when an external GPU runs the driving model.
 
 With **lat2v (Nvidia)** selected, the driver-facing monitoring process continues to evaluate attention while the external GPU plans from the forward cameras. A hardware replay result or a radar observation does not establish driver readiness. Respond to driver-monitoring alerts and take over when the road or a narrow turn requires it.
 

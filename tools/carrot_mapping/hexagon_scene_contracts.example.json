@@ -1,0 +1,78 @@
+{
+  "object": {
+    "dlc": "yolox-tiny.dlc",
+    "sha256": "replace-with-exported-dlc-sha256",
+    "input_name": "images",
+    "output_name": "raw_heads",
+    "input_layout": "NHWC",
+    "output_layout": "NRC",
+    "color": "BGR",
+    "mean": [
+      0,
+      0,
+      0
+    ],
+    "scale": [
+      1,
+      1,
+      1
+    ],
+    "resize": "letterbox_top_left_114",
+    "roi": [
+      0,
+      0,
+      1,
+      1
+    ],
+    "encoding": "yolox_raw_grid_probability",
+    "labels": [
+      "vehicle",
+      "pedestrian",
+      "tl_red",
+      "tl_yellow",
+      "tl_green"
+    ],
+    "threshold": 0.25
+  },
+  "paint": {
+    "dlc": "road-paint.dlc",
+    "sha256": "replace-with-exported-dlc-sha256",
+    "input_name": "image",
+    "output_name": "paint_logits",
+    "input_layout": "NHWC",
+    "output_layout": "NHWC",
+    "color": "RGB",
+    "mean": [
+      123.675,
+      116.28,
+      103.53
+    ],
+    "scale": [
+      0.017124753831663668,
+      0.01750700280112045,
+      0.017429193899782137
+    ],
+    "resize": "stretch",
+    "roi": [
+      0,
+      0.5,
+      1,
+      1
+    ],
+    "mask_size": [
+      256,
+      128
+    ],
+    "encoding": "logits",
+    "labels": [
+      "background",
+      "double_yellow",
+      "double_white",
+      "dashed_white",
+      "red_yellow_curb",
+      "gore_area",
+      "stop_line"
+    ],
+    "threshold": 0.6
+  }
+}
