@@ -318,6 +318,8 @@ Force-sensor trends do not establish loss of hand contact or driver consent to h
 
 With openpilot longitudinal control engaged, the planner combines the model acceleration and stop request, the lead-vehicle MPC and the cruise-speed ceiling. The driving personality selects the following time. Vision curve, map curve and speed-limit assistance are available under Daily Driving. The vehicle interface supplies actuator delay and stop calibration. The previous speed/deceleration and PID panels have been removed.
 
+In blended mode, AutoSpeed uses the cruise setting as a ceiling. The planner can slow before a bend using the model’s predicted path, even with **Vision curve assist** off. Turn this option on to apply the same curve assistance in ACC on the next drive. Lead-vehicle braking and stop requests still take priority.
+
 At standstill, a model or MPC stop request holds the stopping state. Once both release, a pressed brake, active soft hold or a standstill request from factory cruise still prevents departure. A vehicle using factory longitudinal control follows its own restart rules. The driver must watch each signal, crossing and lead vehicle.
 
 ## Vehicle and hardware
