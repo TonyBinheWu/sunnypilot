@@ -21,9 +21,12 @@ def test_ort_modules_and_wasm_have_browser_compatible_mime_even_with_bad_os_mapp
       for path, expected in [('/vendor/road-detector/ort/runtime.mjs', 'text/javascript'),
                              ('/vendor/road-detector/ort/runtime.wasm', 'application/wasm'),
                              ('/vendor/raylib/tiles.wasm', 'application/wasm'),
+                             ('/js/shared/raylib_surfaces.mjs', 'text/javascript'),
                              ('/js/shared/raylib_web.mjs', 'text/javascript')]:
         response = await client.get(path)
         assert response.content_type == expected
+        if 'raylib' in path:
+          assert response.headers['Cache-Control'] == 'no-cache'
       response = await client.get('/unrelated.mjs')
       assert response.content_type == 'text/plain'
 

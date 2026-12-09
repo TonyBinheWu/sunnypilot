@@ -75,8 +75,9 @@ for (const blocked of [false,true]) {
       }
       if (req.url==='/') {
         res.setHeader('Content-Type','text/html');
-        res.end('<!doctype html><style>button{background:#23673a;border:1px solid #345;border-radius:8px}.danger{background:#b53222}</style>'+
-          '<button onclick="document.querySelector(\'output\').value=\'pressed\'">Apply</button><output></output>'+
+        res.end('<!doctype html><style>button{background:#23673a;border-radius:99px;min-height:40px;min-width:90px}.danger{background:#b53222}'+
+          '.carrot-manager #pageTools .directory-grid > .btn{border:1px solid #345!important}</style>'+
+          '<body class="carrot-manager"><section id="pageTools"><div class="directory-grid"><button class="btn" onclick="document.querySelector(\'output\').value=\'pressed\'">Apply</button></div></section><output></output>'+
           '<script type="module" src="/js/shared/raylib_surfaces.mjs"></script><script type="module">try{const data=await ('+probe.toString()+')('+blocked+
           ');await fetch("/result",{method:"POST",body:JSON.stringify(data)});}catch(e){await fetch("/result",{method:"POST",body:JSON.stringify({error:e.message})})}</script>');
         return;

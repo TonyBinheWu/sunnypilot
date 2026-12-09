@@ -7,6 +7,9 @@ const surfaces = [
   '.tools-console-shell', '.preference-section', '.drive-cards article', '.topbar', '.dock',
 ].join(',');
 const attribute = 'data-raylib-tile';
+const nativeStates = [':disabled', '[aria-disabled="true"]', ':focus-visible', ':active', ':is(button,a):hover'];
+const nativeState = nativeStates.join(',');
+const paintState = nativeStates.map(state => ':not(' + state + ')').join('');
 const tilePixels = 96, pixelRatio = 2, maxTiles = 48;
 
 function rgba(value) {
@@ -20,14 +23,20 @@ function rgba(value) {
   return [...parts.slice(0, 3), Math.round(255 * (parts[3] ?? 1))];
 }
 
-export function surfaceStyle(css) {
+export function surfaceStyle(css, element) {
   if (css.backgroundImage !== 'none' || css.boxShadow.includes('inset')) return null;
   const fill = rgba(css.backgroundColor);
   // Translucent materials need the original stacking/blending context.
   if (!fill || fill[3] !== 255) return null;
   const corners = ['TopLeft', 'TopRight', 'BottomLeft', 'BottomRight'].map(s => css['border' + s + 'Radius']);
   if (!corners.every(r => r === corners[0] && /^\d+(?:\.\d+)?px$/.test(r))) return null;
-  const radius = Number.parseFloat(corners[0]);
+  let radius = Number.parseFloat(corners[0]);
+  if (radius > 22 && element) {
+    // Category pills specify 99px. CSS limits the used radius to half the
+    // shorter edge, which fits a small nine-slice tile on normal-height tabs.
+    const bounds = element.getBoundingClientRect();
+    radius = Math.min(radius, bounds.width / 2, bounds.height / 2);
+  }
   const edges = ['Top', 'Right', 'Bottom', 'Left'];
   const sides = edges.map(s => [css['border' + s + 'Style'], css['border' + s + 'Width'], css['border' + s + 'Color']]);
   const [line, width, color] = sides[0];
@@ -101,8 +110,8 @@ function install() {
     if (!active) return;
     const current = revision, groups = new Map(), selected = new Map();
     for (const node of visible) {
-      if (!node.isConnected) continue;
-      const spec = surfaceStyle(getComputedStyle(node));
+      if (!node.isConnected || node.matches(nativeState)) continue;
+      const spec = surfaceStyle(getComputedStyle(node), node);
       if (!spec) continue;
       const key = JSON.stringify(spec);
       if (groups.size === maxTiles && !groups.has(key)) continue;
@@ -119,7 +128,9 @@ function install() {
         ids.set(key, id);
         // Inverted, focused, hovered or disabled controls keep their exact
         // native state styling while styles and dynamically inserted rows settle.
-        const selector = '[' + attribute + '="' + id + '"]:not(:disabled):not([aria-disabled="true"]):not(:focus-visible):not(:active):not(:is(button,a):hover)';
+        // The management theme applies an important border shorthand under a
+        // page ID; it otherwise resets border-image on every directory action.
+        const selector = ':is(#pageTools,#pageSetting,body) [' + attribute + '="' + id + '"]' + paintState;
         rules.push(selector + '{border-image:url("' + url + '") ' + inset*pixelRatio + ' fill / ' + inset + 'px !important}');
       }
       const css = rules.join('\n');
@@ -194,6 +205,13 @@ function install() {
   }
   forced.addEventListener?.('change', sync);
   window.matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', schedule);
+  window.addEventListener('resize', schedule);
+  const restoreAfterInteraction = event => {
+    const node = event.target.closest?.(surfaces);
+    if (active && node && visible.has(node) && !node.hasAttribute(attribute)) schedule();
+  };
+  document.addEventListener('pointerout', restoreAfterInteraction);
+  document.addEventListener('focusout', restoreAfterInteraction);
   document.addEventListener('visibilitychange', sync);
   window.addEventListener('pagehide', stop);
   window.addEventListener('pageshow', sync);
