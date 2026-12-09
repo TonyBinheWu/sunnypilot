@@ -13,10 +13,10 @@
 
 `SunnyVisionCurve`
 
-Model + following planner, next drive. Apply an extra slowdown for predicted lateral acceleration. Model braking remains available when off.
+Blended mode slows for model-predicted curves by default. Enable this option to allow curve slowing in ACC as well. Takes effect on the next drive.
 
 <!-- CARROT:AUTO:BEGIN SunnyVisionCurve -->
-<!-- CARROT:AUTO:SOURCE facts="35f87aa0911710af6f613b53ec6151062d6e9193c2d530551e9956fb9c69a84b" semantic="c6b646e22c50917763853a297c5134b896a7186b3376ab2c71af1a1d1cc20ea7" review="needs_review" -->
+<!-- CARROT:AUTO:SOURCE facts="16dc58f2a2e431911b7ad2a306bfa73a42a797f50342d1d04702ee6d3e590070" semantic="1425aaa6068c6344ba99fb3498891033b387160e60bb111a4084a293c7fff7e3" review="needs_review" -->
 <!-- CARROT:SECTION:BEGIN OVERVIEW -->
 - **Type:** Toggle
 - **Default:** `0`

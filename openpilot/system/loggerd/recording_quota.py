@@ -9,6 +9,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import stat
 import time
 
 SETTINGS = Path('/data/carrot/state/web_settings.json')
@@ -43,11 +44,12 @@ def preserved(path):
 def open_files(proc=Path('/proc')):
   """Protect ffmpeg/logger handles, including stalled recordings older than the grace period."""
   result = set()
+  uid = getattr(os, 'geteuid', lambda: 0)()
   for process in proc.iterdir():
     if not process.name.isdigit():
       continue
     try:
-      if os.geteuid() != 0 and process.stat().st_uid != os.geteuid():
+      if uid != 0 and process.stat().st_uid != uid:
         continue
       for fd in (process / 'fd').iterdir():
         try:
@@ -71,22 +73,24 @@ def open_files(proc=Path('/proc')):
 def inspect(path, opened, now, grace=120):
   """All descendants must be ordinary entries. A marker protects the complete route."""
   size, newest, protected = 0, 0., False
-  paths = [path]
-  if path.is_dir():
-    paths += list(path.rglob('*'))
-  for entry in paths:
-    if entry.is_symlink():
+  uid = getattr(os, 'geteuid', lambda: 0)()
+  pending = [path]
+  while pending:
+    entry = pending.pop()
+    st = entry.lstat()
+    if stat.S_ISLNK(st.st_mode):
       raise ValueError('recording contains a symlink')
-    st = entry.stat()
     newest = max(newest, st.st_mtime)
     protected |= preserved(entry) or entry.name.endswith(('.lock', '.preserve')) or entry.name in {'.preserve', '.protected'}
     protected |= (st.st_dev, st.st_ino) in opened
-    protected |= getattr(os, 'geteuid', lambda: 0)() != 0 and st.st_uid != os.geteuid()
-    if entry.is_file():
+    protected |= uid != 0 and st.st_uid != uid
+    if stat.S_ISREG(st.st_mode):
       if st.st_nlink != 1:  # do not account/delete aliases of another file
         protected = True
       size += st.st_size
-    elif not entry.is_dir():
+    elif stat.S_ISDIR(st.st_mode):
+      pending.extend(entry.iterdir())
+    else:
       raise ValueError('recording contains a non-regular entry')
   return size, newest, protected or newest > now - grace
 
@@ -104,8 +108,9 @@ def inventory(log_root, screen_roots, opened, now):
   for entry in root.iterdir() if root.exists() else ():
     if entry.is_symlink() or not entry.is_dir() or not SEGMENT_NAME.fullmatch(entry.name):
       continue
-    if not any((entry / name).is_file() for name in ROUTE_FILES) and not any(p.name.endswith('.lock') for p in entry.iterdir()):
-      continue
+    with os.scandir(entry) as files:
+      if not any(f.name.endswith('.lock') or (f.name in ROUTE_FILES and f.is_file()) for f in files):
+        continue
     size, newest, protect = inspect(entry, opened, now)
     dev = entry.stat().st_dev
     key = (dev, str(root), entry.name.rsplit('--', 1)[0])
@@ -147,7 +152,10 @@ def enforce_quota(log_root, screen_roots, percent, *, now=None, opened=None, cap
   items = inventory(log_root, screen_roots, opened, now)
   devices = {}
   for item in items:
-    state = devices.setdefault(item.device, {'usedBytes': 0, 'totalBytes': (capacity(item.root) if capacity else shutil.disk_usage(item.root).total), 'items': []})
+    if item.device not in devices:
+      total = capacity(item.root) if capacity else shutil.disk_usage(item.root).total
+      devices[item.device] = {'usedBytes': 0, 'totalBytes': total, 'items': []}
+    state = devices[item.device]
     state['usedBytes'] += item.size
     state['items'].append(item)
   deleted = 0

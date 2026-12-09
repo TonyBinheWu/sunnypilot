@@ -73,7 +73,7 @@ def test_junction_withholds_only_extra_opening_lead_recovery(monkeypatch, type_,
 
 
 @pytest.mark.parametrize("curve", [False, True])
-def test_blended_model_brakes_with_optional_assists_off(monkeypatch, curve):
+def test_blended_model_applies_one_curve_correction_with_either_option(monkeypatch, curve):
   monkeypatch.setattr(module, "Params", lambda: NS(get_bool=lambda key: key == "SunnyVisionCurve" and curve))
   cp = NS(openpilotLongitudinalControl=True, longitudinalActuatorDelay=.2, visionPlannerSetup="native")
   planner = module.LongitudinalPlanner(cp, sunny=True)
@@ -81,7 +81,7 @@ def test_blended_model_brakes_with_optional_assists_off(monkeypatch, curve):
   planner.update(sm)
   assert planner.output_should_stop
   assert planner.output_a_target <= -1.3 + 1e-6
-  assert (planner.curve_speed.accel_offset < 0.) == curve
+  assert planner.curve_speed.accel_offset == pytest.approx(-.025)
   out = {}
   planner.publish(sm, NS(send=out.__setitem__))
   assert out["longitudinalPlan"].valid
@@ -91,6 +91,7 @@ def test_blended_model_brakes_with_optional_assists_off(monkeypatch, curve):
   planner.update(sm)
   planner.publish(sm, NS(send=out.__setitem__))
   assert not out["longitudinalPlan"].valid
+  assert planner.curve_speed.accel_offset == 0.
 
 
 def test_closing_lead_wins_even_with_model_requesting_acceleration(monkeypatch):
@@ -190,6 +191,7 @@ def empty_road(monkeypatch):
   sm = inputs()
   sm['modelV2'].action.desiredAcceleration = .8
   sm['modelV2'].action.shouldStop = False
+  sm['modelV2'].orientationRate.z = [0.]
   solver = NS(accel=.2, updates=0, crash_count=0)
 
   def update(leads, personality):

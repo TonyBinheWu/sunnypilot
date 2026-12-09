@@ -523,10 +523,18 @@ class SceneCpuBudget:
     # hardwared samples CPU at 2 Hz. Check the cores this worker can actually use.
     if not self.cores or max(self.cores) >= len(usage) or not 0 <= now - sample_time < 1.5:
       return False
-    if sum(usage[c] for c in self.cores) >= 93 * len(self.cores):
+    # Reserve half a core across this pool for CAN, camera and logging work.
+    if sum(100 - usage[c] for c in self.cores) <= 50:
       self.resume_after = now + 2.
       return False
     return now >= self.resume_after
+
+  def completed(self, backend, started, finished):
+    duration = finished - started
+    if backend in ('cpu', 'efficientdet-cpu') and duration >= .25:
+      # One CPU exposure consumed a complete two-camera cycle. Let other
+      # processes run before admitting the next lens on a newer load sample.
+      self.resume_after = max(self.resume_after, finished + max(.55, min(2., duration)))
 
 
 def main():
@@ -557,6 +565,7 @@ def main():
             for name, stream in (('road', VisionStreamType.VISION_STREAM_ROAD), ('wide', VisionStreamType.VISION_STREAM_WIDE_ROAD))]
   temporary = PACKET.with_suffix('.tmp')
   previous_pair = None
+  next_lens = 0
   signal_samples = {}
   while True:
     started = time.monotonic()
@@ -575,12 +584,14 @@ def main():
     occupancy.poll(started)
     observations = []
     backends = {}
-    for lens in lenses:
+    for _ in lenses:
       if budget is not None:
         sm.update(0)
         if not sm.valid['deviceState'] or not budget.available(sm['deviceState'].cpuUsagePercent,
                                                               sm.logMonoTime['deviceState'] * 1e-9, time.monotonic()):
           break
+      lens = lenses[next_lens]
+      next_lens = (next_lens + 1) % len(lenses)
       # Acquire at dispatch. A slow ROAD inference must not age the WIDE
       # image in a queue. combine() still pairs exposures within 80 ms.
       frame = lens.capture(sm, occupancy)
@@ -589,9 +600,12 @@ def main():
       if camera_clock() - frame.boot_eof * 1e-9 >= .65:
         continue
       paint_model = sm['modelV2'] if compact and frame.name == 'road' and sm.valid['modelV2'] and sm.alive['modelV2'] else None
+      inference_start = time.monotonic()
       tracks, unplaced = lens.classify(frame, detector)
       observations.append((frame, tracks, unplaced))
       backends[frame.name] = getattr(detector, 'last_backend', 'unknown')
+      if budget is not None:
+        budget.completed(backends[frame.name], inference_start, time.monotonic())
       detector_pub.send('sceneDetectorFrame', detector_observation(frame, backends[frame.name], len(tracks)))
       packet = combine(observations)
       packet['detectorBackends'] = {name: backends[name] for name in packet['sources']}

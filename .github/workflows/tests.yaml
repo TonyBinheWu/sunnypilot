@@ -168,6 +168,9 @@ jobs:
       - name: Check model targets and lead protection with the native longitudinal solver
         run: >-
           python -m pytest -o addopts='' -q
+          openpilot/selfdrive/controls/tests/test_autospeed.py
+          openpilot/selfdrive/controls/tests/test_autospeed_planners.py
+          openpilot/selfdrive/controls/tests/test_curve_speed_preview.py
           openpilot/selfdrive/controls/tests/test_sunny_planner.py
           openpilot/selfdrive/controls/tests/test_sunny_cruise_planner.py
       - name: Check native model notice wire parity

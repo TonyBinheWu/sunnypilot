@@ -13,6 +13,7 @@ from openpilot.common.driving_planner import SUNNY_RELEASE, SUNNY_RELEASE_VISION
 from openpilot.common.filter_simple import FirstOrderFilter
 from openpilot.common.realtime import DT_MDL
 from openpilot.selfdrive.car.cruise import V_CRUISE_MAX, V_CRUISE_UNSET
+from openpilot.selfdrive.controls.lib.autospeed import get_cruise_accel
 from openpilot.selfdrive.controls.lib.longcontrol import LongCtrlState
 from openpilot.selfdrive.controls.lib.sunny_longitudinal import DynamicExperimentalControl, acc_comfort_limit
 from openpilot.selfdrive.controls.lib.upstream_mpc.long_mpc import STOP_DISTANCE, LongitudinalPlanSource, get_T_FOLLOW
@@ -81,6 +82,7 @@ class SunnyCruisePlanner(LongitudinalPlanner):
     self.longitudinal_mode = ''
     self.allow_throttle = False
     self.curve_speed.reset()
+    self.accel_boost.reset()
     for filt in self.lead_filters:
       filt.x = 0.
 
@@ -132,6 +134,8 @@ class SunnyCruisePlanner(LongitudinalPlanner):
       self.a_desired = float(np.clip(cs.aEgo, ACCEL_MIN, upper))
       self.prev_upper = upper
       self.curve_speed.reset()
+      self.a_cruise = self.a_desired
+      self.accel_boost.reset()
     self.v_desired_filter.x = max(0., self.v_desired_filter.update(v_ego))
 
     self.allow_throttle, upper = model_throttle_limit(sm, v_ego, gas[1], upper)
@@ -164,16 +168,32 @@ class SunnyCruisePlanner(LongitudinalPlanner):
     self.plan_source = self.mpc.source
     self.output_should_stop = self.v_desired_trajectory[0] < self.CP.vEgoStopping and target < .1
     self.fcw = self.mpc.crash_cnt > 2 and not cs.standstill
-    curve = self.curve_speed.update(model, sm['liveParameters'].roll) if self.vision_curve else 0.
     # Preserve explicit stop intent, imminent braking and the fork's optional vision curve assist even during a mode transition.
     cut_in = not self.vision_only and self.leads.leadCutInRisk.status
-    if model.action.shouldStop or self.mpc.crash_cnt or cut_in or model.action.desiredAcceleration <= -1. or curve < 0.:
+    if model.action.shouldStop or self.mpc.crash_cnt or cut_in or model.action.desiredAcceleration <= -1.:
+      blended = True
+    curve = self.curve_speed.update(model, sm['liveParameters'].roll,
+                                    enabled=not reset and not (cs.gasPressed or cs.brakePressed) and (blended or self.vision_curve))
+    if curve < 0.:
       blended = True
     model_accel = model.action.desiredAcceleration + curve
+    boost_allowed = (active and not reset and blended and self.allow_throttle and curve == 0. and v_ego < v_cruise
+                     and not (cs.standstill or cs.cruiseState.standstill or cs.softHoldActive or cs.brakePressed or cs.gasPressed
+                              or controls.forceDecel or self.output_should_stop or self.mpc.crash_cnt or cut_in
+                              or self.leads.leadOne.status or self.leads.leadTwo.status))
+    model_accel = self.accel_boost.update(model, v_ego, personality, model_accel, eligible=boost_allowed)
     if blended:
       self.output_should_stop |= model.action.shouldStop
       if model_accel < target:
         target, self.plan_source = model_accel, LongitudinalPlanSource.e2e
+    if active and not reset and blended:
+      self.a_cruise = get_cruise_accel(v_cruise, v_ego, self.a_cruise, self.output_a_target, self.dt,
+                                       force_decel=controls.forceDecel)
+      self.output_should_stop |= v_ego < .3 and self.a_cruise < .1
+      if self.a_cruise < target:
+        target, self.plan_source = self.a_cruise, LongitudinalPlanSource.cruise
+    else:
+      self.a_cruise = float(np.clip(cs.aEgo, ACCEL_MIN, ACCEL_MAX))
     self.longitudinal_mode = ('decBlended' if blended else 'decAcc') if dec_active else 'blended' if blended else 'acc'
     if not active:
       self.longitudinal_mode = ''

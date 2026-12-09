@@ -27,7 +27,8 @@ def test_vision_planning_without_a_radar_publisher(brand, owns_long):
     def all_checks(self, names):
       return all(name in self for name in names)
 
-  sm = Inputs(modelV2=model, carState=SimpleNamespace(vEgo=12., vCruise=110., aEgo=0., standstill=False),
+  sm = Inputs(modelV2=model, carState=SimpleNamespace(vEgo=12., vCruise=110., aEgo=0., standstill=False,
+                                                      canValid=True, canTimeout=False, brakePressed=False, gasPressed=False),
               controlsState=SimpleNamespace(forceDecel=False, longControlState="pid"),
               selfdriveState=SimpleNamespace(personality=SimpleNamespace(raw=1), enabled=True),
               liveParameters=SimpleNamespace(roll=0.))

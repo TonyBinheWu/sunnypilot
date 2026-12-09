@@ -1,7 +1,7 @@
 {
-  "catalogCommit": "693dcb52641a961afa730b9341be06c3023e7541",
-  "contentHash": "e8166432ba9f64413330bc91100374ee32e87c13e23b461f4f0934b7ed76b71e",
-  "generatedAt": "2026-12-07T04:52:41Z",
+  "catalogCommit": "297b185e0cd50ede29fb7e945b7712707f7ec920",
+  "contentHash": "18159194a57bb3fd5034125035b2f74858b8951298f30c4f8bae35993d95eaea",
+  "generatedAt": "2026-12-09T14:20:27Z",
   "locales": [
     "ko",
     "en",
@@ -618,8 +618,8 @@
       "hash": "c46bd05a181d3716e0cf9f2b9a2c6f8228d3ec62822c87bf88499153bd732735"
     },
     "EN-Vision-curve-assist.md": {
-      "bytes": 1253,
-      "hash": "a1dc8d9dc322508b6037309aa5d0eb62a43d592bca90a02a4d698be757abc984"
+      "bytes": 1260,
+      "hash": "9afca8f4bf8da103d9535762b16fca01840927a6cdff9f0b05dacfd64c6fdd79"
     },
     "EN-_CustomSteerDeltaDown(0).md": {
       "bytes": 2343,
@@ -982,8 +982,8 @@
       "hash": "19d89a45ebfe076e63dfee15f6c0ab3b8d05e8f83baf4ff4bed6748e750d691a"
     },
     "KO-비전-커브-감속.md": {
-      "bytes": 1314,
-      "hash": "2b940013a345b4bece26bd2f42baa78963c0bb51baef3740672416ec4cd9625a"
+      "bytes": 1345,
+      "hash": "1b61b800020403a433340e1766d081305640e3098dddb72a099b069ac3939454"
     },
     "KO-사운드-언어.md": {
       "bytes": 1670,
@@ -1846,8 +1846,8 @@
       "hash": "1aed6fded8ffc64fc17bdbc367e9662388f3e9aad8526b3025e555de77b0f608"
     },
     "ZH-TW-視覺彎速輔助.md": {
-      "bytes": 1282,
-      "hash": "8cf1ec9d40a7789121382a8448844aa4d450c5da7042137669805e32bce0613c"
+      "bytes": 1265,
+      "hash": "64ca22b15a784e03086b2c6b4a3c1c12d589c381835db4af2b5fb67b8c11716f"
     },
     "ZH-TW-解除最小轉向速度限制.md": {
       "bytes": 1949,
@@ -2538,8 +2538,8 @@
       "hash": "c1fe4e8387bcd03cff50e716779ea941c151c673b17d9da0fd3e03646a40e84d"
     },
     "ZH-视觉弯速辅助.md": {
-      "bytes": 1282,
-      "hash": "570391d60ff2ac492e0d165d1ce4a656b1f24cd864bffe3387cbeacb8579a9f7"
+      "bytes": 1265,
+      "hash": "b5e254dab40ea172be28cc1ac54cc5e957bdb81ae4ef72a033e0a757a58af508"
     },
     "ZH-解除最小转向速度限制.md": {
       "bytes": 1205,
@@ -7470,31 +7470,31 @@
       "locales": {
         "en": {
           "anchor": "SunnyVisionCurve",
-          "factsHash": "35f87aa0911710af6f613b53ec6151062d6e9193c2d530551e9956fb9c69a84b",
+          "factsHash": "16dc58f2a2e431911b7ad2a306bfa73a42a797f50342d1d04702ee6d3e590070",
           "page": "EN-Vision-curve-assist.md",
           "reviewStatus": "needs_review"
         },
         "ko": {
           "anchor": "SunnyVisionCurve",
-          "factsHash": "e61e186cf1dbec6fabc67871fd96c890dd1a8f4a64db6f2f9175258ff48b83fd",
+          "factsHash": "7c05ab823e39062ff3cfe2d90fcc8797b3379ec8d889ecbab19e06ce3865938c",
           "page": "KO-비전-커브-감속.md",
           "reviewStatus": "needs_review"
         },
         "zh": {
           "anchor": "SunnyVisionCurve",
-          "factsHash": "2580c2ae55c152d5c33acb54eccd4da6a727161fd125db62930022c6e5245307",
+          "factsHash": "4ed28eb2a4ab9ac38f954a0902a6fc148f7cde34e5a3d64333b7a5593c310326",
           "page": "ZH-视觉弯速辅助.md",
           "reviewStatus": "needs_review"
         },
         "zh-tw": {
           "anchor": "SunnyVisionCurve",
-          "factsHash": "c809d30b1e480b8e302fbc9988030a00b77c7d826113aa227bc6e3a2c5da6deb",
+          "factsHash": "69b8a77b3668230873fa041f25f225397c2d7368f73c06055b2f7537a7607521",
           "page": "ZH-TW-視覺彎速輔助.md",
           "reviewStatus": "needs_review"
         }
       },
       "reviewStatus": "needs_review",
-      "semanticHash": "c6b646e22c50917763853a297c5134b896a7186b3376ab2c71af1a1d1cc20ea7"
+      "semanticHash": "1425aaa6068c6344ba99fb3498891033b387160e60bb111a4084a293c7fff7e3"
     },
     "TeslaAutoSpeedLimit": {
       "group": "TESLA_FEATURES",

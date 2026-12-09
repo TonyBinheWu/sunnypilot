@@ -12,6 +12,7 @@ from openpilot.common.filter_simple import FirstOrderFilter
 from openpilot.common.realtime import DT_MDL
 from openpilot.selfdrive.modeld.constants import ModelConstants
 from openpilot.selfdrive.navigation.helpers import nearby_maneuver
+from openpilot.selfdrive.controls.lib.autospeed import AccelBoost, J_CRUISE_BP, J_CRUISE_VALS, get_cruise_accel
 from openpilot.selfdrive.controls.lib.cruise_coasting import no_coasting_lead
 from openpilot.selfdrive.controls.lib.curve_speed import CurveSpeed
 from openpilot.selfdrive.controls.lib.longcontrol import LongCtrlState
@@ -19,18 +20,10 @@ from openpilot.selfdrive.controls.radar_constants import RADAR_TO_CAMERA
 from openpilot.selfdrive.controls.lib.sunny_longitudinal import DynamicExperimentalControl, acc_comfort_limit
 from openpilot.selfdrive.controls.lib.upstream_mpc.long_mpc import LongitudinalMpc, LongitudinalPlanSource, STOP_DISTANCE, get_T_FOLLOW
 from openpilot.selfdrive.controls.lib.upstream_mpc.long_mpc import T_IDXS as T_IDXS_MPC
-from openpilot.selfdrive.controls.lib.drive_helpers import CONTROL_N, smooth_value
+from openpilot.selfdrive.controls.lib.drive_helpers import CONTROL_N
 from openpilot.selfdrive.car.cruise import V_CRUISE_MAX, V_CRUISE_UNSET
 from openpilot.common.swaglog import cloudlog
 
-J_CRUISE_VALS = [1.6, 1.2, 0.8, 0.6]
-J_CRUISE_BP = [0., 10.0, 25., 40.]
-A_CRUISE_MIN = -0.5
-ACCEL_BOOST = {  # m/s^2
-  log.LongitudinalPersonality.relaxed: 0.0,
-  log.LongitudinalPersonality.standard: 0.05,
-  log.LongitudinalPersonality.aggressive: 0.15,
-}
 CONTROL_N_T_IDX = ModelConstants.T_IDXS[:CONTROL_N]
 MAX_RADAR_AGE_NS = 150_000_000
 CLEAR_ROAD_CONFIRM_NS = 500_000_000
@@ -44,19 +37,6 @@ def should_stop(speed, accel):
 def get_accel_from_plan(speeds, accels, times, action_t):
   delay = max(.3, action_t)
   return 2 * (np.interp(delay, times, speeds) - speeds[0]) / delay - accels[0]
-
-
-def get_cruise_accel(v_cruise, v_ego, a_cruise_prev, a_target_prev, dt, *, dec=False):
-  target_accel = v_cruise - v_ego
-  lower = a_cruise_prev
-  if not dec:
-    target_accel = smooth_value(target_accel, a_cruise_prev, tau=1.0, dt=dt)
-    lower = min(a_cruise_prev, a_target_prev)
-  target_accel = np.clip(target_accel, A_CRUISE_MIN, ACCEL_MAX)
-  j_cruise = np.interp(v_ego, J_CRUISE_BP, J_CRUISE_VALS)
-  target_accel = float(np.clip(target_accel, lower - j_cruise * dt, a_cruise_prev + j_cruise * dt))
-
-  return target_accel
 
 
 def model_throttle_limit(sm, v_ego, probability, upper):
@@ -145,6 +125,7 @@ class LongitudinalPlanner:
     self.fcw = False
     self.dt = dt
     self.curve_speed = CurveSpeed(dt)
+    self.accel_boost = AccelBoost(dt)
     self.opening_track = None
     self.opening_since = self.last_radar_time = 0
     self.clear_since_ns = self.last_clear_sample_ns = 0
@@ -232,6 +213,8 @@ class LongitudinalPlanner:
         v_ego, sm['carState'].aEgo, sm['liveParameters'].roll, model.action.desiredAcceleration,
         model.action.desiredCurvature)))
       if not self.camera_input_valid:
+        self.curve_speed.reset()
+        self.accel_boost.reset()
         self.opening_track = None
         self.clear_since_ns = self.last_clear_sample_ns = 0
         self.dec = None
@@ -264,6 +247,7 @@ class LongitudinalPlanner:
       self.output_a_target = np.clip(sm['carState'].aEgo, ACCEL_MIN, ACCEL_MAX)
       self.a_cruise = self.output_a_target
       self.curve_speed.reset()
+      self.accel_boost.reset()
 
     # Prevent divergence, smooth in current v_ego
     self.v_desired_filter.x = max(0.0, self.v_desired_filter.update(v_ego))
@@ -295,17 +279,17 @@ class LongitudinalPlanner:
     output_a_target_mpc = get_accel_from_plan(self.v_desired_trajectory, self.a_desired_trajectory, CONTROL_N_T_IDX,
                                               action_t=action_t)
     output_should_stop_mpc = should_stop(v_ego, output_a_target_mpc)
-    curve_offset = self.curve_speed.update(sm['modelV2'], sm['liveParameters'].roll) if not self.sunny or self.vision_curve else 0.
+    direct = self.CP.openpilotLongitudinalControl and sm['selfdriveState'].enabled and not reset_state
+    cs = sm['carState']
+    curve_offset = self.curve_speed.update(sm['modelV2'], sm['liveParameters'].roll,
+                                          enabled=direct and cs.canValid and not (cs.canTimeout or cs.brakePressed or cs.gasPressed))
     output_a_target_e2e = sm['modelV2'].action.desiredAcceleration + curve_offset
-    speed_scale = np.interp(v_ego, [5.0, 10.0], [0.0, 1.0])
-    accel_scale = np.interp(output_a_target_e2e, [-1.0, -0.5], [0.0, 1.0])
-    if not self.sunny:
-      output_a_target_e2e += ACCEL_BOOST[personality] * speed_scale * accel_scale
     output_should_stop_e2e = sm['modelV2'].action.shouldStop
 
-    direct = self.CP.openpilotLongitudinalControl and sm['selfdriveState'].enabled and not reset_state
     dec_active = self.dec_enabled and direct
-    self.a_cruise = get_cruise_accel(v_cruise, v_ego, self.a_cruise, self.output_a_target, self.dt, dec=dec_active)
+    previous_target = self.a_cruise if dec_active else self.output_a_target
+    self.a_cruise = get_cruise_accel(v_cruise, v_ego, self.a_cruise, previous_target, self.dt,
+                                     force_decel=sm['controlsState'].forceDecel)
     if not self.ceiling_available or (dec_active and (v_ego >= v_cruise or sm['controlsState'].forceDecel)):
       self.a_cruise = min(self.a_cruise, 0.)
     cruise_should_stop = should_stop(v_ego, self.a_cruise)
@@ -329,7 +313,10 @@ class LongitudinalPlanner:
       clear_road = self.confirmed_clear_road(eligible)
       self.longitudinal_mode = 'blended' if direct else ''
       if self.dec_enabled:
-        acc_limit = self.dec_acc_limit(sm, eligible, clear_road, curve_offset)
+        # Only the explicit cross-mode curve option can veto a DEC selection of ACC.
+        acc_limit = self.dec_acc_limit(sm, eligible, clear_road, curve_offset if self.vision_curve else 0.)
+        if acc_limit is not None:
+          self.curve_speed.reset()
         if direct:
           self.longitudinal_mode = 'decAcc' if acc_limit is not None else 'decBlended'
       opening = (eligible and self.leads.leadOne.status and v_ego > 5. and v_cruise - v_ego > 2.
@@ -342,11 +329,22 @@ class LongitudinalPlanner:
                    and nearby_maneuver(sm, sm.logMonoTime['modelV2'], v_ego) is None)
       recovery = min(self.opening_lead_boost(sm, opening), max(0., 0.6 - output_a_target_e2e))
       output_a_target_e2e += recovery
+      output_a_target_e2e = self.accel_boost.update(model, v_ego, personality, output_a_target_e2e,
+                                                    eligible=(clear_road and acc_limit is None and curve_offset == 0.
+                                                              and v_ego < v_cruise and not self.leads.leadCutInRisk.status))
       if clear_road:
         # Both MPC obstacles are placeholders. The driver's speed ceiling still applies.
         # Use the existing cruise ramp when releasing a previous limit; braking stays immediate.
         rise = np.interp(v_ego, J_CRUISE_BP, J_CRUISE_VALS) * self.dt
         output_a_target_e2e = min(output_a_target_e2e, a_prev + rise)
+    else:
+      # The standalone upstream and vision-only planners keep personality tuning too.
+      healthy = sm.all_checks(['modelV2', 'carState', 'controlsState', 'selfdriveState']) and (self.vision_only or sm.all_checks(['radarState']))
+      boost_allowed = (direct and healthy and cs.canValid and not cs.canTimeout and v_ego < v_cruise
+                       and curve_offset == 0. and output_a_target_mpc > 0. and no_coasting_lead(self.leads)
+                       and not (cs.standstill or cs.brakePressed or cs.gasPressed or sm['controlsState'].forceDecel or self.fcw
+                                or output_should_stop_mpc))
+      output_a_target_e2e = self.accel_boost.update(sm['modelV2'], v_ego, personality, output_a_target_e2e, eligible=boost_allowed)
     candidates = [(self.a_cruise, LongitudinalPlanSource.cruise, cruise_should_stop)]
     if acc_limit is None:
       candidates.append((output_a_target_e2e, LongitudinalPlanSource.e2e, output_should_stop_e2e))

@@ -55,9 +55,15 @@ def listdir_by_creation(d: str) -> list[str]:
     return []
 
   try:
-    paths = [f for f in os.listdir(d) if os.path.isdir(os.path.join(d, f))]
-    paths = sorted(paths, key=get_directory_sort)
-    return paths
+    paths = []
+    with os.scandir(d) as entries:
+      for entry in entries:
+        try:
+          if entry.is_dir():
+            paths.append(entry.name)
+        except OSError:
+          continue  # an inaccessible or vanished child is not a candidate
+    return sorted(paths, key=get_directory_sort)
   except OSError:
     cloudlog.exception("listdir_by_creation failed")
     return []

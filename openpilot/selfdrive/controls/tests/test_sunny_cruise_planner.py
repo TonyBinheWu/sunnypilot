@@ -36,6 +36,40 @@ def advance(sm):
   model.velocity.x = [cs.vEgo] * len(model.position.t)
 
 
+@pytest.mark.parametrize('camera', [False, True])
+@pytest.mark.parametrize('experimental,assist,expected', [(True, False, -.025), (False, False, 0.), (False, True, -.025)])
+def test_blended_curve_preview_and_explicit_acc_option(monkeypatch, camera, experimental, assist, expected):
+  p, sm = setup_planner(monkeypatch, camera=camera, dec=False)
+  p.vision_curve = assist
+  sm['selfdriveState'].experimentalMode = experimental
+  advance(sm)
+  m = sm['modelV2']
+  m.action.desiredAcceleration, m.action.shouldStop = 0., False
+  m.orientationRate.z = [2.4 / sm['carState'].vEgo] * len(m.position.t)
+  p.update(sm)
+  assert p.camera_input_valid and p.curve_speed.accel_offset == pytest.approx(expected)
+  sm['carState'].gasPressed = True
+  advance(sm)
+  p.update(sm)
+  assert p.curve_speed.accel_offset == 0.
+
+
+def test_return_from_acc_starts_at_one_jerk_step(monkeypatch):
+  p, sm = setup_planner(monkeypatch, dec=False)
+  m, state = sm['modelV2'], sm['selfdriveState']
+  m.orientationRate.z = [.15] * len(m.position.t)
+  m.action.shouldStop, m.action.desiredAcceleration = False, 0.
+  state.experimentalMode = False
+  for _ in range(24):
+    advance(sm)
+    p.update(sm)
+    assert p.camera_input_valid and p.curve_speed.accel_offset == 0.
+  state.experimentalMode = True
+  advance(sm)
+  p.update(sm)
+  assert p.curve_speed.accel_offset == pytest.approx(-.025)
+
+
 @pytest.mark.parametrize('set_speed', [5., 35.])
 @pytest.mark.parametrize('personality', list(log.LongitudinalPersonality.schema.enumerants.values()))
 @pytest.mark.parametrize('experimental', [False, True])

@@ -13,10 +13,10 @@
 
 `SunnyVisionCurve`
 
-模型與跟車協同模式，下次行程生效。依模型預估的側向加速度額外減速。關閉時仍保留模型本身的速度建議。
+混合模式預設會依模型預測的彎道減速。開啟後，ACC 跟車模式也能使用彎道減速。下次行程生效。
 
 <!-- CARROT:AUTO:BEGIN SunnyVisionCurve -->
-<!-- CARROT:AUTO:SOURCE facts="c809d30b1e480b8e302fbc9988030a00b77c7d826113aa227bc6e3a2c5da6deb" semantic="c6b646e22c50917763853a297c5134b896a7186b3376ab2c71af1a1d1cc20ea7" review="needs_review" -->
+<!-- CARROT:AUTO:SOURCE facts="69b8a77b3668230873fa041f25f225397c2d7368f73c06055b2f7537a7607521" semantic="1425aaa6068c6344ba99fb3498891033b387160e60bb111a4084a293c7fff7e3" review="needs_review" -->
 <!-- CARROT:SECTION:BEGIN OVERVIEW -->
 - **型別:** 開關
 - **預設值:** `0`

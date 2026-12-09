@@ -83,6 +83,24 @@ def test_preserved_xattr_protects_complete_route(tmp_path,monkeypatch):
   assert enforce_quota(root,[],10,now=2000,opened=set(),capacity=lambda _:1000)['deleted']==0
 
 
+def test_capacity_is_sampled_once_per_filesystem(tmp_path):
+  root = tmp_path / 'routes'
+  screen = tmp_path / 'videos'
+  old(root / 'one--0' / 'rlog.zst')
+  old(root / 'two--0' / 'rlog.zst')
+  old(screen / '20260101-000000.mp4')
+  calls = []
+
+  def capacity(path):
+    calls.append(path)
+    return 1000
+
+  result = enforce_quota(root, [screen], 80, now=2000, opened=set(), capacity=capacity)
+  assert calls == [root]
+  assert result['deleted'] == 0
+  assert result['groups'][0]['recordingBytes'] == 300
+
+
 def test_invalid_status_settings_do_not_crash_original_deleter(tmp_path,monkeypatch):
   from openpilot.system.loggerd import recording_quota as module
   settings=tmp_path/'settings.json';settings.write_text('[]')

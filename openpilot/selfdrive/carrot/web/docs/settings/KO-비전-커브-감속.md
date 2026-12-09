@@ -13,10 +13,10 @@
 
 `SunnyVisionCurve`
 
-모델 + 차간거리 제어에서 다음 주행부터 적용. 모델의 예상 횡가속도에 따라 추가 감속합니다. 꺼도 모델 자체 감속은 유지됩니다.
+블렌디드 모드는 모델이 예측한 커브에 맞춰 기본으로 감속합니다. 이 옵션을 켜면 ACC에서도 커브 감속을 사용할 수 있습니다. 다음 주행부터 적용됩니다.
 
 <!-- CARROT:AUTO:BEGIN SunnyVisionCurve -->
-<!-- CARROT:AUTO:SOURCE facts="e61e186cf1dbec6fabc67871fd96c890dd1a8f4a64db6f2f9175258ff48b83fd" semantic="c6b646e22c50917763853a297c5134b896a7186b3376ab2c71af1a1d1cc20ea7" review="needs_review" -->
+<!-- CARROT:AUTO:SOURCE facts="7c05ab823e39062ff3cfe2d90fcc8797b3379ec8d889ecbab19e06ce3865938c" semantic="1425aaa6068c6344ba99fb3498891033b387160e60bb111a4084a293c7fff7e3" review="needs_review" -->
 <!-- CARROT:SECTION:BEGIN OVERVIEW -->
 - **종류:** 토글
 - **기본값:** `0`

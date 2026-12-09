@@ -7,6 +7,28 @@ import numpy as np
 import pytest
 
 from openpilot.selfdrive.ui.onroad import scene_chestnut as usb, scene_yolox as yolo
+from openpilot.selfdrive.ui.onroad.scene_objects import SceneCpuBudget
+
+
+def test_scene_budget_yields_before_a_second_slow_cpu_exposure():
+  budget = SceneCpuBudget(range(4))
+  available = [76, 74, 62, 70, 57, 92, 98, 50]
+  rising = [91, 90, 87, 89, 60, 93, 98, 47]
+  assert budget.available(available, 15.74, 15.89)
+  budget.completed('cpu', 15.89, 16.72)
+  assert not budget.available(rising, 16.30, 16.72)
+  assert not budget.available(available, 17.50, 17.52)
+  assert budget.available(available, 18.61, 18.73)
+
+
+@pytest.mark.parametrize('backend', ['cpu', 'efficientdet-cpu', 'chestnut-shared'])
+def test_scene_budget_accounts_for_backend_and_rejects_stale_samples(backend):
+  budget = SceneCpuBudget(range(4))
+  usage = [70] * 4
+  budget.completed(backend, 3., 3.8)
+  assert budget.available(usage, 3.7, 3.81) == (backend == 'chestnut-shared')
+  assert not budget.available(usage, 3.7, 6.)
+  assert budget.available(usage, 6., 6.01)
 
 
 def test_yolox_preserves_unclipped_camera_boxes_and_letterbox_colour_order():
