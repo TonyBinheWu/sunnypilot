@@ -46,7 +46,11 @@ export function createPerceptionScene(target) {
   function clear() {modelLead.clear();tracker.reset();stamps.clear();aliases.clear();lastVideo=null;replaySample=null;lastMotion=null;}
   function update(scene,now,active,replay) {
     if(!active) {clear();releasePose();session=null;return [];}
-    syncPose(!replay && target.CarrotDeviceRuntimeState?.isOffroad!==true);
+    // The cockpit compact stream already contains calibrated pose, including
+    // when the camera is off. Only a standalone viewer needs a pose lease.
+    const sharedPose=target.CarrotCockpitSharedServices?.includes('livePose') &&
+      target.CarrotCockpitSharedServices.includes('liveCalibration');
+    syncPose(!replay && !sharedPose && target.CarrotDeviceRuntimeState?.isOffroad!==true);
     if(session!==replay){clear();session=replay;}
     if(replay){
       const playback=target.CarrotVisionReplay?.status?.();
@@ -100,6 +104,7 @@ export function createPerceptionScene(target) {
   }
   function startConfigured(active,settings) {
     const cockpit=target.document?.body?.dataset?.cockpitPanel==='vision';
+    if(target.document?.body?.dataset?.cockpitPassiveVision==='true'){autoStarted=false;return;}
     const configured=cockpit||settings.vision_object_detection===true||settings.vision_road_detection===true||settings.vision_environment_occupancy===true;
     if(!configured || ![1,true].includes(target.CarrotDeviceRuntimeState?.carrotVisionEnabled) || !target.CarrotVisionState?.available){autoStarted=false;return;}
     if(!active || autoStarted || Date.now()<retryAfter

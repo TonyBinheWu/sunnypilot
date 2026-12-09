@@ -1,10 +1,20 @@
-# Formosa 座艙 繁中 0.6.5
+# Formosa 座艙 繁中 0.7.0
 
 獨立的 Android 座艙版，套件 `me.shind0.carrotweb.tw.cockpit`，可與 CarrotAssist 繁中並存。Android 8.0 以上；本版依使用者要求移除語音功能與麥克風權限，原 CarrotAssist 保留語音。介面參考中央觸控螢幕的車況／導航分割、底部快捷列與模式卡片，沿用 Carrot 現有功能，車輛及圖示使用本專案原創繪圖，沒有 Tesla 程式、標誌或車輛模型。
 
 [座艙 APK 發行版本](https://github.com/TonyBinheWu/sunnypilot/releases?q=carrot-cockpit-tw-v)
 
 先更新並重新啟動 TonyBinheWu/sunnypilot 的 carrot-wip 車機，再讓 Android 裝置與車機連上同一 Wi-Fi／熱點。首次開啟重新選擇裝置；獨立套件的連線資料與授權分開保存，原版資料不會被匯入或覆寫。尚未支援遠端 FormosaLink 在這個 LAN 版本中直接啟動座艙。
+
+## 0.7.0 寬螢幕座艙
+
+停車時先更新並重新啟動車機，再覆蓋安裝座艙 APK（版本代碼 14）。連回原本的 Wi-Fi 熱點與裝置後，平板使用 Three.js / WebGL 繪製駕駛視覺。C3X／C4 提供模型、車道、雷達與車況資料。附近車輛的位置及分類依感知來源的有效期顯示。
+
+寬幅視窗左側顯示駕駛視覺和車況，右側可操作導航和停靠卡片。窄螢幕可用底列在駕駛與導航間切換。可用畫面寬度由 Android 車機或盒子提供；原車雙 12.3 吋的設備規格不保證 Android 可跨越原廠儀表。[Kia EV6 台灣設備說明](https://www.kia.com/tw/showroom/ev6/features.html)
+
+點右側地圖上的「胎壓」、「能耗」或「音樂」展開卡片，可移到地圖四角。音樂可選取 Android 裝置上的音檔、播放、暫停與切歌。胎壓與電量只在車機提供有效讀值時顯示。能耗卡記錄本段觀測到的電量百分比變化。
+
+點「車況」可旋轉車身並查看充電蓋、尾門、車窗的支援狀態。EV6 的這些車身操作、空調與座椅目前使用原車控制。
 
 ## 0.6.5 車機停車觀測
 

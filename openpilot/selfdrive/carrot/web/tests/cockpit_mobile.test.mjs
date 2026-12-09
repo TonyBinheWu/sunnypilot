@@ -17,6 +17,10 @@ test('phone portrait rendering uses its long edge without reducing quality on ro
   assert.deepEqual(sceneRenderSize(480,300,'standard',2),{width:960,height:600,factor:2});
   assert.deepEqual(sceneRenderSize(1920,720,'low',2),{width:960,height:360,factor:.5});
   assert.deepEqual(sceneRenderSize(0,NaN,'high'),{width:1,height:1,factor:1});
+  for(const quality of ['auto','high']){
+    assert.deepEqual(sceneRenderSize(3840,1440,quality,2,true),{width:1920,height:720,factor:.5});
+    assert.deepEqual(sceneRenderSize(1440,3840,quality,2,true),{width:720,height:1920,factor:.5});
+  }
 });
 
 test('2D fallback keeps the full car inside narrow phones at near and far zoom',()=>{

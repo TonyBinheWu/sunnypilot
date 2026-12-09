@@ -48,6 +48,7 @@ const COMPACT_STATE_MODE = "carrot-state-v1";
 let COMPACT_OVERLAY_WS = null;
 let COMPACT_OVERLAY_RETRY_T = null;
 let COMPACT_OVERLAY_READY = false;
+let COCKPIT_SHARED_READY = false;
 let COMPACT_STATE_SERVICE_SIGNATURE = "";
 let COMPACT_OVERLAY_REQUESTED = false;
 let COMPACT_FIRST_DATA_T = null;
@@ -221,7 +222,7 @@ function clearCompactFirstDataTimer() {
 }
 
 function compactStateActive() {
-  return COMPACT_OVERLAY_READY;
+  return Array.isArray(window.CarrotCockpitSharedServices) ? COCKPIT_SHARED_READY : COMPACT_OVERLAY_READY;
 }
 
 function recordedReplayActive() {
@@ -234,6 +235,15 @@ function compactDesiredServices() {
   // overwrite recorded samples between replay records, which presents as AR
   // blinking and impossible clock-age jumps.
   if (recordedReplayActive()) return [];
+  // In the embedded local scene the parent feeds its decoded compact batch
+  // into applyCompactFrames. Only independently requested pose/tracks need a
+  // second subscription. Regular pages, camera mode and replay keep their owners.
+  if (Array.isArray(window.CarrotCockpitSharedServices)) {
+    const extra = [];
+    if (isCarrotDriveDataRequested("tracks")) extra.push(...RAW_TRACK_SERVICES);
+    if (isCarrotDriveDataRequested("ar")) extra.push(...RAW_AR_SERVICES);
+    return extra.filter(service => !window.CarrotCockpitSharedServices.includes(service));
+  }
   const services = [];
   if (shouldRunCarrotHudData()) services.push(...RAW_HUD_SERVICES);
   if (
@@ -384,10 +394,16 @@ function applyCompactFrames(frames, options = {}) {
       console.warn("[compact state] provider batch receipt rejected", error);
     }
   }
+  if (applied && options.cockpitShared && Array.isArray(window.CarrotCockpitSharedServices)) {
+    COCKPIT_SHARED_READY = true;
+    publishCompactState();
+  }
   return applied;
 }
 
 function clearCompactState(options = {}) {
+  COCKPIT_SHARED_READY = false;
+  publishCompactState();
   for (const key of Object.keys(RAW_HUD_STATE)) delete RAW_HUD_STATE[key];
   for (const key of Object.keys(RAW_OVERLAY_STATE)) delete RAW_OVERLAY_STATE[key];
   for (const key of Object.keys(RAW_STATE_UPDATED_AT)) delete RAW_STATE_UPDATED_AT[key];
@@ -987,6 +1003,8 @@ async function rawOverlayDisconnectAll() {
 }
 
 function syncCompactDriveDataActivity() {
+  if (!Array.isArray(window.CarrotCockpitSharedServices)) COCKPIT_SHARED_READY = false;
+  publishCompactState();
   if (compactDesiredServices().length) {
     compactOverlayConnect();
     return;

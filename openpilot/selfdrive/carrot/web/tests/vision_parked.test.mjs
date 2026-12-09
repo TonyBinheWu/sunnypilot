@@ -41,3 +41,19 @@ test("parked phase text follows actual stream progress instead of forcing the ol
   window.CarrotVisionSetPhase(window.CarrotVisionPhase.READY);
   assert.equal(window.CarrotVisionState.statusText, "connected");
 });
+
+test("shared cockpit packets determine tracking readiness independently of optional child streams", () => {
+  const requested = new Set(), window = {CarrotCockpitSharedServices:["modelV2","livePose","liveCalibration"]};
+  const context=vm.createContext({window, COMPACT_OVERLAY_READY:true, COCKPIT_SHARED_READY:false,
+    isCarrotDriveDataRequested:key=>requested.has(key), RAW_TRACK_SERVICES:["liveTracks"],
+    RAW_AR_SERVICES:["livePose","cameraOdometry","carrotNavi"]});
+  vm.runInContext(section(source("vision_raw"), "function compactStateActive()", "function buildCompactStateUrl"),context);
+  const services=()=>Array.from(vm.runInContext('compactDesiredServices()',context));
+  assert.deepEqual(services(),[]);
+  assert.equal(vm.runInContext('compactStateActive()',context),false);
+  context.COCKPIT_SHARED_READY=true; context.COMPACT_OVERLAY_READY=false;
+  assert.equal(vm.runInContext('compactStateActive()',context),true);
+  requested.add('ar');assert.deepEqual(services(),['cameraOdometry','carrotNavi']);
+  requested.add('tracks');assert.deepEqual(services(),['liveTracks','cameraOdometry','carrotNavi']);
+  window.CarrotVisionReplay={isActive:()=>true};assert.deepEqual(services(),[]);
+});

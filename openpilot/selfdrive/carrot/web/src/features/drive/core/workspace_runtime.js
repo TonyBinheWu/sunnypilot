@@ -148,6 +148,13 @@ export function createDriveWorkspaceRuntime(options = {}) {
   }
 
   function readLayout(orientation = viewportOrientation(), settings = options.settings || target.CarrotWebSettingsState) {
+    // The cockpit has its own map. Reserve its embedded driving viewport for
+    // Vision and let the normal slot lifecycle release the hidden navigation feed.
+    if (documentRoot.body?.dataset?.cockpitPanel === "vision"
+        && !documentRoot.body.classList?.contains("cockpit-vision-tools")) {
+      const keys = layoutSpec.keysFor(orientation);
+      settings = { ...settings, [keys.mode]: DRIVE_WORKSPACE_LAYOUT_MODE.AREA_1, [keys.area1Content]: "vision" };
+    }
     return layoutSpec.read(
       settings,
       orientation,
@@ -404,6 +411,7 @@ export function createDriveWorkspaceRuntime(options = {}) {
     "orientationchange",
     "carrot:viewportlayout",
     "carrot:pagechange",
+    "carrot:cockpitpanelchange",
   ]) listen(target, eventName, sync, { passive: true });
   listen(target, "carrot:websettingschange", handleSettingsChange);
   listen(documentRoot, "visibilitychange", sync, { passive: true });

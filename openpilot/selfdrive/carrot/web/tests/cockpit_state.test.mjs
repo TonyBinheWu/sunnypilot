@@ -24,3 +24,13 @@ test('park admission requires fresh P, stopped speed and disengaged assistance',
   s.accept({...car,sequence:3});now=1600;assert.equal(telemetry(s).parked,false);assert.equal(telemetry(s).alert,'');
   assert.deepEqual(Object.keys(MODES),['1','2','3','4']);
 });
+
+test('invalid cereal and lost CAN clear the instruments immediately',()=>{
+  const s=createCockpitState(()=>0), car={gearShifter:'drive',vEgoCluster:15};
+  s.accept({service:'carState',sequence:8,decoded:car});
+  assert.equal(telemetry(s).speed,54);
+  for(const [i,flags] of [{_sourceInvalid:true},{canValid:false},{canTimeout:true}].entries()){
+    s.accept({service:'carState',sequence:9+i,decoded:{...car,...flags}});
+    assert.equal(telemetry(s).speed,null);assert.equal(telemetry(s).gear,null);
+  }
+});

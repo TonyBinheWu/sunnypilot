@@ -1,0 +1,174 @@
+/* The split is selected from the app viewport, independent of vehicle display hardware. */
+body {
+  --bg:#fff; --surface:#f4f4f5; --ink:#111; --muted:#565a63; --line:#d8d9dc;
+  --blue:#3e6ae1; --energy-ink:#086747;
+  font-family:Formosa, Inter, Roboto, "Noto Sans TC", system-ui, sans-serif;
+  font-variant-numeric:tabular-nums;
+}
+body.night {
+  --bg:#121212; --surface:#1e1e1e; --ink:#f6f6f7; --muted:#bdc0c7; --line:#36373b;
+  --energy-ink:#50d6a7;
+}
+#panoramaCards, .traction-battery, #panoramaAccessories { display:none }
+body[data-panel="navigation"] #panoramaCards,
+body[data-panorama="true"] #panoramaCards {
+  display:block; position:absolute; inset:0; z-index:5; pointer-events:none;
+}
+body[data-map-search="true"] #panoramaCards { visibility:hidden; pointer-events:none }
+body[data-panorama="false"][data-panel="vision"] #navigation[hidden],
+body[data-panorama="false"][data-panel="navigation"] #features[hidden] { display:none!important }
+body[data-panorama="false"]:is([data-panel="vision"],[data-panel="navigation"]) #frames {
+  display:grid; grid-template: minmax(0,1fr) / minmax(0,1fr); gap:0;
+}
+body[data-panorama="false"][data-panel="navigation"] #frames > #navigation,
+body[data-panorama="false"][data-panel="vision"] #frames > #features {
+  grid-area:1 / 1; width:100%; height:100%; position:relative; inset:auto;
+}
+body[data-panorama="false"][data-panel="vision"][data-has-route="true"] #workspaceTitle {
+  top:auto; bottom:calc(var(--dock-size) * var(--shell-scale) + 8px); right:10px;
+}
+body[data-panorama="true"] {
+  --cockpit-lane:50%;
+  --cockpit-dock:clamp(64px,9dvh,72px);
+  --cockpit-instruments:clamp(90px,17dvh,136px);
+  position:relative; display:block; padding:0; background:var(--bg);
+}
+body[data-panorama="true"] main {
+  position:absolute; inset:0; border-radius:0; display:block; width:100%; height:100%;
+  overflow:hidden; min-width:0; min-height:0;
+}
+body[data-panorama="true"] .visual {display:none!important}
+body[data-panorama="true"] .workspace {
+  position:absolute; inset:0; min-height:0; border:0; border-radius:0; box-shadow:none; background:var(--bg);
+}
+body[data-panorama="true"] #frames {
+  display:grid; width:100%; height:100%; gap:0; flex:1; isolation:isolate;
+  grid-template-columns:var(--cockpit-lane) minmax(0,1fr);
+  grid-template-rows:var(--cockpit-instruments) minmax(0,1fr) calc(var(--cockpit-dock) + env(safe-area-inset-bottom));
+}
+body[data-panorama="true"] #frames > #features,
+body[data-panorama="true"] #frames > #kiaCluster {
+  grid-column:1; grid-row:2; position:relative; inset:auto; min-width:0;
+  width:100%; height:100%; border:0; border-radius:0; box-shadow:none;
+}
+body[data-panorama="true"] #frames > #navigation {
+  display:block!important; position:relative; inset:auto; grid-column:2; grid-row:1 / 3;
+  width:100%; height:100%; min-width:0; border:0; border-left:1px solid var(--line); border-radius:0;
+  box-shadow:none; visibility:visible; pointer-events:auto;
+}
+body[data-panorama="true"] #panoramaCards { grid-column:2; grid-row:1 / 3 }
+body[data-panorama="true"] .top {
+  position:absolute; inset:auto auto 0 env(safe-area-inset-left); width:calc(var(--cockpit-lane) - env(safe-area-inset-left));
+  height:calc(var(--cockpit-dock) + env(safe-area-inset-bottom)); padding:0 clamp(12px,1.6vw,32px) env(safe-area-inset-bottom);
+  justify-content:flex-start; gap:clamp(6px,1vw,18px); background:var(--bg); color:var(--ink);
+  border:0; border-top:1px solid var(--line); z-index:14;
+}
+body[data-panorama="true"] .top #clock { font-size:calc(12px * var(--carrot-text-scale-chrome)); color:var(--muted) }
+body[data-panorama="true"] .top #connection { min-width:40px; margin:0; color:var(--muted); font-size:calc(12px * var(--carrot-text-scale-chrome)) }
+body[data-panorama="true"] .top #theme {margin-left:auto}
+body[data-panorama="true"] .top :is(#compactSpeed,#shellPageName) {display:none}
+body[data-panorama="true"] .top strong {color:var(--ink);font-size:12px;letter-spacing:.12em}
+body[data-panorama="true"] #workspaceTitle {
+  position:static; inset:auto; display:contents!important;
+}
+body[data-panorama="true"] #workspaceTitle > :is(#vehicleButton,#miniNav,#panelTitle,#resetView) { display:none!important }
+body[data-panorama="true"] #workspaceTitle #searchNav {
+  position:absolute; z-index:10; inset:calc(12px + env(safe-area-inset-top)) max(10px,env(safe-area-inset-right)) auto auto;
+  width:auto; min-width:0; max-width:calc(50% - 24px); min-height:44px; padding:8px 16px;
+  border:1px solid var(--line); border-radius:24px; color:var(--ink); background:var(--bg); box-shadow:0 2px 10px #0002;
+  font-size:calc(14px * var(--carrot-text-scale-chrome));
+}
+body[data-panorama="true"] #workspaceTitle #visionTools {
+  position:absolute; z-index:10; left:max(12px,env(safe-area-inset-left)); bottom:calc(var(--cockpit-dock) + env(safe-area-inset-bottom) + 10px);
+  color:#f6f6f7; background:#1e1e1ed9; border:1px solid #ffffff48; border-radius:22px;
+  font-size:calc(13px * var(--carrot-text-scale-chrome)); padding:8px 14px;
+}
+body[data-panorama="true"] #visionInstruments {
+  position:absolute; inset:0 auto auto 0; z-index:9; width:var(--cockpit-lane); height:var(--cockpit-instruments);
+  max-width:none; display:grid; grid-template-columns:auto 1fr auto; grid-template-rows:auto auto;
+  gap:4px clamp(10px,1.25vw,26px); align-content:center; align-items:center;
+  padding:env(safe-area-inset-top) clamp(12px,1.6vw,36px) 0 max(env(safe-area-inset-left),min(2vw,36px));
+  color:var(--ink); background:var(--bg); text-shadow:none; border-bottom:1px solid var(--line); pointer-events:none;
+}
+body[data-panorama="true"] #visionInstruments .instrument-speed {
+  grid-area:1 / 1 / 3 / 2; display:flex; flex-direction:row; gap:4px; align-items:baseline;
+}
+body[data-panorama="true"] #visionInstruments .instrument-speed b {
+  font-size:clamp(46px,10vh,92px); font-weight:600; letter-spacing:-.055em; line-height:1;
+}
+body[data-panorama="true"] #visionInstruments .instrument-speed span { font-size:13px; color:var(--muted) }
+body[data-panorama="true"] #visionInstruments .gear-strip {
+  grid-area:1 / 2; display:flex; align-items:center; gap:clamp(5px,.6vw,14px); margin:0;
+  font-size:calc(14px * var(--carrot-text-scale-chrome)); color:var(--muted); line-height:1.3;
+}
+body[data-panorama="true"] #visionInstruments .gear-strip span { color:var(--muted) }
+body[data-panorama="true"] #visionInstruments .gear-strip .active {color:var(--ink);font-weight:700;text-decoration:underline;text-underline-offset:3px}
+body[data-panorama="true"] #visionInstruments .traction-battery {
+  display:flex; align-items:baseline; justify-content:flex-end; gap:6px; grid-area:1 / 3; color:var(--muted);
+  white-space:nowrap; font-size:calc(12px * var(--carrot-text-scale-chrome));
+}
+body[data-panorama="true"] #tractionBattery[data-available="true"] b {color:var(--energy-ink)}
+body[data-panorama="true"] #visionInstruments .instrument-state {
+  grid-area:2 / 2 / 3 / 4; margin:0; display:flex; min-width:0;
+}
+body[data-panorama="true"] #visionInstruments #visionAssist {
+  display:flex; flex-wrap:wrap; gap:2px 9px; align-items:center; color:var(--muted); max-width:none;
+  font-size:calc(12px * var(--carrot-text-scale-chrome)); line-height:1.2;
+}
+body[data-panorama="true"] #visionAssist .assist-axis {color:var(--muted)}
+body[data-panorama="true"] #visionAssist .assist-axis::before {
+  content:""; display:inline-block; width:.65em; height:.65em; border:1.5px solid currentColor;
+  border-radius:50%; vertical-align:.02em; margin-right:.3em;
+}
+body[data-panorama="true"] #visionAssist .assist-axis[data-state="active"] {color:var(--blue)}
+body[data-panorama="true"] #visionAssist .assist-axis[data-state="active"]::before {background:var(--blue)}
+body[data-panorama="true"] #visionInstruments .instrument-limits {
+  position:absolute; top:calc(100% + 12px); left:clamp(12px,1.6vw,36px); display:flex; align-items:center; margin:0; gap:6px;
+}
+body[data-panorama="true"] #visionInstruments .instrument-limits > div {
+  min-width:50px; width:auto; min-height:42px; padding:5px 8px; margin:0; border:1px solid var(--line);
+  border-radius:9px; color:var(--ink); background:var(--bg); aspect-ratio:auto; text-align:center;
+}
+body[data-panorama="true"] #visionInstruments .instrument-limits :is(small,b) { display:block; color:var(--ink);line-height:1.2 }
+body[data-panorama="true"] #visionInstruments .instrument-limits small { font-size:calc(10px * var(--carrot-text-scale-chrome)) }
+body[data-panorama="true"] #visionInstruments .instrument-limits b { font-size:calc(22px * var(--carrot-text-scale-chrome)); font-weight:600 }
+body[data-panorama="true"] :is(#visionGear,#profile,#driveStatusPill) {display:none!important}
+body[data-panorama="true"] .dock {
+  position:absolute; inset:auto 0 0 var(--cockpit-lane); width:auto; padding:3px max(5px,env(safe-area-inset-right)) calc(3px + env(safe-area-inset-bottom)) 5px;
+  height:calc(var(--cockpit-dock) + env(safe-area-inset-bottom)); min-height:0; display:flex; flex-direction:row;
+  justify-content:space-evenly; align-items:stretch; flex-wrap:nowrap; gap:2px; margin:0;
+  color:var(--ink); background:var(--bg); border:0; border-top:1px solid var(--line); border-left:1px solid var(--line);
+  border-radius:0; box-shadow:none; overflow-x:auto; overflow-y:hidden;
+}
+body[data-panorama="true"] .dock :is(button,a) {
+  display:flex; flex:1 1 auto; min-width:44px; width:auto; min-height:44px; margin:0!important; padding:3px 6px;
+  align-items:center; justify-content:center; flex-direction:column; gap:2px; border-radius:10px; color:var(--ink);
+  white-space:nowrap;
+}
+body[data-panorama="true"] .dock > #vehicleDock { display:flex!important;order:-3 }
+body[data-panorama="true"] #panoramaAccessories { display:contents }
+body[data-panorama="true"] .dock #panoramaAccessories > * { order:-2 }
+body[data-panorama="true"] .dock > :is([data-panel="vision"],[data-panel="navigation"],[data-panel="logs"],#soundDock) { display:none!important }
+body[data-panorama="true"] .dock > #appsButton { order:3 }
+body[data-panorama="true"] .dock > [data-panel="setting"] { order:2 }
+body[data-panorama="true"] .dock svg {width:24px;height:24px;color:currentColor}
+body[data-panorama="true"] .dock .selected {color:var(--blue);background:var(--surface)}
+body[data-panorama="true"] .dock .dock-label { font-size:calc(12px * var(--carrot-text-scale-chrome)) }
+body[data-panorama="true"] #panelStatus {left:12px;right:calc(50% + 12px);top:calc(var(--cockpit-instruments) + 80px)}
+body[data-panorama="true"] #alert {
+  inset:calc(var(--cockpit-instruments) + 12px) 51% auto 2%; padding:12px; color:#fff; background:#a1161b;
+  border-color:#e82127; text-shadow:none;
+}
+body[data-panorama="true"][data-device-vision="true"] #frames > #features,
+body[data-panorama="true"][data-cluster-style="kia"] #frames > #kiaCluster,
+body[data-panorama="true"].advanced-vision #frames > #features {grid-row:1 / 3}
+@media(max-width:1200px) {
+  body[data-panorama="true"] .top strong {display:none}
+  body[data-panorama="true"] .top #clock {font-size:12px}
+}
+
+body[data-panorama="false"][data-panel="vision"] #tractionBattery {
+  display:flex; grid-column:1 / -1; grid-row:4; align-items:baseline; gap:.4em; margin:0;
+  color:#e0e2e7; font-size:calc(12px * var(--carrot-text-scale-chrome));
+}
+body[data-panorama="false"][data-panel="vision"] #tractionBattery[data-available="true"] b {color:#70e1ba}

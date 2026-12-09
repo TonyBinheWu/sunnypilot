@@ -53,3 +53,8 @@ html.cockpit-night .layout > section > #mapStatus { background:#263140; color:#e
     white-space:normal;
   }
 }
+
+/* The search action floats above the panorama's right map. Keep map controls and guidance reachable. */
+html.cockpit-panorama .leaflet-top { top:66px }
+html.cockpit-panorama #mapManeuver { max-width:calc(100% - 200px) }
+html.cockpit-panorama body.search-open .layout > section:nth-child(2) { padding-top:68px }

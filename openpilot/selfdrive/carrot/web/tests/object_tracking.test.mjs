@@ -137,6 +137,22 @@ test('cockpit camera starts automatically with detector choices off and respects
   target.CarrotVisionState.available=true;view.startConfigured(true,{});assert.equal(starts.length,2);
 });
 
+test('local cockpit consumes shared pose and leaves the camera idle until advanced tools are opened',()=>{
+  const starts=[],leases=[];
+  const dataset={cockpitPanel:'vision',cockpitPassiveVision:'true'};
+  const target={document:{body:{dataset}},CarrotVisionState:{available:true},CarrotDeviceRuntimeState:{carrotVisionEnabled:1},
+    CarrotCockpitSharedServices:['livePose','liveCalibration'], CarrotVisionStart:opts=>starts.push(opts),
+    CarrotDriveDataActivity:{acquire:opts=>{leases.push(opts);return {release(){}};}}};
+  const scene=createPerceptionScene(target);
+  scene.update({},100,true,false);
+  scene.startConfigured(true,{vision_object_detection:true});
+  assert.deepEqual(starts,[]);assert.deepEqual(leases,[]);
+  dataset.cockpitPassiveVision='false';
+  target.CarrotCockpitSharedServices=null;
+  scene.update({},150,true,false);scene.startConfigured(true,{});
+  assert.equal(leases[0].owner,'perception_pose');assert.equal(starts.length,1);
+});
+
 test('native camera lead survives an empty viewer detector and missing radar without inventing other cars',()=>{
   const target={CarrotVisionCompactStateActive:true,CarrotStateReceivedAtMonotonic:{}},scene=createPerceptionScene(target);
   function step(at,id,p=.96,radar,valid=true){

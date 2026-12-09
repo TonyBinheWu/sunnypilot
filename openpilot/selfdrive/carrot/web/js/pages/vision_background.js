@@ -1,6 +1,7 @@
 "use strict";
 
 (() => {
+  if (new URLSearchParams(window.location?.search || "").get("cockpit_embed") === "1") return;
   const stage = document.getElementById("carrotStage");
   const canvas = document.getElementById("carrotAmbientCanvas");
   if (!stage || !canvas) return;

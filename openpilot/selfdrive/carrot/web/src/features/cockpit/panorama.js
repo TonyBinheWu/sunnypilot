@@ -1,0 +1,17 @@
+export const PANORAMA_MEDIA = '(min-width: 900px) and (min-height: 380px) and (min-aspect-ratio: 3/2)';
+
+export function cockpitPanes(panel, wide) {
+  const split = wide && (panel === 'vision' || panel === 'navigation');
+  return {split, map:split || panel === 'navigation', content:split || panel !== 'navigation'};
+}
+
+const electricCars = new Set(['ev3','ev5','ev6','ev9','ioniq5','ioniq6','model3','modely','inster']);
+
+export function tractionBatteryPercent(car, vehicle, stamp, now) {
+  if (vehicle?.identitySource !== 'CarName' || !electricCars.has(vehicle.id)) return null;
+  if (!car?.canValid || car.canTimeout || car._sourceInvalid || !Number.isFinite(stamp) || !Number.isFinite(now) ||
+      now < stamp || now - stamp > 500) return null;
+  // The shared field can also hold fuel; zero is the default for an unavailable gauge.
+  const level = car.fuelGauge;
+  return Number.isFinite(level) && level > 0 && level <= 1 ? Math.round(level * 100) : null;
+}

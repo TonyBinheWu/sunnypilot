@@ -11,7 +11,7 @@ import {describeSignal,signalBadge} from './signal_badge.js';
 import {visionPresentation,cockpitTelemetryStale} from '../../../../cockpit/presentation.js';
 import {createSpeedZoom,sceneSpeedKph} from '../../../../cockpit/speed_zoom.js';
 import {createViewOrbit,orbitCamera} from '../../../../cockpit/view_orbit.js';
-import {cockpitDisplayTraffic} from '../../../../cockpit/traffic.js';
+import {cockpitTraffic} from '../../../../cockpit/traffic.js';
 import {vehicleLamps} from '../../../../cockpit/vehicle_lamps.js';
 import {bevProjection} from "./bev_annotations.js";
 import {createBevWorkbench,BEV_CSS} from "./bev_workbench.js";
@@ -27,9 +27,9 @@ import {createPerceptionScene,createRenderMeter,trackingReport} from './percepti
 import {createDrivingScene3D} from './scene_3d.js';
 
 export const METRIC_DEFAULTS = Object.freeze({speed:[.04,.04,1.2],limit:[.04,.43,1],set:[.04,.80,1]});
-export function sceneRenderSize(width,height,quality,pixelRatio=1){
+export function sceneRenderSize(width,height,quality,pixelRatio=1,cockpit=false){
   const vw=Number.isFinite(width)&&width>0?width:1,vh=Number.isFinite(height)&&height>0?height:1;
-  const cap=quality==='high'?[2560,1440]:quality==='low'?[960,540]:[1920,1080];
+  const cap=quality==='low'?[960,540]:cockpit?[1920,720]:quality==='high'?[2560,1440]:[1920,1080];
   const density=Math.max(1,Math.min(2,Number.isFinite(pixelRatio)?pixelRatio:1));
   if(vh>vw)[cap[0],cap[1]]=[cap[1],cap[0]];
   const factor=Math.min(density,cap[0]/vw,cap[1]/vh);
@@ -148,7 +148,7 @@ export function createTeslaView(doc,target) {
   let imageSignature=null;
   const perceptionScene=createPerceptionScene(target),meter=createRenderMeter();
   const speedZoom=createSpeedZoom();
-  const orbit=createViewOrbit();
+  const orbit=createViewOrbit(cockpitFrame ? 20 : 25);
   const parkingView=createParkingView();
   const vehicleParking=vehicleParkingSource(target);
   const parkingMap=createParkingMap(target,()=>{lastSignature='';render(data,stale,unit,metricVisible,viewActive);});
@@ -186,7 +186,7 @@ export function createTeslaView(doc,target) {
     zoomFrame=null;if(destroyed||doc.hidden||!viewActive)return;
     if(stamp-zoomPaintedAt>=40){zoomPaintedAt=stamp;render(data,stale,unit,metricVisible,viewActive);}else animateZoom();
   });};
-  const visibility=()=>{if(doc.hidden){parkingPoseActive(false);stopZoomAnimation();perceptionScene.clear();environment.update({active:false});if(remoteGpu)scene3d.pause();}};doc.addEventListener?.('visibilitychange',visibility);
+  const visibility=()=>{if(doc.hidden){parkingPoseActive(false);stopZoomAnimation();perceptionScene.clear();environment.update({active:false});scene3d.pause();}};doc.addEventListener?.('visibilitychange',visibility);
   const editor=el(doc,'div',{class:'tesla-editor'});editor.hidden=true;
   const toggle=el(doc,'button',{class:'tesla-edit',attrs:{type:'button'}});
   let layout=metricLayout(target.CarrotWebSettingsState?.vision_metric_layout),editing=false,dirty=false,saving=false;
@@ -300,7 +300,7 @@ export function createTeslaView(doc,target) {
     if(editing&&(!visible||!canEditMetrics(target,now()))){editing=false;editor.hidden=true;drag=null;dirty=false;layout=metricLayout(settings.vision_metric_layout);}
     root.classList.toggle('is-editing',editing);toggle.disabled=!canEditMetrics(target,now())||saving;
     setText(toggle,text(editing?'vision_metric_done':'vision_metric_edit',editing?'Finish editing':'Arrange information'));
-    perceptionScene.startConfigured(!remoteGpu&&tesla&&viewActive&&!doc.hidden&&!bev.frozen,settings);
+    perceptionScene.startConfigured(!remoteGpu&&tesla&&viewActive&&!doc.hidden&&!bev.frozen&&doc.body.dataset.cockpitPassiveVision!=='true',settings);
     perception.update({active:!remoteGpu&&tesla&&viewActive,frozen:bev.frozen});
     roadPerception.update({active:!remoteGpu&&tesla&&viewActive,frozen:bev.frozen});
     const environmentActive=!remoteGpu&&tesla&&!isBev&&viewActive&&!bev.frozen&&!!target.WebGL2RenderingContext;
@@ -325,7 +325,7 @@ export function createTeslaView(doc,target) {
     const trackingActive=tesla&&viewActive&&!doc.hidden&&!bev.frozen;
     let tracks=perceptionScene.update(liveScene,now(),trackingActive,target.CarrotVisionReplay?.status?.()?.active===true);
     if(trackingActive && doc.body.dataset.cockpitPanel==='vision'){
-      tracks=cockpitDisplayTraffic(liveScene.model,liveScene.radar,target.CarrotStateReceivedAtMonotonic||{},now(),tracks,target.CarrotHudState?.carState,intent?.corners,replay?null:(intent?.sceneObjects ?? []),intent?.signalHeads);
+      tracks=cockpitTraffic(liveScene.model,liveScene.radar,target.CarrotStateReceivedAtMonotonic||{},now(),tracks,target.CarrotHudState?.carState,intent?.corners,replay?null:(intent?.sceneObjects ?? null),intent?.signalHeads);
     }
     if(scene.environment){
       scene.environmentMotion=surfaceMotion(perceptionScene.motion,now()-occ.capturedAt);
@@ -440,7 +440,7 @@ export function createTeslaView(doc,target) {
       setText(notice,parking.spin?text('parking_spin','Parked · vehicle presentation; not a camera view'):parking.overhead?text('parking_front_only','Body clearance unknown · check surroundings and factory parking warnings'):bev.frozen?text('bev_frozen','Annotation snapshot · not live'):text(scene.model?'scene_live_notice':'vision_tesla_wait',scene.model?'Live observations · front camera / native targets; not 360°':'Waiting for fresh model data'));
       const vw=root.clientWidth||536,vh=root.clientHeight||300;
       const quality=meter.quality(settings.vision_render_quality);
-      const {width:w,height:h,factor}=sceneRenderSize(vw,vh,quality,target.devicePixelRatio);
+      const {width:w,height:h,factor}=sceneRenderSize(vw,vh,quality,target.devicePixelRatio,cockpitFrame);
       const stamp=target.CarrotStateReceivedAtMonotonic?.modelV2??target.CarrotStateUpdatedAt?.modelV2;
       const rs=target.CarrotStateReceivedAtMonotonic?.radarState??target.CarrotStateUpdatedAt?.radarState;
       const bounds=root.getBoundingClientRect(),center=bounds.left+bounds.width/2;

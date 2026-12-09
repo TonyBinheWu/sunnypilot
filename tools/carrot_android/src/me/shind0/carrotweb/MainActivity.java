@@ -24,6 +24,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
 import android.webkit.CookieManager;
+import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
@@ -60,6 +61,8 @@ public final class MainActivity extends Activity {
   private TextView title, status;
   private ProgressBar progress;
   private WebView web;
+  private ValueCallback<Uri[]> audioSelection;
+  private int audioPickerRequest = 12000;
   private FrameLayout visionFullscreen;
   private WebChromeClient.CustomViewCallback visionFullscreenCallback;
   private int previousSystemUi;
@@ -475,6 +478,29 @@ public final class MainActivity extends Activity {
       settings.setUserAgentString(settings.getUserAgentString()+" CarrotWebAndroid/0.1 CarrotAssistPhone/1");
       CookieManager.getInstance().setAcceptThirdPartyCookies(web,false);
       web.setWebChromeClient(new WebChromeClient() {
+        @Override public boolean onShowFileChooser(WebView source, ValueCallback<Uri[]> callback, FileChooserParams params) {
+          String[] accept = params.getAcceptTypes();
+          if (!cockpitAudioPage(source) || !foregroundActivity || audioSelection != null || accept.length != 1
+              || !"audio/*".equals(accept[0]) || params.getMode() != FileChooserParams.MODE_OPEN_MULTIPLE) return false;
+          audioSelection = callback;
+          audioPickerRequest = audioPickerRequest == 20000 ? 12000 : audioPickerRequest + 1;
+          // FileChooserParams has no requesting-frame origin. Only the top-level
+          // audio input records a trusted user activation for this picker.
+          source.evaluateJavascript(onDevicePage("(()=>{const f=document.getElementById('cockpitAudioFiles');"
+            + "if(!f || !f.dataset.pickAt)return false;const age=performance.now()-Number(f.dataset.pickAt);"
+            + "delete f.dataset.pickAt;return age>=0 && age<1500;})()"), allowed -> {
+            if (audioSelection != callback) return;
+            if (!"true".equals(allowed) || !cockpitAudioPage(source) || !foregroundActivity) { finishAudioSelection(null); return; }
+            Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+              .setType("audio/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+            try { startActivityForResult(intent, audioPickerRequest); }
+            catch (android.content.ActivityNotFoundException | SecurityException e) {
+              finishAudioSelection(null);
+              android.widget.Toast.makeText(MainActivity.this, "這台裝置無法開啟音訊檔選擇器", android.widget.Toast.LENGTH_SHORT).show();
+            }
+          });
+          return true;
+        }
         @Override public void onShowCustomView(View view, CustomViewCallback callback) {
           if (visionFullscreen != null || !localPage()) { callback.onCustomViewHidden(); return; }
           previousSystemUi = getWindow().getDecorView().getSystemUiVisibility();
@@ -509,6 +535,7 @@ public final class MainActivity extends Activity {
           return true;
         }
         @Override public void onPageStarted(WebView view,String url,android.graphics.Bitmap icon) {
+          finishAudioSelection(null);
           pageLoadFailed = false;
           resetVisionHost();
           hideVisionFullscreen();
@@ -524,7 +551,7 @@ public final class MainActivity extends Activity {
               view.evaluateJavascript(onDevicePage(CockpitLayout.SCRIPT), null);
             if (UpdatePolicy.cockpit(getPackageName()) && "/cockpit".equals(Uri.parse(url).getPath())) {
               setVisionImmersive(true);
-              view.evaluateJavascript(onDevicePage("window.CarrotCockpit?.layoutVersion >= 7"), value -> {
+              view.evaluateJavascript(onDevicePage("window.CarrotCockpit?.layoutVersion >= 13"), value -> {
                 if ("false".equals(value) && pageReady && foregroundActivity && url.equals(view.getUrl()))
                   android.widget.Toast.makeText(MainActivity.this,"車機仍提供舊座艙版面。請更新 carrot-wip 車機並重新啟動，才能使用新版操作介面。",android.widget.Toast.LENGTH_LONG).show();
               });
@@ -541,6 +568,7 @@ public final class MainActivity extends Activity {
               || UpdatePolicy.cockpit(getPackageName()) && response.getStatusCode() == 404)) showDeviceConnectionFailure();
         }
         @Override public boolean onRenderProcessGone(WebView view,android.webkit.RenderProcessGoneDetail detail) {
+          finishAudioSelection(null);
           if(view==web){web=null;showDeviceConnectionFailure();}
           if(view.getParent() instanceof ViewGroup)((ViewGroup)view.getParent()).removeView(view);
           view.destroy();
@@ -587,6 +615,36 @@ public final class MainActivity extends Activity {
       + ",status:" + JSONObject.quote(lastPhoneResult) + "}}))", null);
   }
   private boolean isCurrent(Uri uri) { return currentAddress!=null && "http".equals(uri.getScheme()) && currentAddress.equals(uri.getHost()) && uri.getPort()==7000 && uri.getUserInfo()==null; }
+  private boolean cockpitAudioPage(WebView source) {
+    if (source == null || web != source || !pageReady || source.getParent() != content || source.getUrl() == null
+        || !UpdatePolicy.cockpit(getPackageName()) || isFinishing()) return false;
+    Uri url = Uri.parse(source.getUrl());
+    return isCurrent(url) && "/cockpit".equals(url.getPath());
+  }
+  private void finishAudioSelection(Uri[] selected) {
+    ValueCallback<Uri[]> callback = audioSelection;
+    audioSelection = null;
+    if (callback != null) callback.onReceiveValue(selected);
+  }
+  private void addAudioDocument(List<Uri> files, Uri uri) {
+    if (uri == null || !"content".equals(uri.getScheme()) || uri.getAuthority() == null ||
+        uri.getAuthority().startsWith(getPackageName() + ".") || files.contains(uri)) return;
+    try {
+      String type = getContentResolver().getType(uri);
+      if (type != null && type.startsWith("audio/")) files.add(uri);
+    } catch (RuntimeException ignored) { /* The provider may have revoked its grant. */ }
+  }
+  @Override protected void onActivityResult(int request, int result, Intent data) {
+    super.onActivityResult(request, result, data);
+    if (request != audioPickerRequest || audioSelection == null) return;
+    List<Uri> files = new ArrayList<>();
+    if (result == RESULT_OK && data != null && cockpitAudioPage(web)) {
+      if (data.getClipData() == null) addAudioDocument(files, data.getData());
+      else for (int i=0; i<Math.min(data.getClipData().getItemCount(), 32); i++)
+        addAudioDocument(files, data.getClipData().getItemAt(i).getUri());
+    }
+    finishAudioSelection(files.isEmpty() ? null : files.toArray(new Uri[0]));
+  }
   private void showDeviceConnectionFailure() {
     pageLoadFailed=true;pageReady=false;
     if(web!=null)web.setKeepScreenOn(false);resetVisionHost();hideVisionFullscreen();stopPhoneVoice();cancelVoiceCheck();
@@ -1036,5 +1094,5 @@ public final class MainActivity extends Activity {
     if(pageLoadFailed){startSearch();return;}
     if (web!=null && currentAddress!=null && web.canGoBack()) web.goBack(); else if (currentAddress!=null) startSearch(); else super.onBackPressed();
   }
-  @Override protected void onDestroy() { if (diagnostics!=null) diagnostics.close(); if (speechSetup!=null) speechSetup.close(); if (recovery!=null) recovery.cancel(); stopSearch(); ui.removeCallbacksAndMessages(null); if (updater!=null) updater.close(); if (web!=null) { web.destroy(); web=null; } super.onDestroy(); }
+  @Override protected void onDestroy() { finishAudioSelection(null); if (diagnostics!=null) diagnostics.close(); if (speechSetup!=null) speechSetup.close(); if (recovery!=null) recovery.cancel(); stopSearch(); ui.removeCallbacksAndMessages(null); if (updater!=null) updater.close(); if (web!=null) { web.destroy(); web=null; } super.onDestroy(); }
 }

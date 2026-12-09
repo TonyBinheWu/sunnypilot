@@ -5,8 +5,8 @@ export function orbitCamera(camera,pose,zoom=1){
   const pitch=Number.isFinite(pose?.pitch)?clamp(pose.pitch,18,60):25;
   return {...camera,yaw,pitch,distance:camera.distance/clamp(Number.isFinite(zoom)?zoom:1,.6,1.6),anchorY:camera.anchorY};
 }
-export function createViewOrbit(){
-  let pose={yaw:0,pitch:25},drag=null,zoom=1;
+export function createViewOrbit(homePitch=25){
+  let pose={yaw:0,pitch:homePitch},drag=null,zoom=1;
   return {
     get pose(){return {...pose};},
     get zoom(){return zoom;},
@@ -23,7 +23,7 @@ export function createViewOrbit(){
     },
     end(id){if(!drag||drag.id!==id)return false;const moved=drag.moved;drag=null;return moved;},
     cancel(){drag=null;},
-    reset(){drag=null;pose={yaw:0,pitch:25};zoom=1;},
+    reset(){drag=null;pose={yaw:0,pitch:homePitch};zoom=1;},
     key(key){
       if(key==='Home'){this.reset();return true;}
       if(key==='+'||key==='=')return this.zoomBy(1.1);

@@ -54,14 +54,9 @@ Formosa 座艙已補強手機精簡版面，並完成[停車實車連線、100%�
 
 **[⬇ 下載 CarrotAssist 繁體中文版 0.2.20（Android APK）](https://github.com/TonyBinheWu/sunnypilot/releases/download/carrot-assist-tw-v0.2.20/CarrotAssist-TW-0.2.20.apk)**
 
-**[下載 Formosa 座艙繁中 0.6.5 APK](https://github.com/TonyBinheWu/sunnypilot/releases/download/carrot-cockpit-tw-v0.6.5/CarrotCockpit-TW-0.6.5.apk)**（測試版，Android 8.0 以上）
+**[下載 Formosa 座艙繁中 0.7.0 APK](https://github.com/TonyBinheWu/sunnypilot/releases/download/carrot-cockpit-tw-v0.7.0/CarrotCockpit-TW-0.7.0.apk)**（測試版，Android 8.0 以上，版本代碼 14）
 
-| 更新項目 | 台灣時間 |
-| --- | --- |
-| Android 安裝檔 0.6.5（版本代碼 13） | 2026-11-19 21:05 |
-| 車機座艙介面（全部設定、地圖轉向與車頭箭頭） | 2026-11-20 08:05 |
-
-已安裝 0.6.5 的使用者，停車後將車機更新至含 [PR #64](https://github.com/TonyBinheWu/sunnypilot/pull/64) 的 carrot-wip，重新啟動車機並開啟座艙即可使用新版介面。[0.6.5 發行說明與校驗碼](https://github.com/TonyBinheWu/sunnypilot/releases/tag/carrot-cockpit-tw-v0.6.5) · [座艙版本紀錄](https://github.com/TonyBinheWu/sunnypilot/releases?q=carrot-cockpit-tw-v)
+寬螢幕可同時顯示駕駛視覺和導航。平板或 Android 車機透過 Wi-Fi 接收 C3X／C4 的感知資料，在觀看端繪製 3D 道路。先在停車時更新並重啟 `carrot-wip`，再覆蓋安裝座艙 APK、連回原來的車機。[0.7.0 發行檔與校驗碼](https://github.com/TonyBinheWu/sunnypilot/releases/tag/carrot-cockpit-tw-v0.7.0) · [座艙操作說明](tools/carrot_android/COCKPIT.md)
 
 座艙版更名並採獨立藍色圖示；滿版 3D 道路、分類物件立體模型、浮動儀表與固定底列，控制頁採分區操作。修正 4:3 與大字版面、左右座標及橫縱向獨立狀態，顯示台灣日期與即時秒數；本版移除語音／麥克風權限，原 CarrotAssist 保留。既有繁中搜尋、詳細指南、設定確認與回讀、導航最愛、依車速縮放、拖曳視角、車型外觀、燈號及連線恢復延續。[操作說明](tools/carrot_android/COCKPIT.md)／[Android 實測與限制](tools/carrot_android/FORMOSA_COCKPIT_0.6.0_ACCEPTANCE.zh-TW.md)。先更新並重啟 carrot-wip 車機，再覆蓋安裝 APK；可與原版並存。 已補強[安卓手機直向／橫向主畫面](tools/carrot_android/PHONE_DISPLAY.zh-TW.md)：小尺寸、大字、導航鍵盤與設定操作；現有 0.6.0 APK 可沿用。已在 Samsung Android 手機以模擬 1920×720／4:3 驗證，尚未完成實體車用盒子或實車驗收。 另完成[介面與操作缺失修正](tools/carrot_android/INTERFACE_AUDIT.zh-TW.md)：大字頂列、車況卡片、彈窗與返回、載入重試及導航狀態同步；0.6.0 APK 可沿用。
 

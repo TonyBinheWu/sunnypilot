@@ -1,0 +1,81 @@
+.cockpit-accessory-card {
+  --card-paper:#fff; --card-field:#f4f4f5; --card-line:#d9dadd;
+  position:absolute; z-index:2; box-sizing:border-box; pointer-events:auto;
+  width:min(256px,calc(100% - 20px)); max-height:calc(100% - 20px); overflow:auto;
+  background:var(--card-paper); color:var(--ink,#111); border:1px solid var(--card-line);
+  border-radius:16px; padding:6px; box-shadow:0 5px 22px #17233920;
+  font-variant-numeric:tabular-nums;
+}
+.night .cockpit-accessory-card { --card-paper:rgba(30,30,30,.94); --card-field:#2a2b2e; --card-line:#4a4b4d; }
+.cockpit-accessory-card[data-corner^="bottom"] { bottom:12px }
+.cockpit-accessory-card[data-corner^="top"] { top:58px }
+.cockpit-accessory-card[data-corner$="left"] { left:12px }
+.cockpit-accessory-card[data-corner$="right"] { right:12px }
+.cockpit-accessory-card svg,.accessory-dock svg {
+  display:block; width:20px; height:20px; fill:none; stroke:currentColor;
+  stroke-width:1.65; stroke-linecap:round; stroke-linejoin:round;
+}
+.cockpit-accessory-card button,.inspector-parts button {
+  box-sizing:border-box; font:inherit; color:inherit; border:0;
+  border-radius:9px; background:transparent; cursor:pointer; touch-action:manipulation;
+}
+.cockpit-accessory-card :is(button,input):focus-visible, .inspector-stage :focus-visible, .inspector-parts :focus-visible {outline:2px solid #3e6ae1; outline-offset:-2px}
+.accessory-tabs { display:flex; align-items:center; justify-content:space-between; gap:2px }
+.cockpit-accessory-card .accessory-tabs button {
+  display:grid; place-content:center; place-items:center; gap:2px; min-width:36px; min-height:42px;
+  padding:3px 5px; line-height:1.05; color:var(--muted,#5a5b5e); font-size:clamp(11px,calc(11px * var(--carrot-text-scale-chrome,1)),15px)
+}
+.cockpit-accessory-card .accessory-tabs button[aria-pressed="true"] { background:var(--card-field); color:var(--ink,#111) }
+.cockpit-accessory-card .accessory-tabs .card-move {cursor:grab;touch-action:none}
+.cockpit-accessory-card .accessory-tabs .card-fold[aria-expanded="false"] svg {transform:rotate(180deg)}
+.cockpit-accessory-card [hidden], #panoramaTwin [hidden] {display:none!important}
+#accessoryContent {border-top:1px solid var(--card-line); margin-top:4px; padding:10px 6px 5px}
+.accessory-wheels {display:grid; grid-template-columns:1fr 1fr; gap:5px 10px}
+.accessory-wheels > div {display:flex; justify-content:space-between; align-items:center; border-radius:8px; background:var(--card-field); padding:5px 10px}
+.accessory-wheels small,.accessory-charge dt,.energy-distance,.media-message,#panoramaTwin header small {color:var(--muted,#616367);font-size:clamp(11px,calc(12px * var(--carrot-text-scale-chrome,1)),16px)}
+.accessory-wheels b {font-size:clamp(16px,calc(19px * var(--carrot-text-scale-chrome,1)),25px); font-weight:600}
+.accessory-charge { margin:0; display:flex; flex-wrap:wrap; gap:8px 18px }
+.accessory-charge dt,.accessory-charge dd {margin:0}
+.accessory-charge dd {font-weight:600;line-height:1.65}
+.energy-distance {display:block;margin-top:4px}
+.media-file-row,.media-playback {display:flex; align-items:center; gap:6px}
+.media-file-row {justify-content:space-between}
+.media-title {min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px}
+.media-file {display:grid;place-items:center;position:relative;overflow:hidden;flex:none;background:var(--card-field);padding:6px 9px;border-radius:8px;font-size:12px}
+.media-file input {position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.media-file:focus-within {outline:2px solid #3e6ae1}
+.media-playback {justify-content:center;margin:4px 0}
+.media-playback button {min-width:40px;min-height:38px;background:var(--card-field);font-size:14px}
+.media-playback button:disabled,.media-time:disabled {opacity:.42;cursor:default}
+.media-time {display:block;width:100%;margin:0;accent-color:#3e6ae1}
+.media-message {display:block;overflow-wrap:anywhere}
+.accessory-dock:disabled {opacity:.52;cursor:default}
+.accessory-dock span {white-space:nowrap}
+#panoramaTwin {min-width:0}
+#panoramaTwin header {display:flex;align-items:baseline;justify-content:space-between;gap:6px;padding:6px 4px}
+.inspector-stage {position:relative;isolation:isolate;background:#f4f4f5;border-radius:16px}
+.night .inspector-stage {background:#222325}
+.inspector-stage canvas {width:100%;height:clamp(135px,24vw,260px);display:block;touch-action:none;cursor:grab}
+.inspector-stage canvas:active {cursor:grabbing}
+.inspector-points {position:absolute;inset:0;pointer-events:none}
+.inspector-points .inspector-hotspot {
+  position:absolute;transform:translate(-50%,-50%);pointer-events:auto;
+  width:32px;height:32px;min-width:0;min-height:0;padding:0;border:0;
+  border-radius:50%;background:transparent;display:grid;place-items:center
+}
+.inspector-hotspot::after {content:"";width:9px;height:9px;border-radius:100%;background:#3e6ae1;border:2px solid #fff;box-shadow:0 0 0 3px #27334665}
+.inspector-hotspot.selected::after {width:13px;height:13px}
+.inspector-parts {display:flex;gap:5px;margin:8px 0}
+.inspector-parts button {flex:1;padding:6px;min-height:40px;background:var(--soft,#f4f4f5);font-size:clamp(13px,calc(14px * var(--carrot-text-scale-chrome,1)),18px)}
+.inspector-parts button[aria-pressed="true"] {box-shadow:inset 0 0 0 1px currentColor}
+.inspector-status {margin:8px 4px;color:var(--muted,#5a5b5e);font-size:14px}
+@media(min-width:760px) {
+  #vehicleDetails[open] {display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:14px;width:min(920px,94vw)}
+  #vehicleDetails>.cockpit-dialog-head,#vehicleDetails>h2 {grid-column:1 / -1}
+  #vehicleDetails .drive-cards {grid-template-columns:1fr;margin:0}
+}
+@media(max-height:480px) {
+  .cockpit-accessory-card[data-corner^="bottom"] {bottom:5px}
+  .cockpit-accessory-card[data-corner^="top"] {top:42px}
+  .inspector-stage canvas {height:142px}
+}
