@@ -1,10 +1,14 @@
-# Formosa 座艙 繁中 0.7.0
+# Formosa 座艙 繁中 0.7.1
 
 獨立的 Android 座艙版，套件 `me.shind0.carrotweb.tw.cockpit`，可與 CarrotAssist 繁中並存。Android 8.0 以上；本版依使用者要求移除語音功能與麥克風權限，原 CarrotAssist 保留語音。介面參考中央觸控螢幕的車況／導航分割、底部快捷列與模式卡片，沿用 Carrot 現有功能，車輛及圖示使用本專案原創繪圖，沒有 Tesla 程式、標誌或車輛模型。
 
 [座艙 APK 發行版本](https://github.com/TonyBinheWu/sunnypilot/releases?q=carrot-cockpit-tw-v)
 
 先更新並重新啟動 TonyBinheWu/sunnypilot 的 carrot-wip 車機，再讓 Android 裝置與車機連上同一 Wi-Fi／熱點。首次開啟重新選擇裝置；獨立套件的連線資料與授權分開保存，原版資料不會被匯入或覆寫。尚未支援遠端 FormosaLink 在這個 LAN 版本中直接啟動座艙。
+
+## 0.7.1 座艙顯示設定
+
+先更新車機 carrot-wip 並在停車時重新啟動。座艙顯示設定可取消分割、切換日夜地圖，或選擇獨立繪製的 3D、廣角、遠角與依車速切換的鏡頭預覽。鏡頭預覽需要車機啟用 Carrot Vision。Android 版本代碼 15。
 
 ## 0.7.0 寬螢幕座艙
 
