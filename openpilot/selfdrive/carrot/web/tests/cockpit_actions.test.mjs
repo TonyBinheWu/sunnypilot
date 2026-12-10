@@ -12,10 +12,15 @@ function harness({ready=true,wide=false}={}){
     const classes=new Set(),listeners={};
     return {id,hidden:false,dataset:{},textContent:'',disabled:false,href:'/css/cockpit-embedded.css',
       classList:{contains:x=>classes.has(x),toggle(x,force){const next=force??!classes.has(x);if(next)classes.add(x);else classes.delete(x);return next;},add:x=>classes.add(x),remove:x=>classes.delete(x)},
-      addEventListener:(name,fn)=>{listeners[name]=fn;},emit:name=>listeners[name]?.(),append(){},replaceChildren(...children){this.children=children;},setAttribute(name,value){this[name]=value;},focus(){},
+      addEventListener:(name,fn)=>{listeners[name]=fn;},emit:name=>listeners[name]?.(),append(){},replaceChildren(...children){this.children=children;},setAttribute(name,value){this[name]=value;},removeAttribute(name){delete this[name];},focus(){},
       close(){this.open=false;listeners.close?.();},showModal(){this.open=true;},getBoundingClientRect:()=>({width:480,height:320}),getContext:()=>new Proxy({measureText:()=>({width:20})},{get:(t,k)=>t[k]??(()=>{}),set:(t,k,v)=>(t[k]=v,true)})};
   }
   for(const [,id] of html.matchAll(/id="([^"]+)"/g))nodes.set(id,element(id));
+  for(const [,id,content] of html.matchAll(/<select id="(cockpit\w+)">([\s\S]*?)<\/select>/g)){
+    const select=nodes.get(id);
+    select.options=[...content.matchAll(/<option value="([^"]+)"/g)].map(([,value])=>({value}));
+    select.value=select.options[0].value;
+  }
   const buttons=[1,2,3,4].map(mode=>Object.assign(element(),{dataset:{mode:String(mode)}}));
   const panels=['navigation','vision','logs','setting','tools'].map(panel=>Object.assign(element(),{dataset:{panel}}));
   const document={hidden:false,body:element(),documentElement:{...element(),style:{setProperty(){}}},head:element(),
@@ -351,4 +356,23 @@ test('All settings opens the original Carrot groups and clears a previous search
   assert.deepEqual(calls,['carrot','clear','groups']);
   assert.equal(h.frame.history.state.screen,'groups');
   assert.equal(h.writes.length,0);
+});
+
+test('single navigation hides the scene and retains the chosen map theme',()=>{
+  const h=harness();
+  h.el('cockpitLayout').value='single';h.el('cockpitLayout').onchange();
+  h.panel('navigation').onclick();
+  assert.equal(h.el('features').hidden,true);
+  assert.equal(h.el('navigation').hidden,false);
+  h.el('cockpitMap').value='night';h.el('cockpitMap').onchange();
+  assert.equal(h.el('navigation').contentDocument.documentElement.classList.contains('cockpit-night'),true);
+});
+
+test('automatic cockpit camera uses fresh speed and hysteresis',()=>{
+  const h=harness(),urls=[];
+  h.context.fetch=async url=>{if(url.includes('/camera/'))urls.push(url);return new Promise(()=>{});};
+  h.el('cockpitSource').value='speed';h.el('cockpitSource').onchange();
+  const speed=kph=>{h.send('carState',{canValid:true,vEgo:kph/3.6});h.tick();};
+  speed(52);speed(45);speed(38);
+  assert.deepEqual(urls,['/api/cockpit/camera/wide','/api/cockpit/camera/road','/api/cockpit/camera/wide']);
 });

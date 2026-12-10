@@ -6,7 +6,7 @@
       "kind": "bundle",
       "source": "src/entries/cockpit.js",
       "path": "js/generated/cockpit.js",
-      "hash": "b2a75fa51f0d4a8464eeadf1687a7c60b38037340b3841f3fba77e3c2390738f"
+      "hash": "0774b360630c670de356177d091b3a17c5c4aa7be301edbce594f1bf73a785de"
     },
     {
       "id": "navigation.offline",

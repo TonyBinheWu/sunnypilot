@@ -172,3 +172,5 @@ body[data-panorama="false"][data-panel="vision"] #tractionBattery {
   color:#e0e2e7; font-size:calc(12px * var(--carrot-text-scale-chrome));
 }
 body[data-panorama="false"][data-panel="vision"] #tractionBattery[data-available="true"] b {color:#70e1ba}
+
+body[data-panorama="true"] #frames > #cockpitCamera {grid-column:1;grid-row:2}

@@ -47,3 +47,46 @@ def test_stream_with_hud_preserves_upstream_response(monkeypatch, stream, cluste
   assert session.post.call_args.args == (stream.WEBRTCD_URL,)
   assert session.post.call_args.kwargs["data"] == body
   assert events[-1]["ok"] == (status == 200)
+
+
+def test_camera_preview_uses_selected_lens_and_rejects_stale_frames(monkeypatch, stream):
+  selected = []
+  class Camera:
+    def __init__(self, name, lens, conflate):
+      selected.append(lens)
+      self.timestamp_eof = (10 if lens == "road" else 9) * 10**9
+
+    def is_connected(self):
+      return True
+
+    def recv(self, timeout):
+      return SimpleNamespace(width=640, height=360)
+
+  def stub(name, **attrs):
+    monkeypatch.setitem(sys.modules, name, SimpleNamespace(**attrs))
+
+  stub("msgq.visionipc", VisionIpcClient=Camera, VisionStreamType=SimpleNamespace(VISION_STREAM_WIDE_ROAD="wide", VISION_STREAM_ROAD="road"))
+  stub("openpilot.selfdrive.ui.onroad.scene_objects", preview_size=lambda w,h:(w,h), resized_bgr=lambda *args:None)
+  stub("openpilot.sunnypilot.formosalink.cameras", camera_clock=lambda:10)
+  stub("cv2", IMWRITE_JPEG_QUALITY=1, imencode=lambda *args:(True, memoryview(b"jpeg")))
+  async def run():
+    app = {"params": MagicMock()}
+    ctx = stream.cockpit_camera_context(app)
+    await anext(ctx)
+    try:
+      req = SimpleNamespace(app=app, headers={"X-Cockpit-Preview":"1"}, match_info={"lens":"road"})
+      app["params"].get_bool.return_value = False
+      with pytest.raises(stream.web.HTTPForbidden):
+        await stream.cockpit_camera(req)
+      app["params"].get_bool.return_value = True
+      assert (await stream.cockpit_camera(req)).body == b"jpeg"
+      with pytest.raises(stream.web.HTTPTooManyRequests):
+        await stream.cockpit_camera(req)
+      await asyncio.sleep(.25)
+      req.match_info["lens"] = "wide"
+      with pytest.raises(stream.web.HTTPServiceUnavailable):
+        await stream.cockpit_camera(req)
+      assert selected == ["road", "wide"]
+    finally:
+      await ctx.aclose()
+  asyncio.run(run())

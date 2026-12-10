@@ -241,3 +241,11 @@ body[data-panel="vision"][data-cluster-style="kia"]:not(.advanced-vision) :is(#f
 
 /* The device frame already contains the native speed, gear, and alert HUD. */
 body[data-device-vision="true"] :is(#visionInstruments, #driveStatusPill, #resetView) { display:none !important }
+
+#displaySettings label:has(select[id^="cockpit"]) {display:flex;align-items:center;justify-content:space-between;gap:1em;padding:.5em 0}
+body[data-cockpit-layout="single"][data-panel="navigation"] #frames {display:block}
+body[data-cockpit-layout="single"][data-panel="navigation"] #navigation {width:100%;height:100%}
+#cockpitCamera:not([hidden]) {display:grid;position:relative;grid-row:1;grid-column:1;place-items:center;width:100%;height:100%;min-height:0;min-width:0;background:#111;color:white;overflow:hidden}
+#cockpitCamera img {width:100%;height:100%;object-fit:contain}
+#cockpitCamera output {position:absolute;bottom:8%;padding:.3em .7em;background:#16191dd9;border-radius:.4em}
+body.cockpit-camera-active:is([data-panel="vision"],[data-panel="navigation"]) #frames :is(#features,#kiaCluster){display:none!important}

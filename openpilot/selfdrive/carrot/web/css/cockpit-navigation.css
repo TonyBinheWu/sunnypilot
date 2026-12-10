@@ -58,3 +58,5 @@ html.cockpit-night .layout > section > #mapStatus { background:#263140; color:#e
 html.cockpit-panorama .leaflet-top { top:66px }
 html.cockpit-panorama #mapManeuver { max-width:calc(100% - 200px) }
 html.cockpit-panorama body.search-open .layout > section:nth-child(2) { padding-top:68px }
+
+html.cockpit-night .leaflet-tile-pane,html.cockpit-night #map {filter:invert(.92) hue-rotate(180deg) saturate(.72)}
