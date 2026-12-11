@@ -9,8 +9,8 @@ from openpilot.selfdrive.carrot.server import parked_indicator as api
 from openpilot.selfdrive.car.parked_indicator import ParkedIndicator
 
 
-@pytest.mark.parametrize("accepted", [True, False])
-def test_browser_waits_for_car_controller_receipt(tmp_path, monkeypatch, accepted):
+@pytest.mark.parametrize("accepted,restored", [(True, True), (True, False), (False, False)])
+def test_browser_waits_for_car_controller_receipt(tmp_path, monkeypatch, accepted, restored):
   monkeypatch.setattr(api, "ROOT", tmp_path)
   monkeypatch.setattr(api, "unavailable_reason", lambda _: None)
   reader = ParkedIndicator(tmp_path)
@@ -24,15 +24,19 @@ def test_browser_waits_for_car_controller_receipt(tmp_path, monkeypatch, accepte
     assert side == "left"
     reader.reply(when, accepted, None if accepted else "stalk_data_not_ready", setting=0, gear="park")
     if accepted:
-      reader.finish(when - 1, True, None)
+      reader.finish(when - 1, True, None, flashes=7)
       await asyncio.sleep(.12)
       assert not task.done()
-      reader.finish(when, True, None)
+      reader.finish(when, True, None, flashes=7, stock_restored=restored)
     response = await task
-    assert json.loads(response.text)["ok"] is accepted
+    assert json.loads(response.text)["ok"] is (accepted and restored)
     if not accepted:
       assert json.loads(response.text) == {"ok": False, "reason": "stalk_data_not_ready", "testSetting": 0, "gear": "park"}
-    assert response.status == (200 if accepted else 409)
+    elif not restored:
+      assert json.loads(response.text)["reason"] == "restore_unconfirmed"
+    else:
+      assert json.loads(response.text)["stockRestored"] is True
+    assert response.status == (200 if accepted and restored else 409)
     assert (await api.parked_indicator(request)).status == 409
     assert reader.take(api.time.monotonic()) is None
 
@@ -71,4 +75,14 @@ def test_current_controller_configuration(flag, setting, passive, reason):
   from opendbc.car.hyundai.values import HyundaiFlags
   data = car.CarParams.new_message(brand="hyundai", flags=int(HyundaiFlags[flag]) if flag else 0, passive=passive).to_bytes()
   params = SimpleNamespace(get_bool=lambda key: key == "CanfdBlinkerControl" and setting, get=lambda _: data)
+  assert api.unavailable_reason(params) == reason
+
+
+@pytest.mark.parametrize("enabled,mode,reason", [(True, 0, None), (True, 1, "spas_test_unavailable"), (False, 0, "spas_not_active")])
+def test_acknowledged_spas_web_mode(enabled, mode, reason):
+  from openpilot.cereal import car
+  from opendbc.car.hyundai.values import HyundaiFlags
+  flags = HyundaiFlags.CANFD_SPAS_BLINKERS | HyundaiFlags.CANFD_BLINKER_KICK
+  data = car.CarParams.new_message(brand="hyundai", flags=int(flags)).to_bytes()
+  params = SimpleNamespace(get_bool=lambda key: key == "CanfdBlinkerKick" and enabled, get_int=lambda _: mode, get=lambda _: data)
   assert api.unavailable_reason(params) == reason

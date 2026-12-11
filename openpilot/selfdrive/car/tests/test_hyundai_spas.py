@@ -21,6 +21,8 @@ def setup(monkeypatch, platform='HYUNDAI_IONIQ_5_PE'):
     vEgo=0.0,
     gearShifter='park',
     standstill=True,
+    turnLampState='dark',
+    turnLampPhaseValid=True,
     leftBlinker=False,
     rightBlinker=False,
     blinkerLever=0,
@@ -506,8 +508,8 @@ def test_web_lamp_tap_deadline_and_driver_override(monkeypatch, tmp_path, side, 
   assert s.web_indicator.take(10.02) is None
   if gear == 'park':
     assert sent and s.test_direction == side
-    assert s.test_until == pytest.approx(17.005)
-    assert s.session.duration == 7
+    assert s.test_until == pytest.approx(10.005 + h.DURATION)
+    assert s.session.duration == h.DURATION
     cs.blinkerLever = 1
     s.update(cs, sm, 10.02, True)
     assert s.test_until == 10.02
@@ -550,13 +552,63 @@ def test_web_receipt_requires_matching_vehicle_lamp(monkeypatch, tmp_path, lamp)
   sig.session.enter("active", 10.015)
   cs.turnLampState = lamp
   sig.update(cs, sm, 10.02, True)
-  if lamp == "left":
-    assert read_json(tmp_path / "lamp.json") == {"observed": True, "reason": None, "stamp": 10.005}
-  else:
+  if lamp in ('left', 'dark'):
     assert not (tmp_path / "lamp.json").exists()
     sig.test_until = 10.03
     sig.update(cs, sm, 10.03, True)
-    assert read_json(tmp_path / "lamp.json") == {"observed": False, "reason": "lamp_feedback_missing", "stamp": 10.005}
+  assert read_json(tmp_path / "lamp.json") == {"observed": False, "reason": "lamp_feedback_missing", "flashes": 0, "stamp": 10.005}
+
+
+@pytest.mark.parametrize('side', ['left', 'right'])
+@pytest.mark.parametrize('interruption', [None, 'gear', 'stale', 'panda', 'extra_flash', 'no_restore', 'no_stock', 'late_stale'])
+@pytest.mark.parametrize('kick', [True, False])
+def test_web_lamp_completes_exactly_seven_or_interrupts(monkeypatch, tmp_path, side, interruption, kick):
+  from openpilot.selfdrive.carrot.bluetooth.model import atomic_json, read_json
+  sig, _, cs, sm = setup(monkeypatch, 'KIA_EV6')
+  sig.kick = kick
+  sig.params.get_bool = lambda key: kick
+  sig.web_indicator.root, sig.web_indicator.started = tmp_path, 9.
+  warm(sig)
+  sig.update(cs, sm, 10., True)
+  atomic_json(tmp_path / 'request.json', {'stamp': 10.005, 'side': side})
+  sig.settings_at = 0
+  sig.update(cs, sm, 10.01, True)
+  sig.session.enter('active', 10.015)
+  for tick in range(1, 210):
+    now = 10.02 + tick*.05
+    sig.driver_at = now
+    sm.recv_time = dict.fromkeys(sm, now)
+    cs.turnLampState = side if tick <= 65 and (tick-1) % 10 < 5 else 'dark'
+    if tick == 31:
+      if interruption == 'gear':
+        cs.gearShifter = 'drive'
+      elif interruption == 'stale':
+        cs.turnLampPhaseValid = False
+      elif interruption == 'panda':
+        sm['pandaStates'][0].safetyTxBlocked = 1
+    if tick >= 67:
+      if interruption != 'no_stock':
+        warm(sig, now)
+      if tick == 70:
+        # Simulate the return of OEM ownership after the seventh falling edge.
+        sig.session.enter('restore_stock', now)
+        sig.session.restore_ack = interruption != 'no_restore'
+      if tick == 74 and interruption == 'extra_flash':
+        cs.turnLampState = side
+      if tick == 74 and interruption == 'late_stale':
+        cs.turnLampPhaseValid = False
+    sig.update(cs, sm, now, True)
+    report = read_json(tmp_path / 'lamp.json')
+    if tick == 66:
+      assert not report and sig.session.state.startswith('restore')
+    if report:
+      break
+  assert report['observed'] is (interruption is None)
+  assert report['flashes'] == (3 if interruption in ('gear', 'stale', 'panda') else 7)
+  if interruption is None:
+    assert sig.session.state == 'idle' and sig.session.stock_resumed and now - sig.test_until >= 1.
+  elif interruption in ('extra_flash', 'late_stale'):
+    assert tick == 74
 
 
 @pytest.mark.parametrize('stock', [0, 3, 4])

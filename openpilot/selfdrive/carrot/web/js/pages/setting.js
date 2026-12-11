@@ -2567,10 +2567,10 @@ function parkedIndicatorButtons() {
     ko: ["오류 기록", "기록 복사", "복사됨", "기록을 길게 눌러 복사하세요", "오류 기록 없음"],
   })[LANG] || ["Error history", "Copy log", "Copied", "Select the log and copy it", "No errors recorded"];
   const labels = ({
-    "zh-tw": ["停車測試方向燈", "左燈 7 秒", "右燈 7 秒", "車輛已回報該側方向燈亮起。", "未能確認。需要相容 SPAS、P 檔靜止且輔助已解除。"],
-    zh: ["驻车转向灯测试", "左灯 7 秒", "右灯 7 秒", "车辆已回报该侧转向灯亮起。", "未能确认。需要兼容 SPAS、P 挡静止且辅助已解除。"],
-    ko: ["주차 중 방향지시등 테스트", "왼쪽 7초", "오른쪽 7초", "차량에서 해당 방향 지시등 점등을 보고했습니다.", "요청을 확인할 수 없습니다. 호환 SPAS, P단 정차 및 보조 해제가 필요합니다."],
-  })[LANG] || ["Parked indicator test", "Left · 7 s", "Right · 7 s", "Vehicle reported the selected indicator on.", "Unconfirmed. Requires compatible SPAS, Park, standstill and disengaged assistance."];
+    "zh-tw": ["手動方向燈（P 檔靜止、駕駛輔助已解除）", "左燈閃 7 次", "右燈閃 7 次", "車輛已回報七次亮滅，測試結束。", "未能確認。需要相容 SPAS、P 檔靜止且輔助已解除。"],
+    zh: ["驻车转向灯测试", "左灯闪 7 次", "右灯闪 7 次", "车辆已确认七次闪烁，测试结束。", "未能确认。需要兼容 SPAS、P 挡静止且辅助已解除。"],
+    ko: ["주차 중 방향지시등 테스트", "왼쪽 7회", "오른쪽 7회", "차량에서 7회 점멸을 확인했습니다.", "요청을 확인할 수 없습니다. 호환 SPAS, P단 정차 및 보조 해제가 필요합니다."],
+  })[LANG] || ["Parked indicator test", "Left · 7 flashes", "Right · 7 flashes", "Vehicle confirmed seven complete flashes.", "Unconfirmed. Requires compatible SPAS, Park, standstill and disengaged assistance."];
   const card = document.createElement("section");
   card.className = "setting";
   const title = document.createElement("strong");
@@ -2619,7 +2619,8 @@ function parkedIndicatorButtons() {
     renderLog();
     copyStatus.textContent = "";
     const messages = {
-      lamp_feedback_missing: "控制器已受理，但未確認該側燈號亮起。",
+      lamp_feedback_missing: "無法從車輛回報確認七次完整亮滅。",
+      restore_unconfirmed: "尚未確認原廠停車輔助已恢復通訊，測試未通過。",
       session_timeout: "停車輔助 ECU 未在期限內回覆。",
       ecu_rejected: "停車輔助 ECU 拒絕了請求。",
       disable_timeout: "未收到停車輔助 ECU 的第二階段回覆。",
@@ -2645,7 +2646,8 @@ function parkedIndicatorButtons() {
       passive: "車機目前僅記錄，控制器未啟用。",
       spas_test_unavailable: "目前車型配置未使用這個 SPAS 測試通道。",
       controller_state_unavailable: "尚未取得本次啟動的車型設定。",
-      spas_setting_off: "啟動設定中的 CAN-FD SPAS indicators (trial) 已關閉。",
+      spas_setting_off: "請先確認車輛支援 SPAS 並啟用相容的方向燈輸出。",
+      kick_disabled: "方向燈輸出已停用，請確認設定後重新啟動車機。",
       spas_not_active: "設定已開啟，本次啟動尚未辨識到可測試的 SPAS 通道。",
       unconfirmed: "車機未在期限內回覆，方向燈狀態未知。",
     };
@@ -2672,16 +2674,19 @@ function parkedIndicatorButtons() {
         ko: "차량의 방향지시등 상태를 기다리는 중…"})[LANG] || "Waiting for vehicle indicator feedback…";
       const started = performance.now();
       const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 10000);
+      const timeout = setTimeout(() => controller.abort(), 12500);
       try {
         const response = await fetch("/api/hyundai/parked-indicator/" + side, {
           method: "POST", headers: {"Content-Type": "application/json"}, body: "{}", signal: controller.signal,
         });
         const result = await response.json().catch(() => null);
-        if (response.ok && result?.lampObserved === true) feedback.textContent = labels[3];
-        else if (response.ok && result?.ok === true) recordError(labels[index + 1], "HTTP 200 | lamp_feedback_missing");
-        else {
+        if (response.ok && result?.ok === true) {
+          if (result.lampObserved !== true || result.flashes !== 7) recordError(labels[index + 1], "HTTP 200 | lamp_feedback_missing");
+          else if (result.stockRestored !== true) recordError(labels[index + 1], "HTTP 200 | restore_unconfirmed");
+          else feedback.textContent = labels[3];
+        } else {
           const details = [];
+          if (Number.isInteger(result?.flashes)) details.push("flashes=" + result.flashes + "/7");
           if (Number.isInteger(result?.testSetting)) details.push("CanfdBlinkerTest=" + result.testSetting);
           if (typeof result?.gear === "string") details.push("gear=" + result.gear);
           recordError(labels[index + 1], [`HTTP ${response.status}`, result?.reason ||
@@ -2791,6 +2796,7 @@ async function renderItems(group, options = {}) {
   }
 
   if (profile && !detailMode) appendSettingProfileHeader(profile, itemsBox);
+  if (group === "VEH_HYUNDAI" && !detailMode) itemsBox.appendChild(parkedIndicatorButtons());
 
   if (!list.length && group === SETTING_INLINE_SEARCH_GROUP) {
     settingViewRuntime.renderEmptyState(itemsBox, {
@@ -3025,7 +3031,6 @@ async function renderItems(group, options = {}) {
     el.appendChild(actions);
 
     currentItemContainer.appendChild(el);
-    if (name === "HyundaiShowStockSigns" && !options.container) currentItemContainer.appendChild(parkedIndicatorButtons());
     if (contextPanel) {
       // The setting control and its supplementary information are independent
       // surfaces. Keep the context panel outside the setting card so the DOM

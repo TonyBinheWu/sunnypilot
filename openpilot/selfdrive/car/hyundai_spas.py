@@ -1,7 +1,7 @@
 """Comma SPAS transport for the existing physical-indicator intent policy."""
 import math
 
-from openpilot.selfdrive.car.parked_indicator import ParkedIndicator, DURATION
+from openpilot.selfdrive.car.parked_indicator import ParkedIndicator, DURATION, FLASH_COUNT
 
 from opendbc.car.hyundai.spas import Session, PatchSequence, frame, SPAS
 from opendbc.car.hyundai.values import HyundaiFlags
@@ -24,6 +24,8 @@ class SpasSignals:
     self.worker_retry = 0.
     self.web_indicator = ParkedIndicator()
     self.web_feedback_stamp = None
+    self.web_flashes = 0
+    self.web_lit = False
     self.web_active = False
     self.test_setting = 0
     self.test_request = None
@@ -107,6 +109,30 @@ class SpasSignals:
             else:
               self.driver_count = 0
 
+  def finish_web_test(self, cs, now, guard_valid):
+    if self.web_feedback_stamp is None:
+      return
+    reason = self.session.reason
+    complete = self.web_flashes == FLASH_COUNT
+    if reason in ('', 'request_ended'):
+      if not complete:
+        if now < self.test_until and not reason:
+          return
+        reason = 'lamp_feedback_missing'
+      elif not guard_valid or not getattr(cs, 'turnLampPhaseValid', False) or str(cs.turnLampState) != 'dark':
+        reason = 'lamp_feedback_missing'
+      elif now >= self.web_feedback_stamp + DURATION or self.session.state == 'failed':
+        reason = 'restore_unconfirmed'
+      elif (self.session.state == 'idle' and self.session.restore_ack and self.session.stock_resumed
+            and self.session.stock_ready(now) and self.session.stock_direction == 0 and now - self.test_until >= 1.):
+        reason = None
+      else:
+        # Wait through a full EV6 blink period with the lamp dark, and for fresh OEM traffic.
+        return
+    confirmed = complete and not reason
+    self.web_indicator.finish(self.web_feedback_stamp, confirmed, reason, flashes=self.web_flashes, stock_restored=confirmed)
+    self.web_feedback_stamp = None
+
   def update(self, cs, sm, now, initialized, controller_frame=None):
     if not self.enabled:
       return []
@@ -122,6 +148,9 @@ class SpasSignals:
         self.worker.close(wait=False)
         self.worker = None
       self.intent = None
+      if self.web_feedback_stamp is not None:
+        self.web_indicator.finish(self.web_feedback_stamp, False, 'kick_disabled', flashes=self.web_flashes)
+        self.web_feedback_stamp = None
       self.status = 'kick_disabled'
       return self.session.update(now, healthy=False)
     if self.worker is None and initialized and now >= self.worker_retry:
@@ -133,7 +162,7 @@ class SpasSignals:
                self.driver_count >= 3 and 0 <= now-self.driver_at < .5 and
                str(cs.gearShifter) in ('park', 'neutral', 'drive') and
                all(sm.valid[k] and sm.alive[k] and 0 <= now-sm.recv_time[k] < .35 for k in ('carControl', 'selfdriveState')))
-    if self.kick and self.session.state == 'idle':
+    if self.kick and self.session.state == 'idle' and not self.web_active:
       healthy = healthy and self.session.stock_direction == 0 and not (cs.leftBlinker or cs.rightBlinker)
     stalks = (cs.leftBlinkerStalkCount, cs.rightBlinkerStalkCount)
     override = bool(cs.blinkerLever or (cs.leftBlinker and cs.rightBlinker) or self.stalks is not None and stalks != self.stalks)
@@ -144,7 +173,7 @@ class SpasSignals:
       self.driver_override = False
     if now >= self.settings_at:
       setting = 0 if self.kick else self.params.get_int('CanfdBlinkerTest')
-      tap = None if self.kick else self.web_indicator.take(now)
+      tap = self.web_indicator.take(now)
       web_request = tap is not None and setting == self.test_setting == 0 and self.test_request is None
       accepted = False
       reason = None
@@ -165,7 +194,8 @@ class SpasSignals:
         direct = setting >= 5
         direct_ready = (not direct or (now >= self.direct_cooldown and self.can_health(sm['pandaStates']) is not None and self.session.stock_ready(now) and
                         self.session.stock_direction == 0 and not (cs.leftBlinker or cs.rightBlinker)))
-        accepted = parked and (setting <= 2 or self.hold_supported) and self.session.state == 'idle' and direct_ready
+        accepted = (parked and (setting <= 2 or self.hold_supported) and self.session.state == 'idle'
+                    and self.web_feedback_stamp is None and direct_ready)
         if web_request:
           checks = (
             (str(cs.gearShifter) == 'park', 'not_in_park'),
@@ -179,7 +209,8 @@ class SpasSignals:
             (continuous, 'control_loop_not_continuous'),
             (not self.driver_override, 'driver_override'),
             (self.session.stock_ready(now), 'stock_spas_not_ready'),
-            (not (self.session.stock_direction or cs.leftBlinker or cs.rightBlinker), 'indicator_active'),
+            (self.session.stock_direction == 0 and not (cs.leftBlinker or cs.rightBlinker), 'indicator_active'),
+            (getattr(cs, 'turnLampPhaseValid', False) and str(cs.turnLampState) == 'dark', 'lamp_feedback_missing'),
             (now >= self.direct_cooldown, 'test_cooldown'),
           )
           reason = next((code for passed, code in checks if not passed), None)
@@ -195,6 +226,7 @@ class SpasSignals:
           if web_request:
             self.test_until, self.test_direction = tap[0] + DURATION, tap[1]
             self.web_feedback_stamp = tap[0]
+            self.web_flashes, self.web_lit = 0, False
           self.test_pulse = setting in (3, 4, 7, 8, 9, 10, 11, 12)
           self.test_direct = direct
           self.test_hold = setting in (3, 4, 7, 8, 11, 12)
@@ -232,15 +264,27 @@ class SpasSignals:
         taps = [e for e in taps if isinstance(e, dict) and fresh(e.get('time'), now, .4)]
         if taps:
           request, direction = taps[-1].get('id'), taps[-1].get('direction')
+    web_guard_valid = False
     if self.test_request is not None:
       cc, ss = sm['carControl'], sm['selfdriveState']
       healthy = (healthy and str(cs.gearShifter) == 'park' and cs.standstill and abs(cs.vEgo) < .01 and
                  not (cc.latActive or cc.longActive or ss.active or ss.enabled) and
                  sm.valid['pandaStates'] and sm.alive['pandaStates'] and 0 <= now-sm.recv_time['pandaStates'] < .75 and
                  len(sm['pandaStates']) > 0 and not any(p.controlsAllowed for p in sm['pandaStates']))
-      if self.web_active and (not healthy or not continuous or self.driver_override or self.test_setting or
-                              self.test_blocked != tuple(getattr(p, 'safetyTxBlocked', 0) for p in sm['pandaStates'])):
+      web_guard_valid = (healthy and continuous and not self.driver_override and not self.test_setting and
+                         self.test_blocked == tuple(getattr(p, 'safetyTxBlocked', 0) for p in sm['pandaStates']))
+      if self.web_active and not web_guard_valid:
         self.test_until = now
+      if self.web_feedback_stamp is not None and now < self.test_until:
+        lamp = str(getattr(cs, 'turnLampState', 'unknown'))
+        if not getattr(cs, 'turnLampPhaseValid', False) or lamp not in ('dark', self.test_direction):
+          self.test_until = now
+        elif self.session.state == 'active':
+          if self.web_lit and lamp == 'dark':
+            self.web_flashes += 1
+            if self.web_flashes == FLASH_COUNT:
+              self.test_until = now
+          self.web_lit = lamp == self.test_direction
       if now < self.test_until and (self.web_active or self.test_setting != 0):
         request, direction = self.test_request, self.test_direction
       else:
@@ -279,15 +323,8 @@ class SpasSignals:
     sends = self.session.update(now, healthy=healthy, request=None if parked_selected else request,
                                 direction=None if parked_selected else direction,
                                 duration=DURATION if self.web_active else 3. if self.test_request is not None else 300., driver_override=self.driver_override)
-    if self.web_feedback_stamp is not None:
-      observed = (self.session.state == 'active' and request == self.test_request and healthy and continuous
-                  and not self.driver_override and str(getattr(cs, 'turnLampState', 'unknown')) == self.test_direction)
-      reason = self.session.reason or ('lamp_feedback_missing' if now >= self.test_until else None)
-      if reason == 'request_ended' and now >= self.test_until:
-        reason = 'lamp_feedback_missing'
-      if observed or reason:
-        self.web_indicator.finish(self.web_feedback_stamp, observed, None if observed else reason)
-        self.web_feedback_stamp = None
+    if self.web_active:
+      self.finish_web_test(cs, now, web_guard_valid)
     self.hold_value = 1  # suppress the old USB2CAN/automatic-lane hold while selected
     direct_active = (direct and request == self.test_request and healthy and not self.driver_override and
                      self.test_can_health is not None and self.can_health(sm['pandaStates']) == self.test_can_health and
@@ -334,7 +371,7 @@ class SpasSignals:
                         'available': healthy and not self.test_setting and (self.session.stock_ready(now) or self.session.state == 'active'),
                         'state': 'driver_override' if self.driver_override else 'ready' if self.session.state == 'active' else 'waiting'})
       self.feedback_at = now+.05
-    if self.test_request is not None and self.session.state in ('idle', 'failed') and now >= self.test_until:
+    if self.test_request is not None and self.web_feedback_stamp is None and self.session.state in ('idle', 'failed') and now >= self.test_until:
       self.test_request = None
       self.web_active = False
     return sends

@@ -6,7 +6,8 @@ from pathlib import Path
 from openpilot.selfdrive.carrot.bluetooth.model import atomic_json, read_json
 
 ROOT = Path("/dev/shm/carrot-parked-indicator")
-DURATION = 7.
+FLASH_COUNT = 7
+DURATION = 10.  # hard request deadline, including ECU setup
 ACCEPT_WINDOW = .5
 
 
@@ -28,9 +29,12 @@ class ParkedIndicator:
     self.seen = stamp
     return stamp, side
 
-  def finish(self, stamp, observed, reason):
+  def finish(self, stamp, observed, reason, *, flashes, stock_restored=False):
     try:
-      atomic_json(self.root / "lamp.json", {"stamp": stamp, "observed": observed, "reason": reason})
+      receipt = {"stamp": stamp, "observed": observed, "reason": reason, "flashes": flashes}
+      if stock_restored:
+        receipt["stockRestored"] = True
+      atomic_json(self.root / "lamp.json", receipt)
     except OSError:
       pass
 

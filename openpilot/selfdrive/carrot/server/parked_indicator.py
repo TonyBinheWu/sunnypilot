@@ -5,7 +5,7 @@ from urllib.parse import urlsplit
 
 from aiohttp import web
 
-from openpilot.selfdrive.car.parked_indicator import ACCEPT_WINDOW, DURATION, ROOT
+from openpilot.selfdrive.car.parked_indicator import ACCEPT_WINDOW, DURATION, FLASH_COUNT, ROOT
 from openpilot.selfdrive.carrot.bluetooth.model import atomic_json, read_json
 
 
@@ -24,7 +24,10 @@ def unavailable_reason(params):
       return "passive"
     if cp.brand != "hyundai" or cp.flags & HyundaiFlags.ENABLE_BLINKERS:
       return "spas_test_unavailable"
-    if cp.flags & HyundaiFlags.CANFD_BLINKER_KICK or params.get_bool("CanfdBlinkerKick"):
+    kick = bool(cp.flags & HyundaiFlags.CANFD_BLINKER_KICK)
+    if kick != params.get_bool("CanfdBlinkerKick"):
+      return "spas_not_active"
+    if kick and params.get_int("CanfdBlinkerKickMode") != 0:
       return "spas_test_unavailable"
     if not cp.flags & HyundaiFlags.CANFD_SPAS_BLINKERS:
       return "spas_setting_off" if not params.get_bool("CanfdBlinkerControl") else "spas_not_active"
@@ -54,9 +57,11 @@ async def parked_indicator(request):
         while time.monotonic() < stamp + DURATION + .5:
           lamp = read_json(ROOT / "lamp.json", {})
           if isinstance(lamp, dict) and lamp.get("stamp") == stamp:
-            if lamp.get("observed") is True:
-              return web.json_response({"ok": True, "lampObserved": True})
-            return web.json_response({"ok": False, "reason": lamp.get("reason") or "lamp_feedback_missing"}, status=409)
+            if lamp.get("observed") is True and lamp.get("flashes") == FLASH_COUNT:
+              if lamp.get("stockRestored") is not True:
+                return web.json_response({"ok": False, "reason": "restore_unconfirmed", "flashes": FLASH_COUNT}, status=409)
+              return web.json_response({"ok": True, "lampObserved": True, "stockRestored": True, "flashes": FLASH_COUNT})
+            return web.json_response({"ok": False, "reason": lamp.get("reason") or "lamp_feedback_missing", "flashes": lamp.get("flashes")}, status=409)
           await asyncio.sleep(.1)
         return web.json_response({"ok": False, "reason": "lamp_feedback_missing"}, status=504)
       details = {key: receipt[key] for key in ("testSetting", "gear") if key in receipt}
