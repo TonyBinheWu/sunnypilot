@@ -198,7 +198,9 @@ class AugmentedRoadView(CameraView):
   @cached_property
   def _reality(self):
     from openpilot.selfdrive.ui.onroad.reality_scene import RealityScene
-    return RealityScene(self._scene_profile, font=gui_app.font(FontWeight.DISPLAY), translate=tr, compact_chase=True)
+    scene = RealityScene(self._scene_profile, font=gui_app.font(FontWeight.DISPLAY), translate=tr, compact_chase=True)
+    scene.inset_map = False
+    return scene
 
   def _refresh_plot_mode(self, now: float) -> None:
     if now < self._plot_mode_next_t:
@@ -255,11 +257,18 @@ class AugmentedRoadView(CameraView):
       self._switch_stream_if_needed(ui_state.sm)
       self._update_calibration()
 
-    # Create inner content area with border padding
+    _t = time.monotonic()
+    alert_to_render, not_animating_out = self._alert_renderer.will_render()
+    alert_ms += (time.monotonic() - _t) * 1000.0
+    # Keep the traffic-light / confidence rail outside both panes.
+    available = self.rect.width - SIDE_PANEL_WIDTH
+    split = (ui_state.started and not self._suppress_camera_for_cluster and alert_to_render is None and
+             self._reality.update_map(ui_state, start_draw, split=True))
+    road_width = available / 2 if split else available
     self._content_rect = rl.Rectangle(
       self.rect.x,
       self.rect.y,
-      self.rect.width - SIDE_PANEL_WIDTH,
+      road_width,
       self.rect.height,
     )
 
@@ -307,10 +316,6 @@ class AugmentedRoadView(CameraView):
       rl.draw_texture_ex(self._fade_texture, rl.Vector2(self._content_rect.x, self._content_rect.y), 0.0, 1.0, rl.WHITE)
       extras_ms += (time.monotonic() - _t) * 1000.0
 
-    _t = time.monotonic()
-    alert_to_render, not_animating_out = self._alert_renderer.will_render()
-    alert_ms += (time.monotonic() - _t) * 1000.0
-
     self._hud_renderer.set_can_draw_top_icons(alert_to_render is None)
     self._hud_renderer.set_wheel_critical_icon(alert_to_render is not None and not not_animating_out and
                                                alert_to_render.visual_alert == car.CarControl.HUDControl.VisualAlert.steerRequired)
@@ -336,6 +341,9 @@ class AugmentedRoadView(CameraView):
 
     # End clipping region
     rl.end_scissor_mode()
+
+    if split:
+      self._reality.draw_split_map(rl.Rectangle(self.rect.x + road_width, self.rect.y, road_width, self.rect.height))
 
     # Custom UI extension point - add custom overlays here
     # Use self._content_rect for positioning within camera bounds
@@ -379,6 +387,11 @@ class AugmentedRoadView(CameraView):
     timing.finish()
 
   def close(self):
+    scene = self.__dict__.get('_reality')
+    if scene is not None and scene.texture is not None:
+      rl.unload_texture(scene.texture)
+      scene.texture = None
+      scene.image_time = 0
     self._alpamayo_caption.close()
     self._model_renderer._overlay.close()
     self._hud_renderer._overlay.close()

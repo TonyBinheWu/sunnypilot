@@ -7,6 +7,41 @@ from typing import NamedTuple
 import numpy as np
 
 
+def red_halo(hue, sat, val):
+  """A clipped red LED may have a white or amber core after chroma subsampling."""
+  import cv2
+
+  h, w = val.shape
+  if not 1.4 <= w / h <= 4.5 or h < 7:
+    return None
+  # Only resolve the first lamp of a horizontal housing. A second lit
+  # aperture or a bright background is ambiguous, even with a red fringe.
+  rest = val[:, w // 2:]
+  if np.mean(rest < 115) < .55 or np.count_nonzero(rest >= 200) >= 3:
+    return None
+  count, labels, stats, centers = cv2.connectedComponentsWithStats((val >= 205).astype(np.uint8))
+  cores = [k for k in range(1, count) if stats[k, 4] >= max(4, .025 * h * h)]
+  if len(cores) != 1:
+    return None
+  k = cores[0]
+  clipped = (sat < 65) | ((hue >= 9) & (hue <= 34))
+  if np.count_nonzero((labels == k) & clipped) < 3:
+    return None
+  u, v = centers[k] + .5
+  _, _, cw, ch, area = stats[k]
+  if not (.07 < u / w < .31 and .2 < v / h < .8 and .5 <= cw / ch <= 2 and area >= .45 * cw * ch):
+    return None
+  if np.count_nonzero((hue >= 42) & (hue <= 95) & (sat > 95) & (val >= 105)) >= 3:
+    return None
+  yy, xx = np.nonzero(((hue <= 8) | (hue >= 170)) & (sat >= 65) & (val > 105))
+  dx, dy = xx + .5 - u, yy + .5 - v
+  radius = max(cw, ch)
+  ring = (dx**2 + dy**2 <= (.95 * radius)**2) & (dx**2 + dy**2 >= (.28 * radius)**2)
+  if np.count_nonzero(ring) >= max(6, .22 * area) and np.ptp(dx[ring]) >= .5 * cw and np.ptp(dy[ring]) >= .5 * ch:
+    return float(u / w)
+  return None
+
+
 def lamp_sample(image, box, *, margin=0):
   """Return the visible lamp colour and its position along the housing, or unknown."""
   import cv2
@@ -24,6 +59,10 @@ def lamp_sample(image, box, *, margin=0):
   hue, sat, val = cv2.split(cv2.cvtColor(crop, cv2.COLOR_BGR2HSV))
   if np.mean(val < 115) < 0.20:
     return 'unknown', 0.5
+  if not margin:
+    red = red_halo(hue, sat, val)
+    if red is not None:
+      return 'red', red
   lit = (sat > 95) & (val >= max(105, float(np.median(val)) + 32))
   lamps = []
   for color, hues in (('red', (hue <= 8) | (hue >= 170)), ('yellow', (hue >= 16) & (hue <= 34)), ('green', (hue >= 42) & (hue <= 95))):
@@ -142,7 +181,11 @@ def signal_housings(image, boxes):
       if color != 'unknown':
         along_x = ow * iw > oh * ih
         u, v = ox + ow * (frac if along_x else 0.5), oy + oh * (0.5 if along_x else frac)
-        votes.append((color, (u - x) / w if w * iw > h * ih else (v - y) / h))
+        pos = (u - x) / w if w * iw > h * ih else (v - y) / h
+        # A nested crop can see only the amber core of the same red LED.
+        if lamp[0] == 'red' and color == 'yellow' and abs(pos - lamp[1]) < .10 and ow * oh < .55 * w * h:
+          continue
+        votes.append((color, pos))
     if votes and all(color == votes[0][0] and abs(pos - votes[0][1]) < 0.25 for color, pos in votes):
       yield merged, votes[0]
     else:

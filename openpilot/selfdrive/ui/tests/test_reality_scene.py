@@ -502,3 +502,39 @@ def test_crossing_motorcycle_wheels_and_arrow_follow_observed_motion():
     assert sign * (axles[1] - axles[0]) > 1.
     arrow = faces[-1][0]
     assert sign * (arrow[-1][0] - arrow[0][0]) > 0
+
+
+def test_c4_split_map_rejects_previous_route_and_expired_images(monkeypatch):
+  import numpy as np
+
+  class Messages(dict):
+    valid = {"navRoute": True, "navInstructionCarrot": True}
+    recv_frame = dict.fromkeys(valid, 4)
+    logMonoTime = dict.fromkeys(valid, 9_900_000_000)
+
+  sm = Messages(navRoute=Obj(carrotRouteId=9_000_000_000, coordinates=[0, 1]))
+  state = Obj(sm=sm, started_frame=3)
+  scene = RealityScene(defaults()["devices"]["c4"])
+  scene.next_demand = 20
+  scene.texture = Obj(id=1)
+  image = np.zeros((256, 256), dtype=np.uint8)
+  image[4, 4] = 128
+  scene.map_input = Obj(receive=lambda now: None, image=image, image_time=9.95, route_time=9_000_000_000)
+  uploads = []
+  monkeypatch.setattr(rl, "update_texture", lambda texture, data: uploads.append(bytes(rl.ffi.buffer(data, 256 * 256 * 4))))
+  assert scene.update_map(state, 10., split=True)
+  assert scene.update_map(state, 10.1, split=True)
+  assert len(uploads) == 1
+  assert uploads[0][:4] == bytes((18, 25, 34, 255))
+  offset = (4 * 256 + 4) * 4
+  assert uploads[0][offset:offset+4] == bytes((34, 125, 242, 255))
+  assert not scene.update_map(state, 11.5, split=True)
+  sm["navRoute"].carrotRouteId = 9_950_000_000
+  assert not scene.update_map(state, 10., split=True)
+  sm.logMonoTime["navInstructionCarrot"] = 10_000_000_000
+  assert not scene.update_map(state, 10., split=True)
+  scene.map_input.route_time = sm["navRoute"].carrotRouteId
+  scene.map_input.image_time = 10.
+  assert scene.update_map(state, 10.1, split=True)
+  sm["navRoute"].coordinates = []
+  assert not scene.update_map(state, 10.1, split=True)

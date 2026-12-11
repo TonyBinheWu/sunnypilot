@@ -258,6 +258,51 @@ def test_moving_direction_compensates_yaw_and_expires_by_age_or_travel():
   assert not scene_signals.visible_signals({'wide': (2.0, (30.0, 0), (bearing,))}, 2.15)
 
 
+def test_clipped_red_lamp_needs_a_red_fringe_and_no_other_lit_aperture():
+  image = np.zeros((60, 100, 3), np.uint8)
+  box = (.2, .25, .6, .5)
+  cv2.circle(image, (30, 30), 6, (5, 195, 255), -1)
+  assert scene_signals.lamp_sample(image, box)[0] == 'yellow'
+  cv2.circle(image, (30, 30), 8, (20, 15, 195), 3)
+  color, pos = scene_signals.lamp_sample(image, box)
+  assert color == 'red' and 0 < pos < 1/3
+  cv2.circle(image, (70, 30), 6, (20, 240, 15), -1)
+  assert scene_signals.lamp_sample(image, box)[0] == 'unknown'
+
+
+def test_weak_rising_housing_requires_current_red_and_a_recent_strong_anchor():
+  detector = object.__new__(scene_yolox.YoloDetector)
+  detector.confirmed = {}
+  frame = SimpleNamespace(image=np.zeros((100, 100, 3), np.uint8), size=(100, 100), name='road', boot_eof=1_000_000_000)
+
+  def tick(top, score):
+    frame.boot_eof += 250_000_000
+    box = dict(kind='traffic light', score=score, box=[20, top, 60, top+20])
+    return detector.confirm_frame(frame, [box], frame.size, .4)
+
+  assert tick(60, .5)
+  assert not tick(48, .37)
+  assert tick(60, .5)
+  for top in (48, 36, 24):
+    frame.image.fill(0)
+    cv2.circle(frame.image, (27, top+10), 4, (10, 10, 235), -1)
+    assert bool(tick(top, .37)) == (top != 24)
+
+
+def test_overhead_direction_stays_visible_and_preserves_left_right_order():
+  def center(x, y):
+    faces = []
+    marker = scene_signals.SignalDirection('bearing', x, y, True, 'red', .18)
+    from openpilot.selfdrive.ui.onroad.reality_scene import draw_signal_direction
+    draw_signal_direction(faces, rl.Rectangle(0, 0, 476, 240), dict(vehicle_x=0, vehicle_y=0), marker)
+    points = faces[0][0]
+    return np.mean([p.x for p in points]), np.mean([p.y for p in points])
+
+  left, high = center(-.1, .5)
+  right, low = center(.1, .05)
+  assert left < .435*476 < right and 24 < high < low
+
+
 def test_reobserve_housing_requires_unique_current_pixels():
   rng = np.random.default_rng(123)
   original = np.zeros((80, 100, 3), np.uint8)

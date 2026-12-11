@@ -264,6 +264,22 @@ class YoloDetector:
         continue
       matches = [i for i, (old, _) in enumerate(anchors)
                  if old['kind'] == box['kind'] and box_overlap(old['box'], box['box'])[0] >= .5]
+      if not strong and not matches and box['kind'] == 'traffic light' and box['score'] >= .30 and stamp - last <= 350_000_000:
+        # An approaching overhead housing moves up by much of its height
+        # between samples. Require a fresh, aligned anchor and current red pixels.
+        x1, y1, x2, y2 = box['box']
+        for i, (old, _) in enumerate(anchors):
+          if old['kind'] != 'traffic light':
+            continue
+          a, b, c, d = old['box']
+          if (abs(x1+x2-a-c) < .35*(c-a) and .8*(c-a) < x2-x1 < 1.4*(c-a)
+              and .8*(d-b) < y2-y1 < 1.4*(d-b) and box_overlap(old['box'], box['box'])[0] >= .15):
+            matches.append(i)
+        if len(matches) == 1:
+          from openpilot.selfdrive.ui.onroad.scene_signals import lamp_sample
+          current = source_boxes([box], viewport)
+          if not current or lamp_sample(frame.image, current[0][1])[0] != 'red':
+            matches.clear()
       if strong or len(matches) == 1:
         confirmed.append((box, stamp if strong else anchors[matches[0]][1]))
         visible.append(box)

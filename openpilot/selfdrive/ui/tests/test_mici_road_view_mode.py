@@ -40,6 +40,7 @@ def screen():
                "_traffic_light", "_confidence_ball", "_bookmark_icon", "_offroad_label", "_pm", "_overlay_state", "_selector", "_alpamayo_caption", "client"):
     setattr(view, name, Mock())
   view._reality = Mock(style={"scene_style": 0})
+  view._reality.update_map.return_value = False
   view._scene_profile = view._reality.style
   view.stream_type = 0
   view.rect = SimpleNamespace(x=0, y=0, width=540, height=960)
@@ -117,3 +118,33 @@ def test_driving_scene_choice_preserves_alerts(screen, mode, cluster):
     assert view._reality.draw.call_args.args[-1] == (mode == 2)
   view._alert_renderer.render.assert_called_once()
   view._hud_renderer.render.assert_called_once()
+
+
+@pytest.mark.parametrize("mode", [-1, 0, 1, 2])
+def test_navigation_halves_content_and_restores_on_exit(screen, mode):
+  view, state, _ = screen
+  state.driving_scene_view = mode
+  view.rect = SimpleNamespace(x=12, y=7, width=1080, height=450)
+  view._reality.update_map.return_value = True
+  view._render(None)
+  assert view._content_rect.width == 500
+  assert view._reality.draw_split_map.call_args.args[0] == SimpleNamespace(x=512, y=7, width=500, height=450)
+  view._reality.update_map.return_value = False
+  view._render(None)
+  assert view._content_rect.width == 1000
+  view._reality.draw_split_map.assert_called_once()
+
+
+@pytest.mark.parametrize("reason", ["alert", "cluster", "offroad"])
+def test_navigation_yields_to_full_road_view(screen, reason):
+  view, state, _ = screen
+  view._reality.update_map.return_value = True
+  if reason == "alert":
+    view._alert_renderer.will_render.return_value = (Mock(), True)
+  elif reason == "cluster":
+    view.set_cluster_hud_connected(True)
+  else:
+    state.started = False
+  view._render(None)
+  assert view._content_rect.width == 460
+  view._reality.draw_split_map.assert_not_called()
