@@ -15,6 +15,8 @@ from tools.jetlink.blink_protocol import Process, fresh  # noqa: TID251 -- share
 class SpasSignals:
   def __init__(self, cp, params):
     self.enabled = cp.brand == 'hyundai' and bool(cp.flags & HyundaiFlags.CANFD_SPAS_BLINKERS) and not cp.passive
+    self.kick = self.enabled and bool(cp.flags & HyundaiFlags.CANFD_BLINKER_KICK)
+    self.kick_disabled = False
     self.params = params
     self.session = Session(CanBus(cp).ECAN) if self.enabled else None
     self.worker = None
@@ -113,6 +115,15 @@ class SpasSignals:
     self.controller_frame = controller_frame+1
     continuous = self.last_update is not None and 0 <= now-self.last_update < .2
     self.last_update = now
+    if self.kick and now >= self.settings_at and not self.kick_disabled:
+      self.kick_disabled = not self.params.get_bool('CanfdBlinkerKick') or self.params.get_int('CanfdBlinkerKickMode') != 0
+    if self.kick_disabled:
+      if self.worker is not None:
+        self.worker.close(wait=False)
+        self.worker = None
+      self.intent = None
+      self.status = 'kick_disabled'
+      return self.session.update(now, healthy=False)
     if self.worker is None and initialized and now >= self.worker_retry:
       try:
         self.worker = Process('blink_source.py', 'spas')
@@ -122,6 +133,8 @@ class SpasSignals:
                self.driver_count >= 3 and 0 <= now-self.driver_at < .5 and
                str(cs.gearShifter) in ('park', 'neutral', 'drive') and
                all(sm.valid[k] and sm.alive[k] and 0 <= now-sm.recv_time[k] < .35 for k in ('carControl', 'selfdriveState')))
+    if self.kick and self.session.state == 'idle':
+      healthy = healthy and self.session.stock_direction == 0 and not (cs.leftBlinker or cs.rightBlinker)
     stalks = (cs.leftBlinkerStalkCount, cs.rightBlinkerStalkCount)
     override = bool(cs.blinkerLever or (cs.leftBlinker and cs.rightBlinker) or self.stalks is not None and stalks != self.stalks)
     self.stalks = stalks
@@ -130,8 +143,8 @@ class SpasSignals:
     if self.session.state == 'idle' and not override and not self.driver_active and self.driver_count >= 3:
       self.driver_override = False
     if now >= self.settings_at:
-      setting = self.params.get_int('CanfdBlinkerTest')
-      tap = self.web_indicator.take(now)
+      setting = 0 if self.kick else self.params.get_int('CanfdBlinkerTest')
+      tap = None if self.kick else self.web_indicator.take(now)
       web_request = tap is not None and setting == self.test_setting == 0 and self.test_request is None
       accepted = False
       reason = None

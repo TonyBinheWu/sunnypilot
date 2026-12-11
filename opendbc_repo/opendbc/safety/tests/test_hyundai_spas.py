@@ -24,11 +24,13 @@ class Device:
   def rx(self, addr, data, bus=None):
     return self.s.safety_rx_hook(libsafety_py.make_CANPacket(addr, self.bus if bus is None else bus, data))
 
-  def stock(self):
+  def stock(self, *, stalk=True, direction=None):
     for i in range(10):
       self.advance(20000)
+      if stalk:
+        self.rx(0x3C1, bytes.fromhex('12b0000000000000'))
       for a in SPAS:
-        self.rx(a, frame(a, i, None, self.bus).dat)
+        self.rx(a, frame(a, i, direction, self.bus).dat)
 
   def reply(self, body):
     self.rx(RESPONSE, bytes([len(body)]) + body + bytes(7 - len(body)))
@@ -362,3 +364,28 @@ def test_stalk_driver_change_latches_off_even_before_next_transmit():
   d.advance(30000)
   park_inputs(d, 31)
   assert not d.tx(0x3C1, packet)
+
+
+@pytest.mark.parametrize('fault', ['missing', 'stock_left', 'stock_right', 'invalid'])
+def test_handoff_needs_neutral_stock_and_lever(fault):
+  d = Device()
+  d.stock(stalk=fault != 'missing', direction={'stock_left': 'left', 'stock_right': 'right'}.get(fault))
+  if fault == 'invalid':
+    d.rx(0x3C1, bytes(8))
+  assert not d.tx(APRK, EXTENDED)
+
+
+@pytest.mark.parametrize('fault', ['driver', 'stale', 'invalid'])
+def test_handoff_override_requires_new_session(fault):
+  d = Device()
+  d.open()
+  if fault == 'driver':
+    park_inputs(d, 10, driver=True, include_stock=False)
+  elif fault == 'stale':
+    d.advance(370000)
+  else:
+    d.rx(0x3C1, bytes(8))
+  for _ in range(3):
+    d.rx(0x3C1, bytes.fromhex('12b0000000000000'))
+  assert not d.tx(0x16A, frame(0x16A, 10, 'left', 0).dat)
+  assert d.tx(APRK, ENABLE) and d.tx(APRK, DEFAULT)

@@ -209,7 +209,7 @@ class Monitor:
     if last_seq in self.sent_sequences:
       self.proven_at = now
     authenticated = now-self.proven_at < 1.
-    available = authenticated and state not in ('missing','error') and self.params.get_bool('IsOnroad') and not self.params.get_bool('CanfdBlinkerControl')
+    available = authenticated and state not in ('missing','error') and self.params.get_bool('IsOnroad') and not self.params.get_bool('CanfdBlinkerControl') and not self.params.get_bool('CanfdBlinkerKick')
     available = self.output_owner.acquire(available and (self.output_owner.held or (state == 'ready' and not lamps)))
     if self.worker and (not available or self.worker.process.poll() is not None):
       self.stop_source()

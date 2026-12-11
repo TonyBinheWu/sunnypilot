@@ -557,3 +557,25 @@ def test_web_receipt_requires_matching_vehicle_lamp(monkeypatch, tmp_path, lamp)
     sig.test_until = 10.03
     sig.update(cs, sm, 10.03, True)
     assert read_json(tmp_path / "lamp.json") == {"observed": False, "reason": "lamp_feedback_missing", "stamp": 10.005}
+
+
+@pytest.mark.parametrize('stock', [0, 3, 4])
+def test_kick_respects_original_lamps_and_latches_off(monkeypatch, stock):
+  s, p, cs, sm = setup(monkeypatch)
+  s.kick = True
+  p.get_bool = lambda key: True
+  p.get_int = lambda key: 0 if key == 'CanfdBlinkerKickMode' else 17
+  warm(s)
+  s.update(cs, sm, 10., True)
+  s.session.stock_direction = stock
+  s.worker.latest = lambda: dict(stamp=10.01, ok=True, hold=dict(id='a', direction='left'))
+  s.worker.close = lambda wait: None
+  sent = s.update(cs, sm, 10.01, True)
+  assert [m.dat for m in sent] == ([EXTENDED] if not stock else [])
+  assert s.test_setting == 0
+  p.get_bool = lambda key: False
+  s.update(cs, sm, 10.11, True)
+  assert s.worker is None and s.kick_disabled
+  p.get_bool = lambda key: True
+  s.update(cs, sm, 10.22, True)
+  assert s.worker is None and s.status == 'kick_disabled'

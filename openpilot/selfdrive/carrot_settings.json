@@ -317,6 +317,8 @@
           "params": [
             "CanfdHDA2",
             "HyundaiCanfdClusterDirectTx",
+            "CanfdBlinkerKick",
+            "CanfdBlinkerKickMode",
             "CanfdBlinkerControl",
             "CanfdBlinkerTest",
             "CanfdDebug",
@@ -1930,6 +1932,64 @@
       "tgroup": "啟動設定",
       "ttitle": "Parked SPAS indicator test",
       "tdescr": "With SPAS enabled after reboot: 1/2 acknowledged continuous left/right, 3/4 acknowledged short-plus-hold. Parked coexistence comparisons on Ioniq5PE only: 5/6 continuous, 7/8 0.2-second pulse plus existing hold, 9/10 pulse only. 11/12 one packet per new stock receipt, ending 0.1s after lamp confirmation and at most 0.5s, then existing confirmed hold for a 10-second total. 13/14 repeat only SPAS after fresh stock reception for up to 10 seconds, without the existing hold. Coexistence tests send no ECU diagnostics. P, zero speed and inactive controls required throughout; 7/8/11/12/13/14 last 10 seconds total, others at most 3 seconds; coexistence cooldown is 30 seconds from start. Select 0 to cancel or before repeating. Resets at startup. 15/16: supplied-patch left/right parked comparison: APRK 1003, then 288301 after five controller frames, SPAS on even frames without waiting for replies. Uses actual controller frame/native packer, at most 10 seconds, 1001 restore on end or CAN/vehicle guard failure. 17/18: parked left/right 0x3C1 lever replay at 20Hz, max 10s; no APRK/SPAS, cancel on driver/input/CAN change."
+    },
+    {
+      "group": "시작",
+      "name": "CanfdBlinkerKick",
+      "title": "Panda/SPAS 방향지시등 출력",
+      "descr": "지원되는 카메라 SCC CAN-FD 배선만 사용합니다. 다음 주행 시작 시 적용됩니다.",
+      "egroup": "START",
+      "etitle": "Panda/SPAS indicator output",
+      "edescr": "Requires camera SCC CAN-FD wiring, verified SPAS and stalk signals. Enable before starting a drive. The driver lever takes priority.",
+      "cgroup": "启动设置",
+      "ctitle": "Panda/SPAS 转向灯输出",
+      "cdescr": "仅限摄像头 SCC CAN-FD 接线，需确认原车 SPAS 及拨杆信号。下一次行车启动生效，驾驶员拨杆优先。",
+      "tgroup": "啟動設定",
+      "ttitle": "Panda/SPAS 方向燈輸出",
+      "tdescr": "限鏡頭端 SCC CAN-FD 接線，需確認原車 SPAS 與撥桿訊號。預設關閉，開啟後下次行車啟動生效。駕駛撥桿優先。啟用期間停用外接方向燈輸出及舊版測試模式。",
+      "min": 0,
+      "max": 1,
+      "default": 0,
+      "risk": "high"
+    },
+    {
+      "group": "시작",
+      "name": "CanfdBlinkerKickMode",
+      "title": "Panda/SPAS 송신 방식",
+      "descr": "현재 펌웨어는 ECU 응답이 필요합니다. 피기백을 선택하면 출력이 중지됩니다.",
+      "egroup": "START",
+      "etitle": "Panda/SPAS send mode",
+      "edescr": "Requires ECU acknowledgement and stock traffic to stop. Piggyback requires different firmware and inhibits output on this build.",
+      "cgroup": "启动设置",
+      "ctitle": "Panda/SPAS 发送方式",
+      "cdescr": "默认需 ECU 应答并确认原车停止发送。本版固件不支持搭载，选用后停止输出。",
+      "tgroup": "啟動設定",
+      "ttitle": "Panda/SPAS 發送方式",
+      "tdescr": "預設需 ECU 確認且原廠停止傳送。本版韌體尚未支援搭載發送，選用後會停止輸出。",
+      "min": 0,
+      "max": 1,
+      "default": 0,
+      "risk": "high",
+      "control": "select",
+      "unit": 1,
+      "options": {
+        "ko": [
+          "ECU 응답 필수",
+          "피기백 미지원"
+        ],
+        "en": [
+          "ECU acknowledgement required",
+          "Piggyback unavailable"
+        ],
+        "zh": [
+          "必须有 ECU 应答",
+          "搭载发送（未支持）"
+        ],
+        "zh-tw": [
+          "需 ECU 回應",
+          "搭載發送（尚未支援）"
+        ]
+      }
     },
     {
       "group": "시작",

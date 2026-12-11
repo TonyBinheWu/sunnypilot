@@ -154,6 +154,7 @@ class HyundaiFlags(IntFlag):
   CANFD_CLUSTER_DIRECT_TX = 2 ** 27
 
   CANFD_SPAS_BLINKERS = 2 ** 28
+  CANFD_BLINKER_KICK = 2 ** 30
 
   PEDAL_INTERCEPTOR = 2 ** 29
 

@@ -24,6 +24,8 @@ def unavailable_reason(params):
       return "passive"
     if cp.brand != "hyundai" or cp.flags & HyundaiFlags.ENABLE_BLINKERS:
       return "spas_test_unavailable"
+    if cp.flags & HyundaiFlags.CANFD_BLINKER_KICK or params.get_bool("CanfdBlinkerKick"):
+      return "spas_test_unavailable"
     if not cp.flags & HyundaiFlags.CANFD_SPAS_BLINKERS:
       return "spas_setting_off" if not params.get_bool("CanfdBlinkerControl") else "spas_not_active"
   return None

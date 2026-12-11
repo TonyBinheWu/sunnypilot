@@ -140,7 +140,7 @@ class DesireHelper:
   def _update_params_periodic(self):
     if self.boundary_indicator_supported and (self.frame == 1 or self.frame % 20 == 0):
       mode = self.params.get_int("AutoBlinkerControl")
-      lamp_mode = mode in (1, 2) and not self.params.get_bool("CanfdBlinkerControl")
+      lamp_mode = mode in (1, 2) and not self.params.get_bool("CanfdBlinkerControl") and not self.params.get_bool("CanfdBlinkerKick")
       self.boundary_indicator_enabled = lamp_mode and self.params.get_bool("ManualLaneChangeIndicator")
       self.manual_turn_indicator_enabled = lamp_mode and self.params.get_bool("ManualTurnIndicator")
       self.model_desire_indicator_enabled = lamp_mode and self.params.get_bool("ModelDesireIndicator")

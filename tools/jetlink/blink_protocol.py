@@ -260,7 +260,7 @@ class Sender:
     available = (state.get('token') == self.token and state.get('available') is True and
                  now-self.clock_received < .5)
     if self.params is not None:
-      available = available and self.params.get_bool('IsOnroad') and not self.params.get_bool('CanfdBlinkerControl')
+      available = available and self.params.get_bool('IsOnroad') and not self.params.get_bool('CanfdBlinkerControl') and not self.params.get_bool('CanfdBlinkerKick')
     generation = state.get('generation')
     if generation != self.generation:
       self.generation = generation

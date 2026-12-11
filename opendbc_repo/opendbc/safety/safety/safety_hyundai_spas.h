@@ -51,6 +51,21 @@ static bool hyundai_spas_stock_ready(uint32_t now) {
   return ready;
 }
 
+// Require fresh, CRC-checked neutral lever feedback independently of the host.
+static bool hyundai_spas_stalk_ready(uint32_t now) {
+  return hyundai_spas_park_value[2] && (hyundai_spas_park_count[2] >= 3U) &&
+         (get_ts_elapsed(now, hyundai_spas_park_at[2]) < 500000U);
+}
+
+static void hyundai_spas_check_override(uint32_t now) {
+  if ((hyundai_spas_phase >= 1U) && (hyundai_spas_phase <= 5U) &&
+      (!hyundai_spas_stalk_ready(now) || !hyundai_spas_stock_idle)) {
+    // No resuming a revoked session on lever release. Recovery stays available.
+    hyundai_spas_phase = 0U;
+    hyundai_spas_patch_candidate = false;
+  }
+}
+
 static bool hyundai_spas_park_guard(uint32_t now) {
   bool ready = !controls_allowed && !vehicle_moving && !gas_pressed && (hyundai_spas_bus == 0);
   for (int i = 0; i < 3; i++) {
@@ -77,6 +92,7 @@ static bool hyundai_spas_park_ready(uint32_t now) {
 
 static void hyundai_spas_rx(const CANPacket_t *pkt, uint32_t now) {
   if (hyundai_spas_enabled && (GET_BUS(pkt) == hyundai_spas_bus)) {
+    hyundai_spas_check_override(now);
     int addr = GET_ADDR(pkt);
     if ((addr == 0xA0) || (addr == 0x35)) {
       int idx = (addr == 0xA0) ? 0 : 1;
@@ -147,6 +163,7 @@ static void hyundai_spas_rx(const CANPacket_t *pkt, uint32_t now) {
         }
       }
     }
+    hyundai_spas_check_override(now);
     if ((hyundai_spas_phase == 6U) && (!hyundai_spas_park_ready(now) || (get_ts_elapsed(now, hyundai_spas_trial_at) >= 10000000U))) {
       hyundai_spas_phase = 7U;  // revoked, cooldown cannot be refreshed by TX
     }
@@ -215,6 +232,7 @@ static bool hyundai_stalk_tx(const CANPacket_t *pkt, uint32_t now) {
 }
 
 static bool hyundai_spas_tx(const CANPacket_t *pkt, uint32_t now) {
+  hyundai_spas_check_override(now);
   bool ok = hyundai_spas_enabled && (GET_BUS(pkt) == hyundai_spas_bus) && !relay_malfunction;
   int addr = GET_ADDR(pkt);
   if ((addr == 0x7B1) && ok) {
@@ -228,7 +246,7 @@ static bool hyundai_spas_tx(const CANPacket_t *pkt, uint32_t now) {
       hyundai_spas_phase = (hyundai_spas_phase >= 6U) ? 7U : 0U;
       hyundai_spas_patch_candidate = false;
     } else if (ok && (cmd == 0x00031002U)) {
-      ok = (hyundai_spas_phase == 0U) && hyundai_spas_stock_ready(now);
+      ok = (hyundai_spas_phase == 0U) && hyundai_spas_stock_ready(now) && hyundai_spas_stock_idle && hyundai_spas_stalk_ready(now);
       if (ok) {
         hyundai_spas_phase = 1U;
         hyundai_spas_phase_at = hyundai_spas_started = hyundai_spas_alive = now;

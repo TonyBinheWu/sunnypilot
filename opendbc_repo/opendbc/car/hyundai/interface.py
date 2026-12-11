@@ -157,7 +157,13 @@ class CarInterface(CarInterfaceBase):
       if ret.flags & HyundaiFlags.ANGLE_CONTROL:
         ret.safetyConfigs[-1].safetyParam |= HyundaiSafetyFlags.CANFD_ANGLE_CONTROL.value
       from opendbc.car.hyundai.spas import compatible
-      if params.get_bool("CanfdBlinkerControl") and compatible(fingerprint, CAN.ECAN) and not ret.flags & HyundaiFlags.ENABLE_BLINKERS:
+      if params.get_bool("CanfdBlinkerKick"):
+        # An unsupported selection must never fall through to the legacy tests.
+        if (params.get_int("CanfdBlinkerKickMode") == 0 and camera_scc > 0 and CAN.ECAN % 4 == 0 and
+            compatible(fingerprint, CAN.ECAN) and fingerprint[CAN.ECAN].get(0x3C1) == 8 and not ret.flags & HyundaiFlags.ENABLE_BLINKERS):
+          ret.flags |= HyundaiFlags.CANFD_SPAS_BLINKERS.value | HyundaiFlags.CANFD_BLINKER_KICK.value
+          ret.safetyConfigs[-1].safetyParam |= HyundaiSafetyFlags.CANFD_SPAS_BLINKERS.value
+      elif params.get_bool("CanfdBlinkerControl") and compatible(fingerprint, CAN.ECAN) and not ret.flags & HyundaiFlags.ENABLE_BLINKERS:
         ret.flags |= HyundaiFlags.CANFD_SPAS_BLINKERS.value
         ret.safetyConfigs[-1].safetyParam |= HyundaiSafetyFlags.CANFD_SPAS_BLINKERS.value
 
