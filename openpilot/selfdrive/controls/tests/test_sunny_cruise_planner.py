@@ -54,6 +54,35 @@ def test_blended_curve_preview_and_explicit_acc_option(monkeypatch, camera, expe
   assert p.curve_speed.accel_offset == 0.
 
 
+@pytest.mark.parametrize('camera', [True, False])
+def test_dec_throttle_veto_precedes_comfort_slew(monkeypatch, camera):
+  planner, sm = setup_planner(monkeypatch, camera=camera)
+  sm['carState'].vEgo = 8.3
+  model = sm['modelV2']
+  model.action.shouldStop, model.action.desiredAcceleration = False, .15
+  for _ in range(30):
+    advance(sm)
+    planner.update(sm)
+  assert planner.longitudinal_mode == 'decAcc' and planner.output_a_target > 0.
+
+  for probability in (.23, .45, .46, .88, .36, .12):
+    advance(sm)
+    model.meta.disengagePredictions.gasPressProbs = [.1, probability]
+    previous = planner.prev_upper
+    planner.update(sm)
+    assert planner.camera_input_valid and not planner.output_should_stop
+    if probability <= .4:
+      assert not planner.allow_throttle and planner.output_a_target <= 0.
+      assert planner.speed_reason == 'modelCoast'
+    else:
+      assert planner.allow_throttle and planner.output_a_target <= previous + .05
+
+  advance(sm)
+  model.action.desiredAcceleration = -2.
+  planner.update(sm)
+  assert planner.output_a_target <= -2.
+
+
 def test_return_from_acc_starts_at_one_jerk_step(monkeypatch):
   p, sm = setup_planner(monkeypatch, dec=False)
   m, state = sm['modelV2'], sm['selfdriveState']

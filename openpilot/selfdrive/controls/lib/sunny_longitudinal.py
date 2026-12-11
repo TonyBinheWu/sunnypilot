@@ -18,6 +18,15 @@ def acc_comfort_limit(cp, speed, steer_angle_deg):
   return min(np.interp(speed, [0., 10., 25., 40.], [1.6, 1.2, .8, .6]), math.sqrt(max(0., total**2 - lateral**2)))
 
 
+def dec_coast_limit(previous_upper, upper, allow_throttle):
+  """Honor a throttle veto immediately. Restore acceleration at the normal slew rate."""
+  limit = min(previous_upper + .05, max(previous_upper - .05, upper))
+  if not allow_throttle:
+    # A throttle veto alone is not a stop request.
+    limit = min(limit, 0.)
+  return limit
+
+
 class _SignalFilter:
   def __init__(self, measurement_noise, process_noise, alpha, smoothing):
     self.noise, self.process_noise = measurement_noise, process_noise

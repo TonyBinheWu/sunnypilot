@@ -15,7 +15,7 @@ from openpilot.common.realtime import DT_MDL
 from openpilot.selfdrive.car.cruise import V_CRUISE_MAX, V_CRUISE_UNSET
 from openpilot.selfdrive.controls.lib.autospeed import get_cruise_accel
 from openpilot.selfdrive.controls.lib.longcontrol import LongCtrlState
-from openpilot.selfdrive.controls.lib.sunny_longitudinal import DynamicExperimentalControl, acc_comfort_limit
+from openpilot.selfdrive.controls.lib.sunny_longitudinal import DynamicExperimentalControl, acc_comfort_limit, dec_coast_limit
 from openpilot.selfdrive.controls.lib.upstream_mpc.long_mpc import STOP_DISTANCE, LongitudinalPlanSource, get_T_FOLLOW
 from openpilot.selfdrive.controls.lib.upstream_planner import (
   CONTROL_N_T_IDX, T_IDXS_MPC, LongitudinalPlanner, assisted_ceiling, camera_leads, get_accel_from_plan, model_throttle_limit,
@@ -200,7 +200,10 @@ class SunnyCruisePlanner(LongitudinalPlanner):
     self.speed_reason = {LongitudinalPlanSource.cruise: ceiling_reason, LongitudinalPlanSource.e2e: 'e2eCurve' if curve < 0. else 'e2e',
                          LongitudinalPlanSource.lead0: 'visionLead' if self.vision_only else 'lead0',
                          LongitudinalPlanSource.lead1: 'visionLead' if self.vision_only else 'lead1'}[self.plan_source]
-    self.prev_upper = float(np.clip(upper, self.prev_upper - .05, self.prev_upper + .05))
+    if dec_active and active and not reset:
+      self.prev_upper = dec_coast_limit(self.prev_upper, upper, self.allow_throttle)
+    else:
+      self.prev_upper = float(np.clip(upper, self.prev_upper - .05, self.prev_upper + .05))
     if target > self.prev_upper:
       self.speed_reason = 'accComfort' if self.allow_throttle else 'modelCoast'
     self.output_a_target = float(np.clip(target, ACCEL_MIN, self.prev_upper))
