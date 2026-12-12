@@ -10,6 +10,7 @@ from msgq.visionipc import VisionIpcClient, VisionStreamType
 
 
 from openpilot.common.params import Params
+from openpilot.selfdrive.selfdrived.steering_disturbance import SteeringDisturbanceMonitor
 from openpilot.common.impact_dashcam import ImpactDashcam
 from openpilot.common.realtime import config_realtime_process, Priority, Ratekeeper, DT_CTRL
 from openpilot.common.swaglog import cloudlog
@@ -61,6 +62,7 @@ class SelfdriveD:
     self.params = Params()
     self.impact_dashcam = ImpactDashcam(self.params, Params("/dev/shm/params"))
     self.impact_detector = ImpactDetector()
+    self.steering_disturbance = SteeringDisturbanceMonitor()
 
     # Ensure the current branch is cached, otherwise the first cycle lags
     get_build_metadata()
@@ -537,6 +539,10 @@ class SelfdriveD:
       self.last_steering_pressed_frame = self.sm.frame
     recent_steer_pressed = (self.sm.frame - self.last_steering_pressed_frame)*DT_CTRL < 2.0
     controlstate = self.sm['controlsState']
+    if self.CP.carFingerprint == "KIA_EV6" and self.CP.steerControlType == "torque":
+      active = self.sm['carControl'].latActive and self.sm.all_checks(['carControl', 'controlsState'])
+      if self.steering_disturbance.update(self.car_state_time_s, CS, active, controlstate.desiredCurvature):
+        self.events.add(EventName.steeringDisturbance)
     lac = getattr(controlstate.lateralControlState, controlstate.lateralControlState.which())
     if lac.active and not recent_steer_pressed and not self.CP.notCar:
       clipped_speed = max(CS.vEgo, 0.3)

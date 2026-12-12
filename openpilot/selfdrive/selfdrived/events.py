@@ -1029,6 +1029,13 @@ EVENTS: dict[int, dict[str, Alert | AlertCallbackType]] = {
     ET.PERMANENT: NormalPermanentAlert("CAN Controller Fault: Check Connections"),
   },
 
+  EventName.steeringDisturbance: {
+    ET.WARNING: Alert(
+      "Take Control", "Rapid steering wheel movement",
+      AlertStatus.userPrompt, AlertSize.mid,
+      Priority.MID, VisualAlert.steerRequired, AudibleAlert.prompt, 2.),
+  },
+
   EventName.stockSccFault: {
     ET.IMMEDIATE_DISABLE: ImmediateDisableAlert("Front Safety System Fault"),
     ET.NO_ENTRY: NoEntryAlert("Front Safety System Fault: Check Vehicle"),

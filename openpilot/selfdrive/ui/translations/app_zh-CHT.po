@@ -3160,3 +3160,6 @@ msgstr "管理下載檔失敗"
 #: openpilot/selfdrive/ui/onroad/reality_scene.py
 msgid "Rear"
 msgstr "後方"
+
+msgid "Rapid steering wheel movement"
+msgstr "方向盤快速擺動"
