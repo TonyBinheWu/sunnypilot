@@ -1,0 +1,32 @@
+name: ETCW TW offline preview
+
+on:
+  push:
+    branches: ['codex/etcw-tw-preview-1']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  offline:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install pytest "numpy>=2,<3" pycapnp zstandard
+      - name: Test synthetic ETCW replay, decoder, timing and power faults
+        env:
+          PYTHONPATH: .:opendbc_repo
+          PYTEST_DISABLE_PLUGIN_AUTOLOAD: '1'
+        run: >-
+          python -m pytest -c /dev/null --rootdir=. --noconftest -q
+          tools/dual_track/etcw_tw/test_preview.py
+          tools/dual_track/test_log_report.py
+          tools/dual_track/test_replay.py
+          openpilot/selfdrive/modeld/tests/test_egpu_power_guard.py
