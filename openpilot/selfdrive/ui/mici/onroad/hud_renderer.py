@@ -38,11 +38,7 @@ CRUISE_DISABLED_CHAR = '–'
 
 SET_SPEED_PERSISTENCE = 2.5  # seconds
 DEFAULT_MAX_LAT_ACCEL = 3.0  # m/s^2
-CRUISE_SPEED_ANIMATION_START = 120
-CRUISE_SPEED_ANIMATION_MAX = 100
-CRUISE_SPEED_ANIMATION_STEP = 12
-CRUISE_SPEED_ANIMATION_START_SIZE = 96
-CRUISE_SPEED_ANIMATION_TARGET_SIZE = HUD_LAYOUT["cruise_font"]
+CRUISE_SPEED_ANIMATION_DURATION = .5
 
 @dataclass(frozen=True)
 class SetSpeedOverrideState:
@@ -176,6 +172,16 @@ class TurnIntent(Widget):
       self._turn_intent_rotation_filter.update(0)
 
 
+def speed_label(font, text, size, left, right, anchor, *, centered=False):
+  """Bound the painted digits, including three-digit imperial/metric values."""
+  bounds = measure_text_cached(font, text, size)
+  if bounds.x > right-left:
+    size = max(1, int(size*(right-left)/bounds.x))
+    bounds = measure_text_cached(font, text, size)
+  preferred = anchor - (bounds.x*.5 if centered else 0)
+  return size, max(left, min(preferred, right-bounds.x)), bounds.y
+
+
 class HudRenderer(Widget):
   reality_hud = False
 
@@ -228,7 +234,6 @@ class HudRenderer(Widget):
     self._debug_traffic_light = False
 
     self._cruise_speed_text_last = ""
-    self._cruise_speed_animation_text = ""
     self._cruise_speed_animation_time = -1
 
   def set_wheel_critical_icon(self, critical: bool):
@@ -251,6 +256,7 @@ class HudRenderer(Widget):
     self._wheel_y_filter.update(0)
     sm = ui_state.sm
     if sm.recv_frame["carState"] < ui_state.started_frame:
+      self._update_cruise_speed_animation("--")
       self.is_cruise_set = False
       self.set_speed = SET_SPEED_NA
       self.speed = 0.0
@@ -408,58 +414,24 @@ class HudRenderer(Widget):
       return
 
     self._cruise_speed_text_last = cruise_text
-    if cruise_text == "--":
-      return
-
-    self._cruise_speed_animation_text = cruise_text
-    self._cruise_speed_animation_time = CRUISE_SPEED_ANIMATION_START
+    self._cruise_speed_animation_time = 0. if cruise_text == "--" else CRUISE_SPEED_ANIMATION_DURATION
     self._cruise_speed_animation_started = time.monotonic()
 
   def _draw_cruise_speed_animation(self, rect: rl.Rectangle) -> None:
-    if self._cruise_speed_animation_time <= 0 or not self._cruise_speed_animation_text:
+    # Emphasize the new set point inside its slot without painting a second
+    # moving copy of the number over the road, current speed or gear.
+    if self._cruise_speed_animation_time <= 0:
       return
-
     elapsed = time.monotonic() - self._cruise_speed_animation_started
-    self._cruise_speed_animation_time = max(0.0, CRUISE_SPEED_ANIMATION_START - CRUISE_SPEED_ANIMATION_STEP * (1.0 + elapsed * 20.0))
-    if elapsed >= 0.5:
-      return
-    animation_time = self._cruise_speed_animation_time
-    interpolation_time = min(animation_time, CRUISE_SPEED_ANIMATION_MAX)
-
-    panel_x = rect.x + 10.0
-    panel_y = rect.y + rect.height - self._speed_panel.height - 10.0
-    start_x = rect.x + rect.width * 0.5
-    start_y = rect.y + rect.height * 0.45
-    target_x = panel_x + self._speed_panel.width * 0.76 + HUD_LAYOUT["hud_x"] + HUD_LAYOUT["cruise_x"]
-    target_y = panel_y + self._speed_panel.height * 0.33 + HUD_LAYOUT["hud_y"] + HUD_LAYOUT["cruise_y"]
-
-    x = int((start_x * interpolation_time + target_x * (CRUISE_SPEED_ANIMATION_MAX - interpolation_time)) /
-            CRUISE_SPEED_ANIMATION_MAX)
-    y = int((start_y * interpolation_time + target_y * (CRUISE_SPEED_ANIMATION_MAX - interpolation_time)) /
-            CRUISE_SPEED_ANIMATION_MAX)
-    font_size = int((CRUISE_SPEED_ANIMATION_START_SIZE * interpolation_time +
-                     CRUISE_SPEED_ANIMATION_TARGET_SIZE * (CRUISE_SPEED_ANIMATION_MAX - interpolation_time)) /
-                    CRUISE_SPEED_ANIMATION_MAX)
-
-    if animation_time >= CRUISE_SPEED_ANIMATION_MAX:
-      border_width = 3.0
-      shadow_offset = 3.0
-    else:
-      border_width = 1.0
-      shadow_offset = 0.0
-
-    draw_text_ui_style(
-      self._cruise_speed_animation_text,
-      x,
-      y,
-      font_size,
-      rl.Color(0, 255, 0, 230),
-      font=self._font_display,
-      border_width=border_width,
-      shadow_offset=shadow_offset,
-      align="center",
-      y_offset=0.0,
-    )
+    self._cruise_speed_animation_time = max(0., CRUISE_SPEED_ANIMATION_DURATION - elapsed)
+    if self._cruise_speed_animation_time:
+      remaining = self._cruise_speed_animation_time / CRUISE_SPEED_ANIMATION_DURATION
+      width = 60 * remaining
+      y = rect.y + rect.height - 49 + HUD_LAYOUT["hud_y"] + HUD_LAYOUT["cruise_y"]
+      # Full pane only. The 100 px driver column and 100 px gear column
+      # sit to the right of the 64 px cruise slot plus 6 px padding.
+      bar = rl.Rectangle(rect.x + rect.width - 200 - 38 - width/2, y, width, 3)
+      rl.draw_rectangle_rounded(bar, .9, 3, (98, 228, 220, round(245*remaining)))
 
   def _draw_steering_wheel(self, rect: rl.Rectangle) -> None:
     wheel_txt = self._txt_wheel_critical if self._show_wheel_critical else self._txt_wheel
@@ -800,11 +772,13 @@ class HudRenderer(Widget):
 
     cur_text = str(cur_speed_int)
 
-    cur_font = HUD_LAYOUT["speed_font"]
-    cur_size = measure_text_cached(self._font_display, cur_text, cur_font)
-    cur_x = panel_x + 18 + HUD_LAYOUT["speed_x"]
-
-    cur_y = int(panel_y + panel_h * 0.48 - cur_size.y * 0.5) - 2 + HUD_LAYOUT["speed_y"]
+    from openpilot.selfdrive.ui.device_design import compact_stack
+    # Keep the original custom offsets inside non-overlapping slots. Leave
+    # room for the styled glyph outlines and the status column on the right.
+    status_x = compact_stack(rect)[1].x
+    cur_font, cur_x, cur_height = speed_label(self._font_display, cur_text, HUD_LAYOUT["speed_font"],
+                                               panel_x+12, status_x-79, panel_x+18+HUD_LAYOUT["speed_x"])
+    cur_y = int(panel_y + panel_h*.48 - cur_height*.5) - 2 + HUD_LAYOUT["speed_y"]
 
     draw_text_ui_style(cur_text, cur_x, cur_y, cur_font, rl.WHITE, font=self._font_display, border_width=2.0, shadow_offset=3.0, align="left_top", y_offset=0.0)
 
@@ -824,10 +798,9 @@ class HudRenderer(Widget):
       if self._debug_speed_panel:
         set_text = str(123)
 
-      set_font = HUD_LAYOUT["cruise_font"]
-      set_size = measure_text_cached(self._font_display, set_text, set_font)
-      set_x = int(panel_x + panel_w * 0.76 - set_size.x * 0.5) + HUD_LAYOUT["cruise_x"]
-      set_y = int(panel_y + panel_h * 0.33 - set_size.y * 0.5) + HUD_LAYOUT["cruise_y"]
+      set_font, set_x, set_height = speed_label(self._font_display, set_text, HUD_LAYOUT["cruise_font"],
+                                                  status_x-70, status_x-6, panel_x + panel_w*.76 + HUD_LAYOUT["cruise_x"], centered=True)
+      set_y = int(panel_y + panel_h*.33 - set_height*.5) + HUD_LAYOUT["cruise_y"]
       draw_text_ui_style(set_text, set_x, set_y, set_font, set_color, font=self._font_display, border_width=1.0, shadow_offset=3.0, align="left_top", y_offset=0.0)
       if ov.active:
         set_speed = ov.speed_kph
@@ -922,8 +895,9 @@ class HudRenderer(Widget):
         caption(column, navi_label, 14, navi_color, centered=True)
       else:
         x = int(panel_x + panel_w * 0.60 - 26)
-        y = int(panel_y + panel_h * 0.82)
-        draw_text_ui_style(navi_label, x, y, 26, navi_color, font=self._font_display, border_width=1., shadow_offset=8.,
+        size, x, height = speed_label(self._font_display, navi_label, 24, rect.x+149, status.x-10, x)
+        y = min(int(panel_y + panel_h * 0.82), rect.y+rect.height-height-3)
+        draw_text_ui_style(navi_label, x, y, size, navi_color, font=self._font_display, border_width=1., shadow_offset=8.,
                            align="left_top", y_offset=0.)
 
   def _get_driving_mode_text_and_color(self) -> tuple[str, rl.Color]:

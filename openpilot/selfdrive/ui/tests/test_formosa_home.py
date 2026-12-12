@@ -160,3 +160,24 @@ def test_gear_requires_current_can_state(monkeypatch, state, valid, timeout, sta
   sm.recv_frame["carState"], sm.logMonoTime["carState"] = 10, round(stamp*1e9)
   monkeypatch.setattr(hud_renderer, "ui_state", state)
   assert hud_renderer.HudRenderer._get_gear_text(None, 100.) == expected
+
+
+@pytest.mark.parametrize("count", [1, 2, 3])
+@pytest.mark.parametrize("offset", [-185, 0, 164])
+@pytest.mark.parametrize("panel_x", [4, 10, 54])
+def test_c4_camera_values_fit_before_status_at_layout_extremes(monkeypatch, count, offset, panel_x):
+  from openpilot.selfdrive.ui.device_design import compact_stack
+  from openpilot.selfdrive.ui.mici.onroad import hud_renderer as hud
+
+  def measure(font, text, size):
+    return NS(x=len(text)*size*.76, y=size*1.16)
+
+  monkeypatch.setattr(hud, "measure_text_cached", measure)
+  x = compact_stack(rl.Rectangle(0, 0, 476, 240))[1].x
+  speed, cruise = "8"*count, "110"
+  fs, left, _ = hud.speed_label(None, speed, 88, panel_x+12, x-79, panel_x+18+offset)
+  fc, middle, _ = hud.speed_label(None, cruise, 48, x-70, x-6, panel_x+233+offset, centered=True)
+  assert fs >= 50 and fc >= 24
+  assert left >= panel_x+12
+  assert left + measure(None, speed, fs).x + 8 <= middle
+  assert middle + measure(None, cruise, fc).x + 5 <= x

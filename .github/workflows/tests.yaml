@@ -337,6 +337,7 @@ jobs:
           openpilot/selfdrive/ui/tests/test_c4_chase_scene.py
           openpilot/selfdrive/ui/tests/test_formosa_home.py
           openpilot/selfdrive/ui/tests/test_navigation_status.py
+          openpilot/selfdrive/ui/tests/test_overlay_cache.py
           openpilot/selfdrive/ui/tests/test_mici_road_view_mode.py
           openpilot/selfdrive/ui/mici/tests/test_vision_renderer.py
           openpilot/selfdrive/ui/tests/test_dm_preview.py

@@ -217,6 +217,8 @@ def test_speed_popup_duration_does_not_depend_on_paint_cadence(layer_env, family
   constants = [n for n in tree.body if isinstance(n, ast.Assign) and
                any(isinstance(t, ast.Name) and t.id.startswith('CRUISE_SPEED_ANIMATION_') for t in n.targets)]
   draws = []
+  if family.startswith('mici'):
+    rl.draw_rectangle_rounded.side_effect = lambda box, *args: draws.append((box.x, box.y, box.width))
   from openpilot.selfdrive.ui.layout_profile import defaults
   layout = defaults()['devices']['c4' if family.startswith('mici') else 'c3x']
   namespace = {'rl': rl, 'HUD_LAYOUT': layout, 'COLORS': SimpleNamespace(CARROT_GREEN=rl.GREEN), 'time': SimpleNamespace(monotonic=lambda: clock.now),
@@ -229,10 +231,13 @@ def test_speed_popup_duration_does_not_depend_on_paint_cadence(layer_env, family
                                _txt_speed_bg=SimpleNamespace(width=350, height=150))
     clock.now = 10.0
     namespace['_update_cruise_speed_animation'](renderer, '80')
-    rect = rl.Rectangle(0, 0, 2160, 1080)
+    rect = rl.Rectangle(0, 0, 476, 240) if family.startswith('mici') else rl.Rectangle(0, 0, 2160, 1080)
     for i in range(round(.2 / period)+1):
       clock.now = 10.0 + i*period
       namespace['_draw_cruise_speed_animation'](renderer, rect)
+    if family.startswith('mici'):
+      x, y, w = draws[-1]
+      assert 206 <= x < x + w < 276 and 180 <= y < 200
     midpoints.append(draws[-1])
     before = len(draws)
     clock.now = 10.5
