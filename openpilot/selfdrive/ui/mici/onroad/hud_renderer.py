@@ -3,7 +3,6 @@ import time
 import numpy as np
 import pyray as rl
 from dataclasses import dataclass
-from typing import Optional
 from openpilot.common.constants import CV
 from openpilot.selfdrive.ui.layout_profile import device_layout
 from openpilot.selfdrive.carrot.deceleration_source import (
@@ -13,7 +12,7 @@ from openpilot.selfdrive.carrot.deceleration_source import (
 )
 # from openpilot.selfdrive.ui.mici.onroad.torque_bar import TorqueBar # 아이콘에 토크 적용: 토크바 미사용
 from openpilot.selfdrive.ui.mici.onroad import blend_colors
-from openpilot.selfdrive.ui.ui_state import ui_state, UIStatus
+from openpilot.selfdrive.ui.ui_state import ui_state
 from openpilot.system.hardware.usbgpu import usbgpu_badge_state
 from openpilot.system.ui.lib.application import gui_app, FontWeight
 from openpilot.system.ui.lib.multilang import tr
@@ -340,7 +339,7 @@ class HudRenderer(Widget):
   def _draw_egpu_badge(self, rect: rl.Rectangle) -> None:
     # Keep runtime state visible while the shared USB hub re-enumerates; a
     # transient missing sysfs sample must not hide loading or failure details.
-    if not (getattr(ui_state, 'jetlink_badge', None) or getattr(ui_state, 'usbgpu_delivery_badge', None) or
+    if not (ui_state.local_fallback or getattr(ui_state, 'jetlink_badge', None) or getattr(ui_state, 'usbgpu_delivery_badge', None) or
             ui_state.usbgpu_present or ui_state.usbgpu_active or
             ui_state.usbgpu_loading or ui_state.usbgpu_startup_failed):
       return
@@ -358,9 +357,22 @@ class HudRenderer(Widget):
       text, state = ui_state.jetlink_badge
     if getattr(ui_state, 'usbgpu_recovery_badge', None) and not ui_state.usbgpu_active:
       text, state = ui_state.usbgpu_recovery_badge
+    if state == "active" and ui_state.egpu_label:
+      text = ui_state.egpu_label
+    if ui_state.local_fallback:
+      text, state = tr("Switched to local model"), 'loading'
     font = gui_app.font(FontWeight.DISPLAY) if not text.isascii() else self._font_semi_bold
     font_size = 22
     text_size = measure_text_cached(font, text, font_size)
+    if state == "active" and ui_state.egpu_label and text_size.x > rect.width * .34:
+      # Preserve the power domain and measured reserve on narrow C4 layouts.
+      tail = text.partition(' IN ')[2]
+      text = 'eGPU IN ' + tail if tail else 'eGPU ' + ' '.join(word for word in text.split() if word.endswith('W') or word.startswith('R'))
+      font_size = 18
+      text_size = measure_text_cached(font, text, font_size)
+    if state == "active" and text_size.x > rect.width * .34:
+      text = tr("eGPU")
+      text_size = measure_text_cached(font, text, font_size)
     pad_x, pad_y = 10, 5
     badge_w = text_size.x + pad_x * 2
     badge = rl.Rectangle(

@@ -6,7 +6,9 @@ from openpilot.selfdrive.modeld import sunny_worker as worker
 
 
 def test_chestnut_worker_warms_and_serves_only_the_selected_driving_model(monkeypatch):
-  engine = Mock(chestnut=True, adapter=SimpleNamespace(_road_key='road', _wide_key='wide', numpy_inputs={'nav_map': None}))
+  adapter = SimpleNamespace(_road_key='road', _wide_key='wide', numpy_inputs={'nav_map': None},
+                            nv12_info=(2, 2, 1, 16), is_native=True, frame_copy_size=6, warp_frame_size=6)
+  engine = Mock(chestnut=True, adapter=adapter)
   engine.run.return_value = {'trajectory': 'driving output'}
   connection = Mock()
   connection.recv.side_effect = ['reset', ({}, {}), EOFError]
@@ -25,7 +27,12 @@ def test_chestnut_worker_warms_and_serves_only_the_selected_driving_model(monkey
   worker.main()
   worker.load_engine.assert_called_once_with('driving-model', 2, 2)
   assert engine.run.call_count == 4 and engine.reset.call_count == 2
-  assert connection.send.call_args_list == [call((True, ['nav_map'])), call((True, None)), call((True, engine.run.return_value))]
+  ready = {'views': ['nav_map'], 'camera_bytes': 6}
+  assert connection.send.call_args_list == [call((True, ready)), call((True, None)), call((True, engine.run.return_value))]
+  assert engine.power_guard.check.call_count == 6
+  frames = engine.run.call_args.args[0]
+  assert [len(frames[k]) for k in ('road', 'wide')] == [6, 6]
+  assert frames['wide'].ctypes.data - frames['road'].ctypes.data == 16
   workload.assert_called_once_with(gpu, 'driving-model')
   workload.return_value.completed.assert_called_once()
   shared_owner.open.assert_not_called()

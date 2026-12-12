@@ -513,6 +513,7 @@ def live_timing(selected, worker_started_ns, output_ready_ns, slot=None):
 
 
 def load_adapter(config, *, startup_path=None):
+  check_accessory_profile(config)
   settings = dict(config['inference'])
   if settings.pop('variant', 'selected') != 'selected':
     raise ValueError('Only the selected Alpamayo variant exists')
@@ -627,6 +628,15 @@ def warmup_adapter(adapter):
   inputs.static_dirty = inputs.rotary_dirty = True
   elapsed = (time.monotonic() - started) * 1000
   print(f'Alpamayo startup: captured camera uploads {warmed} calls in {elapsed:.0f} ms', file=sys.stderr, flush=True)
+
+
+def check_accessory_profile(config):
+  # The signed graph cache hashes selected/*.py. Gate the incompatible recipe
+  # outside that package, before construction or GPU access.
+  from openpilot.selfdrive.modeld.egpu_power_guard import MAX_PPT_W, PowerFault
+  requested = config['inference'].get('power_limit_w', 144)
+  if type(requested) is not int or requested > MAX_PPT_W or requested < 100:
+    raise PowerFault('Alpamayo profile incompatible with accessory power budget')
 
 
 def worker(config, directory, handoff):

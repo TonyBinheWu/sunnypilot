@@ -104,6 +104,8 @@ def test_pinned_cpu_inputs_precede_first_gpu_access(tmp_path, monkeypatch):
   monkeypatch.setattr(inputs, 'supports_prepared_inputs', lambda root: True)
   monkeypatch.setattr(frozen, 'environment', lambda *_: events.append('environment'))
   monkeypatch.setattr(inference, 'verify_nvidia_source', lambda: events.append('verify'))
+  # The adapter-order test never touches a device and models a separately powered bench.
+  monkeypatch.setattr('openpilot.selfdrive.modeld.egpu_power_guard.MAX_PPT_W', 144)
   monkeypatch.setitem(sys.modules, 'tinygrad', None)
   monkeypatch.setitem(sys.modules, 'torch', SimpleNamespace(set_num_threads=lambda n: events.append(('threads', n))))
   def cpu_assets(root, pinned):

@@ -14,6 +14,7 @@ import zipfile
 from functools import lru_cache
 
 from openpilot.common import big_model_catalog as library
+from openpilot.common.device_inference import STANDARD_ONLY
 from openpilot.common.model_download import copy_download, notify
 
 # Plain kernels retain their build metadata. The loader uses the tinygrad submodule
@@ -344,7 +345,7 @@ def lat2v_park_block(params):
 
 
 def lat2v_install_requested(started, params, _CP):
-  if started:
+  if started or STANDARD_ONLY:
     return False
   request = lat2v_request()
   return bool((request or etcw_prepare_needed()) and lat2v_supported() and lat2v_park_block(params) is None)
@@ -386,8 +387,8 @@ def choose_drive_fallback():
 
 @lru_cache(maxsize=1)
 def _lat2v_session_ready():
-  from openpilot.selfdrive.alpamayo.install import ready
-  return key_for(True, boot=True) == LAT2V and not internal_primary(boot=True) and lat2v_supported() and ready()
+  from openpilot.selfdrive.alpamayo.install import accessory_ready
+  return key_for(True, boot=True) == LAT2V and not internal_primary(boot=True) and lat2v_supported() and accessory_ready()
 
 
 def lat2v_enabled(started, _params, CP):
@@ -466,6 +467,10 @@ def freeze_boot():
 
 
 def internal_primary(boot=False):
+  # Preserve both saved model choices. This candidate only changes the
+  # effective boot role on physical devices, including after a settings sync.
+  if boot and STANDARD_ONLY:
+    return True
   selection = prefs(boot)
   # The retired second-driving-model mode ran the selected small model as primary.
   return selection.get('primary', 'internal' if selection.get('assistant') is True else 'auto') == 'internal'

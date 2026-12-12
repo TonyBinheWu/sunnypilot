@@ -169,7 +169,7 @@ def test_startup_report_request_without_gpu_work(present, compiled, failed, pend
     def put(self, key, value):
       values[key] = value
     put_bool = put
-  namespace = {'Params': Params, 'cloudlog': SimpleNamespace(warning=lambda *a: None, exception=lambda *a: None),
+  namespace = {'SIMULATION': False, 'Params': Params, 'cloudlog': SimpleNamespace(warning=lambda *a: None, exception=lambda *a: None),
                'USBGPU_TMUX_ERROR_REASON': 'egpu_error', 'usbgpu_present': lambda: present,
                'usbgpu_compiled_path': lambda: 'model.pkl' if compiled else None}
   exec(compile(ast.Module(body=[queue, main], type_ignores=[]), str(source), 'exec'), namespace)

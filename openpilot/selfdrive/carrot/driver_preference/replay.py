@@ -26,7 +26,8 @@ def fit(x, y, device, *, weights=None, steps=128):
   if device == 'CPU':
     w = initial.copy()
   else:
-    from tinygrad import Tensor
+    from tinygrad import Device, Tensor
+    guard = Device[device].carrot_power_guard
     w = Tensor(initial, device=device).contiguous().realize()
   rng = np.random.default_rng(814)
   for _ in range(steps):
@@ -38,6 +39,7 @@ def fit(x, y, device, *, weights=None, steps=128):
       grad = inputs.T @ (err / np.sqrt(1 + err * err)) / len(inputs) + 0.004 * w
       w -= 0.08 * grad
       continue
+    guard.check()
     inputs = Tensor(x[ix], device=device)
     target = Tensor(y[ix], device=device)
     err = (inputs * w).sum(axis=1) - target
@@ -160,7 +162,8 @@ def training_device():
   from openpilot.selfdrive.modeld.egpu_power import configure_chestnut_power
   from openpilot.selfdrive.alpamayo.install import LLVM_FILE
 
-  configure_chestnut_power()
+  from openpilot.selfdrive.modeld.egpu_power_guard import attach
+  cap = configure_chestnut_power()
   root = storage()
   cache = root / 'driver-preference-runtime'
   if 'tinygrad' in sys.modules:
@@ -199,6 +202,7 @@ def training_device():
   gpu = Device['AMD']
   if not gpu.is_usb() or gpu.arch != 'gfx1200':
     raise RuntimeError('usb_gfx1200_required')
+  gpu.carrot_power_guard = attach(gpu, cap)
   return 'AMD'
 
 

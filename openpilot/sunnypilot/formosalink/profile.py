@@ -12,7 +12,7 @@ class CarrotStatusProvider:
     from openpilot.common.params import Params
     from openpilot.cereal import messaging
     self.params = Params()
-    self.sm = messaging.SubMaster(["deviceState", "carState", "pandaStates"])
+    self.sm = messaging.SubMaster(["deviceState", "carState", "pandaStates", "modelV2"])
     self.session = str(uuid.uuid4())
 
   def capture(self):
@@ -26,6 +26,11 @@ class CarrotStatusProvider:
     health = collect_health(self.sm, "unknown")
     if health["health_valid"]:
       add_carrot_usb_status(health, get_usbgpu_device())
+      if self.sm['deviceState'].started:
+        from openpilot.common.driving_source import source
+        from openpilot.sunnypilot.formosalink.device_health import add_driving_status
+        now = time.monotonic()
+        add_driving_status(health, source(self.sm, now), now)
     from openpilot.sunnypilot.formosalink.camera_status import snapshot as camera_snapshot
     return {"version": 1, "session": self.session, "sampled_at": time.time(), "offroad": parked, "remote_enabled": False,
             "catalog_revision": catalog_hash, "revision": revision({"catalog": catalog_hash, "values": {}}),

@@ -65,9 +65,9 @@ def main():
   runtime = pkl.parent / ('runtime-' + manifest['runtime']['sha256'][:16])
   sys.path.insert(0, str(runtime))
   os.environ.update(DEV='USB+AMD:LLVM', GMMU='0', JIT_BATCH_SIZE='0')
-  from openpilot.selfdrive.modeld.egpu_power import configure_chestnut_power, n16_chestnut_runtime
-  if n16_chestnut_runtime(manifest):
-    configure_chestnut_power()
+  from openpilot.selfdrive.modeld.egpu_power import configure_chestnut_power
+  from openpilot.selfdrive.modeld.egpu_power_guard import attach
+  cap = configure_chestnut_power()
   import numpy as np
   from openpilot.selfdrive.modeld.output_validation import validate_compiled_output
   generic = manifest['format'] == 'comma-generic-onnx'
@@ -89,6 +89,7 @@ def main():
   from openpilot.common.swaglog import cloudlog
   from openpilot.system.camerad.cameras.nv12_info import get_nv12_info
 
+  guard = attach(Device['AMD'], cap)
   progress.mark('load_model')
   jits = load_artifact(pkl, manifest.get('serialization', 'oob-v1'))
   if not generic and ('run_policy' in jits or 'run_model' not in jits):
@@ -166,10 +167,12 @@ def main():
           raise ValueError('invalid model worker command')
         progress.frame += 1
         started, cpu_started = time.monotonic(), time.thread_time()
+        guard.check()
         if generic:
           result = recovery.run()
           dispatched = time.monotonic()
           if result is None:
+            guard.check()
             # Shared output and original publication timestamps remain untouched.
             control.write(b'0\n')
             control.flush()
@@ -181,6 +184,7 @@ def main():
           dispatched = time.monotonic()
           progress.mark('output_read')
           result = outs.numpy().reshape(-1)
+        guard.check()
         validate_compiled_output(result, count)
         progress.mark('publish')
         output[:] = result
@@ -190,7 +194,7 @@ def main():
         progress.mark('idle')
         # Timings include transfers/synchronization; these are not pure GPU
         # kernel durations. Keep the pipe protocol and the compiled graph intact.
-        workload.completed(started, finished)
+        workload.completed(started, finished, power=guard.last)
         diagnostics.record(context={'gpu_arch': manifest['gpu_arch'], 'format': manifest['format'],
                                     'camera_width': width, 'camera_height': height, 'input_bytes': input_bytes,
                                     'warp_backend': 'qcom' if generic and isinstance(adapter, LocalWarpRuntime) else 'amd',

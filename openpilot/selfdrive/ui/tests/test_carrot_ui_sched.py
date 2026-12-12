@@ -209,3 +209,25 @@ def test_c4_display_yields_to_model_and_recovers_after_stable_updates(fault):
   bus.recv_time["modelV2"] = now
   assert rate.target(True, bus, now) == 20
   assert rate.target(False, bus, now) == 60
+
+
+def test_stopped_display_needs_fresh_coherent_can_and_yields_to_model():
+  class Bus(dict):
+    valid = {"modelV2": True, "carState": True}
+    alive = valid.copy()
+    recv_time = {"modelV2": 2., "carState": 2.}
+  car = types.SimpleNamespace(canValid=True, standstill=True, vEgo=0.)
+  bus = Bus(modelV2=types.SimpleNamespace(modelExecutionTime=.025, frameDropPerc=0), carState=car)
+  rate = cus.C4DisplayRate()
+  rate.healthy_since = 0.
+  assert rate.target(True, bus, 2.) == 30
+  car.vEgo = .5
+  assert rate.target(True, bus, 2.) == 60
+  car.vEgo, car.canValid = 0., False
+  assert rate.target(True, bus, 2.) == 60
+  car.canValid = True
+  bus.recv_time['carState'] = 1.
+  assert rate.target(True, bus, 2.) == 60
+  bus.recv_time['carState'] = 2.
+  bus['modelV2'].modelExecutionTime = .05
+  assert rate.target(True, bus, 2.) == 20

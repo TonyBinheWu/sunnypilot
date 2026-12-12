@@ -347,7 +347,9 @@ def record_failure(path: Path, error: BaseException | str, phase: str, *, valida
   value = json.loads((path.parent / 'installed.json').read_text())
   runtime_sha = value['runtime'].get('sha256') if isinstance(value.get('runtime'), dict) else None
   probe_timeout = validation_probe and usb_transfer_timeout(detail, runtime_sha)
-  transient = (probe_timeout or usbgpu_pcie_not_ready(error) or isinstance(error, (TimeoutError, BrokenPipeError)) or
+  transient = (terminal_error_line(detail).startswith(('openpilot.selfdrive.modeld.egpu_power_guard.PowerFault: Chestnut interlock: ',
+                                                       'Chestnut interlock: '))
+               or probe_timeout or usbgpu_pcie_not_ready(error) or isinstance(error, (TimeoutError, BrokenPipeError)) or
                gpu_worker_busy(detail) or
                gpu_transport_failure(detail) or
                gpu_usb_link_failure(detail, value) or

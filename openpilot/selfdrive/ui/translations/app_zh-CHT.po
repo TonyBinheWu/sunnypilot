@@ -2114,6 +2114,9 @@ msgstr "USB 連線速度 {speed} Mbps"
 msgid "eGPU REBOOT"
 msgstr "外接 GPU 須重啟"
 
+msgid "Switched to local model"
+msgstr "已切換至本機安全模式"
+
 msgid "eGPU ERROR"
 msgstr "外接 GPU 錯誤"
 

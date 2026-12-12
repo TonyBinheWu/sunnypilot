@@ -211,7 +211,7 @@ def check_usbgpu(devices_path: Path = USB_DEVICES_PATH, timeout: float = 15.0,
   python_paths = [os.path.join(BASEDIR, "tinygrad_repo"), BASEDIR]
   python_paths.extend(path for path in env.get("PYTHONPATH", "").split(os.pathsep) if path)
   env.update({"DEV": "USB+AMD:LLVM", "GMMU": "0", "PYTHONPATH": os.pathsep.join(dict.fromkeys(python_paths))})
-  code = "from tinygrad import Tensor; x = Tensor.rand(1 << 20).realize(); [x.numpy() for _ in range(8)]"
+  code = "from openpilot.selfdrive.modeld.egpu_power_guard import diagnostic_load; diagnostic_load()"
   for attempt in range(USBGPU_CHECK_ATTEMPTS):
     try:
       result = subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True,

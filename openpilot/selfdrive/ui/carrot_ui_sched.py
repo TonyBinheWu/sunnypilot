@@ -48,4 +48,9 @@ class C4DisplayRate:
       return 20
     if self.healthy_since is None:
       self.healthy_since = now
-    return 60 if now - self.healthy_since >= 2.0 else 20
+    if now - self.healthy_since < 2.0:
+      return 20
+    if (sm.valid.get("carState") and sm.alive.get("carState") and 0 <= now - sm.recv_time["carState"] < .15
+        and sm["carState"].canValid and sm["carState"].standstill and abs(sm["carState"].vEgo) < .1):
+      return 30
+    return 60

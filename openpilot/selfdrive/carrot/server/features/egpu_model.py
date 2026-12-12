@@ -226,11 +226,15 @@ async def api_status(request: web.Request) -> web.Response:
   from openpilot.selfdrive.modeld.model_library import status
   library, selector = await asyncio.gather(asyncio.to_thread(status),
                                           asyncio.to_thread(driving_models.selection_status, driving_models.device_params()))
+  from openpilot.common.device_inference import STANDARD_ONLY
+  selector['standard_only'] = STANDARD_ONLY
   selector['job'] = request.app[driving_models.PREPARATION].job
   payload = await asyncio.to_thread(build_status_payload)
   selector['runtime'] = published_status(payload, request.app[driving_models.PUBLISHED_MODEL].read(selector['offroad']))
   if payload.get('model_catalog') == 'sunnypilot' and payload.get('error_code') == 'model_missing':
     selector['missing_large_model'] = selector['boot']['large']
+  if STANDARD_ONLY:
+    payload['can_restart'] = False
   return web.json_response({**payload, 'jetlink': jetlink_diagnostics(),
                             'library': {**library, 'selector': selector}}, headers={'Cache-Control': 'no-store'})
 

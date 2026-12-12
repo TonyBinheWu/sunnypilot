@@ -129,6 +129,8 @@ def test_pinned_adapter_owns_first_gpu_access(tmp_path, monkeypatch, adapter_fai
   device = SimpleNamespace(arch='gfx1200', renderer=SimpleNamespace(target='USB+AMD:LLVM:gfx1200'),
                            iface=SimpleNamespace(dev_impl=SimpleNamespace(vram_size=(8176 << 20) if has_vram else None)))
   # No wrapper may import tinygrad or initialize the backend before the author's constructor.
+  # The adapter-order test never touches a device and models a separately powered bench.
+  monkeypatch.setattr('openpilot.selfdrive.modeld.egpu_power_guard.MAX_PPT_W', 144)
   monkeypatch.setitem(sys.modules, 'tinygrad', None)
   def load(settings):
     assert settings == {**config['inference'], 'cache_dir': str(tmp_path)}

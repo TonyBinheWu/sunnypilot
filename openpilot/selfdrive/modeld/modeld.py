@@ -136,6 +136,8 @@ class ModelState:
   prev_desire: np.ndarray  # for tracking the rising edge of the pulse
 
   def __init__(self, cam_w: int, cam_h: int, usbgpu: bool, pkl_path=None, *, enable_shadow=True):
+    if usbgpu:
+      raise RuntimeError('Legacy in-process eGPU models lack an isolated power watchdog')
     input_devices = get_tg_input_devices(PROCESS_NAME, usbgpu)
     self.WARP_DEV, self.QUEUE_DEV = input_devices['WARP_DEV'], input_devices['QUEUE_DEV']
     pkl_path = pkl_path or modeld_pkl_path(usbgpu)
@@ -148,12 +150,6 @@ class ModelState:
 
     self.prev_desire = np.zeros(ModelConstants.DESIRE_LEN, dtype=np.float32)
     self.usbgpu = usbgpu
-    self.workload = None
-    if usbgpu:
-      from tinygrad import Device
-      from openpilot.selfdrive.modeld.gpu_workload import GpuWorkload
-      self.workload = GpuWorkload(Device[self.QUEUE_DEV], metadata.get("model_checkpoint") or "USB driving model")
-
     self.frame_skip = ModelConstants.MODEL_RUN_FREQ // ModelConstants.MODEL_CONTEXT_FREQ
     self.input_queues, self.npy = make_input_queues(self.input_shapes, self.frame_skip, device=self.QUEUE_DEV)
     self.full_frames: dict[str, Tensor] = {}
@@ -184,7 +180,6 @@ class ModelState:
 
   def run(self, bufs: dict[str, VisionBuf], transforms: dict[str, np.ndarray],
           inputs: dict[str, np.ndarray], prepare_only: bool) -> dict[str, np.ndarray] | None:
-    workload_start = time.monotonic() if self.workload else 0.
     for key in bufs.keys():
       stride, y_height, uv_height, yuv_size = self.frame_buf_params[key]
       frame_data = np.frombuffer(bufs[key].data, dtype=np.uint8)
@@ -245,8 +240,6 @@ class ModelState:
       outputs_dict['raw_pred'] = model_output.copy()
     if shadow_payload is not None:
       outputs_dict['_signal_shadow'] = shadow_payload
-    if self.workload:
-      self.workload.completed(workload_start, time.monotonic())
     return outputs_dict
 
 
@@ -258,11 +251,14 @@ def main(demo=False):
   from openpilot.selfdrive.modeld.sunny_runner import SunnyModelState
   sunny_small, sunny_big = sunny_models.key_for(False, True), sunny_models.key_for(True, True)
   internal_primary = sunny_models.internal_primary(boot=True)
+  # A demo flag never overrides an internal-only boot.
+  paired_replay = bool(not internal_primary and SIMULATION and demo and os.getenv('CARROT_PAIRED_REPLAY') == '1'
+                       and sunny_small and sunny_big)
   lat2v_requested = sunny_big == sunny_models.LAT2V and not internal_primary
   usbgpu_pkl_path = None if lat2v_requested else usbgpu_compiled_path()
   if lat2v_requested:
-    from openpilot.selfdrive.alpamayo.install import ready
-    lat2v_installed = ready()
+    from openpilot.selfdrive.alpamayo.install import accessory_ready
+    lat2v_installed = accessory_ready()
   else:
     lat2v_installed = False
   lat2v_pending = lat2v_requested and not lat2v_installed and bool(sunny_models.lat2v_request())
@@ -301,7 +297,7 @@ def main(demo=False):
   params.put_bool("UsbGpuActive", False)
   if lat2v is not None:
     lat2v.set_connected(_present)
-  if _present and not lat2v_pending and (not _compiled or _startup_failed):
+  if not internal_primary and _present and not lat2v_pending and (not _compiled or _startup_failed):
     queue_usbgpu_error_tmux(params, "USB present but eGPU model unavailable at startup")
   use_wide_camera = bool(params.get("UseWideCamera", return_default=True))
 
@@ -353,7 +349,7 @@ def main(demo=False):
       for attempt in range(1, init_attempts + 1):
         try:
           if sunny_big:
-            usbgpu_model = SunnyModelState(vipc_client_main.width, vipc_client_main.height, sunny_big)
+            usbgpu_model = SunnyModelState(vipc_client_main.width, vipc_client_main.height, sunny_big, export_images=paired_replay)
             sunny_models.mark_load(True, None)
           elif precompiled:
             from openpilot.selfdrive.modeld.precompiled_runner import PrecompiledModelState
@@ -412,7 +408,8 @@ def main(demo=False):
     if sunny_small:
       stock_standby = ModelState(vipc_client_main.width, vipc_client_main.height, False, enable_shadow=False)
       try:
-        small_model = SunnyModelState(vipc_client_main.width, vipc_client_main.height, sunny_small)
+        small_model = SunnyModelState(vipc_client_main.width, vipc_client_main.height, sunny_small,
+                                      share_from=model if paired_replay and usbgpu_model_loaded else None)
         warm_internal_model_from_camera(stock_standby, vipc_client_main)
         sunny_models.mark_load(False, None)
       except Exception:
@@ -439,6 +436,16 @@ def main(demo=False):
   if usbgpu_model_loaded and prepared_standby is None:
     warm_internal_model_from_camera(small_model, vipc_client_main)
   cloudlog.warning("model startup internal model: %.3fs, loaded=%s", time.monotonic() - phase_start, small_model is not None)
+  paired = None
+  if paired_replay and usbgpu_model_loaded:
+    from openpilot.selfdrive.modeld.paired_sunny import PairedSunny
+    if isinstance(small_model, SunnyModelState) and set(small_model.views) == set(model.views):
+      paired = PairedSunny(small_model, model)
+    else:
+      cloudlog.warning('paired replay unavailable for selected models, using local')
+      model.close()
+      model, usbgpu_model_loaded = small_model, False
+      params.put_bool("UsbGpuActive", False)
   if model is None:
     model = small_model
   # Keep the existing eGPU selection unchanged. A separate USB owner handles
@@ -472,6 +479,9 @@ def main(demo=False):
 
   # messaging
   pm = PubMaster(["modelV2", "drivingModelData", "cameraOdometry"])
+  power_sm = SubMaster(["peripheralState"]) if usbgpu_model_loaded else None
+  if power_sm is not None:
+    from openpilot.selfdrive.modeld.egpu_power_guard import check_auxiliary_voltage
   sm = SubMaster(["deviceState", "carState", "roadCameraState", "liveCalibration", "driverMonitoringState", "carControl",
                   "selfdriveState", "livePose", "liveDelay", "carrotMan", "radarState", "navInstructionCarrot", "navRoute", "mapRenderState"])
 
@@ -535,15 +545,18 @@ def main(demo=False):
       custom_lat_delay = params.get_float("SteerActuatorDelay") * 0.01
       lat_smooth_seconds = params.get_float("LatSmoothSec") * 0.01
       camera_yaw_trim_deg = params.get_float("CameraYawTrimDeg") * 0.01
-      # eGPU power follows ignition on the vehicle. Keep UI state current when
-      # the shared USB hub is connected or removed after modeld starts.
-      usbgpu_present_now = usbgpu_present()
-      if lat2v is not None:
-        lat2v.set_connected(usbgpu_present_now)
-      params.put_bool_nonblocking("UsbGpuPresent", usbgpu_present_now)
-      if usbgpu_present_now:
-        params.put_bool_nonblocking("UsbGpuHardwareSeen", True)
-      params.put_bool_nonblocking("UsbGpuCompiled", lat2v_installed if lat2v_requested else bool(sunny_big or usbgpu_compiled_path() is not None))
+      # Probe at startup on every device. A local-only installation has no
+      # external model to join this drive, so skip sysfs and repeated writes.
+      if not internal_primary and (_present or _hardware_seen or _compiled):
+        # eGPU power follows ignition on the vehicle. Keep UI state current when
+        # the shared USB hub is connected or removed after modeld starts.
+        usbgpu_present_now = usbgpu_present()
+        if lat2v is not None:
+          lat2v.set_connected(usbgpu_present_now)
+        params.put_bool_nonblocking("UsbGpuPresent", usbgpu_present_now)
+        if usbgpu_present_now:
+          params.put_bool_nonblocking("UsbGpuHardwareSeen", True)
+        params.put_bool_nonblocking("UsbGpuCompiled", lat2v_installed if lat2v_requested else bool(sunny_big or usbgpu_compiled_path() is not None))
 
     frames = camera_gap.receive(vipc_client_main, vipc_client_extra if use_extra_client else None)
     if frames is None:
@@ -616,8 +629,37 @@ def main(demo=False):
     camera_age_at_run_ms = (inference_started - meta_main.timestamp_eof * 1e-9) * 1000
     inference_cpu_start = time.thread_time()
     try:
-      model_output = model.run(bufs, transforms, inputs, prepare_only)
+      if paired is not None:
+        def replay_veto():
+          power_sm.update(0)
+          check_auxiliary_voltage(power_sm, model, time.monotonic_ns())
+
+        model_output = paired.run(meta_main, meta_extra, bufs, transforms, inputs, prepare_only, veto=replay_veto)
+        if paired.retired:
+          # Use the winner for both action attribution and all subsequent frames.
+          reason = paired.fault
+          model, paired, usbgpu_startup_pending = small_model, None, False
+          params.put_bool_nonblocking('UsbGpuActive', False)
+          params.put_bool_nonblocking('UsbGpuStartupFailed', True)
+          params.put_bool_nonblocking('UsbGpuLoading', False)
+          log_event('paired_replay_local', frame_id=meta_main.frame_id, reason=reason)
+      else:
+        if power_sm is not None and model.usbgpu:
+          power_sm.update(0)
+          check_auxiliary_voltage(power_sm, model, time.monotonic_ns())
+        model_output = model.run(bufs, transforms, inputs, prepare_only)
     except Exception as exc:
+      if paired is not None:
+        paired.close()
+        small_model.close()
+        model, small_model, paired = stock_standby, stock_standby, None
+        usbgpu_startup_pending = False
+        params.put_bool_nonblocking('UsbGpuActive', False)
+        params.put_bool_nonblocking('UsbGpuStartupFailed', True)
+        params.put_bool_nonblocking('UsbGpuLoading', False)
+        cloudlog.exception('paired replay lost valid standby, waiting for fresh cameras')
+        run_count, last_vipc_frame_id = 0, meta_main.frame_id
+        continue
       if isinstance(small_model, SunnyModelState) and (model is small_model or getattr(model, 'small', None) is small_model):
         sunny_models.mark_load(False, sunny_small)
         if model is small_model:
@@ -659,7 +701,8 @@ def main(demo=False):
     mt2 = time.perf_counter()
     inference_cpu_ms = (time.thread_time() - inference_cpu_start) * 1000
     model_execution_time = mt2 - mt1
-    inference_backend, inference_usbgpu = type(model).__name__, model.usbgpu
+    output_model = paired.winner if paired is not None else model
+    inference_backend, inference_usbgpu = type(output_model).__name__, output_model.usbgpu
 
     if model_output is not None:
       shadow_payload = model_output.pop('_signal_shadow', None)
@@ -691,7 +734,7 @@ def main(demo=False):
       modelv2_send.modelV2.visionCameraInputs = vision_camera_inputs(bufs, main_wide_camera, use_extra_client)
       modelv2_send.modelV2.visionCompute = 'usbGpu' if inference_usbgpu else 'nonUsb'
       modelv2_send.modelV2.actionModelSource, modelv2_send.modelV2.actionModelId = action_model_identity(
-        model, modelv2_send.modelV2.alpamayoQueryMonoTime)
+        output_model, modelv2_send.modelV2.alpamayoQueryMonoTime)
 
       desire_state = modelv2_send.modelV2.meta.desireState
       l_lane_change_prob = desire_state[log.Desire.laneChangeLeft]

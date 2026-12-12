@@ -21,7 +21,7 @@ on:
       - 'openpilot/selfdrive/carrot/tests/test_cluster_ffmpeg_threads.py'
       - '.github/workflows/jetlink-checks.yaml'
   push:
-    branches: [carrot-wip]
+    branches: [carrot-wip, codex/dual-track-c4-1212]
     paths:
       - "openpilot/common/runtime_diagnostics.py"
       - "openpilot/common/tests/test_runtime_diagnostics.py"

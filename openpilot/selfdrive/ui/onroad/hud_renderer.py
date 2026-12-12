@@ -346,7 +346,7 @@ class HudRenderer(Widget):
   def _draw_egpu_badge(self, rect: rl.Rectangle) -> None:
     # Keep runtime state visible while the shared USB hub re-enumerates; a
     # transient missing sysfs sample must not hide loading or failure details.
-    if not (getattr(ui_state, 'jetlink_badge', None) or getattr(ui_state, 'usbgpu_delivery_badge', None) or
+    if not (ui_state.local_fallback or getattr(ui_state, 'jetlink_badge', None) or getattr(ui_state, 'usbgpu_delivery_badge', None) or
             ui_state.usbgpu_present or ui_state.usbgpu_active or
             ui_state.usbgpu_loading or ui_state.usbgpu_startup_failed):
       return
@@ -364,6 +364,10 @@ class HudRenderer(Widget):
       text, state = ui_state.jetlink_badge
     if getattr(ui_state, 'usbgpu_recovery_badge', None) and not ui_state.usbgpu_active:
       text, state = ui_state.usbgpu_recovery_badge
+    if state == "active" and ui_state.egpu_label:
+      text = ui_state.egpu_label
+    if ui_state.local_fallback:
+      text, state = tr("Switched to local model"), 'loading'
     color = {
       "active": COLORS.GREEN_210,
       "loading": COLORS.YELLOW_210,
@@ -375,6 +379,9 @@ class HudRenderer(Widget):
     font = gui_app.font(FontWeight.DISPLAY) if not text.isascii() else self._font_semi_bold
     font_size = 30 if not text.isascii() else 38
     text_size = measure_text_cached(font, text, font_size)
+    if state == "active" and text_size.x > rect.width * .34:
+      text = tr("eGPU")
+      text_size = measure_text_cached(font, text, font_size)
     pad_x, pad_y = 18, 8
     badge_w = text_size.x + pad_x * 2
     exp_button_left = rect.x + rect.width - UI_CONFIG.border_size - UI_CONFIG.button_size

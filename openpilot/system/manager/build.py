@@ -50,8 +50,10 @@ def build_usbgpu_model(spinner: Spinner) -> bool:
     "downloaded_bytes": manifest.size,
     "total_bytes": manifest.size,
   }
-  # Only ONNX models can fall back to local SCons compilation.
-  fallback = 'internal model' if manifest.precompiled_only else 'local compiler'
+  # The legacy SCons USB compiler and its in-process graph have no live
+  # voltage watchdog. Never launch either from a vehicle build.
+  require_isolation = manifest.precompiled_only or AGNOS
+  fallback = 'internal model' if require_isolation else 'local compiler'
   from openpilot.selfdrive.modeld.precompiled_model import ensure_precompiled, record_failure
   from openpilot.selfdrive.modeld.precompiled_validation import camera_sizes, device_context, validation_key, validation_cached, save_validation
   precompiled = None
@@ -106,7 +108,7 @@ def build_usbgpu_model(spinner: Spinner) -> bool:
         print(f'Precompiled eGPU validation deferred: {detail}')
         return True
       print(f"Precompiled eGPU validation failed; using {fallback}: {exc}")
-  if manifest.precompiled_only:
+  if require_isolation:
     write_big_model_status(model_cache_dir(), "error", detail="precompiled model unavailable; using internal model", **status_values)
     return False
   present = usbgpu_present()
@@ -358,4 +360,6 @@ if __name__ == "__main__":
           print(f'Keeping normal source build on next boot: {exc}', flush=True)
     else:
       build(spinner, get_build_metadata().openpilot.is_dirty, minimal=AGNOS)
-    build_usbgpu_model(spinner)
+    from openpilot.common.device_inference import STANDARD_ONLY
+    if not STANDARD_ONLY:
+      build_usbgpu_model(spinner)

@@ -54,3 +54,16 @@ def collect_health(sm,brand):
       if soc is not None:
         result.update(vehicle_soc_percent=round(float(sm["carState"].fuelGauge)*100,1),soc_status="available")
   return result
+
+
+def add_driving_status(health, source, now, *, path=None, alive=None):
+  """Project only fresh, typed counters. Never send model paths, identifiers or raw messages."""
+  if not health.get("health_valid") or source not in ("internal", "usbGpu", "jetlink"):
+    return
+  health["driving_source"] = source
+  if source != "usbGpu":
+    return
+  from openpilot.common.driving_source import worker_metrics
+  snapshot = worker_metrics(now, path=path, alive=alive)
+  if snapshot is not None:
+    health.update(snapshot[1])

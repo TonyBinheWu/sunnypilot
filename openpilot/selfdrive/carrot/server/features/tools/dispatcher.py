@@ -1289,7 +1289,8 @@ async def _dispatch_sync(request: web.Request, body: Dict[str, Any]) -> web.Resp
         return web.json_response({"ok": False, "error": error, "error_code": error_code, "error_detail": detail}, status=403)
 
       try:
-        p = subprocess.run(
+        p = await run_locked_thread(
+          subprocess.run,
           argv,
           cwd="/data/openpilot",
           capture_output=True,

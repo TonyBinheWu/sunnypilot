@@ -312,6 +312,7 @@ def test_generic_runner_advances_dropped_frames_without_external_feature_queue(m
   model = object.__new__(runner.PrecompiledModelState)
   model.process = SimpleNamespace(stdin=io.BytesIO())
   model.first_run, model.frame_size = True, 16
+  model.warming = True
   model.prev_desire = np.zeros(8, np.float32)
   model.views = {name: np.zeros(shape, np.float32) for name, shape in
                  {'img': 16, 'big_img': 16, 'desire': 8, 'traffic_convention': (1, 2), 'action_t': (1, 2),
@@ -331,7 +332,7 @@ def test_generic_runner_advances_dropped_frames_without_external_feature_queue(m
     assert model.process.stdin.getvalue() == b'rr'
     assert model.views['desire'][1] == 0
     np.testing.assert_array_equal(output['action'], [[1, 2]])
-    assert deadlines == [20, .15]
+    assert 19 < deadlines[0] <= 20 and 0 < deadlines[1] <= .0351
   finally:
     model.process = None
 
@@ -369,6 +370,7 @@ def test_hold_protocol_keeps_old_timestamp_and_desire_without_parsing(monkeypatc
   model = object.__new__(runner.PrecompiledModelState)
   model.process = SimpleNamespace(stdin=io.BytesIO())
   model.first_run, model.frame_size = True, 16
+  model.warming = False
   model.last_good_time, model.held_output = None, False
   model.prev_desire = np.zeros(8, np.float32)
   model.views = {name: np.zeros(shape, np.float32) for name, shape in

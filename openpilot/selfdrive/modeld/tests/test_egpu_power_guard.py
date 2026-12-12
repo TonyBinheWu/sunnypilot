@@ -1,0 +1,316 @@
+import ctypes
+import importlib.util
+import json
+from pathlib import Path
+import struct
+import sys
+import time
+from types import SimpleNamespace
+
+import pytest
+
+from openpilot.selfdrive.modeld import egpu_power_guard as guard
+from openpilot.selfdrive.modeld import precompiled_model
+
+
+@pytest.mark.parametrize('mv,valid,kind,age,trip', [(11899, True, 'tres', 0, True), (11900, True, 'tres', 0, False),
+                                                 (0, True, 'unknown', 0, False), (11000, False, 'tres', 0, False),
+                                                 (11500, True, 'tres', -1, False), (11500, True, 'tres', 1_000_000_001, False)])
+def test_auxiliary_is_a_fresh_veto_only(mv, valid, kind, age, trip):
+  class Bus(dict):
+    pass
+  bus = Bus(peripheralState=SimpleNamespace(voltage=mv, pandaType=kind))
+  bus.valid, bus.logMonoTime = {'peripheralState': valid}, {'peripheralState': 2_000_000_000-age}
+  closed = []
+  model = SimpleNamespace(close=lambda: closed.append(True), failed=False)
+  if trip:
+    with pytest.raises(guard.PowerFault):
+      guard.check_auxiliary_voltage(bus, model, 2_000_000_000)
+  else:
+    guard.check_auxiliary_voltage(bus, model, 2_000_000_000)
+  assert bool(closed) is model.failed is trip
+
+
+@pytest.mark.parametrize('bad', [(11900, 0, False), (11899, 2000, False), (12000, 200, True), (14000, 7500, False),
+                                 (14000, 7600, False), (13000, -200, False), (None, 100, False), (12000, 1, None),
+                                 (12000, True, False), (12000, float('nan'), False), (16001, 100, False)])
+def test_trip_latches_and_drops_last_sample(bad):
+  samples = iter([(11900, 7000, False), bad, (12500, 100, False)])
+  monitor = guard.PowerGuard(90, lambda: next(samples), lambda: 90, pytest.fail)
+  with pytest.raises(guard.PowerFault):
+    monitor.check()
+  assert monitor.last is None
+  with pytest.raises(guard.PowerFault, match='latched'):
+    monitor.check()
+
+
+@pytest.mark.parametrize('cap', [0, 91, -1, 150, 90.0, None, True])
+def test_rejects_uncapped_and_non_integer_profiles(cap):
+  with pytest.raises(guard.PowerFault):
+    guard.PowerGuard(cap, pytest.fail, pytest.fail, pytest.fail)
+
+
+def test_derate_must_be_confirmed_and_never_automatically_reverses():
+  commands = [90]
+  samples = iter([(12500, 1000, False), (12500, 8000, False), (12500, 200, False)])
+  monitor = guard.PowerGuard(90, lambda: next(samples), lambda: commands[-1], commands.append)
+  monitor.check()
+  assert monitor.last == {'bridge_mv': 12500, 'bridge_w': 100., 'ppt_w': 85}
+  monitor.check()
+  assert commands == [90, 85] and monitor.cap == 85
+
+
+@pytest.mark.parametrize('fault', ['drift', 'late', 'unplug', 'derate', 'slow_readback'])
+def test_power_watchdog(fault):
+  now = [0.]
+  def sample():
+    if now[0]:
+      if fault == 'unplug':
+        raise OSError
+      if fault == 'late':
+        now[0] += .006
+      if fault == 'derate':
+        return 12500, 8000, False
+    return 12000, 5000, False
+  def read():
+    if now[0] and fault == 'slow_readback':
+      now[0] += .04
+    return 144 if now[0] and fault == 'drift' else 90
+  monitor = guard.PowerGuard(90, sample, read, lambda w: None, lambda: now[0])
+  now[0] = 1.1
+  with pytest.raises(guard.PowerFault):
+    monitor.check()
+  assert monitor.tripped
+
+
+def test_owner_handle_and_short_read(monkeypatch):
+  monkeypatch.setenv('CARROT_SOCKET_WATTS', '150')
+  monkeypatch.setattr(guard, 'socket_sample', lambda rating: guard.MeterReading(time.monotonic_ns(), 14000, 5500))
+  calls = []
+  def transfer(handle, direction, command, value, index, buf, length, timeout):
+    assert (handle, direction, command, value, index, length, timeout) == (42, 192, 192, 0, 0, 8, 5)
+    calls.append('read')
+    struct.pack_into('<HhB', buf, 0, 12000, 4500, 0)
+    return 8 if len(calls) == 1 else 4
+  monkeypatch.setitem(sys.modules, 'tinygrad.runtime.autogen', SimpleNamespace(libusb=SimpleNamespace(libusb_control_transfer=transfer)))
+  smu = SimpleNamespace(smu_mod=SimpleNamespace(PPSMC_MSG_GetPptLimit=51), _send_msg=lambda *a, **kw: 90)
+  usb = SimpleNamespace(is_custom=True, handle=42)
+  device = SimpleNamespace(arch='gfx1200', iface=SimpleNamespace(dev_impl=SimpleNamespace(smu=smu),
+                           pci_dev=SimpleNamespace(usb=SimpleNamespace(usb=usb))))
+  monkeypatch.setattr(guard, 'smu_metrics', lambda owner: (67, 68, 51))
+  monitor = guard.attach(device, 90)
+  assert monitor.last['bridge_w'] == 54
+  assert monitor.last['socket_uw'] == 77_000_000
+  with pytest.raises(guard.PowerFault, match='missing bridge'):
+    monitor.check()
+
+
+def test_supply_fault_does_not_quarantine_artifact(tmp_path):
+  (tmp_path / 'installed.json').write_text('{"pickle":{"sha256":"abc"}}')
+  failure = 'openpilot.selfdrive.modeld.egpu_power_guard.PowerFault: Chestnut interlock: missing bridge response'
+  assert not precompiled_model.record_failure(tmp_path / 'model.pkl', failure, 'inference')
+  assert not (tmp_path / 'rejected').exists()
+
+
+def test_high_power_frozen_model_is_ineligible():
+  from openpilot.selfdrive.alpamayo.runtime import load_adapter
+  for power in (90, 100, 144):
+    with pytest.raises(guard.PowerFault):
+      load_adapter({'inference': {'power_limit_w': power}})
+
+
+@pytest.mark.parametrize('kind', ['absent', 'slow', 'old', 'missing', 'overload', 'fault', 'good'])
+def test_preflight_requires_one_powered_current_bridge(monkeypatch, kind):
+  monkeypatch.setenv('CARROT_SOCKET_WATTS', '150')
+  monkeypatch.setattr(guard, 'socket_sample', lambda rating: guard.MeterReading(time.monotonic_ns(), 14000, 5500))
+  # Load the real detector without importing the Linux-only Tici GPIO stack.
+  path = Path(__file__).resolve().parents[3] / 'system/hardware/usbgpu.py'
+  spec = importlib.util.spec_from_file_location('openpilot.system.hardware.usbgpu', path)
+  assert spec and spec.loader
+  usbgpu = importlib.util.module_from_spec(spec)
+  monkeypatch.setitem(sys.modules, spec.name, usbgpu)
+  spec.loader.exec_module(usbgpu)
+  bridge = SimpleNamespace(speed_mbps=480 if kind == 'slow' else 5000,
+                           product='old' if kind == 'old' else f'custom {usbgpu.USBGPU_FW_VERSION}-CLEAN')
+  monkeypatch.setattr(usbgpu, 'get_usbgpu_device', lambda: None if kind == 'absent' else bridge)
+  requests = []
+  def sample(timeout_ms):
+    requests.append(timeout_ms)
+    if kind != 'missing':
+      return usbgpu.UsbGpuPowerStatus(12500, 8000 if kind == 'overload' else 3000, kind == 'fault')
+  monkeypatch.setattr(usbgpu, 'get_usbgpu_power_status', sample)
+  if kind == 'good':
+    guard.preflight()
+  else:
+    with pytest.raises(guard.PowerFault):
+      guard.preflight()
+  assert requests == ([] if kind in ('absent', 'slow', 'old') else [20])
+
+
+@pytest.mark.parametrize('after', [
+  guard.MeterReading(1_000_000_000, 12500, 4000),  # expires during enumeration
+  guard.MeterReading(1_050_000_000, 12500, 8000),  # startup reserve used up
+  guard.MeterReading(1_050_000_000, 11899, 4000),
+])
+def test_meter_rechecked_after_bridge_enumeration(monkeypatch, after):
+  monkeypatch.setenv('CARROT_SOCKET_WATTS', '150')
+  samples = iter([guard.MeterReading(1_000_000_000, 12500, 4000), after])
+  monkeypatch.setattr(guard, 'socket_sample', lambda rating: next(samples))
+  clock = [1_000_000_000]
+  monkeypatch.setattr(guard, 'time', SimpleNamespace(monotonic_ns=lambda: clock[0]))
+  def sample(timeout_ms):
+    clock[0] += 50_000_000
+    return SimpleNamespace(voltage_mv=12500, current_ma=4000, fault=False)
+  stub = SimpleNamespace(get_usbgpu_device=lambda: SimpleNamespace(speed_mbps=5000, product='current'),
+                         get_usbgpu_power_status=sample, is_current_usbgpu_firmware=lambda product: True)
+  monkeypatch.setitem(sys.modules, 'openpilot.system.hardware.usbgpu', stub)
+  with pytest.raises(guard.PowerFault, match='socket'):
+    guard.preflight()
+
+
+def test_manual_diagnostic_cannot_load_before_power_check(monkeypatch):
+  from openpilot.selfdrive.modeld import egpu_power, precompiled_worker
+  order = []
+  def refuse():
+    order.append('preflight')
+    raise guard.PowerFault('unverified supply')
+  monkeypatch.setattr(precompiled_worker, 'claim_gpu_owner', lambda: order.append('lock'))
+  monkeypatch.setattr(egpu_power, 'configure_chestnut_power', refuse)
+  with pytest.raises(guard.PowerFault, match='unverified supply'):
+    guard.diagnostic_load()
+  assert order == ['lock', 'preflight']
+
+
+@pytest.mark.parametrize('rating', [None, '', '120', '149', '151', '150.0', '200'])
+def test_no_unrated_external_start(monkeypatch, rating):
+  monkeypatch.delenv('CARROT_SOCKET_WATTS', raising=False)
+  if rating is not None:
+    monkeypatch.setenv('CARROT_SOCKET_WATTS', rating)
+  with pytest.raises(guard.PowerFault, match='rating'):
+    guard.socket_rating()
+
+
+@pytest.mark.parametrize('watts', [150, 180])
+def test_saturated_socket_veto_before_device_probe(monkeypatch, watts):
+  monkeypatch.setenv('CARROT_SOCKET_WATTS', str(watts))
+  monkeypatch.setattr(guard, 'socket_sample', lambda rated: guard.MeterReading(time.monotonic_ns(), 12500, 8000 if rated == 150 else 9680))
+  stub = SimpleNamespace(get_usbgpu_device=pytest.fail, get_usbgpu_power_status=pytest.fail, is_current_usbgpu_firmware=pytest.fail)
+  monkeypatch.setitem(sys.modules, 'openpilot.system.hardware.usbgpu', stub)
+  with pytest.raises(guard.PowerFault, match='socket startup'):
+    guard.preflight()
+
+
+@pytest.mark.parametrize('change', [
+  {'sample_ns': 1_000_000_001}, {'sample_ns': 950_000_000}, {'fault': 0}, {'fault': True},
+  {'voltage_mv': 11899}, {'voltage_mv': 16001}, {'current_ma': 0}, {'current_ma': True},
+  {'current_ma': 8750}, {'current_ma': 9999}, {'current_ma': 4000.0},
+])
+def test_socket_meter_bounds(tmp_path, change):
+  path = tmp_path / 'meter.json'
+  def read():
+    return guard.socket_sample(150, path=path, clock=lambda: 1_000_000_000)
+  with pytest.raises(guard.PowerFault):
+    read()
+  sample = {'voltage_mv': 12000, 'current_ma': 7750, 'fault': False, 'sample_ns': 950_000_001}
+  path.write_text(json.dumps(sample))
+  path.chmod(0o600)
+  assert read().microwatts == 93_000_000
+  for invalid in (json.dumps({**sample, **change}), 'null', '[]', json.dumps(sample) + ' ' * 512, '{'):
+    path.write_text(invalid)
+    with pytest.raises(guard.PowerFault):
+      read()
+
+
+@pytest.mark.parametrize('reason', ['temperature', 'memory', 'average', 'meter', 'bad_type', 'unavailable'])
+def test_thermal_or_meter_trip_is_terminal(reason):
+  now = [0.]
+  def metrics():
+    if now[0] and reason == 'unavailable':
+      raise OSError
+    hot = {'temperature': 90, 'bad_type': True}.get(reason, 69)
+    return (hot, 90 if reason == 'memory' else 60, 91 if reason == 'average' else 63) if now[0] else (58, 67, 42)
+  def meter(rated):
+    assert rated == 180
+    return guard.MeterReading(round((now[0]+1)*1e9), 14000, 9000 if now[0] and reason == 'meter' else 6800)
+  monitor = guard.PowerGuard(90, lambda: (12000, 4000, False), lambda: 90, pytest.fail, lambda: now[0]+1,
+                             metrics=metrics, rating=180, meter=meter)
+  assert monitor.last['smu_avg_w'] == 42
+  now[0] = 1.
+  with pytest.raises(guard.PowerFault):
+    monitor.check()
+  assert monitor.last is None
+  with pytest.raises(guard.PowerFault, match='latched'):
+    monitor.check()
+
+
+@pytest.mark.parametrize('warning', ['socket', 'memory', 'temperature'])
+@pytest.mark.parametrize('readback', [True, False])
+def test_meter_and_smu_derating(warning, readback):
+  commands = [90]
+  def create():
+    return guard.PowerGuard(90, lambda: (12000, 5000, False), lambda: commands[-1] if readback else 90, commands.append,
+                            metrics=lambda: (85 if warning == 'temperature' else 65, 86 if warning == 'memory' else 60, 63),
+                            rating=150, meter=lambda _: guard.MeterReading(time.monotonic_ns(), 12500, 8000 if warning == 'socket' else 7200))
+  if readback:
+    assert create().last['ppt_w'] == 85
+  else:
+    with pytest.raises(guard.PowerFault, match='readback'):
+      create()
+  assert commands == [90, 85]
+
+
+def test_smu_layout_and_truncated_table():
+  class Fields(ctypes.Structure):
+    _fields_ = [('AvgTemperature', ctypes.c_uint16 * 4), ('AverageSocketPower', ctypes.c_uint16)]
+  class Layout(ctypes.Structure):
+    _fields_ = [('SmuMetrics', Fields)]
+  mod = SimpleNamespace(PPSMC_MSG_TransferTableSmu2Dram=17, TABLE_SMU_METRICS=19,
+                        TEMP_HOTSPOT=1, TEMP_MEM=3, SmuMetricsExternal_t=Layout)
+  calls = []
+  wire = bytes(Layout(Fields((0, 65, 0, 62), 72)))
+  def view(addr, size):
+    assert addr == 888 and size == ctypes.sizeof(Layout)
+    return wire
+  smu = SimpleNamespace(smu_mod=mod, _send_msg=lambda cmd, arg, timeout: calls.append((cmd, arg, timeout)),
+                        adev=SimpleNamespace(vram=SimpleNamespace(view=view)), driver_table_paddr=888)
+  assert guard.smu_metrics(smu) == (65, 62, 72)
+  assert calls == [(17, 19, 10)]
+  wire = wire[:-1]
+  with pytest.raises(guard.PowerFault, match='incomplete'):
+    guard.smu_metrics(smu)
+
+
+def test_meter_must_still_be_fresh_after_driver_readback():
+  now = [1.]
+  def metrics():
+    if now[0] > 1.:
+      now[0] += .003
+    return 65, 66, 59
+  def meter(_):
+    return guard.MeterReading(round(now[0]*1e9) - 48_000_000, 12000, 7200)
+  monitor = guard.PowerGuard(90, lambda: (12000, 5000, False), lambda: 90, pytest.fail,
+                             clock=lambda: now[0], metrics=metrics, rating=150, meter=meter)
+  now[0] = 2.
+  with pytest.raises(guard.PowerFault, match='stale'):
+    monitor.check()
+  assert monitor.tripped and monitor.last is None
+
+
+@pytest.mark.parametrize('stamp', [989_999_999, 990_000_000])
+def test_meter_rejects_backward_or_changed_duplicate_samples(stamp):
+  initial = guard.MeterReading(990_000_000, 12000, 6000)
+  samples = iter((initial, initial, guard.MeterReading(stamp, 12000, 6100)))
+  monitor = guard.PowerGuard(90, lambda: (12000, 5000, False), lambda: 90, pytest.fail,
+                             clock=lambda: 1., rating=150, meter=lambda _: next(samples))
+  monitor.check()
+  with pytest.raises(guard.PowerFault, match='sequence'):
+    monitor.check()
+  assert monitor.tripped and monitor.last is None
+
+
+def test_duplicate_meter_field_is_never_accepted(tmp_path):
+  path = tmp_path / 'meter.json'
+  path.write_text('{"sample_ns":1,"voltage_mv":11000,"voltage_mv":13000,"current_ma":7000,"fault":false}')
+  path.chmod(0o600)
+  with pytest.raises(guard.PowerFault, match='ambiguous'):
+    guard.socket_sample(150, path=path, clock=lambda: 2)

@@ -545,6 +545,9 @@ def test_select_lat2v_requests_external_role_for_next_boot(monkeypatch, tmp_path
   sunny_models.freeze_boot()
   cp = SimpleNamespace(notCar=False)
   assert not sunny_models.lat2v_enabled(False, params, cp)
+  assert not sunny_models.lat2v_enabled(True, params, cp)  # 100 W release exceeds the accessory ceiling
+  assert not sunny_models.lat2v_enabled(False, params, cp)
+  monkeypatch.setattr(install, 'accessory_ready', install.ready)  # isolate selection with a compatible test profile
   assert sunny_models.lat2v_enabled(True, params, cp)
   assert not sunny_models.lat2v_enabled(False, params, cp)
 
@@ -581,6 +584,7 @@ def test_parked_install_activates_on_next_ignition_without_another_reboot(monkey
   monkeypatch.setenv('CARROT_BIG_MODEL_DIR', str(tmp_path))
   monkeypatch.setattr(sunny_models, 'lat2v_supported', lambda: True)
   monkeypatch.setattr(usbgpu, 'get_usbgpu_device', lambda: bridge)
+  monkeypatch.setattr(install, 'accessory_ready', install.ready)  # exercise installation independently of power eligibility
   # The package identity matches, but the graph cache still needs repair.
   graphs = False
   bridge = SimpleNamespace(speed_mbps=5000)

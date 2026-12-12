@@ -1,7 +1,7 @@
 name: FormosaLink shared platform
 on:
   push:
-    branches: [carrot-wip]
+    branches: [carrot-wip, codex/dual-track-c4-1212]
     paths: ['formosalink/**', 'openpilot/sunnypilot/formosalink/**', 'openpilot/common/params_keys.h', 'openpilot/selfdrive/ui/ui.py', 'openpilot/selfdrive/ui/sunnypilot/layouts/settings/device.py', 'openpilot/selfdrive/ui/sunnypilot/mici/layouts/settings.py', 'openpilot/system/manager/process_config.py', 'tools/deploy/publish_formosalink_iis.ps1', '.github/workflows/formosalink.yml']
   pull_request:
     paths: ['formosalink/**', 'openpilot/sunnypilot/formosalink/**', 'openpilot/common/params_keys.h', 'openpilot/selfdrive/ui/ui.py', 'openpilot/selfdrive/ui/sunnypilot/layouts/settings/device.py', 'openpilot/selfdrive/ui/sunnypilot/mici/layouts/settings.py', 'openpilot/system/manager/process_config.py', 'tools/deploy/publish_formosalink_iis.ps1', '.github/workflows/formosalink.yml']

@@ -1,6 +1,6 @@
 import {mediaViewer} from './media-view.js?v=0.8.3';
 import {parseCoordinates} from './navigation-input.js?v=0.6.0';
-import {deviceHealth} from './health-ui.js?v=0.6.0';
+import {deviceHealth} from './health-ui.js?v=0.9.2';
 import {SettingsEdits,pendingEdit,controlValue,sameValue,sameSettingValue} from './settings-edits.js?v=0.6.0';
 import {isCarrotDevice,carrotUrl,settingsStatus} from './carrot-entry.js?v=0.8.5';
 // Full-page, owner-scoped device workspace. Only device receipts confirm writes.

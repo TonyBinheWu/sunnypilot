@@ -19,6 +19,11 @@ import numpy as np
 import pyray as rl
 
 
+class RoadStrip(NamedTuple):
+  vertices: object
+  color: rl.Color
+
+
 class VehicleStamp(NamedTuple):
   source: rl.Rectangle
   destination: rl.Rectangle
@@ -464,14 +469,17 @@ class RealityScene:
       unbound, linked = self.radar_classes.resolve(sm, objects, self.scene_exposure, now, valid=car_ok)
       objects = tuple(unbound) + tuple((*row[:5], row[6]) for row in linked)
       class_keys = tuple((row[0], row[4]) for row in linked)
+    # Drop path accents on eco, invalid telemetry or recovery.
+    detailed = bool(model_ok and car_ok and not model_only and not getattr(state, 'device_scene_eco', False)
+                    and getattr(state, 'egpu_label', None) and getattr(getattr(state, 'model_transition', None), 'current', None) == 'usbGpu')
     # Drop expired sources and reflect lamp/view/viewport transitions immediately.
     guard = (model_only, model_ok, radar_ok, car_ok, lamps, self.objects, class_keys, self.junction, self.cells, self.signals, self.ego_art,
-             self.ego_scale, rect.x, rect.y, rect.width, rect.height, state.started_frame, len(rear), bool(self.corners), lane_codes, self.paint)
+             self.ego_scale, rect.x, rect.y, rect.width, rect.height, state.started_frame, len(rear), bool(self.corners), lane_codes, self.paint, detailed)
     key = (sm.recv_frame["modelV2"] if model_ok else -1, sm.recv_frame["radarState"] if radar_ok else -1, rear, frame, setback)
     period = 1 / (12 if getattr(state, "device_scene_eco", False) else 20)
     if guard != self.geometry_guard or (key != self.key and now - self.last_geometry >= period):
       self.faces = self.geometry(rect, sm["modelV2"] if model_ok else None, sm["radarState"] if radar_ok else None,
-                                 car_ok, lamps, rear, objects, model_only, setback=setback, lane_codes=lane_codes)
+                                 car_ok, lamps, rear, objects, model_only, setback=setback, lane_codes=lane_codes, detailed=detailed)
       self.rendered_setback = setback
       self.key = key
       self.geometry_guard, self.last_geometry = guard, now
@@ -489,7 +497,8 @@ class RealityScene:
         rl.draw_texture_pro(self.vehicle_texture, item.source, item.destination, rl.Vector2(0, 0), 0, item.color)
       else:
         vertices, color = item
-        rl.draw_triangle_fan(rl.ffi.addressof(vertices, 0), len(vertices), color)
+        draw = rl.draw_triangle_strip if isinstance(item, RoadStrip) else rl.draw_triangle_fan
+        draw(rl.ffi.addressof(vertices, 0), len(vertices), color)
     if getattr(state, "device_scene_dim", False):
       rl.draw_rectangle_rec(rect, tint(0x0B1815, alpha=66))
     if not close_view and (model_only or self.objects or self.unplaced):
@@ -563,7 +572,7 @@ class RealityScene:
           )
 
   def geometry(self, rect, model, radar, car_ok=False, lamps=(False, False, False), rear=(), objects=(), model_only=False, *, setback=None,
-               lane_codes=()):
+               lane_codes=(), detailed=False):
     v = self.style
     close_view = self.compact_chase and not model_only
     continued = self.lane_markings.update(model if close_view else None)
@@ -637,17 +646,29 @@ class RealityScene:
       faces.append((vertices, color))
 
     def ribbon(layer, samples, width, alpha, rgb=None, offset=0.):
-      previous = None
-      width *= v[layer + "_size"] / 100
-      color = tint(v[layer + "_color"] if rgb is None else rgb, alpha=alpha)
+      # z >= 0 is in front of the near plane. Share both edge vertices
+      # with the next segment; start a fresh strip across gaps or reversals.
+      half = width * v[layer + '_size'] / 200
+      color = tint(v[layer + '_color'] if rgb is None else rgb, alpha=alpha)
+      coords = []
+      last = -1.
+
+      def flush():
+        if len(coords) >= 4:
+          faces.append(RoadStrip(rl.ffi.new('Vector2[]', coords), color))
+        coords.clear()
+
       for z, x in samples:
         if not (0 <= z <= 110 and abs(x) <= 30):
-          previous = None
+          flush()
+          last = -1.
           continue
-        pair = [(x + offset - width / 2, z, 0), (x + offset + width / 2, z, 0)]
-        if previous and z > previous[0][1]:
-          face(layer, previous + pair[::-1], color)
-        previous = pair
+        if z <= last:
+          flush()
+        coords.append(screen_xy(layer, x + offset - half, z, 0))
+        coords.append(screen_xy(layer, x + offset + half, z, 0))
+        last = z
+      flush()
 
     junction_visible = close_view and self.opening and any(
       self.opening[0]-2 <= arm[0][1] <= self.opening[1]+2 for arm in self.junction if arm)
@@ -691,6 +712,10 @@ class RealityScene:
         if 0 <= std < 0.5:
           ribbon("lane", zip(edge.x, edge.y), 0.09, 85)
       ribbon("path", zip(model.position.x, model.position.y), 1.65, 132)
+      if detailed:
+        # Both edges stay inside the existing projected path band.
+        for side in (-1, 1):
+          ribbon('path', zip(model.position.x, model.position.y), .065, 175, 0xAEF3EA, side * .79 * v['path_size'] / 100)
       for i, (line, prob) in enumerate(zip(model.laneLines, model.laneLineProbs)):
         weak = i in continued
         if not prob > .5 and not weak:

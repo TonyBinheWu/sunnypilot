@@ -111,7 +111,22 @@ def run(directory=None, demo=False, stop=None):
         time.sleep(delay)
 
 
+def background_scheduling(os_api):
+  # Apply only to the dedicated agent, before creating any upload or video threads.
+  try:
+    allowed = os_api.sched_getaffinity(0)
+    little = allowed.intersection(range(4))
+    if little and little != allowed:
+      os_api.sched_setaffinity(0, little)
+    if os_api.getpriority(os_api.PRIO_PROCESS, 0) < 15:
+      os_api.setpriority(os_api.PRIO_PROCESS, 0, 15)
+  except (AttributeError, OSError):
+    log.debug("FormosaLink background scheduling unavailable")
+
+
 def main():
+  import os
+  background_scheduling(os)
   logging.basicConfig(level=logging.INFO)
   run()
 

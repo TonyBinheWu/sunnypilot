@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - carrot-wip
+      - codex/dual-track-c4-1212
   #pull_request:
   workflow_dispatch:
   workflow_call:
@@ -339,6 +340,18 @@ jobs:
         run: |
           python -m pytest -o addopts='' -o faulthandler_timeout=60 -vv \
             openpilot/common/tests/test_egpu_diagnostics.py \
+            openpilot/common/tests/test_device_inference.py \
+            openpilot/common/tests/test_driving_source.py \
+            openpilot/selfdrive/modeld/tests/test_egpu_power_guard.py \
+            openpilot/selfdrive/modeld/tests/test_egpu_pair.py \
+            openpilot/selfdrive/modeld/tests/test_egpu_power.py \
+            openpilot/selfdrive/modeld/tests/test_sunny_startup.py \
+            openpilot/selfdrive/modeld/tests/test_egpu_failure_containment.py \
+            tools/dual_track/test_log_report.py \
+            tools/dual_track/test_device_report.py \
+            tools/dual_track/test_onnx_bench.py \
+            openpilot/common/tests/test_usbgpu_bus_lock.py \
+            opendbc_repo/opendbc/car/hyundai/tests/test_kia_bsm_startup.py \
             openpilot/selfdrive/monitoring/test_monitoring.py \
             openpilot/selfdrive/monitoring/test_dm2.py \
             openpilot/selfdrive/monitoring/test_dm2d.py \

@@ -42,7 +42,7 @@ test('live camera waiting describes automatic native startup in all supported la
  const app=readFileSync(new URL('../web/app.js',import.meta.url),'utf8');
  const workspace=readFileSync(new URL('../web/device-settings.js',import.meta.url),'utf8');
  assert.match(index,/\/app\.js\?v=\d+\.\d+\.\d+/);
- assert.ok(app.includes('./i18n.js?v=0.8.5'));
+ assert.ok(app.includes('./i18n.js?v=0.9.2'));
  assert.match(app,/\.\/device-settings\.js\?v=\d+\.\d+\.\d+/);
  assert.ok(workspace.includes('./media-view.js?v=0.8.3'));
 });

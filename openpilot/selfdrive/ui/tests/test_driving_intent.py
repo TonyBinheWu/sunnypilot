@@ -255,7 +255,7 @@ def test_c4_draw_and_cockpit_endpoint_follow_one_radar_id_through_occlusion(sm, 
   view.vehicle_texture = SimpleNamespace(id=1)
   view.next_style_check = float('inf')
   monkeypatch.setattr(view, 'draw_map', lambda *_: None)
-  for fn in ('draw_rectangle_gradient_v','draw_texture_pro','draw_triangle_fan','draw_rectangle_rec'):
+  for fn in ('draw_rectangle_gradient_v','draw_texture_pro','draw_triangle_strip', 'draw_triangle_fan','draw_rectangle_rec'):
     monkeypatch.setattr(rl, fn, lambda *_: None)
   actors = []
   def draw_actor(face, name, z, y, *_, **kwargs):

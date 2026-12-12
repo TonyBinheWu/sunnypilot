@@ -36,3 +36,23 @@ def test_usbgpu_bus_lock_serializes_threads():
   holder_thread.join(timeout=1.0)
   waiter_thread.join(timeout=1.0)
   assert acquired == [True]
+
+
+def test_watchdog_never_waits_for_bus_owner():
+  attempts = []
+
+  def try_probe():
+    try:
+      with usbgpu_bus_lock(blocking=False):
+        attempts.append('acquired')
+    except BlockingIOError:
+      attempts.append('busy')
+
+  with usbgpu_bus_lock():
+    probe = threading.Thread(target=try_probe)
+    probe.start()
+    probe.join(timeout=1)
+    assert attempts == ['busy']
+    try_probe()  # same owner is reentrant
+  try_probe()
+  assert attempts == ['busy', 'acquired', 'acquired']

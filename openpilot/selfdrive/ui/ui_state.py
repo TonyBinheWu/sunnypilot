@@ -7,6 +7,7 @@ from openpilot.cereal import messaging, car, log
 from openpilot.common.filter_simple import FirstOrderFilter
 from openpilot.common.params import Params
 from openpilot.common.swaglog import cloudlog
+from openpilot.common.driving_source import ModelTransition, compact_label, worker_metrics
 from openpilot.common.egpu_recovery_status import read_status as read_egpu_recovery, recovery_badge
 from openpilot.selfdrive.modeld.helpers import active_usbgpu_compiled_path, usbgpu_compile_pending
 from openpilot.selfdrive.modeld.big_model import model_cache_dir
@@ -125,6 +126,11 @@ class UIState:
     self.usbgpu_recovery_badge = None
     self.usbgpu_loading: bool = False
     self.usbgpu_active: bool = False
+    self.model_transition = ModelTransition()
+    self.local_fallback = False
+    self.egpu_label = None
+    self._gpu_sample = self._gpu_reader = None
+    self._gpu_stop = None
     self.usbgpu_startup_failed: bool = False
     self.lat2v_no_plan: bool = False
     self.jetlink_badge = None
@@ -151,10 +157,32 @@ class UIState:
     self.prime_state.start()  # start thread after manager forks ui
     self.sm.update(0)
     self._update_state()
+    now = time.monotonic()
+    self.local_fallback = self.model_transition.update(self.started, self.sm, now)
+    self._update_gpu_label(now)
     self._update_status()
     if time.monotonic() - self._param_update_time > 5.0:
       self.update_params()
     device.update()
+
+  def _update_gpu_label(self, now):
+    if self.model_transition.current != 'usbGpu':
+      if self._gpu_stop is not None:
+        self._gpu_stop.set()
+        self._gpu_stop = self._gpu_sample = self.egpu_label = None
+      return
+    if self._gpu_reader is None or not self._gpu_reader.is_alive():
+      stop = self._gpu_stop = threading.Event()
+
+      def read():
+        while not stop.is_set():
+          self._gpu_sample = stop, worker_metrics(time.monotonic())
+          stop.wait(1.)
+
+      self._gpu_reader = threading.Thread(target=read, name='ui-egpu-sample', daemon=True)
+      self._gpu_reader.start()
+    cached = self._gpu_sample
+    self.egpu_label = compact_label(cached[1], now) if cached and cached[0] is self._gpu_stop else None
 
   def _update_state(self) -> None:
     # Handle panda states updates

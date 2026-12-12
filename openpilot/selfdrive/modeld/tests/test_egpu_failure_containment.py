@@ -70,7 +70,8 @@ def test_uninterruptible_exit_does_not_block_fallback_or_allow_another_owner(tmp
   assert process not in runner._retiring_workers
 
 
-def test_fallback_handler_discards_failed_camera_before_internal_inference():
+@pytest.mark.parametrize('paired', [False, True])
+def test_fallback_handler_discards_failed_camera_before_internal_inference(paired):
   # Execute the real handler in a two-frame loop, without importing modeld's
   # native camera/GPU stack. A same-frame internal run would fail this test.
   source = Path(runner.__file__).with_name('modeld.py').read_text()
@@ -84,16 +85,25 @@ def test_fallback_handler_discards_failed_camera_before_internal_inference():
   reset = []
   events = []
   internal = SimpleNamespace(reset=lambda: reset.append(True), run=lambda *a: pytest.fail('stale frame inference'))
-  params = SimpleNamespace(get_bool=lambda _: True, put_bool=lambda *a: None)
-  scope = {'params': params, 'small_model': internal, 'model': object(), 'SunnyModelState': SunnyModelState,
+  closed, flags = [], {}
+  params = SimpleNamespace(get_bool=lambda _: True, put_bool=lambda *a: None, put_bool_nonblocking=flags.__setitem__)
+  scope = {'params': params, 'stock_standby': internal, 'model': object(), 'SunnyModelState': SunnyModelState,
+           'paired': SimpleNamespace(close=lambda: closed.append('pair')) if paired else None,
+           'small_model': SimpleNamespace(close=lambda: closed.append('small')) if paired else internal,
            'cloudlog': SimpleNamespace(exception=lambda *a: None),
            'log_event': lambda event, **fields: events.append((event, fields)),
            'queue_usbgpu_error_tmux': lambda *a: None, 'internal_needs_reset': True,
            'egpu_recovery': None, 'meta_main': SimpleNamespace(frame_id=41), 'published': []}
   exec(compile(module, '<modeld actual fallback>', 'exec'), scope)
   assert scope['published'] == [2] and scope['last_vipc_frame_id'] == 41
-  assert scope['model'] is internal and reset == [True]
-  assert events == [('retry_stopped', {'reason': 'background recovery unavailable', 'retry': False, 'active_model': 'internal'})]
+  assert scope['model'] is internal and scope['paired'] is None
+  if paired:
+    assert scope['small_model'] is internal and closed == ['pair', 'small']
+    assert flags == {'UsbGpuActive': False, 'UsbGpuStartupFailed': True, 'UsbGpuLoading': False}
+    assert not reset and not events
+  else:
+    assert reset == [True]
+    assert events == [('retry_stopped', {'reason': 'background recovery unavailable', 'retry': False, 'active_model': 'internal'})]
 
 
 def test_usb_wait_only_adapts_verified_runtime_and_yields(monkeypatch):

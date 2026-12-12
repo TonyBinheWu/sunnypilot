@@ -98,7 +98,7 @@ def test_changing_lane_tracks_physical_stripes_across_slots_and_draws_current_po
   next_faces = view.geometry(RECT, model, None, lane_codes=(None, 24, 11, None))
   shifted = [vs for vs, c in next_faces if c.a == 100 and rgb(c) == view.style['lane_color']]
   assert len(near) == len(shifted) and all(b[0].x > a[0].x for a, b in zip(near, shifted, strict=True))
-  assert len(near) == sum(z <= 25 for z in model.laneLines[2].x) - 1
+  assert sum(len(points) // 2 - 1 for points in near) == sum(z <= 25 for z in model.laneLines[2].x) - 1
   model.meta.laneChangeState = 'off'
   model.timestampEof += 50_000_000
   assert not any(c.a == 100 for _, c in view.geometry(RECT, model, None))
@@ -150,7 +150,7 @@ def test_c4_draw_marks_rear_ranges_and_expires_oem_paint_without_waiting_for_new
   view.font, view.next_objects, view.next_style_check = object(), float('inf'), float('inf')
   view.objects = [('truck', 9., -2., None)]
   labels = []
-  for fn in ('draw_rectangle_gradient_v', 'draw_texture_pro', 'draw_triangle_fan', 'draw_rectangle_rec'):
+  for fn in ('draw_rectangle_gradient_v', 'draw_texture_pro', 'draw_triangle_strip', 'draw_triangle_fan', 'draw_rectangle_rec'):
     monkeypatch.setattr(rl, fn, lambda *_: None)
   monkeypatch.setattr(rl, 'draw_text_ex', lambda font, text, *_: labels.append(text))
   monkeypatch.setattr(reality_scene.time, 'monotonic', lambda: now[0])

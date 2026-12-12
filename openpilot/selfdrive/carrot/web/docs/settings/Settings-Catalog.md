@@ -174,6 +174,8 @@ Generated from `openpilot/selfdrive/carrot_settings.json`.
 #### CANFD·HDA
 
 - [정차 SPAS 깜박이 시험](https://github.com/ajouatom/openpilot/wiki/KO-%EC%A0%95%EC%B0%A8-SPAS-%EA%B9%9C%EB%B0%95%EC%9D%B4-%EC%8B%9C%ED%97%98) — `CanfdBlinkerTest`
+- [Panda/SPAS 방향지시등 출력](https://github.com/ajouatom/openpilot/wiki/KO-Panda-SPAS-%EB%B0%A9%ED%96%A5%EC%A7%80%EC%8B%9C%EB%93%B1-%EC%B6%9C%EB%A0%A5) — `CanfdBlinkerKick`
+- [Panda/SPAS 송신 방식](https://github.com/ajouatom/openpilot/wiki/KO-Panda-SPAS-%EC%86%A1%EC%8B%A0-%EB%B0%A9%EC%8B%9D) — `CanfdBlinkerKickMode`
 - [CAN-FD SPAS 깜박이 사용(시험)](https://github.com/ajouatom/openpilot/wiki/KO-CAN-FD-SPAS-%EA%B9%9C%EB%B0%95%EC%9D%B4-%EC%82%AC%EC%9A%A9%28%EC%8B%9C%ED%97%98%29) — `CanfdBlinkerControl`
 - [HDP 사용(CCNC)](https://github.com/ajouatom/openpilot/wiki/KO-HDP-%EC%82%AC%EC%9A%A9%28CCNC%29) — `HDPuse`
 - [현대 CAN-FD 배선](https://github.com/ajouatom/openpilot/wiki/KO-%ED%98%84%EB%8C%80-CAN-FD-%EB%B0%B0%EC%84%A0) — `CanfdHDA2`
@@ -464,6 +466,8 @@ Per-setting pages generated from the current settings catalog.
 #### CANFD·HDA
 
 - [Parked SPAS indicator test](https://github.com/ajouatom/openpilot/wiki/EN-Parked-SPAS-indicator-test) — `CanfdBlinkerTest`
+- [Panda/SPAS indicator output](https://github.com/ajouatom/openpilot/wiki/EN-Panda-SPAS-indicator-output) — `CanfdBlinkerKick`
+- [Panda/SPAS send mode](https://github.com/ajouatom/openpilot/wiki/EN-Panda-SPAS-send-mode) — `CanfdBlinkerKickMode`
 - [CAN-FD SPAS indicators (trial)](https://github.com/ajouatom/openpilot/wiki/EN-CAN-FD-SPAS-indicators-%28trial%29) — `CanfdBlinkerControl`
 - [Use HDP(CCNC)](https://github.com/ajouatom/openpilot/wiki/EN-Use-HDP%28CCNC%29) — `HDPuse`
 - [Hyundai CAN-FD harness](https://github.com/ajouatom/openpilot/wiki/EN-Hyundai-CAN-FD-harness) — `CanfdHDA2`
@@ -754,6 +758,8 @@ Per-setting pages generated from the current settings catalog.
 #### CANFD·HDA
 
 - [Parked SPAS indicator test](https://github.com/ajouatom/openpilot/wiki/ZH-Parked-SPAS-indicator-test) — `CanfdBlinkerTest`
+- [Panda/SPAS 转向灯输出](https://github.com/ajouatom/openpilot/wiki/ZH-Panda-SPAS-%E8%BD%AC%E5%90%91%E7%81%AF%E8%BE%93%E5%87%BA) — `CanfdBlinkerKick`
+- [Panda/SPAS 发送方式](https://github.com/ajouatom/openpilot/wiki/ZH-Panda-SPAS-%E5%8F%91%E9%80%81%E6%96%B9%E5%BC%8F) — `CanfdBlinkerKickMode`
 - [CAN-FD SPAS indicators (trial)](https://github.com/ajouatom/openpilot/wiki/ZH-CAN-FD-SPAS-indicators-%28trial%29) — `CanfdBlinkerControl`
 - [使用 HDP (CCNC)](https://github.com/ajouatom/openpilot/wiki/ZH-%E4%BD%BF%E7%94%A8-HDP-%28CCNC%29) — `HDPuse`
 - [现代 CAN-FD 线束](https://github.com/ajouatom/openpilot/wiki/ZH-%E7%8E%B0%E4%BB%A3-CAN-FD-%E7%BA%BF%E6%9D%9F) — `CanfdHDA2`
@@ -1044,6 +1050,8 @@ Per-setting pages generated from the current settings catalog.
 #### CANFD·HDA
 
 - [Parked SPAS indicator test](https://github.com/ajouatom/openpilot/wiki/ZH-TW-Parked-SPAS-indicator-test) — `CanfdBlinkerTest`
+- [Panda/SPAS 方向燈輸出](https://github.com/ajouatom/openpilot/wiki/ZH-TW-Panda-SPAS-%E6%96%B9%E5%90%91%E7%87%88%E8%BC%B8%E5%87%BA) — `CanfdBlinkerKick`
+- [Panda/SPAS 發送方式](https://github.com/ajouatom/openpilot/wiki/ZH-TW-Panda-SPAS-%E7%99%BC%E9%80%81%E6%96%B9%E5%BC%8F) — `CanfdBlinkerKickMode`
 - [CAN-FD SPAS indicators (trial)](https://github.com/ajouatom/openpilot/wiki/ZH-TW-CAN-FD-SPAS-indicators-%28trial%29) — `CanfdBlinkerControl`
 - [使用 HDP (CCNC)](https://github.com/ajouatom/openpilot/wiki/ZH-TW-%E4%BD%BF%E7%94%A8-HDP-%28CCNC%29) — `HDPuse`
 - [現代／起亞 CAN-FD 線束](https://github.com/ajouatom/openpilot/wiki/ZH-TW-%E7%8F%BE%E4%BB%A3-%E8%B5%B7%E4%BA%9E-CAN-FD-%E7%B7%9A%E6%9D%9F) — `CanfdHDA2`

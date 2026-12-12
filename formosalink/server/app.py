@@ -92,7 +92,7 @@ def create_app(data_dir, web_dir=None):
     if request.url.path.startswith("/api/"):
       if request.headers.get("host", "").lower() != urlparse(config["origin"]).netloc.lower():
         return Response(status_code=400)
-      if request.method not in ("GET", "HEAD", "OPTIONS") and request.url.path not in ("/api/v1/agent/enroll", "/api/v1/agent/telemetry", "/api/v1/agent/status", "/api/v1/agent/sync", "/api/v1/agent/media", "/api/v1/agent/media/watch", "/api/v1/agent/training", "/api/v1/agent/road-scenes", "/api/v1/training-worker", "/api/v1/agent/support"):
+      if request.method not in ("GET", "HEAD", "OPTIONS") and request.url.path not in ("/api/v1/agent/enroll", "/api/v1/agent/model-candidate", "/api/v1/agent/telemetry", "/api/v1/agent/status", "/api/v1/agent/sync", "/api/v1/agent/media", "/api/v1/agent/media/watch", "/api/v1/agent/training", "/api/v1/agent/road-scenes", "/api/v1/training-worker", "/api/v1/agent/support"):
         if request.headers.get("origin") != config["origin"]:
           return Response(status_code=403)
       try:
@@ -275,6 +275,9 @@ def create_app(data_dir, web_dir=None):
       from openpilot.sunnypilot.formosalink.management_protocol import REASONS
       reason = str(exc)
       raise HTTPException(409,reason if reason in REASONS|{"device_offline","command_pending"} else "setting_unavailable") from exc
+
+  from formosalink.server import model_releases
+  model_releases.register(app, directory, store, limiter, rate)
 
   @app.post("/api/v1/agent/sync")
   async def sync_settings(request: Request):

@@ -17,7 +17,7 @@ from opendbc.car.hyundai.steering_touch import HyundaiSteeringTouch
 from opendbc.car.hyundai.rear_gap import set_display_rear_slots, tbt_bsd_inputs
 from opendbc.car.hyundai.lane_line_time import lane_line_time
 from opendbc.car.hyundai.vehicle_gps import VehicleGPS, register_vehicle_gps
-from opendbc.car.hyundai.values import has_hda2_cluster, HyundaiFlags, CAR, DBC, Buttons, CarControllerParams, CAMERA_SCC_CAR, HyundaiExtFlags, \
+from opendbc.car.hyundai.values import has_hda2_cluster, HyundaiFlags, CAR, DBC, Buttons, CarControllerParams, HyundaiExtFlags, \
                                        EV_MODE_ACTIVE_VALUES, EV_MODE_STATUS_ADDR, EV_MODE_STATUS_DLC, EV_MODE_STATUS_MSG, \
                                        EV_MODE_STATUS_SIGNAL
 from opendbc.car.interfaces import CarStateBase
@@ -48,6 +48,8 @@ VEHICLE_NAVI_POSITION_TIMEOUT_NS = 1_000_000_000
 SPEEDCAM_SKIP_MIN_SPEED = 5.0  # m/s; below this + keeps its resume/set-speed role
 SPEEDCAM_GAS_TOK_FRAMES = 40   # matches cruise.py _gas_tok_timer (0.4 s at 100 Hz)
 VEHICLE_NAVI_ROUTE_TIMEOUT_NS = 2_000_000_000
+EARLY_BSM_PLATFORMS = frozenset((CAR.KIA_EV6, CAR.KIA_EV6_PE, CAR.KIA_EV9, CAR.KIA_SORENTO_4TH_GEN,
+                                 CAR.KIA_SORENTO_2024, CAR.KIA_SORENTO_HEV_4TH_GEN))
 CANFD_HDA_INFO_MSG = "CANFD_HDA_INFO_364"
 CANFD_NAVI_PROFILE_MSG = "CANFD_NAVI_PROFILE_093"
 CANFD_NAVI_STATUS_MSG = "CANFD_NAVI_STATUS_380"
@@ -1353,6 +1355,20 @@ class CarState(CarStateBase):
       self.speedLimitDistance = self.totalDistance
       ret.speedLimitDistance = 0.0
 
+  def _read_canfd_bsm(self, cp, cp_cam, ret):
+    if self.cp_bsm is None:
+      if 0x1BA in cp.seen_addresses:
+        self.cp_bsm = cp
+      elif 0x1BA in cp_cam.seen_addresses:
+        self.cp_bsm = cp_cam
+      else:
+        return
+    # Preserve the existing latched warning and independent corner vetoes.
+    # Navigation admission separately requires fresh, complete BSD input.
+    bsm = self.cp_bsm.vl['BLINDSPOTS_REAR_CORNERS']
+    ret.leftBlindspot = (bsm['FL_INDICATOR'] + bsm['INDICATOR_LEFT_TWO'] + bsm['INDICATOR_LEFT_FOUR']) > 0
+    ret.rightBlindspot = (bsm['FR_INDICATOR'] + bsm['INDICATOR_RIGHT_TWO'] + bsm['INDICATOR_RIGHT_FOUR']) > 0
+
   def update_canfd(self, can_parsers) -> structs.CarState:
     cp = can_parsers[Bus.pt]
     cp_cam = can_parsers[Bus.cam]
@@ -1457,17 +1473,7 @@ class CarState(CarStateBase):
       ret.blinkerLamp = 1 if left_blinker_lamp else 2 if right_blinker_lamp else 0
 
     if self.CP.enableBsm:
-      if self.cp_bsm is None:
-        if 442 in cp.seen_addresses:
-          self.cp_bsm = cp
-          print("######## BSM in ECAN")
-        elif 442 in cp_cam.seen_addresses:
-          self.cp_bsm = cp_cam
-          print("######## BSM in CAM")
-      else:
-        bsm_info = self.cp_bsm.vl["BLINDSPOTS_REAR_CORNERS"]
-        ret.leftBlindspot = (bsm_info["FL_INDICATOR"] + bsm_info["INDICATOR_LEFT_TWO"] + bsm_info["INDICATOR_LEFT_FOUR"]) > 0
-        ret.rightBlindspot = (bsm_info["FR_INDICATOR"] + bsm_info["INDICATOR_RIGHT_TWO"] + bsm_info["INDICATOR_RIGHT_FOUR"]) > 0
+      self._read_canfd_bsm(cp, cp_cam, ret)
 
     prev_main_buttons = self.main_buttons[-1]
     if self.cruise_buttons_alt2 is not None:
@@ -1692,6 +1698,10 @@ class CarState(CarStateBase):
 
     CAN = CanBus(CP)
     pt_parser = register_vehicle_gps(CANParser(DBC[CP.carFingerprint][Bus.pt], msgs, CAN.ECAN))
+    if CP.carFingerprint in EARLY_BSM_PLATFORMS and CP.enableBsm:
+      # Interface.enableBsm already requires 0x1BA on ECAN. Install the same
+      # parser as lazy vl[] registration before the first packet is received.
+      pt_parser._add_message('BLINDSPOTS_REAR_CORNERS')
     if has_hda2_cluster(CP) and not CP.flags & HyundaiFlags.CAMERA_SCC:
       # Optional display data received on ECAN with the ADAS-module harness.
       # Missing packets or a skipped counter must not invalidate vehicle controls.

@@ -17,7 +17,7 @@ from openpilot.selfdrive.modeld.parse_model_outputs import Parser
 from openpilot.selfdrive.modeld.egpu_worker_progress import worker_snapshot
 from openpilot.selfdrive.modeld.egpu_output_recovery import MAX_HOLD_SECONDS
 
-INFERENCE_TIMEOUT = .15  # three 20 Hz periods; first-use initialization has its own budget
+INFERENCE_TIMEOUT = .035
 
 _retiring_workers = []
 _retiring_lock = threading.Lock()
@@ -44,6 +44,7 @@ class PrecompiledModelState:
     self.output = None
     self.usbgpu = True
     self.first_run = True
+    self.warming = recovery_cancel is not None
     self.last_good_time = None
     self.held_output = False
     self.recovery_cancel = recovery_cancel
@@ -112,10 +113,15 @@ class PrecompiledModelState:
     if self._receive(1) != b'Z\n':
       raise RuntimeError('invalid eGPU recovery reset response')
     self.prev_desire[:] = 0
+    self.warming = False
     self.last_good_time = None
     self.held_output = False
 
   def run(self, bufs, transforms, inputs, prepare_only):
+    # Only synthetic probes may use a long first-call deadline. Live camera
+    # frames pay for staging and IPC out of the same 35 ms as the GPU.
+    budget = 20. if self.first_run and self.warming else INFERENCE_TIMEOUT
+    deadline = time.monotonic() + budget
     for name in ('img', 'big_img'):
       data = np.frombuffer(bufs[name].data, dtype=np.uint8, count=self.frame_size)
       np.copyto(self.views[name], data)
@@ -132,7 +138,9 @@ class PrecompiledModelState:
     self.views['big_tfm'][:] = transforms['big_img']
     try:
       self.process.stdin.write(b'r')
-      response = self._receive(20 if self.first_run else INFERENCE_TIMEOUT)
+      response = self._receive(max(0., deadline - time.monotonic()))
+      if time.monotonic() > deadline:
+        raise TimeoutError('precompiled eGPU worker timed out')
       if (response == b'0\n' and not self.first_run and not self.held_output and self.last_good_time is not None
           and 0 <= time.monotonic() - self.last_good_time <= MAX_HOLD_SECONDS):
         # Worker restored recurrent history. Preserve the matching pulse history
@@ -171,15 +179,14 @@ class PrecompiledModelState:
         # A failed worker has no recoverable GPU state. Do not spend two more
         # seconds in driver/atexit cleanup before the internal model can run.
         failed = getattr(self, 'failed', False)
+        if not failed:
+          self.process.terminate()
+          try:
+            self.process.wait(timeout=2)
+          except subprocess.TimeoutExpired:
+            failed = True
         if failed:
           self.process.kill()
-        else:
-          self.process.terminate()
-        try:
-          self.process.wait(timeout=.1 if failed else 2)
-        except subprocess.TimeoutExpired:
-          if not failed:
-            self.process.kill()
           with _retiring_lock:
             _retiring_workers.append(self.process)
           threading.Thread(target=_reap_worker, args=(self.process,), name='egpu-reap', daemon=True).start()
@@ -208,6 +215,7 @@ def smoke_test(path: Path, camera_sizes=((1928, 1208), (1344, 760)), runs=5, *, 
   for width, height in camera_sizes:
     started = time.monotonic()
     model = PrecompiledModelState(width, height, path, validation_probe=validation_probe)
+    model.warming = True
     load_seconds = time.monotonic() - started
     try:
       frames = {k: SimpleNamespace(data=np.zeros(model.frame_size, dtype=np.uint8)) for k in ('img', 'big_img')}

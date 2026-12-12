@@ -33,17 +33,19 @@ def _shared_lock_fd() -> int:
 
 
 @contextlib.contextmanager
-def usbgpu_bus_lock() -> Iterator[None]:
+def usbgpu_bus_lock(*, blocking: bool = True) -> Iterator[None]:
   """Serialize eGPU and external-display libusb calls across processes.
 
   The lock is reentrant for nested eGPU transactions such as a vendor-control
   setup followed by a bulk transfer. On non-POSIX development hosts it still
   serializes threads, while TICI uses flock for interprocess exclusion.
   """
-  with _process_lock:
+  if not _process_lock.acquire(blocking=blocking):
+    raise BlockingIOError("USB bus in use")
+  try:
     depth = getattr(_thread_state, "depth", 0)
     if depth == 0 and fcntl is not None:
-      fcntl.flock(_shared_lock_fd(), fcntl.LOCK_EX)
+      fcntl.flock(_shared_lock_fd(), fcntl.LOCK_EX | (0 if blocking else fcntl.LOCK_NB))
     _thread_state.depth = depth + 1
     try:
       yield
@@ -52,3 +54,5 @@ def usbgpu_bus_lock() -> Iterator[None]:
       _thread_state.depth = next_depth
       if next_depth == 0 and fcntl is not None:
         fcntl.flock(_shared_lock_fd(), fcntl.LOCK_UN)
+  finally:
+    _process_lock.release()

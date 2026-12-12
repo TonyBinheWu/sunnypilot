@@ -237,7 +237,7 @@ def test_live_view_holds_lead_position_when_rear_radar_drops_out(monkeypatch):
   scene.next_objects = scene.next_style_check = math.inf
   scene.vehicle_texture = Obj(id=1)
   monkeypatch.setattr(scene, 'draw_map', lambda *_: None)
-  for op in ('draw_rectangle_gradient_v', 'draw_texture_pro', 'draw_triangle_fan'):
+  for op in ('draw_rectangle_gradient_v', 'draw_texture_pro', 'draw_triangle_strip', 'draw_triangle_fan'):
     monkeypatch.setattr(rl, op, lambda *_: None)
 
   def frame(i, rear):
@@ -468,7 +468,7 @@ def test_native_dynamic_mode_reads_observations_and_clears_stale_packet(monkeypa
   monkeypatch.setitem(sys.modules, 'openpilot.selfdrive.ui.onroad.scene_occupancy', occupancy)
   monkeypatch.setattr(reality_scene.time, 'monotonic', lambda: now[0])
   monkeypatch.setitem(sys.modules, 'openpilot.system.ui.lib.text_measure', Obj(measure_text_cached=lambda *args: Obj(x=16)))
-  for fn in ('draw_rectangle_gradient_v', 'draw_triangle_fan', 'draw_rectangle', 'draw_text_ex'):
+  for fn in ('draw_rectangle_gradient_v', 'draw_triangle_strip', 'draw_triangle_fan', 'draw_rectangle', 'draw_text_ex'):
     monkeypatch.setattr(rl, fn, lambda *args: None)
   scene = RealityScene(next(iter(defaults()['devices'].values())), font=object())
   scene.vehicle_texture = Obj(id=0)
@@ -538,3 +538,34 @@ def test_c4_split_map_rejects_previous_route_and_expired_images(monkeypatch):
   assert scene.update_map(state, 10.1, split=True)
   sm["navRoute"].coordinates = []
   assert not scene.update_map(state, 10.1, split=True)
+
+
+def test_strip_batching_preserves_gaps_winding_and_optional_path_outline():
+  from openpilot.selfdrive.ui.onroad.reality_scene import RoadStrip
+  line = Obj(x=[0, 5, 10, 15, 20, 25, 21, 22], y=[0, 0, 1, float('nan'), 3, 3, 2, 2])
+  model = Obj(position=line, laneLines=[], laneLineProbs=[], leadsV3=[])
+  scene = RealityScene(next(iter(defaults()['devices'].values())))
+  rect = rl.Rectangle(0, 0, 536, 240)
+  paths = scene.geometry(rect, model, None)
+  assert [len(strip.vertices) for strip in paths] == [6, 4, 4]
+  for strip in paths:
+    assert isinstance(strip, RoadStrip)
+    points = strip.vertices
+    for i in range(2, len(points)):
+      a, b, c = (points[i-2], points[i-1], points[i]) if not i % 2 else (points[i-1], points[i-2], points[i])
+      assert (b.x-a.x)*(c.y-a.y) < (b.y-a.y)*(c.x-a.x)
+  detailed = scene.geometry(rect, model, None, detailed=True)
+  assert len(detailed) == 3 * len(paths)
+  for base, left, right in zip(paths, detailed[3:6], detailed[6:], strict=True):
+    for i in range(0, len(base.vertices), 2):
+      assert base.vertices[i].x <= left.vertices[i].x < right.vertices[i].x <= base.vertices[i+1].x
+
+
+def test_seven_continuous_model_lines_use_seven_draws():
+  def line(offset):
+    return Obj(x=[3*i for i in range(33)], y=[offset + i*i/500 for i in range(33)])
+  model = Obj(position=line(0), laneLines=[line(i) for i in (-5, -1.7, 1.7, 5)], laneLineProbs=[.9]*4,
+              roadEdges=[line(-6), line(6)], roadEdgeStds=[.1, .1], leadsV3=[])
+  scene = RealityScene(next(iter(defaults()['devices'].values())))
+  strips = scene.geometry(rl.Rectangle(0, 0, 536, 240), model, None)
+  assert len(strips) == 7 and sum(len(s.vertices) for s in strips) == 462

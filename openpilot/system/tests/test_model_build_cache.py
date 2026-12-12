@@ -92,7 +92,7 @@ def test_optional_model_reuse_checks_dependencies(tmp_path: Path, monkeypatch, e
 
   monkeypatch.setitem(sys.modules, 'openpilot.system.hardware.usbgpu', SimpleNamespace(check_usbgpu=unavailable))
   namespace = {'Path': Path, 'Spinner': object, 'BASEDIR': str(tmp_path), 'get_manifest_path': get_manifest_path,
-               'os': os, 'subprocess': SimpleNamespace(run=query)}
+               'os': os, 'AGNOS': False, 'subprocess': SimpleNamespace(run=query)}
   exec(compile(ast.Module(body=body, type_ignores=[]), '<optional model build>', 'exec'), namespace)
   result = namespace['build_usbgpu_model'](SimpleNamespace(update=lambda text: None))
   assert result is reusable
@@ -102,8 +102,9 @@ def test_optional_model_reuse_checks_dependencies(tmp_path: Path, monkeypatch, e
   assert manifest_path.exists() is exists  # Preserve old artifacts through transient failures.
 
 
+@pytest.mark.parametrize('vehicle', [False, True])
 @pytest.mark.parametrize('delivery', ['available', 'missing', 'invalid', 'pcie_off', 'usb_reset', 'worker_timeout', 'validation_timeout'])
-def test_precompiled_delivery_or_local_compile_fallback(tmp_path, monkeypatch, delivery):
+def test_precompiled_delivery_or_local_compile_fallback(tmp_path, monkeypatch, delivery, vehicle):
   tree = ast.parse((Path(BASEDIR) / 'openpilot/system/manager/build.py').read_text(encoding='utf8'))
   body = [n for n in tree.body if isinstance(n, ast.Assign) and any(
     isinstance(t, ast.Name) and t.id.startswith('USBGPU_') for t in n.targets)]
@@ -149,12 +150,14 @@ def test_precompiled_delivery_or_local_compile_fallback(tmp_path, monkeypatch, d
     assert command[0:3] == ['scons', '-j1', '--cache-populate']
     raise RuntimeError('local compiler was invoked')
   namespace = {'Path': Path, 'Spinner': object, 'BASEDIR': str(tmp_path), 'get_manifest_path': get_manifest_path,
-               'os': os, 'sys': sys, 'time': SimpleNamespace(time=lambda: 0),
+               'os': os, 'sys': sys, 'AGNOS': vehicle, 'time': SimpleNamespace(time=lambda: 0),
                'subprocess': SimpleNamespace(run=validate, Popen=compile_local, PIPE=-1, STDOUT=-2,
                                              TimeoutExpired=subprocess.TimeoutExpired)}
   exec(compile(ast.Module(body=body, type_ignores=[]), '<optional model build>', 'exec'), namespace)
   if delivery in ('available', 'pcie_off', 'usb_reset', 'worker_timeout', 'validation_timeout'):
     assert namespace['build_usbgpu_model'](SimpleNamespace(update=lambda text: None))
+  elif vehicle:
+    assert not namespace['build_usbgpu_model'](SimpleNamespace(update=lambda text: None))
   else:
     with pytest.raises(RuntimeError, match='local compiler was invoked'):
       namespace['build_usbgpu_model'](SimpleNamespace(update=lambda text: None))

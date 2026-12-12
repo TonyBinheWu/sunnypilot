@@ -1,4 +1,4 @@
-"""Publish owner-side allocator and completed inference timing when the local resource view is open."""
+"""Publish power-guarded driving metrics at 1 Hz. Other producers are sampled on demand."""
 import json
 import os
 import time
@@ -15,7 +15,7 @@ class GpuWorkload:
     self.work = 0.
     self.path = ROOT / f"carrot-gpu-work-{role}.json"
 
-  def completed(self, started, finished):
+  def completed(self, started, finished, *, power=None):
     self.work += max(0., finished - started)
     window = finished - self.start
     if window < 1.:
@@ -23,7 +23,7 @@ class GpuWorkload:
     busy = round(min(100., self.work * 100 / window), 1)
     self.start, self.work = finished, 0.
     try:
-      if not 0 <= time.time() - WATCH.stat().st_mtime <= 6:
+      if power is None and not 0 <= time.time() - WATCH.stat().st_mtime <= 6:
         return
       dev = getattr(getattr(self.backend, "iface", None), "dev_impl", None)
       total = getattr(dev, "vram_size", None)
@@ -31,6 +31,8 @@ class GpuWorkload:
       free = sum(size for size, _, _, unused in allocator.blocks.values() if unused) if allocator is not None else None
       row = dict(pid=os.getpid(), model=self.model, arch=str(self.backend.arch), at=finished,
                  worker_busy=busy, total_bytes=total, free_bytes=free)
+      if power is not None:
+        row.update(power)
       tmp = self.path.with_suffix(f".{os.getpid()}.tmp")
       tmp.write_text(json.dumps(row))
       tmp.replace(self.path)

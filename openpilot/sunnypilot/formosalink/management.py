@@ -17,6 +17,8 @@ class ManagementClient:
   def __init__(self, identity, private, provider, directory):
     self_hosted_origin(identity["origin"])
     self.identity, self.private, self.provider = identity, private, provider
+    from openpilot.sunnypilot.formosalink.power_history import PowerHistory
+    self.power_history = PowerHistory(directory, identity)
     self.path = Path(directory) / "setting-receipts.json"
     self.receipts = []
     try:
@@ -38,6 +40,7 @@ class ManagementClient:
 
   def once(self, session):
     snapshot = self.provider.capture()
+    self.power_history.append(snapshot)
     snapshot["receipts"] = self.receipts
     catalog_revision = snapshot["catalog_revision"]
     if self.catalog_revision == catalog_revision:
