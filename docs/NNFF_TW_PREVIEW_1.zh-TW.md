@@ -2,6 +2,8 @@
 
 這一版提供控制器執行紀錄和離線聯合回放。使用既有 KIA_EV6 的 18 維前饋網路，沿用 ETCW Driving TW Preview 1 的離線 16 公尺預測。沒有新訓練權重，也沒有把預覽值接到規劃器、轉向、CAN 或 Panda。只用於離線測試，不能據此認定實車性能或安全性。
 
+後續的 [NNFF TW Preview 1R](NNFF_TW_RESIDUAL.zh-TW.md) 提供獨立離線殘差網路的訓練與驗證。本文的基準回放仍使用原始權重。
+
 ## 讀取實際執行狀態
 
 在 `controlsState.lateralControlState.torqueState` 讀取以下欄位。計時和取樣只用於觀察。沒有額外推論、背景服務或控制迴圈內的檔案寫入。資料沿用既有 controlsState 日誌留存和傳輸政策。

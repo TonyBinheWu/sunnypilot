@@ -20,7 +20,7 @@ def match(times, sources, plans):
   return idx, (sources == plans[idx]) & (sources > 0) & (sources <= times) & (times-sources < 100_000_000)
 
 
-def joint(stats, rec, indices, valid, time, speed, longitudinal, roll, demand, actual, pid_f, path, tw, phase, reference):
+def reconstructed(rec, indices, valid, time, speed, longitudinal, roll, demand, actual, selected):
   # In this EV6 profile useSteeringAngle zeroes jerk. Reconstruct the 30-cycle
   # deque after append, and the 4 future samples, with pitch assumed zero.
   complete = np.zeros(len(valid), bool)
@@ -28,7 +28,7 @@ def joint(stats, rec, indices, valid, time, speed, longitudinal, roll, demand, a
     gaps = ~valid | np.r_[True, np.diff(time) > 30_000_000]
     last_bad = np.maximum.accumulate(np.where(gaps, np.arange(len(valid)), -1))
     complete = np.arange(len(valid))-last_bad >= 30
-  frames = np.flatnonzero((indices >= 0) & np.isfinite(tw) & complete[indices])
+  frames = np.flatnonzero((indices >= 0) & selected & complete[indices])
   inputs, offsets, keep = [], [], []
   for frame in frames:
     i = indices[frame]
@@ -47,10 +47,14 @@ def joint(stats, rec, indices, valid, time, speed, longitudinal, roll, demand, a
       inputs.append(x)
       offsets.append(ts)
       keep.append(frame)
-  if not keep:
+  return np.array(keep, dtype=int), np.array(inputs).reshape(-1, 18), np.array(offsets).reshape(-1, 4)
+
+
+def joint(stats, rec, indices, valid, time, speed, longitudinal, roll, demand, actual, pid_f, path, tw, phase, reference):
+  keep, inputs, offsets = reconstructed(rec, indices, valid, time, speed, longitudinal, roll, demand, actual, np.isfinite(tw))
+  if not len(keep):
     return
-  keep = np.array(keep)
-  paired, base, variant = sensitivity(np.array(inputs), path[keep], tw[keep], np.array(offsets))
+  paired, base, variant = sensitivity(inputs, path[keep], tw[keep], offsets)
   selected = keep[paired]
   stats.counts['reconstructed'] += len(keep)
   stats.counts['joint_pairs'] += len(selected)
