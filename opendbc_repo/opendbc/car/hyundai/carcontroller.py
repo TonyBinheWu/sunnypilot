@@ -19,7 +19,7 @@ from opendbc.car.hyundai.hyundaicanfd import CanBus
 from opendbc.car.hyundai.values import HyundaiFlags, Buttons, CarControllerParams, CAR, CAN_GEARS, HyundaiExtFlags, uses_ev6_adas_torque
 from opendbc.car.interfaces import CarControllerBase
 from opendbc.car.vehicle_model import VehicleModel
-from opendbc.car.hyundai.values import get_pedal_interceptor_params, has_hda2_cluster
+from opendbc.car.hyundai.values import cruise_speed_source, get_pedal_interceptor_params, has_hda2_cluster
 from opendbc.car.pedal_interceptor import PedalInterceptor
 from openpilot.common.filter_simple import MyMovingAverage
 
@@ -397,7 +397,7 @@ class CarController(CarControllerBase):
       self.button_spam1 = params.get_int("CruiseButtonTest1")
       self.button_spam2 = params.get_int("CruiseButtonTest2")
       self.button_spam3 = params.get_int("CruiseButtonTest3")
-      self.speed_from_pcm = params.get_int("SpeedFromPCM")
+      self.speed_from_pcm = cruise_speed_source(self.CP, params.get_int("SpeedFromPCM"))
 
       self.canfd_debug = params.get_int("CanfdDebug")
       self.camera_scc_params = params.get_int("HyundaiCameraSCC")

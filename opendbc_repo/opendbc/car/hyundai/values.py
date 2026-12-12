@@ -13,6 +13,16 @@ from opendbc.car.pedal_interceptor import PedalInterceptorParams
 Ecu = CarParams.Ecu
 
 
+def cruise_speed_source(cp: CarParams, configured: int) -> int:
+  # On the EV9 ADAS harness the stock switch and synthesized speed changes
+  # share ECAN 0x1cf. Follow the stock setpoint when the OEM SCC owns speed.
+  if (getattr(cp, 'carFingerprint', None) == CAR.KIA_EV9 and cp.pcmCruise and not cp.openpilotLongitudinalControl
+      and cp.flags & HyundaiFlags.CANFD_HDA2
+      and not cp.flags & (HyundaiFlags.CANFD_ALT_BUTTONS | HyundaiFlags.CAMERA_SCC | HyundaiFlags.CANFD_CAMERA_SCC)):
+    return 1
+  return configured
+
+
 def uses_ev6_adas_torque(cp: CarParams) -> bool:
   return (cp.carFingerprint == CAR.KIA_EV6 and cp.steerControlType == "torque"
           and bool(cp.flags & HyundaiFlags.CANFD_HDA2) and bool(cp.flags & HyundaiFlags.CANFD)

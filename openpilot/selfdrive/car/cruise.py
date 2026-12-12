@@ -3,6 +3,7 @@ import time
 import numpy as np
 
 from openpilot.cereal import car
+from opendbc.car.hyundai.values import cruise_speed_source
 from openpilot.common.constants import CV
 from openpilot.common.params import Params, UnknownKeyName
 from openpilot.selfdrive.carrot.carrot_man_input import get_carrot_man
@@ -316,7 +317,7 @@ class VCruiseCarrot:
         self.useLaneLineSpeedApply = useLaneLineSpeed
       self.useLaneLineSpeed = useLaneLineSpeed
 
-      self.speed_from_pcm = values["SpeedFromPCM"]
+      self.speed_from_pcm = cruise_speed_source(self.CP, values["SpeedFromPCM"])
       self._cruise_speed_unit = values["CruiseSpeedUnit"]
       self._cruise_button_long_delay = values["CruiseButtonLongDelay"]
       self._cruise_speed_unit_basic = values["CruiseSpeedUnitBasic"]
