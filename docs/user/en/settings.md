@@ -6,6 +6,10 @@ Open **Downloaded models** in the device model selector or the web model manager
 
 ## C3X and C4 driving controls
 
+On C3X and C4, this version runs the internal driving model. It keeps your saved external model preferences. Connecting a USB GPU or restarting the device does not activate external driving inference.
+
+**Panda/SPAS indicator output** (`CanfdBlinkerKick`) has two values, 0 for off and 1 for on. The default is off. Changes take effect at the next drive start. This setting requires supported camera SCC CAN-FD wiring and verified SPAS and stalk signals. The driver's stalk takes priority.
+
 **Driving → Start & Auto → Daily driving → Cruise speed planner** takes effect on the next drive with openpilot longitudinal control. Use **0** for the existing planner, **1** for sunnypilot release-mici cruise with the vehicle's radar/vision lead estimates, or **2** for the same cruise planner with camera leads. The factory radar remains available for display in mode 2. Modes 1 and 2 plan the set speed and both leads together. In Experimental Mode, DEC selects cruise following on a clear road and blends in the camera model when a scene calls for slowing. With DEC off, Experimental Mode continuously considers model braking. A distant slower vehicle can still constrain speed. **Vehicle details → Driving plan** shows the active profile, mode and speed constraint.
 
 In **Settings → Toggles → Enable openpilot**, turning assistance off asks for confirmation. On C4, slide to confirm or tap **Back** to keep it enabled. On C3X and in the cockpit, select **Turn off openpilot** or **Cancel**. Turning it on takes one tap and makes assistance available for the next drive.
@@ -607,6 +611,8 @@ Selecting Traditional Chinese (`zh-tw`) loads the 212 per-setting reference page
 Open Device → FormosaLink (C3X) or Settings → FormosaLink (C4) for independent QR pairing. `FormosaLinkEnabled` defaults on for the background agent; pairing remains required. `FormosaLinkRemoteWeb` is a separate, default-off local grant for the full native Carrot web, including its existing tools and terminal. It requires fresh parked/ignition-off state and closes when permission, ownership or state expires. `FormosaLinkRemoteSettings` does not grant full web access. The portal's Carrot adapter reports health; setting edits use Carrot's own web validation. The Live section provides owner-leased wide-road/driver MJPEG video. Update the device and IIS backend together; see [deployment and limits](../../../formosalink/docs/CARROT_REMOTE.md).
 
 ## Low-speed radar and lat2v
+
+> **External model reference.** The lat2v startup and handoff instructions below apply only to builds that enable external driving inference. This C3X/C4 release uses the internal model throughout the drive.
 
 While lat2v loads on C4, extra camera classifications in the 3D view pause to free system RAM. If RAM or recording disk space reaches its reserve, lat2v waits before retrying. The cockpit shows which resource triggered the stop when the device recorded that information.
 

@@ -2,7 +2,7 @@ name: ETCW and NNFF TW offline preview
 
 on:
   push:
-    branches: ['codex/etcw-tw-preview-1', 'codex/nnff-tw-preview-1']
+    branches: ['carrot-wip', 'codex/etcw-tw-preview-1', 'codex/nnff-tw-preview-1']
   workflow_dispatch:
 
 permissions:
