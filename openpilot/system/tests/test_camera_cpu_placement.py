@@ -60,18 +60,26 @@ def test_ui_updates_onroad_policy_even_without_a_render(big_ui, device_type, mon
     assert include_little == (device_type in ('tici', 'tizi'))
     assert extra_onroad_cores == ((7,) if device_type in ('tici', 'tizi') else ())
     return SimpleNamespace(update=lambda onroad, **kw: calls.append(onroad))
+  # main() now defers these imports until after the manager forks the UI.
+  # Exercise its real import paths without initializing a display or IPC.
+  app = SimpleNamespace(init_window=init_window, render=lambda: iter([True, False, True]))
+  monkeypatch.setitem(sys.modules, "openpilot.system.ui.lib.application",
+                      SimpleNamespace(C4_DISPLAY=c4, OFFSCREEN=True, RECORD=False, FontWeight=fonts, gui_app=app))
+  monkeypatch.setitem(sys.modules, "openpilot.selfdrive.ui.ui_state", SimpleNamespace(ui_state=ui_state))
+  monkeypatch.setitem(sys.modules, "openpilot.selfdrive.ui.impact_dashcam",
+                      SimpleNamespace(ImpactDashcamPrompt=lambda: SimpleNamespace(render=lambda: None)))
+  layout_path = "openpilot.selfdrive.ui.layouts.main" if big_ui else "openpilot.selfdrive.ui.mici.layouts.main"
+  layout = Mock()
+  monkeypatch.setitem(sys.modules, layout_path, SimpleNamespace(**{("MainLayout" if big_ui else "MiciMainLayout"): layout}))
   main = load_definition("openpilot/selfdrive/ui/ui.py", "main", {
     "TICI": True, "BIG_UI": big_ui, "DisplayScheduler": scheduler,
-    "C4_DISPLAY": c4, "FontWeight": fonts, "OFFSCREEN": True, "RECORD": False,
     "HARDWARE": SimpleNamespace(get_device_type=lambda: device_type),
     "gc": SimpleNamespace(disable=lambda: events.append("gc_disabled")),
     "set_core_affinity": lambda cores: events.append(tuple(cores)),
     "ensure_ui_sched_other": lambda: events.append("sched_other"),
-    "gui_app": SimpleNamespace(init_window=init_window, render=lambda: iter([True, False, True])),
-    "ui_state": ui_state, "MainLayout": lambda: None, "MiciMainLayout": lambda: None,
-    "ImpactDashcamPrompt": lambda: SimpleNamespace(render=lambda: None),
   })
   main()
+  layout.assert_called_once_with()
   expected_weights = tuple(weight for weight in fonts if weight != fonts.PRETENDARD)
   init_window.assert_called_once_with("UI", font_weights=expected_weights, gpu_only_fonts=True)
   assert events == ["gc_disabled", (0,), "sched_other"]
