@@ -207,7 +207,7 @@ class DeviceLayout(Widget):
       if not ui_state.engaged and result == DialogResult.CONFIRM:
         self._params.put_bool_nonblocking("DoShutdown", True)
 
-    dialog = ConfirmDialog(tr("Are you sure you want to power off?"), tr("Power Off"), callback=perform_power_off)
+    dialog = ConfirmDialog(tr("Are you sure you want to power off?"), tr("Power Off"), callback=perform_power_off, power=True)
     gui_app.push_widget(dialog)
 
   def _on_regulatory(self):

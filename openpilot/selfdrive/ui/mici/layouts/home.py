@@ -12,9 +12,11 @@ class MiciHomeLayout(Widget):
   def __init__(self):
     super().__init__()
     self._on_settings_click: Callable | None = None
+    self._on_driving: Callable | None = None
     self._on_carrot_web_click: Callable | None = None
 
     self._last_refresh = 0
+    self._home_down = None
     self._mouse_down_t: None | float = None
     self._did_long_press = False
     self._is_pressed_prev = False
@@ -44,14 +46,14 @@ class MiciHomeLayout(Widget):
     if self.is_pressed and not self._is_pressed_prev:
       self._mouse_down_t = time.monotonic()
     elif not self.is_pressed and self._is_pressed_prev:
-      self._mouse_down_t = None
+      self.home.pressed = self._home_down = self._mouse_down_t = None
       self._did_long_press = False
     self._is_pressed_prev = self.is_pressed
 
     if self._mouse_down_t is not None:
       if self.home.pressed == "mode" and self.home.hit(gui_app.last_mouse_event.pos) == "mode" and time.monotonic() - self._mouse_down_t > 0.5:
         # long gating for experimental mode - only allow toggle if longitudinal control is available
-        if ui_state.has_longitudinal_control:
+        if ui_state.is_offroad() and ui_state.has_longitudinal_control:
           self._experimental_mode = not self._experimental_mode
           ui_state.params.put("ExperimentalMode", self._experimental_mode)
         self._mouse_down_t = None
@@ -64,18 +66,31 @@ class MiciHomeLayout(Widget):
       self._last_refresh = rl.get_time()
       self._update_params()
 
-  def set_callbacks(self, on_settings: Callable | None = None, on_carrot_web: Callable | None = None):
+  def set_callbacks(self, on_settings: Callable | None = None, on_carrot_web: Callable | None = None, on_driving: Callable | None = None):
+    self._on_driving = on_driving
     self._on_settings_click = on_settings
     self._on_carrot_web_click = on_carrot_web
 
   def _handle_mouse_press(self, mouse_pos: MousePos):
+    self._home_down = (mouse_pos.x, mouse_pos.y)
     self.home.pressed = self.home.hit(mouse_pos)
+
+  def _handle_mouse_event(self, event):
+    origin = self._home_down
+    if origin and max(abs(origin[0]-event.pos.x), abs(origin[1]-event.pos.y)) > 14:
+      self.home.pressed = self._mouse_down_t = None
 
   def _handle_mouse_release(self, mouse_pos: MousePos):
     target = self.home.hit(mouse_pos)
+    self._home_down = None
     if target and target == self.home.pressed and not self._did_long_press:
       if target == "settings" and self._on_settings_click:
         self._on_settings_click()
+      elif target == "pair":
+        from openpilot.sunnypilot.formosalink.ui import open_pairing
+        open_pairing()
+      elif target == "driving" and self._on_driving and ui_state.is_offroad():
+        self._on_driving()
       elif target == "web" and self._on_carrot_web_click:
         self._on_carrot_web_click()
       elif target == "remote" and gui_app.remote_screen:

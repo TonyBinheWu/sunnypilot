@@ -72,6 +72,7 @@ class BigConfirmationDialog(SettingsDetail, BigDialogBase):
                exit_on_confirm: bool = True, red: bool = False):
     super().__init__()
     self.init_settings_header("Confirm action")
+    self.header.title = lambda: "FormosaPilot   /   " + tr("Confirm action")
     self._confirm_callback = confirm_callback
     self._exit_on_confirm = exit_on_confirm
     self._slider = self._child(ConfirmationSlider(title, icon, self._on_confirm, red))

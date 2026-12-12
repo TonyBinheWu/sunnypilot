@@ -81,7 +81,8 @@ class SettingsLayout(TouchMenu):
     header = min(140, int(rect.height * .14))
     rl.draw_rectangle_rec(rect, BASE)
     rl.draw_rectangle_rec(rl.Rectangle(rect.x, rect.y, sidebar, rect.height), BAR)
-    caption(rl.Rectangle(rect.x + 27, rect.y, sidebar - 54, header), tr("Device settings"), 56)
+    caption(rl.Rectangle(rect.x + 27, rect.y + 8, sidebar - 54, header*.36), "FormosaPilot", 32, MINT)
+    caption(rl.Rectangle(rect.x + 27, rect.y + header*.36, sidebar - 54, header*.58), tr("Device settings"), 52)
     self.targets.clear()
     panels = self._extra if self._more else self._primary
     nav_area = rl.Rectangle(rect.x + 20, rect.y + header, sidebar - 40, rect.height - header - 22)

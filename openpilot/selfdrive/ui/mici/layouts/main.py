@@ -117,6 +117,7 @@ class MiciMainLayout(Scroller):
 
   def _setup_callbacks(self):
     self._home_layout.set_callbacks(
+      on_driving=lambda: self._settings_layout.menu.activate("toggles"),
       on_settings=lambda: gui_app.push_widget(self._settings_layout),
       on_carrot_web=lambda: gui_app.push_widget(CarrotWebDialog()),
     )

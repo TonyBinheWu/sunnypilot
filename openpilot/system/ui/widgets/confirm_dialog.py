@@ -14,18 +14,20 @@ RICH_OUTER_MARGIN = 100
 BUTTON_HEIGHT = 160
 MARGIN = 50
 TEXT_PADDING = 10
-BACKGROUND_COLOR = rl.Color(27, 27, 27, 255)
+BACKGROUND_COLOR = rl.Color(13, 31, 48, 255)
 
 
 class ConfirmDialog(Widget):
-  def __init__(self, text: str, confirm_text: str, cancel_text: str | None = None, rich: bool = False, callback: Callable[[DialogResult], None] | None = None):
+  def __init__(self, text: str, confirm_text: str, cancel_text: str | None = None, rich: bool = False, callback: Callable[[DialogResult], None] | None = None,
+               *, power: bool = False):
     super().__init__()
     if cancel_text is None:
       cancel_text = tr("Cancel")
+    self._brand = Label("FormosaPilot", 43, FontWeight.BOLD, text_color=rl.Color(98, 228, 220, 255)) if power else None
     self._label = Label(text, 70, FontWeight.BOLD, text_color=rl.Color(201, 201, 201, 255))
     self._html_renderer = HtmlRenderer(text=text, text_size={ElementType.P: 50}, center_text=True)
     self._cancel_button = Button(cancel_text, self._cancel_button_callback)
-    self._confirm_button = Button(confirm_text, self._confirm_button_callback, button_style=ButtonStyle.PRIMARY)
+    self._confirm_button = Button(confirm_text, self._confirm_button_callback, button_style=ButtonStyle.DANGER if power else ButtonStyle.PRIMARY)
     self._rich = rich
     self._callback = callback
     self._cancel_text = cancel_text
@@ -67,6 +69,9 @@ class ConfirmDialog(Widget):
     text_rect = rl.Rectangle(dialog_rect.x + MARGIN, dialog_rect.y + TEXT_PADDING,
                              dialog_rect.width - 2 * MARGIN, dialog_rect.height - BUTTON_HEIGHT - MARGIN - TEXT_PADDING * 2)
     if not self._rich:
+      if self._brand:
+        self._brand.render(rl.Rectangle(text_rect.x, text_rect.y+18, text_rect.width, 66))
+        text_rect = rl.Rectangle(text_rect.x, text_rect.y+84, text_rect.width, text_rect.height-84)
       self._label.render(text_rect)
     else:
       html_rect = rl.Rectangle(text_rect.x, text_rect.y, text_rect.width,

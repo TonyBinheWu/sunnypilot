@@ -1936,8 +1936,7 @@ msgid ""
 "slide to\n"
 "{action}"
 msgstr ""
-"滑動以\n"
-"{action}"
+"滑動以{action}"
 
 msgid "Disengage to {action}"
 msgstr "請先解除輔助駕駛，再{action}"
@@ -3166,3 +3165,18 @@ msgstr "後方"
 
 msgid "Rapid steering wheel movement"
 msgstr "方向盤快速擺動"
+
+msgid "Standby"
+msgstr "待機"
+
+msgid "Local model"
+msgstr "本機模型"
+
+msgid "Free storage"
+msgstr "可用空間"
+
+msgid "Driving model"
+msgstr "駕駛模型"
+
+msgid "Hold"
+msgstr "長按"

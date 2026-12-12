@@ -335,6 +335,9 @@ jobs:
           python -m pytest -o addopts='' -o faulthandler_timeout=60 -q
           openpilot/selfdrive/ui/tests/test_reality_scene.py
           openpilot/selfdrive/ui/tests/test_c4_chase_scene.py
+          openpilot/selfdrive/ui/tests/test_formosa_home.py
+          openpilot/selfdrive/ui/tests/test_mici_settings_targets.py
+          openpilot/selfdrive/ui/mici/tests/test_home.py
           openpilot/selfdrive/ui/tests/test_driving_intent.py
           openpilot/selfdrive/carrot/tests/test_driver_preference_replay.py
       # Keep forked replay workers separate from threaded model artifact tests.

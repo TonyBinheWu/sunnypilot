@@ -78,7 +78,7 @@ class SettingsGrid(DeviceTouchMenu):
     self.style = device_layout("c4")
 
   def title(self):
-    return f"{tr('Device settings')}   {self.page+1}/{self.page_count}"
+    return f"FormosaPilot   {self.page+1}/{self.page_count}"
 
   def can_page(self, direction):
     return 0 <= self.page + direction < self.page_count

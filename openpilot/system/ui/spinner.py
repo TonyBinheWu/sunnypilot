@@ -7,14 +7,15 @@ import pyray as rl
 from openpilot.common.network_info import label_with_port, start_ip_monitor
 from openpilot.system.ui.boot_status import BootStatus, StatusInput, fit_lines
 from openpilot.system.ui.lib.application import ASSETS_DIR, FontWeight, gui_app
+from openpilot.system.ui.lib.formosa import mark
 from openpilot.system.ui.lib.multilang import multilang, tr
 
 RECOVERY_PORT = 6999
-BG = (19, 29, 26, 255)
-INK = (238, 245, 237, 255)
-MUTED = (163, 184, 171, 255)
-MINT = (173, 235, 192, 255)
-TRACK = (53, 73, 63, 255)
+BG = (8, 20, 33, 255)
+INK = (241, 248, 255, 255)
+MUTED = (162, 185, 202, 255)
+MINT = (98, 228, 220, 255)
+TRACK = (34, 72, 91, 255)
 
 
 def road_point(t):
@@ -34,16 +35,16 @@ class RoadIllustration:
       return points
     levels = [i/22 for i in range(23)]
     self.strips = []
-    for heights, color in [((.53,.46,.48,.40,.32,.39,.42,.37,.46), (83, 125, 102, 255)),
-                           ((.56,.51,.47,.50,.52,.47,.44,.49,.45), (53, 91, 73, 255))]:
+    for heights, color in [((.53,.46,.48,.40,.32,.39,.42,.37,.46), (54, 100, 128, 255)),
+                           ((.56,.51,.47,.50,.52,.47,.44,.49,.45), (28, 64, 85, 255))]:
       points = []
       for i, y in enumerate(heights):
         x = i / (len(heights)-1)
         points.extend((self.point(x, y), self.point(x, 1.)))
       self.strips.append((points, color))
-    self.strips.extend([(ribbon(levels, -1., 1.), (34, 56, 50, 255)),
-                        (ribbon(levels, -.98, -.95), (144, 184, 156, 255)),
-                        (ribbon(levels, .95, .98), (145, 185, 156, 255))])
+    self.strips.extend([(ribbon(levels, -1., 1.), (15, 37, 56, 255)),
+                        (ribbon(levels, -.98, -.95), (144, 207, 221, 255)),
+                        (ribbon(levels, .95, .98), (144, 207, 221, 255))])
 
   def point(self, x, y):
     r = self.rect
@@ -51,7 +52,7 @@ class RoadIllustration:
 
   def draw(self, phase):
     r = self.rect
-    rl.draw_rectangle_gradient_v(int(r.x), int(r.y), int(r.width), int(r.height), (42, 77, 66, 255), (161, 193, 153, 255))
+    rl.draw_rectangle_gradient_v(int(r.x), int(r.y), int(r.width), int(r.height), (13, 35, 58, 255), (151, 212, 221, 255))
     rl.draw_circle_v(self.point(.65,.33), min(r.width,r.height)*.112, (249, 189, 131, 255))
     for vertices, color in self.strips:
       rl.draw_triangle_strip(vertices, len(vertices), color)
@@ -108,7 +109,9 @@ class Spinner:
     x = round(width * (.382 if compact else .51))
     right = width - round(width*(.04 if compact else .065))
     span = right-x
-    self.draw_text("carrotpilot", x, height*.13, (41 if compact else 43)*scale, INK)
+    mark(x+scale, height*.102, 19*scale, MINT, (255, 174, 83, 255))
+    self.draw_text("C4" if compact else "C3X", x+28*scale, height*.107, 17*scale, MINT)
+    self.draw_text("FormosaPilot", x, height*.20, (36 if compact else 32)*scale, INK)
     detail = tr(self.status.detail) if self.status.detail else ""
     if self.status.context:
       detail = self.status.context + ("  /  "+detail if detail else "")

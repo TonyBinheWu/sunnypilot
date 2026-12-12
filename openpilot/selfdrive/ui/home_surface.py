@@ -1,45 +1,60 @@
-"""Home screen geometry shared by the native renderer and desktop preview."""
-INK = "#eaf2ed"
-MUTED = "#9aada6"
-BG = "#111b19"
-TEAL = "#b6ead4"
+"""Parked display model. Only read data already delivered to UIState."""
+from dataclasses import dataclass
+from functools import lru_cache
+from time import gmtime
+
+from openpilot.common.driving_source import source
+
+VEHICLES = {
+  "KIA_EV6": "EV6", "KIA_EV6_PE": "EV6", "KIA_EV9": "EV9",
+  "KIA_SORENTO": "Sorento", "KIA_SORENTO_4TH_GEN": "Sorento",
+  "KIA_SORENTO_2024": "Sorento", "KIA_SORENTO_HEV_4TH_GEN": "Sorento",
+}
+NETWORK = {"wifi": "Wi-Fi", "ethernet": "ETH", "cell2G": "2G", "cell3G": "3G", "cell4G": "LTE", "cell5G": "5G"}
+UNKNOWN = "—"
 
 
-def home_scene(compact, branch, address, translate=lambda s: s, experimental=False):
-  w, h = (536, 240) if compact else (920, 540)
-  shapes, labels, actions = [], [], {}
+@dataclass(frozen=True)
+class HomeStatus:
+  clock: str
+  day: bool
+  vehicle: str
+  model: str
+  cpu: str = UNKNOWN
+  gpu: str = UNKNOWN
+  space: str = UNKNOWN
+  network: str = UNKNOWN
 
-  def box(x, y, width, height, color):
-    shapes.append((x, y, width, height, color))
 
-  def label(x, y, width, height, value, size, color=INK, bold=False):
-    labels.append((x, y, width, height, value, size, color, bold))
+def home_status(state, now, utc):
+  # Taiwan time, even on AGNOS images configured for UTC. Hide an unset RTC.
+  clock = gmtime(utc + 8 * 3600)
+  synced = clock.tm_year >= 2024
+  model = source(state.sm, now) if state.started else "standby"
+  info = (f"{clock.tm_hour:02d}:{clock.tm_min:02d}" if synced else "--:--",
+          synced and 6 <= clock.tm_hour < 18, VEHICLES.get(getattr(state.CP, "carFingerprint", ""), ""), model or "")
+  stamp = state.sm.logMonoTime.get("deviceState", 0)
+  if not (state.sm.valid.get("deviceState") and stamp > 0 and 0 <= now - stamp * 1e-9 < 2.5):
+    return HomeStatus(*info)
+  device = state.sm["deviceState"]
 
-  def tile(key, x, y, width, height, title, detail="", primary=False):
-    actions[key] = (x, y, width, height)
-    color = "#152b22" if primary else INK
-    box(x, y, width, height, TEAL if primary else "#263733")
-    pad = 13 if compact else 23
-    label(x+pad, y+(8 if compact else 17), width-2*pad-15, 32 if compact else 58, translate(title), 23 if compact else 36, color, True)
-    if detail:
-      label(x+pad, y+height-(24 if compact else 48), width-2*pad, 21 if compact else 34, detail, 14 if compact else 22,
-            "#324d40" if primary else "#c0cec7")
-    label(x+width-pad-14, y+8, 18, 30, "›", 25, color)
+  def temperature(values):
+    peak = max((v for v in values if 0 < v <= 150), default=None)
+    return UNKNOWN if peak is None else f"{peak:.0f}°C"
 
-  box(0, 0, w, h, BG)
-  pad = 12 if compact else 32
-  label(pad, 3 if compact else 22, w*.55, 40 if compact else 66, "carrotpilot", 29 if compact else 49, INK, True)
-  label(w-(46 if compact else 91), 7 if compact else 33, 65, 30, "C4" if compact else "C3X", 18 if compact else 25, TEAL, True)
-  if compact:
-    tile("settings", 12, 48, 252, 73, "Device Settings", branch, True)
-    tile("web", 272, 48, 252, 73, "Carrot Web", address)
-    tile("remote", 12, 128, 252, 72, "Remote screen", translate("Pair browser"))
-    tile("mode", 272, 128, 252, 72, "Driving mode", translate("Experimental mode" if experimental else "Standard mode"))
-    label(13, 207, 510, 28, translate("Hold driving mode to change"), 15, MUTED)
-  else:
-    tile("settings", 32, 104, 415, 210, "Device Settings", branch, True)
-    tile("web", 460, 104, 428, 210, "Carrot Web", address)
-    tile("remote", 32, 328, 415, 148, "Remote screen", translate("Pair browser"))
-    tile("more", 460, 328, 428, 148, "Device services", translate("Setup and driving mode"))
+  free = device.freeSpacePercent
+  return HomeStatus(*info, temperature(device.cpuTempC), temperature(device.gpuTempC),
+                    f"{free:.0f}%" if 0 <= free <= 100 else UNKNOWN, NETWORK.get(str(device.networkType), UNKNOWN))
 
-  return w, h, shapes, labels, actions
+
+@lru_cache(maxsize=2)
+def home_scene(compact):
+  # C3X leaves 300 px for its original sidebar. Compress the vertical spacing
+  # proportionally when the update/alert header owns part of this area.
+  w, h, split, top, dock = (536, 240, 314, 41, 178) if compact else (465, 270, 277, 48, 198)
+  gap = 5 if compact else 4
+  width = (w - 20 - gap * 4) / 5
+  actions = {key: (10 + i * (width + gap), dock, width, h - dock - 8)
+             for i, key in enumerate(("settings", "pair", "web", "remote", "mode" if compact else "more"))}
+  actions["driving"] = (10, top, split - 10, dock - top - 7)
+  return w, h, split, top, dock, actions

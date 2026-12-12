@@ -158,11 +158,18 @@ class HomeLayout(Widget):
     super()._handle_mouse_release(mouse_pos)
 
     target = self.home.hit(mouse_pos)
+    pressed, self.home.pressed = self.home.pressed, None
     if self.current_state == HomeLayoutState.SERVICES and rl.check_collision_point_rec(mouse_pos, self.header_rect):
       self._set_state(HomeLayoutState.HOME)
-    elif self.current_state == HomeLayoutState.HOME and target and target == self.home.pressed:
+    elif (self.current_state == HomeLayoutState.HOME and target and target == pressed and start is not None
+          and max(abs(start.x-mouse_pos.x), abs(start.y-mouse_pos.y)) < 55):
       if target == "settings" and self.device_settings:
         self.device_settings()
+      elif target == "pair":
+        from openpilot.sunnypilot.formosalink.ui import open_pairing
+        open_pairing()
+      elif target == "driving" and self.settings_callback and ui_state.is_offroad():
+        self.settings_callback()
       elif target == "web":
         gui_app.push_widget(CarrotWebDialog())
       elif target == "remote" and gui_app.remote_screen:

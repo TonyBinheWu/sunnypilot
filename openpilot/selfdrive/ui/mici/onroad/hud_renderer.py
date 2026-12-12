@@ -22,7 +22,7 @@ from openpilot.system.ui.widgets import Widget
 from openpilot.system.ui.lib.overlay_cache import OverlayLayer
 from openpilot.common.filter_simple import FirstOrderFilter
 from openpilot.cereal import log
-from openpilot.common.params import Params
+from openpilot.selfdrive.ui.driving_intent import displayed_gap
 from datetime import datetime
 from opendbc.car import ACCELERATION_DUE_TO_GRAVITY
 
@@ -215,7 +215,8 @@ class HudRenderer(Widget):
     self._txt_exclamation_point: rl.Texture = gui_app.texture('icons_mici/exclamation_point.png', 44, 44)
 
     # Bottom-left speed panel background
-    self._txt_speed_bg: rl.Texture = gui_app.texture('images/speed_bg.png', 307, 115)
+    self._gap = "—"
+    self._speed_panel = rl.Rectangle(0, 0, 307, 115)
 
     self._wheel_alpha_filter = FirstOrderFilter(0, 0.05, 1 / gui_app.target_fps)
     self._wheel_y_filter = FirstOrderFilter(0, 0.1, 1 / gui_app.target_fps)
@@ -305,7 +306,8 @@ class HudRenderer(Widget):
   def _render(self, rect: rl.Rectangle) -> None:
     """Render HUD elements to the screen."""
     state = self._overlay_state
-    key = (state.key if state else None, self._traffic_light_info, self._can_draw_top_icons, self._show_wheel_critical, self.reality_hud)
+    self._gap = displayed_gap(ui_state.sm, time.monotonic(), ui_state.started_frame)
+    key = (state.key if state else None, self._traffic_light_info, self._can_draw_top_icons, self._show_wheel_critical, self.reality_hud, self._gap)
     lane_shown = False
     if self.reality_hud:
       from openpilot.selfdrive.ui.onroad.reality_scene import draw_scene_instruments
@@ -326,7 +328,7 @@ class HudRenderer(Widget):
   def _paint(self, rect: rl.Rectangle) -> None:
     if not HUD_LAYOUT["scene_style"]:
       if self.reality_hud:
-        bg = self._txt_speed_bg
+        bg = self._speed_panel
         # Keep gear, navigation availability and follow gap beside the new speed column.
         self._draw_speed_panel_status(int(rect.x + 10 + HUD_LAYOUT['hud_x']),
                                       int(rect.y + rect.height - bg.height - 10 + HUD_LAYOUT['hud_y']), bg.width, bg.height)
@@ -424,11 +426,11 @@ class HudRenderer(Widget):
     interpolation_time = min(animation_time, CRUISE_SPEED_ANIMATION_MAX)
 
     panel_x = rect.x + 10.0
-    panel_y = rect.y + rect.height - self._txt_speed_bg.height - 10.0
+    panel_y = rect.y + rect.height - self._speed_panel.height - 10.0
     start_x = rect.x + rect.width * 0.5
     start_y = rect.y + rect.height * 0.45
-    target_x = panel_x + self._txt_speed_bg.width * 0.76 + HUD_LAYOUT["hud_x"] + HUD_LAYOUT["cruise_x"]
-    target_y = panel_y + self._txt_speed_bg.height * 0.33 + HUD_LAYOUT["hud_y"] + HUD_LAYOUT["cruise_y"]
+    target_x = panel_x + self._speed_panel.width * 0.76 + HUD_LAYOUT["hud_x"] + HUD_LAYOUT["cruise_x"]
+    target_y = panel_y + self._speed_panel.height * 0.33 + HUD_LAYOUT["hud_y"] + HUD_LAYOUT["cruise_y"]
 
     x = int((start_x * interpolation_time + target_x * (CRUISE_SPEED_ANIMATION_MAX - interpolation_time)) /
             CRUISE_SPEED_ANIMATION_MAX)
@@ -773,25 +775,16 @@ class HudRenderer(Widget):
 
     return "M"
 
-  def _get_cruise_gap(self) -> int:
-    try:
-      personality = Params().get_int("LongitudinalPersonality")
-      gap = int(personality) + 1
-    except Exception:
-      gap = 8
-
-    return gap
-
   def _draw_set_speed(self, rect: rl.Rectangle) -> None:
     """
     Bottom-left speed panel (like your 3rd image)
-    - Background: images/speed_bg.png
+    - Same footprint in camera and scene layouts
     - Overlays: current speed, set speed, traffic light, cruise gap (1~4), gear (D/P/R/N)
     """
     ov = self._set_speed_override.compute(ui_state.sm, float(self.set_speed))
 
     # ----- panel placement (bottom-left) -----
-    bg = self._txt_speed_bg
+    bg = self._speed_panel
     panel_w = bg.width
     panel_h = bg.height
 
@@ -801,7 +794,8 @@ class HudRenderer(Widget):
     panel_y = int(rect.y + rect.height - panel_h - margin_y)
 
     # draw background
-    rl.draw_texture(bg, panel_x, panel_y, rl.WHITE)
+    from openpilot.selfdrive.ui.device_design import camera_instrument_panel
+    camera_instrument_panel(panel_x, panel_y, panel_w, panel_h)
 
     # ----- current speed (big, left) -----
     if self._debug_speed_panel:
@@ -889,7 +883,7 @@ class HudRenderer(Widget):
                          border_width=1., shadow_offset=3., align="left_top", y_offset=0.)
 
     # ----- cruise gap (small circle + number, bottom-mid-right) -----
-    gap = self._get_cruise_gap()
+    gap = self._gap
     gap_center_x = int(panel_x + panel_w * 0.90)
     gap_center_y = int(panel_y + panel_h * 0.82)
     #rl.draw_circle_lines(gap_center_x, gap_center_y, 16, rl.WHITE)

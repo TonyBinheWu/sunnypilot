@@ -1,0 +1,120 @@
+from itertools import combinations
+from types import SimpleNamespace as NS
+from unittest.mock import Mock
+
+import pytest
+import pyray as rl
+
+from openpilot.cereal import log
+from openpilot.selfdrive.ui.driving_intent import displayed_gap
+from openpilot.selfdrive.ui.home_surface import home_scene, home_status, UNKNOWN
+from openpilot.selfdrive.ui.mici.layouts import home
+from openpilot.selfdrive.ui.widgets.garage import profile
+
+
+class Messages(dict):
+  def __init__(self):
+    super().__init__()
+    self.valid, self.logMonoTime, self.seen, self.recv_frame = {}, {}, {}, {}
+    for service in ("deviceState", "selfdriveState", "modelV2"):
+      self[service] = log.Event.new_message().init(service)
+      self.valid[service] = self.seen[service] = True
+      self.recv_frame[service] = 10
+      self.logMonoTime[service] = 100_000_000_000
+
+
+@pytest.fixture
+def state():
+  sm = Messages()
+  sm["deviceState"].cpuTempC = [44., float("nan"), 51.]
+  sm["deviceState"].gpuTempC = [46.]
+  sm["deviceState"].networkType = "wifi"
+  sm["deviceState"].freeSpacePercent = 39.
+  return NS(CP=NS(carFingerprint="KIA_EV6_PE"), started=False, sm=sm)
+
+
+@pytest.mark.parametrize(("compact", "size"), [(True, (536, 240)), (False, (465, 270))])
+def test_actions_do_not_overlap(compact, size):
+  w, h, _, _, _, actions = home_scene(compact)
+  assert (w, h) == size
+  assert set(actions) == {"pair", "settings", "web", "remote", "driving", "mode" if compact else "more"}
+  for x, y, width, height in actions.values():
+    assert x >= 0 and width >= 80 and y >= 0 and height >= 48 and x+width <= w and y+height <= h
+  for (x, y, w1, h1), (u, v, w2, h2) in combinations(actions.values(), 2):
+    assert x+w1 <= u or u+w2 <= x or y+h1 <= v or v+h2 <= y
+
+
+@pytest.mark.parametrize(("code", "name"), [
+  ("KIA_EV6", "EV6"), ("KIA_EV6_PE", "EV6"), ("KIA_EV9", "EV9"),
+  ("KIA_SORENTO_2024", "Sorento"), ("KIA_SORENTO_HEV_4TH_GEN", "Sorento"), ("EV9_UNKNOWN", "")])
+def test_exact_vehicle_profile_and_bounded_geometry(state, code, name):
+  state.CP.carFingerprint = code
+  assert home_status(state, 100., 0).vehicle == name
+  if name:
+    assert profile(0, 0, 1, name) is profile(0, 0, 1, name)
+    assert profile.cache_info().currsize == 1
+
+
+def test_taipei_clock_stale_unset_and_invalid_sensors(state):
+  # Epoch day boundary at UTC midnight.
+  day = 1_735_689_600
+  s = home_status(state, 100., day)
+  assert (s.clock, s.day, s.cpu, s.gpu, s.network, s.space) == ("08:00", True, "51°C", "46°C", "Wi-Fi", "39%")
+  assert not home_status(state, 100., day+36000).day
+  assert home_status(state, 100., 0).clock == "--:--"
+  for now in (99.99, 102.5):
+    s = home_status(state, now, day)
+    assert s.cpu == s.gpu == s.network == s.space == UNKNOWN
+  device = state.sm["deviceState"]
+  device.cpuTempC, device.gpuTempC, device.freeSpacePercent = [], [-1., 0.], float("inf")
+  s = home_status(state, 100., day)
+  assert s.cpu == s.gpu == s.space == UNKNOWN
+  state.sm.valid["deviceState"] = False
+  assert home_status(state, 100., day).network == UNKNOWN
+
+
+def test_usb_presence_never_means_running(state):
+  state.usbgpu_present = True
+  state.sm["modelV2"].actionModelSource = "usbGpu"
+  assert home_status(state, 100., 0).model == "standby"
+  state.started = True
+  assert home_status(state, 100., 0).model == "usbGpu"
+  assert home_status(state, 100.15, 0).model == ""
+  state.sm["modelV2"].actionModelSource = "internal"
+  assert home_status(state, 100., 0).model == "internal"
+
+
+@pytest.mark.parametrize("value", range(4))
+def test_gap_follows_published_setting_and_session(state, value):
+  state.sm["selfdriveState"].personality = value
+  assert displayed_gap(state.sm, 100., 10) == str(value+1)
+  assert displayed_gap(state.sm, 100., 11) == UNKNOWN
+  assert displayed_gap(state.sm, 100.51, 10) == UNKNOWN
+  state.sm.valid["selfdriveState"] = False
+  assert displayed_gap(state.sm, 100., 10) == UNKNOWN
+
+
+def test_swipe_across_car_or_onroad_transition_cannot_launch_settings(monkeypatch):
+  offroad = Mock(return_value=True)
+  monkeypatch.setattr(home, "ui_state", NS(is_offroad=offroad))
+  page = object.__new__(home.MiciHomeLayout)
+  page.home = NS(hit=lambda _: "driving", pressed=None)
+  page._did_long_press = False
+  page._on_driving = Mock()
+  for release, parked in ((205, True), (104, False), (102, True)):
+    offroad.return_value = True
+    page._handle_mouse_press(rl.Vector2(100, 100))
+    offroad.return_value = parked
+    page._handle_mouse_event(NS(pos=rl.Vector2(release, 100)))
+    page._handle_mouse_release(rl.Vector2(release, 100))
+    assert page._on_driving.call_count == int(parked and release == 102)
+
+
+def test_mode_drag_cancels_hold_even_after_return():
+  page = object.__new__(home.MiciHomeLayout)
+  page.home = NS(hit=lambda _: "mode", pressed=None)
+  page._handle_mouse_press(rl.Vector2(449, 211))
+  page._mouse_down_t = 101.
+  for x in (480, 450):
+    page._handle_mouse_event(NS(pos=rl.Vector2(x, 211)))
+  assert page.home.pressed is None and page._mouse_down_t is None

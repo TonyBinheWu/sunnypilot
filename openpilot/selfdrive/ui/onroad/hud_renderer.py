@@ -168,7 +168,6 @@ class HudRenderer(Widget):
 
     self._exp_button = ExpButton(UI_CONFIG.button_size, UI_CONFIG.wheel_icon_size)
 
-    self._txt_speed_bg = gui_app.texture('images/speed_bg.png')
 
     # traffic light icon들 이름은 실제 프로젝트 리소스 이름에 맞춰 수정 가능
     self._traffic_red_icon = gui_app.texture('images/traffic_red.png')
@@ -706,7 +705,8 @@ class HudRenderer(Widget):
     sm = ui_state.sm
     ov = self._set_speed_override.compute(sm, float(self.set_speed))
 
-    self._draw_texture_rect(self._txt_speed_bg, bx - 100, by - 60, 350, 150)
+    from openpilot.selfdrive.ui.device_design import camera_instrument_panel
+    camera_instrument_panel(bx - 100, by - 60, 350, 150)
 
     cur_speed_int = 123 if self._debug_speed_panel else int(round(self.speed))
     cur_text = str(cur_speed_int)

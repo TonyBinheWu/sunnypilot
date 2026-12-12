@@ -93,7 +93,7 @@ class Sidebar(Widget):
 
   def _render(self, rect: rl.Rectangle):
     # Background
-    rl.draw_rectangle_rec(rect, rl.BLACK)
+    rl.draw_rectangle_rec(rect, (13, 31, 48, 255))
 
     self._draw_buttons(rect)
     self._draw_network_indicator(rect)

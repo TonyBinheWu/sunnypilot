@@ -152,6 +152,15 @@ def parking_sectors(points, clipped_sides):
   return tuple(side for side in ('ahead', 'left', 'right', 'rear') if side in observed)
 
 
+def displayed_gap(sm, now, started_frame):
+  """Published follow setting, never a per-frame Params lookup or a guessed level."""
+  if fresh(sm, "selfdriveState", .5, now) and sm.recv_frame["selfdriveState"] >= started_frame:
+    value = getattr(sm["selfdriveState"].personality, "raw", None)
+    if value in (0, 1, 2, 3):
+      return str(value + 1)
+  return "—"
+
+
 def driving_intent(sm, now, started_frame=None):
   def sample(service, age=.5):
     if fresh(sm, service, age, now) and (started_frame is None or sm.recv_frame[service] >= started_frame):

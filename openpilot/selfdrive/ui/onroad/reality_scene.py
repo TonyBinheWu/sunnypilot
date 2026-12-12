@@ -489,8 +489,8 @@ class RealityScene:
       int(rect.y),
       int(rect.width),
       int(rect.height),
-      tint(0x18232F if night else 0xDAE6EB),
-      tint(0x34414D if night else 0x788894),
+      tint(0x0B1B30 if night else 0xDEEFF5),
+      tint(0x294359 if night else 0x758C9F),
     )
     for item in self.faces:
       if isinstance(item, VehicleStamp):
@@ -973,31 +973,35 @@ def draw_scene_instruments(rect, state, layout):
   small = rect.width < 1000
   rail = (rl.Rectangle(rect.x + 8, rect.y + rect.height * .31, min(108, rect.width * .22), rect.height * .66) if small else
           rl.Rectangle(rect.x, rect.y, rect.width * .22, rect.height))
-  rl.draw_rectangle_rounded(rail, .12 if small else .03, 4, tint(0x142120, alpha=235))
+  rl.draw_rectangle_rounded(rail, .15 if small else .03, 4, tint(0x081421, alpha=243))
+  for i in range(2):
+    band = rl.Rectangle(rail.x+rail.width*.045, rail.y+rail.height*(.405 + i*(.27 if small else .20)),
+                        rail.width*.91, rail.height*(.255 if small else .195))
+    rl.draw_rectangle_rounded(band, .22, 4, tint(0x14283B))
   factor = 1 if state.is_metric else .621371
 
   def number(key):
     return str(round(data[key] * factor)) if data[key] is not None else '—'
 
   def row(text, y, height, size, color, dx=0):
-    x = max(0, min(rail.width * .22, rail.width * .045 + dx))
+    x = max(rail.width * .045, min(rail.width * .22, rail.width * .068 + dx))
     caption(rl.Rectangle(rail.x + 3 + x, rail.y + y, rail.width - 6 - x, height), text, size, tint(color))
 
-  speed_size = min(layout['speed_font'] * (.54 if small else 1.), rail.height * .35, rail.width * .50)
+  speed_size = min(layout['speed_font'] * (.56 if small else 1.35), rail.height * .32, rail.width * .49)
   speed_y = max(0, min(rail.height * .045, rail.height * .025 + layout['hud_y'] + layout['speed_y']))
   speed_x = layout['hud_x'] + layout['speed_x']
   row(number('speedKph'), speed_y, rail.height * .28, speed_size, 0xF3F7F5, speed_x)
   row('km/h' if state.is_metric else 'mph', speed_y + rail.height * .27, rail.height * .1,
-      min(rail.height * .085, speed_size * .40), 0xBDCCC6, speed_x)
+      min(rail.height * .085, speed_size * .40), 0xA2B9CA, speed_x)
   offset = max(-rail.height * .025, min(rail.height * .025, layout['hud_y'] + layout['cruise_y']))
   cruise_x = layout['hud_x'] + layout['cruise_x']
   for i, (key, label) in enumerate((('limitKph', 'Road speed limit'), ('cruiseKph', 'Cruise ceiling'))):
-    y = rail.height * (.43 + i * (.27 if small else .20)) + offset
-    row(tr(label), y, rail.height * .09, min(rail.height * .087, 31), 0xACD8C1, cruise_x)
-    row(number(key), y + rail.height * .09, rail.height * (.16 if small else .10),
-        min(layout['cruise_font'] * (.59 if small else 1.), rail.height * .15), 0xF3F7F5, cruise_x)
+    y = rail.height * ((.419 if small else .414) + i * (.27 if small else .20)) + offset
+    row(tr(label), y, rail.height * (.09 if small else .065), min(rail.height * .082, 34), 0x62E4DC, cruise_x)
+    row(number(key), y + rail.height * (.085 if small else .064), rail.height * (.145 if small else .092),
+        min(layout['cruise_font'] * (.55 if small else 1.08), rail.height * .14), 0xF3F7F5, cruise_x)
   if not small and (distance := lead_distance(state, now)) is not None:
-    row(tr('Lead distance'), rail.height * .84, rail.height * .06, 26, 0xACD8C1, cruise_x)
+    row(tr('Lead distance'), rail.height * .84, rail.height * .06, 26, 0x62E4DC, cruise_x)
     row(f'{distance:.0f} m' if state.is_metric else f'{distance * 3.28084:.0f} ft',
         rail.height * .90, rail.height * .08, min(43, rail.height * .07), 0xF3F7F5, cruise_x)
 
@@ -1014,13 +1018,13 @@ def draw_scene_instruments(rect, state, layout):
   if data['reason']:
     cues.append((tr(data['reason']), 0xEAF2ED))
   if cues:
-    h = max(17, min(46, rect.height * .066))
+    h = max(17, min(58, rect.height * .073))
     # On C4 the upper row is occupied by steering, traffic-signal and eGPU status.
     box = rl.Rectangle(rect.x + rect.width * (.59 if small else .245), rect.y + rect.height * (.51 if small else .025),
                        rect.width * (.38 if small else .45), h * len(cues) + 6)
-    rl.draw_rectangle_rounded(box, .15, 4, tint(0x102029, alpha=235))
+    rl.draw_rectangle_rounded(box, .15, 4, tint(0x081421, alpha=242))
     for i, (message, color) in enumerate(cues):
-      caption(rl.Rectangle(box.x + 4, box.y + 3 + i*h, box.width - 8, h), message, h * .82, tint(color), centered=True)
+      caption(rl.Rectangle(box.x + 4, box.y + 3 + i*h, box.width - 8, h), message, h * .72, tint(color), centered=True)
   return bool(data['lane'])
 
 
@@ -1030,10 +1034,10 @@ def draw_minimal_hud(rect, state, hud, v):
   if small:
     # The critical steering icon and link diagnostics retain the top row on C4.
     rail = rl.Rectangle(rect.x+10, rect.y+rect.height*.34, 102, rect.height*.60)
-    rl.draw_rectangle_rounded(rail, .13, 4, tint(0x142120, alpha=230))
+    rl.draw_rectangle_rounded(rail, .13, 4, tint(0x081421, alpha=240))
   else:
     rail = rl.Rectangle(rect.x, rect.y, rect.width*.22, rect.height)
-    rl.draw_rectangle_rec(rail, tint(0x14201F, alpha=245))
+    rl.draw_rectangle_rec(rail, tint(0x081421, alpha=245))
 
   if not fresh(state, "carState", .5, now) or not isfinite(hud.speed):
     return
@@ -1056,11 +1060,11 @@ def draw_minimal_hud(rect, state, hud, v):
     cruise = round(hud.set_speed * (1 if state.is_metric else .621371))
     size = v["cruise_font"] * (.48 if small else .80)
     x, y = origin("cruise", .69 if small else .50, size*1.55)
-    text("MAX", x, y, size*.53, 0xA5D6BB)
+    text("MAX", x, y, size*.53, 0x62E4DC)
     text(str(cruise), x, y+size*.57, size, 0xEFF7F2)
   if not small and (distance := lead_distance(state, now)) is not None:
     from openpilot.selfdrive.ui.device_design import caption
     from openpilot.system.ui.lib.multilang import tr
     x, y = origin("cruise", .70, 85)
-    caption(rl.Rectangle(x-4, y, rail.width-(x-rail.x), 34), tr("Lead distance"), 26, tint(0xA5D6BB))
+    caption(rl.Rectangle(x-4, y, rail.width-(x-rail.x), 34), tr("Lead distance"), 26, tint(0x62E4DC))
     text(f"{distance:.0f} m", x, y+34, 43, 0xEFF7F2)
