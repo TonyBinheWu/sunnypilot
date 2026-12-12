@@ -23,6 +23,7 @@ on:
   push:
     branches: [carrot-wip, codex/dual-track-c4-1212]
     paths:
+      - 'tools/dual_track/check_candidate.py'
       - "openpilot/common/runtime_diagnostics.py"
       - "openpilot/common/tests/test_runtime_diagnostics.py"
       - 'tools/jetlink/**'

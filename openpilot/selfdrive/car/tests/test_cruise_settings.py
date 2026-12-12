@@ -3,6 +3,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from opendbc.car.hyundai.values import CAR, HyundaiFlags
 from openpilot.common.constants import CV
 from openpilot.selfdrive.car.cruise import VCruiseCarrot
 
@@ -23,11 +24,32 @@ class Settings:
 
 def helper():
   h = VCruiseCarrot.__new__(VCruiseCarrot)
+  h.CP = SimpleNamespace(brand='hyundai', carFingerprint=CAR.KIA_EV6, pcmCruise=True, openpilotLongitudinalControl=False,
+                         flags=HyundaiFlags.CANFD | HyundaiFlags.CANFD_HDA2)
   h.params = Settings()
   h.frame = 0
   h.useLaneLineSpeed = h.useLaneLineSpeedApply = 60
   h.nRoadLimitSpeed = 50
   return h
+
+
+@pytest.mark.parametrize('cached', [True, False])
+@pytest.mark.parametrize('platform,longitudinal,camera,expected', [
+  (CAR.KIA_EV6, False, False, 0), (CAR.KIA_EV9, False, False, 1),
+  (CAR.KIA_EV9, True, False, 0), (CAR.KIA_EV9, False, True, 0),
+])
+def test_speed_source_uses_actual_vehicle_configuration(cached, platform, longitudinal, camera, expected):
+  h = helper()
+  h.CP.carFingerprint = platform
+  h.CP.openpilotLongitudinalControl = longitudinal
+  if camera:
+    h.CP.flags |= HyundaiFlags.CAMERA_SCC
+  h.params.values['SpeedFromPCM'] = 0
+  if cached:
+    h.refresh_params()
+  h.update_params(True)
+  assert h.speed_from_pcm == expected
+  assert h.params.values['SpeedFromPCM'] == 0
 
 
 def test_disk_stall_cannot_block_periodic_cruise_application():

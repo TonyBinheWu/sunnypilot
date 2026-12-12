@@ -329,6 +329,14 @@ jobs:
           openpilot/common/tests/test_display_scheduling.py
           openpilot/system/tests/test_camera_cpu_placement.py
           openpilot/selfdrive/ui/tests/test_carrot_ui_sched.py
+      - name: Check local display and isolated preference replay on Linux
+        timeout-minutes: 3
+        run: >-
+          python -m pytest -o addopts='' -o faulthandler_timeout=60 -q
+          openpilot/selfdrive/ui/tests/test_reality_scene.py
+          openpilot/selfdrive/ui/tests/test_c4_chase_scene.py
+          openpilot/selfdrive/ui/tests/test_driving_intent.py
+          openpilot/selfdrive/carrot/tests/test_driver_preference_replay.py
       # Keep forked replay workers separate from threaded model artifact tests.
       - name: Check radar replay worker integration
         timeout-minutes: 4
@@ -348,6 +356,7 @@ jobs:
             openpilot/selfdrive/modeld/tests/test_sunny_startup.py \
             openpilot/selfdrive/modeld/tests/test_egpu_failure_containment.py \
             tools/dual_track/test_log_report.py \
+            tools/dual_track/test_check_candidate.py \
             tools/dual_track/test_device_report.py \
             tools/dual_track/test_onnx_bench.py \
             openpilot/common/tests/test_usbgpu_bus_lock.py \
