@@ -15,7 +15,7 @@ from opendbc.can import CANParser
 from opendbc.car import Bus, structs
 from opendbc.car.interfaces import RadarInterfaceBase
 from opendbc.car.radar_lead_filter import RadarLeadFilter
-from opendbc.car.hyundai.values import DBC, HyundaiFlags, HyundaiExtFlags
+from opendbc.car.hyundai.values import CAR, DBC, HyundaiFlags, HyundaiExtFlags
 from openpilot.common.params import Params
 from opendbc.car.hyundai.hyundaicanfd import CanBus
 from opendbc.car.hyundai.radar_group3 import Group3Object, Group3TrackIds
@@ -236,6 +236,47 @@ def get_corner_object_can_parser(CP, enabled):
   messages = [(f"CORNER_RADAR_235_OBJECTS_{addr:x}", 33) for addr in range(CORNER_OBJECT_235_START_ADDR, CORNER_OBJECT_235_START_ADDR + CORNER_OBJECT_235_MSG_COUNT)]
   return CANParser(CORNER_OBJECT_235_DBC, messages, CAN.ACAN)
 
+def corner_180_buses(platform, hda2, can):
+  # The same complete 32-byte family was recorded on CAM on an HDA2 EV6.
+  return (can.ACAN, can.CAM) if platform == CAR.KIA_EV6 and hda2 else (can.ACAN,)
+
+
+class EV6Corner180Parser(CANParser):
+  """Qualify one physical receiver at startup. A later outage stays a fault."""
+  def __init__(self, messages, buses):
+    super().__init__(CORNER_OBJECT_180_DBC, messages, buses[0])
+    self.histories = {bus: {} for bus in buses}
+    self.selected = False
+
+  @property
+  def can_valid(self):
+    return self.selected and super().can_valid
+
+  def update(self, strings, sendcan=False):
+    if strings and not isinstance(strings[0], (list, tuple)):
+      strings = [strings]
+    batches = []
+    for timestamp, frames in strings:
+      matching = [(addr, data, src) for addr, data, src in frames
+                  if addr in self.message_states and len(data) == 32 and src in self.histories]
+      if not self.selected:
+        for addr, _, src in matching:
+          history = self.histories[src]
+          previous, count = history.get(addr, (0, 0))
+          if previous != timestamp:
+            # 33 Hz nominal. Reject bursts, replays and stale partial scans.
+            history[addr] = (timestamp, count + 1 if 15_000_000 <= timestamp - previous <= 55_000_000 else 1)
+        for bus, history in self.histories.items():
+          if len(history) == CORNER_OBJECT_180_MSG_COUNT and all(
+              count >= 3 and 0 <= timestamp - last <= 55_000_000 for last, count in history.values()):
+            self.bus = bus
+            self.selected = True
+            break
+      if self.selected:
+        batches.append((timestamp, matching))
+    return super().update(batches, sendcan) if batches else set()
+
+
 def get_corner_object_180_can_parser(CP, enabled):
   if not enabled or not (CP.flags & HyundaiFlags.CANFD):
     return None
@@ -247,7 +288,10 @@ def get_corner_object_180_can_parser(CP, enabled):
 
   CAN = CanBus(CP)
   messages = [(f"CORNER_RADAR_180_OBJECTS_{addr:x}", 33) for addr in range(CORNER_OBJECT_180_START_ADDR, CORNER_OBJECT_180_START_ADDR + CORNER_OBJECT_180_MSG_COUNT)]
-  return CANParser(CORNER_OBJECT_180_DBC, messages, CAN.ACAN)
+  buses = corner_180_buses(CP.carFingerprint, CP.flags & HyundaiFlags.CANFD_HDA2, CAN)
+  if len(buses) > 1:
+    return EV6Corner180Parser(messages, buses)
+  return CANParser(CORNER_OBJECT_180_DBC, messages, buses[0])
 
 def get_corner_object_430_can_parser(CP, enabled):
   if not enabled or not (CP.flags & HyundaiFlags.CANFD):
