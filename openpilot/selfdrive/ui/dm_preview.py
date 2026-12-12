@@ -37,7 +37,7 @@ def preview_state(*, monitoring_fresh: bool, camera_unavailable: bool, driver_fr
 
 def preview_rect(x: float, y: float, width: float, height: float, compact: bool) -> tuple[float, float, float, float]:
   if compact:
-    # D ends at x+373; the 60px side strip begins at x+476 on C4.
+    # The instrument column ends at x+376; the side strip begins at x+476.
     return x + width - 154, y + height - 96, 84, 84
   return x + 40, y + 220, 260, 180
 

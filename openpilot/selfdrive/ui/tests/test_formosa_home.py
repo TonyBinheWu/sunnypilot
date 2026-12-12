@@ -118,3 +118,45 @@ def test_mode_drag_cancels_hold_even_after_return():
   for x in (480, 450):
     page._handle_mouse_event(NS(pos=rl.Vector2(x, 211)))
   assert page.home.pressed is None and page._mouse_down_t is None
+
+
+@pytest.mark.parametrize("width", [238, 476])
+def test_compact_hud_clearances_in_both_road_panes(width, monkeypatch):
+  from openpilot.selfdrive.ui import device_design as design
+  from openpilot.selfdrive.ui.dm_preview import preview_rect
+
+  rect = rl.Rectangle(536, 8, width, 240)
+  dm = rl.Rectangle(*preview_rect(rect.x, rect.y, 536, 240, True))
+  rear = rl.Rectangle(rect.x+width*.30, rect.y+213, width*.27, 26)
+  vision = rl.Rectangle(rect.x+width-94, rect.y+56, 84, 78)
+  cues, status, selector = design.compact_stack(rect)
+  for area in (cues, status, selector):
+    assert rect.x <= area.x and area.x+area.width <= rect.x+width
+    assert area.y >= rect.y+75 and area.y+area.height <= rect.y+240
+    assert not rl.check_collision_recs(area, dm)
+    assert not rl.check_collision_recs(area, rear)
+    if width == 476:
+      assert not rl.check_collision_recs(area, vision)
+  for a, b in combinations((cues, status, selector), 2):
+    assert not rl.check_collision_recs(a, b)
+  assert selector.width >= 90 and selector.height >= 42
+  monkeypatch.setattr(design, "tile", Mock())
+  picker = design.DrivingViewSelector(True)
+  picker.draw(rect, 0, True)
+  assert not picker.begin(rl.Vector2(dm.x+42, dm.y+55))
+  assert picker.begin(rl.Vector2(selector.x+45, selector.y+21))
+
+
+@pytest.mark.parametrize("valid,timeout,stamp,start,expected", [
+  (True, False, 100., 1, "D"), (False, False, 100., 1, UNKNOWN), (True, True, 100., 1, UNKNOWN),
+  (True, False, 99., 1, UNKNOWN), (True, False, 101., 1, UNKNOWN), (True, False, 100., 11, UNKNOWN)])
+def test_gear_requires_current_can_state(monkeypatch, state, valid, timeout, stamp, start, expected):
+  from openpilot.selfdrive.ui.mici.onroad import hud_renderer
+
+  state.started_frame = start
+  sm = state.sm
+  sm["carState"] = NS(canValid=valid, canTimeout=timeout, gearShifter="drive", gearStep=0)
+  sm.seen["carState"] = sm.valid["carState"] = True
+  sm.recv_frame["carState"], sm.logMonoTime["carState"] = 10, round(stamp*1e9)
+  monkeypatch.setattr(hud_renderer, "ui_state", state)
+  assert hud_renderer.HudRenderer._get_gear_text(None, 100.) == expected

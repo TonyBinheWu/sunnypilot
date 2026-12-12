@@ -344,6 +344,7 @@ class AugmentedRoadView(CameraView):
 
     if split:
       self._reality.draw_split_map(rl.Rectangle(self.rect.x + road_width, self.rect.y, road_width, self.rect.height))
+      self._vision_renderer.draw_split_status(rl.Rectangle(self.rect.x, self.rect.y, available, self.rect.height))
 
     # Custom UI extension point - add custom overlays here
     # Use self._content_rect for positioning within camera bounds

@@ -135,6 +135,20 @@ class DisplaySettings(TouchMenu):
         self.targets[key, i] = box
 
 
+def compact_stack(rect):
+  """Right column in the 476 px road pane or the 238 px split pane.
+
+  Keep 100 px free at the right of the full pane for Vision and DM.
+  Stay beyond the rear radar strip, which ends at 57% of the road pane.
+  """
+  right = rect.x + rect.width - (100 if rect.width >= 400 else 6)
+  width = min(100., right - rect.x - rect.width*.58)
+  x, bottom = right-width, rect.y+rect.height
+  cue_width = min(132., rect.width*.52)
+  return (rl.Rectangle(right-cue_width, bottom-160, cue_width, 60), rl.Rectangle(x, bottom-96, width, 37),
+          rl.Rectangle(x, bottom-54, width, 42))
+
+
 class DrivingViewSelector:
   def __init__(self, compact):
     self.compact = compact
@@ -149,8 +163,11 @@ class DrivingViewSelector:
       self.cancelled = True
       return
     self.active_view = view
-    w, h, margin = (112, 42, 12) if self.compact else (min(620, rect.width*.42), 76, 30)
-    area = rl.Rectangle(rect.x+rect.width-w-margin, rect.y+rect.height-h-margin, w, h)
+    if self.compact:
+      area = compact_stack(rect)[2]
+    else:
+      w = min(620, rect.width*.42)
+      area = rl.Rectangle(rect.x+rect.width-w-30, rect.y+rect.height-106, w, 76)
     self.boxes = grid_cells(area, 1 if self.compact else 3, 1 if self.compact else 3)
     for i, box in enumerate(self.boxes):
       mode = view if self.compact else i

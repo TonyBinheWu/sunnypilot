@@ -1019,9 +1019,12 @@ def draw_scene_instruments(rect, state, layout):
     cues.append((tr(data['reason']), 0xEAF2ED))
   if cues:
     h = max(17, min(58, rect.height * .073))
-    # On C4 the upper row is occupied by steering, traffic-signal and eGPU status.
-    box = rl.Rectangle(rect.x + rect.width * (.59 if small else .245), rect.y + rect.height * (.51 if small else .025),
-                       rect.width * (.38 if small else .45), h * len(cues) + 6)
+    if small:
+      from openpilot.selfdrive.ui.device_design import compact_stack
+      box = compact_stack(rect)[0]
+      box.height = h * len(cues) + 6
+    else:
+      box = rl.Rectangle(rect.x + rect.width*.245, rect.y + rect.height*.025, rect.width*.45, h * len(cues) + 6)
     rl.draw_rectangle_rounded(box, .15, 4, tint(0x081421, alpha=242))
     for i, (message, color) in enumerate(cues):
       caption(rl.Rectangle(box.x + 4, box.y + 3 + i*h, box.width - 8, h), message, h * .72, tint(color), centered=True)

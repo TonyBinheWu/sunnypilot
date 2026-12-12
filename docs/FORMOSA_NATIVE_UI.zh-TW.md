@@ -29,7 +29,7 @@ BIG=1 python -m tools.dual_track.preview_native c3x .analysis/formosa-preview
 python -m pytest -o addopts='' -q openpilot/selfdrive/ui/tests/test_formosa_home.py openpilot/selfdrive/ui/tests/test_driving_intent.py openpilot/selfdrive/ui/tests/test_reality_scene.py openpilot/selfdrive/ui/tests/test_c4_chase_scene.py openpilot/selfdrive/ui/tests/test_mici_settings_targets.py openpilot/selfdrive/ui/mici/tests/test_home.py
 ```
 
-預覽採合成資料、示例版本號和文件專用位址。關機確認沒有接上電源回呼。行車圖只合成原生道路、儀表、視角及 C4 燈號圖層，省略相機、駕駛監測、裝置狀態和即時警示。C3X 設定圖只展示顯示面板，避免啟動 Wi-Fi 管理。這些圖用於評估尺寸與版面，不提供實際辨識準確度、熱穩定性或駕駛效能證據。
+預覽採合成資料、示例版本號和文件專用位址。關機確認沒有接上電源回呼。行車圖只合成原生道路、儀表、駕駛監測圖示、視角及 C4 燈號圖層，省略相機、裝置診斷和即時警示。C3X 設定圖只展示顯示面板，避免啟動 Wi-Fi 管理。這些圖用於評估尺寸與版面，不提供實際辨識準確度、熱穩定性或駕駛效能證據。
 
 ## 實機驗收清單
 

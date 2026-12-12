@@ -172,6 +172,7 @@ class AugmentedRoadView(CameraView):
     timing.call('alert', self.alert_renderer.render, self._content_rect)
     alert_ms = (time.monotonic() - _t) * 1000.0
     _t = time.monotonic()
+    self.driver_state_renderer.reserve_rail = reality or bool(self._scene_profile["scene_style"])
     timing.call('driver_state', self.driver_state_renderer.draw_onroad, self._content_rect, alert is not None)
     ds_ms = (time.monotonic() - _t) * 1000.0
 

@@ -259,3 +259,20 @@ def test_c3_and_c4_use_the_same_renderer():
   root = Path(__file__).parents[1]
   assert 'DriverPreview()' in (root / 'onroad/augmented_road_view.py').read_text(encoding='utf-8')
   assert 'DriverPreview(compact=True)' in (root / 'mici/onroad/augmented_road_view.py').read_text(encoding='utf-8')
+
+
+def test_instrument_rail_and_driver_monitoring_are_disjoint(preview, monkeypatch):
+  p = preview
+  areas = []
+  monkeypatch.setattr(p.inset, 'render', areas.append)
+  p.inset.reserve_rail = True
+  assert p.inset.draw_onroad(p.rect, False)
+  area, = areas
+  assert area.x >= p.rect.x + p.rect.width*.22
+  assert area.x + area.width <= p.rect.x + p.rect.width
+  if p.inset.compact:
+    assert area.x == p.rect.x + 382
+  else:
+    assert area.y >= p.rect.y + 200
+  assert not p.inset.draw_onroad(p.rect, True)
+  assert len(areas) == 1

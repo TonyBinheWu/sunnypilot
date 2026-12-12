@@ -133,6 +133,8 @@ def test_navigation_halves_content_and_restores_on_exit(screen, mode):
   view._render(None)
   assert view._content_rect.width == 1000
   view._reality.draw_split_map.assert_called_once()
+  view._vision_renderer.draw_split_status.assert_called_once()
+  assert view._vision_renderer.draw_split_status.call_args.args[0].width == 1000
 
 
 @pytest.mark.parametrize("reason", ["alert", "cluster", "offroad"])

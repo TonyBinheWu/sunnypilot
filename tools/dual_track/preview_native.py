@@ -43,8 +43,12 @@ def driving(rect, compact):
   sm = Samples(stamp)
   sm.add("carState", canValid=True, gearShifter="drive", vEgo=18., vEgoCluster=18., vCruise=80.)
   sm.add("carControl", latActive=True, longActive=True)
-  sm.add("selfdriveState")
-  sm.add("longitudinalPlan", plannerProfile="sunny", speedConstraint="cruise", aTarget=0.)
+  sm.add("selfdriveState", enabled=True, personality="standard")
+  sm.add("driverMonitoringState", activePolicy="vision", visionPolicyState=dict(faceDetected=True))
+  sm.add("driverStateV2", frameId=10, leftDriverData=dict(leftEyeProb=.96, rightEyeProb=.96))
+  sm.add("carrotMan", vehicleNaviAvailable=True)
+  sm.alive = sm.seen.copy()
+  sm.add("longitudinalPlan", plannerProfile="sunny", speedConstraint="cruise", myDrivingMode=3, aTarget=0.)
   sm.add("navInstructionCarrot", carrotSource="native", carrotSourceMonoTime=stamp,
          speedLimit=80./3.6, maneuverType="turn", maneuverModifier="right", maneuverDistance=380., distanceRemaining=850.)
   z = list(range(2, 67, 2))
@@ -53,7 +57,7 @@ def driving(rect, compact):
   sm.add("modelV2", laneLines=[line(x) for x in (-5.25, -1.75, 1.75, 5.25)],
          roadEdges=[line(-5.6), line(5.6)], roadEdgeStds=[.1, .1], position=line(0),
          laneLineProbs=[.8, .95, .95, .9], timestampEof=stamp)
-  state = NS(sm=sm, started_frame=1, is_metric=True, CP=NS(carFingerprint="KIA_EV6"))
+  state = NS(sm=sm, started=True, started_frame=1, is_metric=True, CP=NS(carFingerprint="KIA_EV6"))
   style = defaults()["devices"]["c4" if compact else "c3x"]
   view = RealityScene(style, font=gui_app.font(FontWeight.DISPLAY), translate=tr, compact_chase=compact)
   view.next_style_check = view.next_objects = float("inf")
@@ -61,10 +65,11 @@ def driving(rect, compact):
   view.objects = (("motorcycle", 12., -3., None), ("car", 19., .6, None))
   view.scene_exposure = now
   with patch("openpilot.selfdrive.ui.onroad.reality_scene.time.monotonic", return_value=now):
+    from openpilot.selfdrive.ui.onroad import driver_preview
+    full = rect
     if compact:
       from openpilot.selfdrive.ui.mici.onroad import SIDE_PANEL_WIDTH
       from openpilot.selfdrive.ui.mici.onroad import traffic_light
-      full = rect
       rl.draw_rectangle(int(rect.width-SIDE_PANEL_WIDTH), 0, SIDE_PANEL_WIDTH, int(rect.height), rl.BLACK)
       rect = rl.Rectangle(0, 0, full.width-SIDE_PANEL_WIDTH, full.height)
       sm["longitudinalPlan"].trafficState = 2
@@ -76,7 +81,20 @@ def driving(rect, compact):
         signal._render(full)
     view.draw(rect, state)
     draw_scene_instruments(rect, state, style)
+    if compact:
+      from openpilot.selfdrive.ui.mici.onroad import hud_renderer
+      from openpilot.selfdrive.ui.driving_intent import displayed_gap
+      with patch.object(hud_renderer, "ui_state", state):
+        hud = object.__new__(hud_renderer.HudRenderer)
+        hud._debug_speed_panel = False
+        hud._gap = displayed_gap(sm, now, state.started_frame)
+        hud._gear = hud._get_gear_text(now)
+        hud._draw_speed_panel_status(rect, None)
     DrivingViewSelector(compact).draw(rect, 0, True)
+    with patch.object(driver_preview, "ui_state", state):
+      dm = driver_preview.DriverPreview(compact)
+      dm.reserve_rail = True
+      dm.draw_onroad(full, False)
 
 
 def settings(rect, small):

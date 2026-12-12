@@ -153,8 +153,13 @@ def test_mici_status_card_clears_speed_and_gear(mici_modules, monkeypatch):
   monkeypatch.setattr(vision, 'ui_state', SimpleNamespace(started=True, started_frame=1, share_data=True, sm=SM()))
   renderer._render(module.rl.Rectangle(0, 0, 476, 240))
   card = rectangles[-1]
-  # Actual HUD speed panel ends at 317; the gear box extends to 373.
-  assert card.x > 373
+  assert card.x > 376
+  rectangles.clear()
+  renderer._render(module.rl.Rectangle(0, 0, 238, 240))
+  assert not rectangles
+  renderer.draw_split_status(module.rl.Rectangle(0, 0, 476, 240))
+  renderer.draw_split_status(module.rl.Rectangle(0, 0, 476, 240))
+  assert len(rectangles) == 1 and rectangles[0].x == card.x
   # Match the approved DM/vision column at x=382 with a 10px right margin.
   assert card.x + card.width <= 476 - 10
   assert card.y + card.height <= 240 - 18

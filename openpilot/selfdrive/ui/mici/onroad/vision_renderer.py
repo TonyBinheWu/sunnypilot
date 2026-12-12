@@ -24,6 +24,7 @@ class VisionRenderer(Widget):
     super().__init__()
     self._font = gui_app.font(FontWeight.DISPLAY)
     self._packet = None
+    self._split_status = None
 
   def _update_state(self):
     sm = ui_state.sm
@@ -50,6 +51,7 @@ class VisionRenderer(Widget):
         rl.draw_line_ex(rl.Vector2(x + offset * 0.85, y + 14 - offset), rl.Vector2(x + (offset + 3) * 0.85, y + 11 - offset), 2, rl.WHITE)
 
   def _render(self, rect: rl.Rectangle):
+    self._split_status = None
     if not ui_state.started:
       return
     sm = ui_state.sm
@@ -71,6 +73,19 @@ class VisionRenderer(Widget):
 
     if not ui_state.share_data:
       return
+    # In split mode, keep BSD edges on the actual road. Draw the optional
+    # diagnostic card in its normal position after the map fills the right pane.
+    if rect.width < 400:
+      self._split_status = car_fresh, left, right, source_colors
+    else:
+      self._draw_status(rect, car_fresh, left, right, source_colors)
+
+  def draw_split_status(self, rect):
+    status, self._split_status = self._split_status, None
+    if status is not None and ui_state.started and ui_state.share_data:
+      self._draw_status(rect, *status)
+
+  def _draw_status(self, rect, car_fresh, left, right, source_colors):
     state = vision_display_state(self._packet, time.monotonic_ns())
     # Above the DM inset, below eGPU, beside the relocated right BSD label/bar.
     card = rl.Rectangle(rect.x + rect.width - 94, rect.y + rect.height - 184, 84, 78)

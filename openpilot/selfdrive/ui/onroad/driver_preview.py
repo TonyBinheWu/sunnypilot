@@ -22,6 +22,7 @@ class DriverPreview(Widget):
   def __init__(self, compact: bool = False):
     super().__init__()
     self.compact = compact
+    self.reserve_rail = False
     self.set_enabled(False)  # Display only; touches keep their normal onroad meaning.
     self._font = gui_app.font(FontWeight.BOLD)
     self._closed = False
@@ -49,7 +50,10 @@ class DriverPreview(Widget):
     if not visible:
       self._reset_expression()
       return False
-    self.render(rl.Rectangle(*preview_rect(parent.x, parent.y, parent.width, parent.height, self.compact)))
+    inset = rl.Rectangle(*preview_rect(parent.x, parent.y, parent.width, parent.height, self.compact))
+    if self.reserve_rail and not self.compact:
+      inset.x += parent.width*.22
+    self.render(inset)
     return True
 
   @staticmethod
