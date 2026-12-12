@@ -1,6 +1,7 @@
 from collections import deque
 
 import math
+from time import perf_counter_ns
 import numpy as np
 
 from openpilot.cereal import log
@@ -67,6 +68,35 @@ def get_lookahead_value(future_vals, current_val):
 # to the roll value itself, then passed to nnff.
 def roll_pitch_adjust(roll, pitch):
   return roll * math.cos(pitch)
+
+def _diagnostic_clock():
+  try:
+    return perf_counter_ns()
+  except Exception:
+    return 0
+
+
+def _record_nnff(state, mode, model, calls, elapsed, feedforward, sample):
+  """Best effort, after PID and saturation. Never retry or feed diagnostics back into control."""
+  try:
+    if mode == 'full':
+      if calls not in (3, 4) or not 0 < elapsed < 2**32 or not math.isfinite(feedforward):
+        return
+      # Preserve the overrun counter and timing, skip the optional payload if
+      # the network stage has already consumed a whole 100 Hz control cycle.
+      if sample is not None and elapsed < 10_000_000:
+        if len(sample) != 18 or not all(map(math.isfinite, sample)):
+          return
+        state.nnLog = list(map(float, sample))
+      state.nnffFrameId = int(model.frameId)
+      state.nnffCalls = calls
+      state.nnffStageNs = elapsed
+      state.nnffFeedforward = float(feedforward)
+    state.nnffMode = mode  # commit last, so incomplete diagnostics stay unknown
+  except Exception:
+    # An older schema or a serialization failure must not suppress the computed command.
+    return
+
 
 class LatControlTorque(LatControl):
   def __init__(self, CP, CI):
@@ -186,7 +216,7 @@ class LatControlTorque(LatControl):
       self.lateralTorqueCustom = lateralTorqueCustom
 
     pid_log = log.ControlsState.LateralTorqueState.new_message()
-    nn_log = None
+    nn_mode, nn_calls, nn_elapsed, nn_ff, nn_sample = 'inactive', 0, 0, 0., None
     if not active:
       output_torque = 0.0
       pid_log.active = False
@@ -268,14 +298,17 @@ class LatControlTorque(LatControl):
         nnff_measurement_input = [CS.vEgo, measurement, lateral_jerk_measurement, roll] \
                                  + [measurement] * self.past_future_len \
                                  + past_rolls + future_rolls
+        nn_start = _diagnostic_clock()
         torque_from_setpoint = self.torque_from_nn(nnff_setpoint_input)
         torque_from_measurement = self.torque_from_nn(nnff_measurement_input)
+        nn_calls = 2
 
         pid_log.error = float(torque_from_setpoint - torque_from_measurement)
         error_blend_factor = np.interp(abs(desired_lateral_accel), [1.0, 2.0], [0.0, 1.0])
         if error_blend_factor > 0.0:  # blend in stronger error response when in high lat accel
           nnff_error_input = [CS.vEgo, setpoint - measurement, lateral_jerk_setpoint - lateral_jerk_measurement, 0.0]
           torque_from_error = self.torque_from_nn(nnff_error_input)
+          nn_calls += 1
           if sign(pid_log.error) == sign(torque_from_error) and abs(pid_log.error) < abs(torque_from_error):
             pid_log.error = float(pid_log.error * (1.0 - error_blend_factor) + torque_from_error * error_blend_factor)
 
@@ -286,14 +319,19 @@ class LatControlTorque(LatControl):
                    + past_lateral_accels_desired + future_planned_lateral_accels \
                    + past_rolls + future_rolls
         ff = self.torque_from_nn(nn_input)
+        nn_elapsed = _diagnostic_clock() - nn_start if nn_start else 0
+        nn_calls += 1
+        nn_mode, nn_ff = 'full', ff
+        if self.frame % 10 == 0:
+          nn_sample = nn_input
 
         # apply friction override for cars with low NN friction response
         if self.nn_friction_override:
           pid_log.error += self.torque_from_lateral_accel(LatControlInputs(0.0, 0.0, CS.vEgo, CS.aEgo), self.torque_params,
                                                           friction_input, lateral_accel_deadzone, friction_compensation=True, gravity_adjusted=False)
-        nn_log = nn_input + nnff_setpoint_input + nnff_measurement_input
 
       else:
+        nn_mode = 'missingModel' if self.use_nnff else ('lite' if self.use_nnff_lite else 'conventional')
         gravity_adjusted_lateral_accel = desired_lateral_accel - roll_compensation
         torque_from_setpoint = self.torque_from_lateral_accel(LatControlInputs(setpoint, roll_compensation, CS.vEgo, CS.aEgo), self.torque_params,
                                                               lateral_jerk_setpoint, lateral_accel_deadzone, friction_compensation=self.use_nnff_lite, gravity_adjusted=False)
@@ -324,8 +362,8 @@ class LatControlTorque(LatControl):
       pid_log.actualLateralAccel = float(actual_lateral_accel)
       pid_log.desiredLateralAccel = float(desired_lateral_accel)
       pid_log.saturated = bool(self._check_saturation(self.steer_max - abs(output_torque) < 1e-3, CS, steer_limited_by_controls, curvature_limited))
-      #if nn_log is not None:
-      #  pid_log.nnLog = nn_log
+
+    _record_nnff(pid_log, nn_mode, model_data, nn_calls, nn_elapsed, nn_ff, nn_sample)
 
     # TODO left is positive in this convention
     return -output_torque,angle_steers_des, pid_log

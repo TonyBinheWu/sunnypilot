@@ -911,7 +911,21 @@ struct ControlsState @0x97ff69c53601abf1 {
     desiredLateralAccel @10 :Float32;
     desiredLateralJerk @11 :Float32;
     version @12 :Int32;
-    nnLog @13 :List(Float32);
+    nnLog @13 :List(Float32);  # sampled final NNFF input, 18 floats for full mode
+    nnffMode @14 :NnffMode;
+    nnffCalls @15 :UInt8;
+    nnffStageNs @16 :UInt32;  # first network call through final feedforward, including error blend
+    nnffFeedforward @17 :Float32;  # before PID k_f
+    nnffFrameId @18 :UInt32;  # modelV2, paired with ControlsState.lateralPlanMonoTime
+
+    enum NnffMode {
+      unknown @0;  # historical logs / unavailable diagnostic
+      inactive @1;
+      conventional @2;
+      lite @3;
+      missingModel @4;  # full selected but model_good false
+      full @5;
+    }
    }
 
   struct LateralAngleState {
