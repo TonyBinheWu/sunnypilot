@@ -106,6 +106,67 @@ def _stream_weights(source, nbytes, copy, synchronize, chunk_size):
     raise ValueError('FP8 weight size differs')
 
 
+# The pinned USB backend uses two 256 KiB SRAM halves, each reserving 512
+# bytes. Keep a Gen 1 submission in one window and align the next view to 4 KiB.
+GEN1_BLOCK = (2 * (0x40000 - 512)) & ~4095
+
+
+def _guarded_upload(source, nbytes, copy, synchronize, guard):
+  from openpilot.selfdrive.modeld.egpu_power_guard import PowerFault, latch_trip
+
+  def check_power():
+    guard.check()
+    if guard.cap != 100:
+      latch_trip()
+      raise PowerFault('lat2v power derated during weight transfer')
+
+  if guard.link_mbps < 5000:
+    raise PowerFault('lat2v requires SuperSpeed')
+  block = GEN1_BLOCK
+  if guard.link_mbps >= 10000:
+    block = WEIGHT_CHUNK_BYTES // 2
+    if os.sysconf('SC_AVPHYS_PAGES') * os.sysconf('SC_PAGE_SIZE') >= (512 << 20):
+      block = WEIGHT_CHUNK_BYTES
+  check_power()
+  print(f'lat2v FP8 upload start bytes={nbytes} block={block} USB={guard.link_mbps}', file=sys.stderr, flush=True)
+  started = last_check = time.monotonic()
+  completed = 0
+  slowest = 0.
+  next_log = 256 << 20
+  def fence():
+    nonlocal last_check, completed, next_log
+    synchronize()
+    completed = min(nbytes, completed + block)
+    now = time.monotonic()
+    # A check here runs only after the previous DMA has released its source.
+    # The independent bridge thread remains armed throughout the transfer.
+    if now - last_check >= .020 or completed == nbytes:
+      check_power()
+      last_check = now
+    if completed >= next_log:
+      # A native interlock can terminate this process before exception handling.
+      print(f'lat2v FP8 fenced bytes={completed}/{nbytes}', file=sys.stderr, flush=True)
+      next_log += 256 << 20
+
+  def submit(offset, view):
+    nonlocal slowest
+    assert offset == completed
+    begin = time.monotonic()
+    copy(offset, view)
+    slowest = max(slowest, time.monotonic() - begin)
+
+  try:
+    _stream_weights(source, nbytes, submit, fence, block)
+  except Exception:
+    print(f'lat2v FP8 transfer stopped after {completed}/{nbytes} bytes', file=sys.stderr, flush=True)
+    raise
+  elapsed = time.monotonic() - started
+  if elapsed > 0:
+    guard.upload_mbps = round(nbytes * 8 / elapsed / 1e6, 1)
+    print(f'lat2v FP8 upload {guard.upload_mbps} Mbit/s including reads and fences, slowest submit {slowest*1000:.2f} ms',
+          file=sys.stderr, flush=True)
+
+
 def _upload_weights(source, nbytes, proofs):
   from tinygrad import Device
   from tinygrad.device import Buffer
@@ -120,19 +181,7 @@ def _upload_weights(source, nbytes, proofs):
   if guard is None:
     _copy_weight_chunks(source, nbytes, copy, device.synchronize)
   else:
-    # Both negotiated link rates use full-size blocks, with no bandwidth
-    # threshold or artificial pauses. Keep the original 8 MiB RAM budget on 5G.
-    chunk = WEIGHT_CHUNK_BYTES // 2
-    if guard.link_mbps >= 10000 and os.sysconf('SC_AVPHYS_PAGES') * os.sysconf('SC_PAGE_SIZE') >= (512 << 20):
-      chunk = WEIGHT_CHUNK_BYTES
-    started = time.monotonic()
-    _stream_weights(source, nbytes, copy, device.synchronize, chunk)
-    elapsed = time.monotonic() - started
-    guard.check()
-    if elapsed > 0:
-      guard.upload_mbps = round(nbytes * 8 / elapsed / 1e6, 1)
-      print(f'lat2v FP8 upload {guard.upload_mbps} Mbit/s including reads and fences, USB {guard.link_mbps} Mbit/s',
-            file=sys.stderr, flush=True)
+    _guarded_upload(source, nbytes, copy, device.synchronize, guard)
   # Staging is out of scope before the original GPU leaf digests and remainder comparison allocate their own buffers.
   source.seek(nbytes - nbytes % (weights._LEAF * weights._LANES))
   weights._verify_storage(storage, nbytes, proofs, source.read())

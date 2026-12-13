@@ -43,7 +43,7 @@ static void poll_supply(void) {
     int64_t start = now_ns();
     if (start <= 0 || access(trip_path, F_OK) == 0 || errno != ENOENT) stop_worker("clock or latch", 0);
     if (flock(bus, LOCK_EX | LOCK_NB)) stop_worker("USB bus occupied", errno);
-    int rc = libusb_control_transfer(handle, 0xc0, 0xc0, 0, 0, buf, sizeof(buf), 5);
+    int rc = libusb_control_transfer(handle, 0xc0, 0xc0, 0, 0, buf, sizeof(buf), 10);
     int64_t finish = now_ns();
     if (flock(bus, LOCK_UN)) stop_worker("USB lock", errno);
     if (rc < 5 || rc > 8) stop_worker("USB status", rc);
@@ -77,7 +77,9 @@ static void *monitor(void *unused) {
   // Unprivileged hosts retain their original scheduling and all deadlines.
   if (getpriority(PRIO_PROCESS, 0) > -5) (void)setpriority(PRIO_PROCESS, 0, -5);
   while (atomic_load(&running)) {
-    struct timespec delay = {.tv_nsec = 20000000};
+    // Reserve 10 ms each for waiting and up to two transfers. A late
+    // success still cannot refresh the sample until a <=5 ms read arrives.
+    struct timespec delay = {.tv_nsec = 10000000};
     while (nanosleep(&delay, &delay) < 0 && errno == EINTR) {}
     if (atomic_load(&running)) poll_supply();
   }

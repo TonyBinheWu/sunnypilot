@@ -2258,3 +2258,9 @@ msgstr "정품 12V 직결 케이블"
 
 msgid "12V label (W) or 0 to disable"
 msgstr "12V 소켓 정격(W) 또는 0(끄기)"
+
+msgid "Power protection active"
+msgstr "전원 보호 작동 중"
+
+msgid "Confirm socket rating"
+msgstr "소켓 정격 확인"

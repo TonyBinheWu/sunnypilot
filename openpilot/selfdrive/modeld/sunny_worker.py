@@ -102,6 +102,17 @@ def bind_packed_frames(adapter, shared, count, tensor):
   return head
 
 
+def reset_engine(engine, gpu):
+  engine.reset()
+  if gpu is not None:
+    # Queue clears are asynchronous. Do not bill the next frame for reset,
+    # and never acknowledge a failed state reset as a ready worker.
+    gpu.synchronize()
+    engine.power_guard.check()
+    if gpu.error_state.host.view(fmt='q')[0]:
+      raise RuntimeError('AMD runtime error during sunnypilot reset')
+
+
 def main():
   key, w, h, socket_fd, file_fd, parent, *options = sys.argv[1:]
   threading.Thread(target=watch_parent, args=(int(parent),), daemon=True).start()
@@ -111,7 +122,8 @@ def main():
     engine = load_engine(key, int(w), int(h))
     from tinygrad import Device
     from openpilot.selfdrive.modeld.gpu_workload import GpuWorkload
-    workload = GpuWorkload(Device["AMD"], key) if engine.chestnut else None
+    gpu = Device['AMD'] if engine.chestnut else None
+    workload = GpuWorkload(gpu, key) if engine.chestnut else None
     adapter = engine.adapter
     shared = mmap.mmap(int(file_fd), 0)
     size = len(shared) // 2
@@ -136,15 +148,13 @@ def main():
       engine.run(frames, transforms, dummy)
       if engine.chestnut and Device['AMD'].error_state.host.view(fmt='q')[0]:
         raise RuntimeError('AMD runtime error during sunnypilot warmup')
-    if workload:
-      engine.power_guard.check()
-    engine.reset()
+    reset_engine(engine, gpu)
     conn.send((True, {'views': [k for k in ('nav_map', 'navigation') if k in adapter.numpy_inputs],
                       'camera_bytes': count, **({'packed_offset': direct} if direct is not None else {})}))
     while True:
       cmd = conn.recv()
       if isinstance(cmd, str) and cmd == 'reset':
-        engine.reset()
+        reset_engine(engine, gpu)
         conn.send((True, None))
       else:
         started = time.monotonic()
@@ -159,6 +169,8 @@ def main():
         conn.send((True, (cmd[1], output) if paired else output))
         if workload:
           workload.completed(started, time.monotonic(), power=engine.power_guard.last)
+          if key == library.ETCW:
+            engine.power_guard.refresh_between_frames()
   except (EOFError, BrokenPipeError):
     pass
   except Exception as exc:

@@ -2182,3 +2182,9 @@ msgstr "原厂 12V 直供线"
 
 msgid "12V label (W) or 0 to disable"
 msgstr "插座标示瓦数，0 停用"
+
+msgid "Power protection active"
+msgstr "供电保护已启动"
+
+msgid "Confirm socket rating"
+msgstr "请确认插座功率"

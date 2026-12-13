@@ -411,3 +411,114 @@ def test_native_chestnut_watchdog(tmp_path):
       assert reason in trip.read_text()
     else:
       assert not trip.exists()
+
+
+@pytest.mark.parametrize('link,free_mb,block', [
+  (5000, 1024, 508 << 10), (10000, 511, 4 << 20), (10000, 512, 8 << 20),
+])
+def test_fp8_link_frame_size_and_tail(c4, monkeypatch, link, free_mb, block):
+  ticks = [0.]
+  monkeypatch.setattr(inference, 'time', SimpleNamespace(monotonic=lambda: ticks[0]))
+  monkeypatch.setattr(inference, 'os', SimpleNamespace(sysconf=lambda k: 4096 if k == 'SC_PAGE_SIZE' else free_mb * 256))
+  pending, samples, copies, buffers = [], [], [], set()
+  data = b'a' * block + b'b' * block + b'c' * 16
+  def submit(offset, view):
+    assert not pending
+    buffers.add(id(view.obj))
+    pending.append((offset, view))
+  def sync():
+    offset, view = pending.pop()
+    assert view == data[offset:offset+len(view)]
+    copies.append((offset, len(view)))
+    ticks[0] += .012
+  def check():
+    assert not pending
+    samples.append(len(copies))
+  monitor = SimpleNamespace(link_mbps=link, cap=100, check=check)
+  inference._guarded_upload(io.BytesIO(data), len(data), submit, sync, monitor)
+  assert buffers and len(buffers) == 2
+  assert copies == [(0, block), (block, block), (2*block, 16)]
+  assert samples == [0, 2, 3]
+  assert monitor.upload_mbps == round(len(data)*8/.036/1e6, 1)
+
+
+@pytest.mark.parametrize('failure', ['usb', 'derate', 'short', 'link'])
+def test_guarded_fp8_transfer_never_replays_a_failed_chunk(c4, monkeypatch, failure):
+  ticks = [0.]
+  monkeypatch.setattr(inference, 'time', SimpleNamespace(monotonic=lambda: ticks[0]))
+  seen = []
+  monitor = SimpleNamespace(link_mbps=480 if failure == 'link' else 5000, cap=100, check=lambda: None)
+  def sync():
+    ticks[0] += .022
+    if failure == 'usb':
+      raise TimeoutError('USB -7')
+    if failure == 'derate':
+      monitor.cap = 85
+  total = 2 * inference.GEN1_BLOCK
+  data = bytes(total - int(failure == 'short'))
+  expected = {'usb': TimeoutError, 'short': ValueError}.get(failure, guard.PowerFault)
+  with pytest.raises(expected):
+    inference._guarded_upload(io.BytesIO(data), total, lambda offset, view: seen.append(offset), sync, monitor)
+  assert seen == ([] if failure == 'link' else [0])
+  assert not hasattr(monitor, 'upload_mbps')
+  assert guard.TRIP.exists() == (failure == 'derate')
+
+
+def test_idle_refresh_uses_guard_and_preserves_active_checks(c4):
+  clock = [0.]
+  reads, samples = [], []
+  def sample():
+    samples.append(clock[0])
+    return (12500, 5000, False)
+  monitor = guard.PowerGuard(100, sample, lambda: reads.append(clock[0]) or 100, pytest.fail,
+                             clock=lambda: clock[0], direct=180)
+  clock[0] = .90
+  monitor.refresh_between_frames()
+  assert reads == [0.]
+  clock[0] = .95
+  monitor.refresh_between_frames()
+  clock[0] = 1.001
+  monitor.check()
+  assert reads == [0., .95] and samples == [0., .95, 1.001]
+  clock[0] = 1.96
+  monitor.check()
+  assert reads[-1] == 1.96
+  monitor.read_cap = lambda: 144
+  clock[0] = 2.92
+  with pytest.raises(guard.PowerFault, match='readback'):
+    monitor.refresh_between_frames()
+  assert guard.TRIP.exists()
+
+
+def test_reset_fences_before_ready_and_reports_amd_fault():
+  order = []
+  engine = SimpleNamespace(reset=lambda: order.append('reset'),
+                           power_guard=SimpleNamespace(check=lambda: order.append('guard')))
+  gpu = SimpleNamespace(synchronize=lambda: order.append('fence'),
+                        error_state=SimpleNamespace(host=SimpleNamespace(view=lambda fmt: [1])))
+  with pytest.raises(RuntimeError, match='reset'):
+    sunny_worker.reset_engine(engine, gpu)
+  assert order == ['reset', 'fence', 'guard']
+  sunny_worker.reset_engine(engine, None)
+  assert order[-1] == 'reset'
+
+
+@pytest.mark.parametrize('fresh', [(False,), (True, False), (True, True)])
+def test_powered_park_saves_only_with_two_fresh_checks(c4, monkeypatch, fresh):
+  from openpilot.selfdrive.alpamayo import carrot
+  flags = {'IsOffroad', 'ForceOffroad', 'ForceOffroadActive', 'ForceOffroadObserver'}
+  params = SimpleNamespace(get_bool=flags.__contains__)
+  checks = []
+  def verify(p, mode):
+    assert p is params and mode == 'powered_park'
+    checks.append(mode)
+    return fresh[len(checks)-1]
+  monkeypatch.setattr(carrot, 'strictly_parked', verify)
+  if all(fresh):
+    policy.save_direct_rating(params, 180)
+    assert policy.PROFILE.read_bytes() == b'180\n'
+  else:
+    with pytest.raises(ValueError):
+      policy.save_direct_rating(params, 180)
+    assert not policy.PROFILE.exists()
+  assert len(checks) == len(fresh)

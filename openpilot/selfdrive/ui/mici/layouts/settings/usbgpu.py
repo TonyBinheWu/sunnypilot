@@ -39,6 +39,12 @@ class UsbGpuInfoLayout(Widget):
     if recovery and not ui_state.usbgpu_active:
       self._status_value = recovery[0]
     device = get_usbgpu_device()
+    if device is not None and policy.C4:
+      from openpilot.selfdrive.modeld.egpu_power_guard import TRIP
+      if TRIP.exists():
+        self._status_value = tr("Power protection active")
+      elif not policy.direct_rating() and status not in ("firmware mismatch", "multiple devices"):
+        self._status_value = tr("Confirm socket rating")
     if device is None:
       value = tr("not connected")
     elif device.speed_mbps >= 1000 and device.speed_mbps % 1000 == 0:
@@ -127,6 +133,12 @@ class UsbGpuLayoutMici(NavScroller):
   def _confirm_supply(self):
     if not policy.C4 or not ui_state.is_offroad():
       return
+    # Prime the read-only subscriptions before the driver confirms. Never
+    # wait for carState or Panda on the UI event thread.
+    from openpilot.selfdrive.alpamayo.carrot import parking_mode, strictly_parked
+    if parking_mode(ui_state.params) == 'powered_park':
+      strictly_parked(ui_state.params, 'powered_park')
+
     def save(value):
       try:
         policy.save_direct_rating(ui_state.params, value)

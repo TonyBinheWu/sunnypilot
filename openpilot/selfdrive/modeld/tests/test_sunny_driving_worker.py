@@ -29,7 +29,8 @@ def test_chestnut_worker_warms_and_serves_only_the_selected_driving_model(monkey
   assert engine.run.call_count == 4 and engine.reset.call_count == 2
   ready = {'views': ['nav_map'], 'camera_bytes': 6}
   assert connection.send.call_args_list == [call((True, ready)), call((True, None)), call((True, engine.run.return_value))]
-  assert engine.power_guard.check.call_count == 6
+  assert engine.power_guard.check.call_count == 7
+  assert gpu.synchronize.call_count == 2
   frames = engine.run.call_args.args[0]
   assert [len(frames[k]) for k in ('road', 'wide')] == [6, 6]
   assert frames['wide'].ctypes.data - frames['road'].ctypes.data == 16

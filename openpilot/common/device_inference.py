@@ -47,23 +47,27 @@ def suggested_rating(connected):
 
 def save_direct_rating(params, watts):
   """Only a local, parked user can confirm or clear a direct-cable profile."""
-  from openpilot.selfdrive.alpamayo.carrot import parking_mode
+  from openpilot.selfdrive.alpamayo.carrot import parking_mode, strictly_parked
   if not C4 or type(watts) is not int or (watts != 0 and watts not in DIRECT_PPT):
     raise ValueError('unsupported accessory profile')
+  mode = parking_mode(params)
   def parked():
-    return (parking_mode(params) == 'offroad' and
+    # A powered session needs fresh Park, standstill, inactive controls and
+    # silent/no-output Panda state. A mode change cancels the entire write.
+    return (mode is not None and strictly_parked(params, mode) and
             not any(params.get_bool(k) for k in ('UsbGpuActive', 'UsbGpuLoading')))
   if not parked():
     raise ValueError('park before changing the power profile')
   PROFILE.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-  with tempfile.NamedTemporaryFile(dir=PROFILE.parent, delete=False) as f:
-    tmp = Path(f.name)
-    try:
+  f = tempfile.NamedTemporaryFile(dir=PROFILE.parent, delete=False)
+  tmp = Path(f.name)
+  try:
+    with f:
       f.write(f'{watts}\n'.encode())
       f.flush()
       os.fsync(f.fileno())
-      if not parked():
-        raise ValueError('parking state changed')
-      os.replace(tmp, PROFILE)
-    finally:
-      tmp.unlink(missing_ok=True)
+    if not parked():
+      raise ValueError('parking state changed')
+    os.replace(tmp, PROFILE)
+  finally:
+    tmp.unlink(missing_ok=True)

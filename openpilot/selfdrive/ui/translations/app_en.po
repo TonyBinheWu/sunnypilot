@@ -1924,3 +1924,9 @@ msgstr "Direct 12V cable"
 
 msgid "12V label (W) or 0 to disable"
 msgstr "12V label (W) or 0 to disable"
+
+msgid "Power protection active"
+msgstr "Power protection active"
+
+msgid "Confirm socket rating"
+msgstr "Confirm socket rating"

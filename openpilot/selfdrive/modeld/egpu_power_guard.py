@@ -321,6 +321,13 @@ class PowerGuard:
         latch_trip()
       raise
 
+  def refresh_between_frames(self):
+    # Refresh the once-per-second SMU tables early if they would otherwise
+    # become due in the next frame. Pre/post checks remain authoritative.
+    if self.direct and self.check_at is not None and self.clock() + .060 >= self.check_at:
+      self.check_at = None
+      self.check()
+
   def _check(self):
     if self.tripped:
       raise PowerFault('latched')

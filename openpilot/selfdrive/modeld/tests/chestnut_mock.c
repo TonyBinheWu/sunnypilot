@@ -7,7 +7,7 @@ void chestnut_stop(void);
 int64_t chestnut_latest(int *,int *);
 static int mode, counter;
 int __wrap_libusb_control_transfer(libusb_device_handle *dev,uint8_t t,uint8_t r,uint16_t v,uint16_t i,unsigned char *b,uint16_t l,unsigned int ms) {
-  if (!dev || t!=192 || r!=192 || v || i || l!=8 || ms!=5) _exit(3);
+  if (!dev || t!=192 || r!=192 || v || i || l!=8 || ms!=10) _exit(3);
   int m=counter++>=2?mode:0;
   if (m==1) return -4;
   if (m==2 || (m==8 && counter==3) || m==9) usleep(8000);

@@ -6,7 +6,7 @@ Open **Downloaded models** in the device model selector or the web model manager
 
 ## C3X and C4 driving controls
 
-C3X stays on the internal model. C4 defaults to internal until you confirm the rating on the **Chestnut 12V socket** tile in the eGPU menu. While parked with ignition off, read the label on the actual outlet. With one Chestnut connected and no saved rating, the first tile suggests 180 W. Check the label before confirming. With the original direct 12 V cable, enter 120, 150 or 180 W and confirm. Enter 0 to turn off the profile. Do not guess the rating. Clear it before moving the device to another vehicle or using a converter.
+C3X stays on the internal model. C4 defaults to internal until you confirm the rating on the **Chestnut 12V socket** tile in the eGPU menu. Read the label on the actual outlet. Confirm with the ignition off or in a verified stationary Park session with Panda outputs disabled. With one Chestnut connected and no saved rating, the first tile suggests 180 W. Check the label before confirming. With the original direct 12 V cable, enter 120, 150 or 180 W and confirm. Enter 0 to turn off the profile. Do not guess the rating. Clear it before moving the device to another vehicle or using a converter.
 
 The respective GPU limits are 74, 95 and 100 W. The USB path shows the host, any hubs, then the negotiated bridge speed. The bridge measures board input only. Stop and inspect the supply after a protection trip. Reboot only when parked after resolving the cause. Keep the internal primary for local-only operation.
 
