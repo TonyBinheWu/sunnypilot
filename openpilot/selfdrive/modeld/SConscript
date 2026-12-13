@@ -19,6 +19,8 @@ CAMERA_CONFIGS = [
 Import('env', 'arch', 'model_compiler_probe')
 chunker_file = File("#openpilot/common/file_chunker.py")
 lenv = env.Clone()
+if arch == 'larch64':
+  env.SharedLibrary('chestnut_sample', 'chestnut_sample.c', LIBS=['usb-1.0', 'pthread'])
 
 tinygrad_root = env.Dir("#").abspath
 tinygrad_files = ["#"+x for x in glob.glob(env.Dir("#tinygrad_repo").relpath + "/**", recursive=True, root_dir=tinygrad_root)

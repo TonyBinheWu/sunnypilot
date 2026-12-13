@@ -4,9 +4,8 @@ import json
 import os
 import stat
 import struct
-import sys
+import atexit
 import time
-import threading
 from pathlib import Path
 from typing import NamedTuple
 
@@ -274,6 +273,29 @@ class BridgeWatchdog:
       trip(exc if isinstance(exc, PowerFault) else type(exc).__name__)
 
 
+class NativeMonitor:
+  # The same USB handle stays owned by this worker. No second enumeration,
+  # no Python callback or GIL acquisition in the monitoring loop.
+  def __init__(self, handle, direct):
+    from openpilot.common.usbgpu_bus_lock import USBGPU_BUS_LOCK_PATH
+    lib = ctypes.CDLL(str(Path(__file__).with_name('libchestnut_sample.so')))
+    lib.chestnut_start.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_char_p, ctypes.c_int]
+    lib.chestnut_latest.argtypes = [ctypes.POINTER(ctypes.c_int)] * 2
+    lib.chestnut_latest.restype = ctypes.c_int64
+    lib.chestnut_stop.restype = None
+    self.lib = lib
+    if lib.chestnut_start(handle, os.fsencode(TRIP), os.fsencode(USBGPU_BUS_LOCK_PATH), direct):
+      raise PowerFault('native monitor startup failed')
+    atexit.register(lib.chestnut_stop)
+
+  def latest(self):
+    mv, ma = ctypes.c_int(), ctypes.c_int()
+    stamp = self.lib.chestnut_latest(ctypes.byref(mv), ctypes.byref(ma))
+    if TRIP.exists() or not 0 < stamp <= time.monotonic_ns() or time.monotonic_ns() - stamp >= 50_000_000:
+      raise PowerFault('stale native bridge sample')
+    return mv.value, ma.value, False
+
+
 class PowerGuard:
   """A trip is terminal for this worker. Only a new verified startup can re-arm it."""
   def __init__(self, cap, sample, read_cap, lower_cap, clock=time.monotonic, *, metrics=None, rating=None, meter=socket_sample, direct=None):
@@ -390,14 +412,9 @@ def attach(device, cap):
       link = get_usbgpu_device()
       if not link or link.speed_mbps < 5000:
         raise PowerFault('lost USB bridge')
-      # A full default Python timeslice is the entire USB sample budget.
-      # Only shorten it in the isolated C4 GPU owner. Keep all deadlines intact.
-      if sys.getswitchinterval() > .001:
-        sys.setswitchinterval(.001)
-      monitor = BridgeWatchdog(sample, direct)
+      monitor = NativeMonitor(usb.handle, direct)
       guard = PowerGuard(cap, monitor.latest, read_cap, lower_cap, metrics=lambda: smu_metrics(smu), direct=direct)
       guard.link_mbps = link.speed_mbps
-      threading.Thread(target=monitor.run, name='chestnut-power', daemon=True).start()
       return guard
     return PowerGuard(cap, sample, read_cap, lower_cap, metrics=lambda: smu_metrics(smu), rating=socket_rating(), meter=socket_sample)
   except PowerFault:

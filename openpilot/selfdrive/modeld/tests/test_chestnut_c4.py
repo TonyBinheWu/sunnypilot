@@ -389,3 +389,25 @@ def test_socket_prefill_preserves_confirmed_limits(c4, monkeypatch, connected, s
   monkeypatch.setattr(policy, 'direct_rating', lambda: saved)
   assert policy.suggested_rating(connected) == text
   assert guard.power_limit() == limit
+
+def test_native_chestnut_watchdog(tmp_path):
+  import shutil
+  import subprocess
+  import sys
+  from pathlib import Path
+
+  if sys.platform != 'linux' or not shutil.which('gcc') or not Path('/usr/include/libusb-1.0/libusb.h').exists():
+    pytest.skip('Linux gcc and libusb headers required')
+  here = Path(__file__).parent
+  fake = tmp_path/'fake'
+  subprocess.run(['gcc', '-O2', '-Wall', '-Wextra', '-Werror', here.parent/'chestnut_sample.c',
+                  here/'chestnut_mock.c', '-pthread', '-Wl,--wrap=libusb_control_transfer', '-o', fake], check=True)
+  for mode, reason in enumerate(('', 'USB status (-4)', 'sample us', 'mV (11899)', 'board mW (121000)',
+                                 'mA (0)', 'supply fault', 'USB status (2)', '', 'mV (11899)', 'USB status (-7)', 'poll clock')):
+    trip = tmp_path/f'trip-{mode}'
+    proc = subprocess.run([fake, str(mode), trip, tmp_path/'bus'], timeout=3)
+    assert proc.returncode == (78 if reason else 0)
+    if reason:
+      assert reason in trip.read_text()
+    else:
+      assert not trip.exists()
