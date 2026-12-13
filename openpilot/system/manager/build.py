@@ -360,6 +360,7 @@ if __name__ == "__main__":
           print(f'Keeping normal source build on next boot: {exc}', flush=True)
     else:
       build(spinner, get_build_metadata().openpilot.is_dirty, minimal=AGNOS)
-    from openpilot.common.device_inference import STANDARD_ONLY
-    if not STANDARD_ONLY:
+    from openpilot.common.device_inference import C4, STANDARD_ONLY
+    from openpilot.common import sunny_models
+    if not STANDARD_ONLY and (not C4 or (not sunny_models.internal_primary(True) and sunny_models.key_for(True, True) is None)):
       build_usbgpu_model(spinner)

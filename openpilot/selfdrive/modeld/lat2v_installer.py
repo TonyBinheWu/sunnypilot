@@ -36,7 +36,9 @@ def main():
   from openpilot.common.params import Params
   params = Params()
   while True:
-    if request := sunny.lat2v_request():
+    # Prepare ETCW before the much larger lat2v download. A smaller confirmed
+    # supply can use ETCW alone, without downloading an incompatible recipe.
+    if not sunny.etcw_prepare_needed() and (request := sunny.lat2v_request()):
       with sunny.installer_lock(blocking=True):
         delay = prepare_once(params, request)
       if delay is None and sunny.lat2v_request():

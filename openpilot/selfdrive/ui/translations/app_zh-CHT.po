@@ -3180,3 +3180,18 @@ msgstr "駕駛模型"
 
 msgid "Hold"
 msgstr "長按"
+
+msgid "Chestnut 12V socket"
+msgstr "Chestnut 12V 插座"
+
+msgid "Park and check the socket rating."
+msgstr "請先停車並核對插座額定功率。"
+
+msgid "Read the 12V outlet label. Enter 120, 150, 180 or 0 to disable."
+msgstr "請依 12V 插座標示輸入 120、150 或 180，輸入 0 停用。"
+
+msgid "Direct 12V cable"
+msgstr "原廠 12V 直供線"
+
+msgid "12V label (W) or 0 to disable"
+msgstr "插座標示瓦數，0 停用"

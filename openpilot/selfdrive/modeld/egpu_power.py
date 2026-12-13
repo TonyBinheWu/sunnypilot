@@ -2,15 +2,18 @@
 import os
 
 from openpilot.selfdrive.modeld.egpu_events import log_event
-from openpilot.selfdrive.modeld.egpu_power_guard import MAX_PPT_W, PowerFault, preflight
+from openpilot.selfdrive.modeld.egpu_power_guard import PowerFault, power_limit, preflight
 
 
 def chestnut_power_env():
   # Neither a stale fingerprint nor a clocks-only override authorizes higher power.
-  raw = os.environ.get('AM_POWER_LIMIT', str(MAX_PPT_W))
+  limit = power_limit()
+  if not limit:
+    raise PowerFault('no qualified accessory supply')
+  raw = os.environ.get('AM_POWER_LIMIT', str(limit))
   if not raw.isascii() or not raw.isdecimal() or len(raw) > 4 or int(raw) <= 0:
     raise PowerFault('invalid power override')
-  return {'AM_POWER_LIMIT': str(min(int(raw), MAX_PPT_W)), 'AM_PERF_LEVEL': 'auto'}
+  return {'AM_POWER_LIMIT': str(min(int(raw), limit)), 'AM_PERF_LEVEL': 'auto'}
 
 
 def configure_chestnut_power():

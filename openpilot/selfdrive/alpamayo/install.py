@@ -53,8 +53,8 @@ def complete():
 def accessory_ready():
   # A complete install can still be unsuitable for vehicle power. Keep its
   # download state intact instead of scheduling a repeat install.
-  from openpilot.selfdrive.modeld.egpu_power_guard import MAX_PPT_W
-  return MAX_PPT_W >= 100 and ready()
+  from openpilot.selfdrive.modeld.egpu_power_guard import power_limit
+  return power_limit() >= 100 and ready()
 
 
 def ready():

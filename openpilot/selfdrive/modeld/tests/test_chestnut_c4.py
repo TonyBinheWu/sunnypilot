@@ -1,0 +1,237 @@
+"""Offline C4 transport, direct-supply consent and worker regressions. No hardware required."""
+import io
+import mmap
+import os
+import threading
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+
+from openpilot.common import chestnut_usb as usb, device_inference as policy, sunny_models as sunny
+from openpilot.selfdrive.alpamayo import inference, install, runtime
+from openpilot.selfdrive.modeld import egpu_power, egpu_power_guard as guard, sunny_runner, sunny_worker
+
+
+@pytest.fixture
+def c4(monkeypatch, tmp_path):
+  monkeypatch.setattr(policy, 'C4', True)
+  monkeypatch.setattr(policy, 'PROFILE', tmp_path/'power'/'direct')
+  monkeypatch.setattr(guard, 'TRIP', tmp_path/'trip')
+  monkeypatch.setenv('CARROT_BIG_MODEL_DIR', str(tmp_path/'models'))
+  monkeypatch.delenv('AM_POWER_LIMIT', raising=False)
+  sunny._lat2v_session_ready.cache_clear()
+  yield
+  sunny._lat2v_session_ready.cache_clear()
+
+
+def bridge(root, speed, node='4-1.2', product='custom ed4e39b7-CLEAN'):
+  path = root/node
+  path.mkdir(exist_ok=True)
+  for key, value in dict(speed=speed, busnum=4, devnum=17, idVendor='3801', idProduct='0001', product=product).items():
+    (path/key).write_text(str(value))
+
+
+@pytest.mark.parametrize('root,hub,endpoint,state', [
+  (10000, 10000, 10000, 'ready'), (10000, 5000, 5000, 'hub_5g'), (5000, 5000, 5000, 'root_5g'),
+  (10000, 10000, 5000, 'link_5g'), (5000, 5000, 10000, 'inconsistent'), (10000, 10000, 480, 'slow'),
+])
+def test_actual_enumeration(tmp_path, root, hub, endpoint, state):
+  assert usb.link_report(tmp_path)['state'] == 'absent'
+  bridge(tmp_path, endpoint)
+  for name, rate in [('usb4', root), ('4-1', hub)]:
+    (tmp_path/name).mkdir()
+    (tmp_path/name/'speed').write_text(str(rate))
+  report = usb.link_report(tmp_path)
+  assert (report['root_mbps'], report['hub_mbps'], report['bridge_mbps'], report['state']) == (root, [hub], endpoint, state)
+  bridge(tmp_path, 10000, '4-2')
+  assert usb.link_report(tmp_path)['state'] == 'multiple'
+
+
+@pytest.mark.parametrize('field,wrong', [('bus', 3), ('address', 19), ('speed', 3), ('product', 'AS2462'), ('custom', False)])
+def test_real_pinned_usb_product_without_is_custom_and_reenumeration(tmp_path, field, wrong):
+  bridge(tmp_path, 10000)
+  device = SimpleNamespace(handle=123, product='custom ed4e39b7-CLEAN')
+  native = dict(bus=4, address=17, speed=5)
+  lib = SimpleNamespace(libusb_get_device=lambda handle: handle, libusb_get_bus_number=lambda _: native['bus'],
+                        libusb_get_device_address=lambda _: native['address'], libusb_get_device_speed=lambda _: native['speed'],
+                        LIBUSB_SPEED_SUPER=4)
+  assert usb.verified_handle(device, lib, tmp_path)
+  if field == 'product':
+    device.product = wrong
+  elif field == 'custom':
+    device.is_custom = wrong
+  else:
+    native[field] = wrong
+  assert not usb.verified_handle(device, lib, tmp_path)
+
+
+@pytest.mark.skipif(os.name != 'posix', reason='C4 file ownership and no-follow flags')
+def test_socket_setting_requires_offroad_twice_and_rejects_symlinks(c4):
+  flags = {'IsOffroad'}
+  params = SimpleNamespace(get_bool=flags.__contains__)
+  for bad in [True, 200, 180., -1]:
+    with pytest.raises(ValueError):
+      policy.save_direct_rating(params, bad)
+  policy.save_direct_rating(params, 150)
+  assert policy.direct_rating() == 150
+  for flag in ['IsOnroad', 'ForceOffroad', 'IsEngaged', 'UsbGpuActive', 'UsbGpuLoading']:
+    flags.add(flag)
+    with pytest.raises(ValueError):
+      policy.save_direct_rating(params, 180)
+    flags.remove(flag)
+  assert policy.direct_rating() == 150
+  policy.save_direct_rating(params, 0)
+  assert policy.direct_rating() is None
+  path = policy.PROFILE
+  other = path.with_name('other')
+  other.write_text('180\n')
+  path.unlink()
+  path.symlink_to(other)
+  assert policy.direct_rating() is None
+
+
+@pytest.mark.parametrize('watts,ppt', [(None, 0), (120, 74), (150, 95), (180, 100)])
+def test_rating_policy_and_lat2v_to_etcw_fallback(c4, monkeypatch, watts, ppt):
+  monkeypatch.setattr(policy, 'direct_rating', lambda: watts)
+  monkeypatch.setattr(install, 'ready', lambda: True)
+  monkeypatch.setattr(sunny, 'lat2v_supported', lambda: True)
+  monkeypatch.setattr(sunny, 'etcw_cached', lambda: True)
+  monkeypatch.setenv('AM_POWER_LIMIT', '144')
+  monkeypatch.setenv('CARROT_SOCKET_WATTS', '180')
+  sunny.queue_lat2v()
+  sunny.freeze_boot()
+  sunny.choose_drive_fallback()
+  assert guard.power_limit() == ppt and install.accessory_ready() == (ppt == 100)
+  assert sunny.key_for(True) == sunny.LAT2V
+  assert sunny.internal_primary(True) == (ppt == 0)
+  assert sunny.key_for(True, True) == (sunny.ETCW if ppt in (74, 95) else sunny.LAT2V)
+  config = {'inference': {'power_limit_w': 100}}
+  if ppt == 100:
+    runtime.check_accessory_profile(config)
+  else:
+    with pytest.raises(guard.PowerFault):
+      runtime.check_accessory_profile(config)
+  if ppt:
+    assert egpu_power.chestnut_power_env() == {'AM_POWER_LIMIT': str(ppt), 'AM_PERF_LEVEL': 'auto'}
+  else:
+    with pytest.raises(guard.PowerFault):
+      egpu_power.chestnut_power_env()
+  guard.latch_trip()
+  assert guard.power_limit() == 0 and not install.accessory_ready()
+
+
+@pytest.mark.parametrize('speed,ma,fault,ok', [(10000, 4000, False, True), (5000, 4000, False, True),
+                                              (480, 4000, False, False), (10000, 0, False, False),
+                                              (10000, 9900, False, False), (10000, 4000, True, False)])
+def test_direct_12v_preflight(c4, monkeypatch, tmp_path, speed, ma, fault, ok):
+  bridge(tmp_path, speed)
+  monkeypatch.setattr(policy, 'direct_rating', lambda: 180)
+  monkeypatch.setattr(usb, 'get_usbgpu_device', lambda: usb.get_usbgpu_devices(tmp_path)[0])
+  monkeypatch.setattr(usb, 'get_usbgpu_power_status', lambda timeout_ms: usb.UsbGpuPowerStatus(12800, ma, fault))
+  monkeypatch.setattr(guard, 'socket_sample', pytest.fail)
+  if ok:
+    assert egpu_power.configure_chestnut_power() == 100
+  else:
+    with pytest.raises(guard.PowerFault):
+      egpu_power.configure_chestnut_power()
+
+
+@pytest.mark.parametrize('reason', ['late', 'missing', 'low', 'budget', 'gap', 'fault', 'unplug'])
+def test_continuous_load_watchdog_latches_on_failure(c4, monkeypatch, reason):
+  clock = [0.]
+  def sample():
+    if clock[0]:
+      if reason == 'late':
+        clock[0] += .006
+      if reason == 'unplug':
+        raise OSError('unplugged')
+      return 11899 if reason == 'low' else 12000, {'missing': 0, 'budget': 10500}.get(reason, 5400), reason == 'fault'
+    return 12000, 4000, False
+  monitor = guard.BridgeWatchdog(sample, 180, lambda: clock[0])
+  assert monitor.latest()[0] == 12000
+  monkeypatch.setattr(guard, 'time', SimpleNamespace(sleep=lambda _: clock.__setitem__(0, .06 if reason == 'gap' else .02)))
+  def exit_worker(code):
+    raise SystemExit(code)
+  monkeypatch.setattr(guard.os, '_exit', exit_worker)
+  with pytest.raises(SystemExit) as stop:
+    monitor.run()
+  assert stop.value.code == 78 and guard.TRIP.exists()
+  with pytest.raises(guard.PowerFault):
+    monitor.latest()
+
+
+def test_panda_veto_clears_queued_plan_eligibility(c4):
+  class Bus(dict):
+    pass
+  sm = Bus(peripheralState=SimpleNamespace(voltage=12400, pandaType='tres'))
+  sm.valid, sm.logMonoTime = {'peripheralState': True}, {'peripheralState': 555}
+  assert guard.lat2v_power_ok(sm, 600)
+  sm['peripheralState'].voltage = 11899
+  assert not guard.lat2v_power_ok(sm, 601)
+  sm['peripheralState'].voltage = 12400
+  assert not guard.lat2v_power_ok(sm, 602)
+
+
+def test_derated_lat2v_never_publishes(c4):
+  limit = [100]
+  guard_ = guard.PowerGuard(100, lambda: (12000, 4000, False), lambda: limit[-1], limit.append,
+                            metrics=lambda: (86, 66, 70), direct=180)
+  adapter = SimpleNamespace(chestnut_guard=guard_, runtime=SimpleNamespace(lock=threading.Lock()))
+  with pytest.raises(guard.PowerFault, match='derated'):
+    runtime.check_adapter_power(adapter)
+  assert guard.TRIP.exists() and limit == [100, 85]
+
+
+@pytest.mark.parametrize('size', [1, 7, 8, 9, 16, 17, 101])
+def test_fp8_stream_bytes_and_fences(size):
+  data = bytes(range(size))
+  pending, actual, addresses = [], bytearray(), set()
+  def copy(offset, buf):
+    assert not pending and offset == len(actual)
+    pending.append(buf)
+    addresses.add(id(buf.obj))
+  def fence():
+    actual.extend(pending.pop())
+  inference._stream_weights(io.BytesIO(data), size, copy, fence, 8)
+  assert actual == data and not pending and len(addresses) <= 2
+  for altered in (data[:-1], data + b'x'):
+    with pytest.raises(ValueError, match='size differs'):
+      inference._stream_weights(io.BytesIO(altered), size, lambda *_: None, lambda: None, 8)
+
+
+def test_etcw_direct_host_packet_is_alias_safe_and_preserves_both_frames():
+  w, h = 1344, 760
+  stride, rows, uv, size = sunny_runner.get_nv12_info(w, h)
+  n = stride * (rows + uv)
+  old = np.zeros(128 + 2*n, np.uint8)
+  adapter = SimpleNamespace(is_native=True, chestnut=True, split=[], packed_input=old,
+                            frames=old[128:].reshape(2, n), _vision_input_names=['img', 'big_img'],
+                            _road_key='img', _wide_key='big_img', numpy_inputs={'tfm': old[:72].view(np.float32)})
+  model = object.__new__(sunny_runner.SunnyModelState)
+  model.image_owner = model.image_file = None
+  model.usbgpu, model.key, model.dims = True, sunny.ETCW, (w, h)
+  model.stride, model.uv_offset, model.size = stride, rows * stride, size
+  model.shared = mmap.mmap(-1, size * 2)
+  offset = sunny_worker.bind_packed_frames(adapter, model.shared, n, lambda a, device: a)
+  assert offset == 128
+  spec = dict(camera_bytes=n, views=[], packed_offset=offset)
+  model._accept_layout(spec)
+  for k in (1, 3, 5):
+    adapter.numpy_inputs['tfm'][:] = k
+    model.stage({name: SimpleNamespace(width=w, height=h, stride=stride, uv_offset=rows * stride,
+                                       data=bytes([k+i])*size) for i, name in enumerate(('img', 'big_img'))})
+    assert np.all(adapter.host[:72].view(np.float32) == k)
+    assert np.all(adapter.frames[0] == k) and np.all(adapter.frames[1] == k+1)
+  assert not np.any(old)
+  for invalid in [True, -1, 1<<24]:
+    with pytest.raises(ValueError):
+      model._accept_layout(dict(spec, packed_offset=invalid))
+  model.image_file = object()
+  with pytest.raises(ValueError):
+    model._accept_layout(spec)
+  adapter.split = ['frame']
+  assert sunny_worker.bind_packed_frames(adapter, model.shared, n, pytest.fail) is None
+  model.image_file = None
+  del adapter
+  model.shared.close()

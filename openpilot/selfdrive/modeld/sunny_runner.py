@@ -98,7 +98,8 @@ class SunnyModelState:
         with a, b:
           self.connection = Connection(a.detach())
           self.process = subprocess.Popen([sys.executable, '-m', 'openpilot.selfdrive.modeld.sunny_worker', self.key,
-                                           str(width), str(height), str(b.fileno()), str(f.fileno()), str(os.getpid())],
+                                           str(width), str(height), str(b.fileno()), str(f.fileno()), str(os.getpid()),
+                                           *(['--packed'] if self.key == catalog.ETCW and not export_images else [])],
                                           pass_fds=(b.fileno(), f.fileno()))
         self.responses = queue.SimpleQueue()
         threading.Thread(target=read_responses, args=(self.connection, self.responses, export_images), daemon=True).start()
@@ -117,6 +118,11 @@ class SunnyModelState:
     stride, rows, uv_rows, size = get_nv12_info(*self.dims)
     if size != self.size or type(count) is not int or count not in (size, stride * (rows + uv_rows)):
       raise ValueError('unexpected worker frame length')
+    self.packed_offset = None if isinstance(ready, list) else ready.get('packed_offset')
+    offset = self.packed_offset
+    if offset is not None and (type(offset) is not int or not 0 <= offset <= 65536 or offset + 2 * count > 2 * size or
+                               not self.usbgpu or self.key != catalog.ETCW or self.image_file is not None or self.image_owner is not None):
+      raise ValueError('invalid direct ETCW mapping')
     self.views = dict.fromkeys(views)
     # The local worker stages one pair on behalf of both readers.
     self.copy_size = max(count, self.image_owner.copy_size) if self.image_owner is not None else count
@@ -141,7 +147,9 @@ class SunnyModelState:
       if (buf.width, buf.height) != self.dims or buf.stride != self.stride or buf.uv_offset != self.uv_offset:
         raise ValueError('Unexpected NV12 camera layout')
       data = np.frombuffer(buf.data, np.uint8, count=self.size)
-      np.frombuffer(self.shared, np.uint8, count, i * self.size)[:] = data[:count]
+      offset = getattr(self, 'packed_offset', None)
+      start = i * self.size if offset is None else offset + i * count
+      np.frombuffer(self.shared, np.uint8, count, start)[:] = data[:count]
 
   def run(self, bufs, transforms, inputs, prepare_only):
     try:

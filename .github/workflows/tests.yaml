@@ -5,6 +5,7 @@ on:
     branches:
       - carrot-wip
       - codex/dual-track-c4-1212
+      - codex/c4-egpu-transport-1213
   #pull_request:
   workflow_dispatch:
   workflow_call:

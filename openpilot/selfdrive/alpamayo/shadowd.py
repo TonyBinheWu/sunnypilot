@@ -147,9 +147,12 @@ def main():
     except ResourceShortage as exc:
       record_failure(root, 'supervisor', exc)
     except WorkerStopped as exc:
+      from openpilot.selfdrive.modeld.egpu_power_guard import TRIP
       record_failure(root, 'supervisor', exc)
       (root/'worker-exit.txt').write_text(str(exc)+'\n')
       failures += 1
+      if TRIP.exists():
+        return
       if failures == 3:
         raise
       time.sleep(2**(failures-1))

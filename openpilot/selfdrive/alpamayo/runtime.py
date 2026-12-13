@@ -472,8 +472,10 @@ def run_prediction(adapter, arrays, metadata, clock=time.monotonic_ns, *, hash_i
   validate_input(arrays, metadata)
   metadata = dict(metadata, input_sha256=input_hashes(arrays)) if hash_inputs else dict(metadata)
   begin = clock()
+  check_adapter_power(adapter)
   result = adapter.predict(arrays, metadata)
   adapter.synchronize()
+  check_adapter_power(adapter)
   completed = clock()
   if result['query_ns'] != metadata['query_ns'] or completed < begin:
     raise ValueError('Mismatched output or invalid completion clock')
@@ -548,12 +550,18 @@ def load_adapter(config, *, startup_path=None):
       adapter = ShadowAdapter(selected_config)
   else:
     adapter = ShadowAdapter(settings)
+  from openpilot.common.device_inference import C4
+  if C4:
+    adapter.chestnut_guard = adapter.runtime.backend.device.carrot_power_guard
+    check_adapter_power(adapter)
   board = {'arch': adapter.manifest['arch']}
   with contextlib.suppress(AttributeError, ValueError, OSError):
     reported, nominal = chestnut_vram(adapter.runtime.backend.device)
     board.update(vram_bytes=reported, nominal_vram_bytes=nominal)
   adapter.manifest.update(board)
-  record('weights_verified', **board, weights_sha256=adapter.manifest['fp8_weights_sha256'])
+  guard = getattr(adapter, 'chestnut_guard', None)
+  transfer = {'weight_upload_mbps': guard.upload_mbps, 'link_mbps': guard.link_mbps} if hasattr(guard, 'upload_mbps') else {}
+  record('weights_verified', **board, **transfer, weights_sha256=adapter.manifest['fp8_weights_sha256'])
   return adapter
 
 
@@ -630,12 +638,25 @@ def warmup_adapter(adapter):
   print(f'Alpamayo startup: captured camera uploads {warmed} calls in {elapsed:.0f} ms', file=sys.stderr, flush=True)
 
 
+def check_adapter_power(adapter):
+  guard = getattr(adapter, 'chestnut_guard', None)
+  if guard is not None:
+    # Only read SMU tables while the adapter owns the GPU. The independent
+    # bridge watchdog covers long graph calls and queued prefill.
+    with adapter.runtime.lock:
+      guard.check()
+      if guard.cap < 100:
+        from openpilot.selfdrive.modeld.egpu_power_guard import PowerFault, latch_trip
+        latch_trip()
+        raise PowerFault('lat2v power derated below the qualified profile')
+
+
 def check_accessory_profile(config):
   # The signed graph cache hashes selected/*.py. Gate the incompatible recipe
   # outside that package, before construction or GPU access.
-  from openpilot.selfdrive.modeld.egpu_power_guard import MAX_PPT_W, PowerFault
+  from openpilot.selfdrive.modeld.egpu_power_guard import power_limit, PowerFault
   requested = config['inference'].get('power_limit_w', 144)
-  if type(requested) is not int or requested > MAX_PPT_W or requested < 100:
+  if type(requested) is not int or requested > power_limit() or requested < 100:
     raise PowerFault('Alpamayo profile incompatible with accessory power budget')
 
 
@@ -658,6 +679,7 @@ def worker(config, directory, handoff):
   adapter = load_adapter(config, startup_path=root/'gpu-startup.json')
   if hasattr(adapter, 'warmup'):
     warmup_adapter(adapter)
+  check_adapter_power(adapter)
   gc.collect()
   trim_startup_heap()
   # The synthetic warmup needs no projection maps. Allocate the two grids after the GPU load, before declaring ready.
@@ -870,7 +892,10 @@ def worker(config, directory, handoff):
           try:
             metrics = adapter.gpu_metrics()
             print(f'alpamayo gpu {json.dumps(metrics)}', file=sys.stderr, flush=True)
-            publish_gpu_metrics(metrics, config['inference'].get('power_limit_w', 144))
+            guard = getattr(adapter, 'chestnut_guard', None)
+            if guard:
+              metrics.update(guard.last)
+            publish_gpu_metrics(metrics, guard.cap if guard else config['inference'].get('power_limit_w', 144))
           except Exception as error:  # noqa: BLE001 - telemetry only
             print(f'alpamayo gpu metrics unavailable: {type(error).__name__}: {error}', file=sys.stderr, flush=True)
       except (Unavailable, PromptTooLong, NoTrajectoryAnchor) as error:

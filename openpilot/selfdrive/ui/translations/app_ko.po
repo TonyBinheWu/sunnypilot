@@ -2243,3 +2243,18 @@ msgstr "사용 중 또는 예약됨"
 #: openpilot/selfdrive/ui/lib/model_choices.py
 msgid "Could not manage downloads"
 msgstr "다운로드 관리 실패"
+
+msgid "Chestnut 12V socket"
+msgstr "Chestnut 12V 소켓"
+
+msgid "Park and check the socket rating."
+msgstr "주차 후 소켓의 정격 전력을 확인하세요."
+
+msgid "Read the 12V outlet label. Enter 120, 150, 180 or 0 to disable."
+msgstr "12V 소켓 정격을 확인해 120, 150, 180을 입력하세요. 끄려면 0을 입력하세요."
+
+msgid "Direct 12V cable"
+msgstr "정품 12V 직결 케이블"
+
+msgid "12V label (W) or 0 to disable"
+msgstr "12V 소켓 정격(W) 또는 0(끄기)"

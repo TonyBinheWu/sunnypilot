@@ -5,17 +5,43 @@ import os
 import stat
 import struct
 import time
+import threading
+from pathlib import Path
 from typing import NamedTuple
 
+from openpilot.common import device_inference as policy
 from openpilot.common.device_inference import STANDARD_ONLY
 
-MAX_PPT_W = 90
+MAX_PPT_W = 90  # independent-meter bench, separate from confirmed C4 direct supply
+TRIP = Path('/dev/shm/carrot-chestnut-power-trip')
+MAX_GAP = .050
 DERATED_W = 85
 MIN_MV = 11900
 BRIDGE_BUDGET_UW = 105_000_000  # provisional 150 W x 70%, never inferred from vehicle fingerprint
 DERATE_UW = 100_000_000
 SAMPLE_TIMEOUT_MS = 5
 METER_MAX_AGE_NS = 50_000_000
+
+
+def power_limit():
+  if STANDARD_ONLY:
+    return 0
+  if policy.C4:
+    return 0 if TRIP.exists() else policy.DIRECT_PPT.get(policy.direct_rating(), 0)
+  return MAX_PPT_W
+
+
+def latch_trip():
+  try:
+    TRIP.touch(mode=0o600, exist_ok=True)
+  except OSError:
+    pass  # A full tmpfs must not prevent worker termination.
+
+
+def trip():
+  # Sticky across worker/manager restarts, never persisted beyond this boot.
+  latch_trip()
+  os._exit(78)
 
 
 class PowerFault(RuntimeError):
@@ -116,22 +142,39 @@ def diagnostic_load():
 
 def check_auxiliary_voltage(sm, model, now_ns):
   """Panda at 2 Hz is a supplemental veto. It cannot clear a bridge fault."""
-  key = 'peripheralState'
-  if not sm.valid[key] or not 0 < sm.logMonoTime[key] <= now_ns or now_ns - sm.logMonoTime[key] > 1_000_000_000:
-    return
-  state = sm[key]
-  if str(state.pandaType) != 'unknown' and state.voltage < MIN_MV:
+  if auxiliary_low(sm, now_ns):
+    if policy.C4:
+      latch_trip()
     model.failed = True
     model.close()
     raise PowerFault('low Panda supply voltage')
 
 
-def bridge_power_uw(mv, ma, fault):
+def lat2v_power_ok(sm, now_ns):
+  if TRIP.exists():
+    return False
+  if auxiliary_low(sm, now_ns):
+    latch_trip()
+    return False
+  return True
+
+
+def auxiliary_low(sm, now_ns):
+  key = 'peripheralState'
+  if not sm.valid[key] or not 0 < sm.logMonoTime[key] <= now_ns or now_ns - sm.logMonoTime[key] > 1_000_000_000:
+    return False
+  state = sm[key]
+  return str(state.pandaType) != 'unknown' and state.voltage < MIN_MV
+
+
+def bridge_power_uw(mv, ma, fault, *, direct=None):
   if type(fault) is not bool or fault:
     raise PowerFault('supply fault')
   if type(mv) is not int or not MIN_MV <= mv <= 16000:
     raise PowerFault('voltage outside qualified window')
-  if type(ma) is not int or ma <= 0 or mv * ma >= BRIDGE_BUDGET_UW:
+  budget = BRIDGE_BUDGET_UW if direct is None else direct * 700_000
+  # Never spend the current reserve by drawing more amps at lower voltages.
+  if type(ma) is not int or ma <= 0 or max(mv, 12000 if direct else 0) * ma >= budget:
     raise PowerFault('current unavailable or bridge budget exhausted')
   return mv * ma
 
@@ -139,6 +182,26 @@ def bridge_power_uw(mv, ma, fault):
 def preflight():
   if STANDARD_ONLY:
     raise PowerFault('external compute disabled in standard device candidate')
+  if policy.C4:
+    from openpilot.common import chestnut_usb as usb
+    direct = policy.direct_rating()
+    if direct is None or not power_limit():
+      raise PowerFault('confirm the direct 12V socket rating or inspect the latched fault')
+    try:
+      before = usb.get_usbgpu_device()
+      if before is None or before.speed_mbps < 5000 or not usb.is_current_usbgpu_firmware(before.product):
+        raise PowerFault('single verified SuperSpeed bridge required')
+      sample = usb.get_usbgpu_power_status(timeout_ms=20)
+      after = usb.get_usbgpu_device()
+      if sample is None or after != before:
+        raise PowerFault('unstable bridge at startup')
+      if bridge_power_uw(sample.voltage_mv, sample.current_ma, sample.fault, direct=direct) >= direct * 700_000 - 5_000_000:
+        raise PowerFault('no startup headroom')
+    except PowerFault:
+      raise
+    except Exception as exc:
+      raise PowerFault('direct 12V preflight unavailable') from exc
+    return
   # Before initialising the AMD device. No additional USB owner during inference.
   from openpilot.system.hardware.usbgpu import get_usbgpu_device, get_usbgpu_power_status, is_current_usbgpu_firmware
   try:
@@ -163,10 +226,49 @@ def preflight():
     raise PowerFault('preflight unavailable') from exc
 
 
+class BridgeWatchdog:
+  """Only the owner's vendor status request runs here, never SMU commands or a second USB connection."""
+  def __init__(self, sample, direct, clock=time.monotonic):
+    self.sample, self.direct, self.clock = sample, direct, clock
+    self.snapshot = None
+    self.poll()
+
+  def poll(self):
+    started = self.clock()
+    data = self.sample()
+    power = bridge_power_uw(*data, direct=self.direct)
+    finished = self.clock()
+    if not 0 <= finished - started <= SAMPLE_TIMEOUT_MS / 1000:
+      raise PowerFault('late voltage sample')
+    if TRIP.exists() or (self.snapshot and not 0 <= finished - self.snapshot[0] < MAX_GAP):
+      raise PowerFault('supply watchdog missed deadline')
+    # A slow graph cannot derate through the SMU until its next safe boundary.
+    # On loss of reserve stop the worker, including during lat2v weight upload.
+    if power >= self.direct * 700_000 - 5_000_000:
+      raise PowerFault('direct 12V headroom exhausted')
+    self.snapshot = (started, data)
+
+  def latest(self):
+    stamp, data = self.snapshot
+    if TRIP.exists() or not 0 <= self.clock() - stamp < MAX_GAP:
+      raise PowerFault('stale bridge watchdog')
+    return data
+
+  def run(self):
+    try:
+      while True:
+        time.sleep(.020)
+        self.poll()
+    except Exception:
+      trip()
+
+
 class PowerGuard:
   """A trip is terminal for this worker. Only a new verified startup can re-arm it."""
-  def __init__(self, cap, sample, read_cap, lower_cap, clock=time.monotonic, *, metrics=None, rating=None, meter=socket_sample):
-    if type(cap) is not int or not 0 < cap <= MAX_PPT_W:
+  def __init__(self, cap, sample, read_cap, lower_cap, clock=time.monotonic, *, metrics=None, rating=None, meter=socket_sample, direct=None):
+    self.direct = direct
+    limit = MAX_PPT_W if direct is None else policy.DIRECT_PPT.get(direct, 0)
+    if type(cap) is not int or not 0 < cap <= limit:
       raise PowerFault('invalid PPT request')
     self.cap = cap
     self.sample, self.read_cap, self.lower_cap, self.clock = sample, read_cap, lower_cap, clock
@@ -179,6 +281,14 @@ class PowerGuard:
     self.check()
 
   def check(self):
+    try:
+      self._check()
+    except PowerFault:
+      if self.direct is not None:
+        latch_trip()
+      raise
+
+  def _check(self):
     if self.tripped:
       raise PowerFault('latched')
     self.tripped = True
@@ -186,10 +296,10 @@ class PowerGuard:
     try:
       start = self.clock()
       mv, ma, fault = self.sample()
-      power = bridge_power_uw(mv, ma, fault)
+      power = bridge_power_uw(mv, ma, fault, direct=self.direct)
       if not 0 <= self.clock() - start <= SAMPLE_TIMEOUT_MS / 1000:
         raise PowerFault('late voltage sample')
-      derate = power >= DERATE_UW
+      derate = power >= (DERATE_UW if self.direct is None else self.direct * 700_000 - 10_000_000)
       socket = {}
       reading = None
       if self.rating is not None:
@@ -223,6 +333,8 @@ class PowerGuard:
         reading.validate(round(finished*1e9), self.rating, self.last_meter)
         self.last_meter = reading
       self.last = {'bridge_mv': mv, 'bridge_w': round(power / 1e6, 2), 'ppt_w': self.cap, **self.measured, **socket}
+      if self.direct is not None:
+        self.last['direct_rating_w'] = self.direct
       self.tripped = False
     except PowerFault:
       raise
@@ -239,7 +351,8 @@ def attach(device, cap):
       raise PowerFault('unverified GPU architecture')
     iface = device.iface
     usb = iface.pci_dev.usb.usb
-    if not usb.is_custom or not usb.handle:
+    from openpilot.common.chestnut_usb import verified_handle
+    if not verified_handle(usb, libusb):
       raise PowerFault('no custom bridge')
     smu = iface.dev_impl.smu
     buf = (ctypes.c_ubyte * 8)()
@@ -258,6 +371,19 @@ def attach(device, cap):
     def lower_cap(watts):
       smu._send_msg(smu.smu_mod.PPSMC_MSG_SetPptLimit, watts, timeout=10)
 
+    if policy.C4:
+      direct = policy.direct_rating()
+      if direct is None or not 0 < cap <= power_limit():
+        raise PowerFault('unconfirmed direct power profile')
+      from openpilot.common.chestnut_usb import get_usbgpu_device
+      link = get_usbgpu_device()
+      if not link or link.speed_mbps < 5000:
+        raise PowerFault('lost USB bridge')
+      monitor = BridgeWatchdog(sample, direct)
+      guard = PowerGuard(cap, monitor.latest, read_cap, lower_cap, metrics=lambda: smu_metrics(smu), direct=direct)
+      guard.link_mbps = link.speed_mbps
+      threading.Thread(target=monitor.run, name='chestnut-power', daemon=True).start()
+      return guard
     return PowerGuard(cap, sample, read_cap, lower_cap, metrics=lambda: smu_metrics(smu), rating=socket_rating(), meter=socket_sample)
   except PowerFault:
     raise

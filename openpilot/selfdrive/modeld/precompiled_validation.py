@@ -45,7 +45,8 @@ def validation_key(path: Path, device: dict, sizes: tuple[tuple[int, int], ...])
       'generic_model_runtime.py', 'precompiled_artifact.py', 'local_gpu_warp.py', 'helpers.py', 'parse_model_outputs.py', 'constants.py',
     )
   ] + ['openpilot/common/file_chunker.py', 'openpilot/system/camerad/cameras/nv12_info.py',
-       'openpilot/system/hardware/usbgpu.py', 'openpilot/common/usbgpu_bus_lock.py']
+       'openpilot/system/hardware/usbgpu.py', 'openpilot/common/usbgpu_bus_lock.py',
+       'openpilot/common/chestnut_usb.py', 'openpilot/common/device_inference.py']
   inputs = {name: hashlib.sha256((Path(BASEDIR) / name).read_bytes()).hexdigest() for name in sources}
   runtime = path.parent / catalog['runtime_directory']
   if not runtime.is_dir():

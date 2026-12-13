@@ -2167,3 +2167,18 @@ msgstr "使用中或已保留"
 #: openpilot/selfdrive/ui/lib/model_choices.py
 msgid "Could not manage downloads"
 msgstr "管理下载文件失败"
+
+msgid "Chestnut 12V socket"
+msgstr "Chestnut 12V 插座"
+
+msgid "Park and check the socket rating."
+msgstr "请先停车并核对插座额定功率。"
+
+msgid "Read the 12V outlet label. Enter 120, 150, 180 or 0 to disable."
+msgstr "请按 12V 插座标示输入 120、150 或 180，输入 0 停用。"
+
+msgid "Direct 12V cable"
+msgstr "原厂 12V 直供线"
+
+msgid "12V label (W) or 0 to disable"
+msgstr "插座标示瓦数，0 停用"

@@ -14,6 +14,7 @@ import zipfile
 from functools import lru_cache
 
 from openpilot.common import big_model_catalog as library
+from openpilot.common import device_inference as policy
 from openpilot.common.device_inference import STANDARD_ONLY
 from openpilot.common.model_download import copy_download, notify
 
@@ -345,9 +346,11 @@ def lat2v_park_block(params):
 
 
 def lat2v_install_requested(started, params, _CP):
-  if started or STANDARD_ONLY:
+  if started or STANDARD_ONLY or (policy.C4 and (not policy.direct_rating() or internal_primary())):
     return False
   request = lat2v_request()
+  if request and policy.C4 and policy.DIRECT_PPT.get(policy.direct_rating(), 0) < 100:
+    request = None
   return bool((request or etcw_prepare_needed()) and lat2v_supported() and lat2v_park_block(params) is None)
 
 
@@ -376,7 +379,12 @@ def choose_drive_fallback():
       return
     failure = library.read_json(directory() / 'load-status.json')
     token = failure.get('lat2v_failure_ns') if failure.get('True') == LAT2V else None
-    if token and token != failure.get('consumed_failure') and etcw_cached():
+    from openpilot.selfdrive.alpamayo.install import accessory_ready
+    if policy.C4 and not accessory_ready() and etcw_cached():
+      # A compatible, verified ETCW cache can run while lat2v is pending or
+      # requires more power. Never rewrite the user's saved preference.
+      boot['drive_big'] = ETCW
+    elif token and token != failure.get('consumed_failure') and etcw_cached():
       boot['drive_big'] = ETCW
       library.atomic_json(directory() / 'load-status.json', {**failure, 'consumed_failure': token})
     elif not boot.pop('drive_big', None):
@@ -396,10 +404,15 @@ def lat2v_enabled(started, _params, CP):
     # A parked install can complete between drives on the same boot.
     _lat2v_session_ready.cache_clear()
     return False
-  if CP.notCar or not _lat2v_session_ready():
+  from openpilot.selfdrive.modeld.egpu_power_guard import TRIP
+  if CP.notCar or (policy.C4 and TRIP.exists()) or not _lat2v_session_ready():
     return False
   from openpilot.system.hardware.usbgpu import get_usbgpu_device
   bridge = get_usbgpu_device()
+  if policy.C4 and bridge:
+    from openpilot.common.chestnut_usb import is_current_usbgpu_firmware
+    if not is_current_usbgpu_firmware(bridge.product):
+      return False
   return bridge is not None and bridge.speed_mbps >= 5000
 
 
@@ -467,9 +480,8 @@ def freeze_boot():
 
 
 def internal_primary(boot=False):
-  # Preserve both saved model choices. This candidate only changes the
-  # effective boot role on physical devices, including after a settings sync.
-  if boot and STANDARD_ONLY:
+  # Keep saved choices, including a pending download, when direct power is unconfirmed.
+  if boot and (STANDARD_ONLY or (policy.C4 and not policy.direct_rating())):
     return True
   selection = prefs(boot)
   # The retired second-driving-model mode ran the selected small model as primary.

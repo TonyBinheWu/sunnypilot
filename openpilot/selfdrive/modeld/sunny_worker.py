@@ -70,8 +70,35 @@ def camera_bytes(adapter, allocation):
   return size
 
 
+def bind_packed_frames(adapter, shared, count, tensor):
+  """Place ETCW's exact host packet in the IPC mapping. Never remap paired replay or split inputs."""
+  import numpy as np
+  if not adapter.chestnut or not adapter.is_native or adapter.split:
+    return None
+  old = adapter.packed_input
+  head = old.nbytes - 2 * count
+  if (head < 0 or head > 65536 or old.nbytes > len(shared) or old.dtype != np.uint8 or not old.flags.c_contiguous
+      or adapter.frames.shape != (2, count) or not adapter.frames.flags.c_contiguous
+      or adapter.frames.ctypes.data != old.ctypes.data + head
+      or list(adapter._vision_input_names) != [adapter._road_key, adapter._wide_key]):
+    return None
+  packet = np.frombuffer(shared, np.uint8, old.nbytes)
+  views = {}
+  for name, v in adapter.numpy_inputs.items():
+    offset = v.ctypes.data - old.ctypes.data
+    if offset < 0 or offset + v.nbytes > head or not v.flags.c_contiguous:
+      return None
+    views[name] = np.ndarray(v.shape, v.dtype, buffer=packet, offset=offset)
+  packet[:] = old
+  host = tensor(packet, device='NPY')
+  adapter.packed_input, adapter.host = packet, host
+  adapter.frames = packet[head:].reshape(2, count)
+  adapter.numpy_inputs.update(views)  # Inference holds the same dict.
+  return head
+
+
 def main():
-  key, w, h, socket_fd, file_fd, parent = sys.argv[1:]
+  key, w, h, socket_fd, file_fd, parent, *options = sys.argv[1:]
   threading.Thread(target=watch_parent, args=(int(parent),), daemon=True).start()
   conn = Connection(int(socket_fd))
   try:
@@ -86,6 +113,12 @@ def main():
     count = camera_bytes(adapter, size)
     frames = {name: np.frombuffer(shared, np.uint8, count, i * size)
               for i, name in enumerate((adapter._road_key, adapter._wide_key))}
+    direct = None
+    if options == ['--packed'] and key == library.ETCW and engine.chestnut:
+      from tinygrad import Tensor
+      direct = bind_packed_frames(adapter, shared, count, Tensor)
+      if direct is not None:
+        frames = {}  # Both NV12 planes are already in the captured host packet.
     # Exercise the selected model's actual output contract before declaring it loadable.
     dummy = {'desire_pulse': np.zeros(8), 'lateral_control_params': np.zeros(2),
              'action_t': np.zeros(2), 'traffic_convention': np.array([1., 0.])}
@@ -102,7 +135,7 @@ def main():
       engine.power_guard.check()
     engine.reset()
     conn.send((True, {'views': [k for k in ('nav_map', 'navigation') if k in adapter.numpy_inputs],
-                      'camera_bytes': count}))
+                      'camera_bytes': count, **({'packed_offset': direct} if direct is not None else {})}))
     while True:
       cmd = conn.recv()
       if isinstance(cmd, str) and cmd == 'reset':

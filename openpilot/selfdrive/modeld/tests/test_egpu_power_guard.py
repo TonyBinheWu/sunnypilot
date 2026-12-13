@@ -94,7 +94,8 @@ def test_owner_handle_and_short_read(monkeypatch):
     return 8 if len(calls) == 1 else 4
   monkeypatch.setitem(sys.modules, 'tinygrad.runtime.autogen', SimpleNamespace(libusb=SimpleNamespace(libusb_control_transfer=transfer)))
   smu = SimpleNamespace(smu_mod=SimpleNamespace(PPSMC_MSG_GetPptLimit=51), _send_msg=lambda *a, **kw: 90)
-  usb = SimpleNamespace(is_custom=True, handle=42)
+  monkeypatch.setattr('openpilot.common.chestnut_usb.verified_handle', lambda usb, _: usb.handle == 42)
+  usb = SimpleNamespace(product='custom ed4e39b7-CLEAN', handle=42)
   device = SimpleNamespace(arch='gfx1200', iface=SimpleNamespace(dev_impl=SimpleNamespace(smu=smu),
                            pci_dev=SimpleNamespace(usb=SimpleNamespace(usb=usb))))
   monkeypatch.setattr(guard, 'smu_metrics', lambda owner: (67, 68, 51))

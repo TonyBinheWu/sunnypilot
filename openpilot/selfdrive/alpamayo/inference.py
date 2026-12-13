@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+import time
 
 TINYGRAD_REVISION = '89846dcfb383a98ee01cfec3bba440ae7dcf9b1e'
 NVIDIA_REVISION = '02f55a7aeabc1a2b9f7a80445c08e40bddc89f5e'
@@ -75,6 +76,36 @@ def _copy_weight_chunks(source, nbytes, copy, synchronize):
     raise ValueError('FP8 weight size differs')
 
 
+def _stream_weights(source, nbytes, copy, synchronize, chunk_size):
+  """Overlap file reads with USB DMA. One issuer and one transfer in flight.
+  Never reuse a source buffer before the corresponding device fence.
+  """
+  from concurrent.futures import ThreadPoolExecutor
+  if chunk_size <= 0 or nbytes <= 0:
+    raise ValueError('invalid upload size')
+  def read_full(view):
+    pos = 0
+    while pos < len(view):
+      count = source.readinto(view[pos:])
+      if not count:
+        raise ValueError('FP8 weight size differs')
+      pos += count
+    return view
+
+  buffers = [memoryview(bytearray(min(chunk_size, nbytes))) for _ in range(2)]
+  with ThreadPoolExecutor(max_workers=1, thread_name_prefix='lat2v-weights') as reader:
+    pending = reader.submit(read_full, buffers[0])
+    for i, offset in enumerate(range(0, nbytes, chunk_size)):
+      ready = pending.result()
+      remaining = nbytes - offset - len(ready)
+      if remaining:
+        pending = reader.submit(read_full, buffers[(i + 1) % 2][:min(remaining, chunk_size)])
+      copy(offset, ready)
+      synchronize()
+  if source.read(1):
+    raise ValueError('FP8 weight size differs')
+
+
 def _upload_weights(source, nbytes, proofs):
   from tinygrad import Device
   from tinygrad.device import Buffer
@@ -84,7 +115,24 @@ def _upload_weights(source, nbytes, proofs):
   storage = Buffer(Device.DEFAULT, nbytes).ensure_allocated()
   def copy(offset, data):
     storage.view(len(data), offset).ensure_allocated().copy_from(Buffer('NPY', len(data), opaque=data))
-  _copy_weight_chunks(source, nbytes, copy, Device[storage.device].synchronize)
+  device = Device[storage.device]
+  guard = getattr(device, 'carrot_power_guard', None)
+  if guard is None:
+    _copy_weight_chunks(source, nbytes, copy, device.synchronize)
+  else:
+    # Both negotiated link rates use full-size blocks, with no bandwidth
+    # threshold or artificial pauses. Keep the original 8 MiB RAM budget on 5G.
+    chunk = WEIGHT_CHUNK_BYTES // 2
+    if guard.link_mbps >= 10000 and os.sysconf('SC_AVPHYS_PAGES') * os.sysconf('SC_PAGE_SIZE') >= (512 << 20):
+      chunk = WEIGHT_CHUNK_BYTES
+    started = time.monotonic()
+    _stream_weights(source, nbytes, copy, device.synchronize, chunk)
+    elapsed = time.monotonic() - started
+    guard.check()
+    if elapsed > 0:
+      guard.upload_mbps = round(nbytes * 8 / elapsed / 1e6, 1)
+      print(f'lat2v FP8 upload {guard.upload_mbps} Mbit/s including reads and fences, USB {guard.link_mbps} Mbit/s',
+            file=sys.stderr, flush=True)
   # Staging is out of scope before the original GPU leaf digests and remainder comparison allocate their own buffers.
   source.seek(nbytes - nbytes % (weights._LEAF * weights._LANES))
   weights._verify_storage(storage, nbytes, proofs, source.read())
@@ -126,6 +174,23 @@ def verify_runtime():
   import tinygrad
   verify_checkout(Path(tinygrad.__file__).resolve().parents[1], TINYGRAD_REVISION)
   verify_nvidia_source()
+  from openpilot.common.device_inference import C4
+  if C4:
+    # Called after the pinned environment is set, before the frozen adapter
+    # opens the GPU. Use the same Device singleton and owner throughout.
+    from openpilot.selfdrive.alpamayo.selected.runtime import require_firmware
+    from openpilot.selfdrive.modeld.egpu_power_guard import attach, power_limit, preflight, PowerFault
+    from openpilot.selfdrive.modeld.precompiled_worker import claim_gpu_owner
+    if (os.environ.get('AM_POWER_LIMIT') != '100' or os.environ.get('AM_PERF_LEVEL') != 'auto' or
+        os.environ.get('DEV') != 'USB+AMD:LLVM' or power_limit() < 100):
+      raise PowerFault('unqualified lat2v power profile')
+    require_firmware(os.environ['XDG_CACHE_HOME'])
+    claim_gpu_owner()
+    preflight()
+    from tinygrad import Device
+    device = Device[Device.DEFAULT]
+    chestnut_vram(device)
+    device.carrot_power_guard = attach(device, 100)
   # ShadowAdapter invokes this inside its dedicated process after setting the pinned environment.
   # Bound the host staging and reference checksum scratch. GPU verification, packing and graphs remain upstream.
   from openpilot.selfdrive.alpamayo.selected import weights

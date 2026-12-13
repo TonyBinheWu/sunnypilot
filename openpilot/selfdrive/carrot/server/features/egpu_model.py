@@ -226,14 +226,19 @@ async def api_status(request: web.Request) -> web.Response:
   from openpilot.selfdrive.modeld.model_library import status
   library, selector = await asyncio.gather(asyncio.to_thread(status),
                                           asyncio.to_thread(driving_models.selection_status, driving_models.device_params()))
-  from openpilot.common.device_inference import STANDARD_ONLY
-  selector['standard_only'] = STANDARD_ONLY
+  from openpilot.common import device_inference as policy
+  from openpilot.common.chestnut_usb import link_report
+  from openpilot.selfdrive.modeld.egpu_power_guard import TRIP, power_limit
+  selector['standard_only'] = policy.STANDARD_ONLY or (policy.C4 and not policy.direct_rating())
   selector['job'] = request.app[driving_models.PREPARATION].job
   payload = await asyncio.to_thread(build_status_payload)
   selector['runtime'] = published_status(payload, request.app[driving_models.PUBLISHED_MODEL].read(selector['offroad']))
   if payload.get('model_catalog') == 'sunnypilot' and payload.get('error_code') == 'model_missing':
     selector['missing_large_model'] = selector['boot']['large']
-  if STANDARD_ONLY:
+  if policy.C4:
+    payload['chestnut'] = {**await asyncio.to_thread(link_report), 'socket_rating_w': policy.direct_rating(),
+                            'ppt_limit_w': power_limit(), 'power_trip': TRIP.exists()}
+  if selector['standard_only'] or (policy.C4 and not power_limit()):
     payload['can_restart'] = False
   return web.json_response({**payload, 'jetlink': jetlink_diagnostics(),
                             'library': {**library, 'selector': selector}}, headers={'Cache-Control': 'no-store'})
@@ -271,7 +276,7 @@ def lat2v_attempt_history(output, boot, *, include_previous_boot=False):
           continue
         if key == 'gpu-startup':
           if item.get('stage') in ('loading_adapter', 'opening_device', 'device_verified', 'weights_verified'):
-            result['gpu_startup'] = {k: item[k] for k in ('stage', 'time_ns', 'arch', 'vram_bytes', 'nominal_vram_bytes', 'weights_sha256') if k in item}
+            result['gpu_startup'] = {k: item[k] for k in ('stage', 'time_ns', 'arch', 'vram_bytes', 'nominal_vram_bytes', 'weights_sha256', 'weight_upload_mbps', 'link_mbps') if k in item}
         else:
           result[key] = {k: item[k] for k in ('type', 'detail', 'time_ns', 'reason', 'rejected_ns',
                                               'resource', 'available_bytes', 'required_bytes') if k in item}

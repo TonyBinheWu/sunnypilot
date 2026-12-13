@@ -7,10 +7,11 @@ from pathlib import Path
 
 import pyray as rl
 
+from openpilot.common import device_inference as policy
 from openpilot.common.file_chunker import get_manifest_path
 from openpilot.selfdrive.modeld.helpers import active_usbgpu_compiled_path
 from openpilot.selfdrive.ui.mici.widgets.button import BigButton
-from openpilot.selfdrive.ui.mici.widgets.dialog import BigConfirmationDialog, BigInputDialog
+from openpilot.selfdrive.ui.mici.widgets.dialog import BigConfirmationDialog, BigInputDialog, BigDialog
 from openpilot.selfdrive.ui.ui_state import ui_state
 from openpilot.system.hardware.usbgpu import check_usbgpu, get_usbgpu_device, usbgpu_status
 from openpilot.system.ui.lib.application import gui_app
@@ -104,6 +105,10 @@ class UsbGpuLayoutMici(NavScroller):
     self.role = BigButton(tr("Primary driving model after reboot"), self.choices.primary_text(), scroll=True)
     self.role.set_enabled(ui_state.is_offroad)
     self.role.set_click_callback(self.choices.toggle_primary)
+    self.supply = BigButton(tr("Chestnut 12V socket"), self._supply_value(), scroll=True)
+    self.supply.set_visible(lambda: policy.C4)
+    self.supply.set_enabled(ui_state.is_offroad)
+    self.supply.set_click_callback(self._confirm_supply)
     self.model_buttons = []
     for big, key, name in self.choices.items:
       button = BigButton(name, "", scroll=True)
@@ -111,8 +116,35 @@ class UsbGpuLayoutMici(NavScroller):
       button.set_enabled(lambda k=key: self.choices.can_choose(k))
       button.set_click_callback(lambda b=big, k=key: self._model_action(b, k))
       self.model_buttons.append((button, big, key))
-    self._scroller.add_widgets([self.downloads, self.group_button, self.search, empty, self.role, *(b for b, _, _ in self.model_buttons),
+    self._scroller.add_widgets([self.downloads, self.group_button, self.search, empty, self.role, self.supply, *(b for b, _, _ in self.model_buttons),
                                 UsbGpuInfoLayout(), CheckUsbGpuButton(), compile_button])
+
+  @staticmethod
+  def _supply_value():
+    rated = policy.direct_rating()
+    return f"{rated} W · GPU <= {policy.DIRECT_PPT[rated]} W" if rated else tr("Local model")
+
+  def _confirm_supply(self):
+    if not policy.C4 or not ui_state.is_offroad():
+      return
+    def save(value):
+      try:
+        policy.save_direct_rating(ui_state.params, value)
+      except (ValueError, OSError):
+        gui_app.push_widget(BigDialog(tr("Chestnut 12V socket"), tr("Park and check the socket rating.")))
+      self.supply.set_value(self._supply_value())
+
+    def confirm(text):
+      text = text.strip()
+      if text not in ('0', '120', '150', '180'):
+        gui_app.push_widget(BigDialog(tr("Chestnut 12V socket"), tr("Read the 12V outlet label. Enter 120, 150, 180 or 0 to disable.")))
+        return
+      watts = int(text)
+      title = tr("Local model") if watts == 0 else f'{tr("Direct 12V cable")} · {watts} W'
+      icon = gui_app.texture("icons_mici/settings/device/reboot.png", 64, 70)
+      gui_app.push_widget(BigConfirmationDialog(title, icon, lambda: save(watts), red=bool(watts)))
+
+    gui_app.push_widget(BigInputDialog(tr("12V label (W) or 0 to disable"), confirm_callback=confirm))
 
   def _model_action(self, big, key):
     if not self.choices.managing:

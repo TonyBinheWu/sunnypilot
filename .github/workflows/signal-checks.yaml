@@ -1,7 +1,7 @@
 name: Signal integration checks
 on:
   push:
-    branches: [carrot-wip, codex/dual-track-c4-1212]
+    branches: [carrot-wip, codex/dual-track-c4-1212, codex/c4-egpu-transport-1213]
     paths:
       - 'opendbc_repo/**'
       - 'openpilot/cereal/log.capnp'

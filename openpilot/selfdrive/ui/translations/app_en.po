@@ -1909,3 +1909,18 @@ msgstr "In use or reserved"
 #: openpilot/selfdrive/ui/lib/model_choices.py
 msgid "Could not manage downloads"
 msgstr "Could not manage downloads"
+
+msgid "Chestnut 12V socket"
+msgstr "Chestnut 12V socket"
+
+msgid "Park and check the socket rating."
+msgstr "Park and check the socket rating."
+
+msgid "Read the 12V outlet label. Enter 120, 150, 180 or 0 to disable."
+msgstr "Read the 12V outlet label. Enter 120, 150, 180 or 0 to disable."
+
+msgid "Direct 12V cable"
+msgstr "Direct 12V cable"
+
+msgid "12V label (W) or 0 to disable"
+msgstr "12V label (W) or 0 to disable"

@@ -479,7 +479,7 @@ def main(demo=False):
 
   # messaging
   pm = PubMaster(["modelV2", "drivingModelData", "cameraOdometry"])
-  power_sm = SubMaster(["peripheralState"]) if usbgpu_model_loaded else None
+  power_sm = SubMaster(["peripheralState"]) if usbgpu_model_loaded or lat2v is not None else None
   if power_sm is not None:
     from openpilot.selfdrive.modeld.egpu_power_guard import check_auxiliary_voltage
   sm = SubMaster(["deviceState", "carState", "roadCameraState", "liveCalibration", "driverMonitoringState", "carControl",
@@ -729,8 +729,17 @@ def main(demo=False):
                      frame_drop_ratio, meta_main.timestamp_eof, model_execution_time, live_calib_seen)
 
       if lat2v is not None:
-        lat2v.update(sm, modelv2_send, action, policy_lat_delay + action_delay,
-                     long_delay + action_delay, vEgoStopping, DH.near_radar_enabled)
+        from openpilot.selfdrive.modeld.egpu_power_guard import lat2v_power_ok
+        power_sm.update(0)
+        if lat2v_power_ok(power_sm, time.monotonic_ns()):
+          lat2v.update(sm, modelv2_send, action, policy_lat_delay + action_delay,
+                       long_delay + action_delay, vEgoStopping, DH.near_radar_enabled)
+        else:
+          # This frame already contains the local action. Never reuse a queued
+          # external plan after a supply fault, even if its pose is still fresh.
+          lat2v.set_connected(False)
+          lat2v = None
+          params.put_bool_nonblocking("UsbGpuStartupFailed", True)
       modelv2_send.modelV2.visionCameraInputs = vision_camera_inputs(bufs, main_wide_camera, use_extra_client)
       modelv2_send.modelV2.visionCompute = 'usbGpu' if inference_usbgpu else 'nonUsb'
       modelv2_send.modelV2.actionModelSource, modelv2_send.modelV2.actionModelId = action_model_identity(
