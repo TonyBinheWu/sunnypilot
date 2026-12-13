@@ -1,7 +1,7 @@
 name: Signal integration checks
 on:
   push:
-    branches: [carrot-wip, codex/dual-track-c4-1212, codex/c4-egpu-transport-1213]
+    branches: [carrot-wip, codex/dual-track-c4-1212, codex/c4-egpu-transport-1213, codex/ev6-corner-source-1213]
     paths:
       - 'opendbc_repo/**'
       - 'openpilot/cereal/log.capnp'
@@ -100,6 +100,7 @@ jobs:
         run: |
           python tools/signal_validation/run.py \
             opendbc_repo/opendbc/car/hyundai/tests/test_hda2_raw_radar.py \
+            opendbc_repo/opendbc/car/hyundai/tests/test_ev6_corner_bus.py \
             openpilot/selfdrive/car/tests/test_cruise_settings.py \
             openpilot/selfdrive/controls/tests/test_controlsd_publish.py \
             openpilot/selfdrive/controls/tests/test_longcontrol_hyundai_tuning.py \

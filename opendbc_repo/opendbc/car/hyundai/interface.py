@@ -91,9 +91,12 @@ class CarInterface(CarInterfaceBase):
       if all(fingerprint[CAN.ACAN].get(addr) == 32 for addr in range(0x235, 0x249)):
         ret.extFlags |= HyundaiExtFlags.CORNER_RADAR_OBJECTS_235.value
         print("##### Corner radar objects 0x235 group detected")
-      if any(all(fingerprint[bus].get(addr) == 32 for addr in range(0x180, 0x185))
-             for bus in corner_180_buses(candidate, hda2, CAN)):
+      candidates = corner_180_buses(candidate, hda2, CAN)
+      sources = [bus for bus in candidates if all(fingerprint[bus].get(addr) == 32 for addr in range(0x180, 0x185))]
+      if sources:
         ret.extFlags |= HyundaiExtFlags.CORNER_RADAR_OBJECTS_180.value
+        if len(candidates) > 1 and len(sources) == 1:
+          ret.extFlags |= (HyundaiExtFlags.CORNER_180_CAM if sources[0] == CAN.CAM else HyundaiExtFlags.CORNER_180_ACAN).value
         print("##### Corner radar objects 0x180 group detected")
       # The 0x430/0x440 layout is not validated as object data. Keep these
       # frames available in raw logs for offline analysis, but do not advertise

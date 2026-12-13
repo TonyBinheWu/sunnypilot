@@ -13,6 +13,7 @@ import numpy as np
 from opendbc import DBC_PATH
 from opendbc.can import CANParser
 from opendbc.car import Bus, structs
+from opendbc.car.carlog import carlog
 from opendbc.car.interfaces import RadarInterfaceBase
 from opendbc.car.radar_lead_filter import RadarLeadFilter
 from opendbc.car.hyundai.values import CAR, DBC, HyundaiFlags, HyundaiExtFlags
@@ -271,6 +272,7 @@ class EV6Corner180Parser(CANParser):
               count >= 3 and 0 <= timestamp - last <= 55_000_000 for last, count in history.values()):
             self.bus = bus
             self.selected = True
+            carlog.info("EV6 corner 0x180 qualified RX bus %d, startup candidates %s", bus, tuple(self.histories))
             break
       if self.selected:
         batches.append((timestamp, matching))
@@ -290,6 +292,13 @@ def get_corner_object_180_can_parser(CP, enabled):
   messages = [(f"CORNER_RADAR_180_OBJECTS_{addr:x}", 33) for addr in range(CORNER_OBJECT_180_START_ADDR, CORNER_OBJECT_180_START_ADDR + CORNER_OBJECT_180_MSG_COUNT)]
   buses = corner_180_buses(CP.carFingerprint, CP.flags & HyundaiFlags.CANFD_HDA2, CAN)
   if len(buses) > 1:
+    # A unique startup fingerprint constrains RX only. Keep the full three-scan
+    # qualification, including after a radarcan restart. Never follow an echo.
+    source = CP.extFlags & (HyundaiExtFlags.CORNER_180_CAM | HyundaiExtFlags.CORNER_180_ACAN)
+    if source == HyundaiExtFlags.CORNER_180_CAM:
+      buses = (CAN.CAM,)
+    elif source == HyundaiExtFlags.CORNER_180_ACAN:
+      buses = (CAN.ACAN,)
     return EV6Corner180Parser(messages, buses)
   return CANParser(CORNER_OBJECT_180_DBC, messages, buses[0])
 

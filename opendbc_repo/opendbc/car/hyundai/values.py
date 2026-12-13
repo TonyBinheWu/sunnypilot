@@ -178,12 +178,15 @@ class HyundaiExtFlags(IntFlag):
   CANFD_GEARS_69 = 2 ** 10
   RADAR_GROUP3 = 2 ** 11  # 0x400-0x41D radar object group
   CORNER_RADAR_OBJECTS_235 = 2 ** 12  # 0x230 status + 0x235-0x248 raw corner radar objects
-  CORNER_RADAR_OBJECTS_180 = 2 ** 13  # 0x180-0x184 bus 1 two-slot raw corner/front radar objects
+  CORNER_RADAR_OBJECTS_180 = 2 ** 13  # 0x180-0x184 two-slot raw corner/front radar objects
   CORNER_RADAR_OBJECTS_430 = 2 ** 14  # 0x430-0x437 left + 0x440-0x447 right IONIQ 9 corner radar bins
   RADAR_GROUP4 = 2 ** 15  # 0x500-0x507 Denso DNMWR006 stable radar tracks
   EV_MODE_STATUS_230 = 2 ** 16  # ECAN 0x230/DLC32 exposes the hybrid power-flow mode used for the EV indicator
   BOSCH_RADAR = 2 ** 17  # passive Bosch MRRevo14F 0x601-0x612 receive provider (see BOSCH_MRREVO14F_CAR)
   BOSCH_RADAR_BUS1 = 2 ** 18  # Observed receive src=1; otherwise use LKAS camera CAN (src=2)
+  # EV6 HDA2 receive-only fingerprint. Neither bit means legacy or ambiguous.
+  CORNER_180_ACAN = 2 ** 19
+  CORNER_180_CAM = 2 ** 20
 
 class Footnote(Enum):
   CANFD = CarFootnote(
