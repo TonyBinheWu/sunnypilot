@@ -103,6 +103,13 @@ def _device(recorded: str, device_map: dict | None) -> str:
 def _upload(buffer, data: memoryview, chunk: int = 16 << 20) -> None:
   from tinygrad.device import Buffer
   source, chunk = Buffer("NPY", len(data), opaque=memoryview(bytearray(data)) if data.readonly else data), min(chunk, len(data))
+  if str(buffer.device).split(':')[0] == 'AMD' and len(data) % 4 == 0:
+    # Keep the original upload size on full blocks. A final full-sized
+    # block ending at EOF retransmitted up to 16 MiB on the USB bridge.
+    for offset in range(0, len(data), chunk):
+      length = min(chunk, len(data) - offset)
+      buffer.view(length, offset).ensure_allocated().copy_from(source.view(length, offset).ensure_allocated())
+    return
   for offset in sorted({*range(0, len(data) - chunk, chunk), len(data) - chunk}):
     buffer.view(chunk, offset).ensure_allocated().copy_from(source.view(chunk, offset).ensure_allocated())
 

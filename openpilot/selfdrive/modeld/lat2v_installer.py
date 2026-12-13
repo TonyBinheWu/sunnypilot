@@ -1,7 +1,7 @@
 """Resume an explicitly selected C4 lat2v installation across parking sessions."""
 import time
 
-from openpilot.common import sunny_models as sunny
+from openpilot.common import device_inference as policy, sunny_models as sunny
 from openpilot.selfdrive.alpamayo import carrot, install
 
 
@@ -11,7 +11,8 @@ def prepare_once(params, request):
   mode = carrot.parking_mode(params)
 
   def current():
-    return carrot.strictly_parked(params, mode) and sunny.lat2v_request().get('id') == request_id
+    return ((not policy.C4 or (policy.DIRECT_PPT.get(policy.direct_rating(), 0) >= 100 and not sunny.internal_primary()))
+            and carrot.strictly_parked(params, mode) and sunny.lat2v_request().get('id') == request_id)
 
   if mode is None or not carrot.strictly_parked(params, mode, wait=True) or not current():
     return None
@@ -35,10 +36,16 @@ def prepare_once(params, request):
 def main():
   from openpilot.common.params import Params
   params = Params()
+  fallback_retry = 0.
   while True:
     # Prepare ETCW before the much larger lat2v download. A smaller confirmed
     # supply can use ETCW alone, without downloading an incompatible recipe.
-    if not sunny.etcw_prepare_needed() and (request := sunny.lat2v_request()):
+    if policy.C4 and (sunny.internal_primary() or not policy.direct_rating()):
+      return
+    need_fallback = sunny.etcw_prepare_needed()
+    if (not need_fallback or time.monotonic() < fallback_retry) and (request := sunny.lat2v_request()):
+      if policy.C4 and policy.DIRECT_PPT.get(policy.direct_rating(), 0) < 100:
+        return
       with sunny.installer_lock(blocking=True):
         delay = prepare_once(params, request)
       if delay is None and sunny.lat2v_request():
@@ -46,11 +53,12 @@ def main():
       if delay is not None:
         time.sleep(delay)
       continue
-    if not sunny.etcw_prepare_needed():
+    if not need_fallback:
       return
     mode = carrot.parking_mode(params)
     def allowed():
-      return mode is not None and carrot.strictly_parked(params, mode) and sunny.key_for(True) == sunny.LAT2V and not sunny.internal_primary()
+      return (mode is not None and (not policy.C4 or policy.direct_rating() is not None)
+              and carrot.strictly_parked(params, mode) and sunny.key_for(True) == sunny.LAT2V and not sunny.internal_primary())
     if not allowed():
       return
     try:
@@ -60,10 +68,16 @@ def main():
         if allowed():
           sunny.library.atomic_json(sunny.directory() / 'etcw-ready.json', {
             'sha256': sunny.catalog()[sunny.ETCW]['sha256'], 'mtime_ns': sunny.model_file(sunny.ETCW).stat().st_mtime_ns})
+      if sunny.lat2v_request():
+        continue
       return
     except (OSError, RuntimeError, ValueError):
       if not allowed():
         return
+      # A failed cache mirror must not starve the selected lat2v package.
+      if sunny.lat2v_request() and (not policy.C4 or policy.DIRECT_PPT.get(policy.direct_rating(), 0) >= 100):
+        fallback_retry = time.monotonic() + 60
+        continue
       time.sleep(60)
 
 

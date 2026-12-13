@@ -91,6 +91,11 @@ def bind_packed_frames(adapter, shared, count, tensor):
     views[name] = np.ndarray(v.shape, v.dtype, buffer=packet, offset=offset)
   packet[:] = old
   host = tensor(packet, device='NPY')
+  # Some tensor constructors materialize their own copy. In that case the
+  # old path must keep copying fresh frames instead of replaying the warmup.
+  mapped = np.frombuffer(host._buffer().as_memoryview(allow_zero_copy=True), np.uint8)
+  if mapped.shape != packet.shape or mapped.ctypes.data != packet.ctypes.data:
+    return None
   adapter.packed_input, adapter.host = packet, host
   adapter.frames = packet[head:].reshape(2, count)
   adapter.numpy_inputs.update(views)  # Inference holds the same dict.

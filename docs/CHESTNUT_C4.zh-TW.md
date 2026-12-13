@@ -21,5 +21,5 @@ PPT 是韌體控制目標。Chestnut 的 INA231 量測板端輸入，無法直�
 
 * 網頁工具的 eGPU 卡片及唯讀 `GET /api/egpu/model` 的 `chestnut` 會依序顯示根集線器、中間集線器及橋接器的速率。例如 `10 → 5 → 5 Gbit/s` 表示中間已有 5 Gbit/s 連線。排查時在停車台架先測原廠線直連，再逐一加回擴充設備。若直連也只顯示 5，請保留根埠、端點及錯誤計數，避免直接歸因線材或主機。多橋接器、USB 2、韌體不符或供電不足均不可當成高速可用。
 * [USB-IF 的速度說明](https://www.usb.org/usb-32-0)與 [comma Chestnut 的連接模式](https://www.comma.ai/shop/chestnut)說明了共同支援速率及 USB3 tinygrad 路徑。40G 是擴充設備標稱能力，只有橋接器的 `bridge_mbps=10000` 才代表該連線協商為 10 Gbit/s。Linux 負責協商，程式不會強制重置或修改控制器。5 Gbit/s 仍然受支援。
-* lat2v 以兩個輪替緩衝區預讀權重，保留每次 DMA 完成同步與權重校驗。10G 且記憶體充足時每塊最高 8 MiB。診斷下載 `/api/egpu/model/lat2v/diagnostics` 的 `last_worker_attempt.gpu_startup.weight_upload_mbps` 包含檔案讀取與同步時間。注意檢查嘗試時間。ETCW 單獨運行且封包格式相容時讓兩路 NV12 直接寫入共享輸入封包，保持原有影像內容和 AMD 運算路徑。雙模型回放、分離輸入與舊格式保留相容路徑。
+* lat2v 以兩個輪替緩衝區預讀權重，保留每次 DMA 完成同步與權重校驗。10G 且記憶體充足時每塊最高 8 MiB。診斷下載 `/api/egpu/model/lat2v/diagnostics` 的 `last_worker_attempt.gpu_startup.weight_upload_mbps` 包含檔案讀取與同步時間。注意檢查嘗試時間。ETCW 單獨運行且封包格式相容時讓兩路 NV12 直接寫入共享輸入封包，保持原有影像內容和 AMD 運算路徑。雙模型回放、分離輸入與舊格式保留相容路徑。啟用直接寫入前，執行時會比對 NPY 張量與共享記憶體的位址及大小。AMD 權重尾段只傳未傳輸的位元組。
 * 使用隔離台架分別驗證無外接、5G、10G、供電異常與中斷。比對模型輸出、時間戳、原生 `actionModelSource`、`actionModelId`、`library.selector.runtime`、實測功率與延遲分布。編譯或下載完成不代表模型已接管。沒有實機量測之前，不能宣稱達到 10 Gbit/s 有效吞吐、單幀切換或道路驗收。

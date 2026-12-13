@@ -118,7 +118,7 @@ def test_rating_policy_and_lat2v_to_etcw_fallback(c4, monkeypatch, watts, ppt):
     with pytest.raises(guard.PowerFault):
       egpu_power.chestnut_power_env()
   guard.latch_trip()
-  assert guard.power_limit() == 0 and not install.accessory_ready()
+  assert guard.power_limit() == 0 and not install.accessory_ready() and sunny.internal_primary(True)
 
 
 @pytest.mark.parametrize('speed,ma,fault,ok', [(10000, 4000, False, True), (5000, 4000, False, True),
@@ -213,7 +213,18 @@ def test_etcw_direct_host_packet_is_alias_safe_and_preserves_both_frames():
   model.usbgpu, model.key, model.dims = True, sunny.ETCW, (w, h)
   model.stride, model.uv_offset, model.size = stride, rows * stride, size
   model.shared = mmap.mmap(-1, size * 2)
-  offset = sunny_worker.bind_packed_frames(adapter, model.shared, n, lambda a, device: a)
+  class Host:
+    def __init__(self, packet, device):
+      assert device == 'NPY'
+      self.packet = packet
+    def _buffer(self):
+      return self
+    def as_memoryview(self, allow_zero_copy):
+      assert allow_zero_copy
+      return memoryview(self.packet)
+  assert sunny_worker.bind_packed_frames(adapter, model.shared, n, lambda a, device: Host(a.copy(), device)) is None
+  assert adapter.packed_input is old
+  offset = sunny_worker.bind_packed_frames(adapter, model.shared, n, Host)
   assert offset == 128
   spec = dict(camera_bytes=n, views=[], packed_offset=offset)
   model._accept_layout(spec)
@@ -221,7 +232,7 @@ def test_etcw_direct_host_packet_is_alias_safe_and_preserves_both_frames():
     adapter.numpy_inputs['tfm'][:] = k
     model.stage({name: SimpleNamespace(width=w, height=h, stride=stride, uv_offset=rows * stride,
                                        data=bytes([k+i])*size) for i, name in enumerate(('img', 'big_img'))})
-    assert np.all(adapter.host[:72].view(np.float32) == k)
+    assert np.all(adapter.host.packet[:72].view(np.float32) == k)
     assert np.all(adapter.frames[0] == k) and np.all(adapter.frames[1] == k+1)
   assert not np.any(old)
   for invalid in [True, -1, 1<<24]:
@@ -235,3 +246,106 @@ def test_etcw_direct_host_packet_is_alias_safe_and_preserves_both_frames():
   model.image_file = None
   del adapter
   model.shared.close()
+
+
+@pytest.mark.parametrize("length", [4, 12, 16, 20, 28, 32, 36, 92])
+def test_etcw_amd_upload_covers_each_byte_once(monkeypatch, length):
+  import sys
+  from openpilot.sunnypilot.modeld_v2.helpers import _upload
+  sent = []
+  class Buffer:
+    def __init__(self, device, size, opaque=None):
+      self.device, self.size, self.data = device, size, opaque
+    def view(self, size, start):
+      assert start + size <= self.size
+      view = Buffer(self.device, size, self.data[start:start + size] if self.data is not None else None)
+      view.start = start
+      return view
+    def ensure_allocated(self):
+      return self
+    def copy_from(self, source):
+      assert source.size == self.size and source.start == self.start == len(sent)
+      sent.extend(source.data)
+  monkeypatch.setitem(sys.modules, 'tinygrad.device', SimpleNamespace(Buffer=Buffer))
+  payload = bytes(range(length))
+  _upload(Buffer('AMD', length), memoryview(payload), chunk=16)
+  assert bytes(sent) == payload
+
+
+@pytest.mark.parametrize('cached,watts,lat2v,attempts', [
+  (False, 150, False, ['etcw']), (False, 180, True, ['etcw', 'lat2v']),
+  (True, 180, True, ['lat2v']), (False, None, False, []),
+])
+def test_installer_order_and_etcw_mirror_failure(c4, monkeypatch, cached, watts, lat2v, attempts):
+  import sys
+  from contextlib import nullcontext
+  from openpilot.selfdrive.modeld import lat2v_installer as installer
+  params = SimpleNamespace(get_bool=lambda name: name == 'IsOffroad')
+  monkeypatch.setitem(sys.modules, 'openpilot.common.params', SimpleNamespace(Params=lambda: params))
+  seen = []
+  monkeypatch.setattr(policy, 'direct_rating', lambda: watts)
+  monkeypatch.setattr(sunny, 'internal_primary', lambda: False)
+  monkeypatch.setattr(sunny, 'key_for', lambda _: sunny.LAT2V)
+  monkeypatch.setattr(sunny, 'lat2v_request', lambda: {'id': 'queued'})
+  monkeypatch.setattr(sunny, 'installer_lock', lambda blocking: nullcontext())
+  monkeypatch.setattr(sunny, 'etcw_prepare_needed', lambda: not cached)
+  def prepare(*args):
+    seen.append('etcw')
+    if lat2v:
+      raise OSError('unavailable mirror')
+    raise ValueError('stop')
+  monkeypatch.setattr(sunny, 'prepare_catalog_model', prepare)
+  monkeypatch.setattr(installer, 'prepare_once', lambda *_: seen.append('lat2v'))
+  monkeypatch.setattr(installer, 'time', SimpleNamespace(monotonic=lambda: 1., sleep=lambda _: (_ for _ in ()).throw(InterruptedError())))
+  if watts == 150:
+    with pytest.raises(InterruptedError):
+      installer.main()
+  else:
+    installer.main()
+  assert seen == attempts
+
+
+@pytest.mark.parametrize('case', ['ok', 'rating', 'profile', 'supply', 'vram'])
+def test_selected_runtime_claims_owner_and_checks_power_before_upload(c4, monkeypatch, tmp_path, case):
+  import sys
+  from openpilot.selfdrive.alpamayo import selected
+  from openpilot.selfdrive.modeld import precompiled_worker
+  order = []
+  board = SimpleNamespace(arch='gfx1200', renderer=SimpleNamespace(target='USB+AMD:LLVM:gfx1200'),
+                          iface=SimpleNamespace(dev_impl=SimpleNamespace(vram_size=(4096 if case == 'vram' else 8176) << 20)))
+  class Backend:
+    DEFAULT = 'AMD'
+    def __getitem__(self, key):
+      assert key == self.DEFAULT
+      order.append('open')
+      return board
+  def preflight():
+    order.append('supply')
+    if case == 'supply':
+      raise guard.PowerFault('missing measurements')
+  def attach(device, watts):
+    assert device is board and watts == 100
+    order.append('attach')
+    return object()
+  monkeypatch.setenv('AM_POWER_LIMIT', '144' if case == 'profile' else '100')
+  monkeypatch.setenv('AM_PERF_LEVEL', 'auto')
+  monkeypatch.setenv('DEV', 'USB+AMD:LLVM')
+  monkeypatch.setenv('XDG_CACHE_HOME', str(tmp_path))
+  monkeypatch.setattr(policy, 'direct_rating', lambda: 150 if case == 'rating' else 180)
+  monkeypatch.setattr(inference, 'verify_checkout', lambda *_: order.append('runtime'))
+  monkeypatch.setattr(inference, 'verify_nvidia_source', lambda: order.append('source'))
+  monkeypatch.setattr(selected.runtime, 'require_firmware', lambda _: order.append('firmware'))
+  monkeypatch.setattr(precompiled_worker, 'claim_gpu_owner', lambda: order.append('owner'))
+  monkeypatch.setattr(guard, 'preflight', preflight)
+  monkeypatch.setattr(guard, 'attach', attach)
+  monkeypatch.setattr(selected, 'weights', SimpleNamespace(HASH_MULTIPLIER=7), raising=False)
+  monkeypatch.setitem(sys.modules, 'tinygrad', SimpleNamespace(__file__=str(tmp_path/'tinygrad/__init__.py'), Device=Backend()))
+  if case == 'ok':
+    inference.verify_runtime()
+    assert order == ['runtime', 'source', 'firmware', 'owner', 'supply', 'open', 'attach']
+    assert board.carrot_power_guard and selected.weights._upload_bulk is inference._upload_weights
+  else:
+    with pytest.raises((guard.PowerFault, ValueError)):
+      inference.verify_runtime()
+    assert 'attach' not in order and ('open' in order) == (case == 'vram')
+    assert not hasattr(selected.weights, '_upload_bulk')

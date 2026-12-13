@@ -481,8 +481,12 @@ def freeze_boot():
 
 def internal_primary(boot=False):
   # Keep saved choices, including a pending download, when direct power is unconfirmed.
-  if boot and (STANDARD_ONLY or (policy.C4 and not policy.direct_rating())):
+  if boot and STANDARD_ONLY:
     return True
+  if boot and policy.C4:
+    from openpilot.selfdrive.modeld.egpu_power_guard import power_limit
+    if not power_limit():
+      return True
   selection = prefs(boot)
   # The retired second-driving-model mode ran the selected small model as primary.
   return selection.get('primary', 'internal' if selection.get('assistant') is True else 'auto') == 'internal'
