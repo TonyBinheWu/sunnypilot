@@ -29,6 +29,62 @@ def low_speed_response_tau(target, previous, speed, tau):
   return tau * (1. - .4 * weight)
 
 
+class TurnInResponse:
+  """Shorten only an existing model filter during a sustained, tightening turn."""
+  def __init__(self):
+    self.reset()
+
+  def reset(self):
+    self.frame = None
+    self.stamp = 0.
+    self.direction = self.count = 0
+    self.source = self.model_id = None
+    self.first_seen = 0.
+    self.weight = 0.
+
+  def update(self, model, cs, previous, tau, stamp, now):
+    target = model.action.desiredCurvature
+    speed = cs.vEgo * 3.6
+    if (not 5. < speed < 30. or not 0. <= now - stamp < .1 or not 0.015 < abs(target) <= .2
+        or not 0. < previous / target < 1. or cs.standstill or cs.brakePressed
+        or model.actionModelId == 'lat2v' or model.meta.laneChangeState != 'off' or model.actionModelSource not in ('internal', 'usbGpu')):
+      self.reset()
+      return tau
+
+    # Model coordinates are positive to the right. Intent alone cannot add curvature.
+    direction = 1 if target > 0. else -1
+    if (model.meta.desire != ('turnRight' if direction > 0 else 'turnLeft')
+        or (cs.leftBlinker if direction > 0 else cs.rightBlinker)):
+      self.reset()
+      return tau
+
+    frame = model.frameId
+    if self.frame is not None and (direction != self.direction or model.actionModelSource != self.source
+                                   or model.actionModelId != self.model_id
+                                   or (frame == self.frame and stamp != self.stamp)
+                                   or (frame != self.frame and (frame != self.frame + 1 or not .02 <= stamp - self.stamp < .1))):
+      self.reset()
+    if frame != self.frame:
+      yaw, velocity = model.orientationRate.z, model.velocity.x
+      # Predictions at 0.24, 0.48 and 0.79 s must agree on direction and bend.
+      if len(yaw) != ModelConstants.IDX_N or len(velocity) != ModelConstants.IDX_N or not all(
+          1. < velocity[i] <= 12. and .01 <= direction * yaw[i] / velocity[i] <= .2 for i in (5, 7, 9)):
+        self.reset()
+        return tau
+      self.frame, self.stamp, self.direction = frame, stamp, direction
+      self.source, self.model_id = str(model.actionModelSource), model.actionModelId
+      self.first_seen = now
+      self.count = min(5, self.count + 1)
+
+    # Taper both speed edges and avoid a step when a third model frame qualifies.
+    strength = min(1., (speed - 5.) / 5., (30. - speed) / 8., (abs(target) - .015) / .030)
+    # Do not steepen the initial step when a 20 Hz target changes. Reduce the
+    # lag over the following four control ticks, fading out on a late frame.
+    ramp = max(0., min(1., (now - self.first_seen) / .04, (.08 - (now - stamp)) / .03))
+    self.weight = strength * max(0, self.count - 2) / 3. * ramp
+    return tau * (1. - .4 * self.weight)
+
+
 def smooth_curvature(target, previous, speed, dt, base_tau=0.):
   """Extra bounded smoothing for small highway corrections, not low-speed turns.
 

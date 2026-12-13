@@ -18,7 +18,7 @@
     headingConflict: '車輛行進方向與路線不一致', instructionConflict: '轉向提示與路線彎向不一致',
     'turn left': '前方左轉', 'turn right': '前方右轉', 'branch left': '前方靠左分岔', 'branch right': '前方靠右分岔',
     roundabout: '接近圓環', uturn: '前方迴轉',
-    hkgFilter: 'HKG 曲率平滑', laneLines: '車道線規劃', holdCurvature: '維持目前曲率',
+    hkgFilter: 'HKG 曲率平滑', hkgTurnIn: 'HKG 低速入彎跟隨', laneLines: '車道線規劃', holdCurvature: '維持目前曲率',
   };
   function describe(value) {
     if (!value) return '等待資料';
