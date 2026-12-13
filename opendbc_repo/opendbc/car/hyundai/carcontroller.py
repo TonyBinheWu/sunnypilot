@@ -705,6 +705,7 @@ class CarController(CarControllerBase):
       if self.frame % 5 == 0 and (not hda2 or hda2_long or camera_scc):
         cluster_adas_hud = self.hda2_cluster_display and not camera_scc
         # The HDA2 longitudinal whitelist permits the 32-byte 0x161 on local bus 0 only.
+        ev9_camera = hyundaicanfd.ev9_camera_cluster(self.CP)
         can_send_161 = not cluster_adas_hud or self.CAN.ECAN == self.CAN.offset
         can_sends.extend(hyundaicanfd.create_lfahda_cluster(
           self.packer, CS, self.CAN, CC.longActive, CC.latActive,
@@ -712,9 +713,12 @@ class CarController(CarControllerBase):
             CAR.GENESIS_GV70_1ST_GEN, CAR.KIA_SORENTO_HEV_4TH_GEN,
           )),
           dm_alert=hud_control.driverMonitoringAlert if (not can_send_161 or CS.adrv_0x161 is None or
+                   (ev9_camera and not hyundaicanfd.ev9_hud_stock(CS, now_nanos)) or
                    (camera_scc and not self.CP.openpilotLongitudinalControl)) else 0,
         ))
-        if not camera_scc and can_send_161:
+        if not camera_scc and can_send_161 and ev9_camera:
+          can_sends.extend(hyundaicanfd.create_ev9_hud(self.packer, CS, self.CAN, CC, now_nanos))
+        elif not camera_scc and can_send_161:
           can_sends.extend(hyundaicanfd.create_lfa_icon_non_camera_scc(
             self.packer, CS, self.CAN, CC, ev6_hud=cluster_adas_hud, now_nanos=now_nanos,
             require_stock=cluster_adas_hud and not self.ev6_adas_display,
