@@ -50,13 +50,6 @@ def complete():
     return False
 
 
-def accessory_ready():
-  # A complete install can still be unsuitable for vehicle power. Keep its
-  # download state intact instead of scheduling a repeat install.
-  from openpilot.selfdrive.modeld.egpu_power_guard import power_limit
-  return power_limit() >= 100 and ready()
-
-
 def ready():
   """An installed runtime and its published graphs are enough to select the model."""
   return complete() and graph_cache_present(ROOT/'cache', json.loads(RELEASE.read_bytes())['graph_cache']['gfx1200'])

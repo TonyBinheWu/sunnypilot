@@ -529,6 +529,9 @@ Open **Tools ? Nav Map / ?? ??** in Carrot Web to view the map, search/select a 
 The map is generated onroad with usable position and guidance. USB screen mode `ClusterHudScreenMode=7` displays the same image beside the driving view, on the right. N16 Nav uses navigation inputs on both eGPU and Jetson. Flip Flop, Light speed and Light speed 2 do not support NOO; the internal CD210 and driver-monitoring model are independent. Mapbox search, directions and tiles require network access and a suitable account/key. Search requests use Permanent Geocoding so selected destinations can be saved. See [design and validation limits](../../nav_model_integration_20261012.md).
 # Lead brake lamp observation (trial)
 
+> The restored 86e498fa3 eGPU settings do not include the Chestnut 12 V rating dialog. The firmware check accepts only custom ed4e39b7-CLEAN.
+
+
 **Lead Brake Lamp Observation** (`LeadBrakeLights`) in Traffic Light settings
 defaults OFF. ON displays/logs a central brake-lamp candidate on the immediate
 radar/vision-matched lead in signal assistance modes 1/2. The USB/HUD road-camera

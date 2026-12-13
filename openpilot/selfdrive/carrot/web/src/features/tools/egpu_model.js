@@ -33,14 +33,6 @@ const FALLBACK_STRINGS = {
   recovery_ready_detail: "Test calculations passed. The internal model remains in use until the vehicle stops or you intervene with steering.",
   recovery_stopped: "eGPU recovery stopped",
   recovery_stopped_detail: "The internal model remains in use. Once parked, restart the comma. Recovery stopped because a check failed or the retry limit was reached.",
-  usb_absent: "No Chestnut detected",
-  usb_multiple: "Multiple bridges detected",
-  usb_firmware: "Check bridge firmware",
-  usb_slow: "Check the cable and hub",
-  usb_wait: "Waiting for eGPU",
-  supply_required: "Confirm the 12V rating on C4 while parked.",
-  supply_trip: "Power protection tripped. Park and check the supply before rebooting.",
-  supply_etcw: "lat2v requires 100 W. Use ETCW if available.",
   title: "eGPU big model",
   checking: "Checking model",
   downloading: "Downloading",
@@ -182,22 +174,6 @@ function modelDisplayTitle(status, fallbackTitle = t("title")) {
   return name ? `${name} · eGPU` : fallbackTitle;
 }
 
-function chestnutSummary(link) {
-  if (!link) return "";
-  const speed = (mbps) => Number.isFinite(mbps) && mbps > 0 ? String(mbps / 1000) : "?";
-  const path = [link.root_mbps, ...(link.hub_mbps || []), link.bridge_mbps];
-  const parts = [link.bridge_mbps ? "USB " + path.map(speed).join(" → ") + " Gbit/s" : t(link.state === "multiple" ? "usb_multiple" : "usb_absent")];
-  if (link.state === "firmware") parts.push(t("usb_firmware"));
-  if (["slow", "inconsistent"].includes(link.state)) parts.push(t("usb_slow"));
-  if (link.power_trip) parts.push(t("supply_trip"));
-  else if (!link.socket_rating_w) parts.push(t("supply_required"));
-  else {
-    parts.push("12V " + link.socket_rating_w + " W · GPU ≤ " + link.ppt_limit_w + " W");
-    if (link.ppt_limit_w < 100) parts.push(t("supply_etcw"));
-  }
-  return parts.join(" · ");
-}
-
 function render(status = lastStatus) {
   const card = document.getElementById("egpuModelCard");
   if (!card) return;
@@ -318,13 +294,6 @@ function render(status = lastStatus) {
     ? `${formatBytes(status.downloaded_bytes)} / ${formatBytes(status.total_bytes)} · ${percent.toFixed(1)}%`
     : (state === "compiling" ? elapsedText(status.started_at) : "");
 
-  const summary = chestnutSummary(status.chestnut);
-  if (summary) detailEl.textContent += " " + summary;
-  if (!active && status.chestnut && !running && !blocked && state !== "error" &&
-      (!status.chestnut.ppt_limit_w || !["ready", "link_5g", "hub_5g", "root_5g"].includes(status.chestnut.state))) {
-    stateEl.textContent = t("usb_wait");
-    detailEl.textContent = summary;
-  }
   action.textContent = restartPending ? t("checking") : t("restart");
   action.hidden = !["ready", "waiting_for_ignition", "error"].includes(state) || status.compiled || status.error_code === "rejected";
   action.disabled = restartPending || !status.can_restart;
@@ -344,7 +313,7 @@ async function refresh() {
     if (!lastStatus && root) renderModelConnectionError(root);
     if (lastStatus) {
       const {library, jetlink} = lastStatus;
-      render({...lastStatus, chestnut: null, active: false, alternate_source: null,
+      render({...lastStatus, active: false, alternate_source: null,
         library: library?.selector ? {...library, selector: {...library.selector, offroad: false, runtime: null, connection_lost: true}} : library,
         jetlink: jetlink && {...jetlink, severity: "unknown", addresses: [], temp_c: null, reason: "", fresh: false}});
     }
@@ -402,4 +371,4 @@ function init() {
 const CarrotEgpuModel = Object.freeze({ init, refresh, render });
 globalThis.CarrotEgpuModel = CarrotEgpuModel;
 
-export { CarrotEgpuModel, modelDisplayName, modelDisplayTitle, chestnutSummary };
+export { CarrotEgpuModel, modelDisplayName, modelDisplayTitle };

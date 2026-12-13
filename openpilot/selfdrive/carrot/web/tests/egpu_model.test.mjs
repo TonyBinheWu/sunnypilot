@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { chestnutSummary, modelDisplayName, modelDisplayTitle } from "../src/features/tools/egpu_model.js";
+import { modelDisplayName, modelDisplayTitle } from "../src/features/tools/egpu_model.js";
 
 test("Light speed 2 has its own eGPU title", () => {
   assert.equal(modelDisplayName({ model_id: "comma-light-speed-2-b92fc482-b4dead3e" }), "Light speed 2");
@@ -53,12 +53,4 @@ test("Cinque v3 has its own eGPU title", () => {
 
 test("retrained Mountain Dew uses the version-free family name", () => {
   assert.equal(modelDisplayName({ model_id: "comma-pr39047-mdm-retrained-6f4c0faf-256f2178" }), "Mountain Dew");
-});
-
-test("Chestnut shows the actual path and direct profile, never an inferred 10G rate", () => {
-  const link = { root_mbps: 10000, hub_mbps: [5000], bridge_mbps: 5000, socket_rating_w: 150, ppt_limit_w: 95 };
-  assert.match(chestnutSummary(link), /10 → 5 → 5 Gbit\/s.*95 W.*ETCW/);
-  assert.match(chestnutSummary({...link, hub_mbps: [], bridge_mbps: 10000, power_trip: true}), /10 → 10 Gbit\/s.*tripped/);
-  assert.match(chestnutSummary({state: "absent"}), /No Chestnut.*Confirm/);
-  assert.equal(chestnutSummary(null), "");
 });

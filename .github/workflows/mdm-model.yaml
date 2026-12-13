@@ -26,7 +26,6 @@ jobs:
       - name: Check model contract, delivery and existing warp policy
         run: >-
           python -m pytest -c /dev/null --rootdir=. --confcutdir=openpilot/selfdrive/modeld/tests -q
-          openpilot/selfdrive/modeld/tests/test_chestnut_c4.py
           openpilot/selfdrive/modeld/tests/test_egpu_power.py
           openpilot/selfdrive/modeld/tests/test_egpu_power_guard.py
           openpilot/selfdrive/modeld/tests/test_big_model.py

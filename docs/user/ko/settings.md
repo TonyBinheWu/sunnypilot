@@ -551,6 +551,9 @@ Carrot Web의 **도구 → Nav Map / 내비 지도**에서 지도를 보고 목�
 지도는 onroad에서 위치와 안내가 유효할 때 생성됩니다. USB 화면은 `ClusterHudScreenMode=7`로 주행 화면 오른쪽에 같은 이미지를 표시합니다. N16 Nav는 eGPU와 Jetson 모두에서 내비 경로 입력을 사용합니다. Flip Flop, Light speed, Light speed 2는 NOO를 지원하지 않으며 내부 CD210과 운전자 감시 모델은 별도로 유지됩니다. Mapbox 검색·경로·타일은 네트워크와 사용 가능한 계정/키가 필요하며, 저장 가능한 검색 결과를 요청하므로 Permanent Geocoding 권한이 필요합니다. [설계·검증 범위](../../nav_model_integration_20261012.md)를 참고하세요.
 # 앞차 브레이크등 관찰 (시험)
 
+> 86e498fa3 버전으로 복원된 eGPU 설정에는 Chestnut 12 V 정격 입력 창이 없습니다. 펌웨어 검사에서는 custom ed4e39b7-CLEAN만 허용합니다.
+
+
 신호감지 설정의 **앞차 브레이크등 관찰**(`LeadBrakeLights`)은 기본 OFF입니다.
 ON으로 설정하면 신호보조 모드 1/2에서 바로 앞차의 중앙 제동등 후보를
 USB/HUD 일반 카메라 화면에 `BRAKE?`로 표시하고 기록합니다. `BRK ?`는

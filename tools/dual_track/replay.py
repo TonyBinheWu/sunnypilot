@@ -4,7 +4,7 @@ import json
 from types import SimpleNamespace
 
 from openpilot.common.driving_source import ModelTransition
-from openpilot.selfdrive.modeld import sunny_runner
+from tools.dual_track import sunny_runner
 from openpilot.selfdrive.modeld.egpu_power_guard import PowerGuard, PowerFault
 from .standby import Completion, select
 

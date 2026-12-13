@@ -17,7 +17,7 @@ from types import SimpleNamespace
 import numpy as np
 
 from openpilot.selfdrive.modeld.paired_sunny import PERIOD_NS, PairedSunny
-from openpilot.selfdrive.modeld.sunny_runner import SunnyModelState, read_responses
+from tools.dual_track.sunny_runner import SunnyModelState, read_responses
 from .log_report import distribution
 
 GRAPH = Path(__file__).resolve().parents[2] / 'openpilot/selfdrive/modeld/models/driving_supercombo.onnx'

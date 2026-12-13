@@ -2,7 +2,7 @@
 import time
 
 from openpilot.selfdrive.modeld.camera_sync import MAX_CAMERA_SKEW_NS
-from openpilot.selfdrive.modeld.sunny_runner import EXTERNAL_TIMEOUT, Sender
+from tools.dual_track.sunny_runner import EXTERNAL_TIMEOUT, Sender
 
 PERIOD_NS = 50_000_000
 TIMEOUT_NS = round(EXTERNAL_TIMEOUT * 1e9)

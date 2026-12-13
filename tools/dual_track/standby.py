@@ -1,7 +1,7 @@
 """Offline arbitration experiment. These records contain timestamps, never driving commands."""
 from dataclasses import dataclass
 
-from openpilot.selfdrive.modeld.sunny_runner import EXTERNAL_TIMEOUT
+from tools.dual_track.sunny_runner import EXTERNAL_TIMEOUT
 
 
 @dataclass(frozen=True)
