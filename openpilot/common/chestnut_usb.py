@@ -51,7 +51,9 @@ def _read_int(path: Path, base: int = 10) -> int:
 
 
 def is_current_usbgpu_firmware(product: str) -> bool:
-  return product == f"custom {USBGPU_FW_VERSION}-CLEAN"
+  # 8516b768 adds failed PCIe read detection with the same status ABI.
+  # Keep the bundled flash image pinned separately. Never accept arbitrary builds.
+  return product in (f"custom {USBGPU_FW_VERSION}-CLEAN", "custom 8516b768-CLEAN")
 
 
 def _controller(device: Path) -> Path | None:

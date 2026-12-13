@@ -49,9 +49,10 @@ def test_actual_enumeration(tmp_path, root, hub, endpoint, state):
 
 
 @pytest.mark.parametrize('field,wrong', [('bus', 3), ('address', 19), ('speed', 3), ('product', 'AS2462'), ('custom', False)])
-def test_real_pinned_usb_product_without_is_custom_and_reenumeration(tmp_path, field, wrong):
-  bridge(tmp_path, 10000)
-  device = SimpleNamespace(handle=123, product='custom ed4e39b7-CLEAN')
+@pytest.mark.parametrize('product', ['custom ed4e39b7-CLEAN', 'custom 8516b768-CLEAN'])
+def test_real_pinned_usb_product_without_is_custom_and_reenumeration(tmp_path, field, wrong, product):
+  bridge(tmp_path, 10000, product=product)
+  device = SimpleNamespace(handle=123, product=product)
   native = dict(bus=4, address=17, speed=5)
   lib = SimpleNamespace(libusb_get_device=lambda handle: handle, libusb_get_bus_number=lambda _: native['bus'],
                         libusb_get_device_address=lambda _: native['address'], libusb_get_device_speed=lambda _: native['speed'],
@@ -349,3 +350,16 @@ def test_selected_runtime_claims_owner_and_checks_power_before_upload(c4, monkey
       inference.verify_runtime()
     assert 'attach' not in order and ('open' in order) == (case == 'vram')
     assert not hasattr(selected.weights, '_upload_bulk')
+
+
+@pytest.mark.parametrize('product', ['custom 8516b768-DIRTY', 'custom 8516b769-CLEAN', '', 'custom 8516b768-CLEAN x'])
+def test_unknown_chestnut_builds_remain_blocked(tmp_path, product):
+  bridge(tmp_path, 5000, product=product)
+  assert usb.link_report(tmp_path)['state'] == 'firmware'
+
+
+def test_c4_direct_gen1_link_with_new_firmware(tmp_path):
+  bridge(tmp_path, 5000, node='4-1', product='custom 8516b768-CLEAN')
+  (tmp_path/'usb4').mkdir()
+  (tmp_path/'usb4'/'speed').write_text('5000')
+  assert usb.link_report(tmp_path)['state'] == 'root_5g'
