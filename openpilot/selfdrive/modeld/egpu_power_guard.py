@@ -4,6 +4,7 @@ import json
 import os
 import stat
 import struct
+import sys
 import time
 import threading
 from pathlib import Path
@@ -38,10 +39,19 @@ def latch_trip():
     pass  # A full tmpfs must not prevent worker termination.
 
 
-def trip():
-  # Sticky across worker/manager restarts, never persisted beyond this boot.
-  latch_trip()
-  os._exit(78)
+def trip(reason):
+  # Record only bounded hardware diagnostics to tmpfs, never wait for stderr
+  # or a consumer of the model IPC channel before exiting.
+  try:
+    fd = os.open(TRIP, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    try:
+      os.write(fd, str(reason).encode('ascii', errors='replace')[:240])
+    finally:
+      os.close(fd)
+  except OSError:
+    latch_trip()
+  finally:
+    os._exit(78)
 
 
 class PowerFault(RuntimeError):
@@ -239,9 +249,10 @@ class BridgeWatchdog:
     power = bridge_power_uw(*data, direct=self.direct)
     finished = self.clock()
     if not 0 <= finished - started <= SAMPLE_TIMEOUT_MS / 1000:
-      raise PowerFault('late voltage sample')
+      raise PowerFault(f'late voltage sample {(finished-started)*1000:.1f}ms')
     if TRIP.exists() or (self.snapshot and not 0 <= finished - self.snapshot[0] < MAX_GAP):
-      raise PowerFault('supply watchdog missed deadline')
+      gap = finished - self.snapshot[0] if self.snapshot else 0.
+      raise PowerFault(f'supply watchdog missed deadline {gap*1000:.1f}ms or already latched')
     # A slow graph cannot derate through the SMU until its next safe boundary.
     # On loss of reserve stop the worker, including during lat2v weight upload.
     if power >= self.direct * 700_000 - 5_000_000:
@@ -259,8 +270,8 @@ class BridgeWatchdog:
       while True:
         time.sleep(.020)
         self.poll()
-    except Exception:
-      trip()
+    except Exception as exc:
+      trip(exc if isinstance(exc, PowerFault) else type(exc).__name__)
 
 
 class PowerGuard:
@@ -361,7 +372,7 @@ def attach(device, cap):
       with usbgpu_bus_lock(blocking=False):
         size = libusb.libusb_control_transfer(usb.handle, 0xC0, 0xC0, 0, 0, buf, 8, SAMPLE_TIMEOUT_MS)
       if not 5 <= size <= 8:
-        raise PowerFault('missing bridge response')
+        raise PowerFault(f'missing bridge response ({size})')
       mv, ma, fault = struct.unpack_from('<HhB', buf)
       return mv, ma, bool(fault)
 
@@ -379,6 +390,10 @@ def attach(device, cap):
       link = get_usbgpu_device()
       if not link or link.speed_mbps < 5000:
         raise PowerFault('lost USB bridge')
+      # A full default Python timeslice is the entire USB sample budget.
+      # Only shorten it in the isolated C4 GPU owner. Keep all deadlines intact.
+      if sys.getswitchinterval() > .001:
+        sys.setswitchinterval(.001)
       monitor = BridgeWatchdog(sample, direct)
       guard = PowerGuard(cap, monitor.latest, read_cap, lower_cap, metrics=lambda: smu_metrics(smu), direct=direct)
       guard.link_mbps = link.speed_mbps

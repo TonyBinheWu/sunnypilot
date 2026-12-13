@@ -1,6 +1,7 @@
 import time
 
-from openpilot.common.hardware.usb import CHESTNUT_USB_PRODUCT, is_chestnut_usb_id
+from openpilot.common.chestnut_usb import is_current_usbgpu_firmware
+from openpilot.common.hardware.usb import is_chestnut_usb_id
 from openpilot.selfdrive.modeld.helpers import chestnut_compiled
 
 
@@ -31,7 +32,7 @@ class ChestnutStatus:
              model_loading: bool, model_active: bool | None, state, set_alert) -> None:
     detected = [d for d in usb_state if is_chestnut_usb_id(d["vendorId"], d["productId"], include_bootloader=True)]
     devices = [d for d in detected if is_chestnut_usb_id(d["vendorId"], d["productId"])]
-    firmware_ok = len(devices) == 1 and devices[0]["product"] == CHESTNUT_USB_PRODUCT
+    firmware_ok = len(devices) == 1 and is_current_usbgpu_firmware(devices[0]["product"])
 
     if self.offroad and not offroad:
       self.pcie_failed = False

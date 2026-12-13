@@ -40,6 +40,11 @@ def direct_rating():
     return None
 
 
+def suggested_rating(connected):
+  # Input text only. Never use the suggested value as a worker power grant.
+  return direct_rating() or (180 if C4 and connected else None)
+
+
 def save_direct_rating(params, watts):
   """Only a local, parked user can confirm or clear a direct-cable profile."""
   from openpilot.selfdrive.alpamayo.carrot import parking_mode

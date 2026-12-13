@@ -116,7 +116,7 @@ class UsbGpuLayoutMici(NavScroller):
       button.set_enabled(lambda k=key: self.choices.can_choose(k))
       button.set_click_callback(lambda b=big, k=key: self._model_action(b, k))
       self.model_buttons.append((button, big, key))
-    self._scroller.add_widgets([self.downloads, self.group_button, self.search, empty, self.role, self.supply, *(b for b, _, _ in self.model_buttons),
+    self._scroller.add_widgets([self.supply, self.downloads, self.group_button, self.search, empty, self.role, *(b for b, _, _ in self.model_buttons),
                                 UsbGpuInfoLayout(), CheckUsbGpuButton(), compile_button])
 
   @staticmethod
@@ -144,7 +144,9 @@ class UsbGpuLayoutMici(NavScroller):
       icon = gui_app.texture("icons_mici/settings/device/reboot.png", 64, 70)
       gui_app.push_widget(BigConfirmationDialog(title, icon, lambda: save(watts), red=bool(watts)))
 
-    gui_app.push_widget(BigInputDialog(tr("12V label (W) or 0 to disable"), confirm_callback=confirm))
+    # A suggestion only. The parked confirmation is required for a power grant.
+    preset = policy.suggested_rating(get_usbgpu_device() is not None)
+    gui_app.push_widget(BigInputDialog(tr("12V label (W) or 0 to disable"), str(preset or ""), confirm_callback=confirm))
 
   def _model_action(self, big, key):
     if not self.choices.managing:
