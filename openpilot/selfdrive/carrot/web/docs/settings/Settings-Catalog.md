@@ -101,6 +101,7 @@ Generated from `openpilot/selfdrive/carrot_settings.json`.
 
 - [저속 근접 레이더 보조](https://github.com/ajouatom/openpilot/wiki/KO-%EC%A0%80%EC%86%8D-%EA%B7%BC%EC%A0%91-%EB%A0%88%EC%9D%B4%EB%8D%94-%EB%B3%B4%EC%A1%B0) — `LowSpeedRadarGuard`
 - [현대·기아 4차종 조향·커브 보조](https://github.com/ajouatom/openpilot/wiki/KO-%ED%98%84%EB%8C%80%C2%B7%EA%B8%B0%EC%95%84-4%EC%B0%A8%EC%A2%85-%EC%A1%B0%ED%96%A5%C2%B7%EC%BB%A4%EB%B8%8C-%EB%B3%B4%EC%A1%B0) — `HkgPhase1Assist`
+- [기아 저속 회전 응답](https://github.com/ajouatom/openpilot/wiki/KO-%EA%B8%B0%EC%95%84-%EC%A0%80%EC%86%8D-%ED%9A%8C%EC%A0%84-%EC%9D%91%EB%8B%B5) — `KiaTurnInAssist`
 - [SteerActuatorDelay(30)](https://github.com/ajouatom/openpilot/wiki/KO-SteerActuatorDelay%2830%29) — `SteerActuatorDelay`
 - [무게중심 비율](https://github.com/ajouatom/openpilot/wiki/KO-%EB%AC%B4%EA%B2%8C%EC%A4%91%EC%8B%AC-%EB%B9%84%EC%9C%A8) — `CenterToFrontRatio`
 - [LatSmoothSec(13)x0.01](https://github.com/ajouatom/openpilot/wiki/KO-LatSmoothSec%2813%29x0.01) — `LatSmoothSec`
@@ -393,6 +394,7 @@ Per-setting pages generated from the current settings catalog.
 
 - [Low-speed radar guard](https://github.com/ajouatom/openpilot/wiki/EN-Low-speed-radar-guard) — `LowSpeedRadarGuard`
 - [Hyundai Kia four-family steering and curve assist](https://github.com/ajouatom/openpilot/wiki/EN-Hyundai-Kia-four-family-steering-and-curve-assist) — `HkgPhase1Assist`
+- [Kia low-speed turn response](https://github.com/ajouatom/openpilot/wiki/EN-Kia-low-speed-turn-response) — `KiaTurnInAssist`
 - [SteerActuatorDelay(30)](https://github.com/ajouatom/openpilot/wiki/EN-SteerActuatorDelay%2830%29) — `SteerActuatorDelay`
 - [Center of gravity ratio](https://github.com/ajouatom/openpilot/wiki/EN-Center-of-gravity-ratio) — `CenterToFrontRatio`
 - [LatSmoothSec(13)](https://github.com/ajouatom/openpilot/wiki/EN-LatSmoothSec%2813%29) — `LatSmoothSec`
@@ -685,6 +687,7 @@ Per-setting pages generated from the current settings catalog.
 
 - [低速近距雷达辅助](https://github.com/ajouatom/openpilot/wiki/ZH-%E4%BD%8E%E9%80%9F%E8%BF%91%E8%B7%9D%E9%9B%B7%E8%BE%BE%E8%BE%85%E5%8A%A9) — `LowSpeedRadarGuard`
 - [现代起亚四车系转向与弯道辅助](https://github.com/ajouatom/openpilot/wiki/ZH-%E7%8E%B0%E4%BB%A3%E8%B5%B7%E4%BA%9A%E5%9B%9B%E8%BD%A6%E7%B3%BB%E8%BD%AC%E5%90%91%E4%B8%8E%E5%BC%AF%E9%81%93%E8%BE%85%E5%8A%A9) — `HkgPhase1Assist`
+- [起亚低速入弯跟随](https://github.com/ajouatom/openpilot/wiki/ZH-%E8%B5%B7%E4%BA%9A%E4%BD%8E%E9%80%9F%E5%85%A5%E5%BC%AF%E8%B7%9F%E9%9A%8F) — `KiaTurnInAssist`
 - [转向执行器延迟(30)](https://github.com/ajouatom/openpilot/wiki/ZH-%E8%BD%AC%E5%90%91%E6%89%A7%E8%A1%8C%E5%99%A8%E5%BB%B6%E8%BF%9F%2830%29) — `SteerActuatorDelay`
 - [重心位置比例](https://github.com/ajouatom/openpilot/wiki/ZH-%E9%87%8D%E5%BF%83%E4%BD%8D%E7%BD%AE%E6%AF%94%E4%BE%8B) — `CenterToFrontRatio`
 - [转向平滑时间(30)](https://github.com/ajouatom/openpilot/wiki/ZH-%E8%BD%AC%E5%90%91%E5%B9%B3%E6%BB%91%E6%97%B6%E9%97%B4%2830%29) — `LatSmoothSec`
@@ -977,6 +980,7 @@ Per-setting pages generated from the current settings catalog.
 
 - [低速近距雷達輔助](https://github.com/ajouatom/openpilot/wiki/ZH-TW-%E4%BD%8E%E9%80%9F%E8%BF%91%E8%B7%9D%E9%9B%B7%E9%81%94%E8%BC%94%E5%8A%A9) — `LowSpeedRadarGuard`
 - [現代起亞四車系轉向與彎道輔助](https://github.com/ajouatom/openpilot/wiki/ZH-TW-%E7%8F%BE%E4%BB%A3%E8%B5%B7%E4%BA%9E%E5%9B%9B%E8%BB%8A%E7%B3%BB%E8%BD%89%E5%90%91%E8%88%87%E5%BD%8E%E9%81%93%E8%BC%94%E5%8A%A9) — `HkgPhase1Assist`
+- [Kia 低速入彎跟隨](https://github.com/ajouatom/openpilot/wiki/ZH-TW-Kia-%E4%BD%8E%E9%80%9F%E5%85%A5%E5%BD%8E%E8%B7%9F%E9%9A%A8) — `KiaTurnInAssist`
 - [轉向執行器延遲(30)](https://github.com/ajouatom/openpilot/wiki/ZH-TW-%E8%BD%89%E5%90%91%E5%9F%B7%E8%A1%8C%E5%99%A8%E5%BB%B6%E9%81%B2%2830%29) — `SteerActuatorDelay`
 - [重心位置比例](https://github.com/ajouatom/openpilot/wiki/ZH-TW-%E9%87%8D%E5%BF%83%E4%BD%8D%E7%BD%AE%E6%AF%94%E4%BE%8B) — `CenterToFrontRatio`
 - [轉向平滑時間(30)](https://github.com/ajouatom/openpilot/wiki/ZH-TW-%E8%BD%89%E5%90%91%E5%B9%B3%E6%BB%91%E6%99%82%E9%96%93%2830%29) — `LatSmoothSec`

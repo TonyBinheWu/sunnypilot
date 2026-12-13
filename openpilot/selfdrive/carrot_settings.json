@@ -189,6 +189,7 @@
               "zh": "转向手感",
               "params": [
                 "HkgPhase1Assist",
+                "KiaTurnInAssist",
                 "LowSpeedRadarGuard",
                 "SteerActuatorDelay",
                 "CenterToFrontRatio",
@@ -932,6 +933,30 @@
       "tgroup": "轉向",
       "ttitle": "現代起亞四車系轉向與彎道輔助",
       "tdescr": "僅限已登錄的 EV6、Ioniq 5、Carnival、Sorento 平台。CAN-FD 扭力車型沿用低速需求跟隨（最高 409、4／4），保留已存手動值；角度控制及舊款 Sorento 保持原執行器限制。40–80 km/h 逐漸平順小幅曲率修正，大幅需求減少濾波。直接縱向 ACC 模式下，以連續三個新鮮模型幀確認前方彎道，再降低 MPC 速度上限。預設關閉，保留 EPS／Panda 保護；不包含緊急避讓，不保證迴轉或實車效果。 低速同方向入彎需求將既有目標濾波時間常數最多縮短 40%；回正與反向維持原濾波，30–40 km/h 漸退。 低速模型目標反應調整僅用於無車道線模型路徑；自訂車道線規劃濾波及其延遲補償維持原樣。 使用 ADAS ECU 的 EV6 HDA2 扭矩轉向在開啟任一功能時仍採用專用兩段上限與受限增減速率，可記錄轉向反應。",
+      "control": "toggle",
+      "risk": "high",
+      "brands": [
+        "hyundai"
+      ]
+    },
+    {
+      "group": "조향",
+      "name": "KiaTurnInAssist",
+      "title": "기아 저속 회전 응답",
+      "descr": "기본 꺼짐. 지원 기아 차량에서 5~30 km/h 사이에 모델이 같은 방향 회전을 연속 예측할 때만 곡률 필터 지연을 줄입니다. 차선 계획, 직접 출력, lat2v 및 차량의 최소 조향 속도 미만에서는 적용하지 않습니다. 조향 한계나 종방향 제어를 변경하지 않습니다. 실차 검증 전입니다.",
+      "egroup": "LAT",
+      "etitle": "Kia low-speed turn response",
+      "edescr": "Off by default. On eligible Kia platforms, reduce steering filter lag between 5 and 30 km/h only during sustained model turns. Excludes lane plans, direct output, lat2v and speeds below the vehicle steering minimum. Does not change steering limits or longitudinal control. Not road validated.",
+      "cgroup": "转向",
+      "ctitle": "起亚低速入弯跟随",
+      "cdescr": "默认关闭。支持的起亚车型在车速高于 5 且低于 30 km/h、模型连续预测同向转弯时，缩短曲率滤波延迟。车道线规划、直接输出、lat2v 或低于车辆最低转向速度时不生效。不改变转向上限或纵向控制。尚未实车验证。",
+      "min": 0,
+      "max": 1,
+      "default": 0,
+      "unit": 1,
+      "tgroup": "轉向",
+      "ttitle": "Kia 低速入彎跟隨",
+      "tdescr": "預設關閉。支援的 Kia 車型在時速高於 5 且低於 30 公里、模型連續預測同向轉彎時，縮短曲率濾波延遲。車道線規劃、直接輸出、lat2v 或低於車輛最低轉向速度時不生效。不改轉向上限或縱向控制。尚未實車驗證。",
       "control": "toggle",
       "risk": "high",
       "brands": [

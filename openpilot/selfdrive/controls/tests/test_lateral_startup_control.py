@@ -74,7 +74,7 @@ def control_fixture(phase1=False, cp_override=None, clock=time):
   else:
     lateral = LatControlTorque(cp, ci)
   control = NS(vision_profile_requested=False, sunny_profile=False, lat2v2_selected=False, lane_center=False, steering_selected=True, blinker_pause_speed=0.,
-               hkg_phase1_enabled=phase1, turn_in=TurnInResponse(), CP=cp, CI=ci, sm=sm, params=params, VM=VehicleModel(cp), LaC=lateral,
+               hkg_phase1_enabled=phase1, kia_turn_enabled=False, turn_in=TurnInResponse(), CP=cp, CI=ci, sm=sm, params=params, VM=VehicleModel(cp), LaC=lateral,
                LoC=NS(reset=lambda: None, update=lambda *args, model_stop: (0.0, 0.0, 0.0), long_control_state='off'),
                carrot_controls=NS(lat_suspend_control=lambda cs, active: active), is_vw_meb=False,
                desired_curvature=0.0, lateral_startup=LateralStartupGate(), lateral_started=False, can_interlock=CanControlInterlock(),

@@ -17,7 +17,7 @@ from collections import deque
 
 from opendbc.car.car_helpers import interfaces
 from opendbc.car.vehicle_model import VehicleModel
-from opendbc.car.hyundai.phase1 import phase1_enabled
+from opendbc.car.hyundai.phase1 import kia_turn_enabled, phase1_enabled
 from openpilot.selfdrive.controls.lib.hkg_phase1 import TurnInResponse, low_speed_response_tau, smooth_curvature
 from opendbc.car.hyundai.stop_object import signal_stop_object_requested
 from opendbc.car.volkswagen.values import MEB_CURVATURE_PID_KP, MEB_CURVATURE_PID_KI, MEB_CURVATURE_PID_KF, MEB_CURVATURE_MAX
@@ -63,6 +63,7 @@ class Controls:
   def __init__(self) -> None:
     self.params = Params()
     self.hkg_phase1_enabled = False
+    self.kia_turn_enabled = False
     self.turn_in = TurnInResponse()
     cloudlog.info("controlsd is waiting for CarParams")
     self.CP = messaging.log_from_bytes(self.params.get("CarParams", block=True), car.CarParams)
@@ -124,6 +125,7 @@ class Controls:
     self.sm.update(15)
     if self.sm.frame % 50 == 0:
       self.hkg_phase1_enabled = phase1_enabled(self.CP, self.params)
+      self.kia_turn_enabled = kia_turn_enabled(self.CP, self.params)
     if self.sm.updated["liveCalibration"]:
       self.pose_calibrator.feed_live_calib(self.sm['liveCalibration'])
     if self.sm.updated["livePose"]:
@@ -239,11 +241,13 @@ class Controls:
       if steer_actuator_delay == 0.0:
         steer_actuator_delay = self.sm['liveDelay'].lateralDelay
     
-    hkg_assist_active = (
-      self.hkg_phase1_enabled and CC.latActive and CS.canValid and not CS.canTimeout
+    turn_inputs_valid = (
+      (self.hkg_phase1_enabled or self.kia_turn_enabled) and CC.latActive and CS.canValid and not CS.canTimeout
       and not CS.steeringPressed and not CS.steerFaultTemporary and not CS.steerFaultPermanent
       and self.sm.all_checks(['carState', 'modelV2', 'liveParameters'])
       and 0. <= time.monotonic() - self.sm.recv_time['modelV2'] <= .25)
+
+    hkg_assist_active = self.hkg_phase1_enabled and turn_inputs_valid
 
     def smooth_value(val, prev_val, tau):
       if hkg_assist_active:
@@ -291,7 +295,7 @@ class Controls:
       # the model-target branch uses faster low-speed same-direction turn-in.
       self.steering_influence = 'hkgFilter' if hkg_assist_active else 'modelFilter'
       tau = low_speed_response_tau(model_v2.action.desiredCurvature, self.desired_curvature, CS.vEgo, .1) if hkg_assist_active else .1
-      turn_in_allowed = hkg_assist_active and not self.steer_limited_by_safety and CS.gearShifter == gear.drive
+      turn_in_allowed = turn_inputs_valid and not self.steer_limited_by_safety and CS.gearShifter == gear.drive
       if turn_in_allowed:
         tau = self.turn_in.update(model_v2, CS, self.desired_curvature, tau, self.sm.recv_time['modelV2'], time.monotonic())
         if self.turn_in.weight:

@@ -1,7 +1,7 @@
 {
-  "catalogCommit": "7ad93150c854f0b62ecb72c5739dcba334679e3b",
-  "contentHash": "8f1ee75ef81989b6b188e165b6304fb2b0ee88f4be28f28bd1e5c40856009b6a",
-  "generatedAt": "2026-12-13T14:26:16Z",
+  "catalogCommit": "610fb37cf0db73e05d590483a9d169fa13a02a4c",
+  "contentHash": "9c4e83cf50d3b0729218fd5a4fd8b2a58f62316ea43e0e967ffbc6402d52a80e",
+  "generatedAt": "2026-12-13T14:47:26Z",
   "locales": [
     "ko",
     "en",
@@ -300,6 +300,10 @@
     "EN-Hyundai-Kia-four-family-steering-and-curve-assist.md": {
       "bytes": 4975,
       "hash": "27e73872977694abc59c5c9432e336976ca3ae84da31785b649c092958d6ab38"
+    },
+    "EN-Kia-low-speed-turn-response.md": {
+      "bytes": 1401,
+      "hash": "32b78dd37bd50fde64611695d4472bfed8781ce104695435ab150554855292c7"
     },
     "EN-LATMPC.AccelCost(120).md": {
       "bytes": 2169,
@@ -909,6 +913,10 @@
       "bytes": 1814,
       "hash": "b2a18d145c545f4e197b0300c68011b3d328285d8779112d79a4328a9fc8110b"
     },
+    "KO-기아-저속-회전-응답.md": {
+      "bytes": 1495,
+      "hash": "0b571dbb59801a5b97cb34af25bc31d90b979f694b56aa2fd233e45cd28b285b"
+    },
     "KO-깜박이-자동제어.md": {
       "bytes": 4258,
       "hash": "a0ebe7e68007dd957b691f31857a7c0b703556c63885a651f7e43977abb945db"
@@ -1346,8 +1354,8 @@
       "hash": "cf252cd5e267e23e89b3ed9a3beb8339cca6e3f5708b9d9e9da208a15c8d423f"
     },
     "Settings-Catalog.md": {
-      "bytes": 110417,
-      "hash": "ab0925c809a87f0a6f25ab3bbc5ed26a90d13be9c00eea2ac5f3143bd26d604e"
+      "bytes": 111052,
+      "hash": "7f0205ed975e671e4dbaa2bf0d751cba9e7d1797c9198bd04e95acc042bd87e6"
     },
     "ZH-ATC-自动转向控制.md": {
       "bytes": 2106,
@@ -1476,6 +1484,10 @@
     "ZH-TW-External-HUD-Panel-Layout(0).md": {
       "bytes": 1509,
       "hash": "0dc53b2c849a21bffe6f03989bd147390590e864d39a3253cc056700b8fe251f"
+    },
+    "ZH-TW-Kia-低速入彎跟隨.md": {
+      "bytes": 1397,
+      "hash": "e417e99813b6faf79f4a81e475bf94d9d24a22695c93a14b581098699043f24a"
     },
     "ZH-TW-LFA-按鈕模式(0).md": {
       "bytes": 1783,
@@ -2581,6 +2593,10 @@
       "bytes": 1190,
       "hash": "7397f2459c04d83fd3a76b1b900928db239dd71938ded4ba1456c283cf3fe082"
     },
+    "ZH-起亚低速入弯跟随.md": {
+      "bytes": 1400,
+      "hash": "312d0eeb35ed99ac6332ad5e4fb1c2c2c206bc92e933ca7058f1ab641e277d04"
+    },
     "ZH-超速照相触感反馈-(0).md": {
       "bytes": 1314,
       "hash": "0659a348c92e5dae6effbd02903356d5695e44c216f0f9d8052b5e414dd7d462"
@@ -2688,7 +2704,7 @@
   },
   "review": {
     "current": 31,
-    "needs_review": 136
+    "needs_review": 137
   },
   "schemaVersion": 1,
   "settings": {
@@ -5109,6 +5125,37 @@
       },
       "reviewStatus": "current",
       "semanticHash": "b11b2d7a9e4b1d1a8c8cc226ade4763a22651b1e2e2e760c14c067f985d4f22c"
+    },
+    "KiaTurnInAssist": {
+      "group": "STEER_FEEL",
+      "locales": {
+        "en": {
+          "anchor": "KiaTurnInAssist",
+          "factsHash": "60b2b8f4a7382d83df4a42477580cae1d098ae324c6e8897bd4dfc88dabadb60",
+          "page": "EN-Kia-low-speed-turn-response.md",
+          "reviewStatus": "needs_review"
+        },
+        "ko": {
+          "anchor": "KiaTurnInAssist",
+          "factsHash": "81bd24d9c303ff6564ba41386792d6f8364466cadce17d3de6b6f6fdf3de8f8f",
+          "page": "KO-기아-저속-회전-응답.md",
+          "reviewStatus": "needs_review"
+        },
+        "zh": {
+          "anchor": "KiaTurnInAssist",
+          "factsHash": "14f78f0eab8de2f9d2cf746ee9c8f7cc57eeb9d354b5ab9fbc98edff0dd95a25",
+          "page": "ZH-起亚低速入弯跟随.md",
+          "reviewStatus": "needs_review"
+        },
+        "zh-tw": {
+          "anchor": "KiaTurnInAssist",
+          "factsHash": "54eccf4bfcd1230c149ef372dc668a0c4b2be84203638108c49682717d94614f",
+          "page": "ZH-TW-Kia-低速入彎跟隨.md",
+          "reviewStatus": "needs_review"
+        }
+      },
+      "reviewStatus": "needs_review",
+      "semanticHash": "495e1fce6f7aa4b5758dceee66364e4c5a59b474be54011825a6728159cf6691"
     },
     "LaneChangeBsd": {
       "group": "STEER_LANECHANGE",

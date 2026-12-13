@@ -232,6 +232,7 @@ jobs:
             openpilot/selfdrive/controls/tests/test_hkg_phase1.py \
             openpilot/selfdrive/controls/tests/test_hkg_phase1_regression.py \
             openpilot/selfdrive/controls/tests/test_turn_in_response.py \
+            openpilot/selfdrive/controls/tests/test_kia_turn_in.py \
             openpilot/selfdrive/controls/tests/test_low_speed_steer_reserve.py \
             opendbc_repo/opendbc/car/hyundai/tests/test_low_speed_steer_reserve.py \
             openpilot/selfdrive/controls/tests/test_turn_accel.py \
