@@ -972,3 +972,27 @@ def test_ev9_ccnc_animation_cycle(ev9_cluster, side, check):
   assert (frames[0x161]["BACKGROUND"], frames[0x161]["CAR_CIRCLE"], frames[0x1ea]["LANE_CHANGING"]) == (1, 1, 0)
   assert f.send(animation={"LANE_CHANGING": 4})[0x1ea]["LANE_CHANGING"] == 4
   assert f.send(age=150_000_001)[0x1ea]["LANE_CHANGING"] == 0
+
+
+@pytest.mark.parametrize("enabled,active", [(False, True), (True, False), (True, True), (False, False)])
+def test_ev9_adas_stock_cruise_icon_only(enabled, active):
+  flags = HyundaiFlags.CANFD | HyundaiFlags.CANFD_HDA2 | HyundaiFlags.CANFD_HDA2_ALT_STEERING | HyundaiFlags.ANGLE_CONTROL | HyundaiFlags.EV
+  cp = SimpleNamespace(carFingerprint=hyundaicanfd.CAR.KIA_EV9, flags=flags, openpilotLongitudinalControl=False, pcmCruise=True)
+  bus = SimpleNamespace(ACAN=0, ECAN=1)
+  assert not hyundaicanfd.ev9_camera_cluster(cp)
+
+  def send():
+    packer = CANPacker("hyundai_canfd_generated")
+    frames = hyundaicanfd.create_steering_messages(packer, cp, bus, enabled, active, 0, 4., 17, True)
+    (addr, data, src), = frames
+    assert (addr, src, len(data)) == (0x110, 0, 32)
+    assert int.from_bytes(data[:2], "little") == hyundaicanfd.hkg_can_fd_checksum(addr, None, data)
+    return data, get_raw_value(data, packer.dbc.addr_to_msg[addr].sigs["LKA_ICON"])
+
+  data, icon = send()
+  assert icon == (2 if active else 1)
+  cp.carFingerprint = hyundaicanfd.CAR.KIA_EV6_PE
+  baseline, other_icon = send()
+  assert other_icon == (2 if enabled else 1)
+  assert data[2:4] == baseline[2:4] and data[5:] == baseline[5:]
+  assert (data[4] ^ baseline[4]) & 0x3f == 0

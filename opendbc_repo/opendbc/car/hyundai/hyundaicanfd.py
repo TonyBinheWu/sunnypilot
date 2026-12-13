@@ -246,7 +246,12 @@ def create_steering_messages(packer, CP, CAN, enabled, lat_active, apply_steer, 
 
   ret = []
   if angle_control:
-    icon_active = lat_active if ev9_camera_cluster(CP) else enabled
+    # With stock SCC the ADAS ECU owns the cluster bus. Only update the icon
+    # already carried in LKAS_ALT, never transmit a second set of cluster frames.
+    ev9_stock_adas = (getattr(CP, "carFingerprint", None) == CAR.KIA_EV9
+                      and CP.flags & HyundaiFlags.CANFD_HDA2 and CP.flags & HyundaiFlags.CANFD_HDA2_ALT_STEERING
+                      and not CP.openpilotLongitudinalControl and not CP.flags & HyundaiFlags.CAMERA_SCC)
+    icon_active = lat_active if ev9_camera_cluster(CP) or ev9_stock_adas else enabled
     values = {
       "LKA_MODE": 0,
       "LKA_ICON": 2 if icon_active else 1,

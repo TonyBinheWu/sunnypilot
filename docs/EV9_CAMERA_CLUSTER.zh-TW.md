@@ -1,6 +1,14 @@
 # Kia EV9 鏡頭端儀表驗證
 
-適用於 ADAS 鏡頭端的 EV9。沿用既有設定，無須為了圖示改接 ECU 或開啟 Camera SCC。
+先核對當次 carParams 的 CANFD_HDA2 與 openpilotLongitudinalControl。車型配備與設定選單不能單獨證明實際線束位置。
+
+## ADAS ECU 模式與原廠巡航
+
+EV9 使用 LKAS_ALT 時，既有 0x110 的 LKA_ICON 跟隨橫向介入狀態。原廠 ECU 掌管儀表，車機不另送 0x161、0x162、0x1E0 或 0x1EA。確認 0x110 欄位正確仍不足以驗證儀表亮起。需同時比對原廠匯流排的 0x12A、0x1E0 及 0x161 與儀表影像。此模式不提供下列鏡頭端疊圖。請勿為了顯示而變更接線設定或縱向控制。
+
+## ADAS 鏡頭端
+
+沿用既有設定，無須為了圖示改接 ECU 或開啟 Camera SCC。
 
 | 實際狀態 | 預期儀表行為 |
 | --- | --- |
