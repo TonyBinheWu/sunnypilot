@@ -10,7 +10,7 @@ from opendbc.can import CANDefine, CANParser
 from opendbc.car import Bus, create_button_events, structs, DT_CTRL
 from opendbc.car.common.conversions import Conversions as CV
 from opendbc.car.carlog import carlog
-from opendbc.car.hyundai.hyundaicanfd import CanBus, _fresh_cluster_rx
+from opendbc.car.hyundai.hyundaicanfd import CanBus, _fresh_cluster_rx, ev9_camera_cluster
 from opendbc.car.hyundai.navi_speedcam import SpeedcamPolicy
 from opendbc.car.hyundai.section_average import DISTANCE_SCALE as SECTION_DISTANCE_SCALE, SectionAverage
 from opendbc.car.hyundai.steering_touch import HyundaiSteeringTouch
@@ -1716,7 +1716,7 @@ class CarState(CarStateBase):
       pt_parser._add_message(EV_MODE_STATUS_MSG, math.nan, ignore_counter=True)
 
     cam_parser = CANParser(DBC[CP.carFingerprint][Bus.pt], [], CAN.CAM)
-    if CP.carFingerprint == CAR.KIA_SORENTO_2024 and CP.flags & HyundaiFlags.CAMERA_SCC:
+    if ev9_camera_cluster(CP) or (CP.carFingerprint == CAR.KIA_SORENTO_2024 and CP.flags & HyundaiFlags.CAMERA_SCC):
       # Optional camera lane measurements for the OEM display. Their absence or
       # counter gaps must not affect vehicle CAN health.
       cam_parser._add_message("CCNC_0x1B5", math.nan, ignore_counter=True)

@@ -435,6 +435,27 @@ def ev9_hud_stock(CS, now):
   return _fresh_cluster_rx(getattr(CS, "cp_cam", None), "ADRV_0x161", 0x161, now)
 
 
+def _ev9_animation(CS, CC, now, stock):
+  # Only mirror an actual maneuver phase. A turn desire alone is not a lane change.
+  out, md = CS.out, CS.modelV2
+  if (not stock or not _centering_display_active(out, CC.latActive) or not math.isfinite(out.vEgo) or out.vEgo <= 0
+      or md is None or md.meta.laneChangeState == LaneChangeState.off
+      or CC.hudControl.driverMonitoringAlert or str(CC.hudControl.visualAlert) != "none"
+      or stock["BACKGROUND"] in (4, 6) or stock["FCA_ICON"] or stock["FCA_ALT_ICON"] or stock["FCA_IMAGE"]
+      or stock["BCA_LEFT"] or stock["BCA_RIGHT"] or any(stock[f"ALERTS_{i}"] for i in range(1, 6))):
+    return 0
+  animation = _fresh_cluster_rx(CS.cp_cam, "ADRV_0x1ea", 0x1ea, now)
+  if animation and (animation["HDA_MODE2"] not in (0, 1, 2) or animation["AUTOLANECHANGE_MSG"]):
+    return 0
+  _, change = _sorento_lane_indications(CS, md.meta.desire.raw, now)
+  if change:
+    side = "LEFT" if change in (1, 3) else "RIGHT"
+    if ((out.rightBlinker if side == "LEFT" else out.leftBlinker)
+        or oem_bsd_indicator(getattr(CS, "cp_bsm", None), now, side)):
+      return 0
+  return change
+
+
 def create_ev9_hud(packer, CS, CAN, CC, now):
   stock = ev9_hud_stock(CS, now)
   if not stock:
@@ -453,6 +474,20 @@ def create_ev9_hud(packer, CS, CAN, CC, now):
              or stock["FCA_ICON"] or stock["FCA_ALT_ICON"] or stock["FCA_IMAGE"]
              or any(values[f"ALERTS_{i}"] for i in range(1, 6)))
   if not warning:
+    cruise = CC.enabled and CC.longActive
+    if not stock["BACKGROUND"] and (active or cruise):
+      values["BACKGROUND"] = _select_cluster_background(cruise, active, False, 0)
+    if cruise and not stock["CAR_CIRCLE"]:
+      values["CAR_CIRCLE"] = 1
+    change = _ev9_animation(CS, CC, now, stock)
+    if change:
+      side = "LEFT" if change in (1, 3) else "RIGHT"
+      if not stock[f"LCA_{side}_ARROW"]:
+        values[f"LCA_{side}_ARROW"] = 1
+      if change in (3, 4) and not (stock["LANE_LEFT"] or stock["LANE_RIGHT"]):
+        values[f"LANE_{side}"] = 1
+      if stock["LANELINE_LEFT_POSITION"] == stock["LANELINE_RIGHT_POSITION"] == 15:
+        values.update(_camera_lane_positions(CS.cp_cam, now))
     for side, blinker in (("LEFT", out.leftBlinker), ("RIGHT", out.rightBlinker)):
       if blinker and not stock[f"LCA_{side}_ARROW"]:
         values[f"LCA_{side}_ARROW"] = 1
@@ -461,7 +496,7 @@ def create_ev9_hud(packer, CS, CAN, CC, now):
     model = getattr(CS, "modelV2", None)
     if active and model is not None and model.timestampEof and 0 <= now - model.timestampEof <= 250_000_000:
       _white_observed_lanes(values, stock, CS, hud, now)
-      if (not out.steeringPressed and not (out.leftBlinker or out.rightBlinker or hud.leftLaneDepart or hud.rightLaneDepart)
+      if (not change and not out.steeringPressed and not (out.leftBlinker or out.rightBlinker or hud.leftLaneDepart or hud.rightLaneDepart)
           and not (values["BCA_LEFT"] or values["BCA_RIGHT"] or out.leftBlindspot or out.rightBlindspot)
           and len(model.laneLineProbs) == 4 and all(0.5 <= model.laneLineProbs[i] <= 1 for i in (1, 2))
           and values["LANELINE_LEFT"] == values["LANELINE_RIGHT"] == 2):
@@ -469,7 +504,7 @@ def create_ev9_hud(packer, CS, CAN, CC, now):
           values["CENTERLINE"] = 1
         if not (stock["LANELINE_CURVATURE"] or stock["LANELINE_CURVATURE_DIRECTION"]):
           values.update(_cluster_curve_fields(out.steeringAngleDeg) or {})
-    if CC.enabled and CC.longActive:
+    if cruise:
       speed = hud.setSpeed * (CV.MS_TO_KPH if CS.is_metric else CV.MS_TO_MPH)
       if not (stock["SETSPEED"] or stock["SETSPEED_HUD"] or stock["vSetDis"]) and hud.speedVisible and 0.5 <= speed <= 255:
         values.update(SETSPEED=3, SETSPEED_HUD=3, vSetDis=int(speed + 0.5))
@@ -1765,7 +1800,18 @@ def create_ccnc_messages(CP, packer, CAN, frame, CC, CS, hud_control,
           rx_counter = values.pop("COUNTER", None)
           values['LEFT_BLINK_HOLD'] = 1 if hold == 3 else 0
           values['RIGHT_BLINK_HOLD'] = 1 if hold == 4 else 0
-          _apply_cluster_lane_lines(values, CS, lat_active, desire)
+          if ev9_display:
+            # Preserve the existing physical lamp hold above, independent of the display.
+            source = _fresh_cluster_rx(camera, "ADRV_0x1ea", 0x1ea, now_nanos)
+            if not source:
+              values["LANE_CHANGING"] = 0
+            elif not source["LANE_CHANGING"]:
+              values["LANE_CHANGING"] = _ev9_animation(CS, CC, now_nanos, sorento_hud)
+            if (source and _centering_display_active(CS.out, lat_active)
+                and not (source["LANELINE_CURVATURE"] or source["LANELINE_CURVATURE_DIRECTION"])):
+              values.update(_cluster_curve_fields(CS.out.steeringAngleDeg))
+          else:
+            _apply_cluster_lane_lines(values, CS, lat_active, desire)
           _normalize_cluster_corner_objects(values)
           if scene_slots:
             _fill_cluster_scene(values, stock_neighbors, scene_slots, ccnc=False,

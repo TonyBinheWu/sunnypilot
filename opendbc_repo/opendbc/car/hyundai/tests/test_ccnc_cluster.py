@@ -790,6 +790,10 @@ def test_sorento_camera_lane_measurement_is_optional_and_display_only():
   state = cam.message_states[0x1b5]
   assert state.ignore_alive and state.ignore_counter
   assert 0x1b5 not in cam.dat
+  cp.carFingerprint = hyundaicanfd.CAR.KIA_EV9
+  cp.flags = int(HyundaiFlags.CANFD | HyundaiFlags.ANGLE_CONTROL)
+  state = CarState.get_can_parsers_canfd(parser_config, cp)[Bus.cam].message_states[0x1b5]
+  assert state.ignore_alive and state.ignore_counter
   cp.carFingerprint = hyundaicanfd.CAR.KIA_EV6
   assert 0x1b5 not in CarState.get_can_parsers_canfd(parser_config, cp)[Bus.cam].addresses
 
@@ -930,3 +934,41 @@ def test_ev9_ecu_harness_excluded(ev9_cluster):
   cp = ev9_cluster.cp
   cp.flags |= HyundaiFlags.CANFD_HDA2
   assert not hyundaicanfd.ev9_camera_cluster(cp)
+
+
+@pytest.mark.parametrize("side,check", [("left", 1), ("right", 2)])
+def test_ev9_ccnc_animation_cycle(ev9_cluster, side, check):
+  f = ev9_cluster
+  edge = side.upper()
+  f.model.meta.laneChangeDirection = side
+  setattr(f.state.out, side + "Blinker", True)
+  f.model.meta.laneChangeState = "preLaneChange"
+  stock = dict(LANELINE_LEFT_POSITION=15, LANELINE_RIGHT_POSITION=15)
+  lanes = dict(LEFT_POSITION=-1.2, RIGHT_POSITION=2.4, LEFT_QUAL=2, RIGHT_QUAL=3)
+  frames = f.send(hud=stock, lanes=lanes, animation={})
+  hud = frames[0x161]
+  assert (hud["BACKGROUND"], hud["CAR_CIRCLE"], hud["LCA_" + edge + "_ARROW"]) == (3, 0, 1)
+  assert (hud["LANELINE_LEFT_POSITION"], hud["LANELINE_RIGHT_POSITION"]) == (10, 20)
+  assert frames[0x1ea]["LANE_CHANGING"] == check and not hud["LANE_" + edge]
+  assert not (frames[0x1ea]["LEFT_BLINK_HOLD"] or frames[0x1ea]["RIGHT_BLINK_HOLD"])
+  setattr(f.state.out, side + "Blinker", False)
+  for phase in ("laneChangeStarting", "laneChangeFinishing"):
+    f.model.meta.laneChangeState = phase
+    frames = f.send(hud=stock, lanes=lanes, lane_age=150_000_001)
+    assert frames[0x161]["LANELINE_LEFT_POSITION"] == 15
+    assert frames[0x161]["LANE_" + edge] == 1 and not frames[0x161]["CENTERLINE"]
+    assert frames[0x1ea]["LANE_CHANGING"] == check + 2
+  setattr(f.state.out, side + "Blindspot", True)
+  assert f.send()[0x1ea]["LANE_CHANGING"] == 0
+  setattr(f.state.out, side + "Blindspot", False)
+  assert f.send(hud={"BACKGROUND": 6})[0x1ea]["LANE_CHANGING"] == 0
+  assert f.send(hud={}, animation={"HDA_MODE2": 5})[0x1ea]["LANE_CHANGING"] == 0
+  f.model.timestampEof -= 250_000_001
+  assert f.send(animation={})[0x1ea]["LANE_CHANGING"] == 0
+  f.model.timestampEof = f.now
+  f.model.meta.laneChangeState = "off"
+  f.control.enabled = f.control.longActive = True
+  frames = f.send()
+  assert (frames[0x161]["BACKGROUND"], frames[0x161]["CAR_CIRCLE"], frames[0x1ea]["LANE_CHANGING"]) == (1, 1, 0)
+  assert f.send(animation={"LANE_CHANGING": 4})[0x1ea]["LANE_CHANGING"] == 4
+  assert f.send(age=150_000_001)[0x1ea]["LANE_CHANGING"] == 0
