@@ -16,13 +16,13 @@
 다음 시작 시 적용. 자동 감지 또는 실제 배선에 맞게 선택하세요.
 
 <!-- CARROT:AUTO:BEGIN CanfdHDA2 -->
-<!-- CARROT:AUTO:SOURCE facts="deb14d09ba6573570618206dd21782fba6503fb9687d84d26b9c901b8bfc5d92" semantic="a4d30a9a469e9c7a3be9b5bb5943a92f33fce83e193ba0e774e932a8a536e295" review="needs_review" -->
+<!-- CARROT:AUTO:SOURCE facts="42a584c56d1016fab11b0add111309dd6d114b021496735f22cf50f491d5b096" semantic="2085f4c1dc1180442f86625f3b39cff059bb5f60c1f819977a69ce715c7abe74" review="needs_review" -->
 <!-- CARROT:SECTION:BEGIN OVERVIEW -->
 - **종류:** 선택
 - **기본값:** 자동 감지 (`2`)
-- **범위:** 카메라 (HDA1) (`0`) ~ 자동 감지 (`2`)
+- **범위:** ADAS 카메라 단자 (HDA1 및 HDA2) (`0`) ~ 자동 감지 (`2`)
 - **변경 단위:** `1`
-- **선택지:** `0` 카메라 (HDA1), `1` ADAS ECU (HDA2), `2` 자동 감지
+- **선택지:** `0` ADAS 카메라 단자 (HDA1 및 HDA2), `1` ADAS ECU 단자 (HDA2, 전용 케이블 필요), `2` 자동 감지
 - **메뉴:** 차량·하드웨어 \> CANFD·HDA
 <!-- CARROT:SECTION:END OVERVIEW -->
 <!-- CARROT:AUTO:END CanfdHDA2 -->
@@ -32,8 +32,8 @@
 <!-- CARROT:SECTION:BEGIN BEHAVIOR -->
 ### 동작
 
-- `0` — 현대·기아 CAN FD 차량을 HDA1 구성으로 처리합니다.
-- `1` — HDA2 CAN 버스 구성을 사용합니다.
+- `0` — HDA1과 HDA2 모두 카메라에 연결할 수 있습니다.
+- `1` — HDA2에서 전용 케이블로 ADAS ECU에 연결한 경우에만 선택합니다.
 - `2` — 관측한 LKAS 메시지와 길이로 CAN-FD 조향 하네스를 자동 감지합니다.
 <!-- CARROT:SECTION:END BEHAVIOR -->
 

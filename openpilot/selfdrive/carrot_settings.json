@@ -3173,27 +3173,27 @@
       "unit": 1,
       "tgroup": "啟動設定",
       "ttitle": "現代／起亞 CAN-FD 線束",
-      "tdescr": "下次啟動生效。可自動偵測，或依實際接線選攝影機或 ADAS ECU。",
+      "tdescr": "下次啟動生效。可自動偵測或依實際接線位置選擇。HDA2 也可接鏡頭端，接 ADAS ECU 端需特殊線材。",
       "control": "select",
       "options": {
         "ko": [
-          "카메라 (HDA1)",
-          "ADAS ECU (HDA2)",
+          "ADAS 카메라 단자 (HDA1 및 HDA2)",
+          "ADAS ECU 단자 (HDA2, 전용 케이블 필요)",
           "자동 감지"
         ],
         "en": [
-          "Camera (HDA1)",
-          "ADAS ECU (HDA2)",
+          "ADAS camera (HDA1 & HDA2)",
+          "ADAS ECU (HDA2, special cable required)",
           "Automatic"
         ],
         "zh": [
-          "摄像头 (HDA1)",
-          "ADAS ECU (HDA2)",
+          "ADAS 摄像头端（HDA1&HDA2）",
+          "ADAS ECU 端（HDA2+需特殊线材）",
           "自动检测"
         ],
         "zh-tw": [
-          "攝影機（HDA1）",
-          "ADAS ECU（HDA2）",
+          "ADAS 鏡頭端（HDA1&HDA2）",
+          "ADAS ECU 端（HDA2+需特殊線材）",
           "自動偵測"
         ]
       }

@@ -111,7 +111,7 @@
       "kind": "bundle",
       "source": "src/entries/intro.js",
       "path": "js/generated/intro.js",
-      "hash": "040122c60f526a4d073064e9c30cb3e2497ca38c7d334fdd5d78a8bc8bc5c6ed"
+      "hash": "0dd6c7543f5884df763f4233061e52a2379a5c30c7370a3bcadf2ba23a3ba84c"
     },
     {
       "id": "design-tokens.styles",

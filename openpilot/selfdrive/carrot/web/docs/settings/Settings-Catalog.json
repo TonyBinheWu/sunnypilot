@@ -1,7 +1,7 @@
 {
-  "catalogCommit": "ed9395e5f2373bda20c8ef464b93cd88ac28bfaf",
-  "contentHash": "827d8d488e46fcc6084dfe0bf96216125e785b17958bfc700b793efe0bcb8a51",
-  "generatedAt": "2026-12-12T15:40:59Z",
+  "catalogCommit": "7ad93150c854f0b62ecb72c5739dcba334679e3b",
+  "contentHash": "8f1ee75ef81989b6b188e165b6304fb2b0ee88f4be28f28bd1e5c40856009b6a",
+  "generatedAt": "2026-12-13T14:26:16Z",
   "locales": [
     "ko",
     "en",
@@ -294,8 +294,8 @@
       "hash": "c259263b066ff8622f805521d3fa729514c5f8e1b948a8d4dfabbe76ef622750"
     },
     "EN-Hyundai-CAN-FD-harness.md": {
-      "bytes": 2132,
-      "hash": "aa4fab38b7961db3f3ccfa67c8c723e0a184b2204e49557b129a84c4a0e1c41e"
+      "bytes": 2198,
+      "hash": "188802784d599128ad3030b48c612be0261ee96ed02a9cf2bc19223cc8eae8a9"
     },
     "EN-Hyundai-Kia-four-family-steering-and-curve-assist.md": {
       "bytes": 4975,
@@ -1338,8 +1338,8 @@
       "hash": "218029d27f32811bdf611ebd37608ab9c8908c960eb55ceea70092e1cccdefff"
     },
     "KO-현대-CAN-FD-배선.md": {
-      "bytes": 2215,
-      "hash": "7ea35daeb7a2e507a941175599935397802d1fbdeb626665e9c025bc68866d98"
+      "bytes": 2323,
+      "hash": "0642584f41c92012dd0e8dc2727074a6265737e0e808eb37e56884699cd6db84"
     },
     "KO-현대·기아-4차종-조향·커브-보조.md": {
       "bytes": 5131,
@@ -1802,8 +1802,8 @@
       "hash": "a86052230da99541edab4f7ab0e1e266c82b108819bcdacdb02513fb2187642a"
     },
     "ZH-TW-現代-起亞-CAN-FD-線束.md": {
-      "bytes": 2037,
-      "hash": "1d033933d91a02773b7824efd51e89a440dd2c693325a0514381f50120041de6"
+      "bytes": 2138,
+      "hash": "c077f3cb9e889d4a2e03c9eef5ee47a27266648d4868a35766e4d2143d7a1ec6"
     },
     "ZH-TW-現代起亞四車系轉向與彎道輔助.md": {
       "bytes": 4299,
@@ -2490,8 +2490,8 @@
       "hash": "a0b04efea9ac9f352156695f20d8c890f4b4e3b75bfb7ab67d0d56976ec72d76"
     },
     "ZH-现代-CAN-FD-线束.md": {
-      "bytes": 1242,
-      "hash": "7d2328b8961705c1061f69ef3a4252659fb67119aabb0654296a6539173259ce"
+      "bytes": 1297,
+      "hash": "5f253a769bd7ab4f48c37c49d2f3a22a7e76a771ef713e163aa82e5afae62379"
     },
     "ZH-现代-仅配备-LDWS-的车辆-(0).md": {
       "bytes": 1101,
@@ -3348,31 +3348,31 @@
       "locales": {
         "en": {
           "anchor": "CanfdHDA2",
-          "factsHash": "22a2320b9fd773663ac7a5c59fb0daab7bd17d257a2cc7fb34f353ecea3fe96d",
+          "factsHash": "d10ef5d191daf02a5ce18edc161332dede2a9d9e025b6c3982f0c51202ed8ee5",
           "page": "EN-Hyundai-CAN-FD-harness.md",
           "reviewStatus": "needs_review"
         },
         "ko": {
           "anchor": "CanfdHDA2",
-          "factsHash": "deb14d09ba6573570618206dd21782fba6503fb9687d84d26b9c901b8bfc5d92",
+          "factsHash": "42a584c56d1016fab11b0add111309dd6d114b021496735f22cf50f491d5b096",
           "page": "KO-현대-CAN-FD-배선.md",
           "reviewStatus": "needs_review"
         },
         "zh": {
           "anchor": "CanfdHDA2",
-          "factsHash": "3b7c615d1cb302e45c1e60749d96cec68d48356e74259fcf95a27c8a809a23e0",
+          "factsHash": "ba16338e6a2c3f8c2443bb25c9da43e7db25941feeb6bc7b35dc3c3b555f34d3",
           "page": "ZH-现代-CAN-FD-线束.md",
           "reviewStatus": "needs_review"
         },
         "zh-tw": {
           "anchor": "CanfdHDA2",
-          "factsHash": "7449d8c151a34093f9d66e796a6f080ddfa2131c5329e1e558d2c378a95c75ff",
+          "factsHash": "720945b5cecaf2b582d562775f08a35b392db002ddcd2bdb45a287cb74da3a7c",
           "page": "ZH-TW-現代-起亞-CAN-FD-線束.md",
           "reviewStatus": "needs_review"
         }
       },
       "reviewStatus": "needs_review",
-      "semanticHash": "a4d30a9a469e9c7a3be9b5bb5943a92f33fce83e193ba0e774e932a8a536e295"
+      "semanticHash": "2085f4c1dc1180442f86625f3b39cff059bb5f60c1f819977a69ce715c7abe74"
     },
     "CarrotTireTrajectory": {
       "group": "DISP_PATH",

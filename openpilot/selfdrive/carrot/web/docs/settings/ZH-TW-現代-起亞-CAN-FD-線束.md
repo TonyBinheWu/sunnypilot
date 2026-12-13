@@ -13,16 +13,16 @@
 
 `CanfdHDA2`
 
-下次啟動生效。可自動偵測，或依實際接線選攝影機或 ADAS ECU。
+下次啟動生效。可自動偵測或依實際接線位置選擇。HDA2 也可接鏡頭端，接 ADAS ECU 端需特殊線材。
 
 <!-- CARROT:AUTO:BEGIN CanfdHDA2 -->
-<!-- CARROT:AUTO:SOURCE facts="7449d8c151a34093f9d66e796a6f080ddfa2131c5329e1e558d2c378a95c75ff" semantic="a4d30a9a469e9c7a3be9b5bb5943a92f33fce83e193ba0e774e932a8a536e295" review="needs_review" -->
+<!-- CARROT:AUTO:SOURCE facts="720945b5cecaf2b582d562775f08a35b392db002ddcd2bdb45a287cb74da3a7c" semantic="2085f4c1dc1180442f86625f3b39cff059bb5f60c1f819977a69ce715c7abe74" review="needs_review" -->
 <!-- CARROT:SECTION:BEGIN OVERVIEW -->
 - **型別:** 選擇
 - **預設值:** 自動偵測 (`2`)
-- **範圍:** 攝影機（HDA1） (`0`) ~ 自動偵測 (`2`)
+- **範圍:** ADAS 鏡頭端（HDA1&HDA2） (`0`) ~ 自動偵測 (`2`)
 - **步長:** `1`
-- **選項:** `0` 攝影機（HDA1）, `1` ADAS ECU（HDA2）, `2` 自動偵測
+- **選項:** `0` ADAS 鏡頭端（HDA1&HDA2）, `1` ADAS ECU 端（HDA2+需特殊線材）, `2` 自動偵測
 - **選單:** 車輛與硬體 \> CANFD·HDA
 <!-- CARROT:SECTION:END OVERVIEW -->
 <!-- CARROT:AUTO:END CanfdHDA2 -->
@@ -32,8 +32,8 @@
 <!-- CARROT:SECTION:BEGIN BEHAVIOR -->
 ### 運作方式
 
-- `0` — 將 Hyundai／Kia CAN FD 車輛視為 HDA1 配置。
-- `1` — 使用 HDA2 CAN 匯流排配置。
+- `0` — HDA1 和 HDA2 都可以接在前方鏡頭。
+- `1` — 僅限使用特殊線材接到 ADAS ECU 的 HDA2 車輛。
 - `2` — 根據實際收到的 LKAS 訊息與長度，自動辨識 CAN-FD 轉向線束。
 <!-- CARROT:SECTION:END BEHAVIOR -->
 

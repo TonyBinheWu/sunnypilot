@@ -16,13 +16,13 @@
 启动时生效。可自动检测或选择实际连接的线束。
 
 <!-- CARROT:AUTO:BEGIN CanfdHDA2 -->
-<!-- CARROT:AUTO:SOURCE facts="3b7c615d1cb302e45c1e60749d96cec68d48356e74259fcf95a27c8a809a23e0" semantic="a4d30a9a469e9c7a3be9b5bb5943a92f33fce83e193ba0e774e932a8a536e295" review="needs_review" -->
+<!-- CARROT:AUTO:SOURCE facts="ba16338e6a2c3f8c2443bb25c9da43e7db25941feeb6bc7b35dc3c3b555f34d3" semantic="2085f4c1dc1180442f86625f3b39cff059bb5f60c1f819977a69ce715c7abe74" review="needs_review" -->
 <!-- CARROT:SECTION:BEGIN OVERVIEW -->
 - **类型:** 选择
 - **默认值:** 自动检测 (`2`)
-- **范围:** 摄像头 (HDA1) (`0`) ~ 自动检测 (`2`)
+- **范围:** ADAS 摄像头端（HDA1&HDA2） (`0`) ~ 自动检测 (`2`)
 - **步长:** `1`
-- **选项:** `0` 摄像头 (HDA1), `1` ADAS ECU (HDA2), `2` 自动检测
+- **选项:** `0` ADAS 摄像头端（HDA1&HDA2）, `1` ADAS ECU 端（HDA2+需特殊线材）, `2` 自动检测
 - **菜单:** 车辆与硬件 \> CANFD·HDA
 <!-- CARROT:SECTION:END OVERVIEW -->
 <!-- CARROT:AUTO:END CanfdHDA2 -->

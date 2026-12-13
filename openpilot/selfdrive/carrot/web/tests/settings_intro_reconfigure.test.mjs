@@ -56,3 +56,16 @@ test('unavailable or moving state produces a localized hint without opening or r
   mockGlobal(t,'appAlert',async message=>messages.push(message));
   await openSetupGuide();assert.equal(opened,false);assert.match(messages[0],/Park/);
 });
+
+test('CAN-FD choices describe the connector and keep the catalog values in every language',()=>{
+  const ctx=vm.createContext({});
+  vm.runInContext(readFileSync(new URL('../src/features/intro/i18n.js',import.meta.url),'utf8'),ctx);
+  const catalog=JSON.parse(readFileSync(new URL('../../../carrot_settings.json',import.meta.url),'utf8'));
+  const harness=catalog.params.find(p=>p.name==='CanfdHDA2');
+  assert.equal(harness.default,2);
+  assert.deepEqual(harness.options['zh-tw'],['ADAS 鏡頭端（HDA1&HDA2）','ADAS ECU 端（HDA2+需特殊線材）','自動偵測']);
+  for(const [lang,options] of Object.entries(harness.options)){
+    const {hda1,hda2,hdaAuto}=ctx.CarrotIntroI18n[lang];
+    assert.deepEqual([hda1,hda2,hdaAuto],options);
+  }
+});
