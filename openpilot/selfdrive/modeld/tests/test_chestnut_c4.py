@@ -1,5 +1,6 @@
 """Offline C4 transport, direct-supply consent and worker regressions. No hardware required."""
 import io
+from contextlib import nullcontext
 import mmap
 import os
 import threading
@@ -403,7 +404,7 @@ def test_native_chestnut_watchdog(tmp_path):
   subprocess.run(['gcc', '-O2', '-Wall', '-Wextra', '-Werror', here.parent/'chestnut_sample.c',
                   here/'chestnut_mock.c', '-pthread', '-Wl,--wrap=libusb_control_transfer', '-o', fake], check=True)
   for mode, reason in enumerate(('', 'USB status (-4)', 'sample us', 'mV (11899)', 'board mW (121000)',
-                                 'mA (0)', 'supply fault', 'USB status (2)', '', 'mV (11899)', 'USB status (-7)', 'poll clock')):
+                                 'mA (0)', 'supply fault', 'USB status (2)', '', 'mV (11899)', 'USB status (-7)', 'poll clock', 'USB status (-4)', '')):
     trip = tmp_path/f'trip-{mode}'
     proc = subprocess.run([fake, str(mode), trip, tmp_path/'bus'], timeout=3)
     assert proc.returncode == (78 if reason else 0)
@@ -434,7 +435,7 @@ def test_fp8_link_frame_size_and_tail(c4, monkeypatch, link, free_mb, block):
   def check():
     assert not pending
     samples.append(len(copies))
-  monitor = SimpleNamespace(link_mbps=link, cap=100, check=check)
+  monitor = SimpleNamespace(link_mbps=link, cap=100, check=check, transfer_slot=nullcontext)
   inference._guarded_upload(io.BytesIO(data), len(data), submit, sync, monitor)
   assert buffers and len(buffers) == 2
   assert copies == [(0, block), (block, block), (2*block, 16)]
@@ -447,7 +448,7 @@ def test_guarded_fp8_transfer_never_replays_a_failed_chunk(c4, monkeypatch, fail
   ticks = [0.]
   monkeypatch.setattr(inference, 'time', SimpleNamespace(monotonic=lambda: ticks[0]))
   seen = []
-  monitor = SimpleNamespace(link_mbps=480 if failure == 'link' else 5000, cap=100, check=lambda: None)
+  monitor = SimpleNamespace(link_mbps=480 if failure == 'link' else 5000, cap=100, check=lambda: None, transfer_slot=nullcontext)
   def sync():
     ticks[0] += .022
     if failure == 'usb':
@@ -522,3 +523,16 @@ def test_powered_park_saves_only_with_two_fresh_checks(c4, monkeypatch, fresh):
       policy.save_direct_rating(params, 180)
     assert not policy.PROFILE.exists()
   assert len(checks) == len(fresh)
+
+
+def test_native_copy_slot_releases_on_error_and_fails_closed(c4):
+  released = []
+  monitor = object.__new__(guard.NativeMonitor)
+  monitor.lib = SimpleNamespace(chestnut_begin_copy=lambda: 0, chestnut_end_copy=lambda: released.append(True))
+  with pytest.raises(TimeoutError), monitor.transfer_slot():
+    raise TimeoutError
+  assert released == [True]
+  monitor.lib.chestnut_begin_copy = lambda: -1
+  with pytest.raises(guard.PowerFault), monitor.transfer_slot():
+    pytest.fail('no copy while telemetry is overdue')
+  assert guard.TRIP.exists() and released == [True]

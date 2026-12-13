@@ -5,6 +5,7 @@ import os
 import stat
 import struct
 import atexit
+from contextlib import contextmanager
 import time
 from pathlib import Path
 from typing import NamedTuple
@@ -283,10 +284,22 @@ class NativeMonitor:
     lib.chestnut_latest.argtypes = [ctypes.POINTER(ctypes.c_int)] * 2
     lib.chestnut_latest.restype = ctypes.c_int64
     lib.chestnut_stop.restype = None
+    lib.chestnut_begin_copy.restype = ctypes.c_int
+    lib.chestnut_end_copy.restype = None
     self.lib = lib
     if lib.chestnut_start(handle, os.fsencode(TRIP), os.fsencode(USBGPU_BUS_LOCK_PATH), direct):
       raise PowerFault('native monitor startup failed')
     atexit.register(lib.chestnut_stop)
+
+  @contextmanager
+  def transfer_slot(self):
+    if self.lib.chestnut_begin_copy():
+      latch_trip()
+      raise PowerFault('cannot reserve upload interval')
+    try:
+      yield
+    finally:
+      self.lib.chestnut_end_copy()
 
   def latest(self):
     mv, ma = ctypes.c_int(), ctypes.c_int()
@@ -422,6 +435,7 @@ def attach(device, cap):
       monitor = NativeMonitor(usb.handle, direct)
       guard = PowerGuard(cap, monitor.latest, read_cap, lower_cap, metrics=lambda: smu_metrics(smu), direct=direct)
       guard.link_mbps = link.speed_mbps
+      guard.transfer_slot = monitor.transfer_slot
       return guard
     return PowerGuard(cap, sample, read_cap, lower_cap, metrics=lambda: smu_metrics(smu), rating=socket_rating(), meter=socket_sample)
   except PowerFault:

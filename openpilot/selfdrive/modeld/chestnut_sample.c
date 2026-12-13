@@ -14,6 +14,7 @@
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_t thread;
 static atomic_int running;
+static atomic_int copying, polling;
 static int bus = -1;
 static char trip_path[256];
 static libusb_device_handle *handle;
@@ -71,6 +72,30 @@ static void poll_supply(void) {
   }
 }
 
+// Only the single model owner submits weight blocks. Never make power checks
+// depend on a Python callback, the GIL, or a GPU fence making progress.
+static void pause_briefly(void) {
+  struct timespec delay = {.tv_nsec = 100000};
+  nanosleep(&delay, NULL);
+}
+
+int chestnut_begin_copy(void) {
+  int64_t start = now_ns();
+  while (atomic_load(&running)) {
+    if (atomic_exchange(&copying, 1)) return -1;
+    if (!atomic_load(&polling)) return 0;
+    atomic_store(&copying, 0);
+    int64_t now = now_ns();
+    if (now <= 0 || now < start || now-start >= 25000000) return -1;
+    pause_briefly();
+  }
+  return -1;
+}
+
+void chestnut_end_copy(void) {
+  atomic_store(&copying, 0);
+}
+
 static void *monitor(void *unused) {
   (void)unused;
   // Linux nice applies to this thread only. Leave realtime control threads ahead.
@@ -81,7 +106,17 @@ static void *monitor(void *unused) {
     // success still cannot refresh the sample until a <=5 ms read arrives.
     struct timespec delay = {.tv_nsec = 10000000};
     while (nanosleep(&delay, &delay) < 0 && errno == EINTR) {}
+    atomic_store(&polling, 1);
+    // Let one short DMA finish. A stuck transfer loses its reservation after
+    // 4 ms. The monitor then polls regardless and keeps the original deadlines.
+    int64_t begin = now_ns();
+    while (atomic_load(&copying)) {
+      int64_t now = now_ns();
+      if (now <= 0 || now < begin || now-begin >= 4000000) break;
+      pause_briefly();
+    }
     if (atomic_load(&running)) poll_supply();
+    atomic_store(&polling, 0);
   }
   return NULL;
 }

@@ -135,7 +135,6 @@ def _guarded_upload(source, nbytes, copy, synchronize, guard):
   next_log = 256 << 20
   def fence():
     nonlocal last_check, completed, next_log
-    synchronize()
     completed = min(nbytes, completed + block)
     now = time.monotonic()
     # A check here runs only after the previous DMA has released its source.
@@ -152,7 +151,9 @@ def _guarded_upload(source, nbytes, copy, synchronize, guard):
     nonlocal slowest
     assert offset == completed
     begin = time.monotonic()
-    copy(offset, view)
+    with guard.transfer_slot():
+      copy(offset, view)
+      synchronize()
     slowest = max(slowest, time.monotonic() - begin)
 
   try:
@@ -163,7 +164,7 @@ def _guarded_upload(source, nbytes, copy, synchronize, guard):
   elapsed = time.monotonic() - started
   if elapsed > 0:
     guard.upload_mbps = round(nbytes * 8 / elapsed / 1e6, 1)
-    print(f'lat2v FP8 upload {guard.upload_mbps} Mbit/s including reads and fences, slowest submit {slowest*1000:.2f} ms',
+    print(f'lat2v FP8 upload {guard.upload_mbps} Mbit/s including reads and fences, slowest block including fence {slowest*1000:.2f} ms',
           file=sys.stderr, flush=True)
 
 
