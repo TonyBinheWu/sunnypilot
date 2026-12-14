@@ -35,23 +35,14 @@ def test_display_packet_reads_do_not_start_detector_workers():
   subprocess.run([sys.executable, '-c', dedent(source)], cwd=Path(__file__).resolve().parents[4], check=True)
 
 
-@pytest.mark.parametrize('compact', [False, True])
-def test_vehicle_detector_uses_only_the_onboard_cpu(monkeypatch, compact):
-  exists = Path.exists
-  monkeypatch.setattr(Path, 'exists', lambda path: path == Path('/TICI') or exists(path))
-  detector = scene_objects.create_detector(compact=compact)
-  assert type(detector) is yolo.YoloDetector
-  assert detector.last_backend == 'cpu'
-  assert detector.session.get_providers() == ['CPUExecutionProvider']
-
-
 @pytest.mark.parametrize('compact,threads', [(False, 2), (True, 1)])
-def test_vehicle_detector_falls_back_to_onboard_efficientdet(monkeypatch, compact, threads):
-  fallback = Mock()
-  monkeypatch.setattr(yolo, 'YoloDetector', Mock(side_effect=RuntimeError('cannot load model')))
-  monkeypatch.setattr(scene_objects, 'RoadDetector', fallback)
-  assert scene_objects.create_detector(compact=compact) is fallback.return_value
-  fallback.assert_called_once_with(threads=threads)
+def test_scene_worker_never_starts_cpu_yolo(monkeypatch, compact, threads):
+  local, forbidden = Mock(), Mock(side_effect=AssertionError('CPU YOLO is disabled'))
+  monkeypatch.setattr(yolo, 'YoloDetector', forbidden)
+  monkeypatch.setattr(scene_objects, 'RoadDetector', local)
+  assert scene_objects.create_detector(compact=compact) is local.return_value
+  local.assert_called_once_with(threads=threads)
+  forbidden.assert_not_called()
 
 
 def test_c3x_yields_when_cpu_pool_is_busy_and_returns_on_fresh_headroom():

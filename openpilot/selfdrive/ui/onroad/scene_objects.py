@@ -59,13 +59,9 @@ def camera_boxes(boxes, viewport):
 
 
 def create_detector(*, compact=False):
-  import logging
-  from openpilot.selfdrive.ui.onroad.scene_yolox import ROAD_INPUT, YoloDetector
-  try:
-    return YoloDetector(side=ROAD_INPUT, adapt_to_budget=True) if compact else YoloDetector()
-  except Exception as exc:  # ONNX Runtime has independent native load/graph exception types.
-    logging.getLogger(__name__).warning('YOLOX unavailable; using EfficientDet: %s', exc)
-    return RoadDetector(threads=1 if compact else 2)
+  # The scene process never owns Chestnut. Keep YOLO out of this CPU worker,
+  # including during USB recovery and when the selected GPU model is unavailable.
+  return RoadDetector(threads=1 if compact else 2)
 
 
 class RoadDetector:

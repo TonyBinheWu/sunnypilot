@@ -1,0 +1,120 @@
+"""GPU-only offline replay. No device discovery, camera, publisher or actuator."""
+import argparse
+from collections import Counter
+import json
+from pathlib import Path
+import time
+
+from openpilot.selfdrive.modeld.yolo_tw_shadow import MS, Shadow
+
+
+def overlay(image, record):
+  import cv2
+  out = image.copy()
+  h, w = out.shape[:2]
+  for obs in record.get('observations', []):
+    x, y, a, b = obs['box']
+    left, top = max(0, int(x*w)), max(0, int(y*h))
+    label = obs.get('trend', obs['kind']) + ' ' + obs.get('lamp', '')
+    color = (40, 205, 255) if 'trend' in obs else (205, 225, 80)
+    cv2.rectangle(out, (left, top), (int((x+a)*w), int((y+b)*h)), color, 2)
+    cv2.putText(out, label, (left, max(18, top-5)), cv2.FONT_HERSHEY_SIMPLEX, .5, color, 1, cv2.LINE_AA)
+  cv2.putText(out, 'SHADOW / IMAGE ONLY', (8, h-12), cv2.FONT_HERSHEY_SIMPLEX, .55, (255, 255, 255), 2)
+  return out
+
+
+def longitudinal_summary(records):
+  """Compare recorded planner targets by observation, without generating a target."""
+  from math import isfinite
+  groups = {}
+  for row in records:
+    if 'recorded_a_target' not in row or 'road' not in row.get('cost_ms', {}):
+      continue
+    accel = row['recorded_a_target']
+    if not isfinite(accel):
+      continue
+    tags = {item['trend'] for item in row['observations'] if 'trend' in item}
+    for tag in tags or {'no_trend'}:
+      group = groups.setdefault(tag, dict(samples=0, negative=0, mean_mps2=0.))
+      group['samples'] += 1
+      group['negative'] += int(accel < 0)
+      group['mean_mps2'] += (accel - group['mean_mps2']) / group['samples']
+  return groups
+
+
+def replay(source, output, construction):
+  if Path('/TICI').exists():
+    raise RuntimeError('desktop replay only')
+  from tinygrad import Device, Tensor
+  if Device.DEFAULT != 'CUDA':
+    raise RuntimeError('desktop replay requires CUDA')
+  import numpy as np
+  import cv2
+  from openpilot.selfdrive.modeld.yolo_tw_gpu import build
+  paths = sorted(source.glob('*.npz'))
+  if not paths:
+    raise ValueError('no recordings')
+  output.mkdir(parents=True, exist_ok=False)
+  stats, times, events = Counter(), {}, Counter()
+  shadow = None
+  with (output / 'shadow.jsonl').open('x', encoding='utf8') as log:
+    for path in paths:
+      with np.load(path, allow_pickle=False) as sample:
+        frames = sample['nv12']
+        frame, eof, published, deadline = (int(sample[k]) for k in ('frame', 'eof', 'published', 'deadline'))
+        calibration = str(sample['calibration'].item())
+        if frames.ndim != 3 or frames.shape[0] != 2 or frames.dtype != np.uint8 or frames.shape[1] % 3 or frames.shape[2] % 2:
+          raise ValueError('require two packed NV12 cameras')
+        if shadow is None:
+          shape = frames.shape
+          _, rows, w = shape
+          h = rows * 2 // 3
+          heads = {'road': build(w, h, w, h, h//2)}
+          if construction:
+            heads['construction'] = build(w, h, w, h, h//2, construction=True)
+          warm = Tensor(np.zeros((2, rows*w), dtype=np.uint8)).realize()
+          budgets = {}
+          for name, detect in heads.items():
+            costs = []
+            for _ in range(10):
+              start = time.perf_counter_ns()
+              detect(warm)
+              costs.append((time.perf_counter_ns()-start)/MS)
+            budgets[name] = max(costs[3:])*1.25
+            times[name] = []
+          shadow = Shadow(heads, budgets)
+        if shape != frames.shape:
+          raise ValueError('new recording required after camera layout change')
+        resident = Tensor(frames.reshape(2, -1)).realize()
+        Device[Device.DEFAULT].synchronize()
+        image = cv2.cvtColor(frames[0], cv2.COLOR_YUV2BGR_NV12)
+        record = shadow.observe(frame=frame, eof=eof, published=published, deadline=deadline, calibration=calibration,
+                                resident=resident, image=image, healthy=True, clock=time.perf_counter_ns)
+        stats[record.get('skip', 'processed')] += 1
+        if construction and 'cost_ms' in record and 'construction' not in record['cost_ms']:
+          stats['construction_deferred'] += 1
+        for name, ms in record.get('cost_ms', {}).items():
+          times[name].append(ms)
+        for item in record.get('observations', []):
+          events[item.get('trend', item['kind'])] += 1
+        if 'skip' not in record:
+          if not cv2.imwrite(str(output / f'{frame}.jpg'), overlay(image, record)):
+            raise OSError('cannot write preview')
+        row = dict(frame=frame, eof=eof, calibration=calibration, primary_ms=(published-eof)/MS)
+        row.update(record)
+        if 'a_target' in sample and 'road' in record.get('cost_ms', {}):
+          row['recorded_a_target'] = float(sample['a_target'])
+        log.write(json.dumps(row, allow_nan=False) + '\n')
+  with (output / 'shadow.jsonl').open(encoding='utf8') as log:
+    comparison = longitudinal_summary(map(json.loads, log))
+  return dict(frames=stats, observations=events, recorded_targets=comparison,
+              p95_ms={k: float(np.percentile(v, 95)) for k, v in times.items() if v})
+
+
+if __name__ == '__main__':
+  parser = argparse.ArgumentParser(description=__doc__)
+  parser.add_argument('source', type=Path)
+  parser.add_argument('output', type=Path)
+  parser.add_argument('--construction', action='store_true')
+  args = parser.parse_args()
+  print(json.dumps(replay(args.source, args.output, args.construction), indent=2))
