@@ -363,8 +363,13 @@ class HudRenderer(Widget):
       text, state = ui_state.jetlink_badge
     if getattr(ui_state, 'usbgpu_recovery_badge', None) and not ui_state.usbgpu_active:
       text, state = ui_state.usbgpu_recovery_badge
-    if state == "active" and ui_state.egpu_label:
-      text = ui_state.egpu_label
+    if (not ui_state.local_fallback and
+        (state == "active" and ui_state.usbgpu_active or
+         state == "ready" and not any(getattr(ui_state, key, None) for key in
+                                      ('jetlink_badge', 'usbgpu_delivery_badge', 'usbgpu_recovery_badge')))):
+      from openpilot.selfdrive.ui.onroad.scene_instruments import graphics_card
+      graphics_card(rect, state == "active", compact=False, right=rect.x + rect.width - UI_CONFIG.border_size - UI_CONFIG.button_size - 24)
+      return
     if ui_state.local_fallback:
       text, state = tr("Switched to local model"), 'loading'
     color = {

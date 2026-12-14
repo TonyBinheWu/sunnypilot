@@ -59,8 +59,7 @@ def camera_boxes(boxes, viewport):
 
 
 def create_detector(*, compact=False):
-  # The scene process never owns Chestnut. Keep YOLO out of this CPU worker,
-  # including during USB recovery and when the selected GPU model is unavailable.
+  # The primary scene detector stays independent of the optional display preview.
   return RoadDetector(threads=1 if compact else 2)
 
 
@@ -568,6 +567,7 @@ def main():
   previous_pair = None
   next_lens = 0
   signal_samples = {}
+  preview = None
   while True:
     started = time.monotonic()
     if started >= next_cluster_check:
@@ -588,6 +588,8 @@ def main():
     for _ in lenses:
       if budget is not None:
         sm.update(0)
+        if preview is not None and preview.pool is not None:
+          preview.tick(sm)
         if not sm.valid['deviceState'] or not budget.available(sm['deviceState'].cpuUsagePercent,
                                                               sm.logMonoTime['deviceState'] * 1e-9, time.monotonic()):
           break
@@ -602,6 +604,11 @@ def main():
         del frame
         continue
       paint_model = sm['modelV2'] if compact and frame.name == 'road' and sm.valid['modelV2'] and sm.alive['modelV2'] else None
+      if compact and cores and sm.valid['modelV2'] and sm['modelV2'].visionCompute == 'usbGpu':
+        if preview is None:
+          from openpilot.selfdrive.ui.onroad.scene_yolo_preview import Preview
+          preview = Preview(cores)
+        preview.tick(sm, frame)
       inference_start = time.monotonic()
       tracks, unplaced = lens.classify(frame, detector)
       observations.append((frame, tracks, unplaced))

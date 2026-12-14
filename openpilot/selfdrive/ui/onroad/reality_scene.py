@@ -975,40 +975,35 @@ def draw_scene_instruments(rect, state, layout):
     state.scc_monitor_frame = state.started_frame
   data = driving_intent(state.sm, now, state.started_frame, scc_monitor=state.scc_monitor)
   small = rect.width < 1000
-  rail = (rl.Rectangle(rect.x + 8, rect.y + rect.height * .31, min(108, rect.width * .22), rect.height * .66) if small else
-          rl.Rectangle(rect.x, rect.y, rect.width * .22, rect.height))
-  rl.draw_rectangle_rounded(rail, .15 if small else .03, 4, tint(0x081421, alpha=243))
-  for i in range(2):
-    band = rl.Rectangle(rail.x+rail.width*.045, rail.y+rail.height*(.405 + i*(.27 if small else .20)),
-                        rail.width*.91, rail.height*(.255 if small else .195))
-    rl.draw_rectangle_rounded(band, .22, 4, tint(0x14283B))
   factor = 1 if state.is_metric else .621371
 
   def number(key):
     return str(round(data[key] * factor)) if data[key] is not None else '—'
 
-  def row(text, y, height, size, color, dx=0):
-    x = max(rail.width * .045, min(rail.width * .22, rail.width * .068 + dx))
-    caption(rl.Rectangle(rail.x + 3 + x, rail.y + y, rail.width - 6 - x, height), text, size, tint(color))
+  from openpilot.selfdrive.ui.onroad.scene_instruments import speed_cluster
+  speed_cluster(rect, layout, state.is_metric, number, None if small else lead_distance(state, now))
 
-  speed_size = min(layout['speed_font'] * (.56 if small else 1.35), rail.height * .32, rail.width * .49)
-  speed_y = max(0, min(rail.height * .045, rail.height * .025 + layout['hud_y'] + layout['speed_y']))
-  speed_x = layout['hud_x'] + layout['speed_x']
-  row(number('speedKph'), speed_y, rail.height * .28, speed_size, 0xF3F7F5, speed_x)
-  row('km/h' if state.is_metric else 'mph', speed_y + rail.height * .27, rail.height * .1,
-      min(rail.height * .085, speed_size * .40), 0xA2B9CA, speed_x)
-  offset = max(-rail.height * .025, min(rail.height * .025, layout['hud_y'] + layout['cruise_y']))
-  cruise_x = layout['hud_x'] + layout['cruise_x']
-  for i, (key, label) in enumerate((('limitKph', 'Road speed limit'), ('cruiseKph', 'Cruise ceiling'))):
-    y = rail.height * ((.419 if small else .414) + i * (.27 if small else .20)) + offset
-    row(tr(label), y, rail.height * (.09 if small else .065), min(rail.height * .082, 34), 0x62E4DC, cruise_x)
-    row(number(key), y + rail.height * (.085 if small else .064), rail.height * (.145 if small else .092),
-        min(layout['cruise_font'] * (.55 if small else 1.08), rail.height * .14), 0xF3F7F5, cruise_x)
-  if not small and (distance := lead_distance(state, now)) is not None:
-    row(tr('Lead distance'), rail.height * .84, rail.height * .06, 26, 0x62E4DC, cruise_x)
-    row(f'{distance:.0f} m' if state.is_metric else f'{distance * 3.28084:.0f} ft',
-        rail.height * .90, rail.height * .08, min(43, rail.height * .07), 0xF3F7F5, cruise_x)
-
+  if (400 <= rect.width < 1000 and getattr(state, 'usbgpu_active', False) and not getattr(state, 'local_fallback', False)
+      and fresh(state, 'modelV2', .15, now) and str(state.sm['modelV2'].visionCompute) == 'usbGpu'
+      and fresh(state, 'selfdriveState', .3, now) and state.sm['selfdriveState'].alertSize == 'none'):
+    from openpilot.selfdrive.ui.onroad.scene_occupancy import camera_clock
+    from openpilot.selfdrive.ui.onroad.scene_yolo_preview import read_preview
+    if now >= getattr(state, '_preview_due', 0):
+      state._preview = read_preview(now, camera_clock())
+      state._preview_due = now + .1
+    if state._preview is not None:
+      # Four viewfinder corners mean the independent image observer returned
+      # a fresh frame, including a valid frame without pedestrians or bikes.
+      for dx in (0, 9):
+        for dy in (0, 9):
+          x, y = rect.x + rect.width - 75 + dx, rect.y + 20 + dy
+          rl.draw_rectangle_rounded(rl.Rectangle(x-(2 if dx else 0), y, 4, 2), .4, 4, tint(0x6FEAE0))
+          rl.draw_rectangle_rounded(rl.Rectangle(x, y-(2 if dy else 0), 2, 4), .4, 4, tint(0x6FEAE0))
+    if state._preview:
+      label = ' · '.join(tr(kind) for kind in state._preview)
+      box = rl.Rectangle(rect.x + rect.width - 105, rect.y + 44, 94, 20)
+      rl.draw_rectangle_rounded(box, .65, 6, tint(0x081421, alpha=213))
+      caption(box, label, 14, tint(0xC9EEE9), centered=True)
   cues = []
   if data['navigation']:
     label, distance = data['navigation']

@@ -366,19 +366,18 @@ class HudRenderer(Widget):
       text, state = ui_state.jetlink_badge
     if getattr(ui_state, 'usbgpu_recovery_badge', None) and not ui_state.usbgpu_active:
       text, state = ui_state.usbgpu_recovery_badge
-    if state == "active" and ui_state.egpu_label:
-      text = ui_state.egpu_label
+    if (not ui_state.local_fallback and
+        (state == "active" and ui_state.usbgpu_active or
+         state == "ready" and not any(getattr(ui_state, key, None) for key in
+                                      ('jetlink_badge', 'usbgpu_delivery_badge', 'usbgpu_recovery_badge')))):
+      from openpilot.selfdrive.ui.onroad.scene_instruments import graphics_card
+      graphics_card(rect, state == "active", compact=True, right=rect.x + rect.width - 12)
+      return
     if ui_state.local_fallback:
       text, state = tr("Switched to local model"), 'loading'
     font = gui_app.font(FontWeight.DISPLAY) if not text.isascii() else self._font_semi_bold
     font_size = 22
     text_size = measure_text_cached(font, text, font_size)
-    if state == "active" and ui_state.egpu_label and text_size.x > rect.width * .34:
-      # Preserve the power domain and measured reserve on narrow C4 layouts.
-      tail = text.partition(' IN ')[2]
-      text = 'eGPU IN ' + tail if tail else 'eGPU ' + ' '.join(word for word in text.split() if word.endswith('W') or word.startswith('R'))
-      font_size = 18
-      text_size = measure_text_cached(font, text, font_size)
     if state == "active" and text_size.x > rect.width * .34:
       text = tr("eGPU")
       text_size = measure_text_cached(font, text, font_size)

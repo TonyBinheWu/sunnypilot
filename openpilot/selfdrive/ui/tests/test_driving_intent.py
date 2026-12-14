@@ -311,7 +311,8 @@ def test_native_instruments_draw_separate_readouts_and_cues(sm, monkeypatch, dev
   sm['modelV2'].meta.laneChangeTrafficBlocked = True
   captions = {}
   monkeypatch.setattr(reality_scene.time, 'monotonic', lambda: NOW)
-  monkeypatch.setattr(reality_scene.rl, 'draw_rectangle_rounded', lambda *args: None)
+  for method in ('draw_rectangle_rounded', 'draw_ring', 'draw_line_ex'):
+    monkeypatch.setattr(reality_scene.rl, method, lambda *args: None)
   monkeypatch.setattr(multilang, 'tr', str)
   monkeypatch.setattr(device_design, 'caption', lambda rect, text, *args, **kwargs: captions.update({text: rect}))
   state = SimpleNamespace(sm=sm, started_frame=1, is_metric=metric)
@@ -321,7 +322,9 @@ def test_native_instruments_draw_separate_readouts_and_cues(sm, monkeypatch, dev
   nav = 'Navigation: turn right · ' + ('120 m' if metric else '394 ft')
   for top, bottom in ((nav, 'Waiting for traffic on the left'), ('Waiting for traffic on the left', 'Accelerating to cruise limit')):
     assert captions[top].y + captions[top].height <= captions[bottom].y + .001
-  assert captions['Road speed limit'].y < captions['Cruise ceiling'].y
+  limit, cruise = ('90', '110') if metric else ('56', '68')
+  assert captions[limit].x + captions[limit].width <= captions[cruise].x
+  assert captions['km/h' if metric else 'mph'].y < captions[limit].y
   assert all(r.x >= 0 and r.y >= 0 and r.x + r.width <= width and r.y + r.height <= height for r in captions.values())
 
 @pytest.mark.parametrize('kind', ['person', 'motorcycle'])

@@ -1,0 +1,112 @@
+"""Optional C4 image classifications. No vehicle messages, geometry, or GPU ownership."""
+import json
+import math
+from pathlib import Path
+import time
+
+PACKET = Path('/dev/shm/carrot-yolo-preview.json')
+LABELS = ('person', 'motorcycle', 'bicycle')
+TTL = .65
+
+
+def available(sm, cores, now):
+  for service, limit in (('modelV2', .15), ('deviceState', 1.5), ('carState', .25)):
+    if not (sm.valid[service] and sm.alive[service] and 0 <= now-sm.logMonoTime[service]*1e-9 < limit):
+      return False
+  model, device, car = sm['modelV2'], sm['deviceState'], sm['carState']
+  usage = device.cpuUsagePercent
+  return (car.canValid and not car.canTimeout and device.started and str(device.thermalStatus) == 'green'
+          and 0 < device.memoryUsagePercent < 85 and str(model.visionCompute) == 'usbGpu'
+          and str(model.actionModelSource) == 'usbGpu' and 0 < model.modelExecutionTime <= .035 and model.frameDropPerc == 0
+          and bool(cores) and max(cores) < len(usage) and all(0 <= usage[c] <= 100 for c in cores)
+          and sum(100-usage[c] for c in cores) >= 150)
+
+
+def read_preview(now, boot):
+  try:
+    with PACKET.open('rb') as src:
+      row = json.loads(src.read(2048))
+    if (row['lens'] in ('road', 'wide') and 0 <= now-row['stamp'] < TTL and 0 <= boot-row['eof']*1e-9 < TTL
+        and isinstance(row['labels'], list)):
+      return tuple(k for k in LABELS if k in row['labels'])
+  except (OSError, ValueError, KeyError, TypeError):
+    pass
+  return None
+
+
+class Preview:
+  """One outstanding inference at most. Inherit sceneobjectd's little cores and nice +15."""
+  def __init__(self, cores):
+    self.cores = tuple(cores)
+    self.pool = self.future = self.detect = None
+    self.disabled = self.discard = False
+    self.next_at = 0.
+    self.lens = 'road'
+    self.last_frame = None
+    self.good = 0
+
+  def infer(self, image, lens, frame_id, stamp, eof, calibration):
+    if self.detect is None:
+      from openpilot.selfdrive.ui.onroad.scene_yolox import YoloDetector
+      self.detect = YoloDetector(side=256, threshold=.45, adapt_to_budget=True).detect
+    start = time.monotonic()
+    boxes = self.detect(image)
+    labels = [kind for kind in LABELS if any(name == kind and all(math.isfinite(v) for v in box) for name, box in boxes)]
+    return dict(lens=lens, frame=frame_id, stamp=stamp, eof=eof, calibration=calibration, labels=labels,
+                inference_ms=round((time.monotonic()-start)*1000, 2))
+
+  def tick(self, sm, frame=None):
+    if self.disabled:
+      return
+    try:
+      self.update(sm, frame)
+    except Exception:
+      # Optional ONNX/provider faults must not terminate the existing display pipeline.
+      self.disabled = True
+      self.close()
+      import logging
+      logging.getLogger(__name__).exception('YOLO preview unavailable')
+
+  def close(self):
+    if self.pool is not None:
+      self.pool.shutdown(wait=False, cancel_futures=True)
+    self.pool = self.future = self.detect = None
+
+  def update(self, sm, frame):
+    from openpilot.selfdrive.ui.onroad.scene_occupancy import camera_clock
+    now = time.monotonic()
+    if not available(sm, self.cores, now):
+      self.good = 0
+      self.discard = True
+      if self.pool is not None:
+        self.next_at = max(self.next_at, now + 2.)
+      if self.future is None or self.future.done():
+        self.close()
+      return
+    model_frame = sm['modelV2'].frameId
+    if self.last_frame != model_frame:
+      self.good += 1
+      self.last_frame = model_frame
+    if self.future is not None:
+      if not self.future.done():
+        return
+      row = self.future.result()
+      self.future = None
+      if row['inference_ms'] > 200:
+        self.disabled = True
+        self.close()
+        return
+      if not self.discard and 0 <= now-row['stamp'] < TTL and 0 <= camera_clock()-row['eof']*1e-9 < TTL:
+        tmp = PACKET.with_suffix('.tmp')
+        tmp.write_text(json.dumps(row, allow_nan=False))
+        tmp.replace(PACKET)
+    if (self.good < 3 or frame is None or frame.name != self.lens or now < self.next_at
+        or not 0 <= now-frame.stamp < .15 or not 0 <= camera_clock()-frame.boot_eof*1e-9 < .15):
+      return
+    if self.pool is None:
+      from concurrent.futures import ThreadPoolExecutor
+      self.pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix='yolo-display')
+    self.discard = False
+    self.future = self.pool.submit(self.infer, frame.image.copy(), frame.name, frame.frame, frame.stamp, frame.boot_eof, frame.calibration)
+    self.next_at = now + .5
+    self.lens = 'wide' if self.lens == 'road' else 'road'
