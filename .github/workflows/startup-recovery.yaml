@@ -1,7 +1,7 @@
 name: Startup recovery checks
 on:
   push:
-    branches: [carrot-wip, carrot-nav]
+    branches: [carrot-wip, carrot-nav, codex/c4-ui-agnos-208]
     # Check every branch push: bootstrap can break through transitive imports,
     # font/translation changes or dependency updates outside launcher/UI paths.
   workflow_dispatch:
@@ -33,6 +33,8 @@ jobs:
             openpilot/system/tests/test_startup_recovery.py \
             openpilot/system/tests/test_startup_touch_log.py \
             openpilot/system/tests/test_reboot_sound.py \
+            openpilot/system/tests/test_raylib_egl_bootstrap.py \
+            openpilot/system/tests/test_runtime_python_install.py \
             openpilot/system/tests/test_bootstrap_ui.py \
             openpilot/system/tests/test_boot_spinner.py \
             openpilot/selfdrive/carrot/server/tests/test_git_config.py

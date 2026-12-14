@@ -69,7 +69,7 @@ function uv { fake_install uv "$@"; }
   env = dict(os.environ, MOCK_INSTALLER=installer, MOCK_OFFLINE_FAIL=str(int(offline_fail)), MOCK_ONLINE_FAIL=str(int(online_fail)),
              MOCK_INSTALLED=str(int(installed)), MOCK_BROKEN_IMPORT=str(int(broken_import)), MOCK_REQUIRED=str(int(required)),
              MOCK_DEPENDENCIES=str(int(dependencies)))
-  return subprocess.run([_bash(), script.name], cwd=tmp_path, env=env, text=True, capture_output=True, timeout=30)
+  return subprocess.run([_bash(), script.name], cwd=tmp_path, stdin=subprocess.DEVNULL, env=env, text=True, capture_output=True, timeout=30)
 
 
 def test_existing_package_needs_no_installer(tmp_path):
@@ -89,7 +89,7 @@ ensure_python_package() { echo "$1" >> repaired; test "$1" != msgpack || return 
 bootstrap_runtime_dependencies
 '''
   env = dict(os.environ, DIR=str(tmp_path), PROBE_RC=str(int(not probe_ok)), REPAIR_RC=str(int(not repair_ok)))
-  result = subprocess.run([_bash(), '-c', command], cwd=tmp_path, env=env, timeout=10)
+  result = subprocess.run([_bash(), '-c', command], cwd=tmp_path, stdin=subprocess.DEVNULL, env=env, timeout=10)
   assert result.returncode == int(not (probe_ok or repair_ok))
   probes = (tmp_path / 'all_imports').read_text().splitlines()
   assert probes[0] == 'import serial' and probes[-1] == 'import shapely'
@@ -141,6 +141,49 @@ def test_device_never_retries_online(tmp_path):
   assert result.returncode == 1
   assert result.stdout.count("INSTALL:") == 1
   assert "online package index" not in result.stdout
+
+
+@pytest.mark.parametrize("case", ["desktop", "healthy", "repair", "corrupt", "broken"])
+def test_raylib_device_repair(tmp_path, case):
+  root = Path(BASEDIR)
+  source = (root / "launch_chffrplus.sh").read_text(encoding="utf8")
+  functions = source[source.index("function install_runtime_python_package {"):source.index("function show_agnos_update_failure {")]
+  functions = functions.replace("/TICI", "./mock_tici").replace("/AGNOS", "./mock_agnos")
+  if case != "desktop":
+    (tmp_path / "mock_agnos").touch()
+  if case in ("repair", "corrupt", "broken"):
+    wheel, = (root / "third_party/wheels").glob("comma_deps_raylib-*-*aarch64.whl")
+    target = tmp_path / "third_party/wheels" / wheel.name
+    target.parent.mkdir(parents=True)
+    target.write_bytes(b"corrupt" if case == "corrupt" else wheel.read_bytes())
+  script = tmp_path / "check.sh"
+  script.write_text(functions + r"""
+DIR="$PWD"
+PYDEPS="$DIR/pydeps"
+function python3 {
+  [[ "$2" == *"check_backend()"* ]] || return 1
+  [[ "$1" == "-c" && ( "$CASE" == healthy || ( "$CASE" == repair && -e installed ) ) ]]
+}
+function install_runtime_python_package {
+  echo "INSTALL $*"
+  [[ "$1" == --no-index && "$2" == --no-deps && -f "$3" ]] || return 1
+  touch installed
+}
+function only_renderer {
+  if [[ "$2" == comma-deps-raylib* ]]; then
+    echo PROBE
+    ensure_python_package "$@"
+  fi
+}
+runtime_packages only_renderer && runtime_packages only_renderer
+""", encoding="utf8", newline="\n")
+  result = subprocess.run([_bash(), script.name], cwd=tmp_path, stdin=subprocess.DEVNULL, env=dict(os.environ, CASE=case),
+                          text=True, capture_output=True, timeout=30)
+  assert result.returncode == int(case in ("broken", "corrupt")), result.stderr
+  assert result.stdout.count("PROBE") == (0 if case == "desktop" else 1 if case in ("broken", "corrupt") else 2)
+  assert result.stdout.count("INSTALL ") == int(case in ("repair", "broken"))
+  if case == "corrupt":
+    assert "corrupt offline Raylib" in result.stdout
 
 
 @pytest.mark.parametrize("required", [True, False])

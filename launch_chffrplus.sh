@@ -78,7 +78,15 @@ function ensure_python_package {
   fi
 
   echo "${package_name} installing from local wheel."
-  if [ "$install_dependencies" = "1" ]; then
+  if [ "$package_name" = "comma-deps-raylib==6.0.0.1.post103" ]; then
+    local wheel="$wheel_dir/comma_deps_raylib-6.0.0.1.post103-py3-none-manylinux_2_28_aarch64.whl"
+    local digest="d9b9bebb39167442bacf627958d57ae95e452550ced1b68337cbf2a73375856a"
+    if ! printf '%s  %s\n' "$digest" "$wheel" | sha256sum -c -; then
+      echo "Missing or corrupt offline Raylib wheel; cannot restore the EGL UI."
+      return 1
+    fi
+    install_runtime_python_package --no-index --no-deps "$wheel"
+  elif [ "$install_dependencies" = "1" ]; then
     install_runtime_python_package --no-index --find-links "$wheel_dir" "$package_name"
   else
     install_runtime_python_package --no-index --no-deps --find-links "$wheel_dir" "$package_name"
@@ -150,9 +158,14 @@ function runtime_packages {
   "$check" "cv2; assert cv2.__version__ == '4.13.0'; assert hasattr(cv2.dnn, 'readNetFromONNX')" \
     "opencv-python-headless==4.13.0.92" 0
 
-  # Native 3D uses CPU LiteRT for two cameras and ONNX Runtime for occupancy.
-  # Both offline wheels use the image's NumPy and install only into pydeps.
   if [ -f /TICI ] || [ -f /AGNOS ]; then
+    # AGNOS 20.8 ships a CPU renderer that imports successfully but cannot
+    # supply the EGL context required by both native camera views.
+    "$check" "pyray; from openpilot.common.raylib_egl import check_backend; check_backend()" \
+      "comma-deps-raylib==6.0.0.1.post103" 1 || return 1
+
+    # Native 3D uses CPU LiteRT for two cameras and ONNX Runtime for occupancy.
+    # Both offline wheels use the image's NumPy and install only into pydeps.
     "$check" "ai_edge_litert.interpreter; from importlib.metadata import version; assert version('ai-edge-litert') == '2.4.1'" \
       "ai-edge-litert==2.4.1" 0
     "$check" "onnxruntime; assert onnxruntime.__version__ == '1.22.1'; assert 'CPUExecutionProvider' in onnxruntime.get_available_providers()" \
