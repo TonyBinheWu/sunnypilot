@@ -1,5 +1,7 @@
 # YOLO TW Preview 1 離線驗證
 
+C4 停車測試前，關閉點火、強制待機及 GPU 作業。在 eGPU 選單的「Chestnut 12V 插座」輸入原廠直供線所接插座的實際銘牌瓦數，滑動確認。換車前輸入 0 清除。此設定只供受保護的診斷與回放程序使用。180 W 銘牌對應整板 120 W 預算及 GPU 100 W PPT 請求。實際行車 ETCW 仍沿用驅動設定。
+
 車機的 sceneobjectd 保留原本的顯示開關、負載限制和 EfficientDet。這個程序不再啟動 CPU YOLOX。EfficientDet 仍消耗本機算力，解析度與辨識結果可能改變。此次未修改 APP、網頁、FormosaLink、控制或車載網路。
 
 ## 從桌機執行

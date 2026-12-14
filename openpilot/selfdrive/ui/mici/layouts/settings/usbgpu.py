@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pyray as rl
 
+from openpilot.common import device_inference as supply
 from openpilot.common.file_chunker import get_manifest_path
 from openpilot.selfdrive.modeld.helpers import active_usbgpu_compiled_path
 from openpilot.selfdrive.ui.mici.widgets.button import BigButton
@@ -104,6 +105,10 @@ class UsbGpuLayoutMici(NavScroller):
     self.role = BigButton(tr("Primary driving model after reboot"), self.choices.primary_text(), scroll=True)
     self.role.set_enabled(ui_state.is_offroad)
     self.role.set_click_callback(self.choices.toggle_primary)
+    self.socket = BigButton("Chestnut 12V 插座", self._socket_label(), scroll=True)
+    self.socket.set_visible(lambda: supply.C4)
+    self.socket.set_enabled(ui_state.is_offroad)
+    self.socket.set_click_callback(self._edit_socket)
     self.model_buttons = []
     for big, key, name in self.choices.items:
       button = BigButton(name, "", scroll=True)
@@ -111,7 +116,7 @@ class UsbGpuLayoutMici(NavScroller):
       button.set_enabled(lambda k=key: self.choices.can_choose(k))
       button.set_click_callback(lambda b=big, k=key: self._model_action(b, k))
       self.model_buttons.append((button, big, key))
-    self._scroller.add_widgets([self.downloads, self.group_button, self.search, empty, self.role, *(b for b, _, _ in self.model_buttons),
+    self._scroller.add_widgets([self.downloads, self.socket, self.group_button, self.search, empty, self.role, *(b for b, _, _ in self.model_buttons),
                                 UsbGpuInfoLayout(), CheckUsbGpuButton(), compile_button])
 
   def _model_action(self, big, key):
@@ -122,6 +127,32 @@ class UsbGpuLayoutMici(NavScroller):
     icon = gui_app.texture("icons_mici/settings/network/new/trash.png", 64, 64)
     title = tr("Delete download") + " · " + self.choices.download_name(key)
     gui_app.push_widget(BigConfirmationDialog(title, icon, lambda: self.choices.remove(big, key), red=True))
+
+  @staticmethod
+  def _socket_label():
+    rating = supply.direct_rating()
+    return f"測試用 · 銘牌 {rating} W" if rating else "測試用 · 未確認"
+
+  def _edit_socket(self):
+    def confirm(text):
+      if text not in ("0", *(str(w) for w in supply.DIRECT_PPT)):
+        self.socket.set_value("僅限 0、120、150、180")
+        return
+      watts = int(text)
+
+      def save():
+        try:
+          supply.save_direct_rating(ui_state.params, watts)
+        except (OSError, ValueError):
+          self.socket.set_value("未儲存 · 請關閉點火及強制待機")
+          return
+        self.socket.set_value(self._socket_label())
+
+      title = f"直供測試 · 銘牌 {watts} W" if watts else "清除直供測試設定"
+      icon = gui_app.texture("icons_mici/settings/device/reboot.png", 64, 70)
+      gui_app.push_widget(BigConfirmationDialog(title, icon, save))
+
+    gui_app.push_widget(BigInputDialog("原廠直供銘牌 W · 0 清除", confirm_callback=confirm))
 
   def _search(self):
     gui_app.push_widget(BigInputDialog(tr("Search models"), self.choices.query, minimum_length=0, confirm_callback=self.choices.set_query))

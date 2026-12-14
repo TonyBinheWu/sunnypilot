@@ -125,12 +125,21 @@ def smu_metrics(smu):
   return metrics.AvgTemperature[mod.TEMP_HOTSPOT], metrics.AvgTemperature[mod.TEMP_MEM], metrics.AverageSocketPower
 
 
+def configure_guarded_load():
+  """Only for the dedicated diagnostic/replay process, before importing tinygrad."""
+  preflight()
+  cap = power_limit()
+  if not cap or 'AM_PERF_LEVEL' in os.environ or os.environ.get('AM_POWER_LIMIT', str(cap)) != str(cap):
+    raise PowerFault('missing or conflicting guarded power profile')
+  os.environ['AM_POWER_LIMIT'] = str(cap)
+  return cap
+
+
 def diagnostic_load():
   """The manual hardware check must use the same exclusive owner and power policy as modeld."""
   from openpilot.selfdrive.modeld.precompiled_worker import claim_gpu_owner
-  from openpilot.selfdrive.modeld.egpu_power import configure_chestnut_power
   claim_gpu_owner()
-  cap = configure_chestnut_power()
+  cap = configure_guarded_load()
   from tinygrad import Device, Tensor
   guard = attach(Device['AMD'], cap)
   x = Tensor.rand(1 << 20).realize()
