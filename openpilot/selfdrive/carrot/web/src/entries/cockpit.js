@@ -5,7 +5,7 @@ import {inspectorCamera} from '../features/cockpit/vehicle_inspector.js';
 import {VEHICLE_PAINTS} from '../features/cockpit/vehicle_paint.js';
 import {createLivePanel,replaying} from '../features/cockpit/live_panel.js';
 import {installConsole,CONSOLE_MEDIA} from '../features/cockpit/console.js';
-import {PANORAMA_MEDIA, cockpitPanes, tractionBatteryPercent} from '../features/cockpit/panorama.js';
+import {PANORAMA_MEDIA, clusterChoice, cockpitPanes, tractionBatteryPercent} from '../features/cockpit/panorama.js';
 import {createCockpitAccessories} from '../features/cockpit/accessories.js';
 import {createDrivingIntent, intentText} from '../features/cockpit/driving_intent.js';
 import {paintedVehicle,vehiclePaint} from '../features/cockpit/vehicle_paint.js';
@@ -152,7 +152,7 @@ function syncDock() {
     button.setAttribute('aria-current', button.dataset.panel === view && button.offsetWidth !== 0 ? 'page' : 'false');
   });
 }
-window.addEventListener('resize', syncDock);
+window.addEventListener('resize',()=>{syncDock();if($('displaySettings').open)updateScreenInfo();});
 
 const layoutChoice=$('cockpitLayout'), sourceChoice=$('cockpitSource'), mapChoice=$('cockpitMap');
 function syncMapTheme() {
@@ -495,11 +495,14 @@ function selectClusterStyle(style) {
     button.classList.toggle('current',selected);
   }
 }
-let clusterStyle='standard';
+let clusterStyle=null;
 try { clusterStyle=localStorage.getItem('carrot_cockpit_cluster_style'); } catch {}
-selectClusterStyle(clusterStyle);
+function syncClusterStyle(){selectClusterStyle(clusterChoice(clusterStyle,consoleLayout?.matches));}
+syncClusterStyle();
+consoleLayout?.addEventListener?.('change', syncClusterStyle);
 document.querySelectorAll('button[data-cluster-style]').forEach(button=>button.onclick=()=>{
-  selectClusterStyle(button.dataset.clusterStyle);
+  clusterStyle=button.dataset.clusterStyle;
+  syncClusterStyle();
   try { localStorage.setItem('carrot_cockpit_cluster_style',button.dataset.clusterStyle); } catch {}
 });
 let appearance=readAppearance(localStorage,consoleLayout?.matches?'dark':'light'),appliedAppearance=null,appliedNight=null;
@@ -509,7 +512,12 @@ function applyAppearance(){
   syncMapTheme();
   document.querySelectorAll('[data-appearance]').forEach(b=>{const selected=b.dataset.appearance===appearance;b.classList.toggle('current',selected);b.setAttribute('aria-pressed',String(selected));});
 }
-function displaySettings(){const scale=Number(coreWindow()?.getWebSettingByKey?.('web_text_scale'));document.querySelectorAll('button[data-text-scale]').forEach(b=>{const selected=Number(b.dataset.textScale)===scale;b.classList.toggle('current',selected);b.setAttribute('aria-pressed',String(selected));});$('displayStatus').textContent=Number.isFinite(scale)&&scale>0?`目前字體比例 ${scale}%`:'正在等待車機提供字體設定。';$('displaySettings').showModal();}
+function updateScreenInfo(){
+  const mode=consoleLayout?.matches?(layoutChoice.value==='single'?'單頁':window.matchMedia('(min-width:1440px) and (min-height:560px)').matches?'三格':'雙格'):'精簡';
+  $('viewportInfo').textContent='座艙 17 · '+mode+' · '+window.innerWidth+' × '+window.innerHeight+' CSS px · '+(window.devicePixelRatio||1).toFixed(2)+' 倍';
+}
+layoutChoice.addEventListener('change',updateScreenInfo);
+function displaySettings(){updateScreenInfo();const scale=Number(coreWindow()?.getWebSettingByKey?.('web_text_scale'));document.querySelectorAll('button[data-text-scale]').forEach(b=>{const selected=Number(b.dataset.textScale)===scale;b.classList.toggle('current',selected);b.setAttribute('aria-pressed',String(selected));});$('displayStatus').textContent=Number.isFinite(scale)&&scale>0?`目前字體比例 ${scale}%`:'正在等待車機提供字體設定。';$('displaySettings').showModal();}
 $('theme').onclick=displaySettings;bindAppDialog('displayShortcut','displaySettings',displaySettings);
 document.querySelectorAll('[data-appearance]').forEach(b=>b.onclick=()=>{appearance=b.dataset.appearance;try{localStorage.setItem('carrot_cockpit_appearance',appearance);}catch{}applyAppearance();});
 let currentShowroomSkin=null;
@@ -824,7 +832,7 @@ $('modeApply').onclick=async()=>{
   try{const r=await fetch('/api/param_set',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:'MyDrivingMode',value:mode,source:'cockpit'})});if(!r.ok)throw Error();await modeRead();$('profileStatus').textContent=currentMode===mode?`已確認儲存：${MODES[mode]}`:'設定結果不一致，請到控制與設定確認。';}
   catch{$('profileStatus').textContent='結果未確認；不會自動重送，請到控制與設定查看。';}finally{busy=false;document.querySelectorAll('[data-mode]').forEach(x=>x.disabled=false);}
 };
-window.CarrotCockpit={layoutVersion:16,back(){const dialog=document.activeElement?.closest?.('dialog[open]') || document.querySelector('dialog[open]');if(dialog){dialog.close();return true;}if(panes().map&&nav.contentDocument?.body.classList.contains('search-open')){if(!navKeys?.back())closeNavigationSearch(true);return true;}if(view!=='navigation'&&closeEmbeddedDialog(coreWindow()))return true;if(view==='setting'&&backInSettings(coreWindow()))return true;if(view==='vision'&&document.body.classList.contains('advanced-vision')){advancedVision(false);return true;}if(!['vision','navigation'].includes(view)){panel(primary);return true;}if(document.body.dataset.liveFull==='true'){setLiveFull(false);return true;}if(livePanel.active()){exitLive();return true;}if(expanded){restoreHome();return true;}return false;},pause(){livePanel.select(false);paused=true;updateCamera('');syncPanes();disconnect();selectCore('setting');},resume(){paused=false;syncPanes();selectCore(visibleCore());connect();}};
+window.CarrotCockpit={layoutVersion:17,back(){const dialog=document.activeElement?.closest?.('dialog[open]') || document.querySelector('dialog[open]');if(dialog){dialog.close();return true;}if(panes().map&&nav.contentDocument?.body.classList.contains('search-open')){if(!navKeys?.back())closeNavigationSearch(true);return true;}if(view!=='navigation'&&closeEmbeddedDialog(coreWindow()))return true;if(view==='setting'&&backInSettings(coreWindow()))return true;if(view==='vision'&&document.body.classList.contains('advanced-vision')){advancedVision(false);return true;}if(!['vision','navigation'].includes(view)){panel(primary);return true;}if(document.body.dataset.liveFull==='true'){setLiveFull(false);return true;}if(livePanel.active()){exitLive();return true;}if(expanded){restoreHome();return true;}return false;},pause(){livePanel.select(false);paused=true;updateCamera('');syncPanes();disconnect();selectCore('setting');},resume(){paused=false;syncPanes();selectCore(visibleCore());connect();}};
 const vehicleParking=vehicleParkingSource(window);
 const updateClock=()=>{$('clock').textContent=cockpitClock();};updateClock();setInterval(updateClock,1000);document.addEventListener('visibilitychange',updateClock);
 panel(view);connect();setInterval(()=>{if(!paused)render();},100);render();

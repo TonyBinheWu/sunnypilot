@@ -86,19 +86,20 @@ export function createLiveView(doc, target, actions) {
       eventsVisible = false;
       if (toolsVisible) toggleTools();
     } else if (priorTeslaTools) {
-      eventsVisible = priorTeslaTools.eventsVisible;
-      if (toolsVisible !== priorTeslaTools.toolsVisible) toggleTools();
+      const cockpit = doc.body?.dataset?.cockpitLive === 'true';
+      eventsVisible = !cockpit && priorTeslaTools.eventsVisible;
+      if (toolsVisible !== (!cockpit && priorTeslaTools.toolsVisible)) toggleTools(!cockpit);
       priorTeslaTools = null;
     }
   }
-  function toggleTools() {
+  function toggleTools(focus=true) {
     toolsVisible = !toolsVisible;
     rail.hidden = !toolsVisible;
     root.classList.toggle("tools-collapsed", !toolsVisible);
     toolsButton.setAttribute("aria-expanded", String(toolsVisible));
     if (!toolsVisible) {
       detailed = false; details.hidden = true; detailsButton.setAttribute("aria-expanded", "false");
-      toolsButton.focus?.();
+      if (focus) toolsButton.focus?.();
     }
     render();
     return true;
@@ -134,6 +135,10 @@ export function createLiveView(doc, target, actions) {
     const next = Boolean(value);
     if (active !== next) {
       active = next; health.reset();
+      if (active && doc.body?.dataset?.cockpitLive === 'true') {
+        eventsVisible = false;
+        if (toolsVisible) toggleTools(false);
+      }
       if (!active) { unsubscribe?.(); unsubscribe = null; }
     }
     subscribe();

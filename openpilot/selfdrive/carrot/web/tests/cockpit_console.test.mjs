@@ -31,3 +31,19 @@ test('home identity and energy for Kia models use only fresh, identified EV gaug
     assert.equal(tractionBatteryPercent(car,skin,0,501),null);
   }
 });
+
+test('projection layout keeps explicit instrument preferences and handles the AA content rectangle',async()=>{
+  const {clusterChoice,PANORAMA_MEDIA}=await import('../src/features/cockpit/panorama.js');
+  assert.equal(clusterChoice(null,true),'kia');
+  assert.equal(clusterChoice(null,false),'standard');
+  assert.equal(clusterChoice('standard',true),'standard');
+  assert.equal(clusterChoice('kia',false),'kia');
+  const matches=(w,h)=>PANORAMA_MEDIA.split(',').some(rule=>{
+    const [width,height,x,y]=rule.match(/\d+/g).map(Number);
+    return w>=width && h>=height && w*y>=h*x;
+  });
+  for (const [width,height] of [[1125,452],[956,384],[1195,480],[778,357],[800,320],[1920,720]]) {
+    assert.ok(matches(width,height));
+  }
+  assert.ok(!matches(390,844) && !matches(1024,768) && !matches(700,280));
+});

@@ -149,7 +149,17 @@ test('cockpit framing is session-local and cannot write the ordinary display pre
     setWebSettingByKey:()=>assert.fail('must not persist framing')};
   const view=createLiveView(doc,target,{classic(){}});
   view.setActive(true);view.render();
-  const buttons=find(view.root,'clive-rail').children.slice(1);
+  const rail=find(view.root,'clive-rail');
+  assert.equal(rail.hidden,true);
+  view.toggleTools();view.setActive(true);
+  assert.equal(rail.hidden,false);
+  view.setTeslaMode(true);view.setTeslaMode(false);
+  assert.equal(rail.hidden,true);
+  view.toggleTools();
+  assert.equal(rail.hidden,false);
+  view.setActive(false);view.setActive(true);
+  assert.equal(rail.hidden,true);
+  const buttons=rail.children.slice(1);
   assert.ok(buttons[0].hidden && buttons[1].hidden);
   for(const value of ['crop','fit','normal']){
     await buttons[4].listeners.click({stopPropagation(){}});

@@ -59,6 +59,7 @@
 </div></dialog>
 <dialog id="connectionDetails"><form method="dialog"><button class="close" aria-label="關閉連線狀態">×</button></form><h2>車機連線</h2><p id="connectionSummary" role="status">正在連線</p><dl class="connection-facts"><dt>連續重試</dt><dd id="connectionAttempts">0</dd><dt>最近原因</dt><dd id="connectionReason">—</dd></dl><p>網路短暫中斷會自動重建資料通道。資料過期即清除；重新連線不會重送設定或控制指令。</p><button id="retryConnection" class="primary-action">立即重新連線</button></dialog><dialog id="displaySettings" class="display-sheet"><form method="dialog"><button class="close" aria-label="關閉顯示設定">×</button></form><h2>顯示</h2>
 <section class="preference-section" aria-labelledby="appearanceHeading">
+<small id="viewportInfo"></small>
 <label>畫面配置 <select id="cockpitLayout"><option value="auto">自動分割</option><option value="single">取消分割，單頁顯示</option></select></label>
 <label>駕駛視覺 <select id="cockpitSource"><option value="scene">動態 3D</option><option value="wide">廣角鏡頭</option><option value="road">遠角鏡頭</option><option value="speed">依車速切換鏡頭</option></select></label>
 <label>導航地圖 <select id="cockpitMap"><option value="shell">跟隨座艙外觀</option><option value="day">日間</option><option value="night">夜間</option></select></label>

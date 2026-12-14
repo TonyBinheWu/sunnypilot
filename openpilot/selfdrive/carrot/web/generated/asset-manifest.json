@@ -6,7 +6,7 @@
       "kind": "bundle",
       "source": "src/entries/cockpit.js",
       "path": "js/generated/cockpit.js",
-      "hash": "56176dc697f4b95d54ffda43c38d2b6f27decc454185233e44c293a19e1d87e6"
+      "hash": "cc1170e78bc3141c22cf9926a92ff9c3b0c594090c167c8c7e76a96e0435bc80"
     },
     {
       "id": "navigation.offline",
@@ -48,7 +48,7 @@
       "kind": "bundle",
       "source": "src/entries/drive.js",
       "path": "js/generated/drive.js",
-      "hash": "12de6580ac0ef2b53ec35cab5563f3e45707c5ffc6ac1b12359c5faebd8ae7b9"
+      "hash": "81af2f54c3064eac316156e03bd77fa913de26fcbda1622cbe5a9ec1870ce790"
     },
     {
       "id": "replay.runtime",

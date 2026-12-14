@@ -173,7 +173,7 @@ body[data-console-live=true]:not([data-live-full=true]) #ccTop #theme {order:4}
 body[data-console-live=true]:not([data-live-full=true]) #ccTop #ccLiveBar {max-width:44vw;flex:none}
 body[data-console-live=true] #ccStreamState {overflow-wrap:anywhere}
 .cc-dialog-home {display:none}
-@media (min-width:900px) and (min-height:380px) and (min-aspect-ratio:3/2) {
+@media (min-width:900px) and (min-height:340px) and (min-aspect-ratio:3/2), (min-width:740px) and (min-height:300px) and (min-aspect-ratio:2/1) {
   body[data-console-home=false] .top #ccRestore,body dialog .cc-dialog-home {
     display:inline-flex;align-items:center;justify-content:center;gap:.5em;flex:none;
     border:0;border-radius:2px;min-height:44px;padding:0 .85em;margin:0;background:var(--cc-tile);
@@ -348,7 +348,7 @@ body[data-console-home=true] #kiaRoad {pointer-events:none}
 #ccVehicleFacts small {color:var(--cc-muted)}
 #ccVehicleFacts b {font-weight:500;font-variant-numeric:tabular-nums}
 
-@media (min-width:900px) and (min-height:380px) and (min-aspect-ratio:3/2) {
+@media (min-width:900px) and (min-height:340px) and (min-aspect-ratio:3/2), (min-width:740px) and (min-height:300px) and (min-aspect-ratio:2/1) {
   body[data-console-home=true][data-map-search=true] #frames > #navigation {
     grid-area:1/1/4/-1;position:relative;z-index:17;clip-path:var(--shape);width:100%;height:100%
   }
@@ -461,4 +461,26 @@ body[data-console-home=true] #kiaCluster[data-park-view=park],
 #kiaCluster[data-orbiting=true] #kiaParked .park-controls button {pointer-events:none}
 @media(prefers-reduced-motion:no-preference){
   #kiaParked :is(.park-controls,#parkFeedback) {transition:opacity .15s}
+}
+
+/* AA and Android boxes can leave a very short surface below the system rail. */
+@media (max-height:480px), (max-width:899px) {
+  body[data-console-home=true] {
+    --bar:calc(48px + env(safe-area-inset-top));
+    --foot:calc(32px + env(safe-area-inset-bottom));
+    --gap:6px;--edge:9px;--strip:64px
+  }
+  body[data-console-home=true] .top :is(#ccHome,#ccMenu,#theme) {width:52px;height:48px}
+  body[data-console-home=true] #ccPages {height:var(--foot)}
+  body[data-console-home=true] #workspaceTitle #searchNav {min-height:48px;padding-inline:16px}
+  body[data-console-home=true] #ccDrive {width:48px;height:48px}
+  body[data-console-home=true] #ccLive {min-height:46px}
+  body[data-console-home=true] #ccTop #ccLiveBar {max-width:none;gap:5px}
+  body[data-console-home=true] #ccLiveBar button {padding-inline:9px;font-size:14px}
+  body[data-console-home=true][data-console-live=true] #ccTop :is(#ccPull,#clock,strong) {display:none}
+}
+@media (max-width:899px) {
+  body[data-console-home=true] #ccTop strong {display:none}
+  body[data-console-home=true] #ccLiveBar div {display:none}
+  body[data-console-home=true] #visionTools {max-width:22%;padding-inline:5px}
 }

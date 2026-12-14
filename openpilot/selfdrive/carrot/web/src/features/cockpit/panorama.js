@@ -1,4 +1,9 @@
-export const PANORAMA_MEDIA = '(min-width: 900px) and (min-height: 380px) and (min-aspect-ratio: 3/2)';
+export const PANORAMA_MEDIA = '(min-width: 900px) and (min-height: 340px) and (min-aspect-ratio: 3/2), (min-width: 740px) and (min-height: 300px) and (min-aspect-ratio: 2/1)';
+
+export function clusterChoice(saved, wide) {
+  if (saved === 'standard' || saved === 'kia') return saved;
+  return wide ? 'kia' : 'standard';
+}
 
 export function cockpitPanes(panel, wide) {
   const split = wide && (panel === 'vision' || panel === 'navigation');

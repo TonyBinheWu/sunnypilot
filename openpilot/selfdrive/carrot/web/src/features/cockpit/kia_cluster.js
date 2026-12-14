@@ -139,7 +139,7 @@ export function createKiaRenderer(doc){
     const clusterMesh=scene?drivingSurface(doc,skin.id):null;
     const pose=interaction.sample(step,skin.id,clusterMesh&&root.dataset.backend==='webgl2',instant,time);
     panel(step,skin,car);
-    const scale=Math.min(win.devicePixelRatio||1,1.5,1920/root.clientWidth,1080/root.clientHeight);
+    const scale=Math.min(Math.max(win.devicePixelRatio||1,1.25),1.75,1920/root.clientWidth,1080/root.clientHeight);
     const w=Math.round(root.clientWidth*scale),h=Math.round(root.clientHeight*scale);
     const view={distance:7.2,pitch:25,rearPoints:traffic.filter(t=>t.rearRadar)};
     if(step){
