@@ -32,7 +32,7 @@ def read_startup_error(log_path: Path | None) -> str:
   # Build logs often end with generic SCons failure lines. Show the compiler or
   # Python diagnostic first, but retain all other lines for paging on the display.
   for i, line in enumerate(lines):
-    if re.search(r'\b(?:fatal error:|error:|\w*(?:Error|Exception):)', line, re.IGNORECASE):
+    if re.search(r'\b(?:fatal error:|error:|\w*(?:Error|Exception):|cannot find -l|undefined reference to|multiple definition of)', line, re.IGNORECASE):
       lines = lines[i:] + lines[:i]
       break
   return '\n'.join(lines)

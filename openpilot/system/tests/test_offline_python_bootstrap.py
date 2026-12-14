@@ -1,8 +1,12 @@
 import ast
 import hashlib
+import os
+import runpy
 import tomllib
 import zipfile
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import Mock
 
 from openpilot.common.basedir import BASEDIR
 
@@ -223,6 +227,37 @@ def test_shared_ffmpeg_runtime_path_matches_current_comma() -> None:
   sconstruct = (Path(BASEDIR) / "SConstruct").read_text(encoding="utf-8")
 
   assert "RPATH=[ffmpeg.LIB_DIR] if ffmpeg_shared else []" in sconstruct
+
+
+def test_logger_link_dependencies_follow_installed_ffmpeg(tmp_path) -> None:
+  root = Path(BASEDIR)
+  source = (root / "SConstruct").read_text(encoding="utf-8")
+  selection = source[source.index("_ffmpeg_lib_names ="):source.index("allowed_system_libs =")]
+  assert "ffmpeg_libs" in next(line for line in source.splitlines() if line.startswith("Export('env', 'arch'"))
+  for arch in ("larch64", "aarch64", "x86_64", "Darwin"):
+    for shared in (False, True):
+      lib_dir = tmp_path / arch / str(shared)
+      lib_dir.mkdir(parents=True)
+      suffix = ("dylib" if arch == "Darwin" else "so.61") if shared else "a"
+      (lib_dir / f"libavcodec.{suffix}").touch()
+      scope = {"arch": arch, "os": os, "ffmpeg": SimpleNamespace(LIB_DIR=lib_dir)}
+      exec(selection, scope)
+      env = Mock()
+      env.Library.return_value = "logger"
+      exports = dict(env=env, arch=arch, common="common", messaging="messaging", visionipc="visionipc",
+                     ffmpeg_libs=scope["ffmpeg_libs"])
+      runpy.run_path(str(root / "openpilot/system/loggerd/SConscript"),
+                     init_globals={**exports, "Import": Mock(), "GetOption": lambda name: False})
+      targets = {call.args[0]: call.kwargs["LIBS"] for call in env.Program.call_args_list}
+      assert set(targets["bootlog.cc"]) == {"logger", "common", "messaging", "pthread", "m", "zstd"}
+      for name in ("loggerd", "encoderd", "sei_reader"):
+        libs = set(targets[name])
+        assert {"avformat", "avcodec", "swresample", "avutil"} <= libs
+        assert libs & {"x264", "z"} == (set() if shared else {"x264", "z"})
+        va = {"va", "va-drm", "drm"}
+        assert libs & va == (set() if shared or arch == "Darwin" else va)
+        assert ("yuv" in libs) == (arch != "larch64")
+        assert ("jpeg" in libs) == (name == "encoderd")
 
 
 def test_logger_xattrs_use_python_standard_library() -> None:

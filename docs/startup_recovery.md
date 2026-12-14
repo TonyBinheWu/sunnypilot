@@ -8,6 +8,12 @@ to one recovery screen. Each command's output is retained in
 `/tmp/carrot_startup_failure.log` (bounded to 64 KiB); the original exit status
 survives the output-capture pipeline. Build spinners close even on exceptions.
 
+For native link failures, the first page prioritizes missing libraries and
+unresolved or duplicate symbols ahead of the generic compiler exit message.
+If an update is blocked by local changes, inspect `git status --short` and
+`git diff HEAD` in the recovery terminal before retrying. A clean build does
+not resolve a missing link dependency or a modified checkout.
+
 The recovery screen shows Korean first, English underneath, the recovery address
 on port 6999, a short error excerpt and a large **Git pull 후 재부팅 / Git pull &
 reboot** action. It uses Raylib and selected TTF glyphs without importing Params,

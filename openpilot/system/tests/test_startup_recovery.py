@@ -203,6 +203,16 @@ def test_error_log_prioritizes_diagnostic_without_losing_context(tmp_path):
   assert 'Compiling file.cc' in text and '\x1b' not in text
 
 
+def test_error_log_keeps_linker_cause_before_clang_summary(tmp_path):
+  path = tmp_path / 'failure.log'
+  for cause in ('/usr/bin/ld: cannot find -lx264: No such file or directory',
+                "logger.o: undefined reference to 'avformat_open_input'"):
+    lines = ['Building bootlog', cause, 'clang++: error: linker command failed with exit code 1',
+             'scons: *** [openpilot/system/loggerd/bootlog] Error 1']
+    path.write_text('\n'.join(lines))
+    assert startup_recovery.read_startup_error(path).splitlines() == lines[1:] + lines[:1]
+
+
 def test_error_log_handles_tracebacks_missing_and_large_logs(tmp_path):
   path = tmp_path / 'failure.log'
   assert startup_recovery.read_startup_error(path) == ''
