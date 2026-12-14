@@ -137,3 +137,89 @@ def test_followup_slots_and_shadow_packet(monkeypatch, tmp_path):
     assert worker.submitted == i+1
   assert worker.lens == "wide"
   worker.close()
+
+
+def test_native_and_cockpit_share_exact_exposure_only(tmp_path, monkeypatch):
+  import json
+  from openpilot.selfdrive.ui.onroad import scene_objects as scene
+  monkeypatch.setattr(scene, 'PACKET', tmp_path/'scene')
+  monkeypatch.setattr(preview, 'PACKET', tmp_path/'preview')
+  monkeypatch.setattr(scene, 'camera_clock', lambda: 10.)
+  frame = scene.LensFrame('road', 8, 9950000000, 9.95, None, (640, 360), None, (1.5,), 320., None, preview_requested=True)
+  packet = scene.combine([(frame, [('car', 15., 1., .5)], {})])
+  scene.PACKET.write_text(json.dumps(packet))
+  row = dict(frame=8, lens='road', stamp=9.95, eof=9950000000,
+             points=[['motorcycle', 10., -1.], ['truck', 15.1, 1.], ['person', 10., -1.], ['car', 70., 0.]])
+  preview.PACKET.write_text(json.dumps(row))
+  expected = [('car', 15., 1., .5), ('motorcycle', 10., -1., None), ('person', 10., -1., None)]
+  assert scene.read_scene(10)[0] == tuple(expected)
+  assert scene.cockpit_classifications(10)[0] == expected
+  assert len(scene.read_scene(10, positions_only=True)[0]) == 1
+  assert len(packet['objects']) == 1
+  assert not scene.cockpit_classifications(10.7)[0]
+  for delta in (dict(lens='wide'), dict(frame=7), dict(eof=9950000001), dict(stamp=9.)):
+    preview.PACKET.write_text(json.dumps(row | delta))
+    assert scene.cockpit_classifications(10)[0] == expected[:1]
+    assert scene.read_scene(10)[0] == tuple(expected[:1])
+
+
+def test_projection_requires_ground_and_wide_central_region():
+  inverse = np.array([[0., 0., 1.], [.002, 0., -.64], [0., .002, -.36]])
+  items = [('person', (.45, .5, .1, .2))]
+  geom = ((640, 360), inverse, 320.)
+  assert preview.project_observations(items, 'road', (), geom) == []
+  assert preview.project_observations(items, 'road', (1.5,), None) == []
+  assert preview.project_observations(items, 'wide', (1.5,), geom)[0][1:] == pytest.approx((1.5/.144, 0))
+  for b in ((.05, .5, .1, .2), (.4, .1, .1, .2)):
+    assert preview.project_observations([('car', b)], 'wide', (1.5,), geom) == []
+
+
+@pytest.mark.parametrize('widths,expected', [((.10,.105,.111), True), ((.10,.102,.103), False), ((.10,.13,.139), False)])
+def test_expansion_rate_and_jitter(widths, expected):
+  observer = preview.Expansion()
+  for i,w in enumerate(widths):
+    result = observer.observe(dict(candidates=[('car', (.5-w/2, .5-w/2, w, w))], frame=i,
+                                   eof=i*250000000, lens='road', calibration=(1.4,)))
+  assert bool(result) == expected
+
+
+@pytest.mark.parametrize('usage,cost,main,expected', [(40, 65, .030, True), (55, 65, .030, False),
+                                                      (40, 155, .030, False), (40, 65, .033, False)])
+def test_acceleration_requires_headroom(monkeypatch, tmp_path, usage, cost, main, expected):
+  monkeypatch.setattr(preview, 'PACKET', tmp_path/'preview')
+  monkeypatch.setattr(preview.time, 'monotonic', lambda: 10.)
+  monkeypatch.setattr(scene_occupancy, 'camera_clock', lambda: 10.)
+  sm = Samples()
+  sm['modelV2'].modelExecutionTime = main
+  sm['deviceState'].cpuUsagePercent = [usage]*4
+  worker = preview.Preview(range(4))
+  worker.costs.extend([cost]*3)
+  worker.dispatch_at, worker.good = 9.75, 4
+  worker.detect = lambda im: []
+  frame = NS(frame=8, name='road', stamp=9.95, boot_eof=9950000000, calibration=(), image=np.zeros((4, 4, 3)))
+  worker.tick(sm, frame)
+  assert bool(worker.submitted) == expected
+  if expected:
+    worker.future.result(timeout=2)
+  worker.close()
+
+
+def test_warm_worker_rejects_model_slowdown_and_drops_pending_work(tmp_path, monkeypatch):
+  monkeypatch.setattr(preview, 'PACKET', tmp_path/'preview')
+  monkeypatch.setattr(preview.time, 'monotonic', lambda: 10.)
+  monkeypatch.setattr(scene_occupancy, 'camera_clock', lambda: 10.)
+  sm = Samples()
+  worker = preview.Preview(range(4))
+  worker.costs.extend([50]*3)
+  worker.dispatch_at, worker.good = 9.75, 4
+  worker.detect = lambda im: []
+  frame = NS(frame=8, name='road', stamp=9.95, boot_eof=9950000000, calibration=(), image=np.zeros((4, 4, 3)))
+  worker.tick(sm, frame)
+  worker.future.result(timeout=2)
+  sm['modelV2'].modelExecutionTime = .036
+  worker.tick(sm, frame)
+  assert not worker.costs and worker.good == 0 and worker.discard
+  sm['modelV2'].modelExecutionTime = .030
+  worker.tick(sm, frame)
+  assert worker.submitted == 1 and worker.published == 0 and not preview.PACKET.exists()
+  worker.close()

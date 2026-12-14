@@ -151,6 +151,34 @@ def positioned_objects(packet, positions_only=False):
   return objects
 
 
+def display_objects(packet, now, boot):
+  """Join late CPU results only to their own exposure, never the cluster or CAN."""
+  objects = positioned_objects(packet)
+  if not packet.get('previewLenses') or len(objects) >= 24:
+    return objects
+  from openpilot.selfdrive.ui.onroad.scene_yolo_preview import PACKET as preview_path
+  try:
+    with preview_path.open('rb') as stream:
+      row = json.loads(stream.read(4096))
+    lens = row['lens']
+    if (lens not in packet['previewLenses'] or packet['sources'].get(lens) != [row['frame'], row['eof']]
+        or not 0 <= now-row['stamp'] < .65 or not 0 <= boot-row['eof']*1e-9 < .65):
+      return objects
+    for kind, d, y in row['points'][:24]:
+      if kind not in DISPLAY_CLASSES or not (1 <= d <= 65 and abs(y) <= 18):
+        continue
+      # Keep the established track, including its heading and refined body type.
+      if any((kind == existing or {kind, existing} <= {'car', 'van', 'truck', 'bus'})
+             and abs(d-x) < 1.5+.07*x and abs(y-lat) < .65+.025*x for existing, x, lat, _ in objects):
+        continue
+      objects.append((kind, d, y, None))
+      if len(objects) >= 24:
+        break
+  except (OSError, ValueError, TypeError, KeyError, IndexError, AttributeError):
+    pass
+  return objects
+
+
 def signal_sources(packet, now, boot):
   if 'signalSamples' in packet:
     return {lens: (stamp, motion, rows) for lens, (stamp, eof, motion, rows) in packet['signalSamples'].items()
@@ -185,7 +213,7 @@ def cockpit_classifications(now, *, with_stamp=False):
     if fresh_packet(packet, now, boot):
       apply_results(packet, now, boot)
       age = max(now - packet['eof'] * 1e-9, boot - packet['bootEof'] * 1e-9)
-      result = positioned_objects(packet), max(0, int((.65 - age) * 1000)), lights, max(0, light_ttl)
+      result = display_objects(packet, now, boot), max(0, int((.65 - age) * 1000)), lights, max(0, light_ttl)
       return (*result, packet['eof'] * 1e-9) if with_stamp else result
     result = [], 0, lights, max(0, light_ttl)
     return (*result, None) if with_stamp else result
@@ -212,7 +240,7 @@ def read_scene(now, *, positions_only=False, include_signals=False, with_stamp=F
       return empty
     if not positions_only:
       apply_results(packet, now, boot)
-    objects = positioned_objects(packet, positions_only)
+    objects = positioned_objects(packet, True) if positions_only else display_objects(packet, now, boot)
     arms = tuple(tuple((x,z) for x,z in line) for line in packet.get('junction', [])[:8]
                  if 2 <= len(line) <= 16 and all(math.isfinite(x) and math.isfinite(z) and abs(x)<75 and abs(z)<110 for x,z in line))
     unplaced = tuple((kind, count) for kind, count in packet.get('unplaced', {}).items()
@@ -249,6 +277,7 @@ class LensFrame:
   signal_boxes: tuple = ()
   image_detections: int = 0
   signal_count: int = 0
+  preview_requested: bool = False
 
 
 def resized_bgr(buf, width, height, crop=None):
@@ -470,6 +499,9 @@ def combine(observations):
   oldest = min((o[0] for o in current), key=lambda f: f.boot_eof)
   packet = {'frame': oldest.frame, 'eof': round(oldest.stamp*1e9), 'bootEof': oldest.boot_eof,
             'sources': {f.name: [f.frame, f.boot_eof] for f, _, _ in current}, 'objects': objects[:24], 'unplaced': unplaced}
+  requested = [f.name for f, _, _ in current if getattr(f, 'preview_requested', False)]
+  if requested:
+    packet['previewLenses'] = requested
   packet['signalHeads'] = {f.name: (f.stamp, signal_motion(f), f.signals) for f, _, _ in current if getattr(f, 'signals', ())}
   packet['lensCounts'] = {f.name: {'placed': len(tracks), 'imageOnly': sum(image_only.values())}
                           for f, tracks, image_only in current}
@@ -621,6 +653,9 @@ def main():
         preview.tick(sm, frame)
       inference_start = time.monotonic()
       tracks, unplaced = lens.classify(frame, detector)
+      if frame.preview_requested:
+        sm.update(0)
+        preview.tick(sm)
       observations.append((frame, tracks, unplaced))
       backends[frame.name] = getattr(detector, 'last_backend', 'unknown')
       if budget is not None:
