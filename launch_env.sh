@@ -14,12 +14,38 @@ export VECLIB_MAXIMUM_THREADS=1
 # it to preempt the model workloads. we have enough
 # headroom for this until ui is moved to the CPU.
 export QCOM_PRIORITY=12
-
-if [ -z "$AGNOS_VERSION" ]; then
-  export AGNOS_VERSION="19.8-carrot-bt1"
-fi
-
 export STAGING_ROOT="/data/safe_staging"
+
+# The running updater also sources the staged copy of this file. Keep the
+# version and partition list paired, including on the first upgrade from bt1.
+unset AGNOS_MANIFEST
+agnos_model_path=/sys/firmware/devicetree/base/model
+if [ ! -f /AGNOS ]; then
+  agnos_model_path="${AGNOS_DEVICE_MODEL_PATH:-$agnos_model_path}"
+fi
+agnos_model=""
+if [ -r "$agnos_model_path" ]; then
+  agnos_model="$(tr -d '\000\r\n' < "$agnos_model_path" | tr '[:upper:]' '[:lower:]')"
+fi
+case "${agnos_model#comma }" in
+  tizi|mici)
+    export AGNOS_VERSION="20.8"
+    export AGNOS_MANIFEST="openpilot/system/hardware/tici/agnos.json"
+    ;;
+  tici|c3)
+    export AGNOS_VERSION="19.8-carrot-bt1"
+    export AGNOS_MANIFEST="openpilot/system/hardware/tici/agnos-tici.json"
+    ;;
+  *)
+    if [ -f /AGNOS ] || [ -n "${AGNOS_DEVICE_MODEL_PATH:-}" ]; then
+      echo "AGNOS update blocked: unreadable or unsupported device model" >&2
+      unset AGNOS_VERSION
+      return 1
+    fi
+    export AGNOS_VERSION="${AGNOS_VERSION:-20.8}"
+    ;;
+esac
+unset agnos_model_path agnos_model
 
 # A manually selected, verified Studio release takes effect only on the next boot.
 if [ -z "${CARROT_BIG_MODEL_MANIFEST:-}" ]; then

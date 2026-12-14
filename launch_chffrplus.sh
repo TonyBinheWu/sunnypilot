@@ -199,6 +199,11 @@ function show_agnos_update_failure {
 }
 
 function agnos_init {
+  if [ -z "${AGNOS_MANIFEST:-}" ] || [ -z "${AGNOS_VERSION:-}" ] || [ ! -r "$DIR/$AGNOS_MANIFEST" ]; then
+    show_agnos_update_failure "Could not select an AGNOS image for this device. No partitions were written."
+    return 1
+  fi
+
   # TODO: move this to agnos
   sudo rm -f /data/etc/NetworkManager/system-connections/*.nmmeta
   # Cache repair runs under the common cache guard before any Params build.
@@ -212,18 +217,11 @@ function agnos_init {
 
   export AGNOS_UPDATE_CONFIRMATION_FILE="${AGNOS_UPDATE_CONFIRMATION_FILE:-/data/agnos-update-confirmed}"
 
-  # Check if AGNOS update is required
   if [ "$(< /VERSION)" != "$AGNOS_VERSION" ]; then
     AGNOS_PY="$DIR/openpilot/system/hardware/tici/agnos.py"
-    MANIFEST="$DIR/openpilot/system/hardware/tici/agnos.json"
-    MODEL="$(tr -d '\000\r\n' 2>/dev/null < /sys/firmware/devicetree/base/model | tr '[:upper:]' '[:lower:]')"
-    MODEL="${MODEL#comma }"
-    if [ "$MODEL" = "c3" ] || [ "$MODEL" = "tici" ]; then
-      MANIFEST="$DIR/openpilot/system/hardware/tici/agnos-tici.json"
-    fi
+    local MANIFEST="$DIR/$AGNOS_MANIFEST"
     echo "AGNOS_PY=${AGNOS_PY}"
     echo "MANIFEST=${MANIFEST}"
-    echo "MODEL=${MODEL}"
 
     # A completed inactive slot only needs activation and a reboot. Check this
     # before any network or standalone-UI dependency work.

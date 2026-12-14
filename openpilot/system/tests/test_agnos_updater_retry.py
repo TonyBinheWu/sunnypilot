@@ -117,7 +117,7 @@ def test_ui_start_automatically_installs_without_confirmation(name, mocker):
     "sys": SimpleNamespace(argv=[str(path), "/agnos.py", "/agnos.json"]),
     "gui_app": app, "Updater": mocker.Mock(return_value=updater), "TICI": False,
     "config_realtime_process": mocker.Mock(),
-    "FontWeight": SimpleNamespace(NORMAL=0, MEDIUM=1, BOLD=2, SEMI_BOLD=3),
+    "FontWeight": SimpleNamespace(NORMAL=0, MEDIUM=1, BOLD=2, SEMI_BOLD=3, ROMAN=4, DISPLAY=5),
   }
   exec(compile(ast.Module(body=[main], type_ignores=[]), str(path), "exec"), namespace)
   namespace["main"]()

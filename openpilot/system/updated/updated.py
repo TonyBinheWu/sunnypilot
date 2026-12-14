@@ -215,8 +215,8 @@ def handle_agnos_update() -> None:
   from openpilot.system.hardware.tici.agnos import flash_agnos_update, get_target_slot_number
 
   cur_version = HARDWARE.get_os_version()
-  updated_version = run(["bash", "-c", r"unset AGNOS_VERSION && source launch_env.sh && \
-                          echo -n $AGNOS_VERSION"], OVERLAY_MERGED).strip()
+  version_cmd = 'unset AGNOS_VERSION AGNOS_MANIFEST && source launch_env.sh && printf %s "${AGNOS_VERSION:?}"'
+  updated_version = run(["bash", "-c", version_cmd], OVERLAY_MERGED).strip()
 
   cloudlog.info(f"AGNOS version check: {cur_version} vs {updated_version}")
   if cur_version == updated_version:
@@ -228,18 +228,16 @@ def handle_agnos_update() -> None:
   cloudlog.info(f"Beginning background installation for AGNOS {updated_version}")
   set_offroad_alert("Offroad_NeosUpdate", True)
 
-  manifest_path = os.path.join(OVERLAY_MERGED, "openpilot/system/hardware/tici/agnos.json")
-  try:
-    with open("/sys/firmware/devicetree/base/model") as f:
-      model = f.read().replace("\x00", "").strip().lower().removeprefix("comma ")
-    print(f"[agnos] device model: {model}", flush=True)
-
-    if model in ("c3", "tici"):
-      manifest_path = os.path.join(OVERLAY_MERGED, "openpilot/system/hardware/tici/agnos-tici.json")
-      print(f"[agnos] manifest_path: {manifest_path}", flush=True)
-  except OSError as e:
-    print(f"[agnos] model read failed: {e}", flush=True)
-    pass
+  # Select independently of the staged software, including downgrades to
+  # releases that did not export AGNOS_MANIFEST.
+  model = HARDWARE.get_device_type().strip().lower()
+  if model in ("c3", "tici"):
+    manifest_name = "agnos-tici.json"
+  elif model in ("tizi", "mici"):
+    manifest_name = "agnos.json"
+  else:
+    raise ValueError(f"Unsupported AGNOS device model: {model!r}")
+  manifest_path = os.path.join(OVERLAY_MERGED, "openpilot/system/hardware/tici", manifest_name)
   target_slot_number = get_target_slot_number()
   flash_agnos_update(manifest_path, target_slot_number, cloudlog)
   set_offroad_alert("Offroad_NeosUpdate", False)

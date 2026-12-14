@@ -44,9 +44,9 @@ class TestSharedProfile(OpenpilotTestCase):
       model.write_bytes(f"comma {device}\0".encode())
       env["AGNOS_DEVICE_MODEL_PATH"] = str(model)
       version, manifest = subprocess.check_output(["bash","-c",'source ./launch_env.sh && printf "%s\\n%s\\n" "$AGNOS_VERSION" "$AGNOS_MANIFEST"'],cwd=ROOT,env=env,text=True).strip().splitlines()
-    self.assertEqual(version, "19.9" if device == "tizi" else "20.1")
+    self.assertEqual(version, "20.8")
     digest = subprocess.check_output(["git","hash-object",str(ROOT/manifest)],cwd=ROOT,text=True).strip()
-    self.assertEqual(digest,"96803bdb859c53b6ef3130c683f7730164c7daff" if device=="tizi" else "4e90e7c8d82388f02078fffa8ddd928afebbc784")
+    self.assertEqual(digest, "e06939c88e3318bbd76cb52af28b70bbe92a8535")
     self.assertTrue(json.loads((ROOT/manifest).read_text()))
 
   def test_real_ui_frame_emission(self):

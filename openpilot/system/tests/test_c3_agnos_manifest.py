@@ -1,5 +1,12 @@
+import ast
 import json
+import os
 from pathlib import Path
+import subprocess
+import sys
+from types import SimpleNamespace
+
+import pytest
 
 from openpilot.common.basedir import BASEDIR
 
@@ -11,17 +18,18 @@ def _load_manifest(name: str) -> list[dict]:
   return json.loads((TICI_DIR / name).read_text(encoding="utf-8"))
 
 
-def test_device_manifests_use_carrot_agnos_19_8_bluetooth_images() -> None:
+def test_c3x_c4_use_upstream_20_8_and_c3_keeps_bluetooth_image() -> None:
   c3 = {partition["name"]: partition for partition in _load_manifest("agnos-tici.json")}
   c4 = {partition["name"]: partition for partition in _load_manifest("agnos.json")}
 
   assert c3["boot"]["hash_raw"] == "9d1c81ef890edf349e0919260a850ab5d1f95162fbd4b262cfcd52d92c0ac0b8"
-  assert c4["boot"]["hash_raw"] == "dccd7965346b0a87a9f64cb6be257f6bb5d3d0f368c8655085efc1e460527f5a"
+  assert c4["boot"]["hash_raw"] == "fcf2f84d9eac25c34262f34abea4415c3d6947f4537b3b7d3f2e2b7e47c785c3"
   assert c3["boot"] != c4["boot"]
-  assert c3["system"] == c4["system"]
+  assert c4["system"]["hash_raw"] == "51242fd7fc3802fa56777cc442110a13c671015d6bbd5438bcff7d785c74813f"
+  assert all(p["has_ab"] and p["url"].startswith("https://commadist.azureedge.net/agnosupdate/") for p in c4.values())
+  assert c4["system"]["sparse"]
   assert c3["system"]["hash_raw"] == "375c5d22335770ac08750660bb5b29a3331c550d6a9875b35f36b88af792ea44"
   assert "agnos-19.8-carrot-bt1" in c3["boot"]["url"]
-  assert "agnos-19.8-carrot-bt1" in c4["boot"]["url"]
   assert "agnos-19.8-carrot-bt1" in c3["system"]["url"]
   assert "alt" not in c3["system"]
 
@@ -39,16 +47,87 @@ def test_c3_manifest_preserves_proven_legacy_firmware() -> None:
   assert {name: c3[name]["hash_raw"] for name in expected_hashes} == expected_hashes
 
 
-def test_c3_and_clone_select_the_c3_manifest() -> None:
-  launcher = (Path(BASEDIR) / "launch_chffrplus.sh").read_text(encoding="utf-8")
-  updater = (Path(BASEDIR) / "openpilot/system/updated/updated.py").read_text(encoding="utf-8")
+@pytest.mark.parametrize(("model", "version", "manifest"), [
+  ("comma tizi", "20.8", "agnos.json"),
+  ("comma mici", "20.8", "agnos.json"),
+  ("comma tici", "19.8-carrot-bt1", "agnos-tici.json"),
+  ("c3", "19.8-carrot-bt1", "agnos-tici.json"),
+])
+def test_boot_and_background_update_agree(tmp_path, monkeypatch, mocker, model, version, manifest):
+  path = tmp_path / "model"
+  path.write_bytes(model.encode() + b"\x00")
+  monkeypatch.setenv("AGNOS_DEVICE_MODEL_PATH", str(path))
+  monkeypatch.setenv("AGNOS_VERSION", "stale")
+  monkeypatch.setenv("AGNOS_MANIFEST", "stale")
+  monkeypatch.setenv("CARROT_BIG_MODEL_MANIFEST", "unused")
 
-  assert 'if [ "$MODEL" = "c3" ] || [ "$MODEL" = "tici" ]; then' in launcher
-  assert 'if model in ("c3", "tici"):' in updater
-  assert "agnos-tici.json" in launcher
-  assert "agnos-tici.json" in updater
+  def run(args, cwd):
+    return subprocess.check_output(args, cwd=cwd, text=True)
+
+  selected = run(["bash", "-c", 'source launch_env.sh && echo "$AGNOS_VERSION $AGNOS_MANIFEST"'], BASEDIR)
+  assert selected.strip().split() == [version, "openpilot/system/hardware/tici/" + manifest]
+  # The previous updater asks the staged branch for the version only.
+  assert run(["bash", "-c", "unset AGNOS_VERSION && source launch_env.sh && echo -n $AGNOS_VERSION"], BASEDIR) == version
+
+  # Exercise the production update function without loading hardware or writing partitions.
+  updater = Path(BASEDIR) / "openpilot/system/updated/updated.py"
+  tree = ast.parse(updater.read_text())
+  tree.body = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "handle_agnos_update"]
+  flash = mocker.Mock()
+  monkeypatch.setitem(sys.modules, "openpilot.system.hardware.tici.agnos",
+                      SimpleNamespace(get_target_slot_number=lambda: 1, flash_agnos_update=flash))
+  hardware = SimpleNamespace(get_device_type=lambda: model.removeprefix("comma "), get_os_version=lambda: "older")
+  ns = {"os": os, "HARDWARE": hardware, "cloudlog": mocker.Mock(), "run": run, "set_consistent_flag": mocker.Mock(),
+        "set_offroad_alert": mocker.Mock(), "OVERLAY_MERGED": BASEDIR}
+  exec(compile(tree, str(updater), "exec"), ns)
+  ns["handle_agnos_update"]()
+  flash.assert_called_once_with(str(TICI_DIR / manifest), 1, ns["cloudlog"])
+  hardware.get_os_version = lambda: version
+  ns["handle_agnos_update"]()
+  assert flash.call_count == 1
 
 
-def test_launch_requires_carrot_agnos_19_8_bluetooth() -> None:
-  launch_env = (Path(BASEDIR) / "launch_env.sh").read_text(encoding="utf-8")
-  assert 'export AGNOS_VERSION="19.8-carrot-bt1"' in launch_env
+@pytest.mark.parametrize("model", ["comma tizi", "comma mici", "comma tici", "unknown"])
+def test_boot_verifies_the_selected_slot_only_when_needed(tmp_path, model):
+  (tmp_path / "model").write_text(model)
+  env = dict(os.environ, AGNOS_DEVICE_MODEL_PATH=str(tmp_path / "model"), CARROT_BIG_MODEL_MANIFEST="unused",
+             AGNOS_UPDATE_CONFIRMATION_FILE=str(tmp_path / "confirmation"))
+  source = (Path(BASEDIR) / "launch_chffrplus.sh").read_text()
+  init = source[source.index("function agnos_init {"):source.index("function start_carrot_recovery {")]
+  harness = """
+DIR=$PWD
+source launch_env.sh
+sudo() { if [ "$1" = reboot ]; then exit 0; fi; }
+show_agnos_update_failure() { echo blocked; }
+python3() { echo "$2 $3"; }
+""" + init.replace("/VERSION", '"$1"') + '\nagnos_init "$1"'
+  current = tmp_path / "VERSION"
+  current.write_text("19.8-carrot-bt1")
+
+  def boot():
+    return subprocess.run(["bash", "-c", harness, "test", str(current)], cwd=BASEDIR, env=env, text=True, capture_output=True, timeout=5)
+
+  result = boot()
+  if model == "unknown":
+    assert result.returncode != 0 and result.stdout.strip() == "blocked"
+  else:
+    assert result.returncode == 0
+    if model == "comma tici":
+      assert not result.stdout
+    else:
+      assert f"--verify {TICI_DIR}/agnos.json" in result.stdout
+      current.write_text("20.8")
+      result = boot()
+      assert result.returncode == 0 and not result.stdout
+
+
+@pytest.mark.parametrize("model", [None, b"", b"other"])
+def test_unidentified_board_never_selects_an_image(tmp_path, model):
+  path = tmp_path / "model"
+  if model is not None:
+    path.write_bytes(model)
+  env = dict(os.environ, AGNOS_DEVICE_MODEL_PATH=str(path), AGNOS_VERSION="stale", AGNOS_MANIFEST="stale")
+  result = subprocess.run(["bash", "-c", 'source launch_env.sh && echo "$AGNOS_VERSION $AGNOS_MANIFEST"'],
+                          env=env, cwd=BASEDIR, capture_output=True)
+  assert result.returncode != 0
+  assert not result.stdout
