@@ -50,9 +50,10 @@ def observe(shadow, i, *, elapsed=2, primary=20, healthy=True, calibration='a'):
 
 def test_priority_and_cadence():
   road, cone = Mock(return_value=[]), Mock(return_value=[])
-  s = Shadow({'road': road, 'construction': cone}, {'road': 4, 'construction': 20})
+  s = Shadow({'road': road, 'construction': cone}, {'road': 4, 'construction': 10})
   assert observe(s, 1, primary=36)['skip'] == 'late'
-  assert observe(s, 2, primary=32)['cost_ms'] == {'road': 2}
+  assert observe(s, 2, primary=32)['skip'] == 'budget'
+  assert observe(s, 2, primary=30)['cost_ms'] == {'road': 2}
   assert observe(s, 2)['skip'] == 'duplicate'
   assert observe(s, 3)['skip'] == 'cadence'
   assert observe(s, 4)['cost_ms'] == {'road': 2, 'construction': 2}
@@ -113,7 +114,7 @@ def test_signal_color_on_same_exposure(channel, expected):
 
 def routed(session, i, ok=True, spare=True, connected=True, elapsed=1, delay=20):
   t = i*50*MS
-  ticks = iter([0, elapsed*MS])
+  ticks = iter([0, 0, 0, elapsed*MS] if session.gpu is not None else [0, elapsed*MS])
   return session.observe(upload=lambda: 'pair', primary_ok=ok, cpu_spare=spare, healthy=connected, frame=i,
                          eof=t, published=t+delay*MS, deadline=t+50*MS, calibration='a', image=object(), clock=lambda: next(ticks))
 
@@ -155,3 +156,94 @@ def test_failed_cpu_stops_both(failure):
   assert routed(router, 2)['skip'] == 'recovering'
   assert routed(router, 3, elapsed=201)['skip'] == failure
   assert routed(router, 4)['skip'] == 'offline'
+
+
+@pytest.mark.parametrize('flag,expected', [(True, True), (lambda: True, True), (False, False), (lambda: False, False),
+                                           (1, False), ('false', False), (None, False), (Mock(side_effect=OSError()), False)])
+def test_usb_api_variants(monkeypatch, flag, expected):
+  class Devices(dict):
+    DEFAULT = 'AMD'
+
+  backend = SimpleNamespace(is_usb=flag)
+  monkeypatch.setitem(sys.modules, 'tinygrad', SimpleNamespace(Device=Devices(AMD=backend)))
+  graph = Mock(return_value=Mock(return_value=[]))
+  monkeypatch.setattr(gpu, '_graph', graph)
+  adapter = SimpleNamespace(device='AMD', frames=object())
+  detect = gpu.for_chestnut(adapter, 4, 4, (4, 4, 2), parked_and_power_ok=lambda: True)
+  assert (detect is not None) == expected
+  if expected:
+    assert detect(adapter.frames) == []
+    backend.is_usb = False
+    with pytest.raises(RuntimeError):
+      detect(adapter.frames)
+    graph.return_value.assert_called_once_with(adapter.frames)
+  else:
+    graph.assert_not_called()
+    with pytest.raises(RuntimeError):
+      gpu.build(4, 4, 4, 4, 2)
+
+
+@pytest.mark.parametrize('primary,budget,copy,expected', [
+  (30.742, 3.259, 0, 'budget'), (30.742, 3.258, 0, 'road'), (31.743, 2.258, 0, 'budget'),
+  (30, 3, 1.1, 'budget'), (30, 3, 4.1, 'overrun'), (30, 3, 1, 'road'),
+  (35, 1, 0, 'budget'), (30, float('nan'), 0, 'budget'), (30, -1, 0, 'budget')])
+def test_etcw_reserve(primary, budget, copy, expected):
+  upload, road, wide = Mock(return_value='pair'), Mock(return_value=[]), Mock(return_value=[])
+  s = Shadow({'road': road, 'wide': wide}, {'road': budget, 'wide': 2})
+  ticks = iter([0, round(copy*MS), round(copy*MS), round((copy+2)*MS)])
+  row = s.observe(frame=1, eof=50*MS, published=50*MS+round(primary*MS), deadline=100*MS, wide_frame=1, wide_eof=50*MS,
+                  resident=None, upload=upload, calibration='a', image=None, healthy=True, clock=lambda: next(ticks))
+  assert row.get('skip', 'road') == expected
+  assert upload.called == (copy > 0 or expected == 'road')
+  assert road.called == (expected == 'road')
+  wide.assert_not_called()
+
+
+def test_reserve_overrun_latches_even_before_35ms():
+  s = Shadow({'road': Mock(return_value=[])}, {'road': 3})
+  assert observe(s, 1, primary=30, elapsed=4.1)['skip'] == 'overrun'
+  assert observe(s, 3)['skip'] == 'offline'
+
+
+def test_measured_cost_expands_reservation():
+  s = Shadow({'road': Mock(return_value=[])}, {'road': 2})
+  assert observe(s, 1, primary=30, elapsed=3)['cost_ms'] == {'road': 3}
+  assert observe(s, 3, primary=31)['skip'] == 'budget'
+  assert observe(s, 4, primary=30)['cost_ms'] == {'road': 2}
+
+
+def test_tight_budget_runs_only_one_graph():
+  heads = {name: Mock(return_value=[]) for name in ('road', 'construction')}
+  s = Shadow(heads, {'road': 1, 'construction': 1})
+  assert observe(s, 1, primary=30, elapsed=1)['cost_ms'] == {'road': 1}
+  assert observe(s, 3, primary=29, elapsed=1)['cost_ms'] == {'road': 1, 'construction': 1}
+
+
+def test_staging_reservation_skips_copy_before_dispatch():
+  upload = Mock()
+  s = Shadow({'road': Mock(return_value=[])}, {'road': 3, 'upload': 1.1})
+  result = s.observe(frame=1, eof=50*MS, published=80*MS, deadline=100*MS, calibration='a',
+                     resident=None, upload=upload, image=None, healthy=True, clock=Mock())
+  assert result['skip'] == 'budget'
+  upload.assert_not_called()
+
+
+def test_etcw_synthetic_timing_sweep():
+  # Cycle two measured sets of median, P95 and maximum. Not a recorded timeline.
+  primary_us = (30307, 30742, 31425, 30113, 30477, 31743)
+  road, wide = Mock(return_value=[]), Mock(return_value=[])
+  s = Shadow({'road': road, 'wide': wide}, {'road': 2.5, 'wide': 1, 'upload': .25})
+  upload = Mock(return_value='pair')
+  for i in range(1, 403):
+    stamp = i*50*MS
+    delay = primary_us[(i-1) % 6]*1000
+    ticks = iter([0, 200000, 200000, 2200000])
+    row = s.observe(frame=i, eof=stamp, published=stamp+delay, deadline=stamp+50*MS, wide_frame=i,
+                    wide_eof=stamp, calibration='a', resident=None, upload=upload, image=None,
+                    healthy=True, clock=lambda: next(ticks))
+    if 'skip' in row:
+      assert row['skip'] in ('budget', 'cadence')
+    else:
+      assert delay/MS + row['upload_ms'] + sum(row['cost_ms'].values()) <= 34
+  assert 0 < upload.call_count == road.call_count <= 201
+  wide.assert_not_called()

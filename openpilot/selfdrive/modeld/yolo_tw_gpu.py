@@ -3,17 +3,27 @@ from hashlib import sha256
 from pathlib import Path
 
 
+def _usb_backend(device):
+  # ETCW/lat2v expose a bool, newer tinygrad exposes a method.
+  try:
+    flag = getattr(device, 'is_usb', None)
+    return (flag() if callable(flag) else flag) is True
+  except Exception:
+    return False
+
+
 def for_chestnut(adapter, width, height, frame_info, *, parked_and_power_ok, construction=False, wide=False):
   # Called inside the existing GPU owner only. Never open a device to probe it.
   if not parked_and_power_ok() or not hasattr(adapter, 'frames') or getattr(adapter, 'device', '').split(':')[0] != 'AMD':
     return None
   from tinygrad import Device
-  if Device.DEFAULT != adapter.device or not Device[adapter.device].is_usb():
+  if Device.DEFAULT != adapter.device or not _usb_backend(Device[adapter.device]):
     return None
   detect = build(width, height, *frame_info[:3], construction=construction, wide=wide)
 
   def guarded(frames):
-    if frames is not adapter.frames or not parked_and_power_ok():
+    if (frames is not adapter.frames or not parked_and_power_ok() or Device.DEFAULT != adapter.device
+        or not _usb_backend(Device[adapter.device])):
       raise RuntimeError('lost parked replay admission or camera buffer ownership')
     return detect(frames)
 
@@ -23,7 +33,7 @@ def for_chestnut(adapter, width, height, frame_info, *, parked_and_power_ok, con
 def build(width, height, stride, y_rows, uv_rows, *, construction=False, wide=False):
   from tinygrad import Device
   desktop = not Path('/TICI').exists() and Device.DEFAULT == 'CUDA'
-  if not desktop and not (Device.DEFAULT.startswith('AMD') and Device[Device.DEFAULT].is_usb()):
+  if not desktop and not (Device.DEFAULT.split(':')[0] == 'AMD' and _usb_backend(Device[Device.DEFAULT])):
     raise RuntimeError('requires Chestnut or the CUDA development replay host')
   return _graph(width, height, stride, y_rows, uv_rows, construction=construction, wide=wide)
 

@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 import time
 
-from openpilot.selfdrive.modeld.yolo_tw_shadow import MS, ReplayRouter, Shadow
+from openpilot.selfdrive.modeld.yolo_tw_shadow import COST_MARGIN, MS, ReplayRouter, Shadow, annotate
 
 
 def overlay(image, record, lens='road'):
@@ -65,7 +65,14 @@ def replay(source, output, construction, wide=False, rig_path=None):
     raise ValueError('no recordings')
   output.mkdir(parents=True, exist_ok=False)
   stats, times, events = Counter(), {}, Counter()
-  shadow = None
+  shadow = resident = None
+  initial_budgets = {}
+
+  def upload():
+    resident._buffer().copyin(memoryview(np.ascontiguousarray(frames)).cast('B'))
+    Device[Device.DEFAULT].synchronize()
+    return resident
+
   with (output / 'shadow.jsonl').open('x', encoding='utf8') as log:
     for path in paths:
       with np.load(path, allow_pickle=False) as sample:
@@ -81,30 +88,40 @@ def replay(source, output, construction, wide=False, rig_path=None):
           h = rows * 2 // 3
 
           def create_gpu():
+            nonlocal resident
             heads = {'road': build(w, h, w, h, h//2)}
             if wide:
               heads['wide'] = build(w, h, w, h, h//2, wide=True)
             if construction:
               heads['construction'] = build(w, h, w, h, h//2, construction=True)
-            warm = Tensor(np.zeros((2, rows*w), dtype=np.uint8)).realize()
+            # Reuse the replay allocation and warm the transfer path separately.
+            # The parked owner interface already receives a resident tensor.
+            resident = Tensor(np.zeros((2, rows*w), dtype=np.uint8)).realize()
+            # Compile all graphs before measuring. Back-to-back calls to a
+            # single graph hide cache churn and idle-to-active launch costs.
+            annotate([], None, [])
+            upload()
+            for detect in heads.values():
+              for _ in range(3):
+                detect(resident)
             budgets = {}
-            for name, detect in heads.items():
-              costs = []
-              for _ in range(10):
+            for _ in range(7):
+              time.sleep(.1)
+              start = time.perf_counter_ns()
+              upload()
+              copy_ms = (time.perf_counter_ns()-start)/MS
+              budgets['upload'] = max(budgets.get('upload', 0), copy_ms*COST_MARGIN)
+              for name, detect in heads.items():
                 start = time.perf_counter_ns()
-                detect(warm)
-                costs.append((time.perf_counter_ns()-start)/MS)
-              budgets[name] = max(costs[3:])*1.25
+                detect(resident)
+                cost_ms = (time.perf_counter_ns()-start)/MS
+                budgets[name] = max(budgets.get(name, 0), cost_ms*COST_MARGIN)
+            initial_budgets.update(budgets)
             return Shadow(heads, budgets)
 
           shadow = ReplayRouter.start(create_gpu, connected=connected)
         if shape != frames.shape:
           raise ValueError('new recording required after camera layout change')
-
-        def upload():
-          resident = Tensor(frames.reshape(2, -1)).realize()
-          Device[Device.DEFAULT].synchronize()
-          return resident
 
         image = cv2.cvtColor(frames[0], cv2.COLOR_YUV2BGR_NV12)
         record = shadow.observe(frame=frame, eof=eof, published=published, deadline=deadline, calibration=calibration,
@@ -114,6 +131,10 @@ def replay(source, output, construction, wide=False, rig_path=None):
                                 cpu_spare='cpu_spare' in sample and sample['cpu_spare'].item() is True,
                                 wide_frame=int(sample['wide_frame']) if 'wide_frame' in sample else None,
                                 wide_eof=int(sample['wide_eof']) if 'wide_eof' in sample else None)
+        if shadow.gpu is None:
+          resident = None
+        if 'upload_ms' in record:
+          times.setdefault('upload', []).append(record['upload_ms'])
         if rig_path:
           fuse(record, sample, rig, tracks, (w, h))
         if record.get('backend') == 'cpu':
@@ -142,7 +163,7 @@ def replay(source, output, construction, wide=False, rig_path=None):
         log.write(json.dumps(row, allow_nan=False) + '\n')
   with (output / 'shadow.jsonl').open(encoding='utf8') as log:
     comparison = longitudinal_summary(map(json.loads, log))
-  return dict(frames=stats, observations=events, recorded_targets=comparison,
+  return dict(frames=stats, observations=events, recorded_targets=comparison, initial_budgets_ms=initial_budgets,
               p95_ms={k: float(np.percentile(v, 95)) for k, v in times.items() if v})
 
 

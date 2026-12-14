@@ -1,6 +1,8 @@
 """Count tinygrad graph work on a null target and simulate a serial USB budget."""
 import json
 
+from openpilot.selfdrive.modeld.yolo_tw_shadow import COST_MARGIN, MULTI_HEAD_MIN_MS, SHADOW_MS
+
 from openpilot.system.camerad.cameras.nv12_info import get_nv12_info
 
 LAYOUT = get_nv12_info(1344, 760)[:3]
@@ -37,14 +39,15 @@ def simulate(graphs, upload_mbps, primary_compute_ms, effective_tflops, memory_g
     raise ValueError('invalid scenario')
   upload = PAIR / (1000 * upload_mbps)
   primary = upload + primary_compute_ms
-  remaining = 45 - primary
+  remaining = SHADOW_MS - primary
+  multi_head = remaining >= MULTI_HEAD_MIN_MS
   selected, costs = [], {}
   for name in ('road', 'wide', 'construction'):
     graph = graphs[name]
     gpu = max(graph['ops'] / (effective_tflops * 1e9), graph['memory'] / (memory_gbps * 1e6))
     cost = gpu + graph['readback'] / (download_mbps * 1000) + overhead_ms
     costs[name] = round(cost, 3)
-    if primary <= 35 and remaining >= cost and (name == 'road' or 'road' in selected):
+    if remaining >= cost * COST_MARGIN and (name == 'road' or (multi_head and 'road' in selected)):
       selected.append(name)
       if name == 'road':
         remaining -= cost  # Wide and construction qualify for separate slots.
