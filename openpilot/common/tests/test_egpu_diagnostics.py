@@ -41,9 +41,30 @@ def test_rejected_artifact_retains_failure_and_usb_evidence(evidence):
   assert report['artifacts'][0]['last_failure'] == failure
   assert report['active_source'] == {'exists': True, 'bytes': 3, 'expected_bytes': 3}
   assert report['usb_devices'][0]['speed'] == '5000'
+  link = report['usb_devices'][0]['usb_link']
+  assert link['bridge_mbps'] == 5000 and link['root_hub_mbps'] is None
+  assert link['upstream_hubs_mbps'] == {} and link['link_error_count'] is None
   assert report['params']['UsbGpuCompiled'] == '0'
   assert 'unrelated line' not in report['kernel_usb_tail']
   assert (root / 'rejected').read_text() == sha  # diagnostics never repair or un-reject
+
+
+def test_usb_link_distinguishes_root_hub_from_negotiated_speeds(tmp_path):
+  controller = tmp_path / 'a800000.ssusb'
+  device = controller / 'usb4' / '4-1' / '4-1.2'
+  device.mkdir(parents=True)
+  (controller / 'portli').write_text('0x10005\n')
+  for hop, speed in [(device.parent.parent, '10000'), (device.parent, '5000'), (device, '5000')]:
+    (hop / 'speed').write_text(speed)
+    (tmp_path / hop.name).symlink_to(hop, target_is_directory=True)
+  assert diag.usb_link_diagnostics('4-1.2', tmp_path) == {
+    'port': '4-1.2', 'controller': controller.name, 'link_error_count': 5,
+    'root_hub_mbps': 10000, 'upstream_hubs_mbps': {'4-1': 5000}, 'bridge_mbps': 5000,
+  }
+  (device / 'speed').write_text('unknown')
+  assert diag.usb_link_diagnostics('4-1.2', tmp_path)['bridge_mbps'] is None
+  assert diag.usb_link_diagnostics('4-2', tmp_path) == {}
+  assert diag.usb_link_diagnostics('../4-1', tmp_path) == {}
 
 
 def test_missing_and_corrupt_metadata_remain_diagnosable(evidence):

@@ -290,7 +290,8 @@ def test_diagnostic_download_preserves_original_failure_after_reboot(feature, tm
   monkeypatch.setattr(egpu_worker_progress, 'boot_identity', lambda: boot)
   monkeypatch.setattr(models, 'device_params', lambda: SimpleNamespace(get_bool=lambda key: parked and key == 'IsOffroad'))
   active = {'source': 'internal', 'id': 'other-model'}
-  bridge = SimpleNamespace(get_usbgpu_device=lambda: None if parked else SimpleNamespace(speed_mbps=5000))
+  bridge = SimpleNamespace(get_usbgpu_device=lambda: None if parked else SimpleNamespace(speed_mbps=5000, sysfs_name='4-1'))
+  monkeypatch.setattr(feature, 'usb_link_diagnostics', lambda port: {'port': port} if port else {})
   monkeypatch.setitem(sys.modules, 'openpilot.system.hardware.usbgpu', bridge)
   reader = SimpleNamespace(read=lambda offroad: None if offroad else active)
   request = SimpleNamespace(query={'sha256': 'a' * 64}, app={models.PUBLISHED_MODEL: reader})
@@ -307,6 +308,7 @@ def test_diagnostic_download_preserves_original_failure_after_reboot(feature, tm
   assert data['failure'] == {**failure, 'boot_scope': scope, 'error_code': 'runtime', 'runtime_sha256': None}
   assert data['current_action'] == (None if parked else active) and data['offroad'] == parked
   assert data['bridge_mbps'] == (None if parked else 5000) and datetime.fromisoformat(data['exported_at']).utcoffset().total_seconds() == 0
+  assert data['usb_link'] == ({} if parked else {'port': '4-1'})
   request.query['sha256'] = 'c' * 64
   assert asyncio.run(feature.api_diagnostics(request)).status == 404
   request.query.clear()  # legacy unqualified URL on a generic model
@@ -323,7 +325,8 @@ def test_lat2v_export_distinguishes_pending_request_from_current_driver(feature,
   monkeypatch.setattr(install, 'ROOT', tmp_path)
   monkeypatch.setattr(install, 'complete', lambda: True)
   monkeypatch.setattr(install, 'replay_passed', lambda: False)
-  bridge = SimpleNamespace(get_usbgpu_device=lambda: SimpleNamespace(speed_mbps=5000))
+  bridge = SimpleNamespace(get_usbgpu_device=lambda: SimpleNamespace(speed_mbps=5000, sysfs_name='4-2'))
+  monkeypatch.setattr(feature, 'usb_link_diagnostics', lambda port: {'port': port})
   monkeypatch.setitem(sys.modules, 'openpilot.system.hardware.usbgpu', bridge)
   (tmp_path/'replay-result.json').write_text('{"old":"result"}')
   monkeypatch.setattr(install, 'STATUS', tmp_path/'status.json')
@@ -343,6 +346,7 @@ def test_lat2v_export_distinguishes_pending_request_from_current_driver(feature,
   assert data['last_failed_worker_attempt']['worker-error']['detail'] == 'failed during initialization'
   assert data['last_failed_worker_attempt']['same_boot'] is False
   assert data['bridge_mbps'] == 5000 and 'lat2v-diagnostics.json' in response.headers['Content-Disposition']
+  assert data['usb_link'] == {'port': '4-2'}
   monkeypatch.setattr(feature, '_lat2v_card', lambda: True)
   legacy = asyncio.run(feature.api_diagnostics(request))
   assert json.loads(legacy.text) == data and 'lat2v-diagnostics.json' in legacy.headers['Content-Disposition']

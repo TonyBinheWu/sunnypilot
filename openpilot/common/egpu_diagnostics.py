@@ -34,6 +34,34 @@ def read_text(path: Path, limit: int = LIMIT, *, tail: bool = False) -> str:
     return f'[unavailable: {type(exc).__name__}]'
 
 
+def usb_link_diagnostics(port: str, usb_root: Path = Path('/sys/bus/usb/devices')) -> dict:
+  """Report the root hub's advertised speed and each negotiated hop, not throughput."""
+  match = re.fullmatch(r'([0-9]+)-[0-9]+(?:\.[0-9]+)*', port or '')
+  if not match or not (usb_root / port).is_dir():
+    return {}
+
+  def number(path: Path, base: int = 10) -> int | None:
+    try:
+      return int(read_text(path, 32).strip(), base)
+    except ValueError:
+      return None
+
+  hubs = {}
+  parent = port
+  while '.' in parent:
+    parent = parent.rsplit('.', 1)[0]
+    hubs[parent] = number(usb_root / parent / 'speed')
+  try:
+    controller = next((p for p in (usb_root / port).resolve().parents if p.name.endswith('.ssusb')), None)
+  except (OSError, RuntimeError):
+    controller = None
+  portli = number(controller / 'portli', 0) if controller else None
+  return {'port': port, 'root_hub_mbps': number(usb_root / f'usb{match[1]}' / 'speed'),
+          'upstream_hubs_mbps': hubs, 'bridge_mbps': number(usb_root / port / 'speed'),
+          'controller': controller.name if controller else None,
+          'link_error_count': portli & 0xffff if portli is not None else None}
+
+
 def read_json(path: Path) -> dict:
   try:
     value = json.loads(read_text(path))
@@ -122,6 +150,7 @@ def collect_report(cache: Path, params: Path, usb_root: Path, repo: Path, update
     vendor, product = read_text(device / 'idVendor', 16).strip().lower(), read_text(device / 'idProduct', 16).strip().lower()
     if (vendor, product) in (('add1', '0001'), ('3801', '0001')):
       report['usb_devices'].append({'port': device.name, 'vendor': vendor, 'product': product,
+                                    'usb_link': usb_link_diagnostics(device.name, usb_root),
                                     **{k: read_text(device / k, 128).strip() for k in
                                        ('speed', 'authorized', 'power/runtime_status', 'power/control')}})
   kernel = command_tail(['dmesg'], pattern=r'usb|pcie|xhci|over.?current|voltage|unavailable|permitted|denied')

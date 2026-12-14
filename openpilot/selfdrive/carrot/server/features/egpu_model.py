@@ -12,6 +12,7 @@ from typing import Any
 
 from aiohttp import web
 from openpilot.common import sunny_models
+from openpilot.common.egpu_diagnostics import usb_link_diagnostics
 from openpilot.common.jetlink_status import diagnostics as jetlink_diagnostics
 from openpilot.common.egpu_recovery_status import read_status as read_egpu_recovery
 
@@ -246,11 +247,12 @@ async def api_diagnostics(request: web.Request) -> web.Response:
   if not failure:
     return web.json_response({'ok': False, 'error': 'No matching saved eGPU failure report.'}, status=404, headers={'Cache-Control': 'no-store'})
   bridge = await asyncio.to_thread(get_usbgpu_device)
+  usb_link = await asyncio.to_thread(usb_link_diagnostics, getattr(bridge, 'sysfs_name', ''))
   parked = driving_models.offroad(driving_models.device_params())
   current_action = request.app[driving_models.PUBLISHED_MODEL].read(parked)
   return web.json_response({'model_id': manifest.model_id, 'sha256': manifest.sha256, 'failure': failure,
                             'exported_at': datetime.now(UTC).isoformat(), 'bridge_mbps': bridge.speed_mbps if bridge else None,
-                            'offroad': parked, 'current_action': current_action},
+                            'usb_link': usb_link, 'offroad': parked, 'current_action': current_action},
                            headers={'Cache-Control': 'no-store',
                                     'Content-Disposition': 'attachment; filename="egpu-diagnostics.json"'})
 
@@ -365,6 +367,7 @@ async def api_lat2v_diagnostics(request: web.Request) -> web.Response:
             'manager': manager, 'current_action': action, 'parked_replay_power': replay_power,
             'recent_process_exits': recent_process_exits(Path(REPORT_DIR)),
             'bridge_mbps': bridge.speed_mbps if bridge else None,
+            'usb_link': usb_link_diagnostics(getattr(bridge, 'sysfs_name', '')),
             'replay': read_json(install.ROOT/'replay-result.json') if replayed else None}
 
   data = await asyncio.to_thread(snapshot)
