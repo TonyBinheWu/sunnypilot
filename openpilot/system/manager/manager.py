@@ -17,6 +17,7 @@ from openpilot.common.basedir import BASEDIR
 from openpilot.common.params import Params, ParamKeyFlag
 from openpilot.common.atc_params import migrate_atc_params
 from openpilot.common.lateral_geometry_params import migrate_lateral_geometry_params
+from openpilot.common.recommended_settings import fill_missing
 from openpilot.common.stopping_params import get_stopping_speed
 from openpilot.common.repo_update import release_boot_lock
 from openpilot.common.text_window import TextWindow
@@ -95,11 +96,7 @@ def manager_init() -> UpdateStatus:
   if params.get("SunnyAutoLongitudinal") is None:
     params.put_bool("SunnyAutoLongitudinal", automatic_longitudinal(params.get_int("DrivingPlannerMode")))
 
-  # set unset params to their default value
-  for k in params.all_keys():
-    default_value = params.get_default_value(k)
-    if default_value is not None and params.get(k) is None:
-      params.put(k, default_value)
+  fill_missing(params)
 
   get_stopping_speed(params, blocking=True)
   configure_wide_camera(params)

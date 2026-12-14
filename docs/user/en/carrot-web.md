@@ -111,6 +111,8 @@ See [Understanding Settings](settings.md) for ranges, units, and a safe tuning o
 
 ## Tools page
 
+**Recommended settings** shows the changes before applying them while parked with ignition off. For help, open the paired device in FormosaLink, enable Carrot web on the device and choose **Diagnostics and driving logs → Parked settings assistance**. Select view only or allow individual changes to compatible settings. The owner can revoke access at any time. Permissions expire after 15 minutes or on disconnection. Log sharing remains separate.
+
 ### Error diagnosis and repair
 
 Open **Tools → Error diagnosis and repair** after updating/restarting the device. Request/tool/script failures and an active Vision connection failure trigger a debounced read-only check, at most once per 30 seconds in a visible tab. A tab-local 12-item error buffer expires after 15 minutes; diagnostic failures cannot trigger a loop. The previous setting write is never replayed.

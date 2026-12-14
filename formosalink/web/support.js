@@ -1,4 +1,5 @@
 // Shared by the web dashboard and APK's web surface. Never inserts log HTML.
+import {parameterAssistance} from './parameter-assist.js?v=1';
 export function supportPanel({api,element,language,notify}){
  let dialog=null,generation=0,pendingAsk=null;
  const words={
@@ -26,6 +27,9 @@ export function supportPanel({api,element,language,notify}){
   async function load(){
    const data=await api(device?'/support/'+encodeURIComponent(device.id):'/admin/support?q='+encodeURIComponent(query));
    if(generation!==mine)return;body.replaceChildren();
+   const panel=element('article',undefined,'panel');
+   body.append(panel);
+   parameterAssistance({panel,device,api,element,language,ask,active:()=>generation===mine&&panel.isConnected});
    if(device){
     body.append(element('p',t('notice')),element('p',t('sharing')+': '+t(data.diagnostics?'on':'off')));
     body.append(button(data.diagnostics?'disable':'enable',async()=>{if(!data.diagnostics&&!await ask(t('confirm')))return;await api('/support/'+device.id+'/consent',{diagnostics:!data.diagnostics});await load();}));

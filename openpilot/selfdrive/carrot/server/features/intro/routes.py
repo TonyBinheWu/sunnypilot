@@ -131,6 +131,8 @@ async def api_apply_preset(request: web.Request) -> web.Response:
 
 
 def register(app: web.Application) -> None:
+  app.router.add_get("/api/intro/recommended", api_recommended)
+  app.router.add_post("/api/intro/recommended", api_recommended)
   app.router.add_get("/api/intro/reconfigure", api_reconfigure_state)
   app.router.add_post("/api/intro/reconfigure", api_reconfigure_apply)
   app.router.add_get("/api/intro/state", api_state)
@@ -160,7 +162,7 @@ def _check_setup_state(p, sm):
     raise reconfigure.SetupError(reason)
 
 
-def _reconfigure_guard(_app):
+def _reconfigure_guard(_app, *, offroad_only=False):
   from openpilot.common.forced_offroad import get_service
   from ...services import params
   if not params.HAS_PARAMS or params.Params is None:
@@ -172,6 +174,39 @@ def _reconfigure_guard(_app):
   with service.lock:
     service.sm.update(0)
     _check_setup_state(service.params, service.sm)
+    if offroad_only and (service.sm['deviceState'].started or not service.params.get_bool('IsOffroad')
+                         or any(service.params.get_bool(k) for k in ('IsOnroad', 'IsEngaged', 'ForceOffroadActive', 'ForceOffroadObserver'))):
+      raise reconfigure.SetupError('park_required')
+
+
+async def api_recommended(request):
+  from ...services import params
+  from ...services.param_changes import append_param_change
+  from . import recommended
+
+  try:
+    if not params.HAS_PARAMS or params.Params is None:
+      raise reconfigure.SetupError('params_unavailable')
+    p = params.Params()
+    def guard():
+      _reconfigure_guard(request.app, offroad_only=True)
+
+    if request.method == 'POST':
+      if request.content_type != 'application/json' or not 0 < (request.content_length or 0) <= 4096:
+        raise reconfigure.SetupError('invalid_selection')
+      source = 'formosalink_assist' if request.headers.get('X-Formosa-Assist') == '1' else 'profile'
+      result = await asyncio.to_thread(recommended.apply, p, await request.json(), guard,
+        lambda k, old, new: append_param_change(k, old, new, source=source))
+    else:
+      await asyncio.to_thread(guard)
+      result = await asyncio.to_thread(recommended.preview, p)
+    return web.json_response({'ok': True, **result}, headers={'Cache-Control': 'no-store'})
+  except reconfigure.SetupError as exc:
+    return _setup_error(exc)
+  except (TypeError, ValueError):
+    return _setup_error(reconfigure.SetupError('invalid_selection'))
+  except Exception:
+    return _setup_error(reconfigure.SetupError('vehicle_unavailable'))
 
 
 def _reconfigure_state():

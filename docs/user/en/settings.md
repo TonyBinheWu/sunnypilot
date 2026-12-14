@@ -145,6 +145,12 @@ Carrot Web provides:
 
 A full reset or a backup from another vehicle can change many values at once. Save the current settings as both a profile and a file first.
 
+### Recommended settings
+
+Startup fills only missing display values. The suggestions show lanes and road edges, include stopped radar targets, color radar sources, select the 3D scene with dimming and set brightness to 90%. They hide the date, device status and tire pressure overlay. Existing values, including zero and off, stay unchanged.
+
+With the ignition off, review **Tools → Settings → Recommended settings**. If the last identified vehicle used openpilot longitudinal control and openpilot remains enabled, the preview also offers a basic cruise increment of 10, camera-only lead selection (planner 2) and DEC. Applying these choices leaves experimental mode, engagement, vehicle selection, wiring and calibration untouched.
+
 ### Per-setting detailed guides
 
 Select the body of a setting, outside its value control, to open its detail screen. The information box below the existing setting box always shows **Description**, **Popular**, and **History** tabs, with **Description** selected by default. A tab remains available and shows an empty state when it has no data.

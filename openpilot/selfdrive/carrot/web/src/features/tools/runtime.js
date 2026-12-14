@@ -7,6 +7,7 @@ import { handleWebAutoUpdateStatus, openWebSettingsDialog } from "./web_settings
 import { openAssistantDialog } from "./assistant.js";
 import { openSteeringLearning } from "./steering_learning.js";
 import { openSetupGuide } from "./reconfigure.js";
+import { localizeRecommended, openRecommended } from "./recommended.js";
 import { installSelfDiagnostics } from "./diagnostics/index.js";
 import { messages as laneMappingMessages } from "../lane_mapping/messages.js";
 installSelfDiagnostics(globalThis);
@@ -1152,6 +1153,8 @@ function initToolsPage() {
   bindOnce("btnRecordingQuota", openRecordingQuota);
   bindOnce("btnSteeringLearning", openSteeringLearning);
   bindOnce("btnSetupAgain", openSetupGuide);
+  localizeRecommended();
+  bindOnce("btnRecommendedSettings", openRecommended);
   const diagnostics = installSelfDiagnostics(globalThis);
   bindOnce("btnSelfDiagnostics", diagnostics.open);
 

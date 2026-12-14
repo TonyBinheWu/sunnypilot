@@ -4,6 +4,7 @@ import base64
 import json
 from pathlib import Path
 import re
+import time
 import uuid
 from urllib.parse import urlsplit
 
@@ -38,6 +39,8 @@ class Agent:
   def __init__(self, socket, row):
     self.socket, self.device, self.owner = socket, row["id"], row["owner_id"]
     self.channels = {}
+    self.assist = None  # tied to this specific signed offroad connection
+    self.assist_deadline = 0.
     self.lock = asyncio.Lock()
 
   async def send(self, frame):
@@ -161,6 +164,109 @@ def register(app, store, owner, rate, origin):
     user = owned(request, device_id)
     agent = agents.get(device_id)
     return {"available": bool(agent and agent.owner == user), "service": SERVICE}
+
+  def audit(agent, action):
+    with store.connection() as db:
+      store.audit(db, "parameter_assist_" + action, agent.device)
+
+  def live_grant(agent):
+    if agent is None or not agent.assist or time.monotonic() >= agent.assist_deadline:
+      return None
+    row = store.get(agent.device)
+    if not row or row["state"] != "paired" or row["owner_id"] != agent.owner:
+      return None
+    return agent.assist
+
+  @app.get("/api/v1/devices/{device_id}/parameter-assist")
+  def assist_status(request: Request, device_id: str):
+    user = owned(request, device_id)
+    agent = agents.get(device_id)
+    available = bool(agent and agent.owner == user)
+    return {"available": available, "grant": live_grant(agent) if available else None}
+
+  @app.post("/api/v1/devices/{device_id}/parameter-assist")
+  async def grant_assist(request: Request, device_id: str, body: dict):
+    agent, _ = connected(request, device_id)
+    mode = body.get("mode")
+    if set(body) != {"mode"} or mode not in ("view", "edit", "off"):
+      raise HTTPException(400, "invalid permission")
+    agent.assist = None
+    audit(agent, mode)
+    if mode != "off":
+      agent.assist_deadline = time.monotonic() + 900
+      agent.assist = {"id": uuid.uuid4().hex, "expires": time.time() + 900, "mode": mode}  # noqa: TID251 - browser wall clock only
+    return {"grant": agent.assist}
+
+  def administrator(request):
+    if owner(request)["id"] != "local-admin":
+      raise HTTPException(403, "administrator required")
+
+  @app.get("/api/v1/admin/parameter-assist")
+  async def assist_list(request: Request):
+    administrator(request)
+    return {"devices": [{"device": agent.device, **grant} for agent in agents.values() if (grant := live_grant(agent))]}
+
+  @app.api_route("/api/v1/admin/parameter-assist/{device_id}/{grant_id}", methods=["GET", "POST"])
+  async def assist(request: Request, device_id: str, grant_id: str):
+    # No delegated access to the generic Carrot proxy, even in edit mode.
+    agent = agents.get(device_id)
+    editing = request.method == "POST"
+
+    def check():
+      administrator(request)
+      grant = live_grant(agent)
+      if agents.get(device_id) is not agent or not grant or grant["id"] != grant_id:
+        raise HTTPException(404, "assistance expired")
+      if editing and grant["mode"] != "edit":
+        raise HTTPException(403, "read-only assistance")
+
+    check()
+    rate(request, "parameter-assist", 60)
+    body = await request.body()
+    if len(body) > 4096 or (not editing and body):
+      raise HTTPException(400, "invalid request")
+    if editing:
+      try:
+        data = json.loads(body)
+        if (not isinstance(data, dict) or set(data) != {"revision", "changes"} or not isinstance(data["changes"], dict)
+            or len(data["changes"]) != 1):
+          raise ValueError
+      except ValueError as exc:
+        raise HTTPException(400, "one parameter per change") from exc
+    check()
+    audit(agent, "edit_request" if editing else "view_request")
+    channel, queue = await agent.begin({"type": "request", "method": request.method, "path": "/api/intro/recommended",
+                                        "assist": True, "headers": {"content-type": "application/json"},
+                                        "body": base64.b64encode(body).decode()})
+    try:
+      async with asyncio.timeout(8):
+        first = await queue.get()
+        check()
+        if first.get("type") != "head" or first.get("status") not in (200, 400, 409, 500, 503):
+          raise HTTPException(502, "update device or check connection")
+        payload = bytearray()
+        while True:
+          frame = await queue.get()
+          check()
+          if frame["type"] == "end":
+            break
+          if frame["type"] != "data":
+            raise HTTPException(502, "device offline")
+          payload.extend(decode_body(frame["body"], CHUNK_SIZE))
+          if len(payload) > 32768:
+            raise HTTPException(502, "invalid response")
+          await agent.send({"type": "ack", "id": channel})
+        result = json.loads(payload)
+        if not isinstance(result, dict) or result.get("ok") is not (first["status"] == 200):
+          raise HTTPException(502, "invalid response")
+        if editing:
+          audit(agent, "confirmed" if result["ok"] else "rejected")
+        return Response(json.dumps(result), status_code=first["status"], media_type="application/json",
+                        headers={"Cache-Control": "no-store"})
+    except (TimeoutError, ValueError, KeyError) as exc:
+      raise HTTPException(502, "device reply unavailable") from exc
+    finally:
+      await agent.close(channel)
 
   @app.api_route("/api/v1/devices/{device_id}/carrot/{path:path}", methods=["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"])
   async def proxy(request: Request, device_id: str, path: str):

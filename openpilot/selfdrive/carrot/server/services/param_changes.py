@@ -39,6 +39,7 @@ PARAM_CHANGE_SOURCES = frozenset({
   "voice_assistant",
   "web_ui",
   "profile",
+  "formosalink_assist",
   "restore",
   "reset_defaults",
   "intro",

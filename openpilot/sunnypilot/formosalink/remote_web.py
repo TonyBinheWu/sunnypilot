@@ -77,6 +77,8 @@ async def serve(identity, private, allowed, stop, *, connector=None):
               raise ValueError("unsupported method")
             body = decode_body(message.get("body", ""))
             forwarded = headers(message.get("headers", {}), REQUEST_HEADERS)
+            if message.get("assist") is True and path == "/api/intro/recommended":
+              forwarded["X-Formosa-Assist"] = "1"
             forwarded["Origin"] = LOOPBACK
             forwarded["Accept-Encoding"] = "identity"
             async with session.request(message["method"], LOOPBACK + path, headers=forwarded, data=body, allow_redirects=False) as response:

@@ -94,6 +94,13 @@ async def test_real_device_relay_http_websocket_chunks_and_permission_revocation
     return ws
 
   local.router.add_get("/", index)
+  async def profile(request):
+    assert request.headers["X-Formosa-Assist"] == "1"
+    assert COOKIE not in request.cookies
+    if request.method == "POST":
+      writes.append(await request.json())
+    return web.json_response({"ok": True, "values": {"ShowLaneInfo": 2}})
+  local.router.add_route("*", "/api/intro/recommended", profile)
   local.router.add_post("/api/settings", settings)
   local.router.add_get("/download", download)
   local.router.add_get("/ws/echo", echo)
@@ -112,7 +119,8 @@ async def test_real_device_relay_http_websocket_chunks_and_permission_revocation
   identity, private, public = create(tmp_path / "device", origin)
   device = identity["device_id"]
   enrolled = app.state.store.enroll(device, public, fingerprint(public))
-  app.state.store.pair(enrolled["pair_code"], enrolled["fingerprint"], "Carrot")
+  owner = app.state.store.github_user("123456", "owner")
+  app.state.store.pair(enrolled["pair_code"], enrolled["fingerprint"], "Carrot", owner)
   server = uvicorn.Server(uvicorn.Config(app, log_level="error", ws_max_size=12 * 1024 * 1024, ws_per_message_deflate=False))
   thread = threading.Thread(target=server.run, kwargs={"sockets": [listener]}, daemon=True)
   thread.start()
@@ -138,6 +146,40 @@ async def test_real_device_relay_http_websocket_chunks_and_permission_revocation
       login = await browser.post(origin + "/api/v1/login", json={"password": "test-owner-password-123456"}, headers={"Origin": origin})
       assert login.status == 200
       prefix = origin + f"/api/v1/devices/{device}/carrot/"
+      permission = origin + f"/api/v1/devices/{device}/parameter-assist"
+      admin = origin + "/api/v1/admin/parameter-assist"
+      headers = {"Origin": origin}
+      assert (await browser.get(prefix+"api/settings")).status == 404
+      assert (await browser.post(permission, json={"mode": "edit"}, headers=headers)).status == 404
+      assert (await (await browser.get(admin)).json())["devices"] == []
+      jar.clear()
+      jar.update_cookies({COOKIE: app.state.store.session(owner)})
+      assert (await browser.get(admin)).status == 403
+      assert (await browser.post(permission, json={"mode": "edit"})).status == 403
+      async def grant(mode):
+        response = await browser.post(permission, json={"mode": mode}, headers=headers)
+        assert response.status == 200
+        return (await response.json())["grant"]
+      async with aiohttp.ClientSession(cookies={COOKIE: app.state.store.session()}) as helper:
+        read = await grant("view")
+        assert (await (await helper.get(admin)).json())["devices"] == [{"device": device, **read}]
+        path = admin + "/" + device + "/" + read["id"]
+        assert (await (await helper.get(path)).json())["values"] == {"ShowLaneInfo": 2}
+        change = {"revision": "v1", "changes": {"ShowLaneInfo": 2}}
+        assert (await helper.post(path, json=change, headers=headers)).status == 403
+        edit = await grant("edit")
+        assert (await helper.get(path)).status == 404
+        path = admin + "/" + device + "/" + edit["id"]
+        assert (await helper.post(path, json={"path": "/api/tools"}, headers=headers)).status == 400
+        assert (await helper.post(path, json=change, headers=headers)).status == 200
+        assert writes == [change]
+        writes.clear()
+        await grant("off")
+        assert (await helper.get(path)).status == 404
+        await grant("view")
+        app.state.carrot_agents[device].assist_deadline = 0
+        assert (await (await helper.get(admin)).json())["devices"] == []
+        assert (await helper.get(prefix+"api/settings")).status == 404
       async with browser.get(prefix) as response:
         assert response.status == 200
         text = await response.text()
