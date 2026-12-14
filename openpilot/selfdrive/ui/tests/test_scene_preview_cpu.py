@@ -51,7 +51,11 @@ def test_preview_single_flight_and_expiry(monkeypatch, tmp_path):
   assert preview.read_preview(10, 10) == ('person',)
   assert preview.read_preview(10.7, 10) is None
   assert preview.read_preview(10, 10.7) is None
-  worker.future = Future()
-  worker.future.set_result(dict(result, inference_ms=201))
-  worker.tick(sm)
-  assert worker.disabled and worker.pool is None
+  for count in range(1, 4):
+    worker.future = Future()
+    worker.future.set_result(dict(result, inference_ms=201))
+    worker.tick(sm)
+    assert worker.overruns == count and worker.next_at == 10 + 5*count
+    assert worker.published == 1
+    assert worker.disabled == (count == 3)
+  assert worker.pool is None

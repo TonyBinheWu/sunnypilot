@@ -9,16 +9,19 @@ LABELS = ('person', 'motorcycle', 'bicycle')
 TTL = .65
 
 
-def available(sm, cores, now):
+def healthy(sm, now):
   for service, limit in (('modelV2', .15), ('deviceState', 1.5), ('carState', .25)):
     if not (sm.valid[service] and sm.alive[service] and 0 <= now-sm.logMonoTime[service]*1e-9 < limit):
       return False
   model, device, car = sm['modelV2'], sm['deviceState'], sm['carState']
-  usage = device.cpuUsagePercent
   return (car.canValid and not car.canTimeout and device.started and str(device.thermalStatus) == 'green'
           and 0 < device.memoryUsagePercent < 85 and str(model.visionCompute) == 'usbGpu'
-          and str(model.actionModelSource) == 'usbGpu' and 0 < model.modelExecutionTime <= .035 and model.frameDropPerc == 0
-          and bool(cores) and max(cores) < len(usage) and all(0 <= usage[c] <= 100 for c in cores)
+          and str(model.actionModelSource) == 'usbGpu' and 0 < model.modelExecutionTime <= .035 and model.frameDropPerc == 0)
+
+
+def available(sm, cores, now):
+  usage = sm['deviceState'].cpuUsagePercent
+  return (healthy(sm, now) and bool(cores) and max(cores) < len(usage) and all(0 <= usage[c] <= 100 for c in cores)
           and sum(100-usage[c] for c in cores) >= 150)
 
 
@@ -44,7 +47,7 @@ class Preview:
     self.lens = 'road'
     self.last_frame = None
     self.good = 0
-    self.submitted = self.published = 0
+    self.submitted = self.published = self.overruns = 0
     self.report_at = self.last_ms = 0.
 
   def infer(self, image, lens, frame_id, stamp, eof, calibration):
@@ -68,7 +71,7 @@ class Preview:
         status = PACKET.with_suffix('.status')
         try:
           status.write_text(json.dumps(dict(at=now, submitted=self.submitted, published=self.published,
-                                            last_ms=self.last_ms, disabled=self.disabled)))
+                                            last_ms=self.last_ms, disabled=self.disabled, overruns=self.overruns)))
         except OSError:
           pass
     except Exception:
@@ -86,7 +89,7 @@ class Preview:
   def update(self, sm, frame):
     from openpilot.selfdrive.ui.onroad.scene_occupancy import camera_clock
     now = time.monotonic()
-    if not available(sm, self.cores, now):
+    if not healthy(sm, now):
       self.good = 0
       self.discard = True
       # Avoid repeatedly loading ONNX during short CPU spikes. Stop
@@ -110,17 +113,24 @@ class Preview:
       self.future = None
       self.last_ms = row['inference_ms']
       if self.last_ms > 200:
-        self.disabled = True
-        self.close()
-        import logging
-        logging.getLogger(__name__).warning('YOLO preview stopped at %.1f ms', row['inference_ms'])
+        # Never publish late work. Two bounded retries after a quiet
+        # period, then latch off for persistent overload.
+        self.overruns += 1
+        self.good = 0
+        self.next_at = now + 5*self.overruns
+        if self.overruns >= 3:
+          self.disabled = True
+          self.close()
         return
+      self.overruns = 0
       if not self.discard and 0 <= now-row['stamp'] < TTL and 0 <= camera_clock()-row['eof']*1e-9 < TTL:
         tmp = PACKET.with_suffix('.tmp')
         tmp.write_text(json.dumps(row, allow_nan=False))
         tmp.replace(PACKET)
         self.published += 1
-    if (self.good < 3 or frame is None or frame.name != self.lens or now < self.next_at
+    # CPU headroom gates dispatch, not the cheap read of a completed
+    # observation. The inference itself can raise the next CPU sample.
+    if (self.good < 3 or frame is None or not available(sm, self.cores, now) or frame.name != self.lens or now < self.next_at
         or not 0 <= now-frame.stamp < .15 or not 0 <= camera_clock()-frame.boot_eof*1e-9 < .15):
       return
     if self.pool is None:
