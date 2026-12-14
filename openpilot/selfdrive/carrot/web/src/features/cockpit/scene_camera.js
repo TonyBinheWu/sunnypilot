@@ -21,7 +21,8 @@ export function sceneCamera(width,height,view={}){
  // screen needs a higher camera elevation for the same composition.
  const referencePitch=(Math.atan(.36*tan)+centreAngle)*180/Math.PI;
  const drivingPitch=clamp(framed&&requestedPitch<80?referencePitch+requestedPitch-25:requestedPitch,12,view?.parking===true?82:60)*Math.PI/180;
- const pitch=orbit?((1-orbit)*Math.asin((start.position[2]-start.pivot[2])/start.range)+orbit*16*Math.PI/180):drivingPitch;
+ const parkPitch=finite(view?.parkPitch)?clamp(view.parkPitch,16,71):16;
+ const pitch=orbit?((1-orbit)*Math.asin((start.position[2]-start.pivot[2])/start.range)+orbit*parkPitch*Math.PI/180):drivingPitch;
  const theta=pitch-centreAngle;
  const cy=Math.cos(yaw),sy=Math.sin(yaw),ct=Math.cos(theta),st=Math.sin(theta);
  const forward=[ct*cy,-ct*sy,-st],right=[-sy,-cy,0],up=[st*cy,-st*sy,ct];

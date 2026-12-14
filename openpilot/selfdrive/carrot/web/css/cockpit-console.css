@@ -528,3 +528,11 @@ body[data-live-full=true] #ccTop #ccHome {flex:none}
 @media(max-width:1050px) {
   body[data-console-focus=true] #ccTop :is(strong,#shellPageName,#clock) {display:none}
 }
+
+#kiaParked .park-lens #parkDriver {font-size:clamp(13px,3cqh,18px);width:4.4em;border-right:1px solid #85bcd04a}
+#kiaParked #parkDriver[hidden] {display:none}
+#kiaParked .park-lens #parkDriver[aria-pressed=true] {background:#39cdc62e}
+#kiaParked[data-sorento=true] header {right:max(40%,calc(4% + 225px))}
+@container (max-width:350px) {
+  #kiaParked[data-sorento=true] #parkModel {display:none}
+}

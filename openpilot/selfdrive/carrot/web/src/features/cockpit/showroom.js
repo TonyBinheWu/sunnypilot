@@ -27,6 +27,7 @@ flat in int m;
 uniform vec3 eye,paint;
 uniform int finish;
 uniform float roof;
+uniform bool sorento;
 uniform vec4 lamps;
 out vec4 color;
 void main(){
@@ -60,6 +61,43 @@ void main(){
   if(m==5 && p.x>0.)rgb+=lamps.y*vec3(.55,.62,.66);
   bool turn=(p.y>0.?lamps.z:lamps.w)>.5;
   if(m==5 && p.x<0.)rgb*=.42;
+  if(sorento){
+    // Long soft highlights over the paint, with a separate smoked high stop lens.
+    float band=exp(-pow(abs(R.z-.48)*4.,2.))+.5*exp(-pow(abs(R.z+.15)*9.,2.));
+    float rim=pow(1.-clamp(dot(N,eye),0.,1.),3.);
+    if(m==0){
+      float value=.66+.116*N.z+.078*max(0.,dot(N,normalize(vec3(-.48,.3,1.))))+.048*R.z;
+      value+=.037*cos(p.y*5.)-.07*(1.-smoothstep(.24,.61,p.z));
+      value+=.046*exp(-pow(abs(abs(p.y)-.49)*8.,2.))*smoothstep(1.54,1.64,p.z);
+      if(p.z>1.655 && p.x< -1.50)value-=.24;
+      float side=smoothstep(.71,.95,abs(N.y));
+      float belt=.71+.045*p.x;
+      value+=side*(.14*exp(-abs(p.z-belt)*15.)-.08*exp(-abs(p.z-belt-.10)*15.));
+      rgb=base*value+gloss*(.038*env+(.091*band+.103*rim)*vec3(.88,.95,1.));
+    }else if(m==3||m==7){
+      rgb+=vec3(.15,.16,.17)*smoothstep(.14,.33,p.z);
+    }else if(m==2){
+      float horizon=smoothstep(.14,.6,R.z)*(p.x< -1.85?.33:1.);
+      rgb=vec3(.043,.051,.064)+(.064*band+.075*rim+.026*sky+.096*horizon)*vec3(.69,.84,1.);
+    }else if(m==5 && p.x>0.){
+      rgb+=.14*vec3(.86,.94,1.);
+    }else if(m==4){
+      // Low reflectors do not light with the brakes.
+      float brake=step(.9,lamps.x);
+      float centre=abs(p.y)<.775?.721:.853;
+      float led=1.-smoothstep(.005,.042,abs(abs(p.y)-centre));
+      led=max(led,smoothstep(.925,.955,p.z));
+      if(p.z>1.35)rgb=vec3(.085,.036,.044)+brake*vec3(1.,.06,.075);
+      else rgb=vec3(.17+.204*led,.013,.029)+.048*band+lamps.x*vec3(.49+.41*led,.016+.097*led,.018);
+      if(abs(p.y)>.90)rgb*=.55;
+      if(p.z<.45)rgb=vec3(.27,.018,.029);
+    }else if(m==5 && p.x<0.)rgb=vec3(.071,.062,.068)+.037*band;
+  }
+  if(sorento && lamps.x>.9 && p.x< -1.94 && (m==0||m==2||m==1)){
+    float lens=length(vec2(max(0.,abs(p.y)-.33),p.z-1.55));
+    float edge=length(vec2(abs(abs(p.y)-.794),max(0.,abs(p.z-.835)-.115)));
+    rgb+=vec3(.39,.012,.021)*(exp(-lens*24.)+.56*exp(-edge*13.));
+  }
   if(turn && m==5 && abs(p.y)>.5)rgb=vec3(1.,.58,.035);
   color=vec4(rgb,1.);
 }`;
@@ -157,6 +195,7 @@ export function drawShowroom(ctx,project,skin,lamps={}){
   const scale=Math.min(w/5.35,h/(z>.4?3.96:2.94))/fit;
   gl.uniform2f(loc('scale'),2*scale/w,2*scale/h);
   gl.uniform1f(loc('roof'),height);
+  gl.uniform1i(loc('sorento'),id==='sorento'?1:0);
   gl.uniform1i(loc('finish'),finishes.indexOf(finishValue(skin.finish)));
   const hex=skin.paint||'#e7edf4';
   gl.uniform3fv(loc('paint'),[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)/255));

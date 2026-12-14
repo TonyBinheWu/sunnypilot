@@ -33,3 +33,17 @@ test('showroom accepts only bounded triangle buffers and local finish choices',(
   for(const name of ['gloss','matte','roof','stripe'])assert.equal(finishValue(name),name);
   assert.equal(finishValue('url(https://bad)'),'gloss');
 });
+
+test('Sorento has a solid painted roof and a separate centre stop lens above the rear glass',()=>{
+  const bytes=readFileSync(new URL('../assets/showroom/sorento.bin',import.meta.url));
+  let roof=0,stop=0;
+  for(let i=0;i<bytes.length;i+=10){
+    const x=bytes.readInt16LE(i),y=bytes.readInt16LE(i+2),z=bytes.readInt16LE(i+4),material=bytes[i+9];
+    if(x< -19000 && z>15000 && Math.abs(y)<3800 && material===4)stop++;
+    if(x> -17000 && x<0 && Math.abs(y)<5000 && z>16300){
+      assert.notEqual(material,2);
+      if(material===0)roof++;
+    }
+  }
+  assert.ok(roof>0&&stop>0);
+});

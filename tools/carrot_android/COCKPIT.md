@@ -1,6 +1,6 @@
-# Formosa 座艙 0.8.0 操作手冊
+# Formosa 座艙 0.8.1 操作手冊
 
-**[下載 Formosa 座艙 0.8.0 APK](https://github.com/TonyBinheWu/sunnypilot/releases/download/carrot-cockpit-tw-v0.8.0/CarrotCockpit-TW-0.8.0.apk)** · [SHA-256](https://github.com/TonyBinheWu/sunnypilot/releases/download/carrot-cockpit-tw-v0.8.0/SHA256SUMS.txt) · [GitHub 發行頁](https://github.com/TonyBinheWu/sunnypilot/releases/tag/carrot-cockpit-tw-v0.8.0)
+**[下載 Formosa 座艙 0.8.1 APK](https://github.com/TonyBinheWu/sunnypilot/releases/download/carrot-cockpit-tw-v0.8.1/CarrotCockpit-TW-0.8.1.apk)** · [SHA-256](https://github.com/TonyBinheWu/sunnypilot/releases/download/carrot-cockpit-tw-v0.8.1/SHA256SUMS.txt) · [GitHub 發行頁](https://github.com/TonyBinheWu/sunnypilot/releases/tag/carrot-cockpit-tw-v0.8.1)
 
 Formosa 座艙是連接 C3X／C4 的繁體中文 Android App。寬螢幕介面參考 Kia ccNC，適合在平板或 Android 車機並排查看駕駛視覺和導航。可與 CarrotAssist 繁中並存，連線與授權各自保存。座艙版不使用麥克風，手機語音指令由 CarrotAssist 提供。
 
@@ -8,24 +8,22 @@ Formosa 座艙是連接 C3X／C4 的繁體中文 Android App。寬螢幕介面�
 
 ## 安裝與連線
 
-1. 將車停妥，更新 [carrot-wip](https://github.com/TonyBinheWu/sunnypilot/tree/carrot-wip) 並重新啟動 C3X／C4。座艙介面從車機的 `/cockpit` 載入，0.8.0 發行時搭配介面 16，更新車機後可沿用同一 APK 使用介面 18。
-2. 在 Android 8.0 以上裝置下載並安裝 `CarrotCockpit-TW-0.8.0.apk`。既有相同簽章的座艙版可直接覆蓋安裝。套件名稱為 `me.shind0.carrotweb.tw.cockpit`，版本代碼 16。
+1. 將車停妥，更新 [carrot-wip](https://github.com/TonyBinheWu/sunnypilot/tree/carrot-wip) 並重新啟動 C3X／C4。座艙介面從車機的 `/cockpit` 載入，0.8.1 搭配介面 19。車機提供燈光和駐車預覽程式，APK 提供車模，請一併更新。
+2. 在 Android 8.0 以上裝置下載並安裝 `CarrotCockpit-TW-0.8.1.apk`。既有相同簽章的座艙版可直接覆蓋安裝。套件名稱為 `me.shind0.carrotweb.tw.cockpit`，版本代碼 17。
 3. 讓 Android 裝置和車機連到同一個 Wi-Fi 或熱點。開啟「Formosa 座艙」，選擇搜尋到的車機，或輸入車機的區域網路 IP。此版本需要本地連線。
 4. 在「顯示設定」選擇「自動分割」。若要查看駐車模型，選擇「Kia 環車儀表」，並在「顯示與字體」確認車型與車色。
 
 ### 核對下載檔
 
-[0.8.0 建置紀錄](https://github.com/TonyBinheWu/sunnypilot/actions/runs/49320280272) · [對應原始碼](https://github.com/TonyBinheWu/sunnypilot/tree/carrot-cockpit-tw-v0.8.0)
+[對應原始碼](https://github.com/TonyBinheWu/sunnypilot/tree/carrot-cockpit-tw-v0.8.1)
 
-在 Windows 的下載資料夾開啟 PowerShell，執行 `Get-FileHash .\CarrotCockpit-TW-0.8.0.apk -Algorithm SHA256`。輸出的雜湊值應與下方一致，英文字母大小寫可忽略。
-
-`494818c57543048f655477a9abef7f5141ac815280808e7c691f32640ec58a0d`
+在 Windows 的下載資料夾開啟 PowerShell，執行 `Get-FileHash .\CarrotCockpit-TW-0.8.1.apk -Algorithm SHA256`。輸出的雜湊值應與上方 SHA-256 連結中的檢查碼一致，英文字母大小寫可忽略。
 
 ## 寬螢幕首頁
 
-0.8.0 APK 內含本車與道路物件模型。舊版 APK 與瀏覽器會從更新後的車機取得模型。畫面依 Android 實際提供的視窗排版，1920 × 720 是參考尺寸，原車螢幕解析度不一定等於 App 可用尺寸。
+0.8.1 APK 內含本車與道路物件模型。0.8.0 APK 內含先前的 Sorento 模型，請覆蓋安裝 0.8.1。瀏覽器會從更新後的車機取得模型。畫面依 Android 實際提供的視窗排版，1920 × 720 是參考尺寸，原車螢幕解析度不一定等於 App 可用尺寸。
 
-- 在「顯示設定」選擇「自動分割」。介面 18 的寬螢幕首頁固定為兩格，左側駕駛視覺約占 54%，右側地圖約占 46%。可用視窗至少 900 × 340 CSS 像素且寬高比至少 3 比 2，或至少 740 × 300 且寬高比至少 2 比 1 時使用此配置。其他尺寸沿用精簡操作列。
+- 在「顯示設定」選擇「自動分割」。介面 19 的寬螢幕首頁固定為兩格，左側駕駛視覺約占 54%，右側地圖約占 46%。可用視窗至少 900 × 340 CSS 像素且寬高比至少 3 比 2，或至少 740 × 300 且寬高比至少 2 比 1 時使用此配置。其他尺寸沿用精簡操作列。
 - 點左上選單，或在地圖下方標題或頁碼區左滑，進入應用程式。右滑返回。車況與胎壓、本機音樂都能從選單開啟。點時鐘或從時鐘下拉可開啟快速控制。單頁模式可從「應用程式 → 快速控制」恢復分割。
 - 點駕駛視覺右下角的放大圖示，或點地圖下方標題放大導航。點左上「縮小」或按返回鍵回到雙格。駐車模型的「＋」「−」只調整車身大小。
 - 寬螢幕所有功能頁與座艙對話框都有「首頁」。從單頁按首頁可暫時恢復分割，原啟動偏好不變。應用程式中的「裝置與 App 更新」保留 Android 原生更新入口。瀏覽器不能執行 APK 更新。
@@ -33,7 +31,7 @@ Formosa 座艙是連接 C3X／C4 的繁體中文 Android App。寬螢幕介面�
 
 ### Android 車盒與 AADisplay
 
-點「顯示與字體」查看座艙介面版本、實際視窗大小和縮放比例。介面 18 的寬螢幕在未指定儀表時預設為「Kia 環車儀表」。曾選過「標準駕駛視覺」的使用者可手動切換。自動分割依照視窗尺寸決定欄數。
+介面 19 的寬螢幕在未指定儀表時預設為「Kia 環車儀表」。曾選過「標準駕駛視覺」的使用者可手動切換。自動分割依照視窗尺寸決定欄數。
 
 在支援的 Android 車盒上可直接安裝 APK。透過 AADisplay 投影時，Android Auto 另保留系統列，請以扣除該區後的可用視窗為準。若 AADisplay 設定內有「投影流暢度模式」，可選「原始畫質」再重新連線，減少縮放造成的模糊。原始畫質的繪圖負載較高，輸出尺寸仍由投影端和車機協商。
 
@@ -45,7 +43,7 @@ Formosa 座艙是連接 C3X／C4 的繁體中文 Android App。寬螢幕介面�
 
 ### 展示車輛與塗裝
 
-依 [Kia 台灣](https://www.kia.com/tw/main.html) 8 款和 [Hyundai 台灣](https://www.hyundai-motor.com.tw/) 15 款外觀建模，STARIA VAN 和 CAMPER 分開計算，另保留 IONIQ 5，共 24 份預製網格。部分衍生款沿用同車系網格並調整車頂、車窗或飾件。Sorento 依官網外觀重新塑形。這些是即時顯示用的授權簡化模型與原創示意，無法代表原廠 CAD、個別年份、配備或車輛控制支援。EV9 與兩款 TUCSON 的模型限非商業用途並適用相同方式分享條款，詳見[來源與授權](../../openpilot/selfdrive/carrot/web/assets/showroom/CREDITS.md)。
+依 [Kia 台灣](https://www.kia.com/tw/main.html) 8 款和 [Hyundai 台灣](https://www.hyundai-motor.com.tw/) 15 款外觀建模，STARIA VAN 和 CAMPER 分開計算，另保留 IONIQ 5，共 24 份預製網格。部分衍生款沿用同車系網格並調整車頂、車窗或飾件。Sorento 採用獨立繪製的 16,586 個三角形，包含弧形尾翼、實心車頂、雙直立尾燈和輪圈。尾翼下方的高位燈僅隨有效煞車訊號亮起。這些是即時顯示用的授權簡化模型與原創示意，無法代表原廠 CAD、個別年份、配備或車輛控制支援。EV9 與兩款 TUCSON 的模型限非商業用途並適用相同方式分享條款，詳見[來源與授權](../../openpilot/selfdrive/carrot/web/assets/showroom/CREDITS.md)。
 
 在「顯示與字體」選車型、九款車色或自訂色。亮面、消光、黑車頂和雙飾條記錄在本機。WebGL 2 顯示預製車身，未就緒或不可用時使用簡化外觀。左右方向燈與煞車燈依有效車況亮起，過期熄滅。方向燈由介面依旗標模擬閃爍，無法保證與實燈同相位。
 
@@ -55,7 +53,9 @@ Formosa 座艙是連接 C3X／C4 的繁體中文 Android App。寬螢幕介面�
 
 停妥排入 P 檔後，左側鏡頭在約 1.38 秒內沿車身旋轉 135 度，停在左前方 45 度。可單指左右拖動 360 度環視、雙指縮放，也可用滑鼠滾輪或加減鍵在 65% 到 185% 間調整大小。按縮放百分比回到初始視角。駐車時從其他首頁區塊左滑仍可進入應用程式。
 
-車門、前行李箱、後尾門與充電孔蓋按鍵操作左側模型預覽。再次點按會反向收合。24 款展示車型以 WebGL 2 呈現，依車身比例分割零件，內裝和鉸鏈為示意。不同配備不一定有對應的實體機構。車門按鍵會一起開啟模型的乘客車門，部分廂型車的後座採滑門。簡化畫面不支援開合。預覽不下發任何控制命令。車機的 doorOpen 旗標僅能提供車門開啟提示，無法判別個別門片或艙蓋，也不作為預覽狀態。
+Sorento 在縮放鍵旁提供「左前門」。點一下切換到俯視角並打開駕駛座車門，再點一次收合。左側「其他車門」可同步開合其餘三扇，切回 D 檔會收起預覽。
+
+車門、前行李箱、後尾門與充電孔蓋按鍵操作左側模型預覽。再次點按會反向收合。24 款展示車型以 WebGL 2 呈現，依車身比例分割零件，內裝和鉸鏈為示意。不同配備不一定有對應的實體機構。其他車型的車門按鍵會一起開啟模型的乘客車門，部分廂型車的後座採滑門。簡化畫面不支援開合。預覽不下發任何控制命令。車機的 doorOpen 旗標僅能提供車門開啟提示，無法判別個別門片或艙蓋，也不作為預覽狀態。
 
 轉場需要兩筆不同時間的有效即時 P 檔車況與原始車速低於 0.1 m/s。手動停車與自動停車都讀取相同的實際檔位。P 轉 D 時先停止觸控、收合預覽中的門片，再從使用者的視角平滑回到行車畫面。R、N、P 檔移動、CAN 異常、資料逾 500 毫秒、切至其他功能或回放時取消。可在「顯示設定 → 駕駛儀表 → 駐車轉場」選擇依系統、平滑旋轉或直接切換。此設定僅存於本機，與原本的停車俯視及停車位觀測分開。
 
@@ -79,7 +79,7 @@ Formosa 座艙是連接 C3X／C4 的繁體中文 Android App。寬螢幕介面�
 | 注音能選字，搜尋卻沒結果 | 選字由本機完成。請再檢查連線與[導航服務設定](../../docs/NAVIGATION_MAPBOX_OSM.zh-TW.md)。 |
 | 看不到駐車動畫 | 確認儀表模式、P 檔和車況更新，並檢查「駐車轉場」是否設定為直接切換。門片預覽需 WebGL 2。 |
 
-0.8.0 的寬螢幕與鍵盤操作已在瀏覽器模擬環境驗證，實體 Android 車機仍待驗證。以下保留歷次版本的功能與測試紀錄，操作以本頁上方的 0.8.0 說明為準。
+0.8.1 的 Sorento 駐車預覽和行車轉場已在瀏覽器模擬環境驗證，實體 Android 車機仍待驗證。以下保留歷次版本的功能與測試紀錄，操作以本頁上方的 0.8.1 說明為準。
 
 ## 0.7.1 座艙顯示設定
 

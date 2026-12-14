@@ -2,7 +2,7 @@ const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
 const wrap=x=>((x+180)%360+360)%360-180;
 const smooth=x=>x*x*(3-2*x);
 const distance=([a,b])=>Math.hypot(a.x-b.x,a.y-b.y);
-const durations={door:680,frunk:790,trunk:950,charge:460};
+const durations={driver:760,door:680,frunk:790,trunk:950,charge:460};
 
 // All coordinates and actuation here are exclusively for the local model.
 export function createParkInteraction(root,now,repaint){
@@ -69,9 +69,10 @@ export function createParkInteraction(root,now,repaint){
     return m.from+(m.to-m.from)*smooth(t);
   }
   function toggle(key){
-    if(!active||!ready||!Object.hasOwn(durations,key))return false;
+    if(!active||!ready||!Object.hasOwn(durations,key)||(key==='driver'&&model!=='sorento'))return false;
     const time=now(),from=progress(key,time),to=motions.get(key)?.to===1?0:1;
     motions.set(key,{from,to,time,duration:Math.max(1,durations[key]*Math.abs(to-from))});
+    if(key==='driver'&&fingers.size===0)aim(to?0:135,time);
     if(to&&fingers.size===0){
       if(key==='trunk'&&Math.abs(yaw)>72)aim(yaw<0?-35:35,time);
       if(key==='frunk'&&Math.abs(yaw)<97)aim(yaw<0?-135:135,time);

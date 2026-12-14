@@ -22,7 +22,7 @@
 <button type="button" disabled aria-label="充電孔蓋" data-part="charge"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M12 3v7m8-7v7M7 10h18v5a9 9 0 0 1-18 0ZM16 24v5m1-16-3 4h4l-3 4"/></svg>充電孔蓋</button>
 </div>
 <span id="parkDoorSignal" hidden>偵測到車門開啟</span>
-<div class="park-lens"><button disabled type="button" data-lens="out" aria-label="縮小車輛">−</button><button disabled type="button" data-lens="reset" aria-label="重設車輛視角">100%</button><button disabled type="button" data-lens="in" aria-label="放大車輛">＋</button></div>
+<div class="park-lens"><button hidden disabled type="button" data-part="driver" aria-label="左前門" id="parkDriver">左前門</button><button disabled type="button" data-lens="out" aria-label="縮小車輛">−</button><button disabled type="button" data-lens="reset" aria-label="重設車輛視角">100%</button><button disabled type="button" data-lens="in" aria-label="放大車輛">＋</button></div>
 <output id="parkFeedback"  role="status"></output>
 </div></section><iframe id="features" src="/?cockpit_embed=1" title="Carrot 設定與工具" referrerpolicy="same-origin" hidden></iframe></div><div id="panelStatus" role="status" hidden><span id="panelStatusText"></span><button id="retryPanel" hidden>重新載入頁面</button></div></section></main>
 <button class="cc" id="ccPages" aria-label="下一頁，所有功能"><i></i><i></i></button>

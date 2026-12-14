@@ -41,7 +41,7 @@ function makeMesh(surface){
     side:T.DoubleSide,uniforms:{
       joints:{value:Array.from({length:8},()=>new T.Matrix4())},
       eye:{value:new T.Vector3(-1,0,.42).normalize()},paint:{value:new T.Vector3()},
-      finish:{value:0},roof:{value:surface.height},lamps:{value:new T.Vector4()},
+      finish:{value:0},roof:{value:surface.height},sorento:{value:surface.id==='sorento'},lamps:{value:new T.Vector4()},
     },
   });
   return new T.Mesh(geometry,material);

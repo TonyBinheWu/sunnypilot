@@ -66,6 +66,16 @@ export function bindParkedPanel(doc,root,interaction){
     if(warning)warning.hidden=!step?.done||car?.doorOpen!==true;
     const mode=!step?'drive':step.done?'park':'transition';
     if(mode!==previous||heading.textContent!==(skin?.name||'')){
+      const driver=doc.getElementById('parkDriver');
+      if(driver){
+        const separate=skin?.id==='sorento';
+        driver.hidden=!separate;
+        overlay.dataset.sorento=String(separate);
+        const door=overlay.querySelector('[data-part=door]');
+        const title=separate?'其他車門':'車門';
+        door.lastChild.textContent=title;
+        door.setAttribute('aria-label',title);
+      }
       root.dataset.parkView=mode;
       overlay.hidden=!step;
       heading.textContent=skin?.name||'';

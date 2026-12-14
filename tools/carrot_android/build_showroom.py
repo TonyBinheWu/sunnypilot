@@ -198,6 +198,13 @@ def passenger(model):
         return x+(y-x)*max(0,(t-a)/(b-a))
     return points[-1][1]
 
+  sorento = model == 'sorento'
+  if sorento:
+    if __package__:
+      from . import sorento_mesh as mq4
+    else:
+      import sorento_mesh as mq4
+
   # Rounded shut faces, sculpted rocker and continuous shoulder above the arches.
   profiles = [
     (.185,-2.195,2.15,.825,DARK),(.245,-2.33,2.345,.887,DARK),
@@ -226,7 +233,7 @@ def passenger(model):
       if old:
         strip(old,row,mat)
       old=row
-    for sign in (-1,1):
+    for sign in ((1,) if sorento else (-1,1)):
       old=None
       for z,back,nose,w,mat in profiles:
         end=nose if sign>0 else -back
@@ -235,18 +242,21 @@ def passenger(model):
           strip(old,row,DARK if sign<0 and z<=.50 else mat)
         old=row
 
-  # Longitudinal bonnet ridges, sloping glasshouse, curved roof and spoiler.
-  def crown(x,w,h,k):
-    stations=[(0,0),(.34,.002),(.56,.009),(.64,.023),(.69,.016),(.76,.027),(.87,.043),(.95,.052),(1,.073)]
-    return [(x,w*s*t,h-d*k) for s in (-1,1) for t,d in (stations[::-1] if s<0 else stations[1:])]
-  hood=[crown(x,w,z,k) for x,w,z,k in [(2.29,.894,1.046,0),(2.235,.894,1.083,.5),
-                                        (2.1,.894,1.116,.95),(1.5,.894,1.14,1.29),(1.095,.894,1.147,1.38)]]
-  for a,b in zip(hood,hood[1:]):
-    strip(a,b,BODY)
-  for s in (-1,1):
+  if sorento:
+    mq4.upper(quad, strip)
+  else:
+    # Longitudinal bonnet ridges, sloping glasshouse, curved roof and spoiler.
+    def crown(x,w,h,k):
+      stations=[(0,0),(.34,.002),(.56,.009),(.64,.023),(.69,.016),(.76,.027),(.87,.043),(.95,.052),(1,.073)]
+      return [(x,w*s*t,h-d*k) for s in (-1,1) for t,d in (stations[::-1] if s<0 else stations[1:])]
+    hood=[crown(x,w,z,k) for x,w,z,k in [(2.29,.894,1.046,0),(2.235,.894,1.083,.5),
+                                          (2.1,.894,1.116,.95),(1.5,.894,1.14,1.29),(1.095,.894,1.147,1.38)]]
     for a,b in zip(hood,hood[1:]):
-      i=0 if s<0 else -1
-      quad(a[i],b[i],(b[i][0],s*.894,1.045),(a[i][0],s*.894,1.045),BODY)
+      strip(a,b,BODY)
+    for s in (-1,1):
+      for a,b in zip(hood,hood[1:]):
+        i=0 if s<0 else -1
+        quad(a[i],b[i],(b[i][0],s*.894,1.045),(a[i][0],s*.894,1.045),BODY)
   # A few transverse stations define the beltline, A/D pillars and window rake.
   rings=[(1.046,-2.30,1.175,.894,BODY),(1.087,-2.282,1.14,.874,BODY),
          (1.106,-2.263,1.108,.868,SILVER),(1.125,-2.246,1.078,.865,DARK),
@@ -256,26 +266,28 @@ def passenger(model):
          (1.639,-1.76,.138,.566,BODY)]
   def window_width(z):
     return interp([(r[0],r[3]) for r in rings],z)
+  if not sorento:
+    for s in (-1,1):
+      prev=None
+      for z,back,nose,w,mat in rings:
+        row=[(back+.14*t**3,s*w*(1-(1-t)**3),z) for t in [i/12 for i in range(13)]]
+        row.extend((nose-.11*t**3,s*w*(1-(1-t)**3),z) for t in [i/12 for i in range(12,-1,-1)])
+        if prev:
+          strip(prev,row,mat)
+        prev=row
+    quad((-1.76,-.566,1.639),(.138,-.566,1.639),(.138,.566,1.639),(-1.76,.566,1.639),BODY)
+    box(-.736,0,1.641,1.58,1.11,.008,GLASS)
+    box(-.678,0,1.646,.022,1.11,.005,DARK)
+    box(-2.018,0,1.574,.304,1.45,.043,DARK)
+    box(-2.003,0,1.603,.34,1.44,.021,BODY)
+    box(-2.176,0,1.572,.018,.49,.024,TAIL)
   for s in (-1,1):
-    prev=None
-    for z,back,nose,w,mat in rings:
-      row=[(back+.14*t**3,s*w*(1-(1-t)**3),z) for t in [i/12 for i in range(13)]]
-      row.extend((nose-.11*t**3,s*w*(1-(1-t)**3),z) for t in [i/12 for i in range(12,-1,-1)])
-      if prev:
-        strip(prev,row,mat)
-      prev=row
-  quad((-1.76,-.566,1.639),(.138,-.566,1.639),(.138,.566,1.639),(-1.76,.566,1.639),BODY)
-  box(-.736,0,1.641,1.58,1.11,.008,GLASS)
-  box(-.678,0,1.646,.022,1.11,.005,DARK)
-  box(-2.018,0,1.574,.304,1.45,.043,DARK)
-  box(-2.003,0,1.603,.34,1.44,.021,BODY)
-  box(-2.176,0,1.572,.018,.49,.024,TAIL)
-  for s in (-1,1):
-    quad((-1.51,0,1.645),(-1.685,s*.03,1.645),(-1.669,0,1.70),(-1.644,0,1.70),DARK)
-    # Rails and polished side glass perimeter.
-    path=[(-1.879,1.61),(-1.73,1.665),(-1.595,1.685),(-.12,1.685),(.14,1.664),(.334,1.586)]
-    strip([(x,s*.642,z) for x,z in path],[(x,s*.642,z-.034) for x,z in path],ALLOY)
-    strip([(x,s*.642,z) for x,z in path],[(x,s*.60,z) for x,z in path],SILVER)
+    if not sorento:
+      quad((-1.51,0,1.645),(-1.685,s*.03,1.645),(-1.669,0,1.70),(-1.644,0,1.70),DARK)
+      # Rails and polished side glass perimeter.
+      path=[(-1.879,1.61),(-1.73,1.665),(-1.595,1.685),(-.12,1.685),(.14,1.664),(.334,1.586)]
+      strip([(x,s*.642,z) for x,z in path],[(x,s*.642,z-.034) for x,z in path],ALLOY)
+      strip([(x,s*.642,z) for x,z in path],[(x,s*.60,z) for x,z in path],SILVER)
     def panel(points,mat,offset=.006):
       def line(a,b):
         pieces=8 if abs(a[1]-b[1])>.18 else 1
@@ -309,11 +321,14 @@ def passenger(model):
       box(x,.948*s,.99,.158,.019,.037,DARK)
       box(x,.96*s,1.005,.178,.021,.022,SILVER)
     box(0,.931*s,.323,1.824,.018,.03,SILVER)
-    box(.884,.91*s,1.133,.092,.182,.04,DARK)
-    box(.848,1.002*s,1.191,.129,.211,.088,DARK)
-    box(.84,1.01*s,1.237,.123,.188,.036,BODY)
-    box(.915,1.01*s,1.196,.008,.184,.013,LIGHT)
-    box(.78,1.01*s,1.193,.008,.177,.068,GLASS)
+    if sorento:
+      mq4.mirror(quad, strip, s)
+    else:
+      box(.884,.91*s,1.133,.092,.182,.04,DARK)
+      box(.848,1.002*s,1.191,.129,.211,.088,DARK)
+      box(.84,1.01*s,1.237,.123,.188,.036,BODY)
+      box(.915,1.01*s,1.196,.008,.184,.013,LIGHT)
+      box(.78,1.01*s,1.193,.008,.177,.068,GLASS)
 
     # Rear bumper return and quarter-panel fuel door.
     quad((-2.256,s*.893,.278),(-1.802,s*.948,.25),(-1.812,s*.95,.337),(-2.123,s*.948,.5),DARK)
@@ -340,6 +355,9 @@ def passenger(model):
         for i,((r,h),(r2,h2)) in enumerate(zip(profile,profile[1:])):
           mat=TIRE if i<6 else (ALLOY,SILVER,DARK,DARK,DARK,ALLOY,DARK)[i-6]
           quad(wheel(r,h,u),wheel(r,h,v),wheel(r2,h2,v),wheel(r2,h2,u),mat)
+      if sorento:
+        mq4.alloy(quad, wheel)
+        continue
       for j in range(spokes):
         t=j*math.tau/spokes
         for direction in (-1,1):
@@ -374,23 +392,27 @@ def passenger(model):
   def rect(front,y0,y1,z0,z1,mat,offset=.008):
     face(front,[(y0,z0),(y1,z0),(y1,z1),(y0,z1)],mat,offset)
 
-  # Black trapezoidal grille with faceted inserts and bumper intakes.
-  face(True,[(-.51,.703),(.51,.703),(.665,1.005),(-.665,1.005)],DARK,.016)
-  for j in range(5):
-    for i in range(-8-j//2,9+j//2):
-      z=.742+j*.054
-      y=i*.058
-      face(True,[(y-.023,z),(y,z+.019),(y+.023,z),(y,z-.006)],GLASS,.024)
-      face(True,[(y-.023,z),(y,z+.019),(y+.023,z),(y,z+.013)],ALLOY,.026)
-  face(True,[(-.76,.345),(.76,.345),(.687,.579),(-.687,.579)],DARK,.012)
-  rect(True,-.255,.255,.495,.612,SILVER,.017)
-  rect(True,-.533,.533,.282,.31,ALLOY,.012)
-  # Liftgate number plate recess, narrow shut lines and brushed skid plate.
-  face(False,[(-.492,.765),(.492,.765),(.351,.962),(-.351,.962)],ALLOY,.009)
-  face(False,[(-.333,.772),(.333,.772),(.308,.944),(-.308,.944)],DARK,.015)
-  rect(False,-.236,.236,.79,.912,SILVER,.021)
-  rect(False,-.633,.633,.591,.607,DARK,.013)
-  rect(False,-.56,.56,.562,.584,GLASS,.012)
+  if sorento:
+    mq4.detailing(quad, strip, face)
+    mq4.rear(quad, strip, profiles)
+  else:
+    # Black trapezoidal grille with faceted inserts and bumper intakes.
+    face(True,[(-.51,.703),(.51,.703),(.665,1.005),(-.665,1.005)],DARK,.016)
+    for j in range(5):
+      for i in range(-8-j//2,9+j//2):
+        z=.742+j*.054
+        y=i*.058
+        face(True,[(y-.023,z),(y,z+.019),(y+.023,z),(y,z-.006)],GLASS,.024)
+        face(True,[(y-.023,z),(y,z+.019),(y+.023,z),(y,z+.013)],ALLOY,.026)
+    face(True,[(-.76,.345),(.76,.345),(.687,.579),(-.687,.579)],DARK,.012)
+    rect(True,-.255,.255,.495,.612,SILVER,.017)
+    rect(True,-.533,.533,.282,.31,ALLOY,.012)
+    # Liftgate number plate recess, narrow shut lines and brushed skid plate.
+    face(False,[(-.492,.765),(.492,.765),(.351,.962),(-.351,.962)],ALLOY,.009)
+    face(False,[(-.333,.772),(.333,.772),(.308,.944),(-.308,.944)],DARK,.015)
+    rect(False,-.236,.236,.79,.912,SILVER,.021)
+    rect(False,-.633,.633,.591,.607,DARK,.013)
+    rect(False,-.56,.56,.562,.584,GLASS,.012)
   for s in (-1,1):
     def end(front,points,mat,d=.012):
       face(front,[(y*s,z) for y,z in points],mat,d)
@@ -430,15 +452,8 @@ def passenger(model):
       box(-1.51,.95*s,.947,1.04,.012,.022,DARK)
     rect(True,.78*s,.832*s,.345,.575,DARK,.026)
     end(True,[(.55,.265),(.809,.269),(.706,.377),(.559,.366)],SILVER,.027)
-    if model=='sorento':
-      # Paired vertical red graphics with a dedicated outer indicator and high stop.
-      end(False,[(.602,.746),(.837,.727),(.869,1.012),(.582,1.016)],DARK,.017)
-      end(False,[(.598,.968),(.841,.985),(.857,1.024),(.585,1.005)],TAIL,.032)
-      for y in (.612,.779):
-        end(False,[(y+.014,.76),(y+.061,.747),(y+.059,.993),(y,.996)],TAIL,.034)
-        end(False,[(y+.059,.757),(y+.069,.758),(y+.065,.984),(y+.053,.984)],GLASS,.037)
-      end(False,[(.701,.786),(.748,.78),(.747,.953),(.695,.975)],LIGHT,.031)
-      quad((-2.281,.873*s,1.026),(-2.022,.927*s,1.016),(-2.206,.944*s,.949),(-2.249,.913*s,.758),TAIL)
+    if sorento:
+      continue
     elif model=='santafe':
       rect(False,.365*s,.825*s,.494,.656,DARK,.028)
       for y in (.415,.73):
@@ -478,7 +493,9 @@ def passenger(model):
     end(False,[(.305,.249),(.622,.251),(.694,.326),(.35,.315)],DARK,.043)
     end(False,[(.383,.263),(.586,.263),(.619,.297),(.383,.297)],GLASS,.046)
     end(False,[(.585,.608),(.599,.612),(.636,.742),(.625,.748)],DARK,.016)
-  if model in ('sorento','picanto','stonic'):
+  if sorento:
+    return mq4.finish(mesh, VERTEX)
+  if model in ('picanto','stonic'):
     # Small reflective strokes on the centre of the hatch.
     for y0,z0,y1,z1 in [(-.099,0,-.099,.042),(-.099,0,-.032,.042),(-.032,.042,-.032,0),
                         (-.032,0,.032,.042),(.019,0,.091,.042),(.091,.042,.091,0)]:

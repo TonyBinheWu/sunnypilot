@@ -147,6 +147,7 @@ export function createKiaRenderer(doc){
       if(step.returning)start=sceneCamera(w,h,{...view,skinScale:skin.scale,roadOverview:true});
       view.parkStart=start;
       view.parkYaw=pose.yaw;
+      view.parkPitch=16+55*(pose.parts.driver||0);
       view.parkZoom=pose.zoom;
       view.parkOrbit=step.orbit;
     }else start=null;
