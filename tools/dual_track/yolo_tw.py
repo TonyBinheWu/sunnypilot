@@ -1,11 +1,11 @@
-"""GPU-only offline replay. No device discovery, camera, publisher or actuator."""
+"""GPU-first offline replay. No device discovery, camera, publisher or actuator."""
 import argparse
 from collections import Counter
 import json
 from pathlib import Path
 import time
 
-from openpilot.selfdrive.modeld.yolo_tw_shadow import MS, Shadow
+from openpilot.selfdrive.modeld.yolo_tw_shadow import MS, ReplayRouter, Shadow
 
 
 def overlay(image, record, lens='road'):
@@ -74,44 +74,58 @@ def replay(source, output, construction, wide=False, rig_path=None):
         calibration = str(sample['calibration'].item())
         if frames.ndim != 3 or frames.shape[0] != 2 or frames.dtype != np.uint8 or frames.shape[1] % 3 or frames.shape[2] % 2:
           raise ValueError('require two packed NV12 cameras')
+        connected = 'gpu_connected' not in sample or sample['gpu_connected'].item() is True
         if shadow is None:
           shape = frames.shape
           _, rows, w = shape
           h = rows * 2 // 3
-          heads = {'road': build(w, h, w, h, h//2)}
-          if wide:
-            heads['wide'] = build(w, h, w, h, h//2, wide=True)
-          if construction:
-            heads['construction'] = build(w, h, w, h, h//2, construction=True)
-          warm = Tensor(np.zeros((2, rows*w), dtype=np.uint8)).realize()
-          budgets = {}
-          for name, detect in heads.items():
-            costs = []
-            for _ in range(10):
-              start = time.perf_counter_ns()
-              detect(warm)
-              costs.append((time.perf_counter_ns()-start)/MS)
-            budgets[name] = max(costs[3:])*1.25
-            times[name] = []
-          shadow = Shadow(heads, budgets)
+
+          def create_gpu():
+            heads = {'road': build(w, h, w, h, h//2)}
+            if wide:
+              heads['wide'] = build(w, h, w, h, h//2, wide=True)
+            if construction:
+              heads['construction'] = build(w, h, w, h, h//2, construction=True)
+            warm = Tensor(np.zeros((2, rows*w), dtype=np.uint8)).realize()
+            budgets = {}
+            for name, detect in heads.items():
+              costs = []
+              for _ in range(10):
+                start = time.perf_counter_ns()
+                detect(warm)
+                costs.append((time.perf_counter_ns()-start)/MS)
+              budgets[name] = max(costs[3:])*1.25
+            return Shadow(heads, budgets)
+
+          shadow = ReplayRouter.start(create_gpu, connected=connected)
         if shape != frames.shape:
           raise ValueError('new recording required after camera layout change')
-        resident = Tensor(frames.reshape(2, -1)).realize()
-        Device[Device.DEFAULT].synchronize()
+
+        def upload():
+          resident = Tensor(frames.reshape(2, -1)).realize()
+          Device[Device.DEFAULT].synchronize()
+          return resident
+
         image = cv2.cvtColor(frames[0], cv2.COLOR_YUV2BGR_NV12)
         record = shadow.observe(frame=frame, eof=eof, published=published, deadline=deadline, calibration=calibration,
-                                resident=resident, image=image, healthy=True, clock=time.perf_counter_ns,
+                                upload=upload, image=image, clock=time.perf_counter_ns,
+                                primary_ok='primary_ok' not in sample or sample['primary_ok'].item() is True,
+                                healthy=connected,
+                                cpu_spare='cpu_spare' in sample and sample['cpu_spare'].item() is True,
                                 wide_frame=int(sample['wide_frame']) if 'wide_frame' in sample else None,
                                 wide_eof=int(sample['wide_eof']) if 'wide_eof' in sample else None)
         if rig_path:
           fuse(record, sample, rig, tracks, (w, h))
+        if record.get('backend') == 'cpu':
+          stats['cpu_fallback'] += 1
         if wide and 'cost_ms' in record and 'wide' not in record['cost_ms']:
           stats['wide_deferred'] += 1
         stats[record.get('skip', 'processed')] += 1
         if construction and 'cost_ms' in record and 'construction' not in record['cost_ms']:
           stats['construction_deferred'] += 1
         for name, ms in record.get('cost_ms', {}).items():
-          times[name].append(ms)
+          key = 'cpu_road' if record['backend'] == 'cpu' else name
+          times.setdefault(key, []).append(ms)
         for item in record.get('observations', []):
           events[item.get('trend', item['kind'])] += 1
         if 'skip' not in record:

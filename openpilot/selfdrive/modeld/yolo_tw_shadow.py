@@ -115,3 +115,85 @@ class Shadow:
       if name == 'road':
         self.history = eof, calibration, objects
     return result if result['cost_ms'] else {'skip': 'budget'}
+
+
+def local_detector():
+  from openpilot.selfdrive.ui.onroad.scene_yolox import YoloDetector
+  return YoloDetector(side=416, adapt_to_budget=True).detect
+
+
+class ReplayRouter:
+  """Offline session. Never call from the driving worker or its response thread."""
+  def __init__(self, gpu, factory=local_detector):
+    self.gpu, self.factory = gpu, factory
+    self.cpu = self.reason = self.last = self.last_cpu = None
+    self.stable = 0
+    self.stopped = gpu is None or not gpu.detectors.get('road')
+
+  @classmethod
+  def start(cls, create_gpu, *, connected):
+    if not connected:
+      return cls(None)
+    try:
+      return cls(create_gpu())
+    except Exception:
+      session = cls(None)
+      session.stopped = False
+      session.trip('gpu_load_failed')
+      return session
+
+  def trip(self, reason):
+    self.reason = reason
+    self.gpu = None
+    self.stable = 0
+
+  def observe(self, *, upload, primary_ok, cpu_spare, healthy, frame, eof, published, deadline, calibration, image, clock, **wide):
+    if self.stopped or not healthy:
+      self.stopped = True
+      self.cpu = self.gpu = None
+      return {'skip': 'offline'}
+    if not calibration or frame < 0 or eof <= 0:
+      self.stable = 0
+      return {'skip': 'invalid'}
+    if self.last and (frame <= self.last[0] or eof <= self.last[1]):
+      return {'skip': 'duplicate'}
+    if self.last and (eof-self.last[1] > 100*MS or calibration != self.last[2]):
+      self.stable = 0
+    self.last = frame, eof, calibration
+    if not primary_ok or not eof <= published <= eof+35*MS or not published < deadline <= eof+50*MS:
+      self.trip('primary_unavailable' if not primary_ok else 'primary_late')
+      return {'skip': self.reason}
+    if self.gpu is not None:
+      try:
+        resident = upload()
+      except Exception:
+        self.trip('upload_failed')
+        return {'skip': self.reason}
+      row = self.gpu.observe(frame=frame, eof=eof, calibration=calibration, published=published, deadline=deadline,
+                             resident=resident, image=image, healthy=True, clock=clock, **wide)
+      if row.get('skip') in ('detector_fault', 'overrun'):
+        self.trip(row['skip'])
+      return dict(row, backend='gpu')
+    if not cpu_spare or image is None:
+      self.stable = 0
+      return {'skip': 'cpu_unavailable'}
+    self.stable += 1
+    if self.stable < 3:
+      return {'skip': 'recovering'}
+    if self.last_cpu is not None and eof-self.last_cpu < 500*MS:
+      return {'skip': 'cadence'}
+    self.last_cpu = eof
+    try:
+      start = clock()
+      if self.cpu is None:
+        self.cpu = self.factory()
+      observations = annotate(self.cpu(image), image, [])
+      elapsed = clock()-start
+      if not 0 <= elapsed <= 200*MS:
+        self.stopped, self.cpu = True, None
+        return {'skip': 'cpu_overrun', 'elapsed_ms': elapsed/MS}
+    except Exception:
+      self.stopped, self.cpu = True, None
+      return {'skip': 'cpu_fault'}
+    return dict(backend='cpu', fallback=self.reason, cost_ms={'road': elapsed/MS}, observations=observations,
+                frame=frame, eof=eof, calibration=calibration)

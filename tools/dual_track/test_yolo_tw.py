@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 
 from openpilot.selfdrive.modeld import yolo_tw_gpu as gpu
-from openpilot.selfdrive.modeld.yolo_tw_shadow import MS, Shadow, annotate
+from openpilot.selfdrive.modeld.yolo_tw_shadow import MS, ReplayRouter, Shadow, annotate
 
 
 @pytest.mark.parametrize('device', ['', 'CPU', 'QCOM', 'AMD'])
@@ -109,3 +109,49 @@ def test_signal_color_on_same_exposure(channel, expected):
   image = np.zeros((100, 100, 3), np.uint8)
   image[44:52, 34:42, channel] = 255
   assert annotate([('traffic light', (.3, .4, .4, .2))], image, [])[0]['lamp'] == expected
+
+
+def routed(session, i, ok=True, spare=True, connected=True, elapsed=1, delay=20):
+  t = i*50*MS
+  ticks = iter([0, elapsed*MS])
+  return session.observe(upload=lambda: 'pair', primary_ok=ok, cpu_spare=spare, healthy=connected, frame=i,
+                         eof=t, published=t+delay*MS, deadline=t+50*MS, calibration='a', image=object(), clock=lambda: next(ticks))
+
+
+@pytest.mark.parametrize('cause', ['detector_fault', 'overrun', 'primary_unavailable', 'primary_late'])
+def test_latched_fallback(cause):
+  road, cpu = Mock(return_value=[]), Mock(return_value=[])
+  if cause == 'detector_fault':
+    road.side_effect = RuntimeError()
+  factory = Mock(return_value=cpu)
+  router = ReplayRouter(Shadow({'road': road}, {'road': 3}), factory)
+  row = routed(router, 1, ok=cause != 'primary_unavailable', elapsed=30 if cause == 'overrun' else 1,
+               delay=36 if cause == 'primary_late' else 20)
+  assert row['skip'] == cause
+  assert routed(router, 2, spare=False)['skip'] == 'cpu_unavailable'
+  for i in (3, 4):
+    assert routed(router, i)['skip'] == 'recovering'
+  factory.assert_not_called()
+  assert routed(router, 5)['fallback'] == cause
+  assert routed(router, 6)['skip'] == 'cadence'
+  assert routed(router, 7, connected=False)['skip'] == 'offline'
+  assert routed(router, 8)['skip'] == 'offline'
+  assert cpu.call_count == 1
+  assert road.call_count == int(cause in ('detector_fault', 'overrun'))
+
+
+def test_no_gpu_session_never_loads():
+  create = Mock()
+  router = ReplayRouter.start(create, connected=False)
+  assert routed(router, 1)['skip'] == 'offline'
+  create.assert_not_called()
+
+
+@pytest.mark.parametrize('failure', ['cpu_fault', 'cpu_overrun'])
+def test_failed_cpu_stops_both(failure):
+  router = ReplayRouter.start(Mock(side_effect=RuntimeError()), connected=True)
+  router.factory = Mock(return_value=Mock(return_value=[]), side_effect=RuntimeError() if failure == 'cpu_fault' else None)
+  assert routed(router, 1)['skip'] == 'recovering'
+  assert routed(router, 2)['skip'] == 'recovering'
+  assert routed(router, 3, elapsed=201)['skip'] == failure
+  assert routed(router, 4)['skip'] == 'offline'
