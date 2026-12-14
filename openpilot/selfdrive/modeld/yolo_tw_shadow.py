@@ -51,8 +51,10 @@ class Shadow:
     self.budgets = budgets_ms.copy()
     self.last = self.history = None
     self.disabled = False
+    self.last_wide = (-1, 0)
+    self.slot = 0
 
-  def observe(self, *, frame, eof, calibration, published, deadline, resident, image, healthy, clock):
+  def observe(self, *, frame, eof, calibration, published, deadline, resident, image, healthy, clock, wide_eof=None, wide_frame=None):
     if self.disabled or not healthy:
       self.disabled = True
       self.history = None
@@ -67,8 +69,19 @@ class Shadow:
     self.last = frame, eof
     result = dict(frame=frame, eof=eof, calibration=calibration, cost_ms={}, observations=[])
     finished = published
-    for name in ('road', 'construction'):
-      if name == 'construction' and 'road' not in result['cost_ms']:
+    self.slot += 1
+    # Bound the shared queue to one optional graph per observation.
+    construction_slot = 'construction' in self.detectors and 'construction' in self.budgets and self.slot % 4 == 0
+    for name in ('road', 'wide', 'construction'):
+      if name == 'construction' and 'wide' in result['cost_ms']:
+        continue
+      if name == 'wide' and construction_slot and finished + (self.budgets['construction']+5)*MS <= deadline:
+        continue
+      if name == 'wide' and (wide_frame is None or wide_frame < 0 or wide_eof is None or
+                             wide_frame <= self.last_wide[0] or wide_eof <= self.last_wide[1] or
+                             not 0 < wide_eof <= published or abs(wide_eof-eof) > 5*MS):
+        continue
+      if name != 'road' and 'road' not in result['cost_ms']:
         break
       if name not in self.detectors or finished + (self.budgets[name]+5)*MS > deadline:
         continue
@@ -80,7 +93,12 @@ class Shadow:
           stamp, calib, objects = self.history
           if calibration == calib and eof-stamp <= 180*MS:
             previous = objects
-        objects = annotate(boxes, image, previous)
+        objects = annotate(boxes, None if name == 'wide' else image, previous)
+        if name == 'wide':
+          self.last_wide = wide_frame, wide_eof
+          result.update(wide_frame=wide_frame, wide_eof=wide_eof)
+          for obj in objects:
+            obj['lens'] = 'wide'
       except Exception:
         self.disabled = True
         self.history = None

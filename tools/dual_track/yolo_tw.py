@@ -8,14 +8,19 @@ import time
 from openpilot.selfdrive.modeld.yolo_tw_shadow import MS, Shadow
 
 
-def overlay(image, record):
+def overlay(image, record, lens='road'):
   import cv2
   out = image.copy()
   h, w = out.shape[:2]
-  for obs in record.get('observations', []):
+  tracks = {idx: item for item in record.get('ground_estimates', []) for idx in item['observations']}
+  for idx, obs in enumerate(record.get('observations', [])):
+    if obs.get('lens', 'road') != lens:
+      continue
     x, y, a, b = obs['box']
     left, top = max(0, int(x*w)), max(0, int(y*h))
     label = obs.get('trend', obs['kind']) + ' ' + obs.get('lamp', '')
+    if idx in tracks:
+      label = f"#{tracks[idx]['id']} " + label
     color = (40, 205, 255) if 'trend' in obs else (205, 225, 80)
     cv2.rectangle(out, (left, top), (int((x+a)*w), int((y+b)*h)), color, 2)
     cv2.putText(out, label, (left, max(18, top-5)), cv2.FONT_HERSHEY_SIMPLEX, .5, color, 1, cv2.LINE_AA)
@@ -42,7 +47,7 @@ def longitudinal_summary(records):
   return groups
 
 
-def replay(source, output, construction):
+def replay(source, output, construction, wide=False, rig_path=None):
   if Path('/TICI').exists():
     raise RuntimeError('desktop replay only')
   from tinygrad import Device, Tensor
@@ -51,6 +56,10 @@ def replay(source, output, construction):
   import numpy as np
   import cv2
   from openpilot.selfdrive.modeld.yolo_tw_gpu import build
+  if rig_path:
+    from tools.dual_track.c4_fusion import Tracks, fuse
+    rig = json.loads(rig_path.read_text(encoding='utf8'))
+    tracks = Tracks()
   paths = sorted(source.glob('*.npz'))
   if not paths:
     raise ValueError('no recordings')
@@ -70,6 +79,8 @@ def replay(source, output, construction):
           _, rows, w = shape
           h = rows * 2 // 3
           heads = {'road': build(w, h, w, h, h//2)}
+          if wide:
+            heads['wide'] = build(w, h, w, h, h//2, wide=True)
           if construction:
             heads['construction'] = build(w, h, w, h, h//2, construction=True)
           warm = Tensor(np.zeros((2, rows*w), dtype=np.uint8)).realize()
@@ -89,7 +100,13 @@ def replay(source, output, construction):
         Device[Device.DEFAULT].synchronize()
         image = cv2.cvtColor(frames[0], cv2.COLOR_YUV2BGR_NV12)
         record = shadow.observe(frame=frame, eof=eof, published=published, deadline=deadline, calibration=calibration,
-                                resident=resident, image=image, healthy=True, clock=time.perf_counter_ns)
+                                resident=resident, image=image, healthy=True, clock=time.perf_counter_ns,
+                                wide_frame=int(sample['wide_frame']) if 'wide_frame' in sample else None,
+                                wide_eof=int(sample['wide_eof']) if 'wide_eof' in sample else None)
+        if rig_path:
+          fuse(record, sample, rig, tracks, (w, h))
+        if wide and 'cost_ms' in record and 'wide' not in record['cost_ms']:
+          stats['wide_deferred'] += 1
         stats[record.get('skip', 'processed')] += 1
         if construction and 'cost_ms' in record and 'construction' not in record['cost_ms']:
           stats['construction_deferred'] += 1
@@ -98,7 +115,11 @@ def replay(source, output, construction):
         for item in record.get('observations', []):
           events[item.get('trend', item['kind'])] += 1
         if 'skip' not in record:
-          if not cv2.imwrite(str(output / f'{frame}.jpg'), overlay(image, record)):
+          preview = overlay(image, record)
+          if 'wide_frame' in record:
+            side = cv2.cvtColor(frames[1], cv2.COLOR_YUV2BGR_NV12)
+            preview = np.vstack([preview, overlay(side, record, 'wide')])
+          if not cv2.imwrite(str(output / f'{frame}.jpg'), preview):
             raise OSError('cannot write preview')
         row = dict(frame=frame, eof=eof, calibration=calibration, primary_ms=(published-eof)/MS)
         row.update(record)
@@ -116,5 +137,7 @@ if __name__ == '__main__':
   parser.add_argument('source', type=Path)
   parser.add_argument('output', type=Path)
   parser.add_argument('--construction', action='store_true')
+  parser.add_argument('--wide', action='store_true')
+  parser.add_argument('--rig', type=Path)
   args = parser.parse_args()
-  print(json.dumps(replay(args.source, args.output, args.construction), indent=2))
+  print(json.dumps(replay(args.source, args.output, args.construction, args.wide, args.rig), indent=2))
