@@ -6,6 +6,20 @@ from tinygrad.helpers import DEBUG, DEV, to_mv, round_up, OSX, getenv, ceildiv
 from tinygrad.runtime.support.hcq import MMIOInterface
 from tinygrad.runtime.support import c
 
+USBGPU_COPY_BUFFER_SIZE = 512 * 1024
+
+
+def usb_copy_window(usb: "USB3") -> int:
+  from openpilot.common.chestnut_usb import is_current_usbgpu_firmware
+  return USBGPU_COPY_BUFFER_SIZE if usb.is_custom and is_current_usbgpu_firmware(usb.product) else 256 * 1024
+
+
+def _sram_command(size:int) -> tuple[int, int]:
+  if not 0 < size <= USBGPU_COPY_BUFFER_SIZE:
+    raise ValueError(f"invalid Chestnut SRAM transfer size: {size}")
+  return ceildiv(size, 512), ceildiv(size, 0x4000) << 8
+
+
 def alloc_cbuffer(sz:int) -> tuple[ctypes.Array, memoryview]: return (buf:=(ctypes.c_ubyte * sz)()), to_mv(ctypes.addressof(buf), sz)
 def checked(fn, msg=None):
   @functools.wraps(fn)
@@ -122,7 +136,7 @@ class USB3:
           if tr.contents.status == libusb.LIBUSB_TRANSFER_COMPLETED: running -= 1
           elif tr.contents.status != 0xFF: raise RuntimeError(f"EP 0x{tr.contents.endpoint:02X} error: {tr.contents.status}")
 
-  def _bulk_out(self, ep: int, payload: bytes, timeout: int = 1000):
+  def _bulk_out(self, ep: int, payload: bytes|memoryview, timeout: int = 1000):
     if len(payload) > len(self._bulk_out_mv): self._bulk_out_buf, self._bulk_out_mv = alloc_cbuffer(len(payload))
     self._bulk_out_mv[:len(payload)] = payload
     for attempt in range(self.BULK_OUT_IO_ATTEMPTS):
@@ -138,7 +152,8 @@ class USB3:
         raise RuntimeError(f"bulk OUT 0x{ep:02X} failed after {attempt + 1} attempts "
                            f"({self._transferred.value}/{len(payload)} bytes): {error}")
       time.sleep(self.BULK_OUT_IO_RETRY_INTERVAL_S)
-    assert self._transferred.value == len(payload), f"bulk OUT short write on 0x{ep:02X}: {self._transferred.value}/{len(payload)} bytes"
+    if self._transferred.value != len(payload):
+      raise RuntimeError(f"bulk OUT short write on 0x{ep:02X}: {self._transferred.value}/{len(payload)} bytes")
 
   def _bulk_in(self, ep: int, length: int, timeout: int = 1000) -> memoryview:
     if length > len(self._bulk_in_mv): self._bulk_in_buf, self._bulk_in_mv = alloc_cbuffer(length)
@@ -355,24 +370,26 @@ class CustomASM24Controller:
         checked(libusb.libusb_control_transfer,
                 f"write(0x{base_addr + off:04X}, 0x{val:02X}) failed")(self.usb.handle, 0x40, 0xE5, base_addr + off, val, None, 0, 1000)
 
-  def scsi_write(self, buf:bytes, lba:int=0):
-    """Write to SRAM via 0xF2 vendor command + bulk OUT."""
-    buf_padded = buf + b'\x00' * (round_up(len(buf), 512) - len(buf))
-    sectors = len(buf_padded) // 512
-    num_slots = round_up(len(buf_padded), 0x4000) // 0x4000  # 16KB per slot
-    # 0xF2 OUT: wValue=sectors, wIndex=start_slot|(num_slots<<8)
-    windex = (num_slots & 0xFF) << 8
+  def scsi_write(self, buf:bytes|memoryview, lba:int=0):
+    """Write one staging window. Aligned HCQ views go straight to the reusable USB buffer."""
+    sectors, windex = _sram_command(len(buf))
+    padding = sectors * 512 - len(buf)
+    payload = bytes(buf) + bytes(padding) if padding else buf
     with usbgpu_bus_lock():
       checked(libusb.libusb_control_transfer, "F2 setup failed")(self.usb.handle, 0x40, 0xF2, sectors, windex, None, 0, 1000)
-      self.usb._bulk_out(0x02, buf_padded)
+      self.usb._bulk_out(0x02, payload)
 
   def scsi_read_arm(self, size:int):
-    windex = (ceildiv(size, 0x4000) & 0xFF) << 8
+    sectors, windex = _sram_command(size)
     with usbgpu_bus_lock():
       checked(libusb.libusb_control_transfer,
-              "F2 read arm failed")(self.usb.handle, 0x40, 0xF2, (ceildiv(size, 512) & 0x7FFF) | 0x8000, windex, None, 0, 1000)
+              "F2 read arm failed")(self.usb.handle, 0x40, 0xF2, sectors | 0x8000, windex, None, 0, 1000)
 
-  def scsi_read(self, size:int) -> memoryview: return self.usb._bulk_in(0x81, round_up(size, 512), timeout=10000)[:size]
+  def scsi_read(self, size:int) -> memoryview:
+    sectors, _ = _sram_command(size)
+    data = self.usb._bulk_in(0x81, sectors * 512, timeout=10000)
+    if len(data) != sectors * 512: raise RuntimeError(f"short Chestnut SRAM read: {len(data)}/{sectors * 512}")
+    return data[:size]
 
 class ASM24Controller:
   def __init__(self, usb:USB3|None=None):
@@ -527,6 +544,10 @@ class USBMMIOInterface(MMIOInterface):
 
       acc, acc_size = self._acc_size(sz)
       return bytes(array.array(acc, [self._acc_one(off + i * acc_size, acc_size) for i in range(sz // acc_size)]))
+
+    # HCQ passes a byte view. Avoid materializing a second full-size bytes object.
+    if not self.pcimem and self.addr == 0xf000 and isinstance(self.usb, CustomASM24Controller) and isinstance(data, memoryview):
+      return self.usb.scsi_write(data.cast("B") if data.c_contiguous else bytes(data))
 
     # write op
     data = struct.pack(self.fmt, data) if isinstance(data, int) else bytes(data)

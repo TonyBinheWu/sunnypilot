@@ -17,7 +17,7 @@ from tinygrad.runtime.support.elf import elf_loader
 from tinygrad.runtime.support.am.amdev import AMDev, AMMemoryManager
 from tinygrad.runtime.support.amd import AMDReg, AMDIP, import_module, import_soc, import_pmc
 from tinygrad.runtime.support.system import System, PCIIfaceBase, PCIAllocationMeta, USBPCIDevice, MAP_FIXED, MAP_NORESERVE
-from tinygrad.runtime.support.usb import USB3
+from tinygrad.runtime.support.usb import USB3, usb_copy_window
 from tinygrad.runtime.support.memory import AddrSpace
 if getenv("IOCTL"): import extra.hip_gpu_driver.hip_ioctl  # noqa: F401 # pylint: disable=unused-import
 
@@ -27,7 +27,6 @@ SQTT_ITRACE_SE_MASK, SQTT_LIMIT_SE, SQTT_SIMD_SEL, SQTT_TOKEN_EXCLUDE = \
 PMC = ContextVar("PMC", abs(VIZ.value)>=2)
 AMD_USB_WAIT_SPIN_MS = max(0, getenv("AMD_USB_WAIT_SPIN_MS", 1))
 AMD_USB_WAIT_SLEEP_US = max(0, getenv("AMD_USB_WAIT_SLEEP_US", 100))
-USBGPU_COPY_BUFFER_SIZE = 256 * 1024
 EVENT_INDEX_PARTIAL_FLUSH = 4 # based on a comment in nvd.h
 WAIT_REG_MEM_FUNCTION_EQ  = 3 # ==
 WAIT_REG_MEM_FUNCTION_NEQ = 4 # !=
@@ -931,10 +930,9 @@ class USBIface(PCIIface):
     self.pci_dev.usb._pci_cacheable += [self.pci_dev.bar_info(2)] # doorbell region is cacheable
 
     # special regions
-    # Bound each SCSI bulk DMA below the original 512 KiB staging window while
-    # avoiding the setup overhead of splitting every model input into 64 KiB
-    # transfers. HCQAllocator automatically splits larger inputs at this size.
-    self.copy_bufs = [self._dma_region(ctrl_addr=0xf000, sys_addr=0x200000, size=USBGPU_COPY_BUFFER_SIZE)]
+    # One HCQ staging window, reused only after its previous SDMA fence.
+    # The system and completion pages below are outside the 512 KiB bridge SRAM.
+    self.copy_bufs = [self._dma_region(ctrl_addr=0xf000, sys_addr=0x200000, size=usb_copy_window(self.pci_dev.usb.usb))]
     self.sys_buf, self.sys_next_off = self._dma_region(ctrl_addr=0xa000, sys_addr=0x820000, size=0x1000), 0x800
     self.cq_buf = self._dma_region(ctrl_addr=0xb800, sys_addr=0x822000, size=0x1000)
 
