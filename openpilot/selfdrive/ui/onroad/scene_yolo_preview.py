@@ -40,15 +40,17 @@ class Preview:
     self.cores = tuple(cores)
     self.pool = self.future = self.detect = None
     self.disabled = self.discard = False
-    self.next_at = 0.
+    self.next_at = self.idle_since = 0.
     self.lens = 'road'
     self.last_frame = None
     self.good = 0
+    self.submitted = self.published = 0
+    self.report_at = self.last_ms = 0.
 
   def infer(self, image, lens, frame_id, stamp, eof, calibration):
     if self.detect is None:
       from openpilot.selfdrive.ui.onroad.scene_yolox import YoloDetector
-      self.detect = YoloDetector(side=256, threshold=.45, adapt_to_budget=True).detect
+      self.detect = YoloDetector(side=(256, 160), threshold=.45, adapt_to_budget=True).detect
     start = time.monotonic()
     boxes = self.detect(image)
     labels = [kind for kind in LABELS if any(name == kind and all(math.isfinite(v) for v in box) for name, box in boxes)]
@@ -60,6 +62,15 @@ class Preview:
       return
     try:
       self.update(sm, frame)
+      now = time.monotonic()
+      if now >= self.report_at or self.disabled:
+        self.report_at = now + 2.
+        status = PACKET.with_suffix('.status')
+        try:
+          status.write_text(json.dumps(dict(at=now, submitted=self.submitted, published=self.published,
+                                            last_ms=self.last_ms, disabled=self.disabled)))
+        except OSError:
+          pass
     except Exception:
       # Optional ONNX/provider faults must not terminate the existing display pipeline.
       self.disabled = True
@@ -78,11 +89,16 @@ class Preview:
     if not available(sm, self.cores, now):
       self.good = 0
       self.discard = True
-      if self.pool is not None:
-        self.next_at = max(self.next_at, now + 2.)
-      if self.future is None or self.future.done():
+      # Avoid repeatedly loading ONNX during short CPU spikes. Stop
+      # dispatch immediately and release the idle session on loss of USB.
+      if not self.idle_since:
+        self.idle_since = now
+      self.next_at = max(self.next_at, now + .5)
+      lost = not sm.valid['modelV2'] or str(sm['modelV2'].visionCompute) != 'usbGpu'
+      if (lost or now-self.idle_since > 3.) and (self.future is None or self.future.done()):
         self.close()
       return
+    self.idle_since = 0.
     model_frame = sm['modelV2'].frameId
     if self.last_frame != model_frame:
       self.good += 1
@@ -92,14 +108,18 @@ class Preview:
         return
       row = self.future.result()
       self.future = None
-      if row['inference_ms'] > 200:
+      self.last_ms = row['inference_ms']
+      if self.last_ms > 200:
         self.disabled = True
         self.close()
+        import logging
+        logging.getLogger(__name__).warning('YOLO preview stopped at %.1f ms', row['inference_ms'])
         return
       if not self.discard and 0 <= now-row['stamp'] < TTL and 0 <= camera_clock()-row['eof']*1e-9 < TTL:
         tmp = PACKET.with_suffix('.tmp')
         tmp.write_text(json.dumps(row, allow_nan=False))
         tmp.replace(PACKET)
+        self.published += 1
     if (self.good < 3 or frame is None or frame.name != self.lens or now < self.next_at
         or not 0 <= now-frame.stamp < .15 or not 0 <= camera_clock()-frame.boot_eof*1e-9 < .15):
       return
@@ -108,5 +128,6 @@ class Preview:
       self.pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix='yolo-display')
     self.discard = False
     self.future = self.pool.submit(self.infer, frame.image.copy(), frame.name, frame.frame, frame.stamp, frame.boot_eof, frame.calibration)
+    self.submitted += 1
     self.next_at = now + .5
     self.lens = 'wide' if self.lens == 'road' else 'road'

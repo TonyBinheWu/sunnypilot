@@ -188,7 +188,7 @@ def merge_detail_strip(boxes, viewport, transform, *, overhead=False):
 
 
 def model_spec(side):
-  return {256: (MODEL, MODEL_SHA256), INPUT: (MODEL, MODEL_SHA256), ROAD_INPUT: (MODEL, MODEL_SHA256), QUALITY_INPUT: (QUALITY_MODEL, QUALITY_SHA256)}[side]
+  return {(256, 160): (MODEL, MODEL_SHA256), INPUT: (MODEL, MODEL_SHA256), ROAD_INPUT: (MODEL, MODEL_SHA256), QUALITY_INPUT: (QUALITY_MODEL, QUALITY_SHA256)}[side]
 
 
 def verified_model(side=INPUT):
