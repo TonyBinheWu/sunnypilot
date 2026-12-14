@@ -259,3 +259,22 @@ test('embedded cockpit supplies Traditional Chinese before a language preference
   const p=await page([{status:204,reason:'offroad'}],null,null,'?cockpit=1&lang=zh-tw');
   assert.equal(p.element('clear').textContent,'結束當前導航');
 });
+
+test('editing an address invalidates in-flight exact-match navigation before the next submission',async()=>{
+  let resolve,writes=0;
+  const p=await page([{status:204,reason:'offroad'}],'zh-TW',async(url,options)=>{
+    if(options.method==='POST')writes++;
+    if(url.includes('/search?'))return new Promise(done=>{resolve=done;});
+    return url.endsWith('favorites')?{favorites:[]}:{destination:null};
+  });
+  const query=p.element('query');
+  query.value='第一個地址';
+  const task=p.element('form').trigger('submit');
+  query.value='第二個地址';await query.trigger('input');
+  resolve({results:[{latitude:25,longitude:121,place_name:'舊結果',feature_type:'address',match_confidence:'high',accuracy:'rooftop'}]});
+  await task;
+  assert.equal(writes,0);
+  assert.equal(p.element('search').disabled,false);
+  assert.equal(p.element('results').children.length,0);
+  assert.equal(query.value,'第二個地址');
+});

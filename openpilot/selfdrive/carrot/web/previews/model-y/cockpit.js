@@ -310,6 +310,14 @@ if (["web", "cockpit"].includes(entry) && ["http:", "https:"].includes(location.
   const previous = document.referrer ? new URL(document.referrer) : null;
   const fromDevice = previous?.origin === location.origin;
   const fromCockpit = entry === "cockpit" || (fromDevice && previous.searchParams.get("cockpit_embed") === "1");
+  if(fromCockpit){
+    document.documentElement.classList.add('ccnc-preview');
+    if(window.parent!==window && fromDevice){
+      const shell=window.parent.document.body;
+      document.documentElement.dataset.theme=shell.classList.contains('night')?'dark':'light';
+      document.documentElement.classList.add('ccnc-embedded');
+    }
+  }
   returnLink.href = fromCockpit ? "/cockpit" : "/";
   const returnLabel = fromCockpit ? "返回座艙" : "返回車機總覽";
   returnLink.title = returnLabel;

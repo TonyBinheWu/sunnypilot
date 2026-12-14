@@ -141,3 +141,22 @@ test("stopped live updates clear values; paused replay retains its timeline; act
   view.reset();
   assert.equal(find(view.root, "clive-speed").textContent, "—");
 });
+
+test('cockpit framing is session-local and cannot write the ordinary display preference',async()=>{
+  const doc={createElement:()=>new Node(),body:{dataset:{cockpitLive:'true'}}};
+  const calls=[];
+  const target={Event,dispatchEvent:event=>calls.push(event.type),CarrotWebSettingsState:Object.freeze({vision_display_mode:'normal'}),
+    setWebSettingByKey:()=>assert.fail('must not persist framing')};
+  const view=createLiveView(doc,target,{classic(){}});
+  view.setActive(true);view.render();
+  const buttons=find(view.root,'clive-rail').children.slice(1);
+  assert.ok(buttons[0].hidden && buttons[1].hidden);
+  for(const value of ['crop','fit','normal']){
+    await buttons[4].listeners.click({stopPropagation(){}});
+    assert.equal(doc.body.dataset.cockpitFraming,value);
+  }
+  assert.deepEqual(calls,Array(3).fill('carrot:cockpitframing'));
+  doc.body.dataset.cockpitLive='false';view.render();
+  assert.equal(buttons[0].hidden,false);
+  view.setActive(false);
+});

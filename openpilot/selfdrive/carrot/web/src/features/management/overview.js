@@ -29,6 +29,7 @@ export function installOverview(doc, translate) {
     if (!ctx) return;
     const skin = resolveVehicleSkin(values);
     ctx.clearRect(0, 0, canvas.width, canvas.height);
+    if(doc.defaultView?.CarrotCockpitVehiclePreview?.(ctx))return;
     drawCockpitVehicle(ctx, (x, y, z) => [260 + 76*x - 44*y, 150 - 12*x - 23*y - 65*z], {skin, view:[-3.8,-6.6,3.04]});
   }
   function renderResources(data) {

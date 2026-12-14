@@ -1,3 +1,4 @@
+import {drawShowroom,showroomModels} from './showroom.js';
 import {drawCockpitVehicle, VEHICLE_SKINS} from './vehicle.js';
 import {vehicleLamps} from './vehicle_lamps.js';
 
@@ -57,7 +58,10 @@ export function createVehicleInspector(mount) {
     ctx.setTransform(w/width,0,0,h/height,0,0);
     ctx.clearRect(0,0,width,height);
     const project = inspectorCamera(width,height,bearing,elevation);
-    drawCockpitVehicle(ctx,project,{skin,lamps});
+    const detailed=drawShowroom(ctx,project,skin,lamps);
+    if(!detailed)drawCockpitVehicle(ctx,project,{skin,lamps});
+    const credit=mount.querySelector('header small');
+    if(credit)credit.textContent=detailed?showroomModels[skin.id]:'車身示意';
     const [a,b] = project.view;
     const anchors = {
       hatch: {pos:[-2.05,0,.86], visible:a<-.22},
@@ -101,11 +105,12 @@ export function createVehicleInspector(mount) {
   const observer = new win.MutationObserver(schedule);
   if (dialog) observer.observe(dialog,{attributes:true,attributeFilter:['open']});
   doc.addEventListener('visibilitychange', schedule);
+  doc.addEventListener('carrot:showroomready',schedule);
   return {
     update(next, car, stamp) {
       if (!next?.scale) return;
       const nextLamps=vehicleLamps(car,!car,Number.isFinite(stamp)?stamp:0);
-      const key=[next.id,next.name,next.paint,...Object.values(nextLamps)].join('/');
+      const key=[next.id,next.name,next.paint,next.finish,...Object.values(nextLamps)].join('/');
       if (key===signature) return;
       signature=key; skin=next; lamps=nextLamps;
       label.textContent=next.name;
@@ -116,6 +121,7 @@ export function createVehicleInspector(mount) {
     dispose() {
       resize.disconnect(); observer.disconnect();
       doc.removeEventListener('visibilitychange',schedule);
+      doc.removeEventListener('carrot:showroomready',schedule);
       win.cancelAnimationFrame(requested);
     }
   };

@@ -5,16 +5,23 @@ export function sceneCamera(width,height,view={}){
  const framed=view?.roadOverview===true, overview=framed&&view.parking!==true;
  // One metre has the same apparent size relative to the short edge after rotation.
  const shortSide=Math.min(w,h);
- const yaw=(finite(view?.yaw)?view.yaw:0)*Math.PI/180;
+ const orbit=framed && finite(view.parkOrbit)?clamp(view.parkOrbit,0,1):0;
+ // Start at the exact driving pose, including any rear-radar framing.
+ const start=orbit?(view.parkStart||sceneCamera(width,height,{...view,parkOrbit:0})):null;
+ const parkYaw=finite(view?.parkYaw)?view.parkYaw:135;
+ const yaw=(orbit?parkYaw*orbit:finite(view?.yaw)?view.yaw:0)*Math.PI/180;
  const requestedPitch=finite(view?.pitch)?view.pitch:25;
  const scale=Array.isArray(view?.skinScale)&&view.skinScale.length===3&&view.skinScale.every(n=>finite(n)&&n>.5&&n<2)?view.skinScale:framed?[1,1,1.08]:[1.25,1.15,1.55];
- const pivot=[0,0,.78*scale[2]],anchor=framed ? .72 : view?.parking===true ? .62 : clamp((finite(view?.anchorY)?view.anchorY:.80)-.20,.56,.65);
- const fov=framed ? 2*Math.atan(h/(2*shortSide*1.07))*180/Math.PI : Math.max(50,Math.min(100,2*Math.atan(Math.tan(Math.PI/8)/Math.max(.25,aspect))*180/Math.PI));
+ const pivot=[0,0,.78*scale[2]],anchor=framed ? .72-.26*orbit : view?.parking===true ? .62 : clamp((finite(view?.anchorY)?view.anchorY:.80)-.20,.56,.65);
+ // Preserve space for both touch columns on narrow split screens.
+ const zoom=1.07+(Math.min(1.30,Math.max(1,aspect)*.98)-1.07)*orbit;
+ const fov=framed ? 2*Math.atan(h/(2*shortSide*zoom))*180/Math.PI : Math.max(50,Math.min(100,2*Math.atan(Math.tan(Math.PI/8)/Math.max(.25,aspect))*180/Math.PI));
  const tan=Math.tan(fov*Math.PI/360),centreAngle=Math.atan((anchor*2-1)*tan);
  // Frame the vanishing point at one third of the usable height. A portrait
  // screen needs a higher camera elevation for the same composition.
  const referencePitch=(Math.atan(.36*tan)+centreAngle)*180/Math.PI;
- const pitch=clamp(framed&&requestedPitch<80?referencePitch+requestedPitch-25:requestedPitch,12,view?.parking===true?82:60)*Math.PI/180;
+ const drivingPitch=clamp(framed&&requestedPitch<80?referencePitch+requestedPitch-25:requestedPitch,12,view?.parking===true?82:60)*Math.PI/180;
+ const pitch=orbit?((1-orbit)*Math.asin((start.position[2]-start.pivot[2])/start.range)+orbit*16*Math.PI/180):drivingPitch;
  const theta=pitch-centreAngle;
  const cy=Math.cos(yaw),sy=Math.sin(yaw),ct=Math.cos(theta),st=Math.sin(theta);
  const forward=[ct*cy,-ct*sy,-st],right=[-sy,-cy,0],up=[st*cy,-st*sy,ct];
@@ -24,12 +31,18 @@ export function sceneCamera(width,height,view={}){
  if(view?.rearPoints)for(const o of view.rearPoints){
    if(o.rearRadar&&o.x<0&&o.x>=-26)range=Math.max(range,10-o.x);
  }
+ if(orbit){
+   const parkedRange=8.35*Math.max(scale[0],scale[1],scale[2]*.78);
+   // Interpolate inverse distance so apparent vehicle size grows smoothly
+   // even when the driving camera had pulled back to show a rear track.
+   range=1/((1-orbit)/start.range+orbit/parkedRange);
+ }
  const depth=(p)=>p.reduce((n,v,i)=>n+v*forward[i],0);
  const extents=[2.42*scale[0],1.16*scale[1],1.66*scale[2]];
  const envelope=[];
  for(const x of [-extents[0],extents[0]])for(const y of [-extents[1],extents[1]])for(const z of [0,extents[2]])envelope.push([x,y,z]);
  if(view?.parking===true)for(const p of (view.parkingPoints||[]).slice(0,48))if(Array.isArray(p)&&p.length===2&&p.every(finite)&&p[0]>=1&&p[0]<=18&&Math.abs(p[1])<=8)envelope.push([p[0],-p[1],.065]);
- for(const o of view?.rearPoints||[])if(o.rearRadar)envelope.push([o.x-2,-o.y,0],[o.x+2,-o.y,1.6]);
+ if(!orbit)for(const o of view?.rearPoints||[])if(o.rearRadar)envelope.push([o.x-2,-o.y,0],[o.x+2,-o.y,1.6]);
  for(let attempt=0;attempt<40;attempt++){
   position=[-range*Math.cos(pitch)*cy,range*Math.cos(pitch)*sy,pivot[2]+range*Math.sin(pitch)];
   let fits=true;
@@ -40,7 +53,10 @@ export function sceneCamera(width,height,view={}){
   }
   if(fits)break;range*=1.09;
  }
- return {position,target:position.map((p,i)=>p+forward[i]*20),pivot,aspect,fov,range,forward,right,up,viewportHeight:h,bottomInset:fullHeight-h};
+ // Apply intentional pinch magnification after fitting the unzoomed envelope.
+ const factor=orbit&&finite(view?.parkZoom)?1+(clamp(view.parkZoom,.65,1.85)-1)*orbit:1;
+ const lens=factor===1?fov:2*Math.atan(tan/factor)*180/Math.PI;
+ return {position,target:position.map((p,i)=>p+forward[i]*20),pivot,aspect,fov:lens,range,forward,right,up,viewportHeight:h,bottomInset:fullHeight-h};
 }
 export function sceneProjection(width,height,view){
  const spec=sceneCamera(width,height,view),tan=Math.tan(spec.fov*Math.PI/360);

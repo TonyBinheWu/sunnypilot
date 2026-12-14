@@ -26,7 +26,7 @@ export function createLiveView(doc, target, actions) {
     return node;
   }
   rail.appendChild(brand);
-  button("vision_live_classic", actions.classic);
+  const classicButton = button("vision_live_classic", actions.classic);
   const fullscreenButton = button(null, async () => {
     try {
       const ok = await target.ToggleCarrotFullscreen?.({ quiet: false });
@@ -44,6 +44,14 @@ export function createLiveView(doc, target, actions) {
   const speedButton = button(null, () => { speedVisible = !speedVisible; render(); actions.speedVisibility?.(speedVisible); });
   let saving = false;
   const displayButton = button(null, async () => {
+    if (doc.body?.dataset?.cockpitLive === 'true') {
+      const modes = ['fit','normal','crop'];
+      const previous=doc.body.dataset.cockpitFraming || target.CarrotWebSettingsState?.vision_display_mode || 'normal';
+      doc.body.dataset.cockpitFraming=modes[(modes.indexOf(previous)+1)%modes.length];
+      target.dispatchEvent(new target.Event('carrot:cockpitframing'));
+      render();
+      return;
+    }
     if (saving || typeof target.setWebSettingByKey !== "function") return;
     const modes = ["fit", "normal", "crop"];
     const current = target.CarrotAndroidVision?.displayMode?.() || target.CarrotWebSettingsState?.vision_display_mode || "normal";
@@ -164,9 +172,11 @@ export function createLiveView(doc, target, actions) {
     setText(speedButton, text(speedVisible ? "vision_live_hide_speed" : "vision_live_show_speed"));
     setText(toolsButton, text(toolsVisible ? "vision_live_hide_tools" : "vision_live_show_tools"));
     setText(fullscreenButton, text(doc.fullscreenElement || target.CarrotAndroidVision?.isImmersive?.() ? "vision_live_exit_fullscreen" : "vision_live_fullscreen"));
-    const display = target.CarrotAndroidVision?.displayMode?.() || target.CarrotWebSettingsState?.vision_display_mode || "normal";
+    const cockpitLive=doc.body?.dataset?.cockpitLive==='true';
+    classicButton.hidden=fullscreenButton.hidden=cockpitLive;
+    const display = (cockpitLive && doc.body.dataset.cockpitFraming) || target.CarrotAndroidVision?.displayMode?.() || target.CarrotWebSettingsState?.vision_display_mode || "normal";
     setText(displayButton, `${text("vision_live_framing")}: ${text(`display_${display}`)}`);
-    displayButton.disabled = saving || typeof target.setWebSettingByKey !== "function";
+    displayButton.disabled = saving || (!cockpitLive && typeof target.setWebSettingByKey !== "function");
     labels.forEach(([node, key]) => { if (key) setText(node, text(key)); });
     const val = (v) => stale || v == null ? "—" : String(v);
     setText(vehicleDetail, `${text("vision_live_gear")}: ${val(last.gear)} · ${text("vision_live_gap")}: ${val(last.gap)} · ${text("vision_live_temperature")}: ${val(last.cpuTemp)} °C`);

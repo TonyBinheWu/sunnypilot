@@ -133,6 +133,14 @@
       $('results').append(row);
     }
   }
+  // A new keystroke invalidates late results, including a high-confidence
+  // address that would otherwise start navigation for the previous query.
+  $('query').addEventListener('input',()=>{
+    searchVersion++;
+    $('search').disabled=false;
+    $('results').replaceChildren();
+    $('status').textContent='';
+  });
   async function runSearch(query) {
     query = String(query || '').trim();
     if (query.length < 2 || query.length > 200) { $('status').textContent=tr('2–200자를 입력하세요.', 'Enter 2–200 characters.');return; }

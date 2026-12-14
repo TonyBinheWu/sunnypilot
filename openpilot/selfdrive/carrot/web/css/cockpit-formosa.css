@@ -97,7 +97,7 @@ body[data-panel="navigation"] main {grid-template-columns:minmax(0,1fr);grid-tem
 body[data-panel="navigation"] .visual {display:none!important}
 body[data-panel="navigation"] #workspaceTitle {left:auto;right:8px;justify-content:flex-end}
 @media(max-height:500px),(max-width:899px){
-  body[data-panel="vision"][data-has-route="true"] main {position:relative;inset:auto;grid-row:2}
+  body[data-panel="vision"][data-has-route="true"]:where(:not([data-panorama="true"])) main {position:relative;inset:auto;grid-row:2}
   body[data-panel="vision"][data-has-route="true"] #workspaceTitle {inset:auto calc(50% + 8px) 8px auto;max-width:calc(50% - 16px)}
   body[data-panel="vision"][data-has-route="true"] #vehicleButton,
   body[data-panel="vision"][data-has-route="true"] #resetView,

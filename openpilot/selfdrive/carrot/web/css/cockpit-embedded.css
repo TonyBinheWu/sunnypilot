@@ -76,3 +76,79 @@ body[data-cockpit-panel="vision"] .tesla-volume-legend {
   color:#e0f5fa; background:#202c36ed; text-align:start;
   font-size:calc(11px * var(--carrot-text-scale-chrome,1)); line-height:1.35;
 }
+
+/* Only the dedicated wide Live View reveals the original camera HUD. */
+html body[data-cockpit-panel="vision"][data-cockpit-live=true] #carrotStage .chud {background:transparent!important}
+body[data-cockpit-panel="vision"][data-cockpit-live=true] #carrotStage .clive :is(.clive-tools-toggle,.clive-state,.clive-health) {display:block!important}
+body[data-cockpit-panel="vision"][data-cockpit-live=true] #carrotStage .clive-rail:not([hidden]) {display:flex!important}
+body[data-cockpit-live=true] .clive-rail button[hidden] {display:none!important}
+body[data-cockpit-live=true] .clive-rail,body[data-cockpit-live=true] .clive-events,body[data-cockpit-live=true] .clive-cluster {border-radius:5px}
+body[data-cockpit-live=true] .clive-details {pointer-events:auto;z-index:2;max-height:calc(100% - 214px)}
+body[data-cockpit-live=true] .clive-rail button {border-radius:4px;font-size:14px;min-height:48px}
+body[data-cockpit-live=true] .clive-events {bottom:132px}
+body[data-cockpit-live=true] .clive :is(.clive-health,.clive-state) {font-size:13px}
+body[data-cockpit-live=true] .clive-brand {display:none}
+@media(max-width:660px){
+  body[data-cockpit-live=true] .clive-rail {inset:6px auto 6px 6px;height:auto;width:76px;flex-direction:column}
+  body[data-cockpit-live=true] .clive-rail button {min-height:42px;font-size:12px}
+  body[data-cockpit-live=true] .clive:not(.tools-collapsed) :is(.clive-health,.clive-state) {left:90px}
+  body[data-cockpit-live=true] .clive .clive-cluster {bottom:6px;left:calc(50% + 36px);max-width:calc(100% - 90px);padding:4px 14px;gap:12px}
+  body[data-cockpit-live=true] .clive .clive-dial {height:62px;width:80px}
+  body[data-cockpit-live=true] .clive .clive-speed {font-size:30px}
+  body[data-cockpit-live=true] .clive .clive-events {top:74px;bottom:86px}
+}
+
+@media(min-width:661px){
+  body[data-cockpit-live=true] .clive-rail {width:108px;padding:8px 6px}
+  body[data-cockpit-live=true] .clive-rail button {padding:6px 4px;line-height:1.4}
+  body[data-cockpit-live=true] .clive:not(.tools-collapsed) :is(.clive-health,.clive-state,.clive-details) {left:126px}
+  body[data-cockpit-live=true] .clive-details {max-width:calc(100% - 148px)}
+  body[data-cockpit-live=true] .clive.events-visible .clive-details {max-width:calc(100% - 148px - clamp(160px,22%,240px))}
+  body[data-cockpit-live=true] .clive-events {height:max-content;max-height:calc(100% - 206px)}
+}
+body[data-cockpit-live=true] .chud.has-custom-metrics .clive-cluster:not([hidden]) {display:flex!important}
+
+/* Projected readout. Use the original three values and stale-state treatment. */
+body[data-cockpit-live=true] #carrotStage .clive {
+  --hud:clamp(12px,min(2.2vw,3.3vh),25px);--glow:#8cfff1
+}
+body[data-cockpit-live=true] #carrotStage .clive.is-stale {--glow:#bfced9}
+body[data-cockpit-live=true] #carrotStage .clive .clive-cluster {
+  left:50%;bottom:3%;max-width:calc(100% - 24px);font-size:var(--hud);
+  border:0;box-shadow:none;gap:.85em;justify-content:center;align-items:center;
+  padding:.55em 2.55em .85em;border-radius:0;color:white;
+  background:radial-gradient(ellipse closest-side,#031526c7 0%,#02101e91 72%,transparent 100%);
+  text-shadow:0 2px 5px #000,0 0 16px #001624;line-height:1;pointer-events:none
+}
+body[data-cockpit-live=true] #carrotStage .clive-cluster::before,
+body[data-cockpit-live=true] #carrotStage .clive-cluster::after {
+  content:"";position:absolute;bottom:.42em;left:7%;height:.62em;width:35%;
+  background:linear-gradient(90deg,transparent,var(--glow));
+  clip-path:polygon(0 0,75% 0,86% 80%,100% 80%,100% 100%,85% 100%,74% 18%,0 18%)
+}
+body[data-cockpit-live=true] #carrotStage .clive-cluster::after {left:auto;right:7%;transform:scaleX(-1)}
+body[data-cockpit-live=true] #carrotStage .clive .clive-dial {
+  width:6.1em;height:auto;padding:0;border:0;border-radius:0;background:none;gap:.1em
+}
+body[data-cockpit-live=true] #carrotStage .clive-dial .clive-speed {
+  font:600 4.15em/.98 Formosa,system-ui,sans-serif;letter-spacing:-.045em;font-variant-numeric:tabular-nums;
+  text-shadow:0 1px 4px #00161e,0 0 .28em #96efff55
+}
+body[data-cockpit-live=true] #carrotStage .clive-cluster small {font-size:.87em;color:#e6f6ff;margin:0;font-weight:500;letter-spacing:.05em}
+body[data-cockpit-live=true] #carrotStage .clive-cell {width:4em;gap:.48em;justify-content:center}
+body[data-cockpit-live=true] #carrotStage .clive-cell:first-child b {
+  font-size:1.95em;font-weight:600;line-height:1.32;color:var(--glow);border-top:2px solid currentColor;
+  padding:0 .2em;background:linear-gradient(#59f3e229,transparent)
+}
+body[data-cockpit-live=true] #carrotStage .clive-cell .clive-limit {
+  font-size:1.35em;line-height:1.72em;width:1.72em;height:1.72em;border:.15em solid #ff5056;
+  text-shadow:none;box-shadow:0 1px 8px #00131cab
+}
+body[data-cockpit-live=true] #carrotStage .clive-rail:not([hidden]) {
+  bottom:auto;height:max-content;max-height:calc(100% - 16px);border:0;background:#06131ebd
+}
+body[data-cockpit-live=true] #carrotStage .clive-rail button {border:0;border-radius:1px;background:#d3edff10}
+body[data-cockpit-live=true] #carrotStage .clive-rail button[aria-expanded=true] {color:#87f4e1;box-shadow:inset 3px 0 currentColor}
+@media(max-width:620px){
+  body[data-cockpit-live=true] #carrotStage .clive:not(.tools-collapsed) .clive-cluster {left:calc(50% + 32px)}
+}

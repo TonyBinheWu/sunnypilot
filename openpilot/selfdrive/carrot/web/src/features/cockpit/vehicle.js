@@ -14,6 +14,9 @@ export const VEHICLE_SKINS=Object.freeze({
   ev5:preset('ev5','Kia EV5',vehicleScales.ev5,[-1.36,.82,1.45],'ev5'),
   niro:preset('niro','Kia Niro',vehicleScales.niro,[-1.20,.75,1.44],'niro'),
   seltos:preset('seltos','Kia Seltos',vehicleScales.seltos,[-1.28,.77,1.44],'seltos'),
+  stonic:preset('stonic','Kia Stonic',vehicleScales.stonic,[-1.08,.69,1.37],'stonic'),
+  picanto:preset('picanto','Kia Picanto',vehicleScales.picanto,[-1.04,.60,1.39],'picanto'),
+  k2500:preset('k2500','Kia K2500 卡旺',vehicleScales.k2500,[.22,1.4,1.45],'k2500'),
   k5:preset('k5','Kia K5',vehicleScales.k5,[-.85,.65,1.41],'k5'),
   ioniq6:preset('ioniq6','Hyundai IONIQ 6',vehicleScales.ioniq6,[-.91,.67,1.42],'ioniq6'),
   tucson:preset('tucson','Hyundai TUCSON L',vehicleScales.tucson,[-1.26,.78,1.44],'tucson'),
@@ -25,6 +28,12 @@ export const VEHICLE_SKINS=Object.freeze({
   venue:preset('venue','Hyundai VENUE',vehicleScales.venue,[-1.20,.72,1.44],'venue'),
   inster:preset('inster','Hyundai INSTER',vehicleScales.inster,[-1.23,.76,1.45],'inster'),
   mufasa:preset('mufasa','Hyundai MUFASA',vehicleScales.mufasa,[-1.31,.8,1.45],'mufasa'),
+  stariavan:preset('stariavan','Hyundai STARIA VAN',vehicleScales.stariavan,[-1.58,.98,1.48],'staria'),
+  stariacamper:preset('stariacamper','Hyundai STARIA CAMPER',vehicleScales.stariacamper,[-1.58,.98,1.48],'staria'),
+  tucsonpremium:preset('tucsonpremium','Hyundai TUCSON L Premium',vehicleScales.tucsonpremium,[-1.26,.78,1.44],'tucson'),
+  ioniq5n:preset('ioniq5n','Hyundai IONIQ 5 N',vehicleScales.ioniq5n,[-1.12,.75,1.43],'ioniq5'),
+  porter2:preset('porter2','Hyundai PORTER II',vehicleScales.porter2,[.22,1.4,1.45],'k2500'),
+  qt500:preset('qt500','Hyundai QT500',vehicleScales.qt500,[.22,1.4,1.45],'k2500'),
   model3:preset('model3','Tesla Model 3',vehicleScales.model3,[-.8,.65,1.42]),
   modely:preset('modely','Tesla Model Y',vehicleScales.modely,[-1,.7,1.44]),
   suv:preset('suv','通用休旅車',vehicleScales.suv,[-1.2,.8,1.45]),
@@ -35,6 +44,7 @@ export function resolveVehicleSkin(values={}){
   const normalized=name.toUpperCase().replace(/[^A-Z0-9]+/g,' '),compact=normalized.replaceAll(' ','');
   let id='generic';
   if(compact.includes('KIAEV6'))id='ev6';
+  else if(/IONIQ ?5 N(?: |$)/.test(normalized)||compact.endsWith('IONIQ5N'))id='ioniq5n';
   else if(compact.includes('IONIQ5'))id='ioniq5';
   else if(compact.includes('SORENTO'))id='sorento';
   else if(compact.includes('SPORTAGE'))id='sportage';
@@ -47,7 +57,15 @@ export function resolveVehicleSkin(values={}){
   else if(compact.includes('KIAEV5'))id='ev5';
   else if(compact.includes('NIRO'))id='niro';
   else if(compact.includes('SELTOS'))id='seltos';
+  else if(compact.includes('STONIC'))id='stonic';
+  else if(compact.includes('PICANTO'))id='picanto';
+  else if(compact.includes('KIAK2500'))id='k2500';
   else if(compact.includes('KIAK5'))id='k5';
+  else if(compact.includes('PORTER'))id='porter2';
+  else if(compact.includes('QT500'))id='qt500';
+  else if(compact.includes('STARIAVAN'))id='stariavan';
+  else if(compact.includes('STARIACAMPER'))id='stariacamper';
+  else if(compact.includes('TUCSONLPREMIUM')||compact.includes('TUCSONPREMIUM'))id='tucsonpremium';
   else if(compact.includes('TUCSON'))id='tucson';
   else if(compact.includes('SANTAFE'))id='santafe';
   else if(compact.includes('PALISADE'))id='palisade';

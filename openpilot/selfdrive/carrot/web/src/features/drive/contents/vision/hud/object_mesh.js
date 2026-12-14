@@ -39,6 +39,23 @@ export function drawVehicleMesh(ctx,project,{view=project.view||[-8,0,6],ego=tru
       face([[a,side*wa,za],[b,side*wb,zb],[b,side*.82,.89],[a,side*.82,.89]],'#455869');
     }
   }
+  // Keep trim variants recognizable on devices without WebGL.
+  if(ego && body?.id==='ioniq5n'){
+    face([[back-.32,-.72,peak+.03],[back-.08,-.72,peak+.08],[back-.08,.72,peak+.08],[back-.32,.72,peak+.03]],'#27313b');
+  }
+  if(ego && body?.id==='stariacamper'){
+    face(ring(peak+.13,1.05,.6),'#e1e6ec');
+    for(const side of [-1,1]){
+      face([[-1.05,.6*side,peak+.13],[1.05,.6*side,peak+.13],[1.05,.65*side,peak-.04],[-1.05,.65*side,peak-.04]],'#455869');
+      face([[1.05*side,-.6,peak+.13],[1.05*side,.6,peak+.13],[1.05*side,.65,peak-.04],[1.05*side,-.65,peak-.04]],'#9ba8b6');
+    }
+  }
+  if(ego)for(const side of [-1,1]){
+    const panel=(a,b,z,h,y,color)=>face([[a,y*side,z],[b,y*side,z],[b,y*side,z+h],[a,y*side,z+h]],color);
+    if(body?.id==='stariavan')face([[-1.75,side*.826,.89],[-.1,side*.826,.89],[-.1,side*.7,peak-.035],[back,side*.7,peak-.035]],'#dce4ec');
+    if(body?.id==='tucsonpremium')panel(-1.18,1.25,.825,.042,.9,'#dbe4ed');
+    if(body?.id==='porter2')for(const x of [-1.74,-1.12,-.5,.12])panel(x,x+.045,.47,.33,.95,'#788899');
+  }
   // Roof edge rails, rear spoiler and divided glazing avoid a plain box silhouette.
   for(const side of [-1,1]){
     face([[rear,side*.82,.89],[roofShape[0],side*.69,roofShape[2]],[roofShape[0]+.07,side*.69,roofShape[2]],[rear+.07,side*.82,.89]],'#c5d1dd');

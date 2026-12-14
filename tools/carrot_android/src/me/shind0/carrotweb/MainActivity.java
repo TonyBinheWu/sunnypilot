@@ -74,7 +74,7 @@ public final class MainActivity extends Activity {
   private volatile int generation;
   private long started;
   private boolean scanning, choosing, foregroundActivity;
-  private String currentAddress;
+  private volatile String currentAddress;
   private SharedPreferences preferences;
   private AppUpdater updater;
   private AppDiagnostics diagnostics;
@@ -514,7 +514,24 @@ public final class MainActivity extends Activity {
         }
         @Override public void onHideCustomView() { leaveVisionView(); }
       });
+      final boolean cockpitAssets = UpdatePolicy.cockpit(getPackageName());
       web.setWebViewClient(new WebViewClient() {
+        // WebView calls this on a background thread. Only immutable display meshes
+        // at the verified device origin are local. Never intercept HTML, APIs or writes.
+        @Override public android.webkit.WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+          if (!cockpitAssets || request.isForMainFrame() || !"GET".equals(request.getMethod())) return null;
+          Uri uri = request.getUrl();
+          if (!isCurrent(uri)) return null;
+          String path = CockpitModels.asset(uri.getEncodedPath());
+          if (path == null) return null;
+          try {
+            return new android.webkit.WebResourceResponse(path.endsWith(".glb") ? "model/gltf-binary" : "application/octet-stream",
+                null, 200, "OK", Collections.singletonMap("Cache-Control", "no-store"), getAssets().open(path));
+          } catch (java.io.IOException missing) {
+            return new android.webkit.WebResourceResponse("text/plain", "UTF-8", 404, "Missing local mesh", null, null);
+          }
+        }
+
         @Override public boolean shouldOverrideUrlLoading(WebView view,WebResourceRequest request) {
           Uri uri = request.getUrl();
           if ("carrotassist".equals(uri.getScheme())) {
@@ -614,7 +631,11 @@ public final class MainActivity extends Activity {
     source.evaluateJavascript("window.dispatchEvent(new CustomEvent('carrot-phone-result',{detail:{id:" + JSONObject.quote(id)
       + ",status:" + JSONObject.quote(lastPhoneResult) + "}}))", null);
   }
-  private boolean isCurrent(Uri uri) { return currentAddress!=null && "http".equals(uri.getScheme()) && currentAddress.equals(uri.getHost()) && uri.getPort()==7000 && uri.getUserInfo()==null; }
+  private boolean isCurrent(Uri uri) {
+    String address = currentAddress;
+    return address != null && "http".equals(uri.getScheme()) && address.equals(uri.getHost())
+        && uri.getPort()==7000 && uri.getUserInfo()==null;
+  }
   private boolean cockpitAudioPage(WebView source) {
     if (source == null || web != source || !pageReady || source.getParent() != content || source.getUrl() == null
         || !UpdatePolicy.cockpit(getPackageName()) || isFinishing()) return false;

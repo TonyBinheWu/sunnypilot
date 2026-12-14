@@ -60,3 +60,10 @@ test('Vision HUD selects the same cockpit-aware presentation as its scene',()=>{
   assert.match(source,/presentation = visionPresentation\(target\);/);
   assert.doesNotMatch(source,/presentation = target.CarrotWebSettingsState.vision_presentation/);
 });
+test('Live View is limited to the active cockpit and restores the previous BEV selection',()=>{
+  const dataset={cockpitPanel:'vision',cockpitLive:'true'};
+  const target={document:{body:{dataset}},CarrotWebSettingsState:Object.freeze({vision_presentation:'bev'})};
+  assert.equal(visionPresentation(target),'live_view');
+  dataset.cockpitPanel='logs';assert.equal(visionPresentation(target),'bev');
+  dataset.cockpitPanel='vision';dataset.cockpitLive='false';assert.equal(visionPresentation(target),'bev');
+});

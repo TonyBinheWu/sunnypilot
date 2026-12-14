@@ -248,6 +248,8 @@ window.HomeDrive = (() => {
   }
 
   function readServerDisplayModeIndex() {
+    const frame = document.body?.dataset;
+    if (frame?.cockpitLive === "true" && frame.cockpitFraming) return displayModeIndexForKey(frame.cockpitFraming);
     const androidMode = window.CarrotAndroidVision?.displayMode?.();
     if (androidMode) return displayModeIndexForKey(androidMode);
     const key = typeof window.getWebSettingByKey === "function"
@@ -2850,6 +2852,8 @@ window.HomeDrive = (() => {
   }
   window.addEventListener("carrot:websettingschange", syncDisplayModeFromServer);
   window.addEventListener("carrot:androidvisionchange", syncDisplayModeFromServer);
+  window.addEventListener("carrot:cockpitframing", syncDisplayModeFromServer);
+  window.addEventListener("carrot:cockpitpanelchange", syncDisplayModeFromServer);
 
   async function handleStageFullscreenToggle(event) {
     if (!isCarrotVisionActive()) return;

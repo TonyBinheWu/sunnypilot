@@ -1,6 +1,14 @@
 # CarrotAssist Android public beta — Traditional Chinese distribution
 
-**Separate cockpit edition:** [Formosa 座艙 繁中 0.6.3](COCKPIT.md) adds a central touchscreen layout and a separate install/update identity. The existing CarrotAssist APK below remains available. Build it with `build.ps1 -Cockpit`; source pushes build the cockpit edition, while manual workflow dispatch can select `standard` or `cockpit`.
+## Formosa 座艙 0.8.0
+
+[Dedicated guide in Traditional Chinese](COCKPIT.md) · [Download signed cockpit APK](https://github.com/TonyBinheWu/sunnypilot/releases/download/carrot-cockpit-tw-v0.8.0/CarrotCockpit-TW-0.8.0.apk) · [SHA-256](https://github.com/TonyBinheWu/sunnypilot/releases/download/carrot-cockpit-tw-v0.8.0/SHA256SUMS.txt)
+
+The cockpit edition for Android 8.0+ includes 24 display models, a widescreen dashboard, full-screen Live View, parked vehicle previews and an on-screen Zhuyin keyboard. Update and restart the `carrot-wip` device first. It serves the interface over the local network. The cockpit uses a separate package and update channel and has no microphone permission.
+
+Build with `build.ps1 -Cockpit`. Native source pushes to `carrot-wip` build the cockpit edition. Manual workflow dispatch can select `standard` or `cockpit`.
+
+## CarrotAssist 繁中
 
 This fork publishes a signed standalone Android app as **CarrotAssist 繁中**, package `me.shind0.carrotweb.tw`, version 0.2.20 (code 27). It can coexist with the upstream app; data and authorizations are separate.
 

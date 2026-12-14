@@ -46,6 +46,11 @@ function harness({ready=true,wide=false}={}){
       return {ok:true,json:async()=>({values:{MyDrivingMode:mode,MyDrivingModeAuto:0}})};
     },
     confirm(){throw Error('Native confirm dialogs must not be used');}};
+  document.defaultView=context;
+  nodes.get('kiaParked').querySelectorAll=()=>[];
+  nodes.get('kiaParked').style={};
+  nodes.get('kiaCluster').style={setProperty(){}};
+  nodes.get('kiaCluster').querySelector=()=>element();
   context.window=context;vm.runInNewContext(connection,context);vm.runInNewContext(bundle,context);
   if(ready)nodes.get('features').emit('load');
   function send(service,decoded){const data=new Uint8Array(1);data.frames=[{service,decoded,sequence:seq++}];sockets.at(-1).onmessage({data});}
@@ -375,4 +380,94 @@ test('automatic cockpit camera uses fresh speed and hysteresis',()=>{
   const speed=kph=>{h.send('carState',{canValid:true,vEgo:kph/3.6});h.tick();};
   speed(52);speed(45);speed(38);
   assert.deepEqual(urls,['/api/cockpit/camera/wide','/api/cockpit/camera/road','/api/cockpit/camera/wide']);
+});
+
+test('console expands either live frame without persisting layout or writing to the car',()=>{
+  const h=harness({wide:true}),body=h.context.document.body;
+  assert.equal(body.dataset.consoleHome,'true');
+  for (const [id,panel] of [['ccMap','navigation'],['ccDrive','vision']]){
+    h.el(id).onclick();
+    assert.equal(body.dataset.panel,panel);
+    assert.equal(body.dataset.consoleFocus,'true');
+    assert.equal(body.dataset.panorama,'false');
+    assert.equal(h.el('cockpitLayout').value,'auto');
+    assert.equal(h.context.CarrotCockpit.back(),true);
+    assert.equal(body.dataset.consoleHome,'true');
+    assert.equal(body.dataset.panel,'vision');
+  }
+  assert.deepEqual(h.writes,[]);
+});
+test('Home restores all three panes from single mode without overwriting the startup preference',()=>{
+  const h=harness({wide:true}),layout=h.el('cockpitLayout');
+  layout.value='single';layout.onchange();
+  assert.equal(h.context.document.body.dataset.panorama,'false');
+  h.el('ccHome').onclick();
+  assert.equal(h.context.document.body.dataset.consoleHome,'true');
+  assert.equal(layout.value,'single');
+  h.el('ccQuickShortcut').onclick();
+  assert.equal(h.el('ccQuick').open,true);
+  assert.equal(h.el('ccSplit')['aria-pressed'],'true');
+  assert.deepEqual(h.writes,[]);
+});
+test('wide Live View waits for the driver and stops only its own camera on back / pause / panel switch',async()=>{
+  for (const action of ['back','pause','setting','local','hidden']){
+    const h=harness({wide:true}),w=h.frame,body=h.context.document.body;
+    let starts=0,stops=0;
+    w.CarrotVisionState={active:false,available:false};
+    w.CarrotVisionStart=options=>{assert.equal(options.cockpitLive,true);starts++;w.CarrotVisionState.active=true;};
+    w.CarrotVisionStop=()=>{stops++;w.CarrotVisionState.active=false;};
+    h.el('ccLive').onclick();h.tick();
+    assert.equal(body.dataset.consoleLive,'true');
+    assert.equal(w.document.body.dataset.cockpitLive,'true');
+    assert.equal(h.el('navigation').hidden,false);
+    assert.equal(h.el('ccStream').disabled,true);
+    await h.el('ccStream').onclick();
+    assert.equal(starts,0);
+    w.CarrotVisionState.available=true;h.tick();
+    assert.equal(starts,0);
+    await h.el('ccStream').onclick();
+    assert.equal(starts,1);
+    if(action==='back')assert.equal(h.context.CarrotCockpit.back(),true);
+    if(action==='pause')h.context.CarrotCockpit.pause();
+    if(action==='setting')h.panel('setting').onclick();
+    if(action==='local')h.el('ccLocal').onclick();
+    if(action==='hidden'){h.context.document.hidden=true;h.events.pagehide();}
+    assert.equal(stops,1,action);
+    if(action!=='hidden')assert.equal(body.dataset.consoleLive,'false');
+    assert.deepEqual(h.writes,[]);
+  }
+});
+test('wide Live View never takes over recorded replay or another camera owner',async()=>{
+  const h=harness({wide:true}),w=h.frame;
+  w.CarrotVisionState={active:true,available:true};
+  w.CarrotVisionStart=()=>assert.fail('unexpected start');
+  w.CarrotVisionStop=()=>assert.fail('unexpected stop');
+  w.CarrotVisionReplay={isActive:()=>true};
+  h.el('ccLive').onclick();assert.notEqual(h.context.document.body.dataset.consoleLive,'true');
+  w.CarrotVisionReplay=null;
+  h.el('ccLive').onclick();await h.el('ccStream').onclick();h.el('ccLocal').onclick();
+  assert.equal(w.document.body.dataset.cockpitLive,'false');
+});
+
+test('Live View expands in place, returns to split on Back, and Home ends only the owned stream',async()=>{
+  const h=harness({wide:true}),w=h.frame,body=h.context.document.body;
+  let starts=0,stops=0;
+  w.CarrotVisionState={active:false,available:true};
+  w.CarrotVisionStart=async()=>{starts++;w.CarrotVisionState.active=true;};
+  w.CarrotVisionStop=()=>{stops++;w.CarrotVisionState.active=false;};
+  h.el('ccLive').onclick();h.tick();
+  await h.el('ccStream').onclick();
+  h.el('ccLiveFull').onclick();
+  assert.equal(body.dataset.liveFull,'true');
+  assert.equal(h.el('navigation').hidden,true);
+  assert.equal(h.context.CarrotCockpit.back(),true);
+  assert.equal(h.el('navigation').hidden,false);
+  assert.equal(body.dataset.consoleLive,'true');
+  assert.equal(stops,0);
+  h.el('ccLiveFull').onclick();h.el('ccHome').onclick();
+  assert.equal(body.dataset.consoleHome,'true');
+  assert.equal(body.dataset.liveFull,'false');
+  assert.equal(body.dataset.consoleLive,'false');
+  assert.equal(h.el('navigation').hidden,false);
+  assert.equal(starts,1);assert.equal(stops,1);
 });

@@ -21,7 +21,7 @@ html.cockpit-night .layout>section:nth-child(2){border-color:#35404f}
 }
 
 /* The cockpit owns the search/return bar above this frame. Use the entire pane
-   for the address and results, including when the Android keyboard is open. */
+   for the address and results, including the cockpit keyboard. */
 body.search-open .layout > section:first-child { visibility:hidden }
 body.search-open .layout > section:nth-child(2) {
   inset:0; max-height:none; border:0; border-radius:0;
@@ -60,3 +60,182 @@ html.cockpit-panorama #mapManeuver { max-width:calc(100% - 200px) }
 html.cockpit-panorama body.search-open .layout > section:nth-child(2) { padding-top:68px }
 
 html.cockpit-night .leaflet-tile-pane,html.cockpit-night #map {filter:invert(.92) hue-rotate(180deg) saturate(.72)}
+
+html.cockpit-night #osmMap {background:#1b232e}
+html.cockpit-night .leaflet-tile-pane {filter:invert(.9) hue-rotate(180deg) saturate(.68) contrast(1.12) brightness(1.28)}
+html.cockpit-night .leaflet-control-zoom a {background:#212831;color:#f6f8fb;border-color:#54606d}
+
+html:root {--cn-base:#f6f9fb;--cn-line:#bdc9d2;--cn-text:#122737;--cn-input:#e4ebef;--cn-accent:#086c70}
+html:root.cockpit-night {--cn-base:#171c22;--cn-line:#3b454f;--cn-text:#edf4f8;--cn-input:#272f38;--cn-accent:#86e5de}
+html:root body.search-open .layout > section:nth-child(2) {
+  border:0;border-left:3px solid var(--cn-accent);border-radius:0;background:var(--cn-base);color:var(--cn-text)
+}
+html:root body.search-open :is(input,select,button,#favoriteForm) {
+  background:var(--cn-input);color:var(--cn-text);border:1px solid var(--cn-line);border-radius:2px;box-shadow:none
+}
+html:root body.search-open :is(h2,summary,.go,button[type=submit]) {color:var(--cn-accent)}
+html:root #favorites .favorite-row,html:root #mapConfig {border-color:var(--cn-line)}
+html:root #results li button {border:0;border-bottom:1px solid var(--cn-line);border-radius:0}
+html:root .leaflet-control-zoom {box-shadow:none;border:0;border-radius:2px}
+
+.cc-nav-panel .cc-route-title {display:none}
+@media(min-width:1000px) and (min-height:345px) and (min-aspect-ratio:3/2) {
+  html:root body.search-open .layout > .cc-nav-panel:nth-child(2) {
+    position:fixed;inset:0;display:grid;grid-template-columns:minmax(0,1.22fr) minmax(0,1fr) minmax(0,.85fr);
+    grid-template-rows:minmax(0,1fr);gap:.8vw;overflow:hidden;
+    background:var(--cn-line);background:color-mix(in srgb,var(--cn-base) 90%,black);
+    padding:12px;border:0;box-sizing:border-box
+  }
+  html:root.cockpit-panorama body.search-open .layout > .cc-nav-panel:nth-child(2) {padding-top:64px}
+  html:root .cc-nav-panel > section {
+    background:var(--cn-base);display:flex;flex-direction:column;min-width:0;min-height:0;
+    overflow:auto;padding:clamp(14px,1.35vw,30px);gap:12px;border:0;border-radius:0
+  }
+  html:root .cc-nav-panel :is(h2,#searchTitle) {font-size:clamp(20px,1.45vw,32px);margin:0;padding:0 0 .6em;border-bottom:2px solid var(--cn-line);color:var(--cn-text)}
+  html:root .cc-nav-panel #searchTitle {border-color:var(--cn-accent)}
+  html:root .cc-nav-panel :is(.note,small) {font-size:clamp(14px,1vw,21px)!important;line-height:1.55;color:var(--cn-text);opacity:.78}
+  html:root .cc-nav-panel :is(p,form,ul,details) {margin:0}
+  html:root .cc-nav-panel :is(input,select,button) {font-size:clamp(16px,1.12vw,24px);min-width:0;min-height:48px}
+  html:root body.search-open .cc-nav-panel :is(#search,#addFavorite,#saveFavorite) {background:var(--cn-accent);color:var(--cn-base);font-weight:600;border:0}
+  html:root .cc-nav-panel .cc-route-title {display:block}
+  html:root .cc-route #current {font-size:clamp(18px,1.3vw,26px);line-height:1.5}
+  html:root .cc-nav-panel .actions {display:flex;flex-wrap:wrap;gap:6px}
+  html:root .cc-nav-panel .actions button {padding:8px;flex:1 1 110px}
+  html:root .cc-nav-panel .cc-editing > :not(#favoriteForm):not(#favoritesTitle),
+  html:root .cc-nav-panel .cc-map-options > :not(#mapConfig) {display:none}
+  html:root .cc-nav-panel #favoriteForm {background:none;padding:0;border:0}
+  html:root .cc-nav-panel #favoriteForm input {width:100%}
+  html:root .cc-nav-panel :is(#favorites,#results) {overflow:auto;min-height:90px;flex:1}
+  html:root .cc-nav-panel :is(#favorites,#results):empty {min-height:0}
+  html:root .cc-nav-panel #mapConfig {margin-top:auto}
+  html:root .cc-nav-panel #mapConfig[open] {margin:0}
+}
+
+@media(min-width:1000px) and (min-height:345px) and (min-aspect-ratio:3/2) {
+  html:root .cc-nav-panel :is(#favorites,#results) {padding:0;scrollbar-width:thin;scrollbar-color:var(--cn-line) transparent}
+  html:root .cc-nav-panel #favorites .favorite-row {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;padding:6px 0;align-items:center}
+  html:root .cc-nav-panel #favorites .favorite-row .go {grid-column:1;min-height:42px;padding:6px 12px}
+  html:root .cc-nav-panel #favorites .favorite-row small {grid-column:1;margin:0}
+  html:root .cc-nav-panel #favorites .favorite-row .actions {grid-area:1/2/3/3;display:flex;flex-wrap:nowrap}
+  html:root .cc-nav-panel #favorites .favorite-row .actions button {min-width:3.6em;flex:auto}
+}
+
+/* Built-in navigation keyboard. The map, original forms and result lists
+   keep their event handlers when the two input panes exchange places. */
+.cc-nav-panel :is(.nav-quick,.nav-browse,.nav-pad[hidden]) {display:none}
+.cc-nav-panel .nav-notice small {white-space:pre-wrap;overflow-wrap:anywhere}
+html:root body.search-open .layout > .cc-nav-panel[data-keypad]:nth-child(2) {
+  --key-gap:clamp(4px,.48vw,10px);
+  display:grid;grid-template-columns:minmax(0,34fr) minmax(0,66fr);
+  grid-template-rows:minmax(0,1fr);gap:clamp(8px,1vw,18px);inset:0;
+  box-sizing:border-box;padding:clamp(8px,1vw,18px);background:var(--cn-base);
+  border:0;overflow:hidden;max-height:none
+}
+html:root.cockpit-panorama body.search-open .layout > .cc-nav-panel[data-keypad]:nth-child(2) {padding-top:62px}
+html:root .cc-nav-panel[data-keypad] > section {
+  display:flex;flex-direction:column;gap:clamp(6px,1.5vh,16px);
+  border:0;border-radius:0;min-height:0;min-width:0;overflow:auto;
+  background:var(--cn-base);padding:clamp(6px,1vw,20px);box-sizing:border-box
+}
+html:root .cc-nav-panel[data-keypad] > .cc-route,
+html:root .cc-nav-panel[data-keypad="search"] > .cc-saved,
+html:root .cc-nav-panel[data-keypad="favorite"] > .cc-search,
+html:root .cc-nav-panel[data-keypad="favorite"] > .cc-saved > :not(#favoriteForm):not(#favoritesTitle) {display:none}
+html:root body.search-open .cc-nav-panel[data-keypad] #searchTitle {
+  margin:0;color:var(--cn-text);font-size:clamp(19px,1.5vw,32px);border:0;padding:0
+}
+html:root body.search-open .cc-nav-panel[data-keypad] #form {grid-template-columns:minmax(0,1fr) auto;margin:0}
+html:root body.search-open .cc-nav-panel[data-keypad] #form :is(input,button) {
+  font-size:clamp(17px,1.35vw,26px);min-height:clamp(46px,11vh,74px);padding:0 .7em;border-radius:3px
+}
+html:root body.search-open .cc-nav-panel[data-keypad] #search {background:var(--cn-accent);color:var(--cn-base);border:0}
+html:root .cc-nav-panel[data-keypad] input {box-sizing:border-box;caret-color:var(--cn-accent)}
+html:root body.search-open .cc-nav-panel[data-keypad] input:focus {
+  outline:none;border-color:var(--cn-accent);box-shadow:inset 0 -3px 0 var(--cn-accent)
+}
+html:root body.search-open .cc-nav-panel[data-keypad] input::placeholder {color:inherit;opacity:.58}
+html:root .cc-nav-panel[data-keypad] #results:empty {display:none}
+html:root .cc-nav-panel[data-keypad] #results:not(:empty) ~ .nav-quick {display:none}
+.cc-nav-panel[data-keypad] .nav-quick {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--key-gap);margin-top:1vh}
+.cc-nav-panel[data-keypad] .nav-browse {margin-top:auto;display:block}
+html:root body.search-open .cc-nav-panel[data-keypad] :is(.nav-quick button,.nav-browse) {
+  font-size:clamp(15px,1.16vw,24px);padding:.25em;min-height:clamp(42px,9vh,70px);border:0
+}
+html:root body.search-open .cc-nav-panel[data-keypad] .nav-browse {color:var(--cn-accent);border:1px solid var(--cn-line);background:transparent}
+.cc-nav-panel .nav-pad {
+  display:grid;grid-template-rows:minmax(0,1fr) minmax(0,4.35fr) minmax(0,1.06fr);height:100%;
+  padding-left:clamp(8px,1.35vw,24px);box-sizing:border-box;border-left:1px solid var(--cn-line);
+  gap:var(--key-gap);min-height:0;min-width:0;user-select:none;-webkit-user-select:none;touch-action:manipulation
+}
+.nav-pad :is(.nav-key-grid,.nav-key-row,.nav-suggestions,.nav-choices){display:flex;gap:var(--key-gap);min-height:0;min-width:0}
+.nav-pad .nav-key-grid {flex-direction:column}
+.nav-pad .nav-key-row,.nav-pad .nav-choices {flex:1}
+.nav-pad .nav-choices span {align-self:center;margin:auto}
+html:root body.search-open #navKeyboard button {
+  display:grid;place-items:center;flex:1 1 0%;width:0;overflow:hidden;min-height:0;min-width:0;
+  padding:0;margin:0;line-height:1.15;border:0;border-radius:4px;cursor:pointer;
+  background:var(--cn-input);color:var(--cn-text);font:inherit;font-size:clamp(18px,min(2vw,5.6vh),38px);
+  font-weight:500;letter-spacing:0;white-space:nowrap;touch-action:manipulation;
+  box-shadow:inset 0 -2px 0 #0002;-webkit-tap-highlight-color:transparent
+}
+html:root body.search-open #navKeyboard .nav-suggestions button {
+  font-size:clamp(17px,min(1.6vw,5vh),32px);background:transparent;border-radius:0;
+  box-shadow:none
+}
+html:root body.search-open #navKeyboard .nav-suggestions > button {flex:0 0 6%;color:var(--cn-accent);font-size:clamp(25px,2.2vw,42px)}
+html:root body.search-open #navKeyboard .nav-suggestions button:disabled {opacity:.28}
+html:root body.search-open #navKeyboard .nav-choices .long {font-size:clamp(13px,min(1.17vw,3.5vh),23px);white-space:normal;overflow-wrap:anywhere}
+.nav-pad .nav-suggestions {border-bottom:2px solid var(--cn-line);padding-bottom:var(--key-gap)}
+.nav-pad .nav-reading {
+  display:flex;align-items:center;justify-content:center;font-size:clamp(15px,1.26vw,26px);overflow-wrap:anywhere;
+  color:var(--cn-accent);border-right:1px solid var(--cn-line);flex:0 0 16%;min-width:0;overflow:hidden
+}
+html:root body.search-open #navKeyboard :is(.tone,.function,.nav-foot button) {color:var(--cn-accent)}
+html:root body.search-open #navKeyboard .function {flex:1.35}
+html:root body.search-open #navKeyboard .nav-foot button {font-size:clamp(15px,min(1.42vw,4.3vh),27px)}
+html:root body.search-open #navKeyboard .nav-foot .space {flex:2.2;color:var(--cn-text)}
+html:root body.search-open #navKeyboard .nav-foot .enter {flex:1.5;color:var(--cn-base);background:var(--cn-accent);font-weight:650}
+html:root body.search-open #navKeyboard button:not(:disabled):active,
+html:root body.search-open .cc-nav-panel[data-keypad] .nav-quick button:active {background:var(--cn-accent);color:var(--cn-base);filter:brightness(.92)}
+@media(max-height:440px) {
+  html:root .cc-nav-panel[data-keypad] .cc-search {padding:2px;gap:6px}
+  html:root body.search-open .cc-nav-panel[data-keypad] .nav-quick button {min-height:38px}
+  .cc-nav-panel[data-keypad] .nav-quick {margin-top:0}
+  html:root .cc-nav-panel[data-keypad] #favoriteForm {gap:4px;padding:0;margin:0}
+  html:root .cc-nav-panel[data-keypad] #favoriteForm h3 {display:none}
+}
+@media(max-width:700px) and (orientation:portrait),(max-aspect-ratio:1/1) {
+  html:root body.search-open .layout > .cc-nav-panel[data-keypad]:nth-child(2) {
+    grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(98px,1fr) minmax(240px,55%);padding:6px;--key-gap:3px;gap:6px
+  }
+  .cc-nav-panel .nav-pad {padding:0;border:0}
+  html:root .cc-nav-panel[data-keypad] > section {gap:6px;padding:2px}
+  html:root .cc-nav-panel[data-keypad] .nav-quick {display:none}
+  @media(min-height:540px) {
+    html:root .cc-nav-panel[data-keypad] .nav-quick {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin-top:0}
+    html:root body.search-open .cc-nav-panel[data-keypad] .nav-quick button {min-height:40px;font-size:14px}
+    html:root body.search-open .cc-nav-panel[data-keypad] .nav-browse {min-height:40px}
+    html:root body.search-open .cc-nav-panel[data-keypad] #form :is(input,button) {min-height:48px}
+  }
+  html:root body.search-open #navKeyboard button {font-size:clamp(15px,4.7vw,25px)}
+  html:root body.search-open #navKeyboard .nav-foot button {font-size:clamp(12px,3.35vw,19px)}
+  html:root body.search-open #navKeyboard .nav-foot .space {flex:1.25}
+  html:root body.search-open #navKeyboard .nav-foot .enter {flex:1.12}
+  .nav-pad .nav-reading {flex-basis:21%;font-size:14px}
+  html:root body.search-open #navKeyboard .nav-suggestions > button {flex-basis:8%}
+}
+
+html:root body.search-open .cc-nav-panel[data-keypad] #favoriteForm {
+  background:transparent;margin:0;padding:0;gap:clamp(4px,1.1vh,10px);border:0
+}
+.cc-nav-panel[data-keypad] #favoriteForm :is(#editorTitle,#favoriteResults:empty,#editorStatus:empty) {display:none}
+.cc-nav-panel[data-keypad] #favoriteForm :is(label,p) {margin:0}
+html:root body.search-open .cc-nav-panel[data-keypad] #favoriteForm :is(input,button) {
+  padding:6px 10px;font-size:clamp(16px,1.2vw,25px);min-height:clamp(42px,9vh,68px)
+}
+html:root body.search-open .cc-nav-panel[data-keypad] #favoriteForm .note {font-size:clamp(13px,1vw,19px)!important;line-height:1.4}
+@media(max-height:440px) {
+  .cc-nav-panel[data-keypad] .cc-saved #favoritesTitle {display:none}
+  .cc-nav-panel[data-keypad] #favoriteForm .actions {order:1}
+  .cc-nav-panel[data-keypad] #favoriteForm .note {order:2}
+}

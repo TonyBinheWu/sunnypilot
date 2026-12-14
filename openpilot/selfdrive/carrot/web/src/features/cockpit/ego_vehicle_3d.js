@@ -51,5 +51,5 @@ export function createEgoVehicle3D(target,doc,onChange){
     }
     return asset;
   }
-  return {update,dispose(){closed=true;request?.abort();asset?.removeFromParent();if(asset)free(asset);asset=null;}};
+  return {update,preload:load,dispose(){closed=true;request?.abort();asset?.removeFromParent();if(asset)free(asset);asset=null;}};
 }

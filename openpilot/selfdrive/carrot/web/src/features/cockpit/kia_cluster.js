@@ -1,3 +1,7 @@
+import {createParkInteraction} from './park_interaction.js';
+import {createParkedTransition,bindParkedPanel} from './parked_view.js';
+import {sceneCamera,sceneProjection} from './scene_camera.js';
+import {drivingSurface} from './showroom.js';
 import {drawSceneObject} from '../drive/contents/vision/hud/driving_scene.js';
 import {drawCockpitVehicle} from './vehicle.js';
 
@@ -27,7 +31,7 @@ function marker(ctx,project,x,y,night) {
   face([[-1.5,-.78,1],[-1.5,.78,1],[-1.5,.78,0],[-1.5,-.78,0]],night?'#8796a3':'#a3b3bd');
 }
 
-export function drawKiaCluster(canvas, traffic, model, car, skin, lamps, night) {
+export function drawKiaCluster(canvas, traffic, model, car, skin, lamps, night, step=null, view=null) {
   const w=canvas.clientWidth,h=canvas.clientHeight;
   if(!w||!h)return;
   const scale=Math.min(globalThis.devicePixelRatio||1,1.5);
@@ -40,6 +44,10 @@ export function drawKiaCluster(canvas, traffic, model, car, skin, lamps, night) 
   ctx.setTransform(scale,0,0,scale,0,0);
   ctx.clearRect(0,0,w,h);
   const project=clusterProjection(w,h);
+  if(step){
+    ctx.save();
+    ctx.globalAlpha=1-step.fade;
+  }
   (model?.laneLines||[]).forEach((line,index)=>{
     if(!(model.laneLineProbs?.[index]>=.5))return;
     ctx.strokeStyle=night?'#b4c4cd':'#81929c';
@@ -60,7 +68,18 @@ export function drawKiaCluster(canvas, traffic, model, car, skin, lamps, night) 
     else drawSceneObject(ctx,project,t,{night,labels:false});
   }
   for(const t of traffic)if(t.x>=0)drawTarget(t);
-  drawCockpitVehicle(ctx,project,{skin,lamps});
+  if(step){
+    ctx.restore();
+    const orbit=sceneProjection(w,h,{...view,roadOverview:true,skinScale:skin?.scale});
+    const blend=(x,y,z)=>{
+      const a=project(x,y,z),b=orbit(x,y,z);
+      return b?a.map((v,i)=>v+(b[i]-v)*step.orbit):a;
+    };
+    blend.view=orbit.view;
+    drawCockpitVehicle(ctx,blend,{skin,lamps});
+    ctx.save();
+    ctx.globalAlpha=1-step.fade;
+  }else drawCockpitVehicle(ctx,project,{skin,lamps});
   for(const t of traffic)if(t.x<0)drawTarget(t);
   for(const [sign,active] of [[-1,car?.leftBlindspot],[1,car?.rightBlindspot]]){
     if(active!==true)continue;
@@ -75,4 +94,88 @@ export function drawKiaCluster(canvas, traffic, model, car, skin, lamps, night) 
       ctx.stroke();
     }
   }
+  if(step)ctx.restore();
+}
+
+
+// Source geometry and classes have already been computed by the device.
+// This renderer only consumes the active cockpit subscription and planner feed.
+export function createKiaRenderer(doc){
+  const root=doc.getElementById('kiaCluster'),flat=doc.getElementById('kiaRoad');
+  const win=doc.defaultView,transition=createParkedTransition();
+  const interaction=createParkInteraction(root,()=>win.performance.now(),schedule);
+  const panel=bindParkedPanel(doc,root,interaction);
+  const reduced=win.matchMedia?.('(prefers-reduced-motion: reduce)');
+  const motion=doc.getElementById('parkMotion');
+  const motionKey='carrot_cockpit_park_motion';
+  try{
+    const value=win.localStorage.getItem(motionKey);
+    if(value==='orbit'||value==='still')motion.value=value;
+  }catch{}
+  motion.addEventListener('change',()=>{
+    try{win.localStorage.setItem(motionKey,motion.value);}catch{}
+  });
+  let owner=null,scene=null,animation=null,sample=null,start=null;
+  function schedule(){
+    if(sample&&animation===null)animation=win.requestAnimationFrame(paint);
+  }
+  function pause(){
+    if(!sample)return;
+    if(animation!==null)win.cancelAnimationFrame(animation);
+    animation=sample=start=null;
+    transition.reset();interaction.clear();
+    panel(null,null);
+    scene?.pause();
+  }
+  function releaseScene(){pause();scene?.destroy();owner=scene=null;}
+  function destroy(){releaseScene();interaction.destroy();}
+  function paint(){
+    animation=null;
+    if(!sample||!root.clientWidth||!root.clientHeight||doc.hidden){pause();return;}
+    const {traffic,model,car,skin,lamps,night,stamp}=sample;
+    const instant=motion.value==='still'||(motion.value!=='orbit'&&!!reduced?.matches);
+    const time=win.performance.now();
+    const step=transition.update(car,stamp,time,instant);
+    const clusterMesh=scene?drivingSurface(doc,skin.id):null;
+    const pose=interaction.sample(step,skin.id,clusterMesh&&root.dataset.backend==='webgl2',instant,time);
+    panel(step,skin,car);
+    const scale=Math.min(win.devicePixelRatio||1,1.5,1920/root.clientWidth,1080/root.clientHeight);
+    const w=Math.round(root.clientWidth*scale),h=Math.round(root.clientHeight*scale);
+    const view={distance:7.2,pitch:25,rearPoints:traffic.filter(t=>t.rearRadar)};
+    if(step){
+      start??=sceneCamera(w,h,{...view,skinScale:skin.scale,roadOverview:true});
+      if(step.returning)start=sceneCamera(w,h,{...view,skinScale:skin.scale,roadOverview:true});
+      view.parkStart=start;
+      view.parkYaw=pose.yaw;
+      view.parkZoom=pose.zoom;
+      view.parkOrbit=step.orbit;
+    }else start=null;
+    const clear=step?.fade===1;
+    const data={cluster:true,model:clear?null:model,tracks:clear?[]:traffic,
+      clusterMesh,parts:pose?.parts,parkFade:step?.fade||0};
+    const drawn=!!scene?.render(w,h,data,{night,skin,lamps,view});
+    flat.hidden=drawn;
+    root.dataset.backend=drawn?'webgl2':'canvas';
+    if(!drawn)drawKiaCluster(flat,data.tracks,data.model,car,skin,lamps,night,step,view);
+    if(step&&(!step.done||pose.moving))schedule();
+  }
+  function render(frame,traffic,model,car,skin,lamps,night,stamp){
+    for(const [id,on] of [['kiaLeft',lamps.left],['kiaRight',lamps.right],['kiaBrake',lamps.brake]]){
+      doc.getElementById(id).hidden=!on;
+    }
+    root.dataset.leftBlind=String(car?.leftBlindspot===true);
+    root.dataset.rightBlind=String(car?.rightBlindspot===true);
+    const factory=frame?.CarrotCreateDrivingScene3D;
+    if(owner!==factory)releaseScene();
+    if(!root.clientWidth||!root.clientHeight||doc.hidden){pause();return false;}
+    if(factory && !scene){
+      owner=factory;
+      scene=factory(doc,frame,{localScene:true});
+      scene.canvas.classList.add('kia-world');
+      root.prepend(scene.canvas);
+    }
+    sample={traffic,model,car,skin,lamps,night,stamp};
+    if(animation===null)paint();
+  }
+  return {render,pause,destroy};
 }

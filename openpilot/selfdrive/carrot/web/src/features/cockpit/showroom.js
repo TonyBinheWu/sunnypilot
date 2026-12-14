@@ -1,0 +1,174 @@
+import catalog from '../../../assets/showroom/catalog.json' with {type:'json'};
+// All IDs are from the local asset catalog. Never build a URL from a vehicle name.
+export const showroomModels=Object.freeze(catalog);
+export const finishes=['gloss','matte','roof','stripe'];
+export function finishValue(id){
+  return finishes.includes(id)?id:'gloss';
+}
+const vert=`#version 300 es
+layout(location=0) in vec3 pos;
+layout(location=1) in vec3 normal;
+layout(location=2) in float slot;
+uniform vec3 rightDir,upDir,eye;
+uniform vec2 scale;
+out vec3 n,p;
+flat out int m;
+void main(){
+  p=pos*.0001;
+  n=normal;
+  m=int(slot);
+  vec3 q=p-vec3(0.,0.,.77);
+  gl_Position=vec4(dot(q,rightDir)*scale.x,dot(q,upDir)*scale.y,-dot(q,eye)*.25,1.);
+}`;
+export const showroomFragment=`#version 300 es
+precision highp float;
+in vec3 n,p;
+flat in int m;
+uniform vec3 eye,paint;
+uniform int finish;
+uniform float roof;
+uniform vec4 lamps;
+out vec4 color;
+void main(){
+  vec3 N=normalize(n);
+  if(dot(N,eye)<0.)N=-N;
+  vec3 R=reflect(-eye,N);
+  float gloss=1.;
+  float shade=.43+.40*max(0.,dot(N,normalize(vec3(.58,.5,.9))))+.12*N.z;
+  float sky=smoothstep(-.15,.46,R.z);
+  float strip=pow(max(0.,1.-abs(R.z-.45)*6.),2.)+.5*pow(max(0.,1.-abs(R.z+.24)*12.),3.);
+  vec3 env=mix(vec3(.09,.12,.16),vec3(.78,.89,1.),sky);
+  vec3 base=paint;
+  if(m==0){
+    if(finish==1)gloss=.22;
+    if(finish==2 && p.z>roof*.88)base=vec3(.08,.10,.13);
+    if(finish==3 && abs(abs(p.y)-.16)<.09 && p.z>.59)base=vec3(.07,.09,.11);
+  }else if(m==1||m==6){
+    base=vec3(.092,.106,.125);gloss=.15;
+  }else if(m==2){
+    base=vec3(.03,.07,.105);gloss=.8;
+  }else if(m==3||m==7){
+    base=vec3(.55,.59,.65);gloss=1.4;
+  }else if(m==4){
+    base=vec3(.46,.027,.05);gloss=.35;
+  }else if(m==5){
+    base=vec3(.49,.55,.63);
+  }
+  vec3 rgb=base*shade+gloss*(env*(.12+.18*pow(1.-clamp(dot(N,eye),0.,1.),3.))+strip*vec3(.24,.25,.26));
+  rgb*=.69+.31*smoothstep(0.,.52,p.z);
+  if(m==4)rgb+=lamps.x*vec3(.74,.055,.03);
+  if(m==5 && p.x>0.)rgb+=lamps.y*vec3(.55,.62,.66);
+  bool turn=(p.y>0.?lamps.z:lamps.w)>.5;
+  if(m==5 && p.x<0.)rgb*=.42;
+  if(turn && m==5 && abs(p.y)>.5)rgb=vec3(1.,.58,.035);
+  color=vec4(rgb,1.);
+}`;
+
+export function validMesh(data) {
+  return Object.prototype.toString.call(data)==='[object ArrayBuffer]' && data.byteLength>=30 && data.byteLength<=600000 && data.byteLength%30===0;
+}
+let gpu=null, request=null, failed='', revision=0;
+export const showroomRevision=()=>revision;
+function createGPU(doc){
+  const canvas=doc.createElement('canvas');
+  const gl=canvas.getContext('webgl2',{alpha:true,antialias:true});
+  if(!gl)throw Error('WebGL unavailable');
+  const program=gl.createProgram();
+  for(const [kind,src] of [[gl.VERTEX_SHADER,vert],[gl.FRAGMENT_SHADER,showroomFragment]]){
+    const shader=gl.createShader(kind);
+    gl.shaderSource(shader,src);gl.compileShader(shader);
+    gl.attachShader(program,shader);gl.deleteShader(shader);
+  }
+  gl.linkProgram(program);
+  if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));
+  gl.useProgram(program);gl.enable(gl.DEPTH_TEST);
+  gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());
+  for(const [i,size,type,offset] of [[0,3,gl.SHORT,0],[1,3,gl.BYTE,6],[2,1,gl.UNSIGNED_BYTE,9]]){
+    gl.enableVertexAttribArray(i);
+    gl.vertexAttribPointer(i,size,type,i===1,10,offset);
+  }
+  const loc=name=>gl.getUniformLocation(program,name);
+  canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();revision++;});
+  canvas.addEventListener('webglcontextrestored',()=>{gpu=null;revision++;});
+  return {gl,canvas,loc,id:'',count:0};
+}
+// Bound by the fixed catalog. Retain packed bytes, but only upload the selected
+// car to the shared GPU. A late load must never replace a newer selection.
+const buffers=new Map();
+function readMesh(id){
+  if(!Object.hasOwn(showroomModels,id))return Promise.reject(Error('Unknown model'));
+  if(!buffers.has(id)){
+    const controller=new AbortController();
+    const timer=setTimeout(()=>controller.abort(),8000);
+    const pending=fetch('/assets/showroom/'+id+'.bin',{signal:controller.signal,cache:'no-cache',credentials:'same-origin'})
+      .then(r=>{if(!r.ok)throw Error('Missing model');return r.arrayBuffer();})
+      .then(data=>{if(!validMesh(data))throw Error('Invalid mesh');return data;})
+      .catch(error=>{buffers.delete(id);throw error;}).finally(()=>clearTimeout(timer));
+    buffers.set(id,pending);
+  }
+  return buffers.get(id);
+}
+export async function preloadShowroom(){
+  const queue=Object.keys(showroomModels);
+  async function fill(){
+    while(queue.length){
+      try{await readMesh(queue.shift());}catch{/* The next selection can retry. */}
+    }
+  }
+  await Promise.all([fill(),fill()]);
+}
+function load(id,doc){
+  if(request?.id===id || failed===id)return;
+  const pending={id};
+  request=pending;
+  readMesh(id).then(data=>{
+      if(request!==pending)return;
+      gpu??=createGPU(doc);
+      const {gl}=gpu;
+      if(gl.isContextLost())return;
+      gl.bufferData(gl.ARRAY_BUFFER,data,gl.STATIC_DRAW);
+      const bytes=new DataView(data);
+      let height=0;
+      for(let i=4;i<data.byteLength;i+=10)height=Math.max(height,bytes.getInt16(i,true)*.0001);
+      Object.assign(gpu,{id,count:data.byteLength/10,height,data});
+      revision++;
+      doc.dispatchEvent(new Event('carrot:showroomready'));
+    }).catch(()=>{if(request===pending)failed=id;})
+    .finally(()=>{if(request===pending)request=null;});
+}
+
+// Copy the same rendered view to the existing Canvas surface, preserving gesture and hotspot coordinates.
+export function drawShowroom(ctx,project,skin,lamps={}){
+  const id=skin?.id,doc=ctx.canvas?.ownerDocument;
+  if(!doc || !Object.hasOwn(showroomModels,id))return false;
+  if(request && request.id!==id)request=null;
+  if(gpu?.id!==id){load(id,doc);return false;}
+  const {gl,canvas,loc,count,height}=gpu;
+  if(gl.isContextLost())return false;
+  const [x,y,z]=project.view, r=Math.hypot(x,y);
+  const w=ctx.canvas.width,h=ctx.canvas.height;
+  if(!r||!w||!h)return false;
+  if(w!==canvas.width||h!==canvas.height){canvas.width=w;canvas.height=h;}
+  gl.viewport(0,0,w,h);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+  gl.uniform3f(loc('rightDir'),-y/r,x/r,0);
+  gl.uniform3f(loc('upDir'),-x*z/r,-y*z/r,r);
+  gl.uniform3f(loc('eye'),x,y,z);
+  const fit=id==='qt500'?1.23:id.startsWith('staria')?1.08:1;
+  const scale=Math.min(w/5.35,h/(z>.4?3.96:2.94))/fit;
+  gl.uniform2f(loc('scale'),2*scale/w,2*scale/h);
+  gl.uniform1f(loc('roof'),height);
+  gl.uniform1i(loc('finish'),finishes.indexOf(finishValue(skin.finish)));
+  const hex=skin.paint||'#e7edf4';
+  gl.uniform3fv(loc('paint'),[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)/255));
+  gl.uniform4f(loc('lamps'),lamps.brake?1:lamps.tail ? .32 : 0,lamps.highBeam||lamps.lowBeam?1:0,lamps.left?1:0,lamps.right?1:0);
+  gl.drawArrays(gl.TRIANGLES,0,count);
+  ctx.save();ctx.resetTransform();ctx.drawImage(canvas,0,0);ctx.restore();
+  return true;
+}
+
+// The cluster and vehicle inspector share a single decoded asset and request.
+export function drivingSurface(doc,id){
+  if(!Object.hasOwn(showroomModels,id))return null;
+  if(gpu?.id!==id){load(id,doc);return null;}
+  return {id,height:gpu.height,data:gpu.data};
+}

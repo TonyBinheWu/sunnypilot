@@ -1,0 +1,232 @@
+/* Only the /cockpit frame loads this palette. Keep canonical settings, search and dialogs. */
+html:root {
+  --cc-base:#e5ebef;--cc-list:#f9fbfc;--cc-raised:#d4dfe6;--cc-text:#122737;
+  --cc-secondary:#445969;--cc-rule:#bccbd4;--cc-highlight:#086c70;--cc-choice:#c3e4e4;
+}
+html:root.cockpit-night {
+  --cc-base:#080b0f;--cc-list:#191e24;--cc-raised:#292f36;--cc-text:#f3f6fa;
+  --cc-secondary:#bdc9d3;--cc-rule:#394149;--cc-highlight:#86e5de;--cc-choice:#18383c;
+}
+html:root body:is([data-cockpit-panel=setting],[data-cockpit-panel=tools],[data-cockpit-panel=overview]) {
+  --md-primary:var(--cc-highlight);--md-on-primary:var(--cc-base);
+  --md-primary-cont:var(--cc-choice);--md-on-primary-cont:var(--cc-highlight);
+  --md-surface:var(--cc-base);--md-surface-cont:var(--cc-list);
+  --md-surface-cont-l:var(--cc-list);--md-surface-cont-h:var(--cc-raised);--md-surface-cont-hst:var(--cc-raised);
+  --md-on-surface:var(--cc-text);--md-on-surface-var:var(--cc-secondary);--md-outline-var:var(--cc-rule);
+  --setting-fab-accent:var(--cc-highlight);--setting-on-fab-accent:var(--cc-base);
+  --setting-fab-accent-pressed:var(--cc-highlight);--r-sm:2px;--r-md:3px;--r-lg:3px;--r-xl:3px;
+  background:var(--cc-base);color:var(--cc-text);accent-color:var(--cc-highlight)
+}
+body[data-cockpit-panel=setting] #pageSetting {
+  --setting-card-radius:2px;--setting-card-shadow:none;--setting-card-outline:transparent;
+  --setting-menu-item-min-height:clamp(48px,9vh,76px);--setting-menu-list-gap:2px;
+  background:var(--cc-base);color:var(--cc-text)
+}
+#pageSetting :is(#settingScreenHost,#settingScreenItems,#settingScreenGroups,.setting-inline-search__field,.setting-segments,.setting-segment,.btn,.ctrl select,.setting) {
+  border-radius:2px!important;box-shadow:none!important
+}
+#pageSetting :is(#groupList,#deviceGroupList) .groupBtn {
+  border:none;background:var(--cc-list);color:var(--cc-secondary);padding-inline:1.1em
+}
+#pageSetting :is(#groupList,#deviceGroupList) .groupBtn.active {
+  background:var(--cc-choice);color:var(--cc-highlight);box-shadow:inset 4px 0 var(--cc-highlight)!important
+}
+#pageSetting :is(#settingScreenItems,#settingInlineSearchResults) .setting:not(.is-disabled) {
+  background:var(--cc-list);border:0;border-bottom:1px solid var(--cc-rule);padding-block:1em
+}
+#pageSetting :is(.setting-segment,.btn):is(.active,[aria-pressed=true],[aria-selected=true]) {
+  color:var(--cc-highlight);background:var(--cc-choice);border-color:var(--cc-highlight)
+}
+body[data-cockpit-panel] :is(#appDialog,dialog,.setting-fab-action,.setting-fab-menu .fab,.setting-inline-search__field) {
+  border-radius:3px;box-shadow:none
+}
+body[data-cockpit-panel=tools] :is(.card,.panel,.btn,select) {border-radius:3px;box-shadow:none}
+
+#pageSetting #settingTabBar .setting-tab {background:var(--cc-list);color:var(--cc-secondary);border-radius:2px}
+#pageSetting #settingTabBar .setting-tab.is-active {background:var(--cc-choice);color:var(--cc-highlight);box-shadow:inset 0 -3px var(--cc-highlight)}
+
+/* The parent owns the day/night choice across Overview, Tools, Logs and controls.
+   Semantic warning / error roles stay distinct from selection highlights. */
+html:root body[data-cockpit-panel] {
+  --manager-bg:var(--cc-base);--manager-paper:var(--cc-list);--manager-line:var(--cc-rule);
+  --manager-text:var(--cc-text);--manager-muted:var(--cc-secondary);--manager-accent:var(--cc-highlight);
+  --manager-soft:var(--cc-choice);--manager-hover:var(--cc-raised);--manager-on-accent:var(--cc-base);
+  --manager-outline:var(--cc-rule);--manager-scheme:light;
+  --md-action-filled:var(--cc-highlight);--md-on-action-filled:var(--cc-base);
+  --md-primary-state:var(--cc-choice);--md-primary-state-soft:var(--cc-choice);
+  --md-surface-cont-hh:var(--cc-raised);--md-stroke-soft:var(--cc-rule);--md-stroke-strong:var(--cc-rule);
+  --popup-bg:var(--cc-list);--popup-item-border:var(--cc-rule);--popup-item-active-border:var(--cc-highlight);
+}
+html:root.cockpit-night body[data-cockpit-panel] {
+  --manager-scheme:dark;--manager-warning:#ffc476;--manager-info:#88d2f3;--manager-error:#ff9b96;--manager-success:#80efc4
+}
+body[data-cockpit-panel] :is(.manager-heading .manager-theme,#pageOverview .manager-heading) {display:none}
+body[data-cockpit-panel] :is(#pageOverview,#pageTools,#pageLogs,#pageTerminal) {
+  background:var(--cc-base);color:var(--cc-text);accent-color:var(--cc-highlight);
+  --md-primary:var(--cc-highlight);--md-on-primary:var(--cc-base);
+  --md-surface:var(--cc-base);--md-surface-cont:var(--cc-list);--md-surface-cont-h:var(--cc-raised);
+  --md-on-surface:var(--cc-text);--md-on-surface-var:var(--cc-secondary);--md-outline-var:var(--cc-rule);
+}
+body[data-cockpit-panel] :is(#pageTools,#pageOverview,#pageLogs,#pageTerminal,#appDialog) :is(.btn,button,.section,details,input:not([type=checkbox]),select,.card,.directory-search,.directory-model,.app-dialog__panel) {
+  border-radius:2px;box-shadow:none
+}
+body[data-cockpit-panel] #pageTools .manager-heading {border:0;padding:0 0 .6em;min-height:0}
+body[data-cockpit-panel] #pageTools .manager-heading h1 {font-size:clamp(21px,1.6vw,34px);font-weight:600;color:var(--cc-text)}
+body[data-cockpit-panel] #pageTools .directory-heading {font-weight:500;color:var(--cc-highlight);margin:.9em 0 .5em}
+body[data-cockpit-panel] #pageTools .directory-filter {background:var(--cc-base);padding:0 0 10px;gap:10px;border-bottom:1px solid var(--cc-rule)}
+body[data-cockpit-panel] #pageTools .directory-tabs {gap:4px}
+body[data-cockpit-panel] #pageTools .directory-tab {
+  min-height:50px;border:0;border-radius:2px;box-shadow:none;
+  padding:.5em 1em;color:var(--cc-secondary);background:var(--cc-list);font-weight:500
+}
+body[data-cockpit-panel] #pageTools .directory-tab[aria-pressed=true] {
+  color:var(--cc-highlight);background:var(--cc-choice);box-shadow:inset 0 -3px currentColor
+}
+body[data-cockpit-panel] #pageTools .directory-search {width:min(100%,640px);border:0;border-left:3px solid var(--cc-highlight);padding:.7em 1em;background:var(--cc-list)}
+body[data-cockpit-panel] #pageTools :is(.directory-grid,.tools-group__bodyInner) {gap:8px}
+body[data-cockpit-panel] #pageTools :is(.directory-grid,.tools-group__bodyInner) > :is(.btn,button,a) {
+  min-height:64px;padding:12px 16px;gap:14px;border-width:0 0 1px;
+  border-radius:2px;box-shadow:none;font-size:clamp(16px,1.05vw,22px);text-align:left
+}
+body[data-cockpit-panel] #pageTools :is(.directory-grid,.tools-group__bodyInner) > :not(.btn--danger):is(.btn,button,a) {
+  background:var(--cc-list);color:var(--cc-text);border-color:var(--cc-rule)
+}
+body[data-cockpit-panel] #pageTools .directory-grid > .btn::before {color:var(--cc-highlight);font-size:1.28em}
+body[data-cockpit-panel] #pageTools :is(.directory-model,.tools-group, #externalModelLibrary,#egpuModelCard,.tools-console-shell) {
+  background:var(--cc-list);border:0;border-radius:2px;border-left:3px solid var(--cc-rule)
+}
+body[data-cockpit-panel] #pageTools :is(.directory-model > summary,.tools-group__toggle) {min-height:56px;padding:16px;color:var(--cc-text);font-size:1.1em}
+body[data-cockpit-panel] #pageTools .directory-model[open] > summary {color:var(--cc-highlight)}
+body[data-cockpit-panel] #pageOverview .manager-hero {
+  background:linear-gradient(112deg,var(--cc-list) 42%,var(--cc-choice));border:0;border-radius:0;
+  clip-path:polygon(20px 0,100% 0,100% calc(100% - 20px),calc(100% - 20px) 100%,0 100%,0 20px)
+}
+body[data-cockpit-panel] #pageOverview .manager-hero-copy h2 {font-size:clamp(24px,2.7vw,52px);font-weight:500}
+body[data-cockpit-panel] #pageOverview :is(.manager-metrics > div,.manager-facts,.manager-columns > section,.manager-actions > *) {border-radius:2px;box-shadow:none;border:0}
+body[data-cockpit-panel] #pageOverview .manager-metrics > div {border-top:2px solid var(--cc-highlight);background:var(--cc-list)}
+body[data-cockpit-panel] #pageOverview .manager-facts {background:var(--cc-list);border-top:1px solid var(--cc-rule)}
+body[data-cockpit-panel] #pageOverview .manager-actions > * {padding:.75em 1.25em}
+body[data-cockpit-panel] #pageLogs :is(.logs-tabbar,#logsTabs,.logs-menu__button,.dashcam-route,.dashcam-status,.screenrecord-list > *) {
+  border-radius:2px;box-shadow:none;border:0;background:var(--cc-list);color:var(--cc-text)
+}
+body[data-cockpit-panel] #logsTabs [role=tab] {min-height:56px;border-radius:0;color:var(--cc-secondary)}
+body[data-cockpit-panel] #logsTabs [role=tab][aria-selected=true] {background:var(--cc-choice);color:var(--cc-highlight);box-shadow:inset 0 -3px currentColor}
+body[data-cockpit-panel] :is(.dashcam-player-overlay,.dashcam-player-controls,.dashcam-player-header) {--plyr-color-main:var(--cc-highlight);border-radius:2px}
+body[data-cockpit-panel] :is(.dashcam-player-close,.dashcam-route button,.screenrecord-list button,.dashcam-segment,.dashcam-player-overlay button) {border-radius:2px}
+body[data-cockpit-panel] #pageSetting .setting .setting-actions button:not(.btn--danger) {background:var(--cc-raised);color:var(--cc-text);border-color:var(--cc-rule)}
+body[data-cockpit-panel] :is(.app-dialog__card,.app-dialog__panel,.popup,.popup-panel) {background:var(--cc-list);color:var(--cc-text);border-radius:3px;box-shadow:none}
+body[data-cockpit-panel] :is(#appDialog,.popup) :is(input,select,button) {border-radius:2px;min-height:46px}
+body[data-cockpit-panel] :is(button,a,input,select):focus-visible {outline:2px solid var(--cc-highlight);outline-offset:-2px}
+@media(min-width:1100px) {
+  body[data-cockpit-panel] #pageTools .directory-filter {display:flex;align-items:center;flex-wrap:wrap}
+  body[data-cockpit-panel] #pageTools .directory-search {flex:1 1 280px}
+  body[data-cockpit-panel] #pageTools .directory-tabs {flex:4 1 920px;flex-wrap:wrap}
+  body[data-cockpit-panel] #pageTools .directory-grid {grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}
+  body[data-cockpit-panel] #pageSetting :is(#groupList,#deviceGroupList) .groupBtn {min-height:60px}
+  body[data-cockpit-panel] #pageSetting :is(.setting .title,.setting-group-label,.setting-tab) {font-size:calc(18px * var(--carrot-text-scale,1))}
+}
+
+body[data-cockpit-panel] #pageOverview .manager-actions button:first-child {background:var(--cc-highlight);color:var(--cc-base)}
+body[data-cockpit-panel] #pageOverview .manager-actions a {background:var(--cc-raised);color:var(--cc-text)}
+
+.cc-pager,.cc-log-title,.cc-list-head,.cc-preferences {display:none}
+@media(min-width:1000px) and (min-height:345px) and (min-aspect-ratio:3/2) {
+  body[data-cockpit-panel] .cc-pager:not([hidden]) {
+    display:flex;align-items:center;justify-content:center;gap:8px;flex:none;
+    font-size:clamp(15px,1.05vw,24px);font-variant-numeric:tabular-nums;color:var(--cc-secondary)
+  }
+  body[data-cockpit-panel] :is(#pageLogs,#pageSetting) .cc-pager button {
+    width:3.4rem;min-height:44px;padding:0;background:var(--cc-raised);
+    color:var(--cc-highlight);border:0;font-size:28px;line-height:1;border-radius:1px
+  }
+  body[data-cockpit-panel] .cc-pager button:disabled {opacity:.32}
+  .cc-pager span {min-width:4.3em;text-align:center}
+  body[data-cockpit-panel=setting] #pageSetting {
+    --setting-landscape-left-width:clamp(275px,20vw,372px)
+  }
+  #pageSetting #settingScreenHost > #settingScreenGroups {
+    display:flex;flex-direction:column;min-height:0;overflow:hidden;padding-bottom:12px
+  }
+  #pageSetting #settingTabBar {flex:none;grid-template-columns:2fr 3fr}
+  #pageSetting #settingTabBar .setting-tab {font-size:clamp(15px,1.1vw,21px);padding-inline:4px}
+  #pageSetting #settingScreenGroups #settingInlineSearch {flex:none}
+  #pageSetting #settingScreenGroups :is(#carrotTabContent,#deviceTabContent):not([hidden]) {flex:1;min-height:0;overflow:auto}
+  #pageSetting #settingScreenGroups #deviceGroupList {flex:1;min-height:0;overflow:auto}
+  #pageSetting #settingScreenGroups .cc-pager {padding:8px 54px 0 0}
+  #pageSetting #settingScreenGroups .cc-pager button {width:46px}
+  #pageSetting #settingScreenGroups .cc-pager span {min-width:3.4em}
+  body[data-cockpit-panel=setting] #pageSetting #deviceTabContent:not([hidden]),
+  body[data-cockpit-panel=setting] #pageSetting #carrotTabContent:not([hidden]):not(.is-inline-search) {
+    display:flex;flex-direction:column;min-height:0;overflow:hidden
+  }
+  #pageSetting #carrotTabContent #groupList {flex:1;min-height:0;overflow-y:auto;padding-bottom:0}
+  #pageSetting #carrotTabContent .cc-pager {padding-top:6px}
+  #pageSetting #carrotTabContent.is-inline-search .cc-pager {display:none}
+  #pageSetting #settingScreenItems:has(.cc-control-grid) {display:flex;flex-direction:column;min-height:0;overflow:hidden;padding:12px 16px}
+  #pageSetting #settingScreenItems .row-between {flex:none;display:flex;align-items:center;gap:10px;min-height:48px}
+  #pageSetting #settingScreenItems .row-between #itemsTitle {font-size:clamp(20px,1.6vw,31px);font-weight:500}
+  #pageSetting #settingScreenItems .row-between #groupMeta {margin-right:auto}
+  #pageSetting #items.cc-control-grid {
+    display:grid;flex:1;min-height:0;min-width:0;overflow:auto;padding:0;margin:0;
+    grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(2,minmax(0,1fr));gap:10px
+  }
+  #pageSetting #items.cc-control-grid .ui-stagger-item {animation:none!important;opacity:1;transform:none}
+  #pageSetting #items.cc-control-grid.cc-one-row {grid-template-rows:minmax(0,1fr)}
+  #pageSetting #items.cc-control-grid :is(.setting-section-block,.setting-group-card,.setting-group-card__body) {display:contents}
+  #pageSetting #items.cc-control-grid :is(.setting-group-card__title,.cc-offpage) {display:none!important}
+  #pageSetting #items.cc-control-grid .setting:not(.cc-offpage) {
+    min-width:0;min-height:0;overflow:auto;overscroll-behavior:contain;
+    padding:clamp(12px,1.1vw,23px);margin:0;border:0;border-radius:0;background:var(--cc-list)
+  }
+  #pageSetting #items.cc-control-grid .setting[data-cc-group]::before {
+    content:attr(data-cc-group);display:block;color:var(--cc-highlight);font-size:.86em;margin:0 0 .4em
+  }
+  #pageSetting #items.cc-control-grid .setting .title {line-height:1.4;white-space:normal;min-width:0}
+  #pageSetting #items.cc-control-grid .setting .descr {line-height:1.5;color:var(--cc-secondary);margin-block:.4em}
+  #pageSetting #items.cc-control-grid .setting .setting-actions {padding-top:6px}
+  #pageSetting #items.cc-control-grid .settingTop {gap:10px}
+  #pageSetting #items.cc-control-grid .settingTop:has(.ctrl--slider,.ctrl--segmented) {grid-template-columns:minmax(0,1fr)}
+  #pageSetting #items.cc-control-grid .ctrl {max-width:100%}
+  #pageSetting #items.cc-control-grid .ctrl select {max-width:100%}
+  body[data-cockpit-panel=logs] #pageLogs {padding:0!important}
+  body[data-cockpit-panel=logs] #pageLogs .logs-shell {
+    height:100%;max-width:none;display:grid;grid-template-columns:clamp(208px,18vw,360px) minmax(0,1fr);grid-template-rows:minmax(0,1fr);gap:12px
+  }
+  body #pageLogs #ccLogsRail {
+    display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;
+    padding:14px;gap:8px;overflow:auto;background:var(--cc-list);border-radius:0
+  }
+  #pageLogs .cc-log-title {display:block;color:var(--cc-text);font-weight:500;font-size:clamp(21px,1.6vw,32px);margin:.4em .2em 1em}
+  #pageLogs #ccLogsRail #logsTabs {display:flex;flex-direction:column;gap:6px;flex:none;padding:0;background:none}
+  #pageLogs #ccLogsRail #logsTabs::before {display:none}
+  #pageLogs #ccLogsRail :is([role=tab],.cc-preferences) {
+    display:flex;width:100%;min-height:56px;justify-content:flex-start;align-items:center;
+    font-size:clamp(16px,1.14vw,24px);padding:.6em 1em;color:var(--cc-secondary);background:var(--cc-raised);border:none
+  }
+  #pageLogs #ccLogsRail :is([role=tab][aria-selected=true],.cc-preferences[aria-pressed=true]) {
+    color:var(--cc-highlight);box-shadow:inset 4px 0 currentColor;background:var(--cc-choice)
+  }
+  #pageLogs #logsMenu {margin-top:auto}
+  #pageLogs #logsMenuButton {width:100%;color:var(--cc-text);background:var(--cc-raised);gap:1em}
+  #pageLogs #logsMenuButton::after {content:'紀錄選單'}
+  #pageLogs .logs-panel:not([hidden]) {display:flex;flex-direction:column;overflow:hidden;min-height:0;min-width:0;padding:0 12px 10px 0}
+  #pageLogs .cc-list-head {display:flex;align-items:center;justify-content:space-between;padding:10px 0;min-height:62px;flex:none;border-bottom:1px solid var(--cc-rule)}
+  #pageLogs .cc-list-head h2 {margin:0;color:var(--cc-highlight);font-size:clamp(19px,1.35vw,29px);font-weight:500}
+  #pageLogs #logsDashcamPanel > details:not([open]),#pageLogs #logsDashcamPanel.cc-playback > :not(details) {display:none!important}
+  #pageLogs #logsDashcamPanel > details[open] {display:flex;flex-direction:column;flex:1;min-height:0;overflow:auto}
+  #pageLogs #logsDashcamPanel details[open] iframe {height:calc(100dvh - 94px)!important}
+  #pageLogs :is(#dashcamRoutes,#screenrecordVideos) {flex:1;min-height:0;overflow-y:auto;gap:10px}
+  #pageLogs #dashcamRoutes {padding:0;gap:10px}
+  #pageLogs #dashcamRoutes .dashcam-route-card {
+    box-sizing:border-box;height:calc(50% - 5px);min-height:0;
+    background:var(--cc-list);color:var(--cc-text);border:0;border-left:3px solid var(--cc-rule);
+    padding:12px;box-shadow:none;border-radius:0
+  }
+  @media(max-height:535px) {
+    #pageLogs #dashcamRoutes .dashcam-route-card {height:100%}
+  }
+  #pageLogs #dashcamRoutes .dashcam-route-card:has([aria-expanded=true]) {border-color:var(--cc-highlight)}
+  #pageLogs #dashcamRoutes :is(.dashcam-route-preview,.dashcam-chip,.dashcam-route-media,.dashcam-segment) {border-radius:2px}
+  #pageLogs :is(.dashcam-status,.dashcam-route-subtitle,.dashcam-selection-count) {color:var(--cc-secondary)}
+  #pageLogs .logs-panel .dashcam-status:not([hidden]) {padding:1.5em;border-left:3px solid var(--cc-highlight);line-height:1.55}
+}

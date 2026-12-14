@@ -1,6 +1,6 @@
 # carrotpilot ｜繁體中文
 
-以 openpilot 為基礎的駕駛輔助軟體，搭配 Carrot Web 與 Android CarrotAssist 使用。
+以 openpilot 為基礎的駕駛輔助軟體，可搭配 Carrot Web、Formosa 座艙或 CarrotAssist 使用。
 
 | 倉庫／來源 | 位置 |
 |---|---|
@@ -8,9 +8,28 @@
 | 上游來源 | [ajouatom/openpilot · carrot-wip](https://github.com/ajouatom/openpilot/tree/carrot-wip) |
 | 工作分支 | `carrot-wip` 與本倉庫的 `hkg-enhanced` 分開維護 |
 
-[下載與安裝](#下載與安裝) · [中文語音](#繁體中文語音指令) · [介面語言](#繁體中文介面) · [手機功能](#手機操作功能) · [車機安裝](#安裝與發行策略) · [Jetson](#jetson-連接與安裝) · [車輛支援](#車輛支援範圍) · [法律聲明](#法律聲明)
+[Formosa 座艙](#formosa-座艙) · [下載與安裝](#下載與安裝) · [中文語音](#繁體中文語音指令) · [介面語言](#繁體中文介面) · [手機功能](#手機操作功能) · [車機安裝](#安裝與發行策略) · [Jetson](#jetson-連接與安裝) · [車輛支援](#車輛支援範圍) · [法律聲明](#法律聲明)
 
 手機瀏覽器與 CarrotAssist 可在「工具 → sunnypilot 駕駛模型選擇器」選擇內建小模型、eGPU 大模型及 C3X／C4 本機駕駛畫面。Formosa 座艙從「應用程式 → 工具／診斷」開啟。[模型清單與駕駛畫面說明](docs/SUNNYPILOT_MODELS_AND_SCENE.zh-TW.md)
+
+## Formosa 座艙
+
+**[下載 Formosa 座艙 0.8.0 APK](https://github.com/TonyBinheWu/sunnypilot/releases/download/carrot-cockpit-tw-v0.8.0/CarrotCockpit-TW-0.8.0.apk)** · [SHA-256](https://github.com/TonyBinheWu/sunnypilot/releases/download/carrot-cockpit-tw-v0.8.0/SHA256SUMS.txt) · [GitHub 發行頁](https://github.com/TonyBinheWu/sunnypilot/releases/tag/carrot-cockpit-tw-v0.8.0) · [座艙專屬操作手冊](tools/carrot_android/COCKPIT.md)
+
+**Android 8.0 以上 · 繁體中文測試版 · 版本代碼 16**
+
+Formosa 座艙讓平板、手機或 Android 車機透過 Wi-Fi 連接 C3X／C4。寬螢幕首頁將駕駛視覺、導航和車況排在同一列。畫面較窄時優先保留駕駛視覺與地圖。座艙版可與 [CarrotAssist 繁中](#carrotassist-繁中) 並存，各自保存連線設定。需要手機語音功能時，請選用 CarrotAssist。
+
+| 想做的事 | 操作方式 |
+| --- | --- |
+| 切換首頁和應用程式 | 在頁碼區左右滑動，或點左上選單。點房屋圖示回到首頁。 |
+| 查看即時道路影像 | 車機允許 Carrot Vision 後，點「Live View → 啟動影像」。可切換全畫面並保留時速、定速與速限。 |
+| 輸入目的地 | 點「搜尋目的地／最愛」，用內建注音、英文、數字及門牌快捷鍵輸入，無需叫出裝置鍵盤。 |
+| 查看本車 | 可選 24 款預載展示模型和自訂塗裝。停妥入 P 檔後可旋轉、縮放及預覽門片開合，回到 D 檔時鏡頭轉回行車視角。 |
+
+**首次安裝或升級**　停車後先更新並重新啟動本倉庫的 `carrot-wip` 車機，再安裝座艙 APK。讓兩台裝置連到同一個 Wi-Fi 或熱點，開啟「Formosa 座艙」並選擇車機。APK 預載模型，座艙介面由車機提供。只更新 APK 可能仍會看到舊版介面。
+
+模型開合僅供預覽，不會控制實車。展示車款與實際支援車種分開管理。[車型來源與授權](openpilot/selfdrive/carrot/web/assets/showroom/CREDITS.md) · [連線與顯示排查](tools/carrot_android/COCKPIT.md#常見問題)
 
 ## 上游合併（2026-11-14）
 
@@ -52,19 +71,9 @@ Formosa 座艙已補強手機精簡版面，並完成[停車實車連線、100%�
 
 路口車流可連續追蹤，轉動視角時仍會更新。通用 GLB 模型會依距離及顯示效能切換細節。[動態物件與車型判定](tools/carrot_android/VEHICLE_DISPLAY.zh-TW.md#路口的動態物件)
 
+### CarrotAssist 繁中
+
 **[⬇ 下載 CarrotAssist 繁體中文版 0.2.20（Android APK）](https://github.com/TonyBinheWu/sunnypilot/releases/download/carrot-assist-tw-v0.2.20/CarrotAssist-TW-0.2.20.apk)**
-
-**[下載 Formosa 座艙繁中 0.7.0 APK](https://github.com/TonyBinheWu/sunnypilot/releases/download/carrot-cockpit-tw-v0.7.0/CarrotCockpit-TW-0.7.0.apk)**（測試版，Android 8.0 以上，版本代碼 14）
-
-寬螢幕可同時顯示駕駛視覺和導航。平板或 Android 車機透過 Wi-Fi 接收 C3X／C4 的感知資料，在觀看端繪製 3D 道路。先在停車時更新並重啟 `carrot-wip`，再覆蓋安裝座艙 APK、連回原來的車機。[0.7.0 發行檔與校驗碼](https://github.com/TonyBinheWu/sunnypilot/releases/tag/carrot-cockpit-tw-v0.7.0) · [座艙操作說明](tools/carrot_android/COCKPIT.md)
-
-座艙版更名並採獨立藍色圖示；滿版 3D 道路、分類物件立體模型、浮動儀表與固定底列，控制頁採分區操作。修正 4:3 與大字版面、左右座標及橫縱向獨立狀態，顯示台灣日期與即時秒數；本版移除語音／麥克風權限，原 CarrotAssist 保留。既有繁中搜尋、詳細指南、設定確認與回讀、導航最愛、依車速縮放、拖曳視角、車型外觀、燈號及連線恢復延續。[操作說明](tools/carrot_android/COCKPIT.md)／[Android 實測與限制](tools/carrot_android/FORMOSA_COCKPIT_0.6.0_ACCEPTANCE.zh-TW.md)。先更新並重啟 carrot-wip 車機，再覆蓋安裝 APK；可與原版並存。 已補強[安卓手機直向／橫向主畫面](tools/carrot_android/PHONE_DISPLAY.zh-TW.md)：小尺寸、大字、導航鍵盤與設定操作；現有 0.6.0 APK 可沿用。已在 Samsung Android 手機以模擬 1920×720／4:3 驗證，尚未完成實體車用盒子或實車驗收。 另完成[介面與操作缺失修正](tools/carrot_android/INTERFACE_AUDIT.zh-TW.md)：大字頂列、車況卡片、彈窗與返回、載入重試及導航狀態同步；0.6.0 APK 可沿用。
-
-座艙 0.6.3 在已啟用影像辨識時會自動連接可用前鏡頭。3D 模型依持續追蹤編號移動，淡色模型表示短暫預測。「應用 → 鏡頭與物件辨識 → 即時追蹤診斷」可查看各來源幀率、延遲與物件狀態。[追蹤指南](tools/carrot_android/COCKPIT.md#063-即時-3d-追蹤)
-
-座艙 0.6.2 的寬螢幕會依導航狀態展開地圖，未導航時給駕駛視覺完整寬度。在「應用」開啟子選單，關閉後可繼續從原位置操作。首次連線輸錯 IP 可以直接修正。[操作驗證與螢幕尺寸](tools/carrot_android/INTERFACE_AUDIT.zh-TW.md)
-
-0.2.20／0.6.1 已同步發布至 GitHub，App 內更新來源也已更新。搭配更新後的車機提供回放控制列自動收合、同步 SEI 與返回清理；新座艙 APK 已完成覆蓋安裝及實車舊影片回放檢查。[發行、簽章與下載驗證](tools/carrot_android/APK_RELEASE_20261118.zh-TW.md)。既有 0.6.0 仍可載入新版車機介面；安裝新 APK 也必須先更新車機。
 
 | 項目 | 說明 |
 |---|---|

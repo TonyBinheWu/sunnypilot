@@ -824,6 +824,9 @@ window.CarrotVisionStop = stopCarrotVisionRealtime;
 
 window.CarrotVisionStart = async function(options) {
   const automatic = options?.automaticPerception === true;
+  const panel = options?.cockpitLive === true;
+  if (panel && (!CARROT_VISION_STATE.available || document.hidden ||
+      document.body?.dataset?.cockpitLive !== "true" || isCarrotRecordedReplayActive())) return;
   if (automatic && document.body?.dataset?.cockpitPassiveVision === "true") return;
   if (isCarrotVisionActive()) {
     syncCarrotVisionStartOverlay();
@@ -837,7 +840,7 @@ window.CarrotVisionStart = async function(options) {
   if (automatic && document.body?.dataset?.cockpitPassiveVision === "true") return;
   document.getElementById("carrotStage")?.toggleAttribute("data-auto-perception", automatic);
   if (!automatic) {
-    requestCarrotVisionDefaultFullscreen({ quiet: false }).catch(() => {});
+    if (!panel) requestCarrotVisionDefaultFullscreen({ quiet: false }).catch(() => {});
     window.CarrotVisionRtc?.prepareOwnershipRetry?.("user start");
   }
   setCarrotVisionActive(true, {

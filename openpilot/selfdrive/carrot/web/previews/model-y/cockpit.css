@@ -155,3 +155,13 @@ dialog[data-panel="lamps"] { width:min(600px,calc(100vw - 18px)); }
 @media (max-width:400px), (orientation:landscape) and (max-height:525px) {
   .car-ident #car-caption { display:none; } #lamp-mount { height:clamp(106px,28dvh,170px); }
 }
+
+/* Embedded read-only lamp preview reuses the cockpit header. */
+html.ccnc-preview {--blue:#086c70;--shadow:none;--line:#c6d2dc;--ink:#152837;--paper:#f6f9fb;--surface:#e5ebef}
+html.ccnc-preview[data-theme=dark] {--blue:#86e5de;--line:#39434c;--ink:#edf5fa;--paper:#191e24;--surface:#292f36;--glass:#10171df5}
+html.ccnc-preview :is(dialog,button,.card,.data-row,.list-button,.icon-button) {border-radius:2px;box-shadow:none}
+html.ccnc-preview .sheet-head {border-bottom:1px solid var(--line);color:var(--blue)}
+html.ccnc-preview .dock button[aria-current=page]::before {background:var(--blue)}
+html.ccnc-embedded .bar {display:none}
+html.ccnc-embedded body {grid-template-rows:minmax(0,1fr) auto}
+html.ccnc-embedded {--header:0px}

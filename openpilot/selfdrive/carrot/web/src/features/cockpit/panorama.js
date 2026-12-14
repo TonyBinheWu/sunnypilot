@@ -5,7 +5,7 @@ export function cockpitPanes(panel, wide) {
   return {split, map:split || panel === 'navigation', content:split || panel !== 'navigation'};
 }
 
-const electricCars = new Set(['ev3','ev5','ev6','ev9','ioniq5','ioniq6','model3','modely','inster']);
+const electricCars = new Set(['ev3','ev5','ev6','ev9','ioniq5','ioniq5n','ioniq6','model3','modely','inster']);
 
 export function tractionBatteryPercent(car, vehicle, stamp, now) {
   if (vehicle?.identitySource !== 'CarName' || !electricCars.has(vehicle.id)) return null;

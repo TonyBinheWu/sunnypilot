@@ -2,7 +2,9 @@
 // preference. Preserve explicit BEV; regular web/CarrotAssist use their setting.
 export function visionPresentation(target){
   const saved=target.CarrotWebSettingsState?.vision_presentation;
-  return target.document?.body?.dataset?.cockpitPanel==='vision'
+  const frame=target.document?.body?.dataset;
+  if(frame?.cockpitPanel==='vision' && frame.cockpitLive==='true')return 'live_view';
+  return frame?.cockpitPanel==='vision'
     ? saved==='bev'?'bev':'tesla'
     : saved;
 }

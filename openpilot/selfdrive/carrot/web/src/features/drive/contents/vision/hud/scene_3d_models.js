@@ -1,11 +1,12 @@
 import * as T from 'three';
+import {templateGeometry} from '../../../../cockpit/scene_assets.js';
 import {toCreasedNormals} from 'three/addons/utils/BufferGeometryUtils.js';
 import {drawVehicleMesh,VEHICLE_CONTACT_SHADOW} from './object_mesh.js';
 import {ANIMALS} from './object_classes.js';
 
 // Original illustrative geometry, not manufacturer CAD or estimated dimensions.
 // Coordinates: x forward, y right, z up. Never feed this artwork to control.
-export function createSceneModels(){
+export function createSceneModels(packed=null){
   const materials=new Map(),templates=new Map(),geometries=new Set(),vehicleResources=new Map();let vehicleSerial=0;
   const mat=(color)=>{if(!materials.has(color))materials.set(color,new T.MeshPhongMaterial({color,shininess:45}));return materials.get(color);};
   const geometry=g=>{geometries.add(g);return g;};
@@ -15,7 +16,7 @@ export function createSceneModels(){
   const block=(g,p,s,c)=>part(g,box,c,p,s);
   const ball=(g,p,s,c)=>part(g,sphere,c,p,s);
   const tube=(g,p,s,c)=>part(g,cylinder,c,p,s,[Math.PI/2,0,0]);
-  function vehicle(skin,lamps){
+  function fallbackVehicle(skin,lamps){
     // Reuse the canonical skin/lamps mesh so both rendering backends stay alike.
     const positions=[],colors=[],emission=[];let polygon=[],color='#fff';
     const capture={save(){},restore(){},beginPath(){polygon=[];},moveTo(...p){polygon.push(p);},lineTo(...p){polygon.push(p);},closePath(){},stroke(){},fill(){
@@ -23,8 +24,14 @@ export function createSceneModels(){
       for(let i=1;i<polygon.length-1;i++)for(const p of [polygon[0],polygon[i],polygon[i+1]]){positions.push(...p.slice(0,3));colors.push(c.r,c.g,c.b);emission.push(color==='#ff343d'||color==='#ffb126'||color==='#f4f9ff'?1:0);}
     },set fillStyle(c){color=c;}};
     const project=(x,y,z)=>[x,y,z];project.view=[-8,0,6];drawVehicleMesh(capture,project,{body:skin,lamps,ego:true});
-    const g=new T.Group(),buffer=geometry(new T.BufferGeometry());
+    const buffer=new T.BufferGeometry();
     buffer.setAttribute('position',new T.Float32BufferAttribute(positions,3));buffer.setAttribute('color',new T.Float32BufferAttribute(colors,3));buffer.setAttribute('formosaLamp',new T.Float32BufferAttribute(emission,1));buffer.computeVertexNormals();toCreasedNormals(buffer,Math.PI/4);
+    return buffer;
+  }
+  function vehicle(skin,lamps){
+    const record=packed?.get('ego/'+skin?.id);
+    const buffer=geometry(record?templateGeometry(record,skin,lamps):fallbackVehicle(skin,lamps));
+    const g=new T.Group();
     const paint=new T.MeshPhongMaterial({vertexColors:true,side:T.DoubleSide,shininess:30});
     paint.onBeforeCompile=shader=>{
       shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nattribute float formosaLamp; varying float vFormosaLamp;').replace('#include <begin_vertex>','#include <begin_vertex>\nvFormosaLamp = formosaLamp;');
@@ -37,6 +44,11 @@ export function createSceneModels(){
   function make(kind,skin,lamps){
     if(kind==='ego'||kind==='car')return vehicle(kind==='ego'?skin:{paint:'#c4c2be'},kind==='ego'?lamps:{});
     const g=new T.Group();
+    if(packed?.has(kind)){
+      if(!materials.has('packed'))materials.set('packed',new T.MeshPhongMaterial({vertexColors:true,shininess:40}));
+      g.add(new T.Mesh(geometry(templateGeometry(packed.get(kind))),materials.get('packed')));
+      return g;
+    }
     if(kind==='radarBox'){block(g,[0,0,.48],[2.2,1.35,.96],'#a7b6c4');return g;}
     if(kind==='unknown'){
       // Unclassified target: a neutral open volume, NEVER a car-shaped guess.
@@ -93,7 +105,7 @@ export function createSceneModels(){
   function combine(group){
     // Bake static parts once per template; each classified object costs one
     // draw call rather than one per limb, wheel or panel on mobile hardware.
-    if(group.children.some(o=>o.isLineSegments)||group.children.length<2)return group;
+    if(group.children.some(o=>o.isLineSegments)||(group.children.length<2&&!group.children[0]?.isGroup))return group;
     group.updateMatrixWorld(true);const positions=[],normals=[],colors=[],v=new T.Vector3(),n=new T.Vector3();
     group.traverse(o=>{if(!o.isMesh)return;const g=o.geometry,p=g.getAttribute('position'),normal=g.getAttribute('normal'),index=g.index,normalMatrix=new T.Matrix3().getNormalMatrix(o.matrixWorld);
       for(let i=0;i<(index?.count??p.count);i++){const k=index?index.getX(i):i;v.fromBufferAttribute(p,k).applyMatrix4(o.matrixWorld);positions.push(v.x,v.y,v.z);n.fromBufferAttribute(normal,k).applyMatrix3(normalMatrix).normalize();normals.push(n.x,n.y,n.z);colors.push(o.material.color.r,o.material.color.g,o.material.color.b);}

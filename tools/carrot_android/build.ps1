@@ -71,6 +71,24 @@ $resources = Join-Path $buildRoot 'resources.zip'
 Assert-Exit 'Compile resources'
 $unsigned = Join-Path $buildRoot 'unsigned.apk'
 $manifestName = if ($Cockpit) { 'AndroidManifest.cockpit.xml' } else { 'AndroidManifest.xml' }
+$assetArgs = @()
+if ($Cockpit) {
+  $webAssets = Join-Path $sourceRoot '../../openpilot/selfdrive/carrot/web/assets'
+  $localModels = Join-Path $buildRoot 'assets'
+  New-Item -ItemType Directory -Force (Join-Path $localModels 'showroom') | Out-Null
+  $modelFiles = @('road-models-v1.glb','ego-cuv-v1.glb','scene-extras-v1.bin','showroom/CREDITS.md')
+  $catalog = Get-Content -Raw -Encoding utf8 (Join-Path $webAssets 'showroom/catalog.json') | ConvertFrom-Json
+  foreach ($id in $catalog.PSObject.Properties.Name) {
+    if ($id -cnotmatch '^[a-z0-9]{2,20}$') { throw "Invalid display model ID" }
+    $modelFiles += "showroom/$id.bin"
+  }
+  foreach ($file in $modelFiles) {
+    Copy-Item -LiteralPath (Join-Path $webAssets $file) -Destination (Join-Path $localModels $file)
+  }
+  # Windows aapt2 can emit embedded backslashes for nested -A entries.
+  # jar uses forward slashes, matching Android AssetManager paths.
+  $assetArgs = @('-C', $buildRoot, 'assets')
+}
 & (Join-Path $bin 'aapt2.exe') link -I $platformJar --manifest (Join-Path $sourceRoot $manifestName) --min-sdk-version 26 --target-sdk-version 36 -o $unsigned $resources
 Assert-Exit 'Link APK'
 $classJar = Join-Path $buildRoot 'classes.jar'
@@ -78,7 +96,7 @@ $classJar = Join-Path $buildRoot 'classes.jar'
 Assert-Exit 'Package classes'
 & (Join-Path $bin 'd8.bat') --lib $platformJar --min-api 26 --output $dex $classJar
 Assert-Exit 'Dex app'
-& $jarExe uf $unsigned -C $dex classes.dex
+& $jarExe uf $unsigned -C $dex classes.dex @assetArgs
 Assert-Exit 'Add dex'
 $aligned = Join-Path $buildRoot 'aligned.apk'
 & (Join-Path $bin 'zipalign.exe') -f -p 4 $unsigned $aligned
@@ -104,4 +122,20 @@ New-Item -ItemType Directory -Force ([IO.Path]::GetDirectoryName($OutputApk)) | 
 Assert-Exit 'Sign APK'
 & (Join-Path $bin 'apksigner.bat') verify --verbose $OutputApk
 Assert-Exit 'Verify signature'
+if ($Cockpit) {
+  Add-Type -AssemblyName System.IO.Compression.FileSystem
+  $packageFile = [System.IO.Compression.ZipFile]::OpenRead($OutputApk)
+  try {
+    foreach ($file in $modelFiles) {
+      $entry = $packageFile.GetEntry("assets/$file")
+      if (!$entry) { throw "Missing cockpit asset $file" }
+      $stream = $entry.Open()
+      try { $packed = (Get-FileHash -InputStream $stream -Algorithm SHA256).Hash }
+      finally { $stream.Dispose() }
+      if ($packed -ne (Get-FileHash -LiteralPath (Join-Path $webAssets $file) -Algorithm SHA256).Hash) {
+        throw "Cockpit asset hash mismatch $file"
+      }
+    }
+  } finally { $packageFile.Dispose() }
+}
 Get-FileHash -LiteralPath $OutputApk -Algorithm SHA256

@@ -1,0 +1,464 @@
+/* Formosa widescreen shell. Keep touch gestures outside the two live frames. */
+body .cc {display:none}
+.cc svg,#ccQuick svg {width:1.4em;height:1.4em;fill:none;stroke:currentColor;stroke-width:1.55;stroke-linecap:round;stroke-linejoin:round}
+body {--cc-accent:#086c70;--cc-bed:#dce2e6;--cc-tile:#f7f9fb;--cc-muted:#536273;--cc-ink:#132331}
+body.night {--cc-accent:#86e5de;--cc-bed:#040608;--cc-tile:#1b1e23;--cc-muted:#b2beca;--cc-ink:#f3f6fa}
+body[data-console-focus=true] .top #ccRestore {display:flex;align-items:center;gap:7px;min-width:64px;color:var(--cc-accent)}
+body[data-console-home=true] {
+  --gap:clamp(8px,.7vw,16px);--edge:calc(var(--gap) * 1.6);
+  --bar:calc(clamp(56px,10vh,84px) + env(safe-area-inset-top));
+  --foot:calc(clamp(44px,7vh,66px) + env(safe-area-inset-bottom));
+  --left:calc((100vw - 2 * var(--edge) - 2 * var(--gap)) * .42);
+  --middle:calc((100vw - 2 * var(--edge) - 2 * var(--gap)) * .35);
+  --strip:clamp(90px,17vh,148px);--cut:clamp(12px,1.1vw,26px);
+  --shape:polygon(var(--cut) 0,100% 0,100% calc(100% - var(--cut)),calc(100% - var(--cut)) 100%,0 100%,0 var(--cut));
+  --type:clamp(15px,1.18vw,26px);--blue:var(--cc-accent);
+  background:var(--cc-bed);color:var(--cc-ink)
+}
+body[data-console-home=true] .dock {display:none!important}
+body[data-console-home=true] .cc {display:flex;align-items:center;justify-content:center;border:0;border-radius:0;box-shadow:none;background:none;color:inherit;padding:0;margin:0;cursor:pointer;font-size:var(--type)}
+body[data-console-home=true] .top {
+  position:absolute;inset:0 0 auto;width:100%;height:var(--bar);display:flex;align-items:center;
+  padding:env(safe-area-inset-top) var(--edge) 0;gap:var(--gap);border:0;background:transparent;color:inherit
+}
+body[data-console-home=true] .top :is(#ccRestore,#compactSpeed,#shellPageName,a) {display:none}
+body[data-console-home=true] .top :is(#ccHome,#ccMenu,#theme) {width:clamp(46px,3.6vw,84px);height:90%;min-height:42px;margin:0;background:none;border:0;color:inherit}
+body[data-console-home=true] .top #ccHome {color:var(--cc-accent)}
+body[data-console-home=true] .top #theme {font-size:calc(var(--type) * 1.5)}
+body[data-console-home=true] .top strong {display:block;letter-spacing:.17em;font-size:calc(var(--type) * .87);font-weight:600}
+body[data-console-home=true] .top #clock {position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-size:var(--type);color:inherit;pointer-events:none;letter-spacing:.02em}
+body[data-console-home=true] #ccPull {position:absolute;left:34%;top:0;width:32%;height:100%;justify-content:flex-end;padding-right:1%;touch-action:none;color:var(--cc-muted)}
+body[data-console-home=true] #ccPull svg {width:1.05em}
+body[data-console-home=true] .top #connection {margin-left:auto;font-size:calc(var(--type) * .8);color:var(--cc-muted);max-width:24vw}
+/* Route-active phone rules otherwise collapse the split on short landscape displays. */
+body[data-panorama=true][data-console-home=true]:not([data-live-full=true]) main {position:absolute;inset:var(--bar) var(--edge) var(--foot);width:auto;height:auto}
+body[data-console-home=true] main .workspace {background:transparent}
+body[data-panorama=true][data-console-home=true] #frames {
+  grid-template-columns:var(--left) var(--middle) minmax(0,1fr);
+  grid-template-rows:var(--strip) minmax(0,1fr) var(--strip);
+  gap:0 var(--gap);background:transparent
+}
+body[data-console-home=true] #frames > :is(#features,#cockpitCamera,#kiaCluster) {
+  grid-area:2 / 1 / 4 / 2;clip-path:polygon(0 0,100% 0,100% calc(100% - var(--cut)),calc(100% - var(--cut)) 100%,0 100%)
+}
+body[data-console-home=true][data-device-vision=true] #frames > #features,
+body[data-console-home=true][data-cluster-style=kia] #frames > #kiaCluster,
+body[data-console-home=true].advanced-vision #frames > #features {grid-row:1/4;clip-path:var(--shape)}
+body[data-console-home=true] #frames > #navigation {grid-area:1 / 2 / 3 / 3;border:none;clip-path:polygon(var(--cut) 0,100% 0,100% 100%,0 100%,0 var(--cut))}
+body[data-console-home=true] #ccMap {
+  grid-area:3 / 2;position:relative;display:flex;flex-direction:column;align-items:start;gap:.45em;text-align:left;
+  padding:0 24% 0 5%;background:var(--cc-tile);clip-path:polygon(0 0,100% 0,100% calc(100% - var(--cut)),calc(100% - var(--cut)) 100%,0 100%);touch-action:pan-y
+}
+#ccMap b {font-weight:600;font-size:1.14em}
+#ccRoute {max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--cc-muted);font-size:.87em}
+body[data-console-home=true] #ccMap svg {position:absolute;right:5%;color:var(--cc-accent)}
+body[data-console-home=true] #workspaceTitle #searchNav {
+  inset:var(--gap) auto auto calc(var(--left) + 2 * var(--gap));max-width:calc(var(--middle) - 2 * var(--gap));
+  padding:0 1em;height:clamp(44px,6.9vh,60px);background:var(--cc-tile);color:var(--cc-ink);font-size:calc(var(--type) * .84);border-radius:2px
+}
+body[data-console-home=true] #workspaceTitle #visionTools {bottom:var(--gap);left:var(--gap);border-radius:3px;font-size:calc(var(--type) * .78);min-height:44px}
+body[data-console-home=true] #ccDrive {position:absolute;bottom:var(--gap);left:calc(var(--left) - var(--gap) - 3em);width:3em;height:3em;background:#121920bd;color:white;z-index:7}
+body[data-console-home=true] #visionInstruments {
+  inset:var(--bar) auto auto var(--edge);width:var(--left);height:var(--strip);background:var(--cc-tile);color:var(--cc-ink);border:0;
+  clip-path:polygon(var(--cut) 0,100% 0,100% 100%,0 100%,0 var(--cut));
+  grid-template-columns:auto minmax(0,1fr) auto;gap:4px 1.35vw;padding:0 1.4vw;line-height:1.15
+}
+body[data-console-home=true] #visionInstruments .instrument-speed b {font-size:clamp(46px,9.4vh,96px);font-weight:500}
+body[data-console-home=true] #visionInstruments .gear-strip {font-size:var(--type);gap:.68em}
+body[data-console-home=true] #visionInstruments .gear-strip .active {color:var(--cc-accent);text-decoration:none}
+body[data-console-home=true] #visionInstruments .instrument-state {grid-area:2/2}
+body[data-console-home=true] #visionInstruments #visionAssist {font-size:clamp(12px,.9vw,20px)}
+body[data-console-home=true] #visionInstruments .traction-battery {display:none}
+body[data-console-home=true] #visionInstruments .instrument-limits {grid-area:1/3/3/4;position:static;display:flex;gap:1vw}
+body[data-console-home=true] #visionInstruments .instrument-limits>div {background:none;border:0;min-width:0;padding:0}
+body[data-console-home=true] #visionInstruments .instrument-limits small {color:var(--cc-muted);font-size:clamp(12px,.84vw,19px)}
+body[data-console-home=true] #visionInstruments .instrument-limits b {margin-top:.1em;font-size:clamp(23px,1.83vw,40px);font-weight:500}
+body[data-console-home=true] #ccVehicle {
+  position:relative;grid-area:1/3/4/4;flex-direction:column;justify-content:start;align-items:start;
+  background:linear-gradient(154deg,#142331 8%,#3b6277 49%,#162e40 68%,#12171d 95%);clip-path:var(--shape);color:white;
+  overflow:hidden;touch-action:pan-y
+}
+#ccVehicle::before {content:"";position:absolute;inset:0;background:repeating-linear-gradient(135deg,transparent 0 12px,#b5e7ff12 12px 13px);mask-image:linear-gradient(225deg,#000 0%,transparent 54%)}
+#ccName,#ccPower {position:relative;margin-left:7%}
+#ccName {margin-top:1em;font-size:1.32em;font-weight:600}
+#ccPower {font-size:.88em;color:#b7f5ed;margin-top:.32em}
+#ccVehicle svg {position:absolute;right:6%;top:1.5em}
+#ccCar {position:absolute;left:6%;top:18%;height:45%;width:88%;filter:drop-shadow(0 1.1em .65em #0007);pointer-events:none}
+body[data-console-home=true] #panoramaCards {grid-area:1/3/4/4;visibility:visible;clip-path:var(--shape)}
+body[data-console-home=true] .cockpit-accessory-card {
+  inset:auto 0 0;width:100%;max-height:47%;box-shadow:none;background:var(--cc-tile);border:none;
+  border-radius:0;padding:clamp(8px,.8vw,20px);--card-field:var(--surface)
+}
+body[data-console-home=true] .accessory-tabs .card-move {display:none}
+body[data-console-home=true] .accessory-tabs button {flex:1;min-height:46px;gap:.35em;font-size:clamp(12px,.86vw,18px);border-radius:0}
+body[data-console-home=true] .accessory-tabs button[aria-pressed=true] {color:var(--cc-accent);background:none;box-shadow:inset 0 -2px var(--cc-accent)}
+body[data-console-home=true] #accessoryContent {margin:0}
+body[data-console-home=true] #ccPages {position:absolute;bottom:0;left:0;height:var(--foot);width:100%;gap:9px;touch-action:pan-y}
+#ccPages i {width:1.35em;height:4px;background:var(--cc-muted);opacity:.5}
+#ccPages i:first-child {background:var(--cc-accent);opacity:1}
+body[data-console-home=true] #alert {top:calc(var(--bar) + var(--strip));left:var(--edge);right:auto;width:var(--left);z-index:30}
+body[data-console-home=true] #panelStatus {right:auto;left:2%;width:38%;top:42%}
+body[data-console-home=true] button.cc:active {filter:brightness(1.3)}
+body #ccQuick {width:min(880px,96vw);margin:env(safe-area-inset-top) auto auto;padding:18px 24px 32px;border-radius:0;background:var(--cc-tile);color:var(--cc-ink)}
+.cc-grid {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:14px}
+#ccQuick .cc-grid button {min-height:92px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:9px;background:var(--cc-bed);font-size:18px;color:inherit;border:1px solid transparent;border-radius:3px}
+#ccQuick .cc-grid [aria-pressed=true] {color:var(--cc-accent);border-color:currentColor}
+#apps {touch-action:pan-y}
+#ccQuick {touch-action:none}
+@media(min-width:1120px) and (min-height:480px){
+  body #apps[open] {display:grid;grid-template-columns:3fr 2fr 3fr;gap:12px 2vw;align-content:start;position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0 3vw 24px;border-radius:0;border:0;background:var(--cc-bed);color:var(--cc-ink)}
+  #apps .cockpit-dialog-head {background:var(--cc-bed);grid-column:1/-1}
+  #apps .app-section {margin:0;min-width:0}
+  #apps .app-section h3 {color:var(--cc-muted);font-size:clamp(15px,1.2vw,24px);margin:1.5vh 0 3vh}
+  #apps .app-grid {background:none;border:none;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;border-radius:0}
+  #apps .app-section:nth-of-type(2) .app-grid {grid-template-columns:repeat(2,minmax(0,1fr))}
+  #apps .app-grid :is(button,a):nth-child(n) {grid-column:auto;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:1em;padding:8px;background:var(--cc-tile);border:0;color:inherit;min-height:clamp(130px,30vh,270px);clip-path:polygon(15px 0,100% 0,100% calc(100% - 15px),calc(100% - 15px) 100%,0 100%,0 15px);font-size:clamp(14px,1.05vw,24px)}
+  #apps .app-grid svg {width:clamp(34px,3.2vw,68px);height:clamp(34px,3.2vw,68px);stroke-width:1.25;color:var(--cc-accent)}
+  #apps .app-grid :is(button,a):active {background:var(--surface)}
+}
+
+/* Keep the same controls in expanded views and the original compact layout. */
+@media (min-width:1120px) and (min-height:480px) {
+  body[data-console-home=false] .dock {background:var(--cc-tile);border:0;border-radius:0}
+  body[data-console-home=false] .dock button {border-radius:2px;box-shadow:none}
+  body[data-console-home=false] .dock button.selected {box-shadow:inset 4px 0 var(--cc-accent);color:var(--cc-accent);background:var(--cc-bed)}
+  body[data-console-home=false] .top {color:var(--cc-ink)}
+  body[data-console-home=false] .workspace {border-radius:2px;box-shadow:none}
+  body[data-console-home=false] #workspaceTitle #searchNav {border-radius:2px;color:var(--cc-accent)}
+  body dialog:not(#intersectionDialog) {border-radius:3px;--sheet-accent:var(--cc-accent);--sheet-row:var(--cc-tile)}
+  body dialog .segments,body dialog .segments button,body dialog select {border-radius:3px}
+  body #apps .cockpit-dialog-head {margin:0;padding:12px 0}
+  body #apps .app-grid :is(button,a):focus-visible {outline:3px solid var(--cc-accent);outline-offset:-4px}
+  body #ccQuick .cc-grid button {font-size:clamp(16px,1.22vw,26px);min-height:clamp(84px,16vh,160px)}
+  body #ccQuick {width:min(64vw,1220px)}
+  body[data-console-home=true] #ccCar {max-width:100%}
+  body[data-console-home=true] .accessory-wheels small {font-size:clamp(12px,.86vw,20px)}
+  body[data-console-home=true] .accessory-wheels b {font-size:clamp(17px,1.23vw,28px)}
+  body[data-console-home=true] .accessory-tabs svg {width:1.42em;height:1.42em}
+}
+@media(max-width:560px){
+  #ccQuick .cc-grid {grid-template-columns:repeat(2,minmax(0,1fr))}
+  #ccQuick .cc-grid button {min-height:66px;font-size:15px}
+}
+@media(max-height:460px){#ccQuick {touch-action:pan-y}}
+
+/* The live panel shares the left slot and the camera owner's original stream. */
+#ccLiveBar {display:none}
+body[data-console-home=true] #ccLive {
+  position:absolute;left:calc(var(--left) / 2);bottom:var(--gap);transform:translateX(-50%);z-index:8;
+  padding:0 .92em;min-height:44px;gap:.5em;border:1px solid #ffffff50;background:#0b161ee8;
+  color:#eefbff;font-size:clamp(14px,1.04vw,23px);border-radius:3px
+}
+#ccLive svg {color:#8aebdb}
+body[data-console-live=true] :is(#visionInstruments,#ccDrive,#ccLive,#visionTools,#kiaCluster) {display:none!important}
+body[data-console-home=true][data-console-live=true] #frames > #features {
+  display:block!important;grid-area:1/1/4/2;clip-path:var(--shape)
+}
+body[data-console-home=true][data-console-live=true] .top strong {display:none}
+body[data-console-home=true][data-console-live=true] #ccLiveBar {
+  display:flex;align-items:center;gap:.55vw;max-width:29vw;min-width:0;
+  border-left:1px solid var(--line);padding-left:.8vw;color:var(--cc-ink)
+}
+#ccLiveBar div {min-width:0}
+#ccLiveBar b {font-size:clamp(14px,1vw,22px);white-space:nowrap}
+#ccStreamState {display:block;color:var(--cc-muted);font-size:clamp(11px,.78vw,18px);line-height:1.25}
+body .top #ccLiveBar button {flex:none;min-height:42px;height:auto;margin:0;padding:0 .72em;border:1px solid var(--line);background:var(--cc-tile);color:var(--cc-ink);font-size:clamp(13px,.94vw,22px);border-radius:2px}
+body .top #ccStream:enabled {background:var(--cc-accent);color:var(--cc-bed)}
+#ccLiveBar #ccStream:disabled {opacity:.6}
+/* Keep the clock and pull-down hit area in the same flex row as the stream controls. */
+body[data-console-live=true]:not([data-live-full=true]) #ccTop #ccPull {order:2;position:static;width:44px;flex:none;padding:0;justify-content:center}
+body[data-console-live=true]:not([data-live-full=true]) #ccTop #clock {order:1;position:static;transform:none;flex:none;margin-left:auto}
+body[data-console-live=true]:not([data-live-full=true]) #ccTop #connection {order:3;max-width:16vw}
+body[data-console-live=true]:not([data-live-full=true]) #ccTop #theme {order:4}
+body[data-console-live=true]:not([data-live-full=true]) #ccTop #ccLiveBar {max-width:44vw;flex:none}
+body[data-console-live=true] #ccStreamState {overflow-wrap:anywhere}
+.cc-dialog-home {display:none}
+@media (min-width:900px) and (min-height:380px) and (min-aspect-ratio:3/2) {
+  body[data-console-home=false] .top #ccRestore,body dialog .cc-dialog-home {
+    display:inline-flex;align-items:center;justify-content:center;gap:.5em;flex:none;
+    border:0;border-radius:2px;min-height:44px;padding:0 .85em;margin:0;background:var(--cc-tile);
+    color:var(--cc-accent);font-size:clamp(15px,1.05vw,24px)
+  }
+  body dialog .cc-dialog-home svg {width:1.3em;height:1.3em;fill:none;stroke:currentColor;stroke-width:1.55}
+  body dialog .cockpit-dialog-head {display:flex;align-items:center;gap:1em}
+  body dialog .cockpit-dialog-head h2 {flex:1;margin:0}
+  #intersectionDialog .cc-dialog-home {position:absolute;top:8px;left:8px;z-index:3}
+}
+
+/* Full-height, scrollable settings sheets. */
+body {--cc-rule:#bccbd4;--cc-raised:#e1e8ee;--cc-active:#d1ebeb}
+body.night {--cc-rule:#373f48;--cc-raised:#282f37;--cc-active:#19383e}
+body dialog:not(#intersectionDialog) {
+  --blue:var(--cc-accent);--sheet-accent:var(--cc-accent);--sheet-row:var(--cc-raised);
+  --line:var(--cc-rule);--muted:var(--cc-muted);--ink:var(--cc-ink);--surface:var(--cc-tile);
+  color:var(--cc-ink);background:var(--cc-tile);border:0;border-radius:3px;box-shadow:none;accent-color:var(--cc-accent)
+}
+body dialog::backdrop {background:#020609aa;backdrop-filter:none}
+body dialog:not(#apps) .cockpit-dialog-head {background:var(--cc-tile);border-bottom:1px solid var(--cc-rule)}
+body dialog .cockpit-dialog-head .close {border:0;background:transparent;color:var(--cc-ink);border-radius:2px}
+body dialog:not(#apps) :is(select,input[type=color],.segments,.profiles,.vision-actions,.preference-section,.vision-option,.drive-cards article,button:not(.inspector-hotspot)) {
+  border-radius:2px;box-shadow:none
+}
+body dialog:not(#apps) :is(.segments,.profiles,.vision-actions) button,body #displaySettings select {
+  background:var(--cc-raised);color:var(--cc-ink);border:1px solid transparent;min-height:46px
+}
+body dialog:not(#apps) :is(.segments,.profiles,.vision-actions) button:is(.current,[aria-pressed=true],.selected) {
+  background:var(--cc-active);color:var(--cc-accent);box-shadow:inset 0 -3px var(--cc-accent)
+}
+body dialog :is(h3,.preference-section h3) {color:var(--cc-accent);letter-spacing:.04em}
+body #displaySettings .preference-section > label {display:flex;align-items:center;justify-content:space-between;gap:12px;padding:6px 0}
+body #displaySettings .preference-section > label select {width:62%;max-width:65%;padding:0 .8em}
+body #displaySettings .preference-section > h3:first-child {margin-top:0}
+@media (min-width:1120px) and (min-height:480px) and (min-aspect-ratio:3/2) {
+  body :is(#visionSettings,#displaySettings,#profiles,#vehicleDetails,#connectionDetails)[open] {
+    width:min(74vw,1300px);max-width:94vw;max-height:95vh;padding-inline:2.2vw;
+    border-top:2px solid var(--cc-accent);font-size:clamp(16px,1.12vw,24px)
+  }
+  body #displaySettings[open] {display:grid;grid-template-columns:1fr 1fr;gap:0 2.8vw;align-items:start}
+  body #displaySettings .cockpit-dialog-head {grid-column:1/-1;z-index:5}
+  body #displaySettings .preference-section {margin:0;min-width:0;padding:1em 0}
+  body #displaySettings .preference-section:last-child {grid-row:2/5;grid-column:2}
+  body #displaySettings .paint-fields {display:grid;grid-template-columns:1fr 1fr;gap:.8em}
+  body #displaySettings .paint-fields label:first-child {grid-column:1/-1}
+  body #displaySettings .paint-fields :is(select,input) {width:100%;min-height:46px}
+  body #displaySettings .segments {display:flex;gap:4px;background:none;padding:0}
+  body #displaySettings .segments button {flex:1;padding:6px}
+}
+
+/* Full Live View resizes the existing frame, never the Android window or its stream. */
+body[data-console-live=true] #ccTop #ccLiveBar {max-width:32vw}
+body[data-console-live=true] #ccTop #ccLiveFull {border-color:var(--cc-accent);color:var(--cc-accent)}
+body[data-live-full=true] #ccTop {
+  position:fixed;top:max(10px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:16;
+  width:max-content;height:auto;max-width:65vw;padding:4px 10px;gap:6px;border-radius:4px;
+  background:#09141ecd;color:#f6fafc;--cc-muted:#d1dbe5;--cc-accent:#86e5de;--cc-tile:#1c2a37
+}
+body[data-live-full=true] #ccTop > :not(#ccHome,#ccLiveBar),
+body[data-live-full=true] :is(#ccPages,#workspaceTitle,#panoramaCards,#ccMap,#ccVehicle,#navigation) {display:none!important}
+body[data-live-full=true] #ccTop #ccHome {color:var(--cc-accent)}
+body[data-live-full=true] #ccTop #ccLiveBar {max-width:unset}
+body[data-live-full=true] #ccTop #ccLiveBar button {color:white}
+body[data-live-full=true] #ccTop #ccLiveBar #ccStream:enabled {color:#0b171e}
+body[data-panorama=true][data-live-full=true] main {position:fixed;inset:0;width:100%;height:100%;padding:0;margin:0}
+/* A loaded route pushes the grid back into split mode unless both rules win. */
+body[data-panorama=true][data-console-home=true][data-live-full=true] main #frames {position:absolute;inset:0;display:block;padding:0;border:0}
+body[data-panorama=true][data-console-home=true][data-live-full=true] #frames > #navigation {display:none!important}
+body[data-panorama=true][data-console-home=true][data-live-full=true] main #frames > #features {grid-area:auto;position:absolute;inset:0;width:100%;height:100%;clip-path:none!important}
+@media(max-width:1400px){
+  body[data-console-live=true] #ccTop #ccLiveBar {gap:4px}
+  body[data-console-live=true] #ccTop #ccLiveBar button {padding:0 6px}
+  body[data-console-live=true]:not([data-live-full=true]) #ccLiveBar b {display:none}
+}
+
+#paintPreview {width:100%;height:clamp(124px,23vh,320px);display:block;background:radial-gradient(ellipse at 50% 90%,#4999ae52,transparent 70%);filter:drop-shadow(0 8px 7px #0005)}
+#ccSwatches {display:grid;grid-template-columns:repeat(9,minmax(0,1fr));gap:4px;margin:12px 0}
+body #displaySettings #ccSwatches button {background:linear-gradient(135deg,#fff3,transparent 60%,#0003),var(--paint);border:1px solid #84939c70;border-radius:2px;min-width:0;min-height:40px;padding:0}
+body #displaySettings #ccSwatches button[aria-pressed=true] {outline:2px solid var(--cc-accent);outline-offset:1px}
+body #displaySettings #finishHelp {font-size:clamp(12px,.83vw,18px);color:var(--cc-muted)}
+body #displaySettings .paint-fields label {color:var(--cc-muted);font-size:clamp(14px,.92vw,20px)}
+
+/* Shared in-app controls, including the native hand-off and local player. */
+body dialog:not(#apps) :is(.vision-option,.preference-section,.vision-camera-row,.cc-device-row) {
+  background:none;border:0;border-bottom:1px solid var(--cc-rule);padding-block:1em
+}
+body #visionSettings :is(.vision-option,.vision-camera-row) b {color:var(--cc-ink);font-weight:500}
+body #visionSettings :is(.vision-option small,#visionDiagnostic,.vision-camera-row p,.detector-state) {color:var(--cc-muted);line-height:1.55}
+body #visionSettings .vision-option input[type=checkbox] {width:30px;height:30px;accent-color:var(--cc-accent)}
+body #profiles .profiles {gap:8px;background:none}
+body #profiles .profiles button {min-height:clamp(84px,18vh,160px);border:0;border-bottom:3px solid var(--cc-rule)}
+body #profiles .profiles button span {color:var(--cc-accent);font-size:1.85em}
+body #profiles .profiles button[aria-pressed=true] {border-color:var(--cc-accent)}
+body #vehicleDetails .drive-cards article {background:var(--cc-raised);border:0;box-shadow:none}
+body #vehicleDetails .drive-cards article header {color:var(--cc-accent)}
+body #vehicleDetails .drive-cards article dl {display:grid;grid-template-columns:1fr 1.4fr;gap:.5em;font-size:.9em}
+body #vehicleDetails .drive-cards article dd {text-align:right;margin:0;overflow-wrap:anywhere}
+body #vehicleDetails .drive-cards article dt {color:var(--cc-muted)}
+body #vehicleDetails .inspector-stage {background:radial-gradient(ellipse at 50% 90%,#51768c66,transparent),var(--cc-bed);border-radius:2px}
+body #vehicleDetails :is(.inspector-parts button,.card-actions button,.route-card button) {color:var(--cc-ink);background:var(--cc-raised);border:0}
+body #vehicleDetails .inspector-parts button[aria-pressed=true] {color:var(--cc-accent);background:var(--cc-active)}
+body #vehicleDetails .inspector-hotspot {background:var(--cc-accent);border:2px solid var(--cc-bed)}
+body #ccLights[open] {display:flex;flex-direction:column;width:100%;height:100%;max-height:none;max-width:none;padding:0 2vw 12px}
+body #ccLights .cockpit-dialog-head {margin:0;flex:none;padding:10px 0}
+#ccLights iframe {width:100%;flex:1;min-height:0;border:0}
+body #ccDevice,body #ccPlayer {width:min(980px,95vw);max-height:94vh;--card-field:var(--cc-raised)}
+.cc-device-row,.cc-audio {display:flex;align-items:center;gap:2em;justify-content:space-between}
+.cc-device-row p {max-width:35em;line-height:1.65;color:var(--cc-muted)}
+.cc-device-row :is(a,button),body #ccPlayer .media-file {
+  background:var(--cc-active);color:var(--cc-accent);font:inherit;flex:none;
+  text-decoration:none;border:0;border-radius:2px;min-height:48px;padding:.86em 1.4em
+}
+.cc-audio {padding:2em 1em}
+.cc-audio svg {width:30%;stroke:var(--cc-accent);fill:none;stroke-width:1.25;background:linear-gradient(145deg,var(--cc-active),var(--cc-bed))}
+#ccPlayerSlot {flex:1;min-width:0}
+body #ccPlayerSlot .media-title {font-size:1.34em}
+body #ccPlayerSlot .media-playback {gap:.55em;margin:1.6em 0 1em}
+body #ccPlayerSlot .media-playback button {flex:1;min-height:56px;background:var(--cc-raised);font-size:1.1em;color:var(--cc-ink);border:0}
+body #ccPlayerSlot .media-playback button[data-track=play] {background:var(--cc-active);color:var(--cc-accent)}
+body .media-time {accent-color:var(--cc-accent)}
+body .media-file,body .media-playback button {border-radius:2px}
+body[data-console-home=false] :is(#frames,#workspaceTitle,.workspace) {border-radius:2px!important;box-shadow:none}
+body[data-console-home=false] #workspaceTitle {background:var(--cc-tile);color:var(--cc-ink)}
+body[data-console-home=false] #ccTop {background:var(--cc-bed);color:var(--cc-ink)}
+body[data-console-home=false] #ccTop #shellPageName {color:var(--cc-accent)}
+body[data-console-home=false] #ccTop strong {letter-spacing:.15em}
+body[data-console-home=false] .dock button.selected {color:var(--cc-accent)}
+@media(max-width:650px){
+ .cc-device-row,.cc-audio {gap:12px;align-items:stretch;flex-direction:column}
+ .cc-audio svg {display:none}
+ .cc-audio {padding:12px 0}
+}
+
+/* Keep the centre of the camera clear even in full mode. */
+body[data-live-full=true] #ccTop {
+  left:auto;right:clamp(128px,9vw,192px);top:8px;transform:none;
+  background:none;gap:4px;padding:0;max-width:55vw
+}
+body[data-live-full=true] #ccTop #ccHome,
+body[data-live-full=true] #ccTop #ccLiveBar button {
+  height:44px;min-height:44px;background:#091722de;border:1px solid #ffffff44;border-radius:3px;
+  color:#eaffff;font-size:16px
+}
+body[data-live-full=true] #ccTop #ccLiveBar {padding:0;border:none;gap:4px}
+body[data-live-full=true] #ccTop #ccLiveBar :is(div,#ccLocal,#ccStream:disabled) {display:none}
+
+#kiaCluster {isolation:isolate;touch-action:pan-y}
+#kiaCluster .kia-world {position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#kiaCluster .kia-world[hidden],#kiaCluster #kiaRoad[hidden] {display:none!important}
+#kiaCluster :is(.kia-status,.kia-dial,.kia-lamps) {z-index:1;text-shadow:0 1px 6px #0009;pointer-events:none}
+#kiaCluster[data-backend=webgl2] {color:#f3faff}
+#kiaCluster[data-backend=webgl2]::before {content:"";position:absolute;inset:0;z-index:1;pointer-events:none;background:linear-gradient(90deg,#06121ba8,transparent 32% 68%,#06121ba8),linear-gradient(#05131c80,transparent 34%)}
+#kiaCluster .kia-status {top:7%;font-size:clamp(14px,1.04vw,23px)}
+#kiaCluster .kia-dial {top:29%}
+#kiaCluster .kia-lamps {display:grid;position:absolute;top:14%;left:31%;width:38%;grid-template-columns:1fr 1.5fr 1fr;align-items:center;justify-items:center;color:#5ff8b7;font-size:clamp(18px,1.7vw,36px)}
+#kiaLeft {grid-column:1}
+#kiaRight {grid-column:3}
+#kiaBrake {grid-column:2;color:#ff9c93;font-size:.65em;border-bottom:2px solid currentColor;letter-spacing:.08em}
+#kiaCluster[data-backend=webgl2][data-left-blind=true] .kia-left::after,
+#kiaCluster[data-backend=webgl2][data-right-blind=true] .kia-right::after {background:#ff5952;box-shadow:0 0 9px #fe3a34}
+
+body[data-console-home=true] :is(#kiaCluster,#visionInstruments,#panoramaCards,#ccPages),#apps {touch-action:pan-y}
+body[data-console-home=true] #kiaRoad {pointer-events:none}
+@media(prefers-reduced-motion:no-preference){
+  #apps[open] {animation:cc-slide-in .22s ease-out}
+  @keyframes cc-slide-in {from{transform:translateX(7%);opacity:.4}}
+}
+
+#ccVehicleFacts {display:flex;align-items:center;justify-content:space-around;gap:12px;margin-block:8px}
+#ccVehicleFacts div {display:grid;gap:6px}
+#ccVehicleFacts small {color:var(--cc-muted)}
+#ccVehicleFacts b {font-weight:500;font-variant-numeric:tabular-nums}
+
+@media (min-width:900px) and (min-height:380px) and (min-aspect-ratio:3/2) {
+  body[data-console-home=true][data-map-search=true] #frames > #navigation {
+    grid-area:1/1/4/-1;position:relative;z-index:17;clip-path:var(--shape);width:100%;height:100%
+  }
+  body[data-console-home=true][data-map-search=true] #workspaceTitle #searchNav {
+    position:fixed;top:calc(var(--bar) + 8px);left:auto;right:calc(var(--edge) + 16px);z-index:22;
+    border:1px solid var(--cc-accent);color:var(--cc-accent);height:46px;max-width:28vw
+  }
+  body[data-console-home=true][data-map-search=true] :is(#kiaCluster,#features,#ccLive,#ccDrive,#ccMap,#ccVehicle,#panoramaCards,#visionInstruments,#visionTools,#cockpitCamera) {visibility:hidden!important}
+  body #vehicleDetails[open] {
+    display:grid;width:98vw;max-width:98vw;height:96vh;max-height:96vh;margin:auto;gap:1.3vh 1.1vw;
+    padding:0 1.8vw 2vh;grid-template-columns:minmax(0,39fr) minmax(0,61fr);
+    grid-template-rows:auto minmax(0,1fr) auto;overflow:hidden
+  }
+  body #vehicleDetails .cockpit-dialog-head {grid-column:1/-1;margin:0;padding:1vh 0}
+  body #vehicleDetails #panoramaTwin {grid-area:2/1;display:flex;flex-direction:column;min-height:0;overflow:auto;gap:1vh;margin:0}
+  body #vehicleDetails #panoramaTwin header {margin:0;padding:.35em 0}
+  body #vehicleDetails .inspector-stage {flex:1;min-height:105px}
+  body #vehicleDetails .inspector-stage canvas {position:absolute;inset:0;width:100%;height:100%}
+  body #vehicleDetails .inspector-parts {margin:0;gap:6px}
+  body #vehicleDetails .inspector-parts button {min-height:44px;font-size:clamp(15px,1.04vw,23px)}
+  body #vehicleDetails #ccVehicleFacts {grid-area:3/1;margin:0;padding:1.4vh 0;background:var(--cc-bed);border-left:3px solid var(--cc-accent)}
+  body #vehicleDetails #ccVehicleFacts small {font-size:clamp(13px,1vw,21px)}
+  body #vehicleDetails #ccVehicleFacts b {font-size:clamp(18px,1.48vw,32px)}
+  body #vehicleDetails #driveCards {
+    grid-area:2/2/4/3;display:grid;min-height:0;margin:0;padding:0;
+    grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:minmax(0,1.55fr) minmax(0,1fr);gap:1.3vh .8vw
+  }
+  body #vehicleDetails #driveCards article {
+    min-height:0;overflow:auto;margin:0;padding:2.3vh 1.3vw;background:var(--cc-bed);
+    font-size:clamp(15px,1.08vw,24px);border-radius:0
+  }
+  body #vehicleDetails #driveCards article header {font-weight:500;font-size:1.06em;margin-bottom:1.5vh}
+  body #vehicleDetails #driveCards article dl {row-gap:1.6vh;font-size:.9em;margin:0}
+  body #vehicleDetails #driveCards article dd {font-variant-numeric:tabular-nums;color:var(--cc-ink)}
+  body #vehicleDetails #driveCards .tire-layout {height:72%;max-height:235px;margin:auto;align-items:center;font-size:1.6em}
+  body #vehicleDetails #driveCards .tire-layout svg {height:82%;width:auto;max-width:6vw}
+  body #vehicleDetails #driveCards .route-card {grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1fr) auto;align-content:center;gap:5px 1em}
+  body #vehicleDetails .route-card .card-actions {grid-column:2;grid-row:1/3;align-self:center;display:flex;gap:8px}
+  body #vehicleDetails .route-card :is(p,small) {margin:0;overflow-wrap:anywhere}
+  body #vehicleDetails .route-card #routeFeedback {grid-column:1/-1}
+  body #vehicleDetails .route-card button {min-height:48px;padding:0 .95em;font-size:.9em}
+  body #vehicleDetails .route-card #routeOpen {color:var(--cc-accent);background:var(--cc-active)}
+}
+
+/* Navigation readiness must never replace the console grid with the older
+   two-column route layout. Reserve a full touch target for every visible card. */
+@media(max-width:1439px),(max-height:559px) {
+  body[data-console-home=true] {
+    --left:calc((100vw - 2 * var(--edge) - var(--gap)) * .53);
+    --middle:calc((100vw - 2 * var(--edge) - var(--gap)) * .47);
+    --strip:clamp(74px,16vh,102px);
+  }
+  body[data-panorama=true][data-console-home=true] #frames {grid-template-columns:var(--left) minmax(0,1fr)}
+  body[data-console-home=true] :is(#ccVehicle,#panoramaCards) {display:none!important}
+  body[data-console-home=true] #ccMap {gap:3px}
+  body[data-console-home=true] #visionInstruments .gear-strip {gap:.35em}
+}
+
+/* The four targets stay out of the car silhouette and the bottom shortcuts. */
+#kiaCluster :is(.kia-status,.kia-dial,.kia-lamps) {opacity:var(--drive-opacity,1)}
+#kiaCluster[data-park-view=park] :is(.kia-status,.kia-dial,.kia-lamps) {visibility:hidden}
+#kiaParked {position:absolute;inset:0;z-index:2;pointer-events:none;container-type:size}
+#kiaParked[hidden] {display:none}
+#kiaParked header {display:flex;align-items:center;justify-content:center;gap:.75em;position:absolute;inset:5% 0 auto;font-size:clamp(14px,3.7cqh,26px);letter-spacing:.02em;font-weight:500}
+#kiaParked header b {font-size:1.18em;color:var(--cc-accent);border:1px solid currentColor;border-radius:4px;padding:0 .42em;line-height:1.48}
+#kiaParked header span:last-child {font-size:.74em;color:var(--cc-muted);padding-left:1em;border-left:1px solid currentColor}
+#kiaParked .park-controls {position:absolute;inset:23% 4% 30%;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-content:space-between}
+#kiaParked button {display:flex;align-items:center;justify-content:center;flex-direction:column;gap:4px;min-height:44px;width:clamp(68px,15cqw,116px);height:clamp(48px,17cqh,94px);pointer-events:auto;justify-self:start;background:linear-gradient(155deg,#92d9ef1a,#618fb410);border:1px solid #85bcd04a;border-radius:6px;color:inherit;padding:0;font:inherit;font-size:clamp(12px,2.75cqh,19px);line-height:1.15;white-space:nowrap}
+#kiaParked button:nth-child(even) {justify-self:end}
+#kiaParked button:disabled {pointer-events:none}
+#kiaParked svg {height:clamp(21px,6.5cqh,38px);width:52%;stroke:var(--cc-accent);fill:none;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round}
+#kiaParked button:is(:active,:focus-visible,[aria-pressed=true]) {border-color:var(--cc-accent);background:#39cdc62e}
+#parkFeedback {position:absolute;inset:auto 3% 18%;text-align:center;font-size:clamp(12px,3cqh,20px);color:var(--cc-accent)}
+body:not(.night) #kiaCluster[data-park-view=park] {color:#132331}
+@container (max-width:480px) {
+  #kiaParked button {width:clamp(58px,15cqw,70px);font-size:clamp(12px,3cqw,14px)}
+  #kiaParked .park-controls {inset-inline:2%}
+}
+@container (aspect-ratio < 1/1) {
+  #kiaParked .park-controls {inset:17% 4% 17%}
+  #kiaParked button {height:clamp(44px,13cqh,88px);width:clamp(65px,22cqw,90px)}
+  #parkFeedback {bottom:10%}
+}
+@container (max-height:320px) {
+  #kiaParked header {top:3%}
+  #kiaParked .park-controls {inset:20% 2% 31%}
+  #parkFeedback {bottom:22%}
+}
+
+body[data-console-home=true] #kiaCluster[data-park-view=park],
+#kiaCluster[data-park-view=park] {touch-action:none;user-select:none;cursor:grab}
+#kiaCluster[data-park-view=park]:active {cursor:grabbing}
+#kiaParked header {justify-content:flex-start;left:4%;right:36%;top:5%;min-height:44px;white-space:nowrap;gap:.55em}
+#parkModel {overflow:hidden;text-overflow:ellipsis}
+#kiaParked .park-lens {position:absolute;top:5%;right:4%;display:flex;align-items:center;border-radius:5px;background:#518eae1c}
+#kiaParked .park-lens button {font-size:clamp(18px,4cqh,28px);height:clamp(44px,8cqh,58px);width:clamp(44px,7cqw,64px);color:var(--cc-accent);border:0;background:none}
+#kiaParked .park-lens [data-lens=reset] {width:clamp(50px,9cqw,74px);font-size:clamp(13px,3cqh,18px);color:inherit;font-variant-numeric:tabular-nums}
+#kiaParked .park-lens button:active {background:#39cdc62e}
+#parkDoorSignal {position:absolute;top:16%;width:100%;text-align:center;color:#ffb659;font-size:clamp(13px,3cqh,20px)}
+#parkFeedback {font-size:clamp(12px,2.8cqh,18px)}
+@container (max-width:560px) {
+  #kiaParked header {right:calc(4% + 144px);font-size:14px}
+  #kiaParked header span:last-child {display:none}
+}
+@container (max-height:350px) {
+  #kiaParked header,#kiaParked .park-lens {top:1%}
+}
+
+#kiaCluster[data-orbiting=true] #kiaParked :is(.park-controls,#parkFeedback) {opacity:.12}
+#kiaCluster[data-orbiting=true] #kiaParked .park-controls button {pointer-events:none}
+@media(prefers-reduced-motion:no-preference){
+  #kiaParked :is(.park-controls,#parkFeedback) {transition:opacity .15s}
+}
