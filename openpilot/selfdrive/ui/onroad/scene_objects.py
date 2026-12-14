@@ -558,7 +558,9 @@ def main():
   detector, subtypes, junction, occupancy = create_detector(compact=compact), AsyncBodies(), JunctionView(), SceneOccupancy()
   services = ['liveCalibration', 'deviceState', 'roadCameraState', 'wideRoadCameraState',
               'carState', 'livePose', 'gpsLocation', 'gpsLocationExternal']
-  sm = messaging.SubMaster(services + (['modelV2'] if compact else []))
+  watch_model = compact
+  next_gpu_check = 0.
+  sm = messaging.SubMaster(services + (['modelV2'] if watch_model else []))
   detector_pub = messaging.PubMaster(["sceneDetectorFrame"])
   display_pub, params, next_cluster_check = None, Params(), 0.
   lenses = [Lens(name, VisionIpcClient('camerad', stream, True), subtypes, signals=compact)
@@ -570,6 +572,13 @@ def main():
   preview = None
   while True:
     started = time.monotonic()
+    # C3X has no scene paint subscription. Subscribe only once an external
+    # model is running; the model messages themselves must also confirm it.
+    if device_type == 'tizi' and cores and not watch_model and started >= next_gpu_check:
+      next_gpu_check = started + 1.
+      if params.get_bool('UsbGpuActive'):
+        sm = messaging.SubMaster(services + ['modelV2'])
+        watch_model = True
     if started >= next_cluster_check:
       # CarParams is cleared before each drive and written after fingerprinting.
       next_cluster_check = started + 1.
@@ -604,7 +613,8 @@ def main():
         del frame
         continue
       paint_model = sm['modelV2'] if compact and frame.name == 'road' and sm.valid['modelV2'] and sm.alive['modelV2'] else None
-      if compact and cores and sm.valid['modelV2'] and sm['modelV2'].visionCompute == 'usbGpu':
+      if (watch_model and cores and sm.valid['modelV2'] and sm.alive['modelV2']
+          and sm['modelV2'].visionCompute == 'usbGpu' and sm['modelV2'].actionModelSource == 'usbGpu'):
         if preview is None:
           from openpilot.selfdrive.ui.onroad.scene_yolo_preview import Preview
           preview = Preview(cores)

@@ -1,12 +1,18 @@
-"""Optional C4 image classifications. No vehicle messages, geometry, or GPU ownership."""
+"""Optional CPU-only C3X/C4 image classifications. No vehicle messages, geometry, or GPU ownership."""
 import json
 import math
 from pathlib import Path
 import time
 
+from openpilot.selfdrive.ui.onroad.scene_approach import Expansion, candidates
+
 PACKET = Path('/dev/shm/carrot-yolo-preview.json')
 LABELS = ('person', 'motorcycle', 'bicycle')
 TTL = .65
+
+
+def external(model):
+  return str(model.visionCompute) == 'usbGpu' and str(model.actionModelSource) == 'usbGpu'
 
 
 def healthy(sm, now):
@@ -15,8 +21,8 @@ def healthy(sm, now):
       return False
   model, device, car = sm['modelV2'], sm['deviceState'], sm['carState']
   return (car.canValid and not car.canTimeout and device.started and str(device.thermalStatus) == 'green'
-          and 0 < device.memoryUsagePercent < 85 and str(model.visionCompute) == 'usbGpu'
-          and str(model.actionModelSource) == 'usbGpu' and 0 < model.modelExecutionTime <= .035 and model.frameDropPerc == 0)
+          and 0 < device.memoryUsagePercent < 85 and external(model)
+          and 0 < model.modelExecutionTime <= .035 and model.frameDropPerc == 0)
 
 
 def available(sm, cores, now):
@@ -46,6 +52,8 @@ class Preview:
     self.next_at = self.idle_since = 0.
     self.lens = 'road'
     self.last_frame = None
+    self.expansion = Expansion()
+    self.followups = 0
     self.good = 0
     self.submitted = self.published = self.overruns = 0
     self.report_at = self.last_ms = 0.
@@ -57,7 +65,7 @@ class Preview:
     start = time.monotonic()
     boxes = self.detect(image)
     labels = [kind for kind in LABELS if any(name == kind and all(math.isfinite(v) for v in box) for name, box in boxes)]
-    return dict(lens=lens, frame=frame_id, stamp=stamp, eof=eof, calibration=calibration, labels=labels,
+    return dict(candidates=candidates(boxes), lens=lens, frame=frame_id, stamp=stamp, eof=eof, calibration=calibration, labels=labels,
                 inference_ms=round((time.monotonic()-start)*1000, 2))
 
   def tick(self, sm, frame=None):
@@ -70,7 +78,7 @@ class Preview:
         self.report_at = now + 2.
         status = PACKET.with_suffix('.status')
         try:
-          status.write_text(json.dumps(dict(at=now, submitted=self.submitted, published=self.published,
+          status.write_text(json.dumps(dict(at=now, backend='cpu', submitted=self.submitted, published=self.published,
                                             last_ms=self.last_ms, disabled=self.disabled, overruns=self.overruns)))
         except OSError:
           pass
@@ -92,12 +100,15 @@ class Preview:
     if not healthy(sm, now):
       self.good = 0
       self.discard = True
+      self.expansion.previous = None
       # Avoid repeatedly loading ONNX during short CPU spikes. Stop
       # dispatch immediately and release the idle session on loss of USB.
       if not self.idle_since:
         self.idle_since = now
       self.next_at = max(self.next_at, now + .5)
-      lost = not sm.valid['modelV2'] or str(sm['modelV2'].visionCompute) != 'usbGpu'
+      lost = not sm.valid['modelV2'] or not sm.alive['modelV2'] or not external(sm['modelV2'])
+      if lost and self.pool is not None:
+        PACKET.unlink(missing_ok=True)
       if (lost or now-self.idle_since > 3.) and (self.future is None or self.future.done()):
         self.close()
       return
@@ -115,6 +126,7 @@ class Preview:
       if self.last_ms > 200:
         # Never publish late work. Two bounded retries after a quiet
         # period, then latch off for persistent overload.
+        self.expansion.previous = None
         self.overruns += 1
         self.good = 0
         self.next_at = now + 5*self.overruns
@@ -124,6 +136,14 @@ class Preview:
         return
       self.overruns = 0
       if not self.discard and 0 <= now-row['stamp'] < TTL and 0 <= camera_clock()-row['eof']*1e-9 < TTL:
+        # Bounded same-lens follow-ups use existing slots, never extra inferences.
+        row['expanding_shadow'] = self.expansion.observe(row)
+        row['model_frame_at_dispatch'] = self.dispatch_model_frame
+        if row.pop('candidates') and row['calibration'] and self.followups < 2:
+          self.lens = row['lens']
+          self.followups += 1
+        else:
+          self.followups = 0
         tmp = PACKET.with_suffix('.tmp')
         tmp.write_text(json.dumps(row, allow_nan=False))
         tmp.replace(PACKET)
@@ -137,6 +157,7 @@ class Preview:
       from concurrent.futures import ThreadPoolExecutor
       self.pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix='yolo-display')
     self.discard = False
+    self.dispatch_model_frame = model_frame
     self.future = self.pool.submit(self.infer, frame.image.copy(), frame.name, frame.frame, frame.stamp, frame.boot_eof, frame.calibration)
     self.submitted += 1
     self.next_at = now + .5

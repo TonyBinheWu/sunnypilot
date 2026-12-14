@@ -983,8 +983,9 @@ def draw_scene_instruments(rect, state, layout):
   from openpilot.selfdrive.ui.onroad.scene_instruments import speed_cluster
   speed_cluster(rect, layout, state.is_metric, number, None if small else lead_distance(state, now))
 
-  if (400 <= rect.width < 1000 and getattr(state, 'usbgpu_active', False) and not getattr(state, 'local_fallback', False)
+  if (400 <= rect.width and getattr(state, 'usbgpu_active', False) and not getattr(state, 'local_fallback', False)
       and fresh(state, 'modelV2', .15, now) and str(state.sm['modelV2'].visionCompute) == 'usbGpu'
+      and str(state.sm['modelV2'].actionModelSource) == 'usbGpu'
       and fresh(state, 'selfdriveState', .3, now) and state.sm['selfdriveState'].alertSize == 'none'):
     from openpilot.selfdrive.ui.onroad.scene_occupancy import camera_clock
     from openpilot.selfdrive.ui.onroad.scene_yolo_preview import read_preview
@@ -1004,6 +1005,9 @@ def draw_scene_instruments(rect, state, layout):
       box = rl.Rectangle(rect.x + rect.width - 105, rect.y + 44, 94, 20)
       rl.draw_rectangle_rounded(box, .65, 6, tint(0x081421, alpha=213))
       caption(box, label, 14, tint(0xC9EEE9), centered=True)
+  else:
+    state._preview = None
+    state._preview_due = 0.
   cues = []
   if data['navigation']:
     label, distance = data['navigation']
