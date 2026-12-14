@@ -395,6 +395,8 @@ A saved change takes effect at the **next vehicle-parameter initialization**; it
 <a id="display"></a>
 ## Display
 
+**Formosa cockpit → Display and text (顯示與字體)** lets you choose the 3D model for your own car (`vision_vehicle_model`). Leave it on **Auto** (default) to use the detected vehicle, or select a Kia or Hyundai model and paint color. The selection changes the illustration only. Vehicle identification, driver assistance and the appearance of detected traffic stay independent. In Park, the door and hatch buttons animate the model only. [Cockpit guide in Traditional Chinese](../../../tools/carrot_android/COCKPIT.md)
+
 Display contains 34 settings. External-HUD settings control the layout and output of separate display hardware.
 
 `ClusterHud` (External HUD Display) switches a **direct USB HUD** on or off. A HUD connected to Jetson starts automatically even when this value is `0`, and normally turns its display off with ignition. Use the existing always-on `ClusterHudDebug` modes to keep it visible offroad. Brightness and layout settings also apply to the Jetson HUD.
