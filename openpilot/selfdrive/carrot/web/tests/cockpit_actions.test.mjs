@@ -391,13 +391,16 @@ test('console expands either live frame without persisting layout or writing to 
     assert.equal(body.dataset.consoleFocus,'true');
     assert.equal(body.dataset.panorama,'false');
     assert.equal(h.el('cockpitLayout').value,'auto');
+    h.el('ccShrink').onclick();
+    assert.equal(body.dataset.consoleHome,'true');
+    h.el(id).onclick();
     assert.equal(h.context.CarrotCockpit.back(),true);
     assert.equal(body.dataset.consoleHome,'true');
     assert.equal(body.dataset.panel,'vision');
   }
   assert.deepEqual(h.writes,[]);
 });
-test('Home restores all three panes from single mode without overwriting the startup preference',()=>{
+test('Home restores the two-pane home from single mode without overwriting the startup preference',()=>{
   const h=harness({wide:true}),layout=h.el('cockpitLayout');
   layout.value='single';layout.onchange();
   assert.equal(h.context.document.body.dataset.panorama,'false');
@@ -409,23 +412,23 @@ test('Home restores all three panes from single mode without overwriting the sta
   assert.equal(h.el('ccSplit')['aria-pressed'],'true');
   assert.deepEqual(h.writes,[]);
 });
-test('wide Live View waits for the driver and stops only its own camera on back / pause / panel switch',async()=>{
+test('wide Live View checks availability once and stops only its own camera on back / pause / panel switch',async()=>{
   for (const action of ['back','pause','setting','local','hidden']){
     const h=harness({wide:true}),w=h.frame,body=h.context.document.body;
     let starts=0,stops=0;
     w.CarrotVisionState={active:false,available:false};
     w.CarrotVisionStart=options=>{assert.equal(options.cockpitLive,true);starts++;w.CarrotVisionState.active=true;};
     w.CarrotVisionStop=()=>{stops++;w.CarrotVisionState.active=false;};
+    let checks=0;
+    w.CarrotVisionSyncAvailability=async()=>{checks++;w.CarrotVisionState.available=true;};
     h.el('ccLive').onclick();h.tick();
     assert.equal(body.dataset.consoleLive,'true');
     assert.equal(w.document.body.dataset.cockpitLive,'true');
     assert.equal(h.el('navigation').hidden,false);
     assert.equal(h.el('ccStream').disabled,true);
-    await h.el('ccStream').onclick();
     assert.equal(starts,0);
-    w.CarrotVisionState.available=true;h.tick();
-    assert.equal(starts,0);
-    await h.el('ccStream').onclick();
+    await h.flush();h.tick();
+    assert.equal(checks,1);
     assert.equal(starts,1);
     if(action==='back')assert.equal(h.context.CarrotCockpit.back(),true);
     if(action==='pause')h.context.CarrotCockpit.pause();
@@ -456,9 +459,10 @@ test('Live View expands in place, returns to split on Back, and Home ends only t
   w.CarrotVisionStart=async()=>{starts++;w.CarrotVisionState.active=true;};
   w.CarrotVisionStop=()=>{stops++;w.CarrotVisionState.active=false;};
   h.el('ccLive').onclick();h.tick();
-  await h.el('ccStream').onclick();
+  await h.flush();
   h.el('ccLiveFull').onclick();
   assert.equal(body.dataset.liveFull,'true');
+  assert.equal(h.el('ccLiveFull').textContent,'縮小');
   assert.equal(h.el('navigation').hidden,true);
   assert.equal(h.context.CarrotCockpit.back(),true);
   assert.equal(h.el('navigation').hidden,false);
@@ -470,4 +474,70 @@ test('Live View expands in place, returns to split on Back, and Home ends only t
   assert.equal(body.dataset.consoleLive,'false');
   assert.equal(h.el('navigation').hidden,false);
   assert.equal(starts,1);assert.equal(stops,1);
+});
+
+test('one Live View tap starts the camera, manual stop survives rendering and visibility',async()=>{
+  const h=harness({wide:true}),w=h.frame;
+  let starts=0,stops=0;
+  w.CarrotVisionState={active:false,available:true};
+  w.CarrotVisionStart=()=>{starts++;w.CarrotVisionState.active=true;};
+  w.CarrotVisionStop=()=>{stops++;w.CarrotVisionState.active=false;};
+  h.tick();assert.equal(starts,0);
+  h.el('ccLive').onclick();h.el('ccLive').onclick();await h.flush();
+  assert.equal(starts,1);
+  w.CarrotVisionState.controlState='live';h.tick();
+  assert.equal(h.el('ccStreamState').textContent,'即時影像');
+  h.el('ccStream').onclick();h.tick();h.tick();
+  assert.equal(stops,1);assert.equal(starts,1);
+  await h.el('ccStream').onclick();assert.equal(starts,2);
+  h.el('ccHome').onclick();assert.equal(stops,2);
+});
+test('late camera availability cannot start after exit, timeout, replay or a newer entry',async()=>{
+  for(const action of ['home','pause','replay','timeout','new','hide']){
+    const h=harness({wide:true}),w=h.frame;
+    let release,starts=0;
+    w.CarrotVisionState={active:false,available:false};
+    w.CarrotVisionStart=()=>{starts++;w.CarrotVisionState.active=true;};
+    w.CarrotVisionSyncAvailability=()=>new Promise(resolve=>{release=resolve;});
+    h.el('ccLive').onclick();
+    if(action==='home'||action==='new')h.el('ccHome').onclick();
+    if(action==='hide'){h.context.document.hidden=true;h.events.pagehide();h.context.document.hidden=false;}
+    if(action==='pause')h.context.CarrotCockpit.pause();
+    if(action==='timeout')h.run(8500);
+    if(action==='replay')w.CarrotVisionReplay={isActive:()=>true};
+    w.CarrotVisionState.available=true;
+    if(action==='new'){h.el('ccLive').onclick();await h.flush();h.el('ccStream').onclick();}
+    release();await h.flush();h.tick();
+    assert.equal(starts,action==='new'?1:0,action);
+    assert.equal(h.writes.length,0);
+  }
+});
+test('camera disabled or rejected gives feedback and explicit retry, no setting writes',async()=>{
+  const h=harness({wide:true}),w=h.frame;
+  let starts=0;
+  w.CarrotVisionState={active:false,available:false,environment:{carrotVisionEnabled:0}};
+  w.CarrotVisionStart=async()=>{starts++;throw Error('offline');};
+  h.el('ccLive').onclick();await h.flush();h.tick();
+  assert.match(h.el('ccStreamState').textContent,/啟用 Carrot Vision/);
+  assert.equal(starts,0);assert.equal(h.el('ccStream').disabled,false);
+  w.CarrotVisionState.available=true;
+  await h.el('ccStream').onclick();h.tick();h.tick();
+  assert.match(h.el('ccStreamState').textContent,/失敗/);
+  assert.equal(starts,1);assert.deepEqual(h.writes,[]);
+});
+
+test('early Live View tap waits once for the feature frame and honours cancellation',async()=>{
+  for(const action of ['ready','cancel','timeout','home','pause']){
+    const h=harness({wide:true,ready:false}),w=h.frame;
+    let starts=0;
+    w.CarrotVisionState={active:false,available:true};
+    w.CarrotVisionStart=()=>{starts++;w.CarrotVisionState.active=true;};
+    h.el('ccLive').onclick();
+    if(action==='cancel')h.el('ccLive').onclick();
+    if(action==='timeout')h.run(9000);
+    if(action==='home')h.el('ccHome').onclick();
+    if(action==='pause')h.context.CarrotCockpit.pause();
+    h.el('features').emit('load');await h.flush();h.tick();
+    assert.equal(starts,action==='ready'?1:0,action);
+  }
 });

@@ -1,7 +1,3 @@
-import {drawShowroom,showroomRevision} from './showroom.js';
-import {inspectorCamera} from './vehicle_inspector.js';
-import {drawCockpitVehicle} from './vehicle.js';
-
 export {PANORAMA_MEDIA as CONSOLE_MEDIA} from './panorama.js';
 
 export function consoleGesture(dx,dy,area) {
@@ -21,7 +17,7 @@ function listen(node,area,handle) {
   let start=null;
   node.addEventListener('pointerdown',e=>{
     if (node.dataset.parkView==='park'||node.dataset.parkView==='transition')return;
-    if (!e.isPrimary || e.button!==0 || e.target.closest('input,select,textarea,canvas:not(#kiaRoad):not(#ccCar)')) return;
+    if (!e.isPrimary || e.button!==0 || e.target.closest('input,select,textarea,canvas:not(#kiaRoad)')) return;
     start={x:e.clientX,y:e.clientY,id:e.pointerId};
     e.target.setPointerCapture?.(e.pointerId);
   });
@@ -40,13 +36,12 @@ function listen(node,area,handle) {
 
 export function installConsole(doc,{focus,home,quick}) {
   const get=id=>doc.getElementById(id);
-  const apps=get('apps'), controls=get('ccQuick'), vehicle=get('ccCar');
+  const apps=get('apps'), controls=get('ccQuick');
   const showApps=()=>get('appsButton').click();
   get('ccMenu').onclick=get('ccPages').onclick=showApps;
-  get('ccHome').onclick=get('ccRestore').onclick=home;
+  get('ccHome').onclick=get('ccRestore').onclick=get('ccShrink').onclick=home;
   get('ccDrive').onclick=()=>focus('vision');
   get('ccMap').onclick=()=>focus('navigation');
-  get('ccVehicle').onclick=()=>get('vehicleDock').click();
   function openQuick(){
     quick('sync');
     controls.showModal();
@@ -89,29 +84,14 @@ export function installConsole(doc,{focus,home,quick}) {
   };
   listen(get('ccPull'),'top',openQuick);
   listen(get('ccPages'),'home',showApps);
-  listen(get('ccVehicle'),'home',showApps);
   listen(get('kiaCluster'),'home',showApps);
   listen(get('visionInstruments'),'home',showApps);
-  listen(get('panoramaCards'),'home',showApps);
   listen(get('ccMap'),'home',showApps);
   listen(apps,'apps',()=>{apps.close();if(doc.body.dataset.consoleHome!=='true')home();});
   listen(controls,'quick',()=>controls.close());
-  let last='';
-  const label=(id,value)=>{if(get(id).textContent!==value)get(id).textContent=value;};
-  return ({skin,route,lamps,battery})=>{
-    label('ccRoute',route?.busy?'正在更新導航…':route?.known&&route.active?route.label||'導航中':route?.error?'導航狀態無法確認':'展開地圖');
-    if (!vehicle.clientWidth || !vehicle.clientHeight) return;
-    label('ccName',skin.name);
-    label('ccPower',battery===null?'車況與胎壓':'電量  '+battery+'%');
-    const scale=Math.min(Math.max(doc.defaultView.devicePixelRatio||1,1.75),2);
-    const w=Math.round(vehicle.clientWidth*scale),h=Math.round(vehicle.clientHeight*scale);
-    const key=JSON.stringify([w,h,skin.id,skin.paint,skin.finish,showroomRevision(),lamps]);
-    if(last===key)return;
-    const ctx=vehicle.getContext('2d');
-    if(!ctx)return;
-    last=key;
-    vehicle.width=w;vehicle.height=h;
-    const project=inspectorCamera(w,h,.98,.21);
-    if(!drawShowroom(ctx,project,skin,lamps))drawCockpitVehicle(ctx,project,{skin,lamps});
+  const routeLabel=get('ccRoute');
+  return route=>{
+    const label=route?.busy?'正在更新導航…':route?.known&&route.active?route.label||'導航中':route?.error?'導航狀態無法確認':'';
+    if(routeLabel.textContent!==label)routeLabel.textContent=label;
   };
 }
