@@ -161,7 +161,7 @@ def displayed_gap(sm, now, started_frame):
   return "—"
 
 
-def driving_intent(sm, now, started_frame=None):
+def driving_intent(sm, now, started_frame=None, *, scc_monitor=None):
   def sample(service, age=.5):
     if fresh(sm, service, age, now) and (started_frame is None or sm.recv_frame[service] >= started_frame):
       return sm[service]
@@ -180,6 +180,14 @@ def driving_intent(sm, now, started_frame=None):
       ceiling = min(car.vCruise, V_CRUISE_MAX) if plan and plan.plannerProfile in (
         'carrot', 'upstream', 'visionE2e', 'sunny', 'sunnyRelease', 'sunnyVision') else car.vCruise
   lane = reason = ''
+  scc_cue = ''
+  if scc_monitor is not None:
+    tracks = sample('liveTracks', .25)
+    observations = ('carState', 'carControl', 'modelV2', 'liveTracks')
+    stamps = [sm.logMonoTime[key] / 1e9 for key in observations if sample(key, .25) is not None]
+    if len(stamps) != len(observations) or max(stamps) - min(stamps) > .15:
+      tracks = None
+    scc_cue = scc_monitor.update(car, control, plan, model, tracks, min(stamps, default=now))
   navigation = None
   # Keep critical/unrelated warnings in the foreground. Ordinary lane-change events can coexist with their direction.
   event = sd.alertType.split('/')[0] if sd is not None else ''
@@ -188,7 +196,9 @@ def driving_intent(sm, now, started_frame=None):
     navigation = _navigation(instruction, now)
     lane = _lane(model.meta if model else None, car, control, event)
     if speed is not None and str(car.gearShifter) == 'drive':
-      if (car.standstill and car.brakeHoldActive and control is not None and
+      if scc_cue:
+        reason = scc_cue
+      elif (car.standstill and car.brakeHoldActive and control is not None and
           not control.enabled and not control.longActive and not car.cruiseState.enabled):
         reason = 'Auto Hold active · Cruise off'
       elif ceiling is not None and round(speed) < round(ceiling):

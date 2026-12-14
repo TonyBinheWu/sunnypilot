@@ -110,13 +110,16 @@ def _scene_status(state):
   from openpilot.selfdrive.ui.driving_intent import SERVICES, corner_observations, driving_intent, parking_sectors
   from openpilot.selfdrive.ui.onroad.scene_objects import cockpit_classifications
   from openpilot.selfdrive.ui.onroad.scene_radar_classes import RadarClasses
+  from openpilot.selfdrive.ui.scc_lead_monitor import SccLeadMonitor
 
   if 'scene_sm' not in state:
     state['scene_sm'] = messaging.SubMaster([*SERVICES, 'radarState'])
   sm = state['scene_sm']
   sm.update(0)
   now = time.monotonic()
-  display = driving_intent(sm, now)
+  if 'scc_monitor' not in state:
+    state['scc_monitor'] = SccLeadMonitor()
+  display = driving_intent(sm, now, scc_monitor=state['scc_monitor'])
   translations = _cockpit_translations()
   for key in ('lane', 'reason'):
     display[key] = translations.get(display[key]) or display[key]

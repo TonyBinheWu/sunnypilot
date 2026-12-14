@@ -1120,6 +1120,11 @@ HDA2_CLUSTER_CARS = frozenset({CAR.KIA_EV6, CAR.HYUNDAI_IONIQ_5, CAR.HYUNDAI_ION
 
 
 def has_hda2_cluster(CP) -> bool:
+  # The EV9 ADAS ECU still owns the display with factory SCC. Only use
+  # the template-backed ADAS display when the existing longitudinal port owns it.
+  if getattr(CP, "carFingerprint", None) == CAR.KIA_EV9:
+    return (bool(CP.flags & HyundaiFlags.CANFD_HDA2) and not CP.flags & HyundaiFlags.CAMERA_SCC
+            and bool(getattr(CP, "openpilotLongitudinalControl", False)))
   return getattr(CP, "carFingerprint", None) in HDA2_CLUSTER_CARS and bool(CP.flags & HyundaiFlags.CANFD_HDA2)
 
 

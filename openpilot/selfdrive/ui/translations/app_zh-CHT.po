@@ -3095,6 +3095,15 @@ msgstr "車速低於上限，原因未確認"
 msgid "Factory cruise control"
 msgstr "原廠巡航控制車速"
 
+msgid "SCC lead mismatch"
+msgstr "前車與原廠跟車不一致"
+
+msgid "Accelerating · Check lead"
+msgstr "加速中，注意前車"
+
+msgid "SCC lost lead · Accelerating"
+msgstr "原廠跟車目標消失，正加速"
+
 #: openpilot/selfdrive/ui/driving_intent.py
 msgid "Longitudinal assist inactive"
 msgstr "縱向輔助未介入"

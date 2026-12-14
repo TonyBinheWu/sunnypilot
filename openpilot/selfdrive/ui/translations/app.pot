@@ -1789,6 +1789,15 @@ msgstr ""
 msgid "Factory cruise control"
 msgstr ""
 
+msgid "SCC lead mismatch"
+msgstr ""
+
+msgid "Accelerating · Check lead"
+msgstr ""
+
+msgid "SCC lost lead · Accelerating"
+msgstr ""
+
 #: openpilot/selfdrive/ui/driving_intent.py
 msgid "Longitudinal assist inactive"
 msgstr ""

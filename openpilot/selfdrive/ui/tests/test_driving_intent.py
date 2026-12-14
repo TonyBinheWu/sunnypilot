@@ -8,6 +8,7 @@ from openpilot.selfdrive.carrot.server.features import ws
 from openpilot.selfdrive.controls.lib.desire_helper import DesireHelper
 from openpilot.selfdrive.ui.driving_intent import corner_observations, corner_points, driving_intent, parking_sectors
 from openpilot.selfdrive.ui.layout_profile import defaults
+from openpilot.selfdrive.ui.scc_lead_monitor import ACCELERATING, LOST, MISMATCH, SccLeadMonitor
 from openpilot.selfdrive.ui.onroad import reality_scene
 
 
@@ -49,6 +50,91 @@ def sm():
   s.publish('modelV2')
   s.publish('longitudinalPlan', plannerProfile='sunny', speedConstraint='cruise', aTarget=.3)
   return s
+
+
+@pytest.fixture
+def stock_scene(sm):
+  sm['carControl'].longActive = False
+  sm['carState'].cruiseState.enabled = True
+  sm['carState'].aEgo = .9
+  sm['longitudinalPlan'].speedConstraint = 'stockLong'
+  md = sm['modelV2']
+  md.position.x, md.position.y = [0., 20., 40., 80.], [0., -1., -3.5, -10.]
+  md.velocity.x = [18.]
+  md.leadsV3 = [{'x': [39.], 'y': [-3.5], 'v': [13.], 'prob': .98}]
+  sm.publish('liveTracks', points=[{'radarSource': 'scc', 'measured': True, 'dRel': 37.}])
+  monitor = SccLeadMonitor()
+
+  def cue(dt):
+    sm.logMonoTime.update(dict.fromkeys(sm, STAMP + round(dt * 1e9)))
+    return driving_intent(sm, NOW + dt, scc_monitor=monitor)['reason']
+  return cue
+
+
+def test_camera_lead_on_curve_and_stock_dropout(sm, stock_scene):
+  assert stock_scene(0.) == 'Factory cruise control'
+  sm['liveTracks'].points = []
+  assert stock_scene(.1) == 'Factory cruise control'
+  assert stock_scene(.32) == ACCELERATING
+  sm['carState'].aEgo = 0.
+  assert stock_scene(.4) == MISMATCH
+  sm['liveTracks'].points = [{'radarSource': 'scc', 'measured': True, 'dRel': 35.}]
+  assert stock_scene(.5) == 'Factory cruise control'
+  sm['liveTracks'].points[0].dRel = 75.
+  stock_scene(.6)
+  assert stock_scene(.85) == MISMATCH
+  sm['carState'].brakePressed = True
+  assert stock_scene(.9) != MISMATCH
+
+
+def test_scc_target_lost_does_not_claim_a_visual_detection(sm, stock_scene):
+  stock_scene(0.)
+  sm['liveTracks'].points = []
+  sm['modelV2'].leadsV3[0].prob = .12
+  sm['carState'].steeringAngleDeg = -13.
+  stock_scene(.3)
+  assert stock_scene(.6) == LOST
+  sm['carState'].steeringAngleDeg = 0.
+  assert stock_scene(.7) == 'Factory cruise control'
+
+
+@pytest.mark.parametrize('case', ['unknown', 'invalid', 'gas', 'op', 'side', 'alert', 'fault', 'gap', 'brake', 'closer'])
+def test_no_false_scc_cue(sm, stock_scene, case):
+  if case != 'unknown':
+    stock_scene(0.)
+  sm['liveTracks'].points = []
+  stock_scene(.1)
+  if case == 'invalid':
+    sm.valid['liveTracks'] = False
+  elif case == 'gas':
+    sm['carState'].gasPressed = True
+  elif case == 'op':
+    sm['carControl'].longActive = True
+  elif case == 'side':
+    sm['modelV2'].leadsV3[0].y = [0.]
+  elif case == 'alert':
+    sm['selfdriveState'].alertStatus = 'critical'
+  elif case == 'fault':
+    sm['liveTracks'].errors.canError = True
+  elif case == 'brake':
+    sm['carState'].brakePressed = True
+  elif case == 'closer':
+    sm['liveTracks'].points = [{'radarSource': 'scc', 'measured': True, 'dRel': 16.}]
+  assert stock_scene(1. if case == 'gap' else .35) not in (MISMATCH, ACCELERATING, LOST)
+
+
+def test_cockpit_scc_translation_and_reset(stock_scene, sm, monkeypatch):
+  state = {'scene_sm': sm}
+  def read(dt):
+    stock_scene(dt)
+    monkeypatch.setattr(ws.time, 'monotonic', lambda: NOW + dt)
+    return ws._scene_status(state)['reason']
+  read(0.)
+  sm['liveTracks'].points = []
+  read(.2)
+  assert read(.45) == '加速中，注意前車'
+  sm['carState'].cruiseState.enabled = False
+  assert read(.5) != '加速中，注意前車'
 
 
 def test_direction_and_maneuver_are_independent(sm):

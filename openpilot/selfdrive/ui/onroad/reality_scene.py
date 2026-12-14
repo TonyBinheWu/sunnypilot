@@ -13,6 +13,7 @@ from openpilot.selfdrive.ui.driving_intent import corner_observations, driving_i
 from openpilot.selfdrive.ui.onroad.scene_radar_classes import RadarClasses
 from openpilot.selfdrive.ui.onroad.scene_road_paint import WHITE, YELLOW, LaneChangeMarkings, changing_lanes, current_paint, lane_change_paint, read_paint
 from openpilot.selfdrive.ui.onroad.scene_signals import SignalDirection
+from openpilot.selfdrive.ui.scc_lead_monitor import ACCELERATING, LOST, MISMATCH, SccLeadMonitor
 from openpilot.selfdrive.ui.road_markings import lane_dash_segments
 
 import numpy as np
@@ -969,7 +970,10 @@ def draw_scene_instruments(rect, state, layout):
   from openpilot.system.ui.lib.multilang import tr
 
   now = time.monotonic()
-  data = driving_intent(state.sm, now, state.started_frame)
+  if getattr(state, 'scc_monitor_frame', None) != state.started_frame or not hasattr(state, 'scc_monitor'):
+    state.scc_monitor = SccLeadMonitor()
+    state.scc_monitor_frame = state.started_frame
+  data = driving_intent(state.sm, now, state.started_frame, scc_monitor=state.scc_monitor)
   small = rect.width < 1000
   rail = (rl.Rectangle(rect.x + 8, rect.y + rect.height * .31, min(108, rect.width * .22), rect.height * .66) if small else
           rl.Rectangle(rect.x, rect.y, rect.width * .22, rect.height))
@@ -1016,7 +1020,8 @@ def draw_scene_instruments(rect, state, layout):
   if data['lane']:
     cues.append((tr(data['lane']), 0xFFE2A0))
   if data['reason']:
-    cues.append((tr(data['reason']), 0xEAF2ED))
+    color = 0xFFAB67 if data['reason'] in (MISMATCH, ACCELERATING, LOST) else 0xEAF2ED
+    cues.append((tr(data['reason']), color))
   if cues:
     h = max(17, min(58, rect.height * .073))
     if small:

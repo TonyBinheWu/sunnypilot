@@ -141,7 +141,7 @@ def test_cluster_objects_restore_corner_state_without_blinking_or_distance_clamp
 @pytest.mark.parametrize("age", [0, 150_000_000, 150_000_001, -1])
 @pytest.mark.parametrize("kind", [0, 1, 2, 3, 4])
 @pytest.mark.parametrize("candidate", [hyundaicanfd.CAR.KIA_EV6, hyundaicanfd.CAR.HYUNDAI_IONIQ_5, hyundaicanfd.CAR.HYUNDAI_IONIQ_5_N,
-                                       hyundaicanfd.CAR.HYUNDAI_IONIQ_6])
+                                       hyundaicanfd.CAR.HYUNDAI_IONIQ_6, hyundaicanfd.CAR.KIA_EV9])
 def test_hda2_adas_preserves_raw_corner_and_warning(age, kind, candidate):
   name = "ADRV_0x1ea"
   stamp = 1_000_000_000
@@ -154,7 +154,7 @@ def test_hda2_adas_preserves_raw_corner_and_warning(age, kind, candidate):
   data[16] = 0xa6  # Unnamed bits in this DBC.
   data[:2] = hyundaicanfd.hkg_can_fd_checksum(addr, None, data).to_bytes(2, "little")
   assert parser.update([stamp, [(addr, bytes(data), bus)]]) == {addr}
-  cp = SimpleNamespace(flags=HyundaiFlags.CANFD_HDA2, carFingerprint=candidate)
+  cp = SimpleNamespace(flags=HyundaiFlags.CANFD_HDA2, carFingerprint=candidate, openpilotLongitudinalControl=True)
   out = hyundaicanfd.create_adrv_messages(cp, packer, SimpleNamespace(ECAN=1), 5, parser, now_nanos=stamp+age)
   assert len(out) == 2
   address, payload, dest = out[0]
@@ -934,6 +934,11 @@ def test_ev9_ecu_harness_excluded(ev9_cluster):
   cp = ev9_cluster.cp
   cp.flags |= HyundaiFlags.CANFD_HDA2
   assert not hyundaicanfd.ev9_camera_cluster(cp)
+  assert not hyundaicanfd.has_hda2_cluster(cp)
+  cp.flags &= ~HyundaiFlags.CAMERA_SCC
+  assert hyundaicanfd.has_hda2_cluster(cp)
+  cp.openpilotLongitudinalControl = False
+  assert not hyundaicanfd.has_hda2_cluster(cp)
 
 
 @pytest.mark.parametrize("side,check", [("left", 1), ("right", 2)])
