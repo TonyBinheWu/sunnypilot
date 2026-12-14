@@ -13,6 +13,14 @@ Formosa 座艙是連接 C3X／C4 的繁體中文 Android App。寬螢幕介面�
 3. 讓 Android 裝置和車機連到同一個 Wi-Fi 或熱點。開啟「Formosa 座艙」，選擇搜尋到的車機，或輸入車機的區域網路 IP。此版本需要本地連線。
 4. 在「顯示設定」選擇「自動分割」。若要查看駐車模型，選擇「Kia 環車儀表」，並在「顯示與字體」確認車型與車色。
 
+### 核對下載檔
+
+[0.8.0 建置紀錄](https://github.com/TonyBinheWu/sunnypilot/actions/runs/49320280272) · [對應原始碼](https://github.com/TonyBinheWu/sunnypilot/tree/carrot-cockpit-tw-v0.8.0)
+
+在 Windows 的下載資料夾開啟 PowerShell，執行 `Get-FileHash .\CarrotCockpit-TW-0.8.0.apk -Algorithm SHA256`。輸出的雜湊值應與下方一致，英文字母大小寫可忽略。
+
+`494818c57543048f655477a9abef7f5141ac815280808e7c691f32640ec58a0d`
+
 ## 寬螢幕首頁
 
 0.8.0 APK 內含本車與道路物件模型。舊版 APK 與瀏覽器會從更新後的車機取得模型。畫面依 Android 實際提供的視窗排版，1920 × 720 是參考尺寸，原車螢幕解析度不一定等於 App 可用尺寸。
