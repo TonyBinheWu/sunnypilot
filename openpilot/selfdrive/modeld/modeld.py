@@ -445,6 +445,9 @@ def main(demo=False):
     small_model.enable_signal_shadow()
   if usbgpu_model_loaded and prepared_standby is None:
     warm_internal_model_from_camera(small_model, vipc_client_main)
+  if usbgpu_model_loaded and isinstance(model, SunnyModelState) and model.springbok:
+    model.configure_camera_warp(stock_standby if stock_standby is not None else small_model)
+    cloudlog.warning(f"Springbok direct camera warp: {model.camera_warp is not None}")
   cloudlog.warning("model startup internal model: %.3fs, loaded=%s", time.monotonic() - phase_start, small_model is not None)
   if model is None:
     model = small_model

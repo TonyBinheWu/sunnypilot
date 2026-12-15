@@ -201,13 +201,19 @@ class Engine:
       raise ValueError('Non-finite driving input')
     if self.guard is not None:
       self.guard.check()
-    self.upload()
-    warped = self.fixed_warp()
+    if inputs.get('springbok_packed') is True:
+      if not self.chestnut or not self.direct:
+        raise ValueError('Packed images require shared Springbok transport')
+      self.image[:] = self.host[:self.image.size]
+    else:
+      self.upload()
+      warped = self.fixed_warp()
+      if self.read_buffer is None:
+        if warped.shape != (2, 6, 128, 256) or warped.dtype != self.new_img.dtype:
+          raise ValueError('Unexpected QCOM warp output')
+        self.image[:packages.HOST_HEADER] = self.host[:packages.HOST_HEADER]
+        self.image[packages.HOST_HEADER:] = np.frombuffer(warped._buffer().as_memoryview(), np.uint8)
     if self.read_buffer is None:
-      if warped.shape != (2, 6, 128, 256) or warped.dtype != self.new_img.dtype:
-        raise ValueError('Unexpected QCOM warp output')
-      self.image[:packages.HOST_HEADER] = self.host[:packages.HOST_HEADER]
-      self.image[packages.HOST_HEADER:] = np.frombuffer(warped._buffer().as_memoryview(), np.uint8)
       self.send()
       warped = self.new_img
     if self.steps[self.phase] is None:

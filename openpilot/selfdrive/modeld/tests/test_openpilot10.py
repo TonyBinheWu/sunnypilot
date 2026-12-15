@@ -394,3 +394,10 @@ def test_springbok_sends_warp_and_rotates_histories(monkeypatch):
   e.reset()
   e.run({}, matrices, context)
   assert calls[-1] == (b, a) and device.synchronize.call_count == 2
+  e.host = np.full_like(e.image, 82)
+  e.run({}, matrices, dict(context, springbok_packed=True))
+  np.testing.assert_array_equal(e.image, e.host)
+  assert e.send.call_count == 5 and e.upload.call_count == e.fixed_warp.call_count == 4
+  e.chestnut = False
+  with pytest.raises(ValueError, match='shared Springbok'):
+    e.run({}, matrices, dict(context, springbok_packed=True))

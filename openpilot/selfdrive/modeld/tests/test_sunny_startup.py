@@ -176,3 +176,19 @@ def test_prime_after_standby_once_or_close(pair, reply):
     with pytest.raises((RuntimeError, TimeoutError)):
       model.prime_after_standby()
     assert model.connection is None and model.shared is None
+
+
+def test_packed_camera_handoff(pair):
+  model, peer, frame = pair
+  model.springbok, model.startup_grace_available = True, False
+
+  def convert(bufs, transforms, shared):
+    assert bufs['img'].data == bytes([3])*4
+    shared[:] = b'prepared'
+
+  model.camera_warp = convert
+  peer.send((True, 'result'))
+  assert frame(3) == 'result'
+  assert peer.recv() == ({}, {'springbok_packed': True})
+  assert model.shared[:] == b'prepared'
+  assert model.completed_frames == 1

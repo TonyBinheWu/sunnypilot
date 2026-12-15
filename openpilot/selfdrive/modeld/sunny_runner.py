@@ -34,10 +34,42 @@ def read_responses(connection, responses):
     responses.put((False, f'sunnypilot worker response failed: {exc!r}'))
 
 
+class SpringbokCameraWarp:
+  """Use the already warmed CD210 camera kernel, never its policy or history."""
+  def __init__(self, warp, size):
+    from tinygrad import Tensor
+    self.warp, self.size = warp, size
+    self.blobs = {}
+    self.matrices = {k: np.zeros((3, 3), np.float32) for k in ('tfm', 'big_tfm')}
+    self.args = {k: Tensor(v, device='NPY').realize() for k, v in self.matrices.items()}
+
+  def __call__(self, bufs, transforms, shared):
+    from tinygrad import Tensor, dtypes
+    frames = {}
+    for name, arg, matrix in (('img', 'frame', 'tfm'), ('big_img', 'big_frame', 'big_tfm')):
+      data = np.frombuffer(bufs[name].data, np.uint8)
+      if data.size != self.size or not np.isfinite(transforms[name]).all():
+        raise ValueError('Invalid Springbok camera input')
+      key = (name, data.ctypes.data)
+      if key not in self.blobs:
+        if len(self.blobs) >= 64:
+          self.blobs.clear()
+        self.blobs[key] = Tensor.from_blob(data.ctypes.data, (self.size,), dtype='uint8', device='QCOM')
+      frames[arg] = self.blobs[key]
+      self.matrices[matrix][:] = transforms[name]
+    image = self.warp(**self.args, **frames)
+    if image.shape != (2, 6, 128, 256) or image.dtype != dtypes.uint8:
+      raise ValueError('Invalid Springbok camera output')
+    # copyout fences the QCOM submission before releasing the VisionIPC pair.
+    with memoryview(shared)[op10.HOST_HEADER:op10.HOST_HEADER + 393216] as output:
+      image._buffer().copyout(output)
+
+
 class SunnyModelState:
   frame_offset = 0
   springbok = False
   completed_frames = 0
+  camera_warp = None
   signal_shadow = None
   sampled_camera = False
   waiting_for_tw_projection = False
@@ -93,6 +125,11 @@ class SunnyModelState:
       raise RuntimeError(result)
     return result
 
+  def configure_camera_warp(self, standby):
+    if (self.springbok and self.dims == (1344, 760) and getattr(standby, 'key', None) == 'cd210'
+        and standby.WARP_DEV == 'QCOM' and not standby.usbgpu):
+      self.camera_warp = SpringbokCameraWarp(standby.warp, get_nv12_info(*self.dims)[3])
+
   def prime_after_standby(self):
     """Refresh cold USB and QCOM queues before accepting any camera input."""
     if not self.prime_pending:
@@ -142,8 +179,12 @@ class SunnyModelState:
         buf = bufs[key]
         if (buf.width, buf.height) != self.dims or buf.stride != self.stride or buf.uv_offset != self.uv_offset:
           raise ValueError('Unexpected NV12 camera layout')
-        data = np.frombuffer(buf.data, np.uint8, count=self.size)
-        np.frombuffer(self.shared, np.uint8, self.size, self.frame_offset + i * self.size)[:] = data
+        if self.camera_warp is None:
+          data = np.frombuffer(buf.data, np.uint8, count=self.size)
+          np.frombuffer(self.shared, np.uint8, self.size, self.frame_offset + i * self.size)[:] = data
+      if self.camera_warp is not None:
+        self.camera_warp(bufs, transforms, self.shared)
+        inputs = dict(inputs, springbok_packed=True)
       self.connection.send((transforms, inputs))
       try:
         if started is None:
