@@ -631,6 +631,12 @@ def main(demo=False):
     camera_age_at_run_ms = (inference_started - meta_main.timestamp_eof * 1e-9) * 1000
     inference_cpu_start = time.thread_time()
     try:
+      if (usbgpu_startup_pending and live_calib_seen and isinstance(model, SunnyModelState)
+          and model.springbok and model.prime_after_standby()):
+        # Discard the pair captured before warmup. Start the live deadline
+        # only on the next synchronized camera pair.
+        last_vipc_frame_id = meta_main.frame_id
+        continue
       if speed_sm is not None and (width := getattr(getattr(model, 'small', model), 'speed_width', 0)):
         speed_sm.update(0)
         inputs['speed_limit'] = speed_input(speed_sm, time.monotonic_ns(), width, vision_only=vision_only)

@@ -37,6 +37,7 @@ def read_responses(connection, responses):
 class SunnyModelState:
   frame_offset = 0
   springbok = False
+  completed_frames = 0
   signal_shadow = None
   sampled_camera = False
   waiting_for_tw_projection = False
@@ -47,6 +48,7 @@ class SunnyModelState:
     entry = catalog.catalog()[key]
     self.usbgpu = entry['big']
     self.springbok = key == op10.SPRINGBOK
+    self.prime_pending = self.springbok
     if parked_test and not self.springbok:
       raise ValueError('Powered Park test only supported for Springbok')
     parked_args = ['--parked-test'] if parked_test else []
@@ -91,6 +93,20 @@ class SunnyModelState:
       raise RuntimeError(result)
     return result
 
+  def prime_after_standby(self):
+    """Refresh cold USB and QCOM queues before accepting any camera input."""
+    if not self.prime_pending:
+      return False
+    try:
+      self.connection.send('prime')
+      if self.receive(.5) != 'primed':
+        raise RuntimeError('Unexpected Springbok startup response')
+    except BaseException:
+      self.close()
+      raise
+    self.prime_pending = False
+    return True
+
   def reset(self):
     if self.drain_deadline is not None:
       self.receive(max(0., self.drain_deadline - time.monotonic()))
@@ -134,7 +150,12 @@ class SunnyModelState:
           result = self.receive(INFERENCE_TIMEOUT)
         else:
           deadline = started + .035
-          result = self.receive(max(0., deadline - time.monotonic()))
+          remaining = deadline - time.monotonic()
+          try:
+            result = self.receive(max(0., remaining))
+          except TimeoutError as exc:
+            raise TimeoutError(f'Springbok 35 ms timeout after {self.completed_frames} frames, '
+                               f'copy and dispatch {(0.035-remaining)*1000:.2f} ms') from exc
           if time.monotonic() > deadline:
             raise TimeoutError('Springbok frame exceeded 35 ms')
       except TimeoutError:
@@ -144,6 +165,8 @@ class SunnyModelState:
         self.drain_deadline = time.monotonic() + STARTUP_DRAIN_TIMEOUT
         log_event('sunny_startup_frame_late', model=self.key)
         return None
+      if self.springbok:
+        self.completed_frames += 1
       if not prepare_only:
         self.startup_grace_available = False
       return None if prepare_only else result

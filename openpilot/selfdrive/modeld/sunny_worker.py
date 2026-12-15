@@ -122,9 +122,23 @@ def main():
       engine.check_cadence(frames, Device['AMD'] if engine.chestnut else None)
     engine.reset()
     conn.send((True, [k for k in ('nav_map', 'navigation') if k in adapter.numpy_inputs]))
+    can_prime = key == op10.SPRINGBOK
     next_report = 0.
     while True:
       cmd = conn.recv()
+      if can_prime and isinstance(cmd, str) and cmd == 'prime':
+        # The initial reset cleared the shared image pair. Only synthetic
+        # inputs enter this pass. Never hand an output or history to modeld.
+        can_prime = False
+        engine.guard.check_at = None
+        for _ in range(2):
+          engine.run(frames, transforms, dummy)
+          if Device['AMD'].error_state.host.view(fmt='q')[0]:
+            raise RuntimeError('AMD fault while priming Springbok')
+        engine.reset()
+        conn.send((True, 'primed'))
+        continue
+      can_prime = False
       if isinstance(cmd, str) and cmd == 'reset':
         engine.reset()
         conn.send((True, None))

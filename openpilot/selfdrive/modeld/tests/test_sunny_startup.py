@@ -159,3 +159,20 @@ def test_springbok_budget_includes_ipc_and_first_frame(pair, monkeypatch, elapse
     assert model.shared is None and model.drain_deadline is None
   else:
     assert frame(1) == 'fresh'
+
+
+@pytest.mark.parametrize('reply', ['primed', 'unexpected', None])
+def test_prime_after_standby_once_or_close(pair, reply):
+  model, peer, _ = pair
+  model.prime_pending = True
+  if reply is not None:
+    peer.send((True, reply))
+  if reply == 'primed':
+    assert model.prime_after_standby()
+    assert peer.recv() == 'prime'
+    assert not model.prime_after_standby()
+    assert not peer.poll()
+  else:
+    with pytest.raises((RuntimeError, TimeoutError)):
+      model.prime_after_standby()
+    assert model.connection is None and model.shared is None
