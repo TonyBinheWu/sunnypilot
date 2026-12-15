@@ -8,6 +8,7 @@
 #include <fcntl.h>
 #include <pthread.h>
 #include <stdint.h>
+#include <stdatomic.h>
 #include <linux/usbdevice_fs.h>
 #include <sys/ioctl.h>
 #include <stdio.h>
@@ -47,13 +48,30 @@ static int64_t now_ns(void) {
   return (int64_t)ts.tv_sec * 1000000000 + ts.tv_nsec;
 }
 
+// Monotonic timestamps are diagnostic only. Neither producer can arm a
+// deadline through these fields or wait for the other to report progress.
+static _Atomic int64_t last_valid, sample_start, io_start, io_end, phase_start;
+static _Atomic int phase, sample_phase, deadline_kind;
+static const char *const phases[] = {"load", "upload", "graph", "readback", "check", "idle"};
+
+void chestnut_phase(int value) {
+  if (value >= 0 && value < 6) {
+    phase_start = now_ns();
+    phase = value;
+  }
+}
+
 static void stop_worker(const char *reason, int64_t elapsed) {
   // Creation is the interlock. A missing or partial diagnostic never permits a restart.
   int fd = open(trip_path, O_CREAT | O_EXCL | O_WRONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK, 0600);
   if (fd >= 0) {
-    char record[192];
-    int n = snprintf(record, sizeof(record), "bridge %s elapsed_us=%lld mv=%d ma=%d fault=%d cutoff_uw=%d\n",
-                     reason, (long long)(elapsed / 1000), sample_mv, sample_ma, sample_fault, cutoff_uw);
+    char record[512];
+    int n = snprintf(record, sizeof(record), "bridge %s elapsed_us=%lld mv=%d ma=%d fault=%d cutoff_uw=%d "
+                     "timer=%s from=%s phase=%s mono_us=%lld phase_us=%lld valid_us=%lld start_us=%lld io_us=%lld done_us=%lld\n",
+                     reason, (long long)(elapsed / 1000), sample_mv, sample_ma, sample_fault, cutoff_uw,
+                     deadline_kind ? "sample" : "gap", phases[sample_phase], phases[phase],
+                     (long long)(now_ns()/1000), (long long)(phase_start/1000), (long long)(last_valid/1000),
+                     (long long)(sample_start/1000), (long long)(io_start/1000), (long long)(io_end/1000));
     if (n > 0 && (size_t)n < sizeof(record)) {
       ssize_t written = write(fd, record, (size_t)n);
       (void)written;
@@ -78,8 +96,9 @@ static void schedule_watch(int priority) {
       pthread_setschedparam(pthread_self(), SCHED_RR, &param)) stop_worker("watchdog scheduling", 0);
 }
 
-static void arm(int64_t until) {
+static void arm(int64_t until, int sample_timer) {
   pthread_mutex_lock(&mutex);
+  deadline_kind = sample_timer;
   deadline = until;
   pthread_cond_signal(&changed);
   pthread_mutex_unlock(&mutex);
@@ -110,9 +129,14 @@ static const char *poll_bridge(int64_t *elapsed) {
   if (start < 0 || (stamp && start - stamp >= gap_ms * 1000000LL)) return "sample gap";
   int64_t limit = start + timeout_ms * 1000000LL;
   if (stamp && stamp + gap_ms * 1000000LL < limit) limit = stamp + gap_ms * 1000000LL;
-  arm(limit);
+  sample_phase = phase;
+  sample_start = start;
+  io_start = io_end = 0;
+  arm(limit, limit == start + timeout_ms * 1000000LL);
   if (flock(lock_fd, LOCK_EX | LOCK_NB)) return "bus busy";
+  io_start = now_ns();
   int n = transfer(bridge, 0xc0, 0xc0, 0, 0, data, sizeof(data), timeout_ms);
+  io_end = now_ns();
   if (flock(lock_fd, LOCK_UN)) return "bus unlock";
   int64_t end = now_ns();
   *elapsed = end - start;
@@ -128,6 +152,8 @@ static const char *poll_bridge(int64_t *elapsed) {
   if (data[4] || mv < min_mv || mv > 16000 || ma <= 0) return "supply fault";
   if ((mv < 12000 ? 12000 : mv) * ma >= cutoff_uw) return "input reserve";
   pthread_mutex_lock(&mutex);
+  last_valid = start;
+  deadline_kind = 0;
   deadline = start + gap_ms * 1000000LL;
   pthread_cond_signal(&changed);
   stamp = start;

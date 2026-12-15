@@ -332,6 +332,7 @@ def send(h,r,b,v,i,x,n,t):
  ma=8000 if test=='watts' else 2200
  x[0],x[1],x[2],x[3],x[4]=mv,mv>>8,ma,ma>>8,int(test=='fault')
  return 3 if test=='short' else 8
+lib.chestnut_phase(2)
 assert lib.chestnut_start(1,send,b'bus-test',test.encode(),11900,100000000,5,50)==0
 time.sleep(.12)
 a,b=c.c_int(),c.c_int()
@@ -345,7 +346,11 @@ os._exit(0)
     assert (tmp_path/case).exists() == (case != 'ok')
     if case == 'delay':
       assert b'deadline overrun' in proc.stderr
-      assert 'fault=-1' in (tmp_path/case).read_text()
+      record = (tmp_path/case).read_text()
+      assert 'fault=-1' in record and 'timer=sample from=graph phase=graph' in record
+      times = {key: int(value) for key, value in (item.split('=') for item in record.split() if '_us=' in item)}
+      assert 0 < times['phase_us'] <= times['start_us'] <= times['io_us'] < times['mono_us']
+      assert times['done_us'] == times['valid_us'] == 0
     if case == 'watts':
       record = (tmp_path/case).read_text()
       assert 'input reserve' in record and 'mv=12500 ma=8000 fault=0 cutoff_uw=100000000' in record

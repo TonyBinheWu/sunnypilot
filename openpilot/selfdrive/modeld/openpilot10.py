@@ -120,6 +120,7 @@ def bind_static(jit, **inputs):
 
 
 class Engine:
+  phase_marker = None
   _road_key, _wide_key = 'img', 'big_img'
 
   def __init__(self, jit, warp, width, height, big, shared, guard):
@@ -133,6 +134,7 @@ class Engine:
     if big and guard is None:
       raise RuntimeError('Springbok requires a power monitor')
     self.chestnut, self.adapter, self.guard = big, self, guard
+    self.phase_marker = getattr(guard, 'phase', None)
     self.parser = Parser()
     self.previous = np.zeros(8, np.float32)
     self.model, self.warp = jit['run'], warp['run']
@@ -232,12 +234,19 @@ class Engine:
         self.image[:packages.HOST_HEADER] = self.host[:packages.HOST_HEADER]
         self.image[packages.HOST_HEADER:] = np.frombuffer(warped._buffer().as_memoryview(), np.uint8)
     if self.read_buffer is None:
+      # Host submission windows only. These do not assert GPU completion.
+      if self.phase_marker is not None:
+        self.phase_marker(1)
       self.send()
       warped = self.new_img
     if self.steps[self.phase] is None:
       self.steps[self.phase] = bind_static(self.model, new_img=warped, output_buffers=self.outputs, **self.inputs, **self.history)
+    if self.phase_marker is not None:
+      self.phase_marker(2)
     self.steps[self.phase]()
     if self.read_buffer is None:
+      if self.phase_marker is not None:
+        self.phase_marker(3)
       copied = self.read()
       if self.cpu_copy is None or self.cpu_copy[0] is not copied:
         self.cpu_copy = copied, copied._buffer()
@@ -246,8 +255,12 @@ class Engine:
     else:
       # Synchronize the QCOM queue and snapshot once. Parser mutates logits.
       raw = np.frombuffer(self.read_buffer.as_memoryview(), np.float32).reshape(1, self.count)
+    if self.phase_marker is not None:
+      self.phase_marker(4)
     if self.guard is not None:
       self.guard.check()
+    if self.phase_marker is not None:
+      self.phase_marker(5)
     snapshot = raw.flatten() if os.getenv('SEND_RAW_PRED') else None
     if self.chestnut and snapshot is None and inputs.get('springbok_heads') is True:
       result = pack_heads(raw, self.count)

@@ -492,6 +492,10 @@ def attach(device, cap, *, expected_direct=None):
       monitor = NativeBridgeWatchdog(usb, link, direct) if expected_direct is not None else BridgeWatchdog(sample, direct)
       guard = PowerGuard(cap, monitor.latest, read_cap, lower_cap, metrics=lambda: smu_metrics(smu), direct=direct)
       guard.link_mbps = link.speed_mbps
+      if expected_direct is not None:
+        guard.phase = monitor.lib.chestnut_phase
+        guard.phase.argtypes = [ctypes.c_int]
+        guard.phase.restype = None
       if expected_direct is None:
         threading.Thread(target=monitor.run, name='chestnut-power', daemon=True).start()
       return guard

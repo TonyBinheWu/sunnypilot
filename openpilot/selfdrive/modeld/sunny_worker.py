@@ -167,7 +167,9 @@ def main():
           # checks before and after each graph remain mandatory if overdue.
           if time.monotonic() + .080 >= engine.guard.check_at and not conn.poll(.001):
             engine.guard.check_at = None
+            engine.phase_marker(4)
             engine.guard.check()
+            engine.phase_marker(5)
         if workload:
           finished = time.monotonic()
           workload.completed(started, finished)
