@@ -401,3 +401,19 @@ def test_springbok_sends_warp_and_rotates_histories(monkeypatch):
   e.chestnut = False
   with pytest.raises(ValueError, match='shared Springbok'):
     e.run({}, matrices, dict(context, springbok_packed=True))
+
+
+def test_springbok_wire_output_matches_full_parser():
+  raw = np.random.default_rng(123).normal(size=(1, 18452)).astype(np.float32)
+  plain = op.decode(op.Parser(), raw.copy(), raw.size)
+  wire = op.pack_heads(raw, raw.size)
+  actual = op.unpack_heads(op.Parser(), wire)
+  assert actual.keys() == plain.keys()
+  for name in plain:
+    np.testing.assert_array_equal(plain[name], actual[name])
+  for bad in (wire[:-1], wire+b'0', None, {}):
+    with pytest.raises(ValueError):
+      op.unpack_heads(op.Parser(), bad)
+  raw[0, -10] = np.nan
+  with pytest.raises(ValueError):
+    op.pack_heads(raw, raw.size)

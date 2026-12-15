@@ -70,6 +70,7 @@ class SunnyModelState:
   springbok = False
   completed_frames = 0
   camera_warp = None
+  compact_parser = None
   signal_shadow = None
   sampled_camera = False
   waiting_for_tw_projection = False
@@ -129,6 +130,9 @@ class SunnyModelState:
     if (self.springbok and self.dims == (1344, 760) and getattr(standby, 'key', None) == 'cd210'
         and standby.WARP_DEV == 'QCOM' and not standby.usbgpu):
       self.camera_warp = SpringbokCameraWarp(standby.warp, get_nv12_info(*self.dims)[3])
+      if not os.getenv('SEND_RAW_PRED'):
+        from openpilot.selfdrive.modeld.parse_model_outputs import Parser
+        self.compact_parser = Parser()
 
   def prime_after_standby(self, bufs, transforms):
     """Refresh idle queues. The discarded camera probe never enters the policy."""
@@ -187,6 +191,8 @@ class SunnyModelState:
       if self.camera_warp is not None:
         self.camera_warp(bufs, transforms, self.shared)
         inputs = dict(inputs, springbok_packed=True)
+        if self.compact_parser is not None:
+          inputs['springbok_heads'] = True
       self.connection.send((transforms, inputs))
       try:
         if started is None:
@@ -199,10 +205,14 @@ class SunnyModelState:
           except TimeoutError as exc:
             raise TimeoutError(f'Springbok 35 ms timeout after {self.completed_frames} frames, '
                                f'copy and dispatch {(0.035-remaining)*1000:.2f} ms') from exc
-          finished = time.monotonic()
+          received = time.monotonic()
+          if self.compact_parser is not None:
+            from openpilot.selfdrive.modeld.openpilot10 import unpack_heads
+            result = unpack_heads(self.compact_parser, result)
+          finished = time.monotonic() if self.compact_parser is not None else received
           if finished > deadline:
             raise TimeoutError(f'Springbok frame exceeded 35 ms after {self.completed_frames} frames, '
-                               f'copy and dispatch {(0.035-remaining)*1000:.2f} ms, total {(finished-started)*1000:.2f} ms')
+                               f'copy and dispatch {(0.035-remaining)*1000:.2f} ms, reply {(received-started)*1000:.2f} ms, total {(finished-started)*1000:.2f} ms')
       except TimeoutError:
         if not self.startup_grace_available:
           raise

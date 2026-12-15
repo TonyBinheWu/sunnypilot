@@ -45,6 +45,21 @@ def decode(parser, raw, count):
   return result
 
 
+def pack_heads(raw, count):
+  # Reject invalid hidden state too, even though only driving heads cross IPC.
+  if raw.shape != (1, count) or raw.dtype != np.float32 or count < sum(HEADS.values()):
+    raise ValueError('Invalid Springbok output layout')
+  validate_compiled_output(raw, count)
+  return raw[0, :sum(HEADS.values())].tobytes()
+
+
+def unpack_heads(parser, payload):
+  width = sum(HEADS.values())
+  if not isinstance(payload, bytes) or len(payload) != width * 4:
+    raise ValueError('Invalid Springbok response')
+  return decode(parser, np.frombuffer(payload, np.float32).copy().reshape(1, width), width)
+
+
 def load(key, width, height, validate_device, shared):
   entry = packages.MODELS[key]
   big = entry['big']
@@ -227,7 +242,10 @@ class Engine:
     if self.guard is not None:
       self.guard.check()
     snapshot = raw.flatten() if os.getenv('SEND_RAW_PRED') else None
-    result = decode(self.parser, raw, self.count)
+    if self.chestnut and snapshot is None and inputs.get('springbok_heads') is True:
+      result = pack_heads(raw, self.count)
+    else:
+      result = decode(self.parser, raw, self.count)
     if snapshot is not None:
       result['raw_pred'] = snapshot
     self.previous[:] = desire

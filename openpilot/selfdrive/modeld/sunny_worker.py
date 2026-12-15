@@ -131,8 +131,8 @@ def main():
         # inputs enter this pass. Never hand an output or history to modeld.
         can_prime = False
         engine.guard.check_at = None
-        for _ in range(2):
-          engine.run(frames, transforms, dummy)
+        for _ in range(3):
+          engine.run(frames, transforms, dict(dummy, springbok_packed=True, springbok_heads=True))
           if Device['AMD'].error_state.host.view(fmt='q')[0]:
             raise RuntimeError('AMD fault while priming Springbok')
         engine.reset()
