@@ -140,3 +140,22 @@ def test_internal_model_never_uses_startup_grace(pair):
   with pytest.raises(TimeoutError):
     frame(1)
   assert model.connection is None
+
+
+@pytest.mark.parametrize('elapsed,late', [(.034, False), (.036, True)])
+def test_springbok_budget_includes_ipc_and_first_frame(pair, monkeypatch, elapsed, late):
+  model, peer, frame = pair
+  model.springbok, model.startup_grace_available = True, False
+  now = iter([1., 1.005, 1.+elapsed])
+  monkeypatch.setattr(runner, 'time', SimpleNamespace(monotonic=lambda: next(now)))
+
+  def result(timeout):
+    assert timeout == pytest.approx(.030)
+    return 'fresh'
+  model.receive = result
+  if late:
+    with pytest.raises(TimeoutError, match='35 ms'):
+      frame(1)
+    assert model.shared is None and model.drain_deadline is None
+  else:
+    assert frame(1) == 'fresh'

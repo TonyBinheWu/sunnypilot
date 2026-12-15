@@ -56,11 +56,13 @@ class Autospeed:
     self.boost.reset()
     self.a_cruise = float(np.clip(accel, ACCEL_MIN, ACCEL_MAX))
 
-  def update(self, model, roll, personality, speed, ceiling, previous, mpc_accel, source, mpc_stop):
+  def update(self, model, roll, personality, speed, ceiling, previous, mpc_accel, source, mpc_stop, *, force_decel=False):
+    if force_decel:
+      ceiling = 0.
     curve = self.curve.update(model, roll)
     scene = self.boost.update(model, speed, personality, model.action.desiredAcceleration + curve,
                               eligible=(curve == 0. and not mpc_stop and speed < ceiling))
-    self.a_cruise = get_cruise_accel(ceiling, speed, self.a_cruise, previous, self.dt)
+    self.a_cruise = get_cruise_accel(ceiling, speed, self.a_cruise, previous, self.dt, force_decel=force_decel)
     accel, source = min(((mpc_accel, source), (self.a_cruise, 'cruise'), (scene, 'e2e')), key=lambda c: c[0])
     stop = mpc_stop or model.action.shouldStop or (speed < .3 and self.a_cruise < .1)
     return float(np.clip(accel, ACCEL_MIN, ACCEL_MAX)), source, stop

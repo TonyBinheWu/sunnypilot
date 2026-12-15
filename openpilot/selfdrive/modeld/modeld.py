@@ -95,7 +95,8 @@ def get_lat_smooth_seconds_dynamic(model_output: dict[str, np.ndarray],
 
 
 def get_action_from_model(model_output: dict[str, np.ndarray], prev_action: log.ModelDataV2.Action,
-                          lat_action_t: float, long_action_t: float, v_ego: float, lat_smooth_seconds: float, vEgoStopping: float) -> log.ModelDataV2.Action:
+                          lat_action_t: float, long_action_t: float, v_ego: float, lat_smooth_seconds: float, vEgoStopping: float,
+                          *, openpilot10: bool = False) -> log.ModelDataV2.Action:
   plan = model_output['plan'][0]
   desired_accel, should_stop, _, desired_velocity_now = get_accel_from_plan(plan[:,Plan.VELOCITY][:,0],
                                                    plan[:,Plan.ACCELERATION][:,0],
@@ -116,7 +117,9 @@ def get_action_from_model(model_output: dict[str, np.ndarray], prev_action: log.
   else:
     desired_accel = model_output['action'][0,1]
     desired_curvature = model_output['action'][0,0] / (max(2.5, v_ego))**2
-    #should_stop = (v_ego < 0.3 and desired_accel < 0.1)
+    if openpilot10:
+      # Keep Carrot's earlier plan stop, and honor the 1.0 action hold before smoothing.
+      should_stop = should_stop or bool(v_ego < .3 and desired_accel < .1)
   if '_sunny_curvature' in model_output and 'action' not in model_output:
     desired_curvature = float(model_output['_sunny_curvature'])
   desired_accel = smooth_value(desired_accel, prev_action.desiredAcceleration, LONG_SMOOTH_SECONDS)
@@ -353,8 +356,8 @@ def main(demo=False):
       for attempt in range(1, init_attempts + 1):
         try:
           if sunny_big:
-            if 'camera_view' in sunny_models.catalog()[sunny_big] and (main_wide_camera or not use_extra_client):
-              raise ValueError("Full View TW requires separate road and wide cameras")
+            if sunny_models.requires_camera_pair(sunny_big) and (main_wide_camera or not use_extra_client):
+              raise ValueError("Selected model requires separate road and wide cameras")
             usbgpu_model = SunnyModelState(vipc_client_main.width, vipc_client_main.height, sunny_big)
             sunny_models.mark_load(True, None)
           elif precompiled:
@@ -414,7 +417,7 @@ def main(demo=False):
     if sunny_small:
       stock_standby = ModelState(vipc_client_main.width, vipc_client_main.height, False, enable_shadow=False)
       try:
-        if 'camera_view' in sunny_models.catalog()[sunny_small] and (main_wide_camera or not use_extra_client):
+        if sunny_models.requires_camera_pair(sunny_small) and (main_wide_camera or not use_extra_client):
           raise ValueError("Selected model requires separate road and wide cameras")
         small_model = SunnyModelState(vipc_client_main.width, vipc_client_main.height, sunny_small)
         warm_internal_model_from_camera(stock_standby, vipc_client_main)
@@ -694,7 +697,8 @@ def main(demo=False):
       else:
         lat_delay_dynamic = sm["liveDelay"].lateralDelay + lat_smooth_seconds_dynamic
 
-      action = get_action_from_model(model_output, prev_action, lat_action_t, long_action_t, v_ego, lat_smooth_seconds_dynamic, vEgoStopping)
+      action = get_action_from_model(model_output, prev_action, lat_action_t, long_action_t, v_ego, lat_smooth_seconds_dynamic, vEgoStopping,
+                                     openpilot10=getattr(model, 'key', None) in sunny_models.op10.MODELS)
       prev_action = action
       fill_model_msg(modelv2_send, model_output, action,
                      publish_state, meta_main.frame_id, meta_extra.frame_id, frame_id,

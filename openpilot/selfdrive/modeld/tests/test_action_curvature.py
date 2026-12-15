@@ -29,7 +29,7 @@ def action_functions():
   return SimpleNamespace(**namespace)
 
 
-def run_action(functions, speed, lateral_accel, smoothing=0.):
+def run_action(functions, speed, lateral_accel, smoothing=0., *, openpilot10=False):
   plan = np.zeros((1, ModelConstants.IDX_N, ModelConstants.PLAN_WIDTH))
   plan[0, :, Plan.VELOCITY][:, 0] = speed
   plan[0, :, Plan.T_FROM_CURRENT_EULER][:, 2] = np.asarray(ModelConstants.T_IDXS) * .02
@@ -38,7 +38,7 @@ def run_action(functions, speed, lateral_accel, smoothing=0.):
   if lateral_accel is not None:
     output['action'] = np.array([[lateral_accel, -.2]])
   previous = SimpleNamespace(desiredCurvature=.007, desiredAcceleration=.1, desiredVelocity=2.)
-  return functions.get_action_from_model(output, previous, .3, .4, speed, smoothing, .05)
+  return functions.get_action_from_model(output, previous, .3, .4, speed, smoothing, .05, openpilot10=openpilot10)
 
 
 @pytest.mark.parametrize('speed', [.301, .5, 1., 1.5, 2., 2.499, 2.5, 3., 10., 30.])
@@ -73,3 +73,9 @@ def test_curvature_is_continuous_at_floor(action_functions):
   before = run_action(action_functions, 2.5 - 1e-8, .1).desiredCurvature
   after = run_action(action_functions, 2.5 + 1e-8, .1).desiredCurvature
   assert abs(after - before) < 1e-9
+
+
+@pytest.mark.parametrize('speed,stop', [(0., True), (.2, True), (.299, True), (.3, False), (30., False)])
+def test_openpilot10_hold_before_smoothing(action_functions, speed, stop):
+  assert run_action(action_functions, speed, .1, openpilot10=True).shouldStop is stop
+  assert run_action(action_functions, speed, .1).shouldStop is (speed < .05)

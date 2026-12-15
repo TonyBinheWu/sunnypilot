@@ -11,8 +11,8 @@ def test_choices_keep_named_aliases_and_freeze_boot(tmp_path, monkeypatch):
   monkeypatch.setenv('CARROT_BIG_MODEL_DIR', str(tmp_path))
   small = [k for k,v in sunny.catalog().items() if not v['big']]
   big = [k for k,v in sunny.catalog().items() if v['big']]
-  assert (len(small), len(big)) == (81,29)
-  assert len({v['sha256'] for v in sunny.catalog().values()}) == 103
+  assert (len(small), len(big)) == (82, 30)
+  assert len({v['sha256'] for v in sunny.catalog().values()}) == 105
   sunny.save('small', small[0])
   sunny.save('big', big[-1])
   sunny.freeze_boot()

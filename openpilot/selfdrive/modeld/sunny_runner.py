@@ -12,7 +12,7 @@ import time
 
 import numpy as np
 
-from openpilot.common import sunny_models as catalog
+from openpilot.common import sunny_models as catalog, openpilot10_models as op10
 from openpilot.selfdrive.modeld.egpu_events import log_event
 from openpilot.system.camerad.cameras.nv12_info import get_nv12_info
 
@@ -35,6 +35,8 @@ def read_responses(connection, responses):
 
 
 class SunnyModelState:
+  frame_offset = 0
+  springbok = False
   signal_shadow = None
   sampled_camera = False
   waiting_for_tw_projection = False
@@ -44,21 +46,26 @@ class SunnyModelState:
   def __init__(self, width, height, key):
     entry = catalog.catalog()[key]
     self.usbgpu = entry['big']
-    self.startup_grace_available = self.usbgpu
+    self.springbok = key == op10.SPRINGBOK
+    self.startup_grace_available = self.usbgpu and not self.springbok
     self.drain_deadline = None
     # The selector remembers the chosen label. The worker and modelV2 report the model actually loaded.
     self.key = entry.get('source_key', key)
     self.sampled_camera = 'camera_view' in entry
-    self.waiting_for_tw_projection = self.sampled_camera
+    self.waiting_for_tw_projection = self.sampled_camera or key in op10.MODELS
     self.speed_width = entry.get('speed_width', 0)
     self.projection_start = None
     self.process = self.shared = self.connection = None
-    self.stride, y_height, _, self.size = get_nv12_info(width, height)
+    self.stride, y_height, uv_height, self.size = get_nv12_info(width, height)
+    if key in op10.MODELS:
+      self.frame_offset = op10.HOST_HEADER
+      self.size = self.stride * (y_height + uv_height)
     self.dims, self.uv_offset = (width, height), self.stride * y_height
     try:
       with tempfile.TemporaryFile() as f:
-        f.truncate(self.size * 2)
-        self.shared = mmap.mmap(f.fileno(), self.size * 2)
+        length = self.frame_offset + self.size * 2
+        f.truncate(length)
+        self.shared = mmap.mmap(f.fileno(), length)
         a, b = socket.socketpair()
         with a, b:
           self.connection = Connection(a.detach())
@@ -87,19 +94,20 @@ class SunnyModelState:
       self.drain_deadline = None
     self.connection.send('reset')
     self.receive(2)
-    if self.sampled_camera:
+    if self.sampled_camera or self.frame_offset:
       self.waiting_for_tw_projection = True
       self.projection_start = None
 
   def run(self, bufs, transforms, inputs, prepare_only):
     try:
+      started = time.monotonic() if self.springbok else None
       if self.waiting_for_tw_projection:
         # modeld initializes both transforms to zero before the first calibration message.
         if not all(np.any(transforms[k]) for k in self.vision_input_names):
           if self.projection_start is None:
             self.projection_start = time.monotonic()
           if time.monotonic() - self.projection_start >= 2.:
-            raise TimeoutError('Full View TW missing camera calibration')
+            raise TimeoutError('Selected model missing camera calibration')
           return None
         self.waiting_for_tw_projection = False
       if self.drain_deadline is not None:
@@ -116,10 +124,16 @@ class SunnyModelState:
         if (buf.width, buf.height) != self.dims or buf.stride != self.stride or buf.uv_offset != self.uv_offset:
           raise ValueError('Unexpected NV12 camera layout')
         data = np.frombuffer(buf.data, np.uint8, count=self.size)
-        np.frombuffer(self.shared, np.uint8, self.size, i * self.size)[:] = data
+        np.frombuffer(self.shared, np.uint8, self.size, self.frame_offset + i * self.size)[:] = data
       self.connection.send((transforms, inputs))
       try:
-        result = self.receive(INFERENCE_TIMEOUT)
+        if started is None:
+          result = self.receive(INFERENCE_TIMEOUT)
+        else:
+          deadline = started + .035
+          result = self.receive(max(0., deadline - time.monotonic()))
+          if time.monotonic() > deadline:
+            raise TimeoutError('Springbok frame exceeded 35 ms')
       except TimeoutError:
         if not self.startup_grace_available:
           raise

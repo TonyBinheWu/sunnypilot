@@ -13,7 +13,7 @@ import uuid
 import zipfile
 from functools import lru_cache
 
-from openpilot.common import big_model_catalog as library
+from openpilot.common import big_model_catalog as library, openpilot10_models as op10
 from openpilot.common.model_download import copy_download, notify
 
 # Plain kernels retain their build metadata. The loader uses the tinygrad submodule
@@ -62,7 +62,12 @@ def catalog():
                         'weight_key': ETCW, 'camera_view': 'dual'}
   entries[ETCW_FOVEATED] = {**entries[ETCW], 'name': 'ETCW Driving Foveated TW 2144 (Experimental)',
                             'weight_key': ETCW, 'camera_view': 'etcw2144'}
+  entries.update(op10.MODELS)
   return entries
+
+
+def requires_camera_pair(key):
+  return key in op10.MODELS or 'camera_view' in catalog()[key]
 
 
 def directory():
@@ -106,20 +111,22 @@ def download(url, sha, path, offroad, limit, progress=None, name=None, size=None
     temp.unlink(missing_ok=True)
 
 
-def install_runtime(offroad, progress=None):
-  target = runtime()
+def install_runtime(offroad, progress=None, *, official=False):
+  target = directory() / op10.RUNTIME if official else runtime()
   if (target / 'tinygrad/__init__.py').is_file():
     return
-  ref, sha = RUNTIME_REF, RUNTIME_SHA
+  ref, sha = (op10.RUNTIME, op10.RUNTIME_SHA) if official else (RUNTIME_REF, RUNTIME_SHA)
+  owner = 'tinygrad' if official else 'sunnypilot'
   archive = directory() / (ref + '.zip')
-  download('https://codeload.github.com/sunnypilot/tinygrad/zip/' + ref, sha, archive, offroad, 25 << 20, progress, 'tinygrad.zip')
+  download(f'https://codeload.github.com/{owner}/tinygrad/zip/' + ref, sha, archive, offroad, 25 << 20, progress, 'tinygrad.zip')
   notify(progress, 'installing', 'tinygrad')
   prefix = f'tinygrad-{ref}/'
   with tempfile.TemporaryDirectory(dir=directory()) as tmp:
     dest = Path(tmp) / 'runtime'
     with zipfile.ZipFile(archive) as z:
       for info in z.infolist():
-        if info.is_dir() or not info.filename.startswith(prefix + 'tinygrad/'):
+        if info.is_dir() or not (info.filename.startswith(prefix + 'tinygrad/') or
+                                 (official and info.filename == prefix + 'examples/openpilot/helpers.py')):
           continue
         if not offroad():
           raise ValueError('Installation interrupted')
@@ -279,6 +286,8 @@ def prepare_catalog_model(big, key, offroad, progress=None):
   entry = catalog()[key]
   if entry['big'] != big or not offroad():
     raise ValueError('Park before selecting a model')
+  if key in op10.MODELS:
+    return op10.install(key, offroad, progress)
   install_runtime(offroad, progress)
   for name, (sha, size) in WARPS.items():
     if 'camera_view' not in entry and name.startswith('big_') == big:

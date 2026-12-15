@@ -446,7 +446,7 @@ class LongitudinalPlanner:
       roll = sm['liveParameters'].roll if sm.valid['liveParameters'] else 0.
       output_a_target, self.mpc.source, self.output_should_stop = self.autospeed.update(
         sm['modelV2'], roll, sm['selfdriveState'].personality.raw, v_ego, ceiling, self.output_a_target,
-        output_a_target_mpc, self.mpc.source, output_should_stop_mpc)
+        output_a_target_mpc, self.mpc.source, output_should_stop_mpc, force_decel=force_slow_decel)
       output_v_target_now = min(output_v_target_mpc, ceiling)
       if self.mpc.source == 'e2e':
         output_v_target_now = min(output_v_target_now, output_v_target_now_e2e)

@@ -6,7 +6,7 @@ import sys
 import threading
 import time
 
-from openpilot.common import sunny_models as library
+from openpilot.common import sunny_models as library, openpilot10_models as op10
 
 
 def watch_parent(pid):
@@ -15,7 +15,10 @@ def watch_parent(pid):
   os._exit(1)
 
 
-def load_engine(key, w, h, validate_device=None):
+def load_engine(key, w, h, validate_device=None, *, shared=None):
+  if key in op10.MODELS:
+    from openpilot.selfdrive.modeld.openpilot10 import load
+    return load(key, w, h, validate_device, shared)
   entry = library.catalog()[key]
   model = library.model_file(key)
   big = entry['big']
@@ -61,7 +64,11 @@ def main():
   conn = Connection(int(socket_fd))
   try:
     import numpy as np
-    engine = load_engine(key, int(w), int(h))
+    shared = mmap.mmap(int(file_fd), 0)
+    if key in op10.MODELS:
+      engine = load_engine(key, int(w), int(h), shared=shared)
+    else:
+      engine = load_engine(key, int(w), int(h))
     from tinygrad import Device
     from openpilot.selfdrive.modeld.gpu_workload import GpuWorkload
     workload = GpuWorkload(Device["AMD"], key) if engine.chestnut else None
@@ -69,9 +76,9 @@ def main():
     if 'fidx' in adapter.numpy_inputs:
       from openpilot.common.params import Params
       engine.fidx = library.model_fidx(Params())
-    shared = mmap.mmap(int(file_fd), 0)
-    size = len(shared) // 2
-    frames = {name: np.frombuffer(shared, np.uint8, size, i * size)
+    offset = op10.HOST_HEADER if key in op10.MODELS else 0
+    size = (len(shared) - offset) // 2
+    frames = {name: np.frombuffer(shared, np.uint8, size, offset + i * size)
               for i, name in enumerate((adapter._road_key, adapter._wide_key))}
     # Exercise the selected model's actual output contract before declaring it loadable.
     dummy = {'desire_pulse': np.zeros(8), 'lateral_control_params': np.zeros(2),

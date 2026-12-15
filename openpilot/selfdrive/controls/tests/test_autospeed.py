@@ -81,3 +81,12 @@ def test_cruise_protection_supersedes_scene_and_force_decel():
     forced = get_cruise_accel(0., 25., forced, forced, .05, force_decel=True)
   assert (normal, forced) == (-.5, -1.2)
   assert get_cruise_accel(24., 25., .4, -.4, .05) == pytest.approx(-.44)
+
+
+def test_carrot_force_decel_rejects_boost_and_keeps_lower_mpc():
+  control = Autospeed(.05)
+  for _ in range(60):
+    result = control.update(scene(1.), 0., 0, 30., 35., 0., 1., 'lead0', False, force_decel=True)
+  assert result == (-1.2, 'cruise', False)
+  assert control.boost.bias.x == 0.
+  assert control.update(scene(1.), 0., 0, 30., 35., 0., -2., 'lead0', True, force_decel=True) == (-2., 'lead0', True)
