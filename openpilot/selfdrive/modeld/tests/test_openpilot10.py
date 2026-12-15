@@ -366,7 +366,8 @@ def test_springbok_sends_warp_and_rotates_histories(monkeypatch):
   e.inputs, e.upload, e.model, e.send = {}, Mock(), Mock(), Mock()
   e.count, e.parser = 18452, op.Parser()
   e.read_buffer, e.read = None, Mock()
-  e.read.return_value.numpy.return_value = np.zeros((1, e.count), np.float32)
+  e.cpu_copy = None
+  e.read.return_value._buffer.return_value.as_memoryview.side_effect = lambda: bytearray(e.count*4)
   e.fixed_warp = Mock()
   e.new_img = SimpleNamespace(dtype=np.uint8)
   e.fixed_warp.return_value.shape = (2, 6, 128, 256)

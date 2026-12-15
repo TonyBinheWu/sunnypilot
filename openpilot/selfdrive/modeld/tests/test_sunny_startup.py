@@ -197,6 +197,27 @@ def test_packed_camera_handoff(pair):
   assert model.completed_frames == 1
 
 
+def test_springbok_ring_mapping_bounded(monkeypatch):
+  warp = object.__new__(runner.SpringbokCameraWarp)
+  warp.started, warp.blobs = None, {}
+  now = [10.]
+  monkeypatch.setattr(runner, 'time', SimpleNamespace(monotonic=lambda: now[0]))
+  warp._bind = lambda bufs, transforms: warp.blobs.update(bufs)
+  assert not warp.prepare_ring({1: None, 2: None}, {}, 4)
+  assert not warp.prepare_ring({1: None, 2: None}, {}, 4)
+  assert warp.prepare_ring({3: None, 4: None}, {}, 4)
+  now[0] += 1.
+  assert warp.prepare_ring({}, {}, 36)
+
+
+def test_no_policy_prime_during_camera_mapping(pair):
+  model, peer, _ = pair
+  model.prime_pending = True
+  model.camera_warp = SimpleNamespace(prepare_ring=lambda *args: False)
+  assert model.prime_after_standby({}, {}, 36)
+  assert model.prime_pending and not peer.poll()
+
+
 @pytest.mark.parametrize('paced', [True, False])
 def test_springbok_warmup_does_not_burst(paced):
   from openpilot.selfdrive.modeld.sunny_worker import warmup_passes

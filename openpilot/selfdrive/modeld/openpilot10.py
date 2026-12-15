@@ -81,6 +81,8 @@ def load(key, width, height, validate_device, shared):
     raise RuntimeError('Wrong tinygrad runtime')
   guard = None
   if big:
+    from tinygrad.runtime.ops_amd import AMDDevice
+    AMDDevice.wait_timeout_ms = 3000  # Upstream driver wait. Parent frame deadline remains 35 ms.
     gpu = tinygrad.Device['AMD']
     if (gpu.is_usb() if callable(gpu.is_usb) else gpu.is_usb) is not True:
       raise RuntimeError('Chestnut required')
@@ -145,6 +147,7 @@ class Engine:
     self.history = {k: allocate(v) for k, v in state.items()}
     self.outputs = {k: allocate(v) for k, v in jit['output_specs'].items()}
     self.read = compile_copy(self.outputs['outputs'].to('CPU')) if big else None
+    self.cpu_copy = None
     self.read_buffer = None if big else self.outputs['outputs']._buffer()
     # Four float inputs aligned to 128 bytes, then two padded NV12 images.
     length = packages.HOST_HEADER + 2*frame_size
@@ -235,7 +238,11 @@ class Engine:
       self.steps[self.phase] = bind_static(self.model, new_img=warped, output_buffers=self.outputs, **self.inputs, **self.history)
     self.steps[self.phase]()
     if self.read_buffer is None:
-      raw = self.read().numpy()
+      copied = self.read()
+      if self.cpu_copy is None or self.cpu_copy[0] is not copied:
+        self.cpu_copy = copied, copied._buffer()
+      # Preserve synchronization and a private snapshot before the parser mutates logits.
+      raw = np.frombuffer(self.cpu_copy[1].as_memoryview(), np.float32).reshape(1, self.count)
     else:
       # Synchronize the QCOM queue and snapshot once. Parser mutates logits.
       raw = np.frombuffer(self.read_buffer.as_memoryview(), np.float32).reshape(1, self.count)

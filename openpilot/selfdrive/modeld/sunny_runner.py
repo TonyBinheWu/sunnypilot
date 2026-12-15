@@ -39,12 +39,15 @@ class SpringbokCameraWarp:
   def __init__(self, warp, size):
     from tinygrad import Tensor
     self.warp, self.size = warp, size
-    self.blobs = {}
+    self.blobs, self.calls = {}, {}
+    self.output = None
+    self.started = None
     self.matrices = {k: np.zeros((3, 3), np.float32) for k in ('tfm', 'big_tfm')}
     self.args = {k: Tensor(v, device='NPY').realize() for k, v in self.matrices.items()}
 
-  def __call__(self, bufs, transforms, shared):
-    from tinygrad import Tensor, dtypes
+  def _bind(self, bufs, transforms):
+    from tinygrad import Tensor
+    from openpilot.selfdrive.modeld.openpilot10 import bind_static
     frames = {}
     for name, arg, matrix in (('img', 'frame', 'tfm'), ('big_img', 'big_frame', 'big_tfm')):
       data = np.frombuffer(bufs[name].data, np.uint8)
@@ -53,16 +56,36 @@ class SpringbokCameraWarp:
       key = (name, data.ctypes.data)
       if key not in self.blobs:
         if len(self.blobs) >= 64:
+          self.calls.clear()
           self.blobs.clear()
         self.blobs[key] = Tensor.from_blob(data.ctypes.data, (self.size,), dtype='uint8', device='QCOM')
       frames[arg] = self.blobs[key]
       self.matrices[matrix][:] = transforms[name]
-    image = self.warp(**self.args, **frames)
-    if image.shape != (2, 6, 128, 256) or image.dtype != dtypes.uint8:
-      raise ValueError('Invalid Springbok camera output')
+    pair = tuple(frames.values())
+    if pair not in self.calls:
+      if len(self.calls) >= 64:
+        self.calls.clear()
+      self.calls[pair] = bind_static(self.warp, **self.args, **frames)
+    return self.calls[pair]
+
+  def prepare_ring(self, bufs, transforms, count):
+    # VisionIPC maps each slot lazily. Register only buffers received as a
+    # synchronized pair, before priming the policy. Never wait for a lost slot.
+    if self.started is None:
+      self.started = time.monotonic()
+    self._bind(bufs, transforms)
+    return len(self.blobs) >= count or time.monotonic() - self.started >= 1.
+
+  def __call__(self, bufs, transforms, shared):
+    from tinygrad import dtypes
+    image = self._bind(bufs, transforms)()
+    if self.output is None or self.output[0] is not image:
+      if image.shape != (2, 6, 128, 256) or image.dtype != dtypes.uint8:
+        raise ValueError('Invalid Springbok camera output')
+      self.output = image, image._buffer()
     # copyout fences the QCOM submission before releasing the VisionIPC pair.
     with memoryview(shared)[op10.HOST_HEADER:op10.HOST_HEADER + 393216] as output:
-      image._buffer().copyout(output)
+      self.output[1].copyout(output)
 
 
 class SunnyModelState:
@@ -134,12 +157,17 @@ class SunnyModelState:
         from openpilot.selfdrive.modeld.parse_model_outputs import Parser
         self.compact_parser = Parser()
 
-  def prime_after_standby(self, bufs, transforms):
+  def prime_after_standby(self, bufs, transforms, ring_size=0):
     """Refresh idle queues. The discarded camera probe never enters the policy."""
     if not self.prime_pending:
       return False
     try:
       if self.camera_warp is not None:
+        if ring_size and not self.camera_warp.prepare_ring(bufs, transforms, ring_size):
+          return True
+        if self.compact_parser is not None:
+          from openpilot.selfdrive.modeld.openpilot10 import HEADS, unpack_heads
+          unpack_heads(self.compact_parser, bytes(4 * sum(HEADS.values())))
         self.camera_warp(bufs, transforms, bytearray(op10.HOST_HEADER + 393216))
       self.connection.send('prime')
       if self.receive(.5) != 'primed':

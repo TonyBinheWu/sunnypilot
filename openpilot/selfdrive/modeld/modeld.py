@@ -635,7 +635,7 @@ def main(demo=False):
     inference_cpu_start = time.thread_time()
     try:
       if (usbgpu_startup_pending and live_calib_seen and isinstance(model, SunnyModelState)
-          and model.springbok and model.prime_after_standby(bufs, transforms)):
+          and model.springbok and model.prime_after_standby(bufs, transforms, vipc_client_main.num_buffers + vipc_client_extra.num_buffers)):
         # Discard the pair captured before warmup. Start the live deadline
         # only on the next synchronized camera pair.
         last_vipc_frame_id = meta_main.frame_id

@@ -133,6 +133,10 @@ def main():
     engine.reset()
     conn.send((True, [k for k in ('nav_map', 'navigation') if k in adapter.numpy_inputs]))
     can_prime = key == op10.SPRINGBOK
+    if can_prime:
+      # Match modeld in the separate Springbok interpreter.
+      import gc
+      gc.disable()
     next_report = 0.
     while True:
       cmd = conn.recv()
@@ -161,7 +165,7 @@ def main():
         if key == op10.SPRINGBOK:
           # Refresh SMU/PPT a frame early in the idle interval. Synchronous
           # checks before and after each graph remain mandatory if overdue.
-          if time.monotonic() + .080 >= engine.guard.check_at:
+          if time.monotonic() + .080 >= engine.guard.check_at and not conn.poll(.001):
             engine.guard.check_at = None
             engine.guard.check()
         if workload:
