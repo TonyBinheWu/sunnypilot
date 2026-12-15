@@ -1,4 +1,5 @@
 """Isolated 1.0 driving worker. Packed I/O adapted from commaai/openpilot 5df3948e (MIT)."""
+from functools import partial
 import os
 from pathlib import Path
 import pickle
@@ -90,6 +91,17 @@ def compile_copy(tensor):
   return lambda: captured([], {})
 
 
+def bind_static(jit, **inputs):
+  # The pinned TinyJit normally reconstructs and checks these UOps on every call.
+  # Bind only concrete buffer sets, retaining CapturedJit's alias and queue handling.
+  from tinygrad.engine.jit import _prepare_jit_inputs
+  bufs, values, names, specs = _prepare_jit_inputs((), inputs)
+  captured = jit.captured
+  if values or names != captured.expected_names or specs != captured.expected_input_info:
+    raise ValueError('Unexpected static JIT signature')
+  return lambda: captured(bufs, values)
+
+
 class Engine:
   _road_key, _wide_key = 'img', 'big_img'
 
@@ -116,7 +128,8 @@ class Engine:
 
     self.history = {k: allocate(v) for k, v in state.items()}
     self.outputs = {k: allocate(v) for k, v in jit['output_specs'].items()}
-    self.read = compile_copy(self.outputs['outputs'].to('CPU'))
+    self.read = compile_copy(self.outputs['outputs'].to('CPU')) if big else None
+    self.read_buffer = None if big else self.outputs['outputs']._buffer()
     # Four float inputs aligned to 128 bytes, then two padded NV12 images.
     length = packages.HOST_HEADER + 2*frame_size
     if shared is not None and len(shared) != length:
@@ -125,7 +138,17 @@ class Engine:
     self.host = np.frombuffer(shared, np.uint8) if self.direct else np.zeros(length, np.uint8)
     self.frames = self.host[packages.HOST_HEADER:].reshape(2, frame_size)
     self.device = Tensor(self.host, device='NPY').to(jit['input_specs']['new_img'][2])
-    self.upload = compile_copy(self.device)
+    if big:
+      self.upload = compile_copy(self.device)
+    else:
+      # A QCOM allocation exposes a CPU mapping. Copy only after the prior
+      # synchronized readback, never import a file-backed CPU pointer into KGSL.
+      self.device.realize()
+      mapped = self.device._buffer()._host_mv()
+      if mapped is None:
+        raise ValueError('Scarab requires a host-visible QCOM input buffer')
+      target = np.frombuffer(mapped, np.uint8).reshape(self.host.shape)
+      self.upload = partial(np.copyto, target, self.host)
     self.upload()
     self.numpy_inputs, self.inputs = {}, {}
     for i, (name, shape) in enumerate([('tfm', (2, 3, 3)), ('desire', (8,)), ('traffic_convention', (1, 2)), ('action_t', (1, 2))]):
@@ -136,7 +159,13 @@ class Engine:
     buf = self.device._buffer().view(self.frames.nbytes, packages.HOST_HEADER).ensure_allocated()
     self.warp_inputs = dict(M_inv=self.inputs.pop('tfm'), input_frame=Tensor(UOp.from_buffer(buf, dtypes.uint8)).reshape(self.frames.shape))
 
+    self.fixed_warp = None if big else bind_static(self.warp, **self.warp_inputs)
+    self.steps = [None, None]
+    self.phase = 0
+
   def reset(self):
+    self.steps = [None, None]
+    self.phase = 0
     self.host.fill(0)
     self.previous.fill(0)
     for tensor in self.history.values():
@@ -157,8 +186,16 @@ class Engine:
     if self.guard is not None:
       self.guard.check()
     self.upload()
-    self.model(new_img=self.warp(**self.warp_inputs), output_buffers=self.outputs, **self.inputs, **self.history)
-    raw = self.read().numpy()
+    if self.read_buffer is None:
+      self.model(new_img=self.warp(**self.warp_inputs), output_buffers=self.outputs, **self.inputs, **self.history)
+      raw = self.read().numpy()
+    else:
+      warped = self.fixed_warp()
+      if self.steps[self.phase] is None:
+        self.steps[self.phase] = bind_static(self.model, new_img=warped, output_buffers=self.outputs, **self.inputs, **self.history)
+      self.steps[self.phase]()
+      # Synchronize the QCOM queue and snapshot once. Parser mutates logits.
+      raw = np.frombuffer(self.read_buffer.as_memoryview(), np.float32).reshape(1, self.count)
     if self.guard is not None:
       self.guard.check()
     snapshot = raw.flatten() if os.getenv('SEND_RAW_PRED') else None
@@ -166,6 +203,8 @@ class Engine:
     if snapshot is not None:
       result['raw_pred'] = snapshot
     self.previous[:] = desire
+    if self.read_buffer is not None:
+      self.phase ^= 1
     for name in self.history:
       key = 'next_'+name
       self.history[name], self.outputs[key] = self.outputs[key], self.history[name]

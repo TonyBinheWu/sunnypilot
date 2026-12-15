@@ -174,3 +174,76 @@ def test_missing_loader_cannot_replace_existing_model_choice(tmp_path, monkeypat
   with pytest.raises(ValueError, match='Incomplete'):
     library.select(True, packages.SPRINGBOK, lambda: True)
   assert library.key_for(True) == library.ETCW_DUAL
+
+
+@pytest.mark.parametrize('fault', ['shape', 'dynamic', 'name', None])
+def test_static_binding_rejects_changed_signature(monkeypatch, fault):
+  import sys
+  from types import SimpleNamespace
+  from unittest.mock import Mock
+
+  captured = Mock(expected_names=['img'], expected_input_info=['fixed'])
+  prepare = Mock(return_value=(['buffer'], {'n': 1} if fault == 'dynamic' else {},
+                              ['wrong' if fault == 'name' else 'img'], ['wrong' if fault == 'shape' else 'fixed']))
+  monkeypatch.setitem(sys.modules, 'tinygrad.engine.jit', SimpleNamespace(_prepare_jit_inputs=prepare))
+  jit = SimpleNamespace(captured=captured)
+  if fault:
+    with pytest.raises(ValueError, match='static JIT'):
+      op.bind_static(jit, img=1)
+    captured.assert_not_called()
+  else:
+    execute = op.bind_static(jit, img=1)
+    execute()
+    execute()
+    assert captured.call_count == 2
+    captured.assert_called_with(['buffer'], {})
+  prepare.assert_called_once_with((), {'img': 1})
+
+
+def test_scarab_dispatch_alternates_histories_and_rebinds_after_reset(monkeypatch):
+  from types import SimpleNamespace
+  from unittest.mock import Mock
+
+  engine = object.__new__(op.Engine)
+  engine.direct, engine.guard = True, None
+  engine.host = np.zeros(packages.HOST_HEADER, np.uint8)
+  engine.previous = np.zeros(8, np.float32)
+  engine.numpy_inputs = dict(tfm=np.zeros((2, 3, 3)), desire=np.zeros(8), traffic_convention=np.zeros(2), action_t=np.zeros(2))
+  engine.count, engine.parser = 2580, op.Parser()
+  engine.inputs = {}
+  engine.upload, engine.model = Mock(), Mock()
+  engine.fixed_warp = Mock(return_value='image')
+  engine.history, engine.outputs = {'q': Mock()}, {'next_q': Mock()}
+  engine.read_buffer = SimpleNamespace(as_memoryview=lambda: bytearray(2580*4))
+  a, b = engine.history['q'], engine.outputs['next_q']
+  bindings, calls = [], []
+
+  def bind(jit, new_img, output_buffers, q):
+    out = output_buffers['next_q']
+    bindings.append((q, out))
+    return lambda: calls.append((q, out))
+
+  monkeypatch.setattr(op, 'bind_static', bind)
+  context = dict(desire_pulse=np.zeros(8), action_t=np.zeros(2), traffic_convention=np.array([1., 0.]))
+  matrices = {'img': np.eye(3), 'big_img': np.eye(3)}
+  engine.reset()
+  for _ in range(5):
+    engine.run({}, matrices, context)
+  assert bindings == [(a, b), (b, a)]
+  assert calls == bindings*2 + [(a, b)]
+  engine.reset()
+  engine.run({}, matrices, context)
+  assert len(bindings) == 3 and calls[-1] == bindings[-1] == (b, a)
+  assert engine.fixed_warp.call_count == engine.upload.call_count == 6
+
+
+@pytest.mark.parametrize('gates,dispatched', [([True, False], 0), ([True, True, False], 1)])
+def test_scarab_benchmark_aborts_on_lost_park(monkeypatch, gates, dispatched):
+  from unittest.mock import Mock
+  from tools.dual_track import bench_scarab
+  runner = Mock()
+  monkeypatch.setattr(bench_scarab, 'SunnyModelState', lambda *args: runner)
+  with pytest.raises(RuntimeError, match='Parking state changed'):
+    bench_scarab._run(1344, 760, 3, True, iter(gates).__next__)
+  assert runner.run.call_count == dispatched
+  runner.close.assert_called_once()
