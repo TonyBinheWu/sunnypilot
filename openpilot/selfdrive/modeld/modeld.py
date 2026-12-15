@@ -636,6 +636,8 @@ def main(demo=False):
     try:
       if (usbgpu_startup_pending and live_calib_seen and isinstance(model, SunnyModelState)
           and model.springbok and model.prime_after_standby(bufs, transforms, vipc_client_main.num_buffers + vipc_client_extra.num_buffers)):
+        if not model.prime_pending and model.camera_warp is not None:
+          cloudlog.warning(f"Springbok verified camera lookup: {model.camera_warp.lookup is not None}")
         # Ring registration and the synthetic prime are startup, not live
         # inference. Start normal drop accounting on the next pair. Keep
         # its actual gap for prepare_only and never reset on a live drop.

@@ -210,6 +210,7 @@ def test_springbok_startup_pair_restarts_only_prepublication_accounting():
 def test_springbok_ring_mapping_bounded(monkeypatch):
   warp = object.__new__(runner.SpringbokCameraWarp)
   warp.started, warp.blobs = None, {}
+  warp._prepare_lookup = lambda *args: None
   now = [10.]
   monkeypatch.setattr(runner, 'time', SimpleNamespace(monotonic=lambda: now[0]))
   warp._bind = lambda bufs, transforms: warp.blobs.update(bufs)
@@ -218,6 +219,27 @@ def test_springbok_ring_mapping_bounded(monkeypatch):
   assert warp.prepare_ring({3: None, 4: None}, {}, 4)
   now[0] += 1.
   assert warp.prepare_ring({}, {}, 36)
+
+
+def test_lookup_reuses_only_indices_and_only_with_matching_calibration():
+  import numpy as np
+  warp = object.__new__(runner.SpringbokCameraWarp)
+  tf = {k: np.eye(3, dtype=np.float32) for k in ('img', 'big_img')}
+  warp.size = 3
+  offsets = np.array([[1, 2], [2, 0]], np.intp)
+  signature = warp._signature(tf)
+  output = np.empty((2, 2), np.uint8)
+  pair = dict(img=SimpleNamespace(data=b'abc'), big_img=SimpleNamespace(data=b'xyz'))
+  warp._gather(pair, offsets, output)
+  assert output.tobytes() == b'bczx'
+  pair['img'].data = b'123'
+  warp._gather(pair, offsets, output)
+  assert output.tobytes() == b'23zx'
+  tf['big_img'][0, 0] = np.nextafter(np.float32(1), np.float32(2))
+  assert warp._signature(tf) != signature
+  pair['big_img'].data = b'12'
+  with pytest.raises(ValueError, match='size'):
+    warp._gather(pair, offsets, output)
 
 
 def test_no_policy_prime_during_camera_mapping(pair):

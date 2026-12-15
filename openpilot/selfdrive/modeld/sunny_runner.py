@@ -41,6 +41,7 @@ class SpringbokCameraWarp:
     self.warp, self.size = warp, size
     self.blobs, self.calls = {}, {}
     self.output = None
+    self.lookup = None
     self.started = None
     self.matrices = {k: np.zeros((3, 3), np.float32) for k in ('tfm', 'big_tfm')}
     self.args = {k: Tensor(v, device='NPY').realize() for k, v in self.matrices.items()}
@@ -74,10 +75,56 @@ class SpringbokCameraWarp:
     if self.started is None:
       self.started = time.monotonic()
     self._bind(bufs, transforms)
-    return len(self.blobs) >= count or time.monotonic() - self.started >= 1.
+    if len(self.blobs) < count and time.monotonic() - self.started < 1.:
+      return False
+    self._prepare_lookup(bufs, transforms)
+    return True
+
+  @staticmethod
+  def _signature(transforms):
+    return tuple(np.asarray(transforms[name], dtype=np.float32).reshape(3, 3).tobytes() for name in ('img', 'big_img'))
+
+  def _prepare_lookup(self, bufs, transforms):
+    # CD210 is a nearest-neighbour gather. Ask that exact kernel which
+    # source byte it reads, including lens, UV layout, rounding and clipping.
+    from tinygrad import Tensor
+    if 2 * self.size > 1 << 24:
+      return
+    addresses = np.arange(2 * self.size, dtype=np.uint32).reshape(2, self.size)
+    offsets = np.zeros((2, 196608), np.intp)
+    for shift in (0, 8, 16):
+      pair = {name: Tensor((addresses[i] >> shift).astype(np.uint8), device='QCOM').realize()
+              for i, name in enumerate(('frame', 'big_frame'))}
+      encoded = self.warp(**self.args, **pair).numpy()
+      if encoded.shape != (2, 6, 128, 256) or encoded.dtype != np.uint8:
+        raise ValueError('Invalid Springbok lookup output')
+      offsets |= encoded.reshape(offsets.shape).astype(np.intp) << shift
+    offsets[1] -= self.size
+    if offsets.min() < 0 or offsets.max() >= self.size:
+      raise ValueError('Invalid Springbok lookup bounds')
+    # Compare every byte on the same discarded live pair. Only cache
+    # addresses, never pixels. Avoid slower CPU mappings on some devices.
+    expected = self._bind(bufs, transforms)().numpy().reshape(offsets.shape)
+    actual = np.empty_like(expected)
+    start = time.monotonic()
+    self._gather(bufs, offsets, actual)
+    if time.monotonic() - start < .003 and np.array_equal(expected, actual):
+      self.lookup = self._signature(transforms), offsets, np.empty_like(actual)
+
+  def _gather(self, bufs, offsets, output):
+    for i, name in enumerate(('img', 'big_img')):
+      data = np.frombuffer(bufs[name].data, np.uint8)
+      if data.size != self.size:
+        raise ValueError('Invalid Springbok camera size')
+      np.take(data, offsets[i], out=output[i], mode='clip')
 
   def __call__(self, bufs, transforms, shared):
     from tinygrad import dtypes
+    if self.lookup is not None and self.lookup[0] == self._signature(transforms):
+      output = self.lookup[2]
+      self._gather(bufs, self.lookup[1], output)
+      shared[op10.HOST_HEADER:op10.HOST_HEADER + output.nbytes] = memoryview(output).cast('B')
+      return
     image = self._bind(bufs, transforms)()
     if self.output is None or self.output[0] is not image:
       if image.shape != (2, 6, 128, 256) or image.dtype != dtypes.uint8:
