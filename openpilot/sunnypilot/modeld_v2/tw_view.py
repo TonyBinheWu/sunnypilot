@@ -1,4 +1,6 @@
 """ETCW dual camera sampling. Consume modeld's calibrated matrices including any camera trim."""
+from functools import lru_cache
+
 import numpy as np
 
 from openpilot.common.transformations.model import medmodel_intrinsics
@@ -12,7 +14,7 @@ IMAGE_BYTES = 2 * 6 * 128 * 256
 CENTER = (slice(16, 88), slice(64, 192))
 
 
-def periphery(size, wide, sx, sy, *, fraction=1.):
+def periphery(size, wide, sx, sy, *, fraction=1., horizontal_only=False):
   """Stretch only peripheral pixels. Do not extrapolate past a sensor edge."""
   if not 0 <= fraction <= 1:
     raise ValueError("invalid edge fraction")
@@ -34,15 +36,17 @@ def periphery(size, wide, sx, sy, *, fraction=1.):
     return coord - start * np.maximum(0., (lo-axis)/lo)**2 + end * np.maximum(0., (axis-hi)/(n-1-hi))**2
 
   y, x = CENTER
-  return (spread(sx, w, 2*x.start, 2*x.stop-1, left-256, left-255),
-          spread(sy.T, h, 2*y.start, 2*y.stop-1, top-cy, bottom-(255-cy)).T)
+  expanded = spread(sx, w, 2*x.start, 2*x.stop-1, left-256, left-255)
+  if horizontal_only:
+    return expanded, sy
+  return expanded, spread(sy.T, h, 2*y.start, 2*y.stop-1, top-cy, bottom-(255-cy)).T
 
 
 def side_view(size, wide, sx, sy):
   """Leave all telephoto and vertical geometry unchanged. Expand only peripheral wide columns."""
   if not wide:
     return sx, sy
-  x, _ = periphery(size, wide, sx, sy, fraction=.25)
+  x, _ = periphery(size, wide, sx, sy, fraction=.25, horizontal_only=True)
   return x, sy
 
 
@@ -56,20 +60,25 @@ def dual_view(size, wide, sx, sy):
   # its upper and lower corners as much as the middle of the image.
   if wide:
     return side_view(size, True, sx, sy)
-  x, _ = periphery(size, False, sx, sy, fraction=.125)
-  coupling = PROFILES[size[0]][False][3]
+  x, _ = periphery(size, False, sx, sy, fraction=.125, horizontal_only=True)
+  return sx + (x - sx) * _road_feather(size[0]), sy
+
+
+@lru_cache(maxsize=2)
+def _road_feather(width):
+  coupling = PROFILES[width][False][3]
   rows, cols = np.ogrid[-128:128, -256:256]
   # Restrict the extra road rays to the outer eighths. Keep the same
   # maximum displacement, tapering smoothly to zero at the inner edge.
   t = np.clip((np.abs(cols + .5) - 192.) / 64., 0., 1.)
   feather = np.where(t > 0., (2 * t / (1 + t))**2, 0.)
-  return sx + (x - sx) * (feather * (1 - coupling * (rows / 128.)**2)).astype(np.float32), sy
+  return (feather * (1 - coupling * (rows / 128.)**2)).astype(np.float32)
 
 
 class CameraSampler:
   """Cache only the current pair of transforms. Never reuse a frame or a failed projection."""
   def __init__(self, width, height, *, view='sides', light=False):
-    if view not in ('sides', 'dual', 'foveated', 'stock'):
+    if view not in ('sides', 'dual', 'etcw2144', 'foveated', 'stock'):
       raise ValueError('unknown camera view')
     self.view = view
     self.light = light
@@ -94,16 +103,18 @@ class CameraSampler:
       key = matrix.tobytes()
       if key != self.keys[i]:
         indices, clipped = projection_indices(self.size, bool(i), matrix, True, self.view == 'foveated',
-                                              {'dual': dual_view, 'sides': side_view}.get(self.view))
-        if clipped >= 1. or np.linalg.det(matrix.astype(np.float64)) <= 0:
+                                              {'dual': dual_view, 'sides': side_view}.get(self.view),
+                                              etcw2144=self.view == 'etcw2144')
+        if clipped >= 1. or (self.view == 'etcw2144' and clipped > .1) or np.linalg.det(matrix.astype(np.float64)) <= 0:
           raise ValueError('invalid Full View TW projection')
         if self.light and not i:
           light_matrix = (matrix @ ROAD_FROM_LIGHT).astype(np.float32)
           light_map, clipped = projection_indices(self.size, False, light_matrix, True, False, None)
           if clipped >= 1.:
             raise ValueError('invalid light projection')
-          self.light_map = light_map
-        self.maps[i], self.keys[i] = indices, key
+          self.light_map = light_map.astype(np.intp, copy=False)
+        # Convert offsets only when calibration changes, not on every gather.
+        self.maps[i], self.keys[i] = indices.astype(np.intp, copy=False), key
       images[name] = raw[self.maps[i]]
     if self.light:
       images['light_img'] = frames['img'][self.light_map][None]

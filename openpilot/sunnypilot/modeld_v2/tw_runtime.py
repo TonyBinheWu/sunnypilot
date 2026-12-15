@@ -11,6 +11,12 @@ from openpilot.sunnypilot.modeld_v2.inference import Inference
 from openpilot.sunnypilot.modeld_v2.tw_view import IMAGE_SHAPE, CameraSampler
 
 
+def startup_transforms(size):
+  dc = DEVICE_CAMERAS[SENSORS[size]]
+  return {name: get_warp_matrix(np.zeros(3), camera.intrinsics, wide).astype(np.float32)
+          for name, camera, wide in (('img', dc.fcam, False), ('big_img', dc.ecam, True))}
+
+
 def create_engine(model, entry, width, height, device):
   from openpilot.sunnypilot.modeld_v2.frame_fusion import frame_part
   from openpilot.sunnypilot.modeld_v2.helpers import load_model
@@ -31,8 +37,12 @@ def create_engine(model, entry, width, height, device):
     raise ValueError('incompatible camera profile')
   if 'state_img_q' in specs and specs['state_img_q'][0][-3:] != shape[-3:]:
     raise ValueError('incompatible camera history')
-  if view in ('sides', 'dual') and tuple(jits['output_specs']) != ('outputs', 'next_state_img_q', 'next_state_desire_q', 'next_state_feat_q'):
+  if view in ('sides', 'dual', 'etcw2144') and tuple(jits['output_specs']) != ('outputs', 'next_state_img_q', 'next_state_desire_q', 'next_state_feat_q'):
     raise ValueError('incompatible ETCW graph')
+  if 'fidx' in specs:
+    dims, dtype, target = specs['fidx']
+    if np.dtype(dtype) != np.float32 or target != backend or np.prod(dims) != 1:
+      raise ValueError('incompatible fidx input')
   if 'speed_limit' in specs or entry.get('speed_width'):
     dims, dtype, target = specs['speed_limit']
     if np.dtype(dtype) != np.float32 or target != backend or np.prod(dims) not in (1, 162) or np.prod(dims) != entry['speed_width']:
@@ -47,9 +57,12 @@ class FullViewInference(Inference):
   def __init__(self, adapter, entry, sampler):
     super().__init__(adapter, entry)
     self.sampler = sampler
+    self.sample_ms = 0.
 
   def run(self, frames, transforms, inputs):
+    start = time.monotonic()
     images = self.sampler.sample(frames, transforms)
+    self.sample_ms = (time.monotonic() - start) * 1000
     result = super().run(images, transforms, inputs)
     if 'action' not in result or result['action'].shape != (1, 2):
       raise ValueError('invalid sampled model action')
@@ -58,9 +71,7 @@ class FullViewInference(Inference):
   def check_cadence(self, frames, device):
     # Run after worker warmup and before reset/ready. This is a throughput check,
     # not a substitute for route replay, thermal soak or closed-course validation.
-    dc = DEVICE_CAMERAS[SENSORS[self.sampler.size]]
-    transforms = {name: get_warp_matrix(np.zeros(3), camera.intrinsics, wide).astype(np.float32)
-                  for name, camera, wide in (('img', dc.fcam, False), ('big_img', dc.ecam, True))}
+    transforms = startup_transforms(self.sampler.size)
     inputs = {'desire_pulse': np.zeros(8), 'traffic_convention': np.array([1., 0.]), 'action_t': np.array([.3, .875])}
     self.run(frames, transforms, inputs)
     durations = []

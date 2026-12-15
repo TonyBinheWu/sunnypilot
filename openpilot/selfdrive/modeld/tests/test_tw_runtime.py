@@ -82,3 +82,122 @@ def test_compact_graph_and_native_input_contract():
     for src, dst in zip(orig['args'], merged['args'], strict=True):
       if src.get('input') == image_slot:
         assert dst['offset'] == 512 and dst['nbytes'] == IMAGE_BYTES and dst['buffer'] == len(header['buffers'])-1
+
+
+@pytest.mark.parametrize('size', SENSORS)
+def test_etcw_2144_sampling(size):
+  from openpilot.sunnypilot.modeld_v2.foveation import etcw_grid, grid, projection_indices
+  from openpilot.sunnypilot.modeld_v2.tw_view import IMAGE_SHAPE
+  sampler = CameraSampler(*size, view='etcw2144')
+  frames = {name: np.arange(sampler.length, dtype=np.uint8) for name in ('img', 'big_img')}
+  for rpy in (np.zeros(3), [.01, -.015, .01]):
+    matrices = transforms(size, rpy)
+    outputs = sampler.sample(frames, matrices)
+    actual_pair = np.stack(list(outputs.values()))
+    assert actual_pair.shape == IMAGE_SHAPE
+    replay = CameraWarp(size, rpy, padded=True, expanded=False, etcw2144=True)
+    np.testing.assert_array_equal(actual_pair, replay(*frames.values()))
+    assert sum(a.nbytes for a in outputs.values()) == IMAGE_BYTES
+    for i, name in enumerate(frames):
+      wide = bool(i)
+      x, y = etcw_grid(size[0], wide)
+      assert np.all(np.diff(x, axis=1) > 0) and np.all(np.diff(y, axis=0) > 0)
+      stock, _ = projection_indices(size, wide, matrices[name], True, False, None)
+      actual = sampler.maps[i]
+      np.testing.assert_array_equal(stock[:,16:88,64:192], actual[:,16:88,64:192])
+      assert not np.array_equal(stock, actual)
+      assert actual.min() >= 0 and actual.max() < sampler.length
+      assert actual.dtype == np.intp
+      for axis, full, base in zip((x,y), grid(size[0], wide, compact=True), grid(size[0], wide, False), strict=True):
+        np.testing.assert_allclose(axis[0,0], base[0,0] + (.25 if wide else .125)*(full[0,0]-base[0,0]))
+      with pytest.raises(ValueError, match='conflicting'):
+        projection_indices(size, wide, matrices[name], True, True, None, etcw2144=True)
+    frames['img'] ^= 255
+    again = sampler.sample(frames, matrices)
+    np.testing.assert_array_equal(again['img'], outputs['img'] ^ 255)
+    np.testing.assert_array_equal(again['big_img'], outputs['big_img'])
+
+
+@pytest.mark.parametrize('value,expected', [(1,1), (3,3), (6,6), (7,3), (0,3), (True,3), (None,3)])
+def test_declared_fidx_only(value, expected):
+  from openpilot.common.sunny_models import model_fidx
+  from openpilot.sunnypilot.modeld_v2.inference import Inference
+  class Done(Exception):
+    pass
+  def end():
+    raise Done
+  inputs = {'desire': np.zeros(8), 'action_t': np.zeros((1, 2))}
+  adapter = SimpleNamespace(numpy_inputs=inputs, copy_frames=lambda x: None, _desire_key='desire', _road_key='img',
+                            _wide_key='big_img', is_native=True, _vision_input_names=[], run=end)
+  runner = Inference(adapter, {'generation': 11, 'big': True})
+  runner.fidx = model_fidx(SimpleNamespace(get=lambda key, return_default: value))
+  assert runner.fidx == expected
+  def invoke():
+    runner.run({}, {'img': None, 'big_img': None}, {'desire_pulse': np.zeros(8), 'action_t': [.3, .875]})
+  with pytest.raises(Done):
+    invoke()
+  assert 'fidx' not in inputs
+  inputs['fidx'] = np.zeros((1,1), np.float32)
+  with pytest.raises(Done):
+    invoke()
+  assert inputs['fidx'].item() == expected
+  np.testing.assert_array_equal(inputs['action_t'], [[.3, .875]])
+  inputs['fidx'] = np.zeros(2, np.float32)
+  with pytest.raises(ValueError, match='FIDX'):
+    invoke()
+
+
+@pytest.mark.parametrize('size', SENSORS)
+def test_etcw2144_real_warmup_and_invalid_projection(size):
+  from openpilot.sunnypilot.modeld_v2.tw_runtime import startup_transforms
+  sampler = CameraSampler(*size, view='etcw2144')
+  tf = startup_transforms(size)
+  frames = {name: np.zeros(sampler.length, np.uint8) for name in tf}
+  for _ in range(3):
+    assert sum(x.nbytes for x in sampler.sample(frames, tf).values()) == IMAGE_BYTES
+  # Identity would place a large part of the wide view off the sensor.
+  with pytest.raises(ValueError, match='projection'):
+    sampler.sample(frames, dict(tf, big_img=np.eye(3, dtype=np.float32)))
+  sampler.sample(frames, tf)
+
+
+@pytest.mark.skipif(not os.getenv('ETCW_MODEL'), reason='requires original ETCW file')
+def test_etcw2144_real_packet_and_parser():
+  from openpilot.common import sunny_models
+  from openpilot.sunnypilot.modeld_v2.frame_fusion import frame_part
+  from openpilot.sunnypilot.modeld_v2.helpers import read_parts
+  from openpilot.sunnypilot.modeld_v2.model_adapters import NativeTinygradAdapter
+  from openpilot.sunnypilot.modeld_v2.tw_runtime import startup_transforms
+  from tinygrad import Tensor
+
+  entry = sunny_models.catalog()[sunny_models.ETCW_FOVEATED]
+  path = Path(os.environ['ETCW_MODEL'])
+  assert sunny_models.digest(path) == entry['sha256']
+  parts, extras = read_parts(str(path))
+  header, blob = frame_part(None, parts, extras)['run']
+  assert not {'fidx', 'speed_limit'}.intersection(extras['input_specs'])
+  assert extras['input_specs']['state_img_q'][0] == (2, 5, 6, 128, 256)
+  for group in ('input_specs', 'output_specs'):
+    extras[group] = {k: (shape, dtype, 'CPU') for k, (shape, dtype, _) in extras[group].items()}
+
+  class Reference:
+    input_names = ['host']
+
+    def __call__(self, host, output_buffers, **states):
+      assert host.numel() == IMAGE_BYTES + 512
+      for out, spec in zip(output_buffers.values(), header['check']['outputs'], strict=True):
+        array = np.frombuffer(blob[slice(*spec['data'])], dtype=spec['dtype']).reshape(spec['shape']).copy()
+        out.assign(Tensor(array, device='CPU')).realize()
+
+  size = (1344, 760)
+  sampler = CameraSampler(*size, view=entry['camera_view'])
+  adapter = NativeTinygradAdapter({**extras, 'run': Reference()}, *size, 'CPU', 'CPU', 'CPU', sampled_frame_size=IMAGE_BYTES//2)
+  engine = FullViewInference(adapter, entry, sampler)
+  tf = startup_transforms(size)
+  frames = {k: np.arange(sampler.length, dtype=np.uint8) for k in tf}
+  result = engine.run(frames, tf, dict(desire_pulse=np.zeros(8), action_t=[.3, .875], traffic_convention=[1., 0.]))
+  assert result['action'].shape == (1, 2)
+  reference = CameraWarp(size, np.zeros(3), padded=True, expanded=False, etcw2144=True)
+  assert adapter.frames.tobytes() == reference(*frames.values()).tobytes()
+  engine.reset()
+  assert not adapter.packed_input.any()

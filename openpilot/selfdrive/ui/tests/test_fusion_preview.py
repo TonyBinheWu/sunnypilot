@@ -81,3 +81,19 @@ def test_reject_unknown_artifact_and_loss_of_parking(monkeypatch):
 @pytest.mark.skipif(not os.getenv('FUSION_V2_ZIP'), reason='requires the release asset')
 def test_release_asset():
   preview.verify(Path(os.environ['FUSION_V2_ZIP']).read_bytes())
+
+
+def test_fidx_offroad_only(menu):
+  choices, flags, _ = menu
+  data = {'ModelFidx': 6}
+  choices.params.get = lambda key, return_default: data[key]
+  choices.params.put = lambda key, val, block: data.update({key: val})
+  assert choices.fidx_label() == '6 s'
+  for key in ('IsEngaged', 'IsOnroad'):
+    flags.add(key)
+    choices.next_fidx()
+    assert data['ModelFidx'] == 6
+    flags.remove(key)
+  choices.next_fidx()
+  assert choices.fidx_label() == '1 s'
+  assert (True, sunny.ETCW_FOVEATED, sunny.catalog()[sunny.ETCW_FOVEATED]['name']) in choices.items

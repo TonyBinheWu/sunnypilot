@@ -54,20 +54,46 @@ def grid(width, wide, expanded=True, *, compact=False):
   return gx.astype(np.float32), gy.astype(np.float32)
 
 
-def _indices(size, wide, rpy, padded, expanded, periphery, compact=False):
+@lru_cache(maxsize=4)
+def etcw_grid(width, wide):
+  """Blend PR 2144 rays only outside ETCW's trained central window.
+
+  Keep the horizon and central 256x144 exactly stock. The compact map is
+  evaluated once, not resized from a sampled NV12 image. Limit displacement
+  to 1/8 road and 1/4 wide of the full change, with smooth edge transitions.
+  """
+  x, y = grid(width, wide, False)
+  fx, fy = grid(width, wide, compact=True)
+  def feather(value):
+    t = np.clip(value, 0., 1.)
+    return t*t*(3.-2.*t)
+  dx = feather((np.abs(x-255.5)-127.5)/128.)
+  dy = feather(np.maximum((32.-y)/32., (y-175.)/80.))
+  strength = .25 if wide else .125
+  return x + strength*dx*(fx-x), y + strength*dy*(fy-y)
+
+
+def _indices(size, wide, rpy, padded, expanded, periphery, compact=False, etcw2144=False):
   dc = DEVICE_CAMERAS[SENSORS[size]]
   camera = dc.ecam if wide else dc.fcam
   matrix = get_warp_matrix(rpy, camera.intrinsics, wide).astype(np.float32)
-  return projection_indices(size, wide, matrix, padded, expanded, periphery, compact=compact)
+  return projection_indices(size, wide, matrix, padded, expanded, periphery, compact=compact, etcw2144=etcw2144)
 
 
-def projection_indices(size, wide, matrix, padded, expanded, periphery, *, compact=False):
+def projection_indices(size, wide, matrix, padded, expanded, periphery, *, compact=False, etcw2144=False):
   w, h = size
-  x, y = grid(w, wide, expanded, compact=compact)
+  if etcw2144 and (expanded or compact or periphery is not None):
+    raise ValueError('conflicting camera profiles')
+  x, y = etcw_grid(w, wide) if etcw2144 else grid(w, wide, expanded, compact=compact)
+  if not expanded and not etcw2144:
+    # Separable stock rays: multiply one row and one column, then broadcast.
+    x, y = x[:1], y[:, :1]
   a, b, z = (row[0]*x + row[1]*y + row[2] for row in matrix)
   if not np.isfinite(matrix).all() or np.any(z <= 0):
     raise ValueError("invalid calibration projection")
-  sx, sy = a/z, b/z
+  sx, sy = np.divide(a, z, out=a), np.divide(b, z, out=b)
+  if not np.isfinite(sx).all() or not np.isfinite(sy).all():
+    raise ValueError("nonfinite camera projection")
   if periphery is not None:
     sx, sy = periphery(size, wide, sx, sy)
   clipped = np.mean((sx < 0) | (sx > w-1) | (sy < 0) | (sy > h-1))
@@ -76,7 +102,9 @@ def projection_indices(size, wide, matrix, padded, expanded, periphery, *, compa
   def index(values, length):
     return np.clip(np.rint(values), 0, length - 1).astype(np.int32)
 
-  luma = index(sy, h)*stride + index(sx, w)
+  luma = index(sy, h)
+  luma *= stride
+  luma += index(sx, w)
   uv = (rows + index(sy[::2, ::2]/2, h//2))*stride + 2*index(sx[::2, ::2]/2, w//2)
   # Match the model's four Y planes (00, 10, 01, 11), then interleaved NV12 U/V.
   planes = [luma[j::2, i::2] for i in range(2) for j in range(2)]
@@ -117,7 +145,7 @@ def _chestnut():
 
 class CameraWarp:
   """Build the lookup once per calibration. Works with padded VisionIPC or tight replay NV12."""
-  def __init__(self, size, rpy, *, padded=False, expanded=True, device="NP", periphery=None, compact=False):
+  def __init__(self, size, rpy, *, padded=False, expanded=True, device="NP", periphery=None, compact=False, etcw2144=False):
     if compact and not expanded:
       raise ValueError("compact mapping requires an expanded grid")
     if expanded and periphery is not None:
@@ -131,7 +159,7 @@ class CameraWarp:
       raise ValueError("invalid calibration")
     stride, rows, uv_rows, _ = get_nv12_info(w, h)
     self.length = stride * (rows + uv_rows) if padded else w*h*3//2
-    indices, self.clipped = zip(*(_indices(size, wide, rpy, padded, expanded, periphery, compact) for wide in (False, True)), strict=True)
+    indices, self.clipped = zip(*(_indices(size, wide, rpy, padded, expanded, periphery, compact, etcw2144) for wide in (False, True)), strict=True)
     self.shape = (2, *indices[0].shape)
     self.indices = indices
     self.padded = padded

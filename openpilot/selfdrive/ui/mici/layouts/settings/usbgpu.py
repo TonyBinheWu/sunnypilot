@@ -109,6 +109,10 @@ class UsbGpuLayoutMici(NavScroller):
     self.socket.set_visible(lambda: supply.C4)
     self.socket.set_enabled(ui_state.is_offroad)
     self.socket.set_click_callback(self._edit_socket)
+    self.fidx = BigButton("Model FIDX · ETCW 不適用", self.choices.fidx_label(), scroll=True)
+    self.fidx.set_visible(lambda: self.choices.has_fidx and not self.choices.managing)
+    self.fidx.set_enabled(self.choices._confirmed_offroad)
+    self.fidx.set_click_callback(self.choices.next_fidx)
     self.model_buttons = []
     for big, key, name in self.choices.items:
       button = BigButton(name, "", scroll=True)
@@ -116,7 +120,7 @@ class UsbGpuLayoutMici(NavScroller):
       button.set_enabled(lambda k=key: self.choices.can_choose(k))
       button.set_click_callback(lambda b=big, k=key: self._model_action(b, k))
       self.model_buttons.append((button, big, key))
-    self._scroller.add_widgets([self.downloads, self.socket, self.group_button, self.search, empty, self.role, *(b for b, _, _ in self.model_buttons),
+    self._scroller.add_widgets([self.downloads, self.socket, self.group_button, self.search, empty, self.role, self.fidx, *(b for b, _, _ in self.model_buttons),
                                 UsbGpuInfoLayout(), CheckUsbGpuButton(), compile_button])
 
   def _model_action(self, big, key):
@@ -165,6 +169,7 @@ class UsbGpuLayoutMici(NavScroller):
     self._next_labels = now + .25
     self.group_button.set_value(self.choices.group_text())
     self.downloads.set_value(self.choices.management_text())
+    self.fidx.set_value(self.choices.fidx_label())
     self.search.set_value(self.choices.query or tr("All models"))
     self.role.set_value(self.choices.primary_text())
     for button, big, key in self.model_buttons:

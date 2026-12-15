@@ -22,6 +22,7 @@ LAT2V = 'lat2v'
 ETCW = 'sunny-28-24-b42fec8f40'
 ETCW_TW = f'{ETCW}-tw-sides-v1'
 ETCW_DUAL = f'{ETCW}-tw-dual-v2'
+ETCW_FOVEATED = f'{ETCW}-pr2144-tw-v1'
 ETCW_REVISION = 2
 ETCW_CHOICE = f'{ETCW}-r{ETCW_REVISION}'
 LAT2V_NAME = 'lat2v (Nvidia)'
@@ -41,6 +42,11 @@ WARPS = {
 }
 
 
+def model_fidx(params):
+  value = params.get("ModelFidx", return_default=True)
+  return value if type(value) is int and 1 <= value <= 6 else 3
+
+
 def versioned_label(label, revision):
   family, separator, attribution = label.partition('(')
   return f'{family.rstrip()}-{revision}{separator}{attribution}'
@@ -54,6 +60,8 @@ def catalog():
   entries[ETCW_TW] = {**entries[ETCW], 'name': 'ETCW Driving Full View TW (Experimental)', 'weight_key': ETCW, 'camera_view': 'sides'}
   entries[ETCW_DUAL] = {**entries[ETCW], 'name': 'ETCW Driving Full View TW Dual (Experimental)',
                         'weight_key': ETCW, 'camera_view': 'dual'}
+  entries[ETCW_FOVEATED] = {**entries[ETCW], 'name': 'ETCW Driving Foveated TW 2144 (Experimental)',
+                            'weight_key': ETCW, 'camera_view': 'etcw2144'}
   return entries
 
 

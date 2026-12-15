@@ -8,6 +8,7 @@ from openpilot.sunnypilot.modeld_v2.parse_model_outputs import Parser
 
 class Inference:
   def __init__(self, adapter, entry):
+    self.fidx = 3
     self.adapter = adapter
     self.numpy_inputs = adapter.numpy_inputs
     self.chestnut = entry['big']
@@ -36,6 +37,11 @@ class Inference:
     for key in ('nav_map', 'navigation'):
       if key in self.numpy_inputs:
         self.numpy_inputs[key][:] = inputs.get(key, 0)
+    if 'fidx' in self.numpy_inputs:
+      dest = self.numpy_inputs['fidx']
+      if dest.size != 1 or dest.dtype != np.float32 or type(self.fidx) is not int or not 1 <= self.fidx <= 6:
+        raise ValueError('invalid model FIDX')
+      dest.fill(self.fidx)
     if 'speed_limit' in self.numpy_inputs:
       dest = self.numpy_inputs['speed_limit']
       dest.fill(0.)

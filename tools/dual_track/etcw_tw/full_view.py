@@ -77,12 +77,12 @@ def artifact(path):
   return len(test)
 
 
-def views(size, rpy, device, fraction=1., *, sides_only=False, dual=False):
+def views(size, rpy, device, fraction=1., *, sides_only=False, dual=False, etcw2144=False):
   base = CameraWarp(size, rpy, expanded=False, device=device)
-  if sides_only and dual:
+  if sum((sides_only, dual, etcw2144)) > 1:
     raise ValueError('select one camera profile')
   remap = dual_view if dual else side_view if sides_only else partial(periphery, fraction=fraction)
-  tw = CameraWarp(size, rpy, expanded=False, device=device, periphery=remap)
+  tw = CameraWarp(size, rpy, expanded=False, device=device, periphery=None if etcw2144 else remap, etcw2144=etcw2144)
   if tw.shape != IMAGE or base.shape != IMAGE:
     raise ValueError('unexpected ETCW image layout')
   metrics = {}
@@ -110,7 +110,7 @@ def sample(warp, road, wide):
   return out
 
 
-def evaluate(folders, model, device='NP', count=32, engine=None, per_route=1, fraction=1., *, sides_only=False, dual=False):
+def evaluate(folders, model, device='NP', count=32, engine=None, per_route=1, fraction=1., *, sides_only=False, dual=False, etcw2144=False):
   if not 1 <= count <= 1200-WARMUP or per_route < 0:
     raise ValueError('invalid replay limits')
   _offroad()
@@ -140,7 +140,7 @@ def evaluate(folders, model, device='NP', count=32, engine=None, per_route=1, fr
         _offroad()
         rpy = row[2]
         if previous != rpy:
-          warps, stats = views(size, rpy, device, fraction, sides_only=sides_only, dual=dual)
+          warps, stats = views(size, rpy, device, fraction, sides_only=sides_only, dual=dual, etcw2144=etcw2144)
           previous = rpy
         a, b = read_a(), read_b()
         stock, test = (sample(warp, a, b) for warp in warps)
@@ -157,7 +157,7 @@ def evaluate(folders, model, device='NP', count=32, engine=None, per_route=1, fr
   if not routes:
     raise ValueError('no continuous synchronized Taiwan clips')
   report = dict(totals, experiment=NAME, base=MODEL, segments=sum(routes.values()), routes=len(routes),
-                warp_device=device, sides_only=sides_only, dual=dual, edge_fraction=None if dual else .25 if sides_only else fraction,
+                warp_device=device, sides_only=sides_only, dual=dual, etcw2144=etcw2144, edge_fraction=None if dual or etcw2144 else .25 if sides_only else fraction,
                 image_shape=IMAGE, reference_heads=heads, model_executed=bool(deltas),
                 mean={k: v/totals['pairs'] for k, v in metrics.items()})
   if deltas:
@@ -176,6 +176,7 @@ if __name__ == '__main__':
   parser.add_argument('--per-route', type=int, default=1, help='segments per route, 0 for all')
   parser.add_argument('--device', choices=('NP', 'CUDA', 'QCOM', 'AMD'), default='NP', help='camera sampling backend')
   sampling = parser.add_mutually_exclusive_group()
+  sampling.add_argument('--etcw2144', action='store_true', help='use the ETCW Foveated TW 2144 profile')
   sampling.add_argument('--dual', action='store_true', help='use the TW Dual camera profile')
   sampling.add_argument('--sides-only', action='store_true', help='expand wide horizontal edges only at 25% displacement')
   sampling.add_argument('--edge-fraction', type=float, default=1., help='0 for identical-input control, 1 for full peripheral shift')
@@ -202,5 +203,6 @@ if __name__ == '__main__':
     _offroad()
     _chestnut().check()
   folders = sorted(p.parent for p in args.dataset.glob('*/complete.json'))
-  report = evaluate(folders, args.model, args.device, args.samples, runner, args.per_route, args.edge_fraction, sides_only=args.sides_only, dual=args.dual)
+  report = evaluate(folders, args.model, args.device, args.samples, runner, args.per_route, args.edge_fraction, sides_only=args.sides_only, dual=args.dual,
+                    etcw2144=args.etcw2144)
   print(json.dumps(report, indent=2, allow_nan=False))

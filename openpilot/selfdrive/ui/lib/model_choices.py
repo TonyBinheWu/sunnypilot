@@ -29,6 +29,8 @@ class ModelChoices:
   def __init__(self, offroad, params):
     self.offroad = offroad
     self.params = params
+    # During an update the previous native Params module may still be loaded.
+    self.has_fidx = not hasattr(params, 'all_keys') or any(k in ('ModelFidx', b'ModelFidx') for k in params.all_keys())
     self.items = sunny.model_items()
     dual = next((i for i, (_, key, _) in enumerate(self.items) if key == sunny.ETCW_DUAL), -1)
     self.items.insert(dual + 1, (True, fusion_preview.KEY, tr("Fusion TW v2 · Test only")))
@@ -186,6 +188,13 @@ class ModelChoices:
   def _confirmed_offroad(self):
     return (self.offroad() and self.params.get_bool('IsOffroad') and not self.params.get_bool('IsOnroad')
             and not self.params.get_bool('IsEngaged'))
+
+  def fidx_label(self):
+    return f"{sunny.model_fidx(self.params)} s" if self.has_fidx else "—"
+
+  def next_fidx(self):
+    if self.has_fidx and self._confirmed_offroad():
+      self.params.put("ModelFidx", sunny.model_fidx(self.params) % 6 + 1, block=True)
 
   def group_text(self):
     return (tr("All models"), "carrot-wip", tr("sunnypilot small models"), tr("sunnypilot large models"))[self.group]

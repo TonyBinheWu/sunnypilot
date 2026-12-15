@@ -356,6 +356,7 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"SoundLanguageSetting", {PERSISTENT, STRING, "auto"}},
     {"SoundLanguageVolume", {PERSISTENT, INT, "100"}},
 
+    {"ModelFidx", {PERSISTENT, INT, "3"}},
     {"DrivingSceneView", {PERSISTENT, INT, "-1"}},
     {"DeviceSceneEco", {PERSISTENT, BOOL, "0"}},
     {"DeviceSceneDim", {PERSISTENT, BOOL, "0"}},
