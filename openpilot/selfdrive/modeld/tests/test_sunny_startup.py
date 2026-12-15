@@ -165,16 +165,19 @@ def test_springbok_budget_includes_ipc_and_first_frame(pair, monkeypatch, elapse
 def test_prime_after_standby_once_or_close(pair, reply):
   model, peer, _ = pair
   model.prime_pending = True
+  probes = []
+  model.camera_warp = lambda bufs, transforms, slot: probes.append(slot is not model.shared)
   if reply is not None:
     peer.send((True, reply))
   if reply == 'primed':
-    assert model.prime_after_standby()
+    assert model.prime_after_standby({}, {})
     assert peer.recv() == 'prime'
-    assert not model.prime_after_standby()
+    assert not model.prime_after_standby({}, {})
     assert not peer.poll()
+    assert probes == [True]
   else:
     with pytest.raises((RuntimeError, TimeoutError)):
-      model.prime_after_standby()
+      model.prime_after_standby({}, {})
     assert model.connection is None and model.shared is None
 
 

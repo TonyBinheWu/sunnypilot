@@ -130,11 +130,13 @@ class SunnyModelState:
         and standby.WARP_DEV == 'QCOM' and not standby.usbgpu):
       self.camera_warp = SpringbokCameraWarp(standby.warp, get_nv12_info(*self.dims)[3])
 
-  def prime_after_standby(self):
-    """Refresh cold USB and QCOM queues before accepting any camera input."""
+  def prime_after_standby(self, bufs, transforms):
+    """Refresh idle queues. The discarded camera probe never enters the policy."""
     if not self.prime_pending:
       return False
     try:
+      if self.camera_warp is not None:
+        self.camera_warp(bufs, transforms, bytearray(op10.HOST_HEADER + 393216))
       self.connection.send('prime')
       if self.receive(.5) != 'primed':
         raise RuntimeError('Unexpected Springbok startup response')
@@ -197,8 +199,10 @@ class SunnyModelState:
           except TimeoutError as exc:
             raise TimeoutError(f'Springbok 35 ms timeout after {self.completed_frames} frames, '
                                f'copy and dispatch {(0.035-remaining)*1000:.2f} ms') from exc
-          if time.monotonic() > deadline:
-            raise TimeoutError('Springbok frame exceeded 35 ms')
+          finished = time.monotonic()
+          if finished > deadline:
+            raise TimeoutError(f'Springbok frame exceeded 35 ms after {self.completed_frames} frames, '
+                               f'copy and dispatch {(0.035-remaining)*1000:.2f} ms, total {(finished-started)*1000:.2f} ms')
       except TimeoutError:
         if not self.startup_grace_available:
           raise
