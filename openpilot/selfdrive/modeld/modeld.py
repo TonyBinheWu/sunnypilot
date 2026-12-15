@@ -698,7 +698,7 @@ def main(demo=False):
         lat_delay_dynamic = sm["liveDelay"].lateralDelay + lat_smooth_seconds_dynamic
 
       action = get_action_from_model(model_output, prev_action, lat_action_t, long_action_t, v_ego, lat_smooth_seconds_dynamic, vEgoStopping,
-                                     openpilot10=getattr(model, 'key', None) in sunny_models.op10.MODELS)
+                                     openpilot10=action_model_identity(model, 0)[1] in sunny_models.op10.MODELS)
       prev_action = action
       fill_model_msg(modelv2_send, model_output, action,
                      publish_state, meta_main.frame_id, meta_extra.frame_id, frame_id,

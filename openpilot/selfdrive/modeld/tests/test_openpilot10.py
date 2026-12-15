@@ -129,3 +129,29 @@ def test_official_artifacts(key):
     for wrong_device, size in [(not big, frame_size), (big, frame_size + 1)]:
       with pytest.raises(ValueError):
         op.check_specs(jit, warp, wrong_device, size)
+
+
+@pytest.mark.skipif(not os.getenv('OPENPILOT10_FIXTURES'), reason='requires pinned runtime archive')
+def test_official_runtime_install(tmp_path, monkeypatch):
+  root = Path(os.environ['OPENPILOT10_FIXTURES'])
+  monkeypatch.setenv('CARROT_BIG_MODEL_DIR', str(tmp_path))
+  archive = root / 'tg.zip'
+  assert library.digest(archive) == packages.RUNTIME_SHA
+  response = io.BytesIO(archive.read_bytes())
+  response.headers = {'Content-Length': str(archive.stat().st_size)}
+  monkeypatch.setattr(library.urllib.request, 'urlopen', lambda *a, **kw: response)
+  library.install_runtime(lambda: True, official=True)
+  runtime = library.directory() / packages.RUNTIME
+  assert (runtime / 'tinygrad/__init__.py').is_file() and (runtime / 'examples/openpilot/helpers.py').is_file()
+  assert not library.runtime().exists()
+
+
+def test_install_interrupted_selection_unchanged(tmp_path, monkeypatch):
+  monkeypatch.setenv('CARROT_BIG_MODEL_DIR', str(tmp_path))
+  monkeypatch.setattr(library, 'install_runtime', lambda *args, **kwargs: None)
+  monkeypatch.setattr(library, 'download', lambda *args: None)
+  library.save('big', library.ETCW_FOVEATED)
+  parked = iter([True, False])
+  with pytest.raises(ValueError, match='interrupted'):
+    library.select(True, packages.SPRINGBOK, lambda: next(parked))
+  assert library.key_for(True) == library.ETCW_FOVEATED

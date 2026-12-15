@@ -169,6 +169,7 @@ struct OnroadEvent @0xc4fa6047f024e718 {
     pandaCanFault @132;
     stockSccFault @133;
     steeringDisturbance @134;
+    sleepWarning @135;
 
     soundsUnavailableDEPRECATED @47;
   }
@@ -2346,6 +2347,11 @@ struct DriverMonitoringState {
     pose @5 :Pose;
     wheeltouchFallbackPercent @6 :Int8;
     uncertainOffroadAlertPercent @7 :Int8;
+    alwaysOnSleep @8 :AlwaysOnSleep;
+
+    struct AlwaysOnSleep {
+      warning @0 :Bool;
+    }
 
     struct DistractedTypes {
       pose @0: Bool;

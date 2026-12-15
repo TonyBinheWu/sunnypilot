@@ -48,6 +48,7 @@ test('shared tools render both model catalogs without an eGPU and submit the sel
   globalThis.document = {getElementById: () => root, createElement: tag => new Element(tag)};
   const choices = [
     ['cd210', 'CD210', 'small', 'carrot-wip'], ['sunny-s', 'SP small', 'small', 'sunnypilot'],
+    ['scarab', 'Scarab', 'small', 'comma.ai'], ['springbok', 'Springbok', 'large', 'comma.ai'],
     ['n16', 'N16', 'large', 'carrot-wip'], ['lat2v', 'lat2v (Nvidia)', 'large', 'carrot-wip'],
     ['sunny-b', 'SP large', 'large', 'sunnypilot'], ['sunny-r2', 'lat2v-2(Nvidia)', 'large', 'sunnypilot', 'sunny-b'],
   ];
@@ -64,8 +65,8 @@ test('shared tools render both model catalogs without an eGPU and submit the sel
   await renderLibrary({...data, selector});
   const [small, large, primary, scene] = root.querySelectorAll('select');
   assert.deepEqual([small.value, large.value, primary.value, scene.value], ['sunny-s', 'n16', 'auto', -1]);
-  assert.deepEqual(small.children.map(e => e.label), ['carrot-wip (1)', 'sunnypilot (1)']);
-  assert.deepEqual(large.children.map(e => e.children[0].value), ['n16', 'sunny-b']);
+  assert.deepEqual(small.children.map(e => e.label), ['carrot-wip (1)', 'sunnypilot (1)', 'comma.ai (1)']);
+  assert.deepEqual(large.children.map(e => e.children[0].value), ['n16', 'sunny-b', 'springbok']);
   assert.ok(root.children.every(e => !e.textContent?.includes('PhysicalAI-reason-VLA')));
   assert.equal(root.querySelectorAll('option').find(e => e.value === 'sunny-r2').textContent, 'lat2v-2(Nvidia)');
   assert.deepEqual(root.querySelectorAll('select').map(e => e.dataset.field), ['small', 'large', 'primary', 'scene']);

@@ -109,7 +109,8 @@ def build_status_payload(params: Any | None = None) -> dict[str, Any]:
       not sunny_models.internal_primary(True) and _params_bool(params, 'UsbGpuStartupFailed'))
     error_code = 'model_missing' if not installed else 'runtime' if failed else None
     state = 'error' if error_code else 'gpu_warming' if _params_bool(params, 'UsbGpuLoading') else 'installed'
-    return dict(ok=True, available=True, model_id=source_key, model_catalog='sunnypilot', display_name=entry['name'],
+    return dict(ok=True, available=True, model_id=source_key, model_catalog='comma.ai' if boot_key in sunny_models.op10.MODELS else 'sunnypilot',
+                display_name=entry['name'],
                 state=state, compiled=installed, active=False, can_restart=False, engaged=_params_bool(params, 'IsEngaged'),
                 error_code=error_code, recovery={}, rejection={})
 
@@ -207,7 +208,7 @@ def published_status(payload, runtime):
   usb_id = runtime['id'] if runtime and runtime['source'] == 'usbGpu' else ''
   hashed = len(usb_id) in (16, 64) and all(c in '0123456789abcdef' for c in usb_id)
   payload['active'] = bool(usb_id and (usb_id == payload.get('model_id') or (hashed and digest.startswith(usb_id))))
-  if payload.get('model_catalog') == 'sunnypilot':
+  if payload.get('model_catalog') in ('sunnypilot', 'comma.ai'):
     payload['alternate_source'] = runtime['source'] if runtime and not payload['active'] else None
     if payload['active']:
       payload.update(state='installed', error_code=None)
@@ -230,7 +231,7 @@ async def api_status(request: web.Request) -> web.Response:
   selector['job'] = request.app[driving_models.PREPARATION].job
   payload = await asyncio.to_thread(build_status_payload)
   selector['runtime'] = published_status(payload, request.app[driving_models.PUBLISHED_MODEL].read(selector['offroad']))
-  if payload.get('model_catalog') == 'sunnypilot' and payload.get('error_code') == 'model_missing':
+  if payload.get('model_catalog') in ('sunnypilot', 'comma.ai') and payload.get('error_code') == 'model_missing':
     selector['missing_large_model'] = selector['boot']['large']
   return web.json_response({**payload, 'jetlink': jetlink_diagnostics(),
                             'library': {**library, 'selector': selector}}, headers={'Cache-Control': 'no-store'})

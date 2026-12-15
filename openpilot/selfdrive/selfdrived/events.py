@@ -599,6 +599,14 @@ EVENTS: dict[int, dict[str, Alert | AlertCallbackType]] = {
                         VisualAlert.none, AudibleAlert.systemReady, 0.2),
   },
 
+  EventName.sleepWarning: {
+    ET.PERMANENT: Alert(
+      "Pay Attention",
+      "Sleep Detected",
+      AlertStatus.userPrompt, AlertSize.full,
+      Priority.HIGH, VisualAlert.none, AudibleAlert.prompt, 3.),
+  },
+
   EventName.driverDistracted1: {
     ET.PERMANENT: Alert(
       "Pay Attention",

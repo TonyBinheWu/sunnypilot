@@ -177,6 +177,7 @@ jobs:
         run: >-
           python -m pytest -o addopts='' -q
           openpilot/selfdrive/modeld/tests/test_openpilot10.py
+          openpilot/selfdrive/monitoring/test_sleep_warning.py
           openpilot/selfdrive/modeld/tests/test_action_curvature.py
           openpilot/selfdrive/modeld/tests/test_sunny_selector_assist.py
           openpilot/selfdrive/controls/tests/test_autospeed.py
@@ -422,4 +423,4 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: '24'
-      - run: node --test openpilot/selfdrive/carrot/web/tests/bluetooth_mapping.test.mjs openpilot/selfdrive/carrot/web/tests/egpu_model.test.mjs openpilot/selfdrive/carrot/web/tests/viewport_keyboard.test.mjs openpilot/selfdrive/carrot/web/tests/settings_parent_navigation.test.mjs
+      - run: node --test openpilot/selfdrive/carrot/web/tests/model_library.test.mjs openpilot/selfdrive/carrot/web/tests/bluetooth_mapping.test.mjs openpilot/selfdrive/carrot/web/tests/egpu_model.test.mjs openpilot/selfdrive/carrot/web/tests/viewport_keyboard.test.mjs openpilot/selfdrive/carrot/web/tests/settings_parent_navigation.test.mjs

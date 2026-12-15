@@ -112,7 +112,7 @@ async def catalog(_request):
   rows = []
   for big, key, name in sunny_models.model_items():
     row = {'id': key, 'name': name, 'size': 'large' if big else 'small',
-           'source': 'sunnypilot' if key in entries else 'carrot-wip'}
+           'source': 'comma.ai' if key in sunny_models.op10.MODELS else 'sunnypilot' if key in entries else 'carrot-wip'}
     if source_key := entries.get(key, {}).get('source_key'):
       row['source_model'] = source_key
     rows.append(row)

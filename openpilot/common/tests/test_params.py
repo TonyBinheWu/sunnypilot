@@ -8,6 +8,7 @@ import uuid
 from pathlib import Path
 
 from openpilot.common.params import Params, ParamKeyFlag, UnknownKeyName
+from openpilot.common.recommended_settings import fill_missing
 
 
 @pytest.mark.parametrize("saved", [None, 0, 1])
@@ -16,10 +17,10 @@ def test_always_lateral_manager_preserves_existing_default_and_saved_choice(tmp_
   if saved is not None:
     params.put("AlwaysLateral", saved)
   manager = Path(__file__).resolve().parents[2] / "system/manager/manager.py"
-  tree = ast.parse(manager.read_text())
+  tree = ast.parse(manager.read_text(encoding="utf-8"))
   init = next(node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name == "manager_init")
-  defaults = next(node for node in init.body if isinstance(node, ast.For) and ast.unparse(node.iter) == "params.all_keys()")
-  exec(compile(ast.Module(body=[defaults], type_ignores=[]), str(manager), "exec"), {"params": params})
+  assert any(isinstance(node, ast.Expr) and ast.unparse(node.value) == "fill_missing(params)" for node in init.body)
+  fill_missing(params)
   assert params.get("AlwaysLateral") == (1 if saved is None else saved)
 
 

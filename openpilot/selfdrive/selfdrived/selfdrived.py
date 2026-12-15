@@ -291,6 +291,10 @@ class SelfdriveD:
         self.events.add(EventName.tooDistracted)
       # Alerts
       vision_dm = self.sm['driverMonitoringState'].activePolicy == MonitoringPolicy.vision
+      dm = self.sm['driverMonitoringState']
+      if (vision_dm and dm.alertLevel == AlertLevel.none and self.sm.updated['driverMonitoringState'] and
+          self.sm.all_checks(['driverMonitoringState']) and dm.visionPolicyState.alwaysOnSleep.warning):
+        self.events.add(EventName.sleepWarning)
       if self.sm['driverMonitoringState'].alertLevel == AlertLevel.one:
         self.events.add(EventName.driverDistracted1 if vision_dm else EventName.driverUnresponsive1)
       elif self.sm['driverMonitoringState'].alertLevel == AlertLevel.two:

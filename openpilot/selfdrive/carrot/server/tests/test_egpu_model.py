@@ -677,6 +677,8 @@ def test_web_model_selector_without_egpu(feature, monkeypatch, tmp_path):
       models = (await (await client.get('/api/driving-models/catalog')).json())['models']
       groups = {size: [r['id'] for r in models if r['source'] == 'sunnypilot' and r['size'] == size] for size in ('small', 'large')}
       assert (len(groups['small']), len(groups['large'])) == (81, 29)
+      assert {row['id']: row['size'] for row in models if row['source'] == 'comma.ai'} == {
+        sunny.op10.SCARAB: 'small', sunny.op10.SPRINGBOK: 'large'}
       assert {sunny.ETCW_TW, sunny.ETCW_DUAL, sunny.ETCW_FOVEATED} <= set(groups['large'])
       assert {sunny.catalog()[k]['speed_width'] for k in groups['small'] if 'speed_width' in sunny.catalog()[k]} == {1, 162}
       variant, = [r for r in models if r.get('source_model') == sunny.ETCW]

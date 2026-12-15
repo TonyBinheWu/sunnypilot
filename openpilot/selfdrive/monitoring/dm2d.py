@@ -11,6 +11,7 @@ from openpilot.common.realtime import DT_DMON, Ratekeeper, config_realtime_proce
 from openpilot.selfdrive.monitoring.config import experimental_mode
 from openpilot.selfdrive.carrot.bluetooth.model import CommandReader
 from openpilot.selfdrive.monitoring.dm2 import DriverMonitoring2
+from openpilot.selfdrive.monitoring.sleep_warning import SleepWarning
 from openpilot.selfdrive.monitoring.dm2_cadence import DmRatekeeper
 from openpilot.selfdrive.monitoring.dm2_context import (AutomaticCancelFilter, CameraAvailability, CancelPressSequence,
                                                        InteractionEdges, ObjectObservation, SteeringTouchEvidence, TrafficContext)
@@ -211,6 +212,7 @@ def run_dm2(params, experimental, initial_car_params=None):
   input_sock = messaging.sub_sock('carState', conflate=False)
   control_sock = messaging.sub_sock('carControl', conflate=False)
   dm = new_driver_monitor(params, experimental)
+  sleep = SleepWarning()
   traffic, inputs = TrafficContext(), InteractionEdges()
   cancel_sequence = CancelPressSequence()
   automatic_cancel = AutomaticCancelFilter()
@@ -319,6 +321,7 @@ def run_dm2(params, experimental, initial_car_params=None):
       response = True
       inputs.last_response = now
     if not monitoring_enabled:
+      sleep.reset()
       camera_ok = False
       if demo_mode:
         camera_ok = camera_health.update(now, camera_sample_usable(sm, dm.wheel_on_right, demo=True,
@@ -332,6 +335,7 @@ def run_dm2(params, experimental, initial_car_params=None):
       rk.keep_time()
       continue
     if stationary_pause_eligible(sm, now, demo_mode):
+      sleep.reset()
       # Publish at normal cadence so health/consumer checks keep working. The
       # existing disabled output suppresses DM alerts/HUD/forced deceleration;
       # the monitor itself is retained, with awareness and lockout counts frozen.
@@ -370,6 +374,7 @@ def run_dm2(params, experimental, initial_car_params=None):
                             cs.gearShifter not in (car.CarState.GearShifter.drive, car.CarState.GearShifter.low))
     dm.update_parked_reset(now, parked_reset_eligible(sm, now, demo_mode))
     packet = dm.get_state_packet(valid=valid or (demo_mode and camera_ok))
+    sleep.observe(sm, dm, packet.driverMonitoringState, now, camera_ok and valid and not demo_mode)
     packet.driverMonitoringState.cameraUnavailable = not camera_ok
     packet.driverMonitoringState.dm2Experimental = dm.experimental
     packet.driverMonitoringState.dm2Disabled = False

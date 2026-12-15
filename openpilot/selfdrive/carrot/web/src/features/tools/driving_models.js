@@ -181,6 +181,7 @@ export async function renderDrivingLibrary(root, library) {
     select.disabled = !state.offroad || state.job?.state === "preparing" || (field === "scene" && value == null);
     select.dataset.field = field;
     for (const [group, options] of groups) {
+      if (!options.length) continue;
       const list = group ? document.createElement("optgroup") : select;
       if (group) {
         list.label = group + " (" + options.length + ")";
@@ -202,7 +203,7 @@ export async function renderDrivingLibrary(root, library) {
     root.append(label);
   }
   for (const size of ["small", "large"]) {
-    const groups = ["carrot-wip", "sunnypilot"].map(source => [source, models.filter(m => m.source === source && m.size === size)
+    const groups = ["carrot-wip", "sunnypilot", "comma.ai"].map(source => [source, models.filter(m => m.source === source && m.size === size)
       .map(m => {
         const original = library.models.find(item => item.id === m.id);
         return [m.id, original?.noo ? m.name + " · NOO" : m.name];
