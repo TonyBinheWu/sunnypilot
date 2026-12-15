@@ -19,6 +19,14 @@ class Paired:
     return (float(diff[0]), float(diff[1]), float(np.abs(a['plan'][0, :, 1]-b['plan'][0, :, 1]).mean()),
             float(np.abs(a['lead_prob']-b['lead_prob']).mean()))
 
+  def set_long_time(self, seconds):
+    # Keep lateral timing, desire and traffic convention identical to the baseline experiment.
+    if not np.isfinite(seconds) or seconds <= 0:
+      raise ValueError('invalid longitudinal horizon')
+    action = self.fixed_inputs()['action_t']
+    action[0, 1] = seconds
+    self.fixed['action_t'] = self.upload(action) if isinstance(self, PairedETCW) else action
+
   @staticmethod
   def fixed_inputs():
     # Same non-image conditions on both branches, without a maneuver request.

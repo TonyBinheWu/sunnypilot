@@ -1,4 +1,5 @@
 import json
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -6,7 +7,8 @@ import pytest
 from openpilot.sunnypilot.modeld_v2.foveation import CameraWarp, SENSORS
 from openpilot.system.camerad.cameras.nv12_info import get_nv12_info
 from .full_view import side_view
-from .scenes import COUNT, VIEWS, WARMUP, panel, scores, selected_pairs, target
+from .paired import PairedETCW, SceneONNX
+from .scenes import COUNT, VIEWS, WARMUP, panel, scores, selected_pairs, target, vehicle_long_time
 
 
 @pytest.mark.parametrize('size', SENSORS)
@@ -77,3 +79,46 @@ def test_comparison_is_not_a_stock_similarity_ranking():
   pred[-1, 1, 0] = np.nan
   with pytest.raises(ValueError):
     scores(pred, actual)
+
+
+def test_vehicle_timing_contract():
+  def params(delay, valid=True):
+    return SimpleNamespace(which=lambda: 'carParams', valid=valid,
+                           carParams=SimpleNamespace(longitudinalActuatorDelay=delay))
+  assert vehicle_long_time([params(.5), params(.5), params(.7, False)]) == pytest.approx(.875)
+  for stream in ([], [params(.5, False)], [params(.3), params(.5)], [params(-1)], [params(float('nan'))]):
+    with pytest.raises(ValueError):
+      vehicle_long_time(stream)
+
+
+@pytest.mark.parametrize('runner', [SceneONNX, PairedETCW])
+def test_long_time_changes_only_longitudinal_input(runner):
+  engine = runner.__new__(runner)
+  engine.fixed = engine.fixed_inputs()
+  uploaded = []
+  def upload(arr):
+    uploaded.append(arr)
+    return arr.copy()
+  engine.upload = upload
+  engine.set_long_time(.875)
+  assert len(uploaded) == int(runner is PairedETCW)
+  np.testing.assert_allclose(engine.fixed['action_t'], [[.3, .875]])
+  assert engine.fixed['action_t'].dtype == np.float32
+  for key in ('traffic_convention', 'desire'):
+    np.testing.assert_array_equal(engine.fixed[key], engine.fixed_inputs()[key])
+  engine.set_long_time(.3)
+  np.testing.assert_array_equal(engine.fixed['action_t'], engine.fixed_inputs()['action_t'])
+  with pytest.raises(ValueError):
+    engine.set_long_time(float('nan'))
+
+
+def test_long_time_requires_unassisted_interval_from_capture():
+  ms = 1_000_000
+  accel = [(i*ms, i/1000.) for i in range(0, 1100, 10)]
+  controls = [(i*ms, False) for i in range(0, 1100, 10)]
+  assert target((accel, controls), 100*ms, .875) == pytest.approx(.97)
+  for frame in (12, 78, 98):
+    changed = controls.copy()
+    changed[frame] = (frame*10*ms, True)
+    with pytest.raises(ValueError, match='assistance'):
+      target((accel, changed), 100*ms, .875)

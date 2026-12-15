@@ -52,10 +52,22 @@ def references(log_path):
   return sorted(acceleration, key=lambda r: r[0]), sorted(active, key=lambda r: r[0])
 
 
-def target(records, stamp):
-  """Match ETCW action_t = 0.30 s to observed acceleration, with a +/- 25 ms averaging window."""
+def vehicle_long_time(stream):
+  """Static CarParams may be repeated late in a segment. Reject missing or inconsistent values."""
+  delays = {e.carParams.longitudinalActuatorDelay for e in stream if e.which() == 'carParams' and e.valid}
+  if len(delays) != 1:
+    raise ValueError('missing or conflicting longitudinal delay')
+  delay = delays.pop()
+  if not np.isfinite(delay) or delay < 0:
+    raise ValueError('invalid longitudinal delay')
+  # modeld.py long_delay + frame_delay + action_delay (LONG_SMOOTH_SECONDS and 1.5 * DT_MDL).
+  return delay + .3 + 1.5 * .05
+
+
+def target(records, stamp, seconds=.3):
+  """Match the selected ETCW action_t to observed acceleration, with a +/- 25 ms averaging window."""
   accel, control = records
-  t = stamp + 300_000_000
+  t = stamp + round(seconds * 1e9)
   def fresh(rows, first, last):
     i = bisect_left(rows, first, key=lambda r: r[0])
     j = bisect_left(rows, last, key=lambda r: r[0])
@@ -78,13 +90,15 @@ def selected_pairs(rows, first):
   return selected
 
 
-def run_clip(engine, folder, route, first):
+def run_clip(engine, folder, route, first, *, vehicle_timing=False):
   if verify(folder) != route:
     raise ValueError('segment changed')
   path = folder/'rlog.zst'
   rows = selected_pairs(pairs(events(path), with_timing=True), first)
   label = references(path)
-  actual = [target(label, row[7]) for row in rows[WARMUP:]]
+  seconds = vehicle_long_time(events(path)) if vehicle_timing else .3
+  engine.set_long_time(seconds)
+  actual = [target(label, row[7], seconds) for row in rows[WARMUP:]]
   road, wide = folder/'fcamera.hevc', folder/'ecamera.hevc'
   size = dimensions(road)
   if dimensions(wide) != size:
@@ -102,7 +116,7 @@ def run_clip(engine, folder, route, first):
       outputs = [engine.step(i, warp(a, b)) for i, warp in enumerate(warps)]
       if n >= WARMUP:
         predictions.append([[*out['action'][0], *out['lead_prob'].ravel()] for out in outputs])
-  return scores(np.asarray(predictions, np.float64), np.asarray(actual))
+  return scores(np.asarray(predictions, np.float64), np.asarray(actual)), seconds
 
 
 def scores(pred, actual):
@@ -113,11 +127,13 @@ def scores(pred, actual):
                    diff[:, :, 2:].mean(axis=(0, 2)), np.abs(np.diff(pred[:, :, 1], axis=0)).mean(axis=0)], axis=1)
 
 
-def evaluate(engine, clips, split):
+def evaluate(engine, clips, split, *, vehicle_timing=False):
+  horizons = set()
   groups = defaultdict(list)
   for folder, route, kind, role, first in clips:
     if role == split:
-      result = run_clip(engine, folder, route, first)
+      result, seconds = run_clip(engine, folder, route, first, vehicle_timing=vehicle_timing)
+      horizons.add(seconds)
       groups[kind].append(result)
       groups['all'].append(result)
   if not all(groups.get(k) for k in SCENES):
@@ -128,7 +144,8 @@ def evaluate(engine, clips, split):
     improved = (per_clip[:, :, 0] < per_clip[:, :1, 0]).sum(axis=0)
     results[kind] = {'clips': len(values), 'means': dict(zip(VIEWS, per_clip.mean(axis=0).tolist(), strict=True)),
                      'lower_mae_than_stock': dict(zip(VIEWS, improved.tolist(), strict=True))}
-  return {'split': split, 'frames_per_clip': COUNT, 'backend': engine.backend,
+  return {'long_action_seconds': sorted(horizons), 'vehicle_timing': vehicle_timing,
+          'split': split, 'frames_per_clip': COUNT, 'backend': engine.backend,
           'metrics': ['observed_accel_mae', 'lateral_delta_stock', 'lead_delta_stock', 'longitudinal_frame_delta'],
           'scenes': results}
 
@@ -139,6 +156,8 @@ if __name__ == '__main__':
   parser.add_argument('annotations', type=Path)
   parser.add_argument('--model', type=Path, required=True)
   parser.add_argument('--split', choices=SPLITS, required=True)
+  parser.add_argument('--vehicle-long-time', action='store_true',
+                      help='match longitudinal action_t and label time to recorded CarParams plus modeld delays')
   backend = parser.add_mutually_exclusive_group(required=True)
   backend.add_argument('--onnx', type=Path)
   backend.add_argument('--infer-rx9060', action='store_true')
@@ -148,4 +167,4 @@ if __name__ == '__main__':
   from .paired import PairedETCW, SceneONNX
   runner = PairedETCW(args.model) if args.infer_rx9060 else SceneONNX(args.model, args.onnx)
   artifact(args.model)
-  print(json.dumps(evaluate(runner, clips, args.split), allow_nan=False))
+  print(json.dumps(evaluate(runner, clips, args.split, vehicle_timing=args.vehicle_long_time), allow_nan=False))

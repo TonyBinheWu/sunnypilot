@@ -141,6 +141,8 @@ scene = SceneONNX.__new__(SceneONNX)
 scene.__dict__.update(vars(runner))
 scene.reset(4)
 runner.reset(4)
+scene.set_long_time(.875)
+runner.set_long_time(.875)
 for _ in range(3):
   for lane in range(4):
     image = np.roll(frame, 3*lane, axis=-1)
@@ -155,3 +157,30 @@ for size in ((1928, 1208), (1344, 760)):
   result = np.array([runner.compare(a(*raw), b(*raw)) for _ in range(6)])
   assert np.isfinite(result).all() and np.any(result > 0)
 """], check=True, timeout=180)
+
+
+@pytest.mark.skipif(not os.getenv('ETCW_WARP_DIR'), reason='requires both original big driving warp artifacts')
+@pytest.mark.parametrize('size', SENSORS)
+def test_stock_warp_reference(size, monkeypatch):
+  from openpilot.common import sunny_models
+  from openpilot.sunnypilot.modeld_v2 import foveation
+  from openpilot.sunnypilot.modeld_v2.helpers import read_parts
+
+  name = f'big_driving_warp_{size[0]}x{size[1]}_tinygrad.pkl'
+  path = Path(os.environ['ETCW_WARP_DIR']) / name
+  assert (sunny_models.digest(path), path.stat().st_size) == sunny_models.WARPS[name]
+  header, blob = read_parts(str(path))[0]['run']
+
+  def read(spec):
+    return np.frombuffer(blob[slice(*spec['data'])], spec['dtype']).reshape(spec['shape'])
+
+  check = header['check']
+  inputs = {k[0]: read(spec) for k, spec, _ in check['inputs']}
+  # Synthetic projective matrices can have a negative denominator everywhere.
+  # A global sign change preserves every ray without weakening calibration checks.
+  matrices = inputs['M_inv']
+  matrices = matrices * np.sign(matrices[:, 2:3, 2:3])
+  monkeypatch.setattr(foveation, 'get_warp_matrix', lambda rpy, intrinsic, wide: matrices[int(wide)])
+  warp = CameraWarp(size, [0.]*3, padded=True, expanded=False)
+  assert inputs['input_frame'].shape == (2, warp.length)
+  np.testing.assert_array_equal(warp(*inputs['input_frame']), read(check['outputs'][0]))

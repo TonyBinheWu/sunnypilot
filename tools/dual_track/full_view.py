@@ -85,8 +85,11 @@ def pairs(stream, *, with_timing=False):
       history['cal'].append((t, tuple(cal.rpyCalib) if valid else None))
     elif k == 'liveTracks':
       history['tracks'].append((t, radar_points(event)))
-    elif k == 'navInstruction':
-      history['limit'].append((t, event.navInstruction.speedLimit if event.valid else 0.))
+    elif k in ('navInstructionCarrot', 'navInstruction'):
+      msg = getattr(event, k)
+      source = getattr(msg, 'carrotSourceMonoTime', 0) or t
+      limit = msg.speedLimit if event.valid and 0 < t and 0 < msg.speedLimit < 45 else 0.
+      history[k].append((t, (source, limit)))
   if not taiwan:
     return []
   for records in history.values():
@@ -99,8 +102,13 @@ def pairs(stream, *, with_timing=False):
       continue
     cal = latest(history['cal'], stamp, 500_000_000, None)
     if cal is not None:
-      pair = (i, j, cal, abs(a-b), latest(history['tracks'], stamp, 150_000_000, []),
-              latest(history['limit'], stamp, 1_500_000_000, 0.))
+      limit = 0.
+      for provider in ('navInstructionCarrot', 'navInstruction'):
+        source, value = latest(history[provider], stamp, 1_500_000_000, (0, 0.))
+        if value and 0 <= stamp-source <= 1_500_000_000:
+          limit = value
+          break
+      pair = (i, j, cal, abs(a-b), latest(history['tracks'], stamp, 150_000_000, []), limit)
       result.append((*pair, key, stamp) if with_timing else pair)
   return result
 
