@@ -222,6 +222,14 @@ class YoloDetector:
     self.adapt_to_budget = adapt_to_budget
     self.slow_frames = 0
 
+  def set_preview_size(self, reduced):
+    if self.side not in ((256, 160), (192, 128)):
+      raise ValueError("expected YOLOX Nano preview")
+    side = (192, 128) if reduced else (256, 160)
+    if side != self.side:
+      self.grid, self.strides = output_grid(side)
+      self.side = side
+
   def infer(self, image, threshold=None):
     batch = np.ascontiguousarray(image.transpose(2, 0, 1)[None], dtype=np.float32)
     out, = self.session.run(None, {"images": batch})

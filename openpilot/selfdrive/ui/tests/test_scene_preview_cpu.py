@@ -223,3 +223,99 @@ def test_warm_worker_rejects_model_slowdown_and_drops_pending_work(tmp_path, mon
   worker.tick(sm, frame)
   assert worker.submitted == 1 and worker.published == 0 and not preview.PACKET.exists()
   worker.close()
+
+
+@pytest.mark.parametrize('c4', [True, False])
+@pytest.mark.parametrize('duration', [136, 201])
+def test_adaptive_cpu_budget_preserves_guards(monkeypatch, tmp_path, c4, duration):
+  monkeypatch.setattr(preview, 'PACKET', tmp_path/'preview.json')
+  monkeypatch.setattr(preview.time, 'monotonic', lambda: 10.)
+  monkeypatch.setattr(scene_occupancy, 'camera_clock', lambda: 10.)
+  sm = Samples()
+  w = preview.Preview(range(4), c4=c4)
+  w.future = Future()
+  w.dispatch_model_frame = 1
+  w.future.set_result(dict(inference_ms=duration, lens='road', candidates=[('car', (.1, .2, .1, .1))],
+                           calibration=(1.5,), stamp=9.95, eof=9950000000, frame=2))
+  w.tick(sm)
+  assert w.reduced == c4
+  assert w.published == int(duration <= 200)
+  assert w.late_count == int(duration > 200)
+  if c4:
+    assert w.expansion.previous is None and not w.costs
+  if duration > 200:
+    assert w.next_at == 15 and not preview.PACKET.exists()
+
+
+def test_real_preview_session_reuses_both_shapes():
+  from openpilot.selfdrive.ui.onroad.scene_yolox import YoloDetector
+  detector = YoloDetector(side=(256, 160), threshold=.45, adapt_to_budget=True)
+  session = detector.session
+  for reduced, count in ((False, 840), (True, 504), (False, 840)):
+    detector.set_preview_size(reduced)
+    assert detector.session is session and len(detector.grid) == count
+    assert detector.detect(np.zeros((362, 640, 3), np.uint8)) == []
+    assert session.get_providers() == ['CPUExecutionProvider']
+
+
+def test_c4_recovers_size_only_after_fast_results_and_headroom(monkeypatch, tmp_path):
+  monkeypatch.setattr(preview, 'PACKET', tmp_path/'preview.json')
+  monkeypatch.setattr(preview.time, 'monotonic', lambda: 10.)
+  monkeypatch.setattr(scene_occupancy, 'camera_clock', lambda: 10.)
+  sm = Samples()
+  w = preview.Preview(range(4), c4=True)
+  w.select_size(True)
+  w.detect = lambda image: []
+  w.good, w.dispatch_at, w.fast_streak = 4, 9., 3
+  frame = NS(frame=8, name='wide', stamp=9.95, boot_eof=9950000000, calibration=(), image=np.zeros((4, 4, 3)))
+  sm['deviceState'].cpuUsagePercent = [70]*4
+  w.tick(sm, frame)
+  assert w.reduced and not w.submitted
+  sm['deviceState'].cpuUsagePercent = [55]*4
+  w.tick(sm, frame)
+  assert w.reduced and w.reduced_count == w.submitted == 1
+  w.future.result(timeout=2)
+  w.tick(sm)
+  w.fast_streak, w.dispatch_at = 3, 9.
+  sm['deviceState'].cpuUsagePercent = [40]*4
+  w.tick(sm, frame)
+  assert not w.reduced and w.reduced_count == 1 and w.submitted == 2
+  w.future.result(timeout=2)
+  w.close()
+
+
+@pytest.mark.parametrize('c4,usage,main,last,age,elapsed,expected', [
+  (True, 68, .026, 100, .8, .8, True),
+  (False, 68, .026, 100, .8, .8, False),
+  (True, 69, .026, 100, .8, .8, False),
+  (True, 68, .028, 100, .8, .8, False),
+  (True, 68, .026, 140, .8, .8, False),
+  (True, 68, .026, 100, 2.1, 2.2, False),
+  (True, 68, .026, 100, .4, .6, False),
+])
+def test_c4_warm_light_tier(monkeypatch, tmp_path, c4, usage, main, last, age, elapsed, expected):
+  from concurrent.futures import ThreadPoolExecutor
+  monkeypatch.setattr(preview, 'PACKET', tmp_path/'preview.json')
+  monkeypatch.setattr(preview.time, 'monotonic', lambda: 10.)
+  monkeypatch.setattr(scene_occupancy, 'camera_clock', lambda: 10.)
+  sm = Samples()
+  sm['deviceState'].cpuUsagePercent = [usage]*4
+  sm['modelV2'].modelExecutionTime = main
+  w = preview.Preview(range(4), c4=c4)
+  w.detect = lambda im: []
+  w.good, w.last_ms, w.dispatch_at = 12, last, 10.-elapsed
+  frame = NS(frame=8, name='road', stamp=9.95, boot_eof=9950000000, calibration=(), image=np.zeros((4, 4, 3)))
+  w.tick(sm, frame)
+  assert w.pool is None
+  w.pool = ThreadPoolExecutor(max_workers=1)
+  w.recent.append(10.-age)
+  w.overruns = 1
+  w.tick(sm, frame)
+  assert w.submitted == 0
+  w.overruns = 0
+  w.tick(sm, frame)
+  assert bool(w.light_count) == bool(w.submitted) == expected
+  if expected:
+    assert w.interval == .75 and w.reduced
+    w.future.result(timeout=2)
+  w.close()

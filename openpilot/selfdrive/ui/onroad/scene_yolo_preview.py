@@ -26,10 +26,15 @@ def healthy(sm, now):
           and 0 < model.modelExecutionTime <= .035 and model.frameDropPerc == 0)
 
 
-def available(sm, cores, now):
+def headroom(sm, cores, now):
   usage = sm['deviceState'].cpuUsagePercent
-  return (healthy(sm, now) and bool(cores) and max(cores) < len(usage) and all(0 <= usage[c] <= 100 for c in cores)
-          and sum(100-usage[c] for c in cores) >= 150)
+  if not (healthy(sm, now) and cores and min(cores) >= 0 and max(cores) < len(usage) and all(0 <= usage[c] <= 100 for c in cores)):
+    return 0
+  return sum(100-usage[c] for c in cores)
+
+
+def available(sm, cores, now):
+  return headroom(sm, cores, now) >= 150
 
 
 def project_observations(items, lens, calibration, geometry):
@@ -64,8 +69,12 @@ def read_preview(now, boot):
 
 class Preview:
   """One outstanding inference at most. Inherit sceneobjectd's little cores and nice +15."""
-  def __init__(self, cores):
+  def __init__(self, cores, *, c4=False):
     self.cores = tuple(cores)
+    self.c4 = c4
+    self.reduced = False
+    self.fast_streak = self.light_count = 0
+    self.reduced_count = self.late_count = 0
     self.pool = self.future = self.detect = None
     self.disabled = self.discard = False
     self.next_at = self.idle_since = 0.
@@ -80,12 +89,18 @@ class Preview:
     self.dispatch_at = -math.inf
     self.recent = deque(maxlen=48)
     self.interval = .5
-    self.waiting_since = None
 
   def infer(self, image, lens, frame_id, stamp, eof, calibration, geometry=None):
     if self.detect is None:
       from openpilot.selfdrive.ui.onroad.scene_yolox import YoloDetector
-      self.detect = YoloDetector(side=(256, 160), threshold=.45, adapt_to_budget=True).detect
+      detector = YoloDetector(side=(256, 160), threshold=.45, adapt_to_budget=True)
+
+      def detect(bgr):
+        # Only this worker touches the session, and only between requests.
+        detector.set_preview_size(self.reduced)
+        return detector.detect(bgr)
+
+      self.detect = detect
     start = time.monotonic()
     boxes = self.detect(image)
     labels = [kind for kind in LABELS if any(name == kind and all(math.isfinite(v) for v in box) for name, box in boxes)]
@@ -106,6 +121,7 @@ class Preview:
         try:
           status.write_text(json.dumps(dict(at=now, backend='cpu', submitted=self.submitted, published=self.published,
                                             hz_10s=sum(now-10 < t <= now for t in self.recent)/10,
+                                            reduced=self.reduced, reduced_count=self.reduced_count, late_count=self.late_count, light_count=self.light_count,
                                             interval_ms=round(self.interval*1000), last_ms=self.last_ms, disabled=self.disabled, overruns=self.overruns)))
         except OSError:
           pass
@@ -121,13 +137,21 @@ class Preview:
       self.pool.shutdown(wait=False, cancel_futures=True)
     self.pool = self.future = self.detect = None
 
+  def select_size(self, reduced):
+    if self.c4 and self.reduced != reduced:
+      self.reduced = reduced
+      self.fast_streak = self.followups = 0
+      self.costs.clear()
+      # A change in sampling can grow a box even if the object did not move.
+      self.expansion.previous = None
+
   def update(self, sm, frame):
     from openpilot.selfdrive.ui.onroad.scene_occupancy import camera_clock
     now = time.monotonic()
     if not healthy(sm, now):
       self.good = 0
       self.discard = True
-      self.waiting_since = None
+      self.fast_streak = 0
       self.costs.clear()
       self.expansion.previous = None
       # Avoid repeatedly loading ONNX during short CPU spikes. Stop
@@ -158,6 +182,9 @@ class Preview:
         self.expansion.previous = None
         self.costs.clear()
         self.overruns += 1
+        self.late_count += 1
+        self.fast_streak = 0
+        self.select_size(True)
         self.good = 0
         self.next_at = now + 5*self.overruns
         if self.overruns >= 3:
@@ -180,31 +207,48 @@ class Preview:
         self.published += 1
         self.recent.append(now)
         self.costs.append(self.last_ms)
+        self.fast_streak = self.fast_streak + 1 if self.last_ms <= 90 else 0
+        if self.last_ms > 135:
+          self.select_size(True)
       else:
+        self.fast_streak = 0
         self.costs.clear()
     # CPU headroom gates dispatch, not the cheap read of a completed
     # observation. The inference itself can raise the next CPU sample.
-    if (self.good < 3 or frame is None or now < self.next_at or not available(sm, self.cores, now)
+    if (self.good < 3 or frame is None or now < self.next_at
         or not 0 <= now-frame.stamp < .15 or not 0 <= camera_clock()-frame.boot_eof*1e-9 < .15):
       return
     # Speed up only after three timely publications. Reserve two little cores
     # for the faster tier and budget at most 30% of one core using peak time.
-    spare = sum(100-sm['deviceState'].cpuUsagePercent[c] for c in self.cores)
-    self.interval = .5
+    spare = headroom(sm, self.cores, now)
+    light = spare < 150
+    # C4 only: use a warm session for a smaller frame in a quiet model
+    # window. Keep at least 1.25 cores spare before dispatch. No cold load,
+    # retry, burst or long gap qualifies on this budget.
+    if light and not (self.c4 and spare >= 125 and self.good >= 10 and self.pool is not None
+                      and self.recent and now-self.recent[-1] <= 2. and not self.overruns
+                      and 0 < self.last_ms <= 135 and sm['modelV2'].modelExecutionTime <= .027):
+      return
+    self.interval = .75 if light else .5
     if now-self.dispatch_at > 2. or spare < 200 or sm['modelV2'].modelExecutionTime > .032:
+      self.fast_streak = 0
       self.costs.clear()
+    elif self.reduced and self.fast_streak >= 3:
+      self.select_size(False)
     if len(self.costs) == 3:
       self.interval = min(.5, max(.25, max(self.costs)/300))
     elapsed = now - self.dispatch_at
     if elapsed < self.interval:
       return
     if frame.name != self.lens:
-      if self.waiting_since is None:
-        self.waiting_since = now
-      if now-self.waiting_since < .12:
+      # Start the lens preference window at the due time. A busy period
+      # must not cost another full cycle when headroom finally returns.
+      if elapsed < self.interval + .12:
         return
       self.followups = 0
-    self.waiting_since = None
+    if light:
+      self.select_size(True)
+      self.light_count += 1
     if self.pool is None:
       from concurrent.futures import ThreadPoolExecutor
       self.pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix='yolo-display')
@@ -216,4 +260,5 @@ class Preview:
     self.dispatch_at = now
     frame.preview_requested = True
     self.submitted += 1
+    self.reduced_count += int(self.reduced)
     self.lens = 'wide' if frame.name == 'road' else 'road'

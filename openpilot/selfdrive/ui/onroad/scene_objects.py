@@ -649,7 +649,7 @@ def main():
           and sm['modelV2'].visionCompute == 'usbGpu' and sm['modelV2'].actionModelSource == 'usbGpu'):
         if preview is None:
           from openpilot.selfdrive.ui.onroad.scene_yolo_preview import Preview
-          preview = Preview(cores)
+          preview = Preview(cores, c4=compact)
         preview.tick(sm, frame)
       inference_start = time.monotonic()
       tracks, unplaced = lens.classify(frame, detector)
