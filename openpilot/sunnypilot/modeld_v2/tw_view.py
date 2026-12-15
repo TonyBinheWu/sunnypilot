@@ -1,6 +1,7 @@
 """ETCW dual camera sampling. Consume modeld's calibrated matrices including any camera trim."""
 import numpy as np
 
+from openpilot.common.transformations.model import medmodel_intrinsics
 from openpilot.sunnypilot.modeld_v2.foveation import PROFILES, SENSORS, projection_indices
 from openpilot.system.camerad.cameras.nv12_info import get_nv12_info
 
@@ -45,9 +46,34 @@ def side_view(size, wide, sx, sy):
   return x, sy
 
 
-class SideSampler:
+# PR #2144 light_frame.py, expressed relative to the calibrated road transform.
+ROAD_FROM_LIGHT = medmodel_intrinsics @ np.linalg.inv([[1000., 0., 256.], [0., 1000., 200.], [0., 0., 1.]])
+
+
+def dual_view(size, wide, sx, sy):
+  # Preserve v1's wide input, the trained horizon and the road center. Ease
+  # in extra horizontal coverage on the telephoto frame without stretching
+  # its upper and lower corners as much as the middle of the image.
+  if wide:
+    return side_view(size, True, sx, sy)
+  x, _ = periphery(size, False, sx, sy, fraction=.125)
+  coupling = PROFILES[size[0]][False][3]
+  rows, cols = np.ogrid[-128:128, -256:256]
+  # Restrict the extra road rays to the outer eighths. Keep the same
+  # maximum displacement, tapering smoothly to zero at the inner edge.
+  t = np.clip((np.abs(cols + .5) - 192.) / 64., 0., 1.)
+  feather = np.where(t > 0., (2 * t / (1 + t))**2, 0.)
+  return sx + (x - sx) * (feather * (1 - coupling * (rows / 128.)**2)).astype(np.float32), sy
+
+
+class CameraSampler:
   """Cache only the current pair of transforms. Never reuse a frame or a failed projection."""
-  def __init__(self, width, height):
+  def __init__(self, width, height, *, view='sides', light=False):
+    if view not in ('sides', 'dual', 'foveated', 'stock'):
+      raise ValueError('unknown camera view')
+    self.view = view
+    self.light = light
+    self.light_map = None
     self.size = (width, height)
     if self.size not in SENSORS:
       raise ValueError('unknown Full View TW camera layout')
@@ -67,9 +93,18 @@ class SideSampler:
         raise ValueError('invalid Full View TW transform')
       key = matrix.tobytes()
       if key != self.keys[i]:
-        indices, clipped = projection_indices(self.size, bool(i), matrix, True, False, side_view)
+        indices, clipped = projection_indices(self.size, bool(i), matrix, True, self.view == 'foveated',
+                                              {'dual': dual_view, 'sides': side_view}.get(self.view))
         if clipped >= 1. or np.linalg.det(matrix.astype(np.float64)) <= 0:
           raise ValueError('invalid Full View TW projection')
+        if self.light and not i:
+          light_matrix = (matrix @ ROAD_FROM_LIGHT).astype(np.float32)
+          light_map, clipped = projection_indices(self.size, False, light_matrix, True, False, None)
+          if clipped >= 1.:
+            raise ValueError('invalid light projection')
+          self.light_map = light_map
         self.maps[i], self.keys[i] = indices, key
       images[name] = raw[self.maps[i]]
+    if self.light:
+      images['light_img'] = frames['img'][self.light_map][None]
     return images

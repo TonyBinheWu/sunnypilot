@@ -18,7 +18,7 @@ SPLIT_FRAMES = ("big_frame", "frame")
 def pack_layout(shapes: dict[str, tuple], frame_size: int) -> tuple[dict[str, int], int]:
   offsets, offset = {}, 0
   for name, shape in ({"tfm": (2, 3, 3)} | shapes).items():
-    offsets[name], offset = offset, offset + -(-math.prod(shape) * 4 // 128) * 128
+    offsets[name], offset = offset, offset + -(-math.prod(shape) * (1 if name == "light_img" else 4) // 128) * 128
   return offsets | {"frames": offset}, offset + 2 * frame_size
 
 
@@ -42,11 +42,19 @@ def frame_part(warp_path: str | None, parts: dict, extras: dict) -> dict:
   if warp_path is None:
     # Full View TW already sampled both NV12 cameras. Keep a single USB submission,
     # pointing new_img directly into the compact upload instead of warping twice.
-    from openpilot.sunnypilot.modeld_v2.tw_view import IMAGE_BYTES, IMAGE_SHAPE
-    if extras["input_specs"]["new_img"] != (IMAGE_SHAPE, "uint8", "AMD"):
-      raise ValueError("Full View TW requires the original ETCW image contract")
+    import numpy as np
+    from openpilot.sunnypilot.modeld_v2.foveation import SHAPE
+    from openpilot.sunnypilot.modeld_v2.tw_view import IMAGE_SHAPE
+    foveated = extras['metadata']['metadata'].get('view') == 'foveated'
+    shape, dtype, device = extras['input_specs']['new_img']
+    if shape != (SHAPE if foveated else IMAGE_SHAPE) or np.dtype(dtype) != np.uint8 or device not in ('AMD', 'QCOM'):
+      raise ValueError('invalid sampled image contract')
+    if 'light_img' in extras['input_specs']:
+      dimensions, dtype, dev = extras['input_specs']['light_img']
+      if dimensions != (1, *IMAGE_SHAPE[1:]) or np.dtype(dtype) != np.uint8 or dev != device:
+        raise ValueError('invalid light image contract')
     warp, warp_blob = {"inputs": [], "buffers": [], "calls": []}, b""
-    frame_size = IMAGE_BYTES // 2
+    frame_size = math.prod(shape) // 2
   else:
     warp, warp_blob = read_parts(warp_path)[0]["run"]
     frame_size = next((s["numel"] // 2 for s in warp["inputs"] if s["name"] == "input_frame"), None)
@@ -65,7 +73,7 @@ def frame_part(warp_path: str | None, parts: dict, extras: dict) -> dict:
   slots = {s["slot"]: names.index(s["name"]) for s in model["inputs"] if s["name"] in states} | \
           {slot: len(names) + i for i, slot in enumerate(outputs)}
   if warp_path is None:
-    image = view("frames", IMAGE_BYTES, u8)
+    image = view("frames", frame_size * 2, u8)
   else:
     returned = warp["returns"]["tensors"][0]
     image = {k: v for k, v in returned.items() if k != "shape"} | {"buffer": returned["buffer"] + len(model["buffers"])}
@@ -87,7 +95,7 @@ def frame_part(warp_path: str | None, parts: dict, extras: dict) -> dict:
             "calls": [{"kind": "copy", "args": [{"buffer": upload, "offset": 0, "nbytes": packed, "dtype": u8}, {"input": names.index("host")}]}] +
                      remap(warp["calls"], warp_inputs, len(model["buffers"]), shift) + remap(model["calls"], model_inputs, 0, 0)}
   if warp_path is None:
-    # Retain the original checkpoint self-test after replacing the four per-frame
+    # Retain the original checkpoint self-test after replacing the per-frame
     # inputs by one host upload. State inputs and all expected outputs stay intact.
     check = model["check"]
     sample = bytearray(packed)
@@ -102,7 +110,7 @@ def frame_part(warp_path: str | None, parts: dict, extras: dict) -> dict:
         memoryview(sample)[offset:offset+len(payload)] = payload
       else:
         preserved.append((path, spec, device))
-    if required or check["output_container"] != "output_buffers" or len(check["outputs"]) != 4:
+    if required or check["output_container"] != "output_buffers" or len(check["outputs"]) != len(outputs):
       raise ValueError("incomplete ETCW reference packet")
     warp_blob = memoryview(sample)
     reference = {"data": [shift, shift + packed], "dtype": "|u1", "shape": [packed]}

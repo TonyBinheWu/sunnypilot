@@ -181,7 +181,8 @@ class NativeTinygradAdapter(BaseModelAdapter):
     offsets, packed = pack_layout(shapes, 0 if self.split else self.warp_frame_size)
     self.packed_input = np.zeros(packed, dtype=np.uint8)
     self.host = Tensor(self.packed_input, device='NPY')
-    self.numpy_inputs = {name: np.ndarray(shape, dtype=np.float32, buffer=self.packed_input, offset=offsets[name])
+    self.numpy_inputs = {name: np.ndarray(shape, dtype=np.uint8 if name == 'light_img' else np.float32,
+                                          buffer=self.packed_input, offset=offsets[name])
                          for name, shape in ({'tfm': (2, 3, 3)} | shapes).items()}
     self.frames = self.packed_input[offsets['frames']:].reshape(2, -1)
 
@@ -191,6 +192,8 @@ class NativeTinygradAdapter(BaseModelAdapter):
       self.outputs[next_name] = input_view(state._buffer(), state.shape, state.dtype, 0)
 
   def copy_frames(self, bufs):
+    if 'light_img' in self.numpy_inputs:
+      np.copyto(self.numpy_inputs['light_img'], bufs['light_img'], casting='no')
     for i, key in enumerate(self._vision_input_names):
       if key not in bufs:
         continue

@@ -20,7 +20,8 @@ def load_engine(key, w, h, validate_device=None):
   model = library.model_file(key)
   big = entry['big']
   warp = library.warp_directory() / f"{'big_' if big else ''}driving_warp_{w}x{h}_tinygrad.pkl"
-  if library.digest(model) != entry['sha256'] or library.digest(warp) != library.WARPS[warp.name][0]:
+  # Host-sampled profiles do not load the separate stock GPU warp.
+  if library.digest(model) != entry['sha256'] or ('camera_view' not in entry and library.digest(warp) != library.WARPS[warp.name][0]):
     raise ValueError('sunnypilot model or camera kernel checksum mismatch')
   if big:
     from openpilot.selfdrive.modeld.precompiled_worker import claim_gpu_owner
@@ -44,9 +45,9 @@ def load_engine(key, w, h, validate_device=None):
   if validate_device is not None:
     validate_device(Device['AMD'])
   device = 'AMD' if big else 'QCOM'
-  if key == library.ETCW_TW:
+  if 'camera_view' in entry:
     from openpilot.sunnypilot.modeld_v2.tw_runtime import create_engine
-    return create_engine(model, entry, int(w), int(h), Device['AMD'])
+    return create_engine(model, entry, int(w), int(h), Device[device])
   jits = load_model(str(model), extend=fused_with_warp(int(w), int(h), big))
   adapter = get_model_adapter(jits, int(w), int(h), device, device, jits['metadata'].get('warp_dev',device), big)
   return Inference(adapter, entry)
@@ -77,8 +78,8 @@ def main():
       engine.run(frames, transforms, dummy)
       if engine.chestnut and Device['AMD'].error_state.host.view(fmt='q')[0]:
         raise RuntimeError('AMD runtime error during sunnypilot warmup')
-    if key == library.ETCW_TW:
-      engine.check_cadence(frames, Device['AMD'])
+    if 'camera_view' in library.catalog().get(key, {}):
+      engine.check_cadence(frames, Device['AMD'] if engine.chestnut else None)
     engine.reset()
     conn.send((True, [k for k in ('nav_map', 'navigation') if k in adapter.numpy_inputs]))
     while True:

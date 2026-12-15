@@ -21,6 +21,7 @@ from openpilot.common.model_download import copy_download, notify
 LAT2V = 'lat2v'
 ETCW = 'sunny-28-24-b42fec8f40'
 ETCW_TW = f'{ETCW}-tw-sides-v1'
+ETCW_DUAL = f'{ETCW}-tw-dual-v2'
 ETCW_REVISION = 2
 ETCW_CHOICE = f'{ETCW}-r{ETCW_REVISION}'
 LAT2V_NAME = 'lat2v (Nvidia)'
@@ -50,7 +51,9 @@ def catalog():
   entries = json.loads((library.DIRECTORY / 'sunnypilot.json').read_bytes())
   entries[ETCW_CHOICE] = {**entries[ETCW], 'name': versioned_label(LAT2V_NAME, ETCW_REVISION), 'source_key': ETCW}
   # Same immutable file, different camera pipeline. Never collapse this ID to the stock worker.
-  entries[ETCW_TW] = {**entries[ETCW], 'name': 'ETCW Driving Full View TW (Experimental)', 'weight_key': ETCW}
+  entries[ETCW_TW] = {**entries[ETCW], 'name': 'ETCW Driving Full View TW (Experimental)', 'weight_key': ETCW, 'camera_view': 'sides'}
+  entries[ETCW_DUAL] = {**entries[ETCW], 'name': 'ETCW Driving Full View TW Dual (Experimental)',
+                        'weight_key': ETCW, 'camera_view': 'dual'}
   return entries
 
 
@@ -270,7 +273,7 @@ def prepare_catalog_model(big, key, offroad, progress=None):
     raise ValueError('Park before selecting a model')
   install_runtime(offroad, progress)
   for name, (sha, size) in WARPS.items():
-    if name.startswith('big_') == big:
+    if 'camera_view' not in entry and name.startswith('big_') == big:
       path = warp_directory() / name
       notify(progress, 'verifying', name)
       if not path.is_file() or digest(path) != sha:

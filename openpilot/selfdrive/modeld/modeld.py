@@ -353,7 +353,7 @@ def main(demo=False):
       for attempt in range(1, init_attempts + 1):
         try:
           if sunny_big:
-            if sunny_big == sunny_models.ETCW_TW and (main_wide_camera or not use_extra_client):
+            if 'camera_view' in sunny_models.catalog()[sunny_big] and (main_wide_camera or not use_extra_client):
               raise ValueError("Full View TW requires separate road and wide cameras")
             usbgpu_model = SunnyModelState(vipc_client_main.width, vipc_client_main.height, sunny_big)
             sunny_models.mark_load(True, None)
@@ -414,6 +414,8 @@ def main(demo=False):
     if sunny_small:
       stock_standby = ModelState(vipc_client_main.width, vipc_client_main.height, False, enable_shadow=False)
       try:
+        if 'camera_view' in sunny_models.catalog()[sunny_small] and (main_wide_camera or not use_extra_client):
+          raise ValueError("Selected model requires separate road and wide cameras")
         small_model = SunnyModelState(vipc_client_main.width, vipc_client_main.height, sunny_small)
         warm_internal_model_from_camera(stock_standby, vipc_client_main)
         sunny_models.mark_load(False, None)
@@ -514,6 +516,14 @@ def main(demo=False):
   from openpilot.selfdrive.controls.lib.desire_lib.corner_traffic import CornerTraffic, supported as corner_traffic_supported
   corner_traffic = CornerTraffic() if not vision_only and corner_traffic_supported(CP, params.get_int('EnableCornerRadar')) else None
   corner_sm = SubMaster(['liveTracks']) if corner_traffic is not None else None
+  from openpilot.selfdrive.modeld.sunny_context import speed_input
+  widths = {getattr(candidate, 'speed_width', 0) for candidate in (model, small_model)}
+  speed_sm = None
+  if any(widths):
+    services = ['navInstructionCarrot', 'navInstruction']
+    if 162 in widths and not vision_only:
+      services.append('liveTracks')
+    speed_sm = SubMaster(services)
   DH = DesireHelper(fingerprint=CP.carFingerprint, native_voice_signal=native_indicator(CP) is not None,
                     tesla_auto_signals=CP.brand == "tesla" and bool(CP.flags & TeslaFlags.AUTO_TURN_SIGNALS),
                     boundary_indicator_supported=CP.carFingerprint == 'HYUNDAI_IONIQ_5_PE')
@@ -618,6 +628,9 @@ def main(demo=False):
     camera_age_at_run_ms = (inference_started - meta_main.timestamp_eof * 1e-9) * 1000
     inference_cpu_start = time.thread_time()
     try:
+      if speed_sm is not None and (width := getattr(getattr(model, 'small', model), 'speed_width', 0)):
+        speed_sm.update(0)
+        inputs['speed_limit'] = speed_input(speed_sm, time.monotonic_ns(), width, vision_only=vision_only)
       model_output = model.run(bufs, transforms, inputs, prepare_only)
     except Exception as exc:
       if isinstance(small_model, SunnyModelState) and (model is small_model or getattr(model, 'small', None) is small_model):

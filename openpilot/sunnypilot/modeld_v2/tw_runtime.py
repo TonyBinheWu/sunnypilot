@@ -6,9 +6,9 @@ import numpy as np
 
 from openpilot.common.transformations.camera import DEVICE_CAMERAS
 from openpilot.common.transformations.model import get_warp_matrix
-from openpilot.sunnypilot.modeld_v2.foveation import SENSORS
+from openpilot.sunnypilot.modeld_v2.foveation import SENSORS, SHAPE
 from openpilot.sunnypilot.modeld_v2.inference import Inference
-from openpilot.sunnypilot.modeld_v2.tw_view import IMAGE_BYTES, IMAGE_SHAPE, SideSampler
+from openpilot.sunnypilot.modeld_v2.tw_view import IMAGE_SHAPE, CameraSampler
 
 
 def create_engine(model, entry, width, height, device):
@@ -16,16 +16,30 @@ def create_engine(model, entry, width, height, device):
   from openpilot.sunnypilot.modeld_v2.helpers import load_model
   from openpilot.sunnypilot.modeld_v2.model_adapters import NativeTinygradAdapter
 
-  usb = device.is_usb() if callable(device.is_usb) else device.is_usb
-  if not usb or device.arch != 'gfx1200' or not entry['big']:
-    raise ValueError('Full View TW requires USB AMD gfx1200')
-  sampler = SideSampler(width, height)
+  big = entry['big']
+  if big:
+    usb = device.is_usb() if callable(device.is_usb) else device.is_usb
+    if not usb or device.arch != 'gfx1200':
+      raise ValueError('Full View TW requires USB AMD gfx1200')
+  backend = 'AMD' if big else 'QCOM'
   jits = load_model(str(model), verify=True, extend=partial(frame_part, None))
-  if (jits['input_specs']['new_img'] != (IMAGE_SHAPE, 'uint8', 'AMD') or
-      tuple(jits['output_specs']) != ('outputs', 'next_state_img_q', 'next_state_desire_q', 'next_state_feat_q')):
+  specs = jits['input_specs']
+  native = jits['metadata']['metadata'].get('view') == 'foveated'
+  view = entry['camera_view']
+  shape, dtype, target = specs['new_img']
+  if native != (view == 'foveated') or shape != (SHAPE if native else IMAGE_SHAPE) or np.dtype(dtype) != np.uint8 or target != backend:
+    raise ValueError('incompatible camera profile')
+  if 'state_img_q' in specs and specs['state_img_q'][0][-3:] != shape[-3:]:
+    raise ValueError('incompatible camera history')
+  if view in ('sides', 'dual') and tuple(jits['output_specs']) != ('outputs', 'next_state_img_q', 'next_state_desire_q', 'next_state_feat_q'):
     raise ValueError('incompatible ETCW graph')
-  adapter = NativeTinygradAdapter(jits, width, height, 'AMD', 'AMD', 'AMD', chestnut=True,
-                                  sampled_frame_size=IMAGE_BYTES // 2)
+  if 'speed_limit' in specs or entry.get('speed_width'):
+    dims, dtype, target = specs['speed_limit']
+    if np.dtype(dtype) != np.float32 or target != backend or np.prod(dims) not in (1, 162) or np.prod(dims) != entry['speed_width']:
+      raise ValueError('incompatible speed input')
+  sampler = CameraSampler(width, height, view=view, light='light_img' in specs)
+  adapter = NativeTinygradAdapter(jits, width, height, backend, backend, backend, chestnut=big,
+                                  sampled_frame_size=int(np.prod(shape)) // 2)
   return FullViewInference(adapter, entry, sampler)
 
 
@@ -38,7 +52,7 @@ class FullViewInference(Inference):
     images = self.sampler.sample(frames, transforms)
     result = super().run(images, transforms, inputs)
     if 'action' not in result or result['action'].shape != (1, 2):
-      raise ValueError('invalid ETCW action')
+      raise ValueError('invalid sampled model action')
     return result
 
   def check_cadence(self, frames, device):
@@ -53,8 +67,8 @@ class FullViewInference(Inference):
     for _ in range(20):
       start = time.monotonic()
       self.run(frames, transforms, inputs)
-      if device.error_state.host.view(fmt='q')[0]:
+      if device is not None and device.error_state.host.view(fmt='q')[0]:
         raise RuntimeError('Full View TW eGPU fault')
       durations.append(time.monotonic() - start)
     if sum(durations) > len(durations) * .05 or max(durations) >= .15:
-      raise RuntimeError('Full View TW failed 20 Hz eGPU startup check')
+      raise RuntimeError('Sampled model failed 20 Hz startup check')

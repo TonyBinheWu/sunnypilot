@@ -36,6 +36,14 @@ class Inference:
     for key in ('nav_map', 'navigation'):
       if key in self.numpy_inputs:
         self.numpy_inputs[key][:] = inputs.get(key, 0)
+    if 'speed_limit' in self.numpy_inputs:
+      dest = self.numpy_inputs['speed_limit']
+      dest.fill(0.)
+      if 'speed_limit' in inputs:
+        data = np.asarray(inputs['speed_limit'], dtype=np.float32)
+        if data.size != dest.size or not np.isfinite(data).all():
+          raise ValueError('invalid speed context')
+        dest[:] = data.reshape(dest.shape)
     for key in ('traffic_convention', 'lateral_control_params', 'action_t'):
       if key in self.numpy_inputs and key in inputs:
         self.numpy_inputs[key][:] = inputs[key]

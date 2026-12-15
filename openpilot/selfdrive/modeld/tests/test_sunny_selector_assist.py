@@ -11,8 +11,8 @@ def test_choices_keep_named_aliases_and_freeze_boot(tmp_path, monkeypatch):
   monkeypatch.setenv('CARROT_BIG_MODEL_DIR', str(tmp_path))
   small = [k for k,v in sunny.catalog().items() if not v['big']]
   big = [k for k,v in sunny.catalog().items() if v['big']]
-  assert (len(small), len(big)) == (79,27)
-  assert len({v['sha256'] for v in sunny.catalog().values()}) == 101
+  assert (len(small), len(big)) == (81,28)
+  assert len({v['sha256'] for v in sunny.catalog().values()}) == 103
   sunny.save('small', small[0])
   sunny.save('big', big[-1])
   sunny.freeze_boot()
@@ -25,16 +25,16 @@ def test_choices_keep_named_aliases_and_freeze_boot(tmp_path, monkeypatch):
     sunny.select(False, small[-1], lambda:False)
 
 
-def test_tw_owns_its_runtime_identity_and_reuses_etcw_download(tmp_path, monkeypatch):
+@pytest.mark.parametrize('tw', (sunny.ETCW_TW, sunny.ETCW_DUAL))
+def test_tw_owns_its_runtime_identity_and_reuses_etcw_download(tmp_path, monkeypatch, tw):
   from openpilot.selfdrive.modeld import model_downloads
   monkeypatch.setenv('CARROT_BIG_MODEL_DIR', str(tmp_path))
-  tw = sunny.ETCW_TW
   assert sunny.catalog()[tw]['big'] and sunny.catalog()[tw]['weight_key'] == sunny.ETCW
   assert 'source_key' not in sunny.catalog()[tw]
   assert sunny.model_file(tw) == sunny.model_file(sunny.ETCW)
   group, = [g for g in model_downloads._groups() if tw in dict(g)]
   assert group[0][0] == sunny.ETCW
-  assert set(dict(group)) == {sunny.ETCW, sunny.ETCW_CHOICE, tw}
+  assert set(dict(group)) == {sunny.ETCW, sunny.ETCW_CHOICE, sunny.ETCW_TW, sunny.ETCW_DUAL}
   with pytest.raises(ValueError):
     sunny.choose_model(True, tw, lambda: False)
   with pytest.raises(ValueError):

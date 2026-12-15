@@ -9,7 +9,7 @@ from openpilot.common.transformations.camera import DEVICE_CAMERAS
 from openpilot.common.transformations.model import get_warp_matrix
 from openpilot.sunnypilot.modeld_v2.foveation import CameraWarp, SENSORS
 from openpilot.sunnypilot.modeld_v2.tw_runtime import FullViewInference
-from openpilot.sunnypilot.modeld_v2.tw_view import IMAGE_BYTES, SideSampler, side_view
+from openpilot.sunnypilot.modeld_v2.tw_view import IMAGE_BYTES, CameraSampler, side_view
 
 
 def transforms(size, rpy):
@@ -20,7 +20,7 @@ def transforms(size, rpy):
 
 @pytest.mark.parametrize('size', SENSORS)
 def test_live_sample_matches_replay(size):
-  sampler = SideSampler(*size)
+  sampler = CameraSampler(*size)
   rng = np.random.default_rng(11)
   frames = {name: rng.integers(0, 256, sampler.length + 128, np.uint8) for name in ('img', 'big_img')}
   for rpy in ([0, 0, 0], [.01, -.02, .025], [0, 0, 0]):

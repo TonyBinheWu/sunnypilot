@@ -36,6 +36,7 @@ def read_responses(connection, responses):
 
 class SunnyModelState:
   signal_shadow = None
+  sampled_camera = False
   waiting_for_tw_projection = False
   held_output = False
   vision_input_names = ('img', 'big_img')
@@ -47,7 +48,9 @@ class SunnyModelState:
     self.drain_deadline = None
     # The selector remembers the chosen label. The worker and modelV2 report the model actually loaded.
     self.key = entry.get('source_key', key)
-    self.waiting_for_tw_projection = self.key == catalog.ETCW_TW
+    self.sampled_camera = 'camera_view' in entry
+    self.waiting_for_tw_projection = self.sampled_camera
+    self.speed_width = entry.get('speed_width', 0)
     self.projection_start = None
     self.process = self.shared = self.connection = None
     self.stride, y_height, _, self.size = get_nv12_info(width, height)
@@ -84,12 +87,15 @@ class SunnyModelState:
       self.drain_deadline = None
     self.connection.send('reset')
     self.receive(2)
+    if self.sampled_camera:
+      self.waiting_for_tw_projection = True
+      self.projection_start = None
 
   def run(self, bufs, transforms, inputs, prepare_only):
     try:
       if self.waiting_for_tw_projection:
         # modeld initializes both transforms to zero before the first calibration message.
-        if not any(np.any(transforms[k]) for k in self.vision_input_names):
+        if not all(np.any(transforms[k]) for k in self.vision_input_names):
           if self.projection_start is None:
             self.projection_start = time.monotonic()
           if time.monotonic() - self.projection_start >= 2.:

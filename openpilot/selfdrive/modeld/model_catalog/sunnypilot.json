@@ -1026,6 +1026,36 @@
     "sha256": "7dba3c9a5fe9c4e4d86149ed40857fd02748b6fcf8a213c96be1761d359cf9de",
     "url": "https://huggingface.co/datasets/sunnypilot/sunnypilot_models_v1/resolve/main/models/recompiled1/model-Sharp%20Cheddar%20%28November%2017%2C%202026%29-895/driving_sharp_cheddar_november_17_2026_tinygrad.pkl"
   },
+  "sunny-limit-910-dfd53f4dec": {
+    "name": "Shredded Cheddar (Speed Limit, Experimental)",
+    "big": false,
+    "generation": 12,
+    "twenty": true,
+    "overrides": {
+      "folder": "2026 Deep RL Models",
+      "lat": ".0",
+      "long": ".3"
+    },
+    "camera_view": "stock",
+    "speed_width": 1,
+    "url": "https://huggingface.co/datasets/sunnypilot/sunnypilot_models_v1/resolve/e0530d6d123cee62fa08775c698620ba8a72acc3/models/recompiled1/model-Shredded%20cheddar%20%28November%2024%2C%202026%29-910/driving_shredded_cheddar_november_24_2026_tinygrad.pkl",
+    "sha256": "dfd53f4dec388efe46998e6deed83bc35bc5da823929da0b3cf8f6937b9a81ac"
+  },
+  "sunny-limit-935-33b583c624": {
+    "name": "Medium Medium Medium Kronos (Speed Limit + Radar, Experimental)",
+    "big": false,
+    "generation": 12,
+    "twenty": true,
+    "overrides": {
+      "folder": "2026 Deep RL Models",
+      "lat": ".0",
+      "long": ".3"
+    },
+    "camera_view": "stock",
+    "speed_width": 162,
+    "url": "https://huggingface.co/datasets/sunnypilot/sunnypilot_models_v1/resolve/e0530d6d123cee62fa08775c698620ba8a72acc3/models/recompiled1/model-medium%20medium%20medium%20kronos%20%28December%2014%2C%202026%29-935/driving_medium_medium_medium_kronos_december_14_2026_tinygrad.pkl",
+    "sha256": "33b583c6241f824da1676a7069bb839097627fc64cfaa27ebd61364accf20e2f"
+  },
   "sunny-28-0-be059cc3d4": {
     "name": "Lebowski Model (July 01, 2026)",
     "big": true,

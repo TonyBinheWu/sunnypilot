@@ -23,7 +23,7 @@ PROFILES = {
 
 
 @lru_cache(maxsize=8)
-def grid(width, wide, expanded=True):
+def grid(width, wide, expanded=True, *, compact=False):
   if not expanded:
     y, x = np.indices((256, 512), dtype=np.float32)
     return x, y
@@ -42,22 +42,28 @@ def grid(width, wide, expanded=True):
       hi = horizon
   y, x = np.ogrid[:352, :512]
   u, v = x - 256., y - horizon
+  if compact:
+    # ETCW has 256 rows. Map both ends of the 352-row virtual canvas onto it
+    # without moving the horizon or changing its local vertical scale.
+    v = np.arange(256, dtype=np.float64)[:, None] - center
+    v = v + np.where(v < 0., (center - horizon) * (v / center)**2,
+                     (351 - horizon - (255 - center)) * (v / (255 - center))**2)
   dx, dy = (u / 256)**2, (v / 256)**2
   gx = 256 + u * (1 + growth(side, 256) * (dx + coupling * dy))
   gy = center + v * (1 + growth(up, horizon) * (dy + coupling * dx))
   return gx.astype(np.float32), gy.astype(np.float32)
 
 
-def _indices(size, wide, rpy, padded, expanded, periphery):
+def _indices(size, wide, rpy, padded, expanded, periphery, compact=False):
   dc = DEVICE_CAMERAS[SENSORS[size]]
   camera = dc.ecam if wide else dc.fcam
   matrix = get_warp_matrix(rpy, camera.intrinsics, wide).astype(np.float32)
-  return projection_indices(size, wide, matrix, padded, expanded, periphery)
+  return projection_indices(size, wide, matrix, padded, expanded, periphery, compact=compact)
 
 
-def projection_indices(size, wide, matrix, padded, expanded, periphery):
+def projection_indices(size, wide, matrix, padded, expanded, periphery, *, compact=False):
   w, h = size
-  x, y = grid(w, wide, expanded)
+  x, y = grid(w, wide, expanded, compact=compact)
   a, b, z = (row[0]*x + row[1]*y + row[2] for row in matrix)
   if not np.isfinite(matrix).all() or np.any(z <= 0):
     raise ValueError("invalid calibration projection")
@@ -111,7 +117,9 @@ def _chestnut():
 
 class CameraWarp:
   """Build the lookup once per calibration. Works with padded VisionIPC or tight replay NV12."""
-  def __init__(self, size, rpy, *, padded=False, expanded=True, device="NP", periphery=None):
+  def __init__(self, size, rpy, *, padded=False, expanded=True, device="NP", periphery=None, compact=False):
+    if compact and not expanded:
+      raise ValueError("compact mapping requires an expanded grid")
     if expanded and periphery is not None:
       raise ValueError("peripheral remapping requires the original grid")
     size = tuple(size)
@@ -123,7 +131,7 @@ class CameraWarp:
       raise ValueError("invalid calibration")
     stride, rows, uv_rows, _ = get_nv12_info(w, h)
     self.length = stride * (rows + uv_rows) if padded else w*h*3//2
-    indices, self.clipped = zip(*(_indices(size, wide, rpy, padded, expanded, periphery) for wide in (False, True)), strict=True)
+    indices, self.clipped = zip(*(_indices(size, wide, rpy, padded, expanded, periphery, compact) for wide in (False, True)), strict=True)
     self.shape = (2, *indices[0].shape)
     self.indices = indices
     self.padded = padded
