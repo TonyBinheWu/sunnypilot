@@ -25,6 +25,19 @@ ENABLE_BUTTONS = (ButtonType.accelCruise, ButtonType.decelCruise, ButtonType.can
 SteerControlType = structs.CarParams.SteerControlType
 
 
+def _ev6_camera_hda2(fingerprint, base_bus: CanBus) -> bool:
+  # The camera connector is shared by two EV6 layouts. Require the complete
+  # standard torque layout before selecting the existing HDA2 configuration.
+  # base_bus is the pre-selection mapping (ECAN=0, ACAN=1, CAM=2 plus offset).
+  bus0, bus1, cam = (fingerprint[b] for b in (base_bus.ECAN, base_bus.ACAN, base_bus.CAM))
+  ecan = {0x35: 32, 0x60: 32, 0xA0: 24, 0xEA: 24, 0x125: 16, 0x130: 16, 0x175: 24, 0x1AA: 16, 0x1CF: 8}
+  if cam.get(0x50) != 16 or cam.get(0x2A4) != 24 or 0x110 in cam or 0xCB in cam:
+    return False
+  if any(addr in bus1 for addr in (0x40, 0x45, 0x70, 0x105, 0x50, 0x110)):
+    return False
+  return all(bus1.get(addr) == length and addr not in bus0 and addr not in cam for addr, length in ecan.items())
+
+
 class CarInterface(CarInterfaceBase):
   CarState = CarState
   CarController = CarController
@@ -50,6 +63,9 @@ class CarInterface(CarInterfaceBase):
     observed = fingerprint[cam_can] if ret.flags & HyundaiFlags.CANFD else {}
     hda2 = harness == 1 or (harness == 2 and bool(ret.flags & HyundaiFlags.CANFD) and
                              (observed.get(0x50) == 16 or observed.get(0x110) == 32))
+    if harness == 0 and camera_scc == 0 and candidate == CAR.KIA_EV6 and _ev6_camera_hda2(fingerprint, base_bus):
+      hda2 = True
+      print("EV6 camera harness: detected HDA2 torque layout")
     CAN = CanBus(None, fingerprint, hda2)
 
     # Prefer the current camera wiring, while supporting recorded src=1 wiring.

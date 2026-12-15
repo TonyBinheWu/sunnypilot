@@ -109,6 +109,7 @@ jobs:
             opendbc_repo/opendbc/car/hyundai/tests/test_steering_handover_controller.py \
             opendbc_repo/opendbc/car/hyundai/tests/test_ev6_cluster_radar.py \
             opendbc_repo/opendbc/car/hyundai/tests/test_ev6_corner_bus.py \
+            opendbc_repo/opendbc/car/hyundai/tests/test_ev6_camera_harness.py \
             openpilot/selfdrive/car/tests/test_cruise_settings.py \
             openpilot/selfdrive/controls/tests/test_controlsd_publish.py \
             openpilot/selfdrive/controls/tests/test_longcontrol_hyundai_tuning.py \
