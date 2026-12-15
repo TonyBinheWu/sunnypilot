@@ -3204,3 +3204,27 @@ msgstr "原廠 12V 直供線"
 
 msgid "12V label (W) or 0 to disable"
 msgstr "插座標示瓦數，0 停用"
+
+msgid "Fusion TW v2 · Test only"
+msgstr "Fusion TW v2 · 僅供測試"
+
+msgid "Offline only"
+msgstr "不控制車輛"
+
+msgid "Test coefficients"
+msgstr "測試係數"
+
+msgid "Checking coefficients"
+msgstr "係數檢查中"
+
+msgid "Coefficients OK"
+msgstr "係數通過"
+
+msgid "Test failed · retry"
+msgstr "測試失敗 · 重試"
+
+msgid "Download failed · retry"
+msgstr "下載失敗 · 重試"
+
+msgid "Park to test"
+msgstr "停車後測試"

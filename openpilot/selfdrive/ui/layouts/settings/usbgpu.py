@@ -17,7 +17,7 @@ class UsbGpuLayout(Widget):
     self._check_result = "not checked"
     self.choices = ModelChoices(ui_state.is_offroad, ui_state.params)
     model_items = [button_item(name, lambda b=big, k=key: self.choices.status(b, k),
-                               lambda b=big: tr("External") if b else tr("Internal"),
+                               lambda b=big, k=key: self.choices.category(b, k),
                                callback=lambda b=big, k=key: self._model_action(b, k),
                                enabled=lambda k=key: self.choices.can_choose(k))
                    for big, key, name in self.choices.items]

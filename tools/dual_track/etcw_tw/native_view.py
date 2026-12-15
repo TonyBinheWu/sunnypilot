@@ -176,7 +176,7 @@ def learn(clips, path, folder, *, aligned=False):
 
 def build(path, rowfile, weights, dest, full, *, before_norm=False, aligned=False):
   import onnx
-  from onnx import helper, numpy_helper
+  from onnx import numpy_helper
   desktop()
   net, head = distill.graph(path)
   distill.verified(rowfile, ROW_HASH)
@@ -189,24 +189,30 @@ def build(path, rowfile, weights, dest, full, *, before_norm=False, aligned=Fals
       if full and before_norm:
         prop.value += '-pre-norm'
   if full:
-    extend(net)
-    net.metadata_props.add(key='view', value='offline-aligned-dual' if aligned else 'foveated')
-    if weights.shape != (176, 128) or weights.dtype != np.float16 or not np.isfinite(weights).all():
-      raise ValueError('invalid spatial weights')
-    g = net.graph
-    # Compare the same spatial weights either side of the final stage-three LayerNorm.
-    source = 'add_32' if before_norm else TAP
-    index, = (i for i, n in enumerate(g.node) if source in n.input)
-    if g.node[index].op_type != ('Transpose' if before_norm else 'Conv'):
-      raise ValueError('unexpected encoder')
-    g.node[index].input[0] = 'tw_mapped'
-    for key, arr in (('tw_dims', [1, CHANNELS, 176]), ('tw_weights', weights), ('tw_out', [1, CHANNELS, 8, 16])):
-      g.initializer.append(numpy_helper.from_array(np.asarray(arr), name=key))
-    for offset, (op, a, b, result) in enumerate([('Reshape', source, 'tw_dims', 'tw_flat'),
-                                                 ('MatMul', 'tw_flat', 'tw_weights', 'tw_projected'),
-                                                 ('Reshape', 'tw_projected', 'tw_out', 'tw_mapped')]):
-      g.node.insert(index+offset, helper.make_node(op, [a, b], [result]))
+    add_spatial(net, weights, before_norm=before_norm, aligned=aligned)
   onnx.save(net, dest)
+
+
+def add_spatial(net, weights, *, before_norm, aligned):
+  from onnx import helper, numpy_helper
+  desktop()
+  extend(net)
+  net.metadata_props.add(key='view', value='offline-aligned-dual' if aligned else 'foveated')
+  if weights.shape != (176, 128) or weights.dtype != np.float16 or not np.isfinite(weights).all():
+    raise ValueError('invalid spatial weights')
+  g = net.graph
+  # Compare the same spatial weights either side of the final stage-three LayerNorm.
+  source = 'add_32' if before_norm else TAP
+  index, = (i for i, n in enumerate(g.node) if source in n.input)
+  if g.node[index].op_type != ('Transpose' if before_norm else 'Conv'):
+    raise ValueError('unexpected encoder')
+  g.node[index].input[0] = 'tw_mapped'
+  for key, arr in (('tw_dims', [1, CHANNELS, 176]), ('tw_weights', weights), ('tw_out', [1, CHANNELS, 8, 16])):
+    g.initializer.append(numpy_helper.from_array(np.asarray(arr), name=key))
+  for offset, (op, a, b, result) in enumerate([('Reshape', source, 'tw_dims', 'tw_flat'),
+                                               ('MatMul', 'tw_flat', 'tw_weights', 'tw_projected'),
+                                               ('Reshape', 'tw_projected', 'tw_out', 'tw_mapped')]):
+    g.node.insert(index+offset, helper.make_node(op, [a, b], [result]))
 
 
 def compare(models, folder, route, first, *, aligned=False):

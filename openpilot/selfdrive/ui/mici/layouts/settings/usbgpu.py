@@ -169,7 +169,7 @@ class UsbGpuLayoutMici(NavScroller):
     self.role.set_value(self.choices.primary_text())
     for button, big, key in self.model_buttons:
       if self.choices.includes(big, key):
-        button.set_value((tr("External") if big else tr("Internal")) + " · " + self.choices.status(big, key))
+        button.set_value(self.choices.category(big, key) + " · " + self.choices.status(big, key))
 
   @staticmethod
   def _force_compile():

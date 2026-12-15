@@ -4,6 +4,7 @@ import time
 from openpilot.common import big_model_catalog as external
 from openpilot.common import internal_models as internal
 from openpilot.common import sunny_models as sunny
+from openpilot.selfdrive.ui.lib import fusion_preview
 from openpilot.system.ui.lib.multilang import tr
 
 
@@ -29,6 +30,9 @@ class ModelChoices:
     self.offroad = offroad
     self.params = params
     self.items = sunny.model_items()
+    dual = next((i for i, (_, key, _) in enumerate(self.items) if key == sunny.ETCW_DUAL), -1)
+    self.items.insert(dual + 1, (True, fusion_preview.KEY, tr("Fusion TW v2 · Test only")))
+    self.preview_status = "Test coefficients"
     self.query = ""
     self.visible_models = set()
     self.group = 0
@@ -49,7 +53,17 @@ class ModelChoices:
     self.active = self.pending = (None, None)
     self.failed = False
 
+  @staticmethod
+  def category(big, key):
+    if key == fusion_preview.KEY:
+      return tr("Offline only")
+    return tr("External") if big else tr("Internal")
+
   def status(self, big, key):
+    if key == fusion_preview.KEY:
+      if not self._confirmed_offroad():
+        return tr("Park to test")
+      return tr(self.preview_status)
     if self.managing:
       row = self.downloads.get(key)
       if not row:
@@ -112,7 +126,7 @@ class ModelChoices:
 
   def _filter(self):
     query = self.query.casefold()
-    catalog = sunny.catalog()
+    catalog = sunny.catalog().keys() | {fusion_preview.KEY}
     downloads = self.downloads if self.managing else None
     self.visible_models = {(big, key) for big, key, name in self.items
                            if (key in downloads if downloads is not None else
@@ -161,7 +175,7 @@ class ModelChoices:
     self.busy, self.download_error = (big, key), False
     def run():
       try:
-        remove_download(key, self._offroad_for_delete)
+        remove_download(key, self._confirmed_offroad)
       except (ValueError, OSError):
         self.download_error = True
       finally:
@@ -169,7 +183,7 @@ class ModelChoices:
         self.busy = False
     threading.Thread(target=run, name='remove-model-download', daemon=True).start()
 
-  def _offroad_for_delete(self):
+  def _confirmed_offroad(self):
     return (self.offroad() and self.params.get_bool('IsOffroad') and not self.params.get_bool('IsOnroad')
             and not self.params.get_bool('IsEngaged'))
 
@@ -180,14 +194,32 @@ class ModelChoices:
     return (big, key) in self.visible_models
 
   def can_choose(self, key):
+    if key == fusion_preview.KEY:
+      return not self.managing and not self.busy and self._confirmed_offroad()
     if self.managing:
       return (not self.busy and not self.reading_downloads and key in self.downloads and
-              not self.downloads[key]['protected'] and self._offroad_for_delete())
+              not self.downloads[key]['protected'] and self._confirmed_offroad())
     return self.offroad() and not self.busy and (key != sunny.LAT2V or
            (self.lat2v_supported and self.lat2v_block in (None, 'forced_offroad')))
 
+  def _check_preview(self):
+    try:
+      fusion_preview.check(self._confirmed_offroad)
+      self.preview_status = "Coefficients OK"
+    except OSError:
+      self.preview_status = "Download failed · retry"
+    except Exception:
+      self.preview_status = "Test failed · retry"
+    finally:
+      self.busy = False
+
   def choose(self, big, key):
     if self.managing or not self.can_choose(key):
+      return
+    if key == fusion_preview.KEY:
+      self.busy = (big, key)
+      self.preview_status = "Checking coefficients"
+      threading.Thread(target=self._check_preview, name='fusion-coefficient-check', daemon=True).start()
       return
     self.busy, self.error, self.error_detail = (big, key), None, None
     self.park_error = False
