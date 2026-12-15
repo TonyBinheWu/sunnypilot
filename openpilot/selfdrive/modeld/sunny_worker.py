@@ -58,15 +58,38 @@ def load_engine(key, w, h, validate_device=None, *, shared=None):
   return Inference(adapter, entry)
 
 
+def watch_parked_test(key, args):
+  if key != op10.SPRINGBOK or args != ['--parked-test']:
+    raise ValueError('Invalid parked model request')
+  from openpilot.common.params import Params
+  from openpilot.selfdrive.alpamayo.carrot import strictly_parked
+  params = Params()
+  if not strictly_parked(params, 'powered_park', wait=True):
+    raise RuntimeError('Powered Park observer required')
+
+  def watch():
+    try:
+      while strictly_parked(params, 'powered_park'):
+        time.sleep(.04)
+    finally:
+      os._exit(79)
+
+  threading.Thread(target=watch, daemon=True).start()
+
+
 def main():
-  key, w, h, socket_fd, file_fd, parent = sys.argv[1:]
+  key, w, h, socket_fd, file_fd, parent, *args = sys.argv[1:]
   threading.Thread(target=watch_parent, args=(int(parent),), daemon=True).start()
   conn = Connection(int(socket_fd))
   try:
     import numpy as np
     shared = mmap.mmap(int(file_fd), 0)
+    if args:
+      watch_parked_test(key, args)
     if key in op10.MODELS:
       engine = load_engine(key, int(w), int(h), shared=shared)
+      if args:
+        print('Springbok', engine.guard.link_mbps, engine.guard.last, flush=True)
     else:
       engine = load_engine(key, int(w), int(h))
     from tinygrad import Device
@@ -111,6 +134,12 @@ def main():
         if engine.chestnut and Device['AMD'].error_state.host.view(fmt='q')[0]:
           raise RuntimeError('AMD runtime error')
         conn.send((True, output))
+        if key == op10.SPRINGBOK:
+          # Refresh SMU/PPT a frame early in the idle interval. Synchronous
+          # checks before and after each graph remain mandatory if overdue.
+          if time.monotonic() + .080 >= engine.guard.check_at:
+            engine.guard.check_at = None
+            engine.guard.check()
         if workload:
           finished = time.monotonic()
           workload.completed(started, finished)
@@ -125,6 +154,10 @@ def main():
     conn.send((False, str(exc)))
   finally:
     conn.close()
+    if key == op10.SPRINGBOK:
+      # Stop native sampling together with the owner, before Python destructors
+      # can tear down the shared libusb handle.
+      os._exit(0)
 
 
 if __name__ == '__main__':

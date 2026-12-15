@@ -1,4 +1,4 @@
-"""Parked, isolated Scarab test using the same worker and shared NV12 transport as modeld."""
+"""Parked, isolated Scarab or Springbok test using the same worker and shared NV12 transport as modeld."""
 import argparse
 import hashlib
 import json
@@ -15,13 +15,18 @@ from openpilot.selfdrive.modeld.sunny_runner import SunnyModelState
 from openpilot.system.camerad.cameras.nv12_info import get_nv12_info
 
 
-def bench(width, height, count, *, textured=False):
+def bench(width, height, count, *, textured=False, springbok=False):
   from openpilot.common.params import Params
   from openpilot.selfdrive.alpamayo.carrot import parking_mode, strictly_parked
   params = Params()
   mode = parking_mode(params)
   if mode is None or not strictly_parked(params, mode, wait=True):
     raise RuntimeError('Parked test only')
+  if springbok:
+    if mode != 'powered_park':
+      raise RuntimeError('Powered Park observer required')
+    from openpilot.common.realtime import config_realtime_process
+    config_realtime_process(7, 54)  # match the real C4 modeld loader
   stop = threading.Event()
 
   # Refresh the read-only Park observer during worker startup too. A loss
@@ -36,7 +41,7 @@ def bench(width, height, count, *, textured=False):
   monitor = threading.Thread(target=watch, daemon=True)
   monitor.start()
   try:
-    return _run(width, height, count, textured, lambda: not stop.is_set() and parking_mode(params) == mode)
+    return _run(width, height, count, textured, lambda: not stop.is_set() and parking_mode(params) == mode, springbok)
   finally:
     stop.set()
     monitor.join(timeout=1)
@@ -60,7 +65,7 @@ def check_messages(outputs, state, i, elapsed):
     raise ValueError('Incomplete auxiliary messages')
 
 
-def _run(width, height, count, textured, parked):
+def _run(width, height, count, textured, parked, springbok=False):
   if not 2 <= count <= 2000:
     raise ValueError('Expected 2 to 2000 frames')
   if not parked():
@@ -76,7 +81,8 @@ def _run(width, height, count, textured, parked):
   if textured:
     pattern = np.random.default_rng(10).integers(16, 236, size+256, dtype=np.uint8)
   t = time.monotonic()
-  runner = SunnyModelState(width, height, packages.SCARAB)
+  runner = (SunnyModelState(width, height, packages.SCARAB) if not springbok else
+            SunnyModelState(width, height, packages.SPRINGBOK, parked_test=True))
   load = time.monotonic()-t
   times, plans = [], []
   state = PublishState()
@@ -98,7 +104,10 @@ def _run(width, height, count, textured, parked):
         context['desire_pulse'][3] = float(n % 97 in (2, 3))
         context['action_t'][1] = .4 + .01*(n % 4)
       t = time.monotonic()
-      result = runner.run(frames, matrices, context, False)
+      try:
+        result = runner.run(frames, matrices, context, False)
+      except TimeoutError as exc:
+        raise TimeoutError(f'Frame {i} timed out after {len(times)} completed frames') from exc
       elapsed = time.monotonic()-t
       if not parked():
         raise RuntimeError('Parking state changed')
@@ -127,5 +136,6 @@ if __name__ == '__main__':
   cli = argparse.ArgumentParser(description=__doc__)
   cli.add_argument('--frames', type=int, default=160)
   cli.add_argument('--textured', action='store_true')
+  cli.add_argument('--springbok', action='store_true', help='Test the stock Chestnut model in powered Park')
   args = cli.parse_args()
-  print(json.dumps(bench(1344, 760, args.frames, textured=args.textured)))
+  print(json.dumps(bench(1344, 760, args.frames, textured=args.textured, springbok=args.springbok)))

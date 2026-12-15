@@ -6,6 +6,7 @@ import stat
 import struct
 import time
 import threading
+from enum import Enum
 from pathlib import Path
 from typing import NamedTuple
 
@@ -180,6 +181,8 @@ BOARD_CEILING_UW = 150_000_000
 
 
 def board_budget_uw(direct):
+  if direct is Supply.STOCK:
+    return BRIDGE_BUDGET_UW
   # A confirmed socket label sets the input budget, independently of GPU PPT.
   if type(direct) is not int or direct not in policy.DIRECT_PPT:
     raise PowerFault('invalid direct socket rating')
@@ -198,13 +201,48 @@ def bridge_power_uw(mv, ma, fault, *, direct=None):
   return mv * ma
 
 
-def preflight():
+class Supply(Enum):
+  # A GPU setting, never a claim about an upstream socket.
+  STOCK = 100
+
+
+def _direct_supply(springbok):
+  direct = policy.direct_rating()
+  if springbok and direct is None:
+    # Only an absent setting can use the stock profile. Explicit zero,
+    # malformed records, symlinks and permission failures stay blocked.
+    try:
+      policy.PROFILE.lstat()
+    except FileNotFoundError:
+      return Supply.STOCK
+    except OSError as exc:
+      raise PowerFault('unreadable accessory profile') from exc
+  return direct
+
+
+def _ppt(direct):
+  return Supply.STOCK.value if direct is Supply.STOCK else policy.DIRECT_PPT.get(direct, 0)
+
+
+def configure_springbok_load():
+  """Use the upstream 1.0 PPT in this worker only, respecting stricter supplies."""
+  if not policy.C4:
+    raise PowerFault('Springbok requires C4 Chestnut')
+  direct = preflight(springbok=True)
+  cap = min(Supply.STOCK.value, _ppt(direct))
+  if not cap or 'AM_PERF_LEVEL' in os.environ or os.environ.get('AM_POWER_LIMIT', str(cap)) != str(cap):
+    raise PowerFault('conflicting Springbok power profile')
+  os.environ.setdefault('AM_POWER_LIMIT', str(cap))
+  return cap, direct
+
+
+def preflight(*, springbok=False):
   if STANDARD_ONLY:
     raise PowerFault('external compute disabled in standard device candidate')
   if policy.C4:
     from openpilot.common import chestnut_usb as usb
-    direct = policy.direct_rating()
-    if direct is None or not power_limit():
+    direct = _direct_supply(springbok)
+    if not _ppt(direct) or TRIP.exists():
       raise PowerFault('confirm the direct 12V socket rating or inspect the latched fault')
     try:
       before = usb.get_usbgpu_device()
@@ -220,7 +258,7 @@ def preflight():
       raise
     except Exception as exc:
       raise PowerFault('direct 12V preflight unavailable') from exc
-    return
+    return direct
   # Before initialising the AMD device. No additional USB owner during inference.
   from openpilot.system.hardware.usbgpu import get_usbgpu_device, get_usbgpu_power_status, is_current_usbgpu_firmware
   try:
@@ -282,11 +320,56 @@ class BridgeWatchdog:
       trip()
 
 
+def owner_usb_fd(link):
+  # verified_handle already checked the libusb bus and address. Require a
+  # unique open fd for that exact character device within this owner.
+  node = Path(f'/dev/bus/usb/{link.busnum:03d}/{link.devnum:03d}')
+  matches = []
+  for entry in Path('/proc/self/fd').iterdir():
+    try:
+      if os.readlink(entry) == str(node):
+        matches.append(int(entry.name))
+    except FileNotFoundError:
+      continue
+  if len(matches) != 1 or matches[0] <= 0 or not stat.S_ISCHR(os.fstat(matches[0]).st_mode):
+    raise PowerFault('ambiguous bridge descriptor')
+  return matches[0]
+
+
+class NativeBridgeWatchdog:
+  """Same thresholds, handle and cross-process bus lock, independent of Python's GIL."""
+  def __init__(self, usb, link, direct):
+    from openpilot.common.usbgpu_bus_lock import USBGPU_BUS_LOCK_PATH
+    self.usb = usb
+    self.lib = ctypes.CDLL(str(Path(__file__).with_name('libchestnut_watch.so')))
+    self.lib.chestnut_start.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_char_p, ctypes.c_char_p] + [ctypes.c_int]*4
+    self.lib.chestnut_latest.argtypes = [ctypes.POINTER(ctypes.c_int)]*2
+    if self.lib.chestnut_start(owner_usb_fd(link), self.lib.chestnut_status, os.fsencode(USBGPU_BUS_LOCK_PATH), os.fsencode(TRIP),
+                               MIN_MV, board_budget_uw(direct) - 5_000_000, SAMPLE_TIMEOUT_MS, round(MAX_GAP*1000)):
+      raise PowerFault('native watchdog unavailable')
+    deadline = time.monotonic() + MAX_GAP
+    while self._read() is None:
+      if time.monotonic() >= deadline:
+        raise PowerFault('watchdog startup timeout')
+      time.sleep(.0005)
+
+  def _read(self):
+    mv, ma = ctypes.c_int(), ctypes.c_int()
+    status = self.lib.chestnut_latest(ctypes.byref(mv), ctypes.byref(ma))
+    return (mv.value, ma.value, False) if status == 1 else None
+
+  def latest(self):
+    sample = self._read()
+    if sample is None or TRIP.exists():
+      raise PowerFault('stale bridge watchdog')
+    return sample
+
+
 class PowerGuard:
   """A trip is terminal for this worker. Only a new verified startup can re-arm it."""
   def __init__(self, cap, sample, read_cap, lower_cap, clock=time.monotonic, *, metrics=None, rating=None, meter=socket_sample, direct=None):
     self.direct = direct
-    limit = MAX_PPT_W if direct is None else policy.DIRECT_PPT.get(direct, 0)
+    limit = MAX_PPT_W if direct is None else _ppt(direct)
     if type(cap) is not int or not 0 < cap <= limit:
       raise PowerFault('invalid PPT request')
     self.cap = cap
@@ -352,7 +435,9 @@ class PowerGuard:
         reading.validate(round(finished*1e9), self.rating, self.last_meter)
         self.last_meter = reading
       self.last = {'bridge_mv': mv, 'bridge_w': round(power / 1e6, 2), 'ppt_w': self.cap, **self.measured, **socket}
-      if self.direct is not None:
+      if self.direct is Supply.STOCK:
+        self.last['stock'] = True
+      elif self.direct is not None:
         self.last['direct_rating_w'] = self.direct
       self.tripped = False
     except PowerFault:
@@ -361,7 +446,7 @@ class PowerGuard:
       raise PowerFault('monitor unavailable') from exc
 
 
-def attach(device, cap):
+def attach(device, cap, *, expected_direct=None):
   """Reuse the owner's custom bridge handle. Never open a second PCIe or pyusb session."""
   from openpilot.common.usbgpu_bus_lock import usbgpu_bus_lock
   try:
@@ -391,17 +476,19 @@ def attach(device, cap):
       smu._send_msg(smu.smu_mod.PPSMC_MSG_SetPptLimit, watts, timeout=10)
 
     if policy.C4:
-      direct = policy.direct_rating()
-      if direct is None or not 0 < cap <= power_limit():
+      direct = _direct_supply(expected_direct is not None)
+      if (TRIP.exists() or (expected_direct is not None and direct != expected_direct)
+          or not 0 < cap <= _ppt(direct)):
         raise PowerFault('unconfirmed direct power profile')
       from openpilot.common.chestnut_usb import get_usbgpu_device
       link = get_usbgpu_device()
       if not link or link.speed_mbps < 5000:
         raise PowerFault('lost USB bridge')
-      monitor = BridgeWatchdog(sample, direct)
+      monitor = NativeBridgeWatchdog(usb, link, direct) if expected_direct is not None else BridgeWatchdog(sample, direct)
       guard = PowerGuard(cap, monitor.latest, read_cap, lower_cap, metrics=lambda: smu_metrics(smu), direct=direct)
       guard.link_mbps = link.speed_mbps
-      threading.Thread(target=monitor.run, name='chestnut-power', daemon=True).start()
+      if expected_direct is None:
+        threading.Thread(target=monitor.run, name='chestnut-power', daemon=True).start()
       return guard
     return PowerGuard(cap, sample, read_cap, lower_cap, metrics=lambda: smu_metrics(smu), rating=socket_rating(), meter=socket_sample)
   except PowerFault:

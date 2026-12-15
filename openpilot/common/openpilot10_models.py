@@ -36,11 +36,10 @@ def warp_dir(root: Path):
 def install(key, offroad, progress):
   from openpilot.common import sunny_models as library
   entry = MODELS[key]
-  big = entry['big']
   library.install_runtime(offroad, progress, official=True)
   for name, (sha, size) in WARPS.items():
-    if name.startswith('big_') == big:
-      library.download(PREFIX[big]+name, sha, warp_dir(library.directory()) / name, offroad, size, progress, name, size)
+    if not name.startswith('big_'):
+      library.download(PREFIX[False]+name, sha, warp_dir(library.directory()) / name, offroad, size, progress, name, size)
   library.download(entry['url'], entry['sha256'], library.model_file(key), offroad, entry['size'], progress, entry['name'], entry['size'])
   if not offroad():
     raise ValueError('Installation interrupted')

@@ -43,10 +43,13 @@ class SunnyModelState:
   held_output = False
   vision_input_names = ('img', 'big_img')
 
-  def __init__(self, width, height, key):
+  def __init__(self, width, height, key, *, parked_test=False):
     entry = catalog.catalog()[key]
     self.usbgpu = entry['big']
     self.springbok = key == op10.SPRINGBOK
+    if parked_test and not self.springbok:
+      raise ValueError('Powered Park test only supported for Springbok')
+    parked_args = ['--parked-test'] if parked_test else []
     self.startup_grace_available = self.usbgpu and not self.springbok
     self.drain_deadline = None
     # The selector remembers the chosen label. The worker and modelV2 report the model actually loaded.
@@ -70,7 +73,7 @@ class SunnyModelState:
         with a, b:
           self.connection = Connection(a.detach())
           self.process = subprocess.Popen([sys.executable, '-m', 'openpilot.selfdrive.modeld.sunny_worker', self.key,
-                                           str(width), str(height), str(b.fileno()), str(f.fileno()), str(os.getpid())],
+                                           str(width), str(height), str(b.fileno()), str(f.fileno()), str(os.getpid()), *parked_args],
                                           pass_fds=(b.fileno(), f.fileno()))
         self.responses = queue.SimpleQueue()
         threading.Thread(target=read_responses, args=(self.connection, self.responses), daemon=True).start()

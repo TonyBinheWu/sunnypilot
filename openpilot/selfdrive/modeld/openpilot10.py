@@ -26,7 +26,7 @@ def check_specs(jit, warp, big, frame_size):
   outputs = {'next_'+k: v for k, v in state.items()}
   outputs['outputs'] = ((1, sum(HEADS.values())+features+2), 'float32', dev)
   if (jit['input_specs'] != inputs or jit['output_specs'] != outputs or
-      warp['input_specs'] != {'input_frame': ((2, frame_size), '|u1', dev), 'M_inv': ((2, 3, 3), '<f4', dev)}):
+      warp['input_specs'] != {'input_frame': ((2, frame_size), '|u1', 'QCOM'), 'M_inv': ((2, 3, 3), '<f4', 'QCOM')}):
     raise ValueError('Incompatible openpilot 1.0 model or frame layout')
   return state, outputs['outputs'][0][-1]
 
@@ -48,7 +48,7 @@ def decode(parser, raw, count):
 def load(key, width, height, validate_device, shared):
   entry = packages.MODELS[key]
   big = entry['big']
-  name = f"{'big_' if big else ''}driving_warp_{width}x{height}_tinygrad.pkl"
+  name = f'driving_warp_{width}x{height}_tinygrad.pkl'
   root = library.directory()
   model, warp = library.model_file(key), packages.warp_dir(root) / name
   if name not in packages.WARPS or library.digest(model) != entry['sha256'] or library.digest(warp) != packages.WARPS[name][0]:
@@ -56,9 +56,9 @@ def load(key, width, height, validate_device, shared):
   runtime = root / packages.RUNTIME
   if big:
     from openpilot.selfdrive.modeld.precompiled_worker import claim_gpu_owner
-    from openpilot.selfdrive.modeld.egpu_power_guard import configure_guarded_load, attach
+    from openpilot.selfdrive.modeld.egpu_power_guard import configure_springbok_load, attach
     claim_gpu_owner()
-    cap = configure_guarded_load()
+    cap, direct = configure_springbok_load()
   sys.path.insert(0, str(runtime))
   os.environ.update(DEV='USB+AMD:LLVM' if big else 'QCOM', GMMU='0')
   import tinygrad
@@ -69,13 +69,13 @@ def load(key, width, height, validate_device, shared):
     gpu = tinygrad.Device['AMD']
     if (gpu.is_usb() if callable(gpu.is_usb) else gpu.is_usb) is not True:
       raise RuntimeError('Chestnut required')
-    guard = attach(gpu, cap)
+    guard = attach(gpu, cap, expected_direct=direct)
     if validate_device is not None:
       validate_device(gpu)
   from examples.openpilot import helpers
   if not Path(helpers.__file__).resolve().is_relative_to(runtime.resolve()):
     raise RuntimeError('Wrong openpilot model loader')
-  with warp.open('rb') as f:
+  with tinygrad.Context(DEV='QCOM'), warp.open('rb') as f:
     camera = pickle.load(f)
   engine = Engine(helpers.load_pickle(model, out_of_band=True), camera, width, height, big, shared, guard)
   if guard is not None:
@@ -106,7 +106,7 @@ class Engine:
   _road_key, _wide_key = 'img', 'big_img'
 
   def __init__(self, jit, warp, width, height, big, shared, guard):
-    from tinygrad import Tensor, dtypes
+    from tinygrad import Context, Tensor, dtypes
     from tinygrad.codegen.compile import lower_and_compile
     from tinygrad.uop.ops import UOp
 
@@ -119,8 +119,9 @@ class Engine:
     self.parser = Parser()
     self.previous = np.zeros(8, np.float32)
     self.model, self.warp = jit['run'], warp['run']
-    for run in (self.model, self.warp):
-      run.captured._linear = lower_and_compile(run.captured._linear)
+    self.model.captured._linear = lower_and_compile(self.model.captured._linear)
+    with Context(DEV='QCOM'):
+      self.warp.captured._linear = lower_and_compile(self.warp.captured._linear)
 
     def allocate(spec):
       shape, dtype, device = spec
@@ -137,29 +138,34 @@ class Engine:
     self.direct = shared is not None
     self.host = np.frombuffer(shared, np.uint8) if self.direct else np.zeros(length, np.uint8)
     self.frames = self.host[packages.HOST_HEADER:].reshape(2, frame_size)
-    self.device = Tensor(self.host, device='NPY').to(jit['input_specs']['new_img'][2])
-    if big:
-      self.upload = compile_copy(self.device)
-    else:
-      # A QCOM allocation exposes a CPU mapping. Copy only after the prior
-      # synchronized readback, never import a file-backed CPU pointer into KGSL.
-      self.device.realize()
-      mapped = self.device._buffer()._host_mv()
+    # Both backends run the verified camera warp on the C4. Keep the
+    # 3.2 MB NV12 pair local and send only a packed 384 KiB image + header.
+    with Context(DEV='QCOM'):
+      self.camera = Tensor(np.zeros_like(self.host), device='QCOM').realize()
+      mapped = self.camera._buffer()._host_mv()
       if mapped is None:
-        raise ValueError('Scarab requires a host-visible QCOM input buffer')
-      target = np.frombuffer(mapped, np.uint8).reshape(self.host.shape)
-      self.upload = partial(np.copyto, target, self.host)
-    self.upload()
-    self.numpy_inputs, self.inputs = {}, {}
-    for i, (name, shape) in enumerate([('tfm', (2, 3, 3)), ('desire', (8,)), ('traffic_convention', (1, 2)), ('action_t', (1, 2))]):
-      view = np.ndarray(shape, dtype=np.float32, buffer=self.host, offset=128*i)
-      self.numpy_inputs[name] = view
-      buf = self.device._buffer().view(view.nbytes, 128*i).ensure_allocated()
-      self.inputs[name] = Tensor(UOp.from_buffer(buf, dtypes.float32)).reshape(shape)
-    buf = self.device._buffer().view(self.frames.nbytes, packages.HOST_HEADER).ensure_allocated()
-    self.warp_inputs = dict(M_inv=self.inputs.pop('tfm'), input_frame=Tensor(UOp.from_buffer(buf, dtypes.uint8)).reshape(self.frames.shape))
+        raise ValueError('Camera warp requires host-visible QCOM input')
+      self.upload = partial(np.copyto, np.frombuffer(mapped, np.uint8), self.host)
 
-    self.fixed_warp = None if big else bind_static(self.warp, **self.warp_inputs)
+    def view(tensor, offset, shape, dtype):
+      buf = tensor._buffer().view(int(np.prod(shape))*dtype.itemsize, offset).ensure_allocated()
+      return Tensor(UOp.from_buffer(buf, dtype)).reshape(shape)
+
+    self.device = self.camera
+    if big:
+      self.image = np.zeros(packages.HOST_HEADER + 2*6*128*256, np.uint8)
+      self.device = Tensor(self.image, device='NPY').to('AMD')
+      self.send = compile_copy(self.device)
+      self.send()
+      self.new_img = view(self.device, packages.HOST_HEADER, (2, 6, 128, 256), dtypes.uint8)
+    self.numpy_inputs, self.inputs = {}, {}
+    self.numpy_inputs['tfm'] = np.ndarray((2, 3, 3), dtype=np.float32, buffer=self.host)
+    for i, (name, shape) in enumerate([('desire', (8,)), ('traffic_convention', (1, 2)), ('action_t', (1, 2))], 1):
+      self.numpy_inputs[name] = np.ndarray(shape, dtype=np.float32, buffer=self.host, offset=128*i)
+      self.inputs[name] = view(self.device, 128*i, shape, dtypes.float32)
+    with Context(DEV='QCOM'):
+      self.fixed_warp = bind_static(self.warp, M_inv=view(self.camera, 0, (2, 3, 3), dtypes.float32),
+                                    input_frame=view(self.camera, packages.HOST_HEADER, self.frames.shape, dtypes.uint8))
     self.steps = [None, None]
     self.phase = 0
 
@@ -170,6 +176,16 @@ class Engine:
     self.previous.fill(0)
     for tensor in self.history.values():
       tensor.assign(0).realize()
+    if self.chestnut:
+      # Rebind both history directions after reset, outside the live frame.
+      # Device synchronization also drains all pending history zero fills.
+      from tinygrad import Device
+      self.steps[0] = bind_static(self.model, new_img=self.new_img, output_buffers=self.outputs, **self.inputs, **self.history)
+      reverse_history = {k: self.outputs['next_'+k] for k in self.history}
+      reverse_outputs = {**self.outputs, **{'next_'+k: v for k, v in self.history.items()}}
+      self.steps[1] = bind_static(self.model, new_img=self.new_img, output_buffers=reverse_outputs, **self.inputs, **reverse_history)
+      Device['AMD'].synchronize()
+      self.guard.check()
 
   def run(self, frames, transforms, inputs):
     for i, name in enumerate((self._road_key, self._wide_key)):
@@ -186,14 +202,20 @@ class Engine:
     if self.guard is not None:
       self.guard.check()
     self.upload()
+    warped = self.fixed_warp()
     if self.read_buffer is None:
-      self.model(new_img=self.warp(**self.warp_inputs), output_buffers=self.outputs, **self.inputs, **self.history)
+      if warped.shape != (2, 6, 128, 256) or warped.dtype != self.new_img.dtype:
+        raise ValueError('Unexpected QCOM warp output')
+      self.image[:packages.HOST_HEADER] = self.host[:packages.HOST_HEADER]
+      self.image[packages.HOST_HEADER:] = np.frombuffer(warped._buffer().as_memoryview(), np.uint8)
+      self.send()
+      warped = self.new_img
+    if self.steps[self.phase] is None:
+      self.steps[self.phase] = bind_static(self.model, new_img=warped, output_buffers=self.outputs, **self.inputs, **self.history)
+    self.steps[self.phase]()
+    if self.read_buffer is None:
       raw = self.read().numpy()
     else:
-      warped = self.fixed_warp()
-      if self.steps[self.phase] is None:
-        self.steps[self.phase] = bind_static(self.model, new_img=warped, output_buffers=self.outputs, **self.inputs, **self.history)
-      self.steps[self.phase]()
       # Synchronize the QCOM queue and snapshot once. Parser mutates logits.
       raw = np.frombuffer(self.read_buffer.as_memoryview(), np.float32).reshape(1, self.count)
     if self.guard is not None:
@@ -203,8 +225,7 @@ class Engine:
     if snapshot is not None:
       result['raw_pred'] = snapshot
     self.previous[:] = desire
-    if self.read_buffer is not None:
-      self.phase ^= 1
+    self.phase ^= 1
     for name in self.history:
       key = 'next_'+name
       self.history[name], self.outputs[key] = self.outputs[key], self.history[name]
