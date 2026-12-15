@@ -85,6 +85,7 @@ static void *supervise(void *unused) {
     int rc = pthread_cond_timedwait(&changed, &mutex, &until);
     if (rc && rc != ETIMEDOUT) stop_worker("clock failure", rc);
   }
+  return NULL;
 }
 
 // Return a reason even when the transfer was successful but too late.
@@ -128,6 +129,7 @@ static void *monitor(void *unused) {
     struct timespec delay = {0, 20000000};
     nanosleep(&delay, NULL);
   }
+  return NULL;
 }
 
 int chestnut_latest(int *mv, int *ma) {
