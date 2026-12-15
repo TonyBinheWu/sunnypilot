@@ -7,6 +7,7 @@ export function createLivePanel(doc, getFrame) {
   const get=id=>doc.getElementById(id);
   const start=get('ccStream');
   const stateLabel=get('ccStreamState');
+  const message=get('liveNotice');
   const active=()=>doc.body.dataset.consoleLive==='true';
   let owner=null, failure='', epoch=0, pending=false, timeout=null;
   function cancel(){
@@ -32,6 +33,7 @@ export function createLivePanel(doc, getFrame) {
   }
   function select(enabled){
     setFull(false);
+    message.hidden=true;
     if(!enabled) stop();
     failure='';
     doc.body.dataset.consoleLive=String(enabled);
@@ -53,6 +55,9 @@ export function createLivePanel(doc, getFrame) {
     const text=pending?'連線中':running?'停止影像':failure || disabled?'重試':'啟動影像';
     if(start.textContent!==text)start.textContent=text;
     if(stateLabel.textContent!==notice)stateLabel.textContent=notice;
+    // Keep errors and startup progress legible even with the top bar collapsed.
+    message.hidden=!active() || (running ? !busy && state.controlState==='live' : !failure && !disabled && available && !pending && !replay);
+    if(!message.hidden && message.textContent!==notice)message.textContent=notice;
   }
 
   // Opening Live View authorizes one attempt. Rendering, resizing and resuming do not.

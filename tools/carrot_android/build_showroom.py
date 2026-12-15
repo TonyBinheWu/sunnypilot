@@ -172,6 +172,14 @@ def passenger(model):
       top=z*radius+(top-z*radius)*max(0,(z-.8)/.08)
     elif model in ('picanto','kona','custin','stonic') and x>1.1:
       top-=.064*min(1,(x-1.1)/1.2)*min(1,(z-.88)/.18)
+    if model=='sorento':
+      # Carry the rising crease through the quarter, side glass and hatch.
+      top+=.044*max(0,min(1,(.95-x)/2.8))*max(0,1-abs(z-1.06)/.49)
+      # Hood tapers down over the grille, with a longer roll over the fenders.
+      # Keep the depth of plate, grille and lens layers beyond the bumper
+      # station. The shared wheelbase interpolator clamps all of them flat.
+      pos=x-.0525*max(0,x-1.95)/.51+.0055*max(0,-x-1.95)/.463
+      pos-=.034*max(0,x-1.49)*max(0,min(1,(z-.72)/.36))
     return pos+slope,y*breadth/1.90,top
   def quad(a,b,c,d,mat):
     a,b,c,d=map(shape,(a,b,c,d))
@@ -299,15 +307,18 @@ def passenger(model):
         strip(left,right,mat)
       else:
         quad(left[0],right[0],right[-1],left[-1],mat)
-    panel([(.844,1.1),(1.024,1.1),(.286,1.562),(.185,1.562)],BODY,.019)
-    panel([(-.184,1.1),(-.068,1.1),(-.196,1.56),(-.303,1.56)],DARK)
-    panel([(-1.196,1.1),(-1.095,1.1),(-1.037,1.56),(-1.127,1.56)],DARK)
-    panel([(-2.138,1.09),(-1.748,1.09),(-1.235,1.573),(-1.809,1.573)],BODY,.018)
-    panel([(-1.76,1.103),(-1.712,1.103),(-1.21,1.55),(-1.253,1.55)],SILVER,.025)
-    panel([(-1.32,1.1),(-1.11,1.1),(-1.092,1.253),(-1.132,1.237)],SILVER,.016)
-    panel([(-1.74,1.10),(-1.65,1.149),(-1.128,1.122),(-1.05,1.10)],SILVER,.018)
-    for a,b in [(-1.25,.219),(.22,.299)]:
-      panel([(a,1.537),(b,1.537),(b,1.551),(a,1.551)],SILVER,.016)
+    if sorento:
+      mq4.flank(quad, strip, window_width, s)
+    else:
+      panel([(.844,1.1),(1.024,1.1),(.286,1.562),(.185,1.562)],BODY,.019)
+      panel([(-.184,1.1),(-.068,1.1),(-.196,1.56),(-.303,1.56)],DARK)
+      panel([(-1.196,1.1),(-1.095,1.1),(-1.037,1.56),(-1.127,1.56)],DARK)
+      panel([(-2.138,1.09),(-1.748,1.09),(-1.235,1.573),(-1.809,1.573)],BODY,.018)
+      panel([(-1.76,1.103),(-1.712,1.103),(-1.21,1.55),(-1.253,1.55)],SILVER,.025)
+      panel([(-1.32,1.1),(-1.11,1.1),(-1.092,1.253),(-1.132,1.237)],SILVER,.016)
+      panel([(-1.74,1.10),(-1.65,1.149),(-1.128,1.122),(-1.05,1.10)],SILVER,.018)
+      for a,b in [(-1.25,.219),(.22,.299)]:
+        panel([(a,1.537),(b,1.537),(b,1.551),(a,1.551)],SILVER,.016)
     # Door seams, recessed handles, sill brightwork and two-piece mirrors.
     for low,high,z0 in [(-.965,-1.144,.417),(-.115,-.129,.32),(.889,.901,.32)]:
       a=[]; b=[]
@@ -317,13 +328,13 @@ def passenger(model):
         a.append((x,s*(w+.003),z))
         b.append((x+.006,s*(w+.003),z))
       strip(a,b,DARK)
-    for x in (-.956,.064):
-      box(x,.948*s,.99,.158,.019,.037,DARK)
-      box(x,.96*s,1.005,.178,.021,.022,SILVER)
-    box(0,.931*s,.323,1.824,.018,.03,SILVER)
     if sorento:
       mq4.mirror(quad, strip, s)
     else:
+      for x in (-.956,.064):
+        box(x,.948*s,.99,.158,.019,.037,DARK)
+        box(x,.96*s,1.005,.178,.021,.022,SILVER)
+      box(0,.931*s,.323,1.824,.018,.03,SILVER)
       box(.884,.91*s,1.133,.092,.182,.04,DARK)
       box(.848,1.002*s,1.191,.129,.211,.088,DARK)
       box(.84,1.01*s,1.237,.123,.188,.036,BODY)
@@ -350,8 +361,9 @@ def passenger(model):
         return (x+radius*math.cos(angle),s*y,.377+radius*math.sin(angle))
       profile=[(0,.707),(.345,.707),(.377,.732),(.377,.909),(.364,.936),(.338,.942),(.26,.938),
                (.254,.944),(.242,.943),(.234,.914),(.083,.909),(.07,.949),(.048,.952),(0,.952)]
-      for j in range(48):
-        u,v=j*math.tau/48,(j+1)*math.tau/48
+      steps=40 if sorento else 48
+      for j in range(steps):
+        u,v=j*math.tau/steps,(j+1)*math.tau/steps
         for i,((r,h),(r2,h2)) in enumerate(zip(profile,profile[1:])):
           mat=TIRE if i<6 else (ALLOY,SILVER,DARK,DARK,DARK,ALLOY,DARK)[i-6]
           quad(wheel(r,h,u),wheel(r,h,v),wheel(r2,h2,v),wheel(r2,h2,u),mat)
@@ -419,11 +431,9 @@ def passenger(model):
     if model=='sorento':
       end(True,[(.525,.70),(.556,.696),(.68,1.004),(.653,1.007)],SILVER,.02)
       end(True,[(.689,.695),(.827,.693),(.857,1.008),(.674,1.005)],DARK,.02)
-      end(True,[(.808,.702),(.845,.735),(.872,1.026),(.834,1.026)],LIGHT,.029)
-      end(True,[(.399,1.004),(.845,.99),(.87,1.025),(.434,1.016)],LIGHT,.03)
-      for i in range(4):
-        z=.736+i*.064
-        rect(True,.724*s,.78*s,z,z+.04,LIGHT,.034)
+      end(True,[(.821,.699),(.841,.713),(.883,1.027),(.852,1.027)],LIGHT,.029)
+      end(True,[(.448,1.003),(.865,1.003),(.874,1.025),(.458,1.016)],LIGHT,.03)
+
     elif model in ('palisade','mufasa'):
       rect(True,.646*s,.862*s,.65,1.032,DARK,.026)
       for k in range(5):

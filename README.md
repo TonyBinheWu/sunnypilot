@@ -14,9 +14,9 @@
 
 ## Formosa 座艙
 
-**[下載 Formosa 座艙 0.8.1 APK](https://github.com/TonyBinheWu/sunnypilot/releases/download/carrot-cockpit-tw-v0.8.1/CarrotCockpit-TW-0.8.1.apk)** · [SHA-256](https://github.com/TonyBinheWu/sunnypilot/releases/download/carrot-cockpit-tw-v0.8.1/SHA256SUMS.txt) · [GitHub 發行頁](https://github.com/TonyBinheWu/sunnypilot/releases/tag/carrot-cockpit-tw-v0.8.1) · [座艙專屬操作手冊](tools/carrot_android/COCKPIT.md)
+**[下載 Formosa 座艙 0.8.2 APK](https://github.com/TonyBinheWu/sunnypilot/releases/download/carrot-cockpit-tw-v0.8.2/CarrotCockpit-TW-0.8.2.apk)** · [SHA-256](https://github.com/TonyBinheWu/sunnypilot/releases/download/carrot-cockpit-tw-v0.8.2/SHA256SUMS.txt) · [GitHub 發行頁](https://github.com/TonyBinheWu/sunnypilot/releases/tag/carrot-cockpit-tw-v0.8.2) · [座艙專屬操作手冊](tools/carrot_android/COCKPIT.md)
 
-**Android 8.0 以上 · 繁體中文測試版 · 版本代碼 17**
+**Android 8.0 以上 · 繁體中文測試版 · 版本代碼 18**
 
 Formosa 座艙讓平板、手機或 Android 車機透過 Wi-Fi 連接 C3X／C4。寬螢幕首頁左側顯示駕駛視覺，右側顯示地圖。放大任一格後，點上方「縮小」回到雙格。車況、胎壓與本機音樂可從左上選單開啟。座艙版可與 [CarrotAssist 繁中](#carrotassist-繁中) 並存，各自保存連線設定。需要手機語音功能時，請選用 CarrotAssist。
 
@@ -27,7 +27,7 @@ Formosa 座艙讓平板、手機或 Android 車機透過 Wi-Fi 連接 C3X／C4�
 | 輸入目的地 | 點「搜尋目的地／最愛」，用內建注音、英文、數字及門牌快捷鍵輸入，無需叫出裝置鍵盤。 |
 | 查看本車 | 可選 24 款預載展示模型和自訂塗裝。停妥入 P 檔後可旋轉、縮放及預覽門片開合，回到 D 檔時鏡頭轉回行車視角。 |
 
-**0.8.1 更新**　Sorento 重新製作車身、雙直立尾燈和高位煞車燈。使用「Kia 環車儀表」時，停妥入 P 檔後可按「左前門」，從上方預覽駕駛座車門單獨開合。
+**0.8.2 更新**　投影畫面暫停後，點「Live View」可恢復可見座艙的連線。放大儀表後也能直接開啟影像。Sorento 更新水箱護罩、側窗、輪圈和尾燈，可選全景天窗。使用「Kia 環車儀表」時，停妥入 P 檔後可按「左前門」，從上方預覽駕駛座車門單獨開合。
 
 **首次安裝或升級**　停車後先更新並重新啟動本倉庫的 `carrot-wip` 車機，再安裝座艙 APK。讓兩台裝置連到同一個 Wi-Fi 或熱點，開啟「Formosa 座艙」並選擇車機。APK 預載模型，座艙介面由車機提供。只更新 APK 可能仍會看到舊版介面。
 

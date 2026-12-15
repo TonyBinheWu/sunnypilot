@@ -1099,7 +1099,9 @@ public final class MainActivity extends Activity {
       web.evaluateJavascript(onDevicePage("window.CarrotCockpit?."+action+"()"),null);
   }
   @Override protected void onPause() { cancelDeviceReconnect(); if(web!=null)web.setKeepScreenOn(false); cockpitLifecycle("pause"); foregroundActivity = false; if (diagnostics!=null) diagnostics.pause(); resetVisionHost(); if (phoneVoice!=null) phoneVoice.resetSupport(); if (speechSetup!=null) speechSetup.pause(); stopPhoneVoice(); if(welcome!=null)welcome.cancel(); ui.removeCallbacks(tryAutoVoice); cancelVoiceCheck(); super.onPause(); }
-  @Override protected void onStop() { checkAfterBackground=true; if (scanning) { stopSearch(); if (status!=null) status.setText(UiText.get("검색이 중단됐어요. 다시 검색을 눌러 주세요.", "Search paused. Tap Search again.")); } super.onStop(); }
+  // A visible secondary display can accept a Live View tap after onPause.
+  // Suspend again when it actually leaves the screen.
+  @Override protected void onStop() { cockpitLifecycle("pause"); checkAfterBackground=true; if (scanning) { stopSearch(); if (status!=null) status.setText(UiText.get("검색이 중단됐어요. 다시 검색을 눌러 주세요.", "Search paused. Tap Search again.")); } super.onStop(); }
   @Override public void onBackPressed() {
     if (visionFullscreen != null) { leaveVisionView(); return; }
     if (UpdatePolicy.cockpit(getPackageName()) && pageReady && web != null && web.getUrl() != null

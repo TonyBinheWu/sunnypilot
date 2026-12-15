@@ -90,9 +90,17 @@ function cancelLiveEntry(){
   liveEntry=null;
   status('');
 }
-$('ccLive').onclick=()=>{
+$('ccLive').onclick=event=>{
+  const fromFocus=expanded && view==='vision' && consoleLayout?.matches;
+  if(livePanel.active() || (!fromFocus && document.body.dataset.consoleHome!=='true'))return;
+  if(document.hidden){status('請將座艙切回前景後再點 Live View。');return;}
+  // A projected WebView can still receive real touches after Activity.onPause.
+  // A timer, frame load or scripted click must never wake a paused camera.
+  if(paused){
+    if(!event?.isTrusted){status('座艙已暫停，請回到座艙後再點 Live View。');return;}
+    window.CarrotCockpit.resume();
+  }
   const w=coreWindow();
-  if(paused || document.hidden || document.body.dataset.consoleHome!=='true' || livePanel.active())return;
   if(!w){
     if(coreFaulted){status('影像頁載入失敗，請重新載入。',true);return;}
     if(liveEntry!==null){cancelLiveEntry();return;}
@@ -107,8 +115,13 @@ $('ccLive').onclick=()=>{
   updateCamera('');
   mirrorRequested=false;
   if(document.body.classList.contains('advanced-vision'))advancedVision(false);
+  if(fromFocus){
+    expanded=false;
+    homeOverride=layoutChoice.value==='single';
+  }
   livePanel.select(true);
   panel('vision');
+  if(fromFocus)setLiveFull(true);
   void livePanel.connect();
   render();
 };
@@ -574,6 +587,7 @@ function updatePaintPreview(skin){
   const available=drawShowroom(ctx,project,skin);
   if(!available)drawCockpitVehicle(ctx,project,{skin});
   for(const button of finishButtons){
+    if(button.dataset.finish==='roof')button.textContent=skin.id==='sorento'?'全景天窗':'黑車頂';
     button.disabled=!available;
     button.setAttribute('aria-pressed',String(available&&button.dataset.finish===finish));
   }
@@ -856,7 +870,7 @@ $('modeApply').onclick=async()=>{
   try{const r=await fetch('/api/param_set',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:'MyDrivingMode',value:mode,source:'cockpit'})});if(!r.ok)throw Error();await modeRead();$('profileStatus').textContent=currentMode===mode?`已確認儲存：${MODES[mode]}`:'設定結果不一致，請到控制與設定確認。';}
   catch{$('profileStatus').textContent='結果未確認；不會自動重送，請到控制與設定查看。';}finally{busy=false;document.querySelectorAll('[data-mode]').forEach(x=>x.disabled=false);}
 };
-window.CarrotCockpit={layoutVersion:19,back(){const dialog=document.activeElement?.closest?.('dialog[open]') || document.querySelector('dialog[open]');if(dialog){dialog.close();return true;}if(panes().map&&nav.contentDocument?.body.classList.contains('search-open')){if(!navKeys?.back())closeNavigationSearch(true);return true;}if(view!=='navigation'&&closeEmbeddedDialog(coreWindow()))return true;if(view==='setting'&&backInSettings(coreWindow()))return true;if(view==='vision'&&document.body.classList.contains('advanced-vision')){advancedVision(false);return true;}if(!['vision','navigation'].includes(view)){panel(primary);return true;}if(liveEntry!==null){cancelLiveEntry();return true;}if(document.body.dataset.liveFull==='true'){setLiveFull(false);return true;}if(livePanel.active()){exitLive();return true;}if(expanded){restoreHome();return true;}return false;},pause(){cancelLiveEntry();livePanel.select(false);paused=true;updateCamera('');syncPanes();disconnect();selectCore('setting');},resume(){paused=false;syncPanes();selectCore(visibleCore());connect();}};
+window.CarrotCockpit={layoutVersion:20,back(){const dialog=document.activeElement?.closest?.('dialog[open]') || document.querySelector('dialog[open]');if(dialog){dialog.close();return true;}if(panes().map&&nav.contentDocument?.body.classList.contains('search-open')){if(!navKeys?.back())closeNavigationSearch(true);return true;}if(view!=='navigation'&&closeEmbeddedDialog(coreWindow()))return true;if(view==='setting'&&backInSettings(coreWindow()))return true;if(view==='vision'&&document.body.classList.contains('advanced-vision')){advancedVision(false);return true;}if(!['vision','navigation'].includes(view)){panel(primary);return true;}if(liveEntry!==null){cancelLiveEntry();return true;}if(document.body.dataset.liveFull==='true'){setLiveFull(false);return true;}if(livePanel.active()){exitLive();return true;}if(expanded){restoreHome();return true;}return false;},pause(){if(paused)return;cancelLiveEntry();livePanel.select(false);paused=true;updateCamera('');syncPanes();disconnect();selectCore('setting');},resume(){paused=false;syncPanes();selectCore(visibleCore());connect();}};
 const vehicleParking=vehicleParkingSource(window);
 const updateClock=()=>{$('clock').textContent=cockpitClock();};updateClock();setInterval(updateClock,1000);document.addEventListener('visibilitychange',updateClock);
 panel(view);connect();setInterval(()=>{if(!paused)render();},100);render();

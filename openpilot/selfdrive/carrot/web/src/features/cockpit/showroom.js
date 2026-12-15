@@ -42,7 +42,7 @@ void main(){
   vec3 base=paint;
   if(m==0){
     if(finish==1)gloss=.22;
-    if(finish==2 && p.z>roof*.88)base=vec3(.08,.10,.13);
+    if(!sorento && finish==2 && p.z>roof*.88)base=vec3(.08,.10,.13);
     if(finish==3 && abs(abs(p.y)-.16)<.09 && p.z>.59)base=vec3(.07,.09,.11);
   }else if(m==1||m==6){
     base=vec3(.092,.106,.125);gloss=.15;
@@ -66,19 +66,43 @@ void main(){
     float band=exp(-pow(abs(R.z-.48)*4.,2.))+.5*exp(-pow(abs(R.z+.15)*9.,2.));
     float rim=pow(1.-clamp(dot(N,eye),0.,1.),3.);
     if(m==0){
-      float value=.66+.116*N.z+.078*max(0.,dot(N,normalize(vec3(-.48,.3,1.))))+.048*R.z;
+      float value=.634+.136*N.z+.098*max(0.,dot(N,normalize(vec3(-.48,.3,1.))))+.048*R.z;
       value+=.037*cos(p.y*5.)-.07*(1.-smoothstep(.24,.61,p.z));
       value+=.046*exp(-pow(abs(abs(p.y)-.49)*8.,2.))*smoothstep(1.54,1.64,p.z);
       if(p.z>1.655 && p.x< -1.50)value-=.24;
       float side=smoothstep(.71,.95,abs(N.y));
       float belt=.71+.045*p.x;
       value+=side*(.14*exp(-abs(p.z-belt)*15.)-.08*exp(-abs(p.z-belt-.10)*15.));
-      rgb=base*value+gloss*(.038*env+(.091*band+.103*rim)*vec3(.88,.95,1.));
+      float sweep=exp(-abs(R.z+.045-.09*R.x)*15.);
+      float shoulder=exp(-abs(p.z-1.015+.036*p.x)*20.)*side;
+      rgb=base*value+gloss*(.052*env+(.127*band+.144*rim+.126*sweep+.122*shoulder)*vec3(.88,.95,1.));
+      // The glass option follows the roof crown between the rails. Leave the
+      // painted rear crosspiece, fin and the stop-light spoiler in body colour.
+      if(finish==2 && p.z>1.625 && abs(p.y)<.58 && p.x> -1.195 && p.x<.164){
+        float pane=step(.008,abs(p.x+.49))*step(abs(p.y),.541);
+        float reflection=smoothstep(-.22,-.145,p.x-.41*p.y)-smoothstep(.015,.091,p.x-.41*p.y);
+        rgb=vec3(.025,.029,.038)+pane*vec3(.043,.052,.064)+(.035*band+.063*reflection)*pane;
+      }
     }else if(m==3||m==7){
+      bool wheel=abs(p.y)>.92 && p.z<.65 && abs(p.x)>.96 && abs(p.x)<1.76;
       rgb+=vec3(.15,.16,.17)*smoothstep(.14,.33,p.z);
+      if(wheel)rgb=mix(vec3(.16,.165,.176),rgb,m==3?.79:.28);
+      if(p.x>2.21 && p.z>.72 && p.z<1.008 && abs(p.y)<.63 && m==7)rgb*=.42;
+      if(p.x< -2.18 && p.z<.43)rgb+=vec3(.16);
+      if(abs(p.x)>2.28 && abs(p.y)<.23 && m==3 && p.z>.46 && p.z<.91)
+        rgb=vec3(.73,.76,.79)*(.82+.15*sky);
+      if(abs(p.y)<.13 && p.z>.924)rgb=vec3(.8,.84,.88)-.28*band;
     }else if(m==2){
       float horizon=smoothstep(.14,.6,R.z)*(p.x< -1.85?.33:1.);
       rgb=vec3(.043,.051,.064)+(.064*band+.075*rim+.026*sky+.096*horizon)*vec3(.69,.84,1.);
+      if(abs(p.y)>.71 && p.z>1.13 && p.z<1.55){
+        float sheen=smoothstep(1.18,1.55,p.z)*.18+.11*exp(-abs(p.z-.17*p.x-1.37)*18.);
+        rgb+=sheen*vec3(.84,.91,1.);
+      }
+    }else if(m==1 && abs(p.y)>.946 && p.z<.65 && abs(p.x)>.96 && abs(p.x)<1.75){
+      rgb+=vec3(.079,.081,.09);
+    }else if(m==6){
+      rgb+=.044*sky;
     }else if(m==5 && p.x>0.){
       rgb+=.14*vec3(.86,.94,1.);
     }else if(m==4){
@@ -89,7 +113,15 @@ void main(){
       led=max(led,smoothstep(.925,.955,p.z));
       if(p.z>1.35)rgb=vec3(.085,.036,.044)+brake*vec3(1.,.06,.075);
       else rgb=vec3(.17+.204*led,.013,.029)+.048*band+lamps.x*vec3(.49+.41*led,.016+.097*led,.018);
-      if(abs(p.y)>.90)rgb*=.55;
+      if(abs(p.y)>.90)rgb*=.41;
+      else if(p.z<1.01 && p.z>.697){
+        float row=fract((p.z-.44*abs(p.y))*37.);
+        float crisp=1.-smoothstep(.004,.014,fwidth(p.z));
+        float rib=smoothstep(.08,.19,row)-smoothstep(.31,.43,row);
+        rgb*=mix(1.,.49+.43*rib+.37*lamps.x,crisp);
+        rgb.r+=.24*rib*crisp;
+        if(abs(p.y)<.77)rgb*=.78;
+      }
       if(p.z<.45)rgb=vec3(.27,.018,.029);
     }else if(m==5 && p.x<0.)rgb=vec3(.071,.062,.068)+.037*band;
   }

@@ -541,3 +541,56 @@ test('early Live View tap waits once for the feature frame and honours cancellat
     assert.equal(starts,action==='ready'?1:0,action);
   }
 });
+
+test('a visible projected tap resumes a paused cockpit once, hidden and synthetic events do not',async()=>{
+  const h=harness({wide:true}),w=h.frame,doc=h.context.document;
+  let starts=0,stops=0;
+  w.CarrotVisionState={active:false,available:true};
+  w.CarrotVisionStart=()=>{starts++;w.CarrotVisionState.active=true;};
+  w.CarrotVisionStop=()=>{stops++;w.CarrotVisionState.active=false;};
+  h.context.CarrotCockpit.pause();
+  const count=h.sockets.length;
+  doc.hidden=true;
+  h.el('ccLive').onclick({isTrusted:true});
+  doc.hidden=false;
+  h.el('ccLive').onclick({isTrusted:false});
+  h.tick();
+  assert.equal(starts,0);
+  assert.equal(h.sockets.length,count);
+  assert.match(h.el('panelStatusText').textContent,/暫停/);
+  h.el('ccLive').onclick({isTrusted:true});
+  await h.flush();h.tick();
+  assert.equal(h.sockets.length,count+1);
+  assert.equal(starts,1);
+  assert.equal(doc.body.dataset.consoleLive,'true');
+  assert.equal(h.el('liveNotice').hidden,false);
+  w.CarrotVisionState.controlState='live';
+  h.tick();assert.equal(h.el('liveNotice').hidden,true);
+  h.context.CarrotCockpit.pause();
+  h.context.CarrotCockpit.pause();
+  assert.equal(stops,1);
+  assert.equal(w.CarrotVisionState.active,false);
+  assert.deepEqual(h.writes,[]);
+});
+
+test('expanded cluster enters fullscreen Live View, exposes errors and recovers without a second session',async()=>{
+  const h=harness({wide:true}),w=h.frame,body=h.context.document.body;
+  let starts=0;
+  w.CarrotVisionState={active:false,available:false,environment:{carrotVisionEnabled:0}};
+  w.CarrotVisionStart=()=>{starts++;w.CarrotVisionState.active=true;};
+  h.el('ccDrive').onclick();
+  h.el('ccLive').onclick({isTrusted:true});
+  await h.flush();h.tick();
+  assert.equal(body.dataset.liveFull,'true');
+  assert.equal(starts,0);
+  assert.equal(h.el('liveNotice').hidden,false);
+  assert.match(h.el('liveNotice').textContent,/啟用 Carrot Vision/);
+  w.CarrotVisionState.available=true;
+  await h.el('ccStream').onclick();
+  h.el('ccLiveFull').onclick();
+  assert.equal(body.dataset.consoleHome,'true');
+  assert.equal(body.dataset.liveFull,'false');
+  assert.equal(starts,1);
+  h.el('ccHome').onclick();
+  assert.equal(h.el('liveNotice').hidden,true);
+});
