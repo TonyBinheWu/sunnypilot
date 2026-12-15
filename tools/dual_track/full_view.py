@@ -65,7 +65,7 @@ def radar_report(paths):
   return dict(totals)
 
 
-def pairs(stream):
+def pairs(stream, *, with_timing=False):
   camera = {'roadEncodeIdx': {}, 'wideRoadEncodeIdx': {}}
   history = defaultdict(list)
   taiwan = False
@@ -99,8 +99,9 @@ def pairs(stream):
       continue
     cal = latest(history['cal'], stamp, 500_000_000, None)
     if cal is not None:
-      result.append((i, j, cal, abs(a-b), latest(history['tracks'], stamp, 150_000_000, []),
-                     latest(history['limit'], stamp, 1_500_000_000, 0.)))
+      pair = (i, j, cal, abs(a-b), latest(history['tracks'], stamp, 150_000_000, []),
+              latest(history['limit'], stamp, 1_500_000_000, 0.))
+      result.append((*pair, key, stamp) if with_timing else pair)
   return result
 
 

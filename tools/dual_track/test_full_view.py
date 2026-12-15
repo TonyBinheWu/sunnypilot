@@ -7,6 +7,7 @@ import pytest
 
 from openpilot.sunnypilot.modeld_v2.foveation import CameraWarp, SENSORS, SHAPE, _gather, grid, replay_inputs, road_context
 from openpilot.system.camerad.cameras.nv12_info import get_nv12_info
+from .etcw_tw.full_view import IMAGE, periphery
 from .full_view import pairs, radar_points
 
 
@@ -111,7 +112,8 @@ def test_alignment_and_freshness():
 @pytest.mark.parametrize('size', SENSORS)
 @pytest.mark.parametrize('padded', [False, True])
 @pytest.mark.parametrize('backend', ['AMD', 'QCOM'])
-def test_cross_compile(backend, padded, size):
+@pytest.mark.parametrize('shape', [SHAPE, IMAGE])
+def test_cross_compile(backend, padded, size, shape):
   from tinygrad import UOp, dtypes
   from tinygrad.codegen import to_program
   from tinygrad.helpers import Target
@@ -119,7 +121,7 @@ def test_cross_compile(backend, padded, size):
   from tinygrad.renderer.nir import IR3Renderer
 
   renderer = AMDLLVMRenderer(Target('AMD', arch='gfx1200')) if backend == 'AMD' else IR3Renderer(Target('QCOM', arch='a630'))
-  n = math.prod(SHAPE[1:])
+  n = math.prod(shape[1:])
   size_bytes = CameraWarp(size, [0]*3, padded=padded).length
   ast = _gather(UOp.placeholder((n,), dtypes.uint8, 0), UOp.placeholder((size_bytes,), dtypes.uint8, 1),
                 UOp.placeholder((n,), dtypes.int32, 2))
@@ -132,10 +134,12 @@ def test_cross_compile(backend, padded, size):
 @pytest.mark.skipif(os.getenv('FULL_VIEW_CUDA') != '1', reason='desktop parity check')
 @pytest.mark.parametrize('size', SENSORS)
 @pytest.mark.parametrize('padded', [False, True])
-def test_desktop_gpu(size, padded):
+@pytest.mark.parametrize('tw', [False, True])
+def test_desktop_gpu(size, padded, tw):
+  config = {'expanded': False, 'periphery': periphery} if tw else {}
   rpy = [.01, -.021, -.028]
-  cpu = CameraWarp(size, rpy, padded=padded)
-  gpu = CameraWarp(size, rpy, padded=padded, device='CUDA')
+  cpu = CameraWarp(size, rpy, padded=padded, **config)
+  gpu = CameraWarp(size, rpy, padded=padded, device='CUDA', **config)
   frames = np.random.default_rng(42).integers(0, 256, (2, cpu.length), dtype=np.uint8)
   frames.setflags(write=False)
   np.testing.assert_array_equal(cpu(*frames), gpu(*frames))

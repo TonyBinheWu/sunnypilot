@@ -48,7 +48,7 @@ def grid(width, wide, expanded=True):
   return gx.astype(np.float32), gy.astype(np.float32)
 
 
-def _indices(size, wide, rpy, padded, expanded):
+def _indices(size, wide, rpy, padded, expanded, periphery):
   w, h = size
   dc = DEVICE_CAMERAS[SENSORS[size]]
   camera = dc.ecam if wide else dc.fcam
@@ -58,6 +58,8 @@ def _indices(size, wide, rpy, padded, expanded):
   if not np.isfinite(matrix).all() or np.any(z <= 0):
     raise ValueError("invalid calibration projection")
   sx, sy = a/z, b/z
+  if periphery is not None:
+    sx, sy = periphery(size, wide, sx, sy)
   clipped = np.mean((sx < 0) | (sx > w-1) | (sy < 0) | (sy > h-1))
   stride, rows = get_nv12_info(w, h)[:2] if padded else (w, h)
 
@@ -105,7 +107,9 @@ def _chestnut():
 
 class CameraWarp:
   """Build the lookup once per calibration. Works with padded VisionIPC or tight replay NV12."""
-  def __init__(self, size, rpy, *, padded=False, expanded=True, device="NP"):
+  def __init__(self, size, rpy, *, padded=False, expanded=True, device="NP", periphery=None):
+    if expanded and periphery is not None:
+      raise ValueError("peripheral remapping requires the original grid")
     size = tuple(size)
     if size not in SENSORS:
       raise ValueError("unsupported sensor geometry")
@@ -115,7 +119,7 @@ class CameraWarp:
       raise ValueError("invalid calibration")
     stride, rows, uv_rows, _ = get_nv12_info(w, h)
     self.length = stride * (rows + uv_rows) if padded else w*h*3//2
-    indices, self.clipped = zip(*(_indices(size, wide, rpy, padded, expanded) for wide in (False, True)), strict=True)
+    indices, self.clipped = zip(*(_indices(size, wide, rpy, padded, expanded, periphery) for wide in (False, True)), strict=True)
     self.shape = (2, *indices[0].shape)
     self.indices = indices
     self.padded = padded
