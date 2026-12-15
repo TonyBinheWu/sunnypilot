@@ -636,9 +636,10 @@ def main(demo=False):
     try:
       if (usbgpu_startup_pending and live_calib_seen and isinstance(model, SunnyModelState)
           and model.springbok and model.prime_after_standby(bufs, transforms, vipc_client_main.num_buffers + vipc_client_extra.num_buffers)):
-        # Discard the pair captured before warmup. Start the live deadline
-        # only on the next synchronized camera pair.
-        last_vipc_frame_id = meta_main.frame_id
+        # Ring registration and the synthetic prime are startup, not live
+        # inference. Start normal drop accounting on the next pair. Keep
+        # its actual gap for prepare_only and never reset on a live drop.
+        run_count, last_vipc_frame_id = 0, meta_main.frame_id
         continue
       if speed_sm is not None and (width := getattr(getattr(model, 'small', model), 'speed_width', 0)):
         speed_sm.update(0)

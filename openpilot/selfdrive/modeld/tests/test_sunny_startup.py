@@ -197,6 +197,16 @@ def test_packed_camera_handoff(pair):
   assert model.completed_frames == 1
 
 
+def test_springbok_startup_pair_restarts_only_prepublication_accounting():
+  import ast
+  from pathlib import Path
+  module = ast.parse(Path(runner.__file__).with_name('modeld.py').read_text(encoding='utf-8'))
+  branch, = [node for node in ast.walk(module) if isinstance(node, ast.If) and 'prime_after_standby' in ast.unparse(node.test)]
+  assert 'usbgpu_startup_pending' in ast.unparse(branch.test)
+  assert ast.unparse(branch.body[-2]) == 'run_count, last_vipc_frame_id = (0, meta_main.frame_id)'
+  assert isinstance(branch.body[-1], ast.Continue)
+
+
 def test_springbok_ring_mapping_bounded(monkeypatch):
   warp = object.__new__(runner.SpringbokCameraWarp)
   warp.started, warp.blobs = None, {}
