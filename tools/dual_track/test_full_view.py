@@ -7,7 +7,7 @@ import pytest
 
 from openpilot.sunnypilot.modeld_v2.foveation import CameraWarp, SENSORS, SHAPE, _gather, grid, replay_inputs, road_context
 from openpilot.system.camerad.cameras.nv12_info import get_nv12_info
-from .etcw_tw.full_view import IMAGE, periphery
+from .etcw_tw.full_view import IMAGE, periphery, side_view
 from .full_view import pairs, radar_points
 
 
@@ -134,9 +134,9 @@ def test_cross_compile(backend, padded, size, shape):
 @pytest.mark.skipif(os.getenv('FULL_VIEW_CUDA') != '1', reason='desktop parity check')
 @pytest.mark.parametrize('size', SENSORS)
 @pytest.mark.parametrize('padded', [False, True])
-@pytest.mark.parametrize('tw', [False, True])
-def test_desktop_gpu(size, padded, tw):
-  config = {'expanded': False, 'periphery': periphery} if tw else {}
+@pytest.mark.parametrize('remap', [None, periphery, side_view])
+def test_desktop_gpu(size, padded, remap):
+  config = {'expanded': False, 'periphery': remap} if remap else {}
   rpy = [.01, -.021, -.028]
   cpu = CameraWarp(size, rpy, padded=padded, **config)
   gpu = CameraWarp(size, rpy, padded=padded, device='CUDA', **config)

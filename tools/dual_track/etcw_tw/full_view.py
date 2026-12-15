@@ -47,6 +47,14 @@ def periphery(size, wide, sx, sy, *, fraction=1.):
           spread(sy.T, h, 2*y.start, 2*y.stop-1, top-cy, bottom-(255-cy)).T)
 
 
+def side_view(size, wide, sx, sy):
+  """Leave all telephoto and vertical geometry unchanged. Expand only peripheral wide columns."""
+  if not wide:
+    return sx, sy
+  x, _ = periphery(size, wide, sx, sy, fraction=.25)
+  return x, sy
+
+
 def window(good, count):
   """One centered continuous window. Never feed sparsely sampled images into a recurrent model."""
   start, best, length = 0, 0, 0
@@ -104,9 +112,10 @@ def artifact(path):
   return len(test)
 
 
-def views(size, rpy, device, fraction=1.):
+def views(size, rpy, device, fraction=1., *, sides_only=False):
   base = CameraWarp(size, rpy, expanded=False, device=device)
-  tw = CameraWarp(size, rpy, expanded=False, device=device, periphery=partial(periphery, fraction=fraction))
+  remap = side_view if sides_only else partial(periphery, fraction=fraction)
+  tw = CameraWarp(size, rpy, expanded=False, device=device, periphery=remap)
   if tw.shape != IMAGE or base.shape != IMAGE:
     raise ValueError('unexpected ETCW image layout')
   metrics = {}
@@ -120,6 +129,8 @@ def views(size, rpy, device, fraction=1.):
       metrics[f'{key}_{axis}_span_ratio'] = float((np.ptp(fn(b[:4])) + 1) / (np.ptp(fn(a[:4])) + 1))
     metrics[key+'_clamp'] = tw.clipped[i]
     metrics[key+'_stock_clamp'] = base.clipped[i]
+  if sides_only and not np.array_equal(base.indices[0], tw.indices[0]):
+    raise ValueError('road view changed')
   return (base, tw), metrics
 
 
@@ -132,7 +143,7 @@ def sample(warp, road, wide):
   return out
 
 
-def evaluate(folders, model, device='NP', count=32, engine=None, per_route=1, fraction=1.):
+def evaluate(folders, model, device='NP', count=32, engine=None, per_route=1, fraction=1., *, sides_only=False):
   if not 1 <= count <= 1200-WARMUP or per_route < 0:
     raise ValueError('invalid replay limits')
   _offroad()
@@ -162,7 +173,7 @@ def evaluate(folders, model, device='NP', count=32, engine=None, per_route=1, fr
         _offroad()
         rpy = row[2]
         if previous != rpy:
-          warps, stats = views(size, rpy, device, fraction)
+          warps, stats = views(size, rpy, device, fraction, sides_only=sides_only)
           previous = rpy
         a, b = read_a(), read_b()
         stock, test = (sample(warp, a, b) for warp in warps)
@@ -179,7 +190,8 @@ def evaluate(folders, model, device='NP', count=32, engine=None, per_route=1, fr
   if not routes:
     raise ValueError('no continuous synchronized Taiwan clips')
   report = dict(totals, experiment=NAME, base=MODEL, segments=sum(routes.values()), routes=len(routes),
-                warp_device=device, edge_fraction=fraction, image_shape=IMAGE, reference_heads=heads, model_executed=bool(deltas),
+                warp_device=device, sides_only=sides_only, edge_fraction=.25 if sides_only else fraction,
+                image_shape=IMAGE, reference_heads=heads, model_executed=bool(deltas),
                 mean={k: v/totals['pairs'] for k, v in metrics.items()})
   if deltas:
     report.update(scored_pairs=len(deltas), inference_device=engine.backend, warmup_per_segment=WARMUP,
@@ -196,7 +208,9 @@ if __name__ == '__main__':
   parser.add_argument('--samples', type=int, default=32, help='consecutive pairs after 132 warmup frames')
   parser.add_argument('--per-route', type=int, default=1, help='segments per route, 0 for all')
   parser.add_argument('--device', choices=('NP', 'CUDA', 'QCOM', 'AMD'), default='NP', help='camera sampling backend')
-  parser.add_argument('--edge-fraction', type=float, default=1., help='0 for identical-input control, 1 for full peripheral shift')
+  sampling = parser.add_mutually_exclusive_group()
+  sampling.add_argument('--sides-only', action='store_true', help='expand wide horizontal edges only at 25% displacement')
+  sampling.add_argument('--edge-fraction', type=float, default=1., help='0 for identical-input control, 1 for full peripheral shift')
   mode = parser.add_mutually_exclusive_group()
   mode.add_argument('--onnx', type=Path, help='same-checkpoint desktop inference using ONNX Runtime CUDA')
   mode.add_argument('--infer-rx9060', action='store_true', help='also run both histories on an idle, qualified Chestnut')
@@ -220,4 +234,5 @@ if __name__ == '__main__':
     _offroad()
     _chestnut().check()
   folders = sorted(p.parent for p in args.dataset.glob('*/complete.json'))
-  print(json.dumps(evaluate(folders, args.model, args.device, args.samples, runner, args.per_route, args.edge_fraction), indent=2, allow_nan=False))
+  report = evaluate(folders, args.model, args.device, args.samples, runner, args.per_route, args.edge_fraction, sides_only=args.sides_only)
+  print(json.dumps(report, indent=2, allow_nan=False))

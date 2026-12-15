@@ -64,10 +64,10 @@ class PairedETCW(Paired):
     if self.device.error_state.host.view(fmt='q')[0]:
       raise RuntimeError('AMD device fault during replay')
 
-  def reset(self):
+  def reset(self, branches=2):
     self.check()
     self.history.clear()
-    for _ in range(2):
+    for _ in range(branches):
       # Separate read/write buffers, swapped only after a successful synchronous readback.
       self.history.append([{k: self.upload(np.zeros(shape, dtype=dtype)) for k, (shape, dtype, _) in self.outputs.items()}
                            for _ in range(2)])
@@ -120,10 +120,33 @@ class PairedONNX(Paired):
     self.fixed = self.fixed_inputs()
     self.names = ['outputs', *('next_'+k for k in self.states)]
 
-  def reset(self):
-    self.history = [{k: np.zeros(shape, dt) for k, (shape, dt) in self.states.items()} for _ in range(2)]
+  def reset(self, branches=2):
+    self.history = [{k: np.zeros(shape, dt) for k, (shape, dt) in self.states.items()} for _ in range(branches)]
 
   def step(self, lane, image):
     packet, *states = self.session.run(self.names, self.fixed | self.history[lane] | {'new_img': image})
     self.history[lane] = dict(zip(self.states, states, strict=True))
     return decode(packet)
+
+
+class SceneONNX(PairedONNX):
+  """Keep the large image/feature queues on the GPU across consecutive scene frames."""
+  def reset(self, branches=2):
+    from onnxruntime import OrtValue
+    self.history = [{k: OrtValue.ortvalue_from_numpy(np.zeros(shape, dt), 'cuda', 0)
+                     for k, (shape, dt) in self.states.items()} for _ in range(branches)]
+
+  def step(self, lane, image):
+    io = self.session.io_binding()
+    io.bind_cpu_input('new_img', image)
+    for name, value in self.fixed.items():
+      io.bind_cpu_input(name, value)
+    for name, value in self.history[lane].items():
+      io.bind_ortvalue_input(name, value)
+    io.bind_output('outputs', 'cpu')
+    for name in self.names[1:]:
+      io.bind_output(name, 'cuda', 0)
+    self.session.run_with_iobinding(io)
+    packet, *states = io.get_outputs()
+    self.history[lane] = dict(zip(self.states, states, strict=True))
+    return decode(packet.numpy())

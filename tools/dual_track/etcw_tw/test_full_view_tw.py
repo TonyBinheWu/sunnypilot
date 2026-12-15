@@ -124,7 +124,7 @@ def test_desktop_history_control():
 from pathlib import Path
 import os
 import numpy as np
-from tools.dual_track.etcw_tw.paired import PairedONNX
+from tools.dual_track.etcw_tw.paired import PairedONNX, SceneONNX
 from tools.dual_track.etcw_tw.full_view import views
 from openpilot.sunnypilot.modeld_v2.helpers import read_parts
 model = Path(os.environ['ETCW_MODEL'])
@@ -136,6 +136,18 @@ spec = next(v for k, v, _ in header['check']['inputs'] if k == ['new_img'])
 frame = np.frombuffer(blob[slice(*spec['data'])], dtype=spec['dtype']).reshape(spec['shape'])
 for _ in range(10):
   np.testing.assert_array_equal(runner.compare(frame, frame), np.zeros(4))
+# Replay independent histories with identical weights, both host and CUDA-resident.
+scene = SceneONNX.__new__(SceneONNX)
+scene.__dict__.update(vars(runner))
+scene.reset(4)
+runner.reset(4)
+for _ in range(3):
+  for lane in range(4):
+    image = np.roll(frame, 3*lane, axis=-1)
+    expected = runner.step(lane, image)
+    actual = scene.step(lane, image)
+    for head in ('action', 'lead_prob', 'plan'):
+      np.testing.assert_allclose(expected[head], actual[head], atol=1e-5, rtol=1e-5)
 for size in ((1928, 1208), (1344, 760)):
   runner.reset()
   (a, b), _ = views(size, [0]*3, 'NP')
