@@ -1,7 +1,17 @@
+import joints from './sorento_parts.json' with {type:'json'};
 import catalog from '../../../assets/showroom/catalog.json' with {type:'json'};
 // All IDs are from the local asset catalog. Never build a URL from a vehicle name.
 export const showroomModels=Object.freeze(catalog);
 export const finishes=['gloss','matte','roof','stripe'];
+export const liveries=['none','stripe','rally','ridge','pixel','aurora'];
+// Earlier versions stored racing stripes as an exclusive finish.
+export function paintOptions(finish,livery){
+  return {finish:finish==='stripe'?'gloss':finishValue(finish),
+    livery:liveries.includes(livery)?livery:finish==='stripe'?'stripe':'none'};
+}
+export function liveryIndex(skin){
+  return Math.max(0,liveries.indexOf(skin.livery??(skin.finish==='stripe'?'stripe':'none')));
+}
 export function finishValue(id){
   return finishes.includes(id)?id:'gloss';
 }
@@ -25,11 +35,47 @@ precision highp float;
 in vec3 n,p;
 flat in int m;
 uniform vec3 eye,paint;
-uniform int finish;
+uniform int finish,livery;
 uniform float roof;
 uniform bool sorento;
 uniform vec4 lamps;
 out vec4 color;
+// Coordinates stay in the closed body frame as the panels articulate.
+// The mask is applied only to painted panels, before lighting and reflections.
+vec3 bodyPaint(){
+  if(livery==0)return paint;
+  vec3 ink=mix(vec3(.055,.079,.11),vec3(.91,.94,.97),1.-smoothstep(.22,.48,dot(paint,vec3(.3,.59,.11))));
+  float x=p.x,z=p.z;
+  if(livery==1)return abs(abs(p.y)-.16)<.09 && z>.59 ? ink : paint;
+  if(livery==5){
+    float wave=clamp(.46-.21*x+.34*(z-.82),0.,1.);
+    vec3 fade=mix(vec3(.02,.76,.77),vec3(.38,.16,.78),smoothstep(.35,1.,wave));
+    return mix(paint,fade,.9*smoothstep(.08,.91,wave));
+  }
+  // Continue side graphics onto the tailgate and around the bumper corners.
+  if(z<.25 || z>1.18)return paint;
+  float u=x+max(0.,abs(x)-1.88)*sign(x)*(.83-abs(p.y));
+  if(livery==2){
+    float band=z+.17*u;
+    if(band<.61)return ink;
+    if(band<.68)return vec3(1.,.34,.085);
+    if(band<.72)return ink;
+  }else if(livery==3){
+    float peak=max(.99-.52*abs(u+.64),.83-.38*abs(u-.55));
+    peak=max(peak,.81-.46*abs(u+1.9));
+    float ridge=max(.73-.31*abs(u+.18),.65-.36*abs(u+1.44));
+    if(z<ridge)return vec3(.035,.16,.20);
+    if(z<peak)return mix(ink,paint,.38);
+    if(z<peak+.018)return ink;
+  }else if(livery==4){
+    vec2 tile=floor(vec2(u+.35*z,z)*9.);
+    float row=mod(tile.x+tile.y,2.);
+    float edge=.74-.105*u;
+    if(tile.y/9.<edge && row>.5)return ink;
+    if(tile.y/9.<edge-.24)return vec3(.03,.66,.72);
+  }
+  return paint;
+}
 void main(){
   vec3 N=normalize(n);
   if(dot(N,eye)<0.)N=-N;
@@ -41,9 +87,9 @@ void main(){
   vec3 env=mix(vec3(.09,.12,.16),vec3(.78,.89,1.),sky);
   vec3 base=paint;
   if(m==0){
+    base=bodyPaint();
     if(finish==1)gloss=.22;
     if(!sorento && finish==2 && p.z>roof*.88)base=vec3(.08,.10,.13);
-    if(finish==3 && abs(abs(p.y)-.16)<.09 && p.z>.59)base=vec3(.07,.09,.11);
   }else if(m==1||m==6){
     base=vec3(.092,.106,.125);gloss=.15;
   }else if(m==2){
@@ -84,12 +130,12 @@ void main(){
         rgb=vec3(.025,.029,.038)+pane*vec3(.043,.052,.064)+(.035*band+.063*reflection)*pane;
       }
     }else if(m==3||m==7){
-      bool wheel=abs(p.y)>.92 && p.z<.65 && abs(p.x)>.96 && abs(p.x)<1.76;
+      bool wheel=abs(p.y)>.84 && p.z<.70 && abs(p.x)>.96 && abs(p.x)<1.81;
       rgb+=vec3(.15,.16,.17)*smoothstep(.14,.33,p.z);
-      if(wheel)rgb=mix(vec3(.16,.165,.176),rgb,m==3?.79:.28);
+      if(wheel)rgb=mix(vec3(.16,.165,.176),rgb,m==3?.73:.32);
       if(p.x>2.21 && p.z>.72 && p.z<1.008 && abs(p.y)<.63 && m==7)rgb*=.42;
       if(p.x< -2.18 && p.z<.43)rgb+=vec3(.16);
-      if(abs(p.x)>2.28 && abs(p.y)<.23 && m==3 && p.z>.46 && p.z<.91)
+      if(abs(p.x)>2.27 && abs(p.y)<.245 && m==3 && ((p.x<0. && p.z>.91 && p.z<1.05)||(p.x>0. && p.z>.46 && p.z<.61)))
         rgb=vec3(.73,.76,.79)*(.82+.15*sky);
       if(abs(p.y)<.13 && p.z>.924)rgb=vec3(.8,.84,.88)-.28*band;
     }else if(m==2){
@@ -126,7 +172,7 @@ void main(){
     }else if(m==5 && p.x<0.)rgb=vec3(.071,.062,.068)+.037*band;
   }
   if(sorento && lamps.x>.9 && p.x< -1.94 && (m==0||m==2||m==1)){
-    float lens=length(vec2(max(0.,abs(p.y)-.33),p.z-1.55));
+    float lens=length(vec2(max(0.,abs(p.y)-.33),p.z-1.546));
     float edge=length(vec2(abs(abs(p.y)-.794),max(0.,abs(p.z-.835)-.115)));
     rgb+=vec3(.39,.012,.021)*(exp(-lens*24.)+.56*exp(-edge*13.));
   }
@@ -134,7 +180,12 @@ void main(){
   color=vec4(rgb,1.);
 }`;
 
-export function validMesh(data) {
+// Only these two pre-baked models use the larger, fixed-size articulated mesh.
+export function validMesh(data,id) {
+  if(Object.hasOwn(joints,id)){
+    const bytes=joints[id].triangles.reduce((sum,n)=>sum+30*n,0);
+    return Object.prototype.toString.call(data)==='[object ArrayBuffer]' && bytes<=3900000 && data.byteLength===bytes;
+  }
   return Object.prototype.toString.call(data)==='[object ArrayBuffer]' && data.byteLength>=30 && data.byteLength<=600000 && data.byteLength%30===0;
 }
 let gpu=null, request=null, failed='', revision=0;
@@ -172,7 +223,7 @@ function readMesh(id){
     const timer=setTimeout(()=>controller.abort(),8000);
     const pending=fetch('/assets/showroom/'+id+'.bin',{signal:controller.signal,cache:'no-cache',credentials:'same-origin'})
       .then(r=>{if(!r.ok)throw Error('Missing model');return r.arrayBuffer();})
-      .then(data=>{if(!validMesh(data))throw Error('Invalid mesh');return data;})
+      .then(data=>{if(!validMesh(data,id))throw Error('Invalid mesh');return data;})
       .catch(error=>{buffers.delete(id);throw error;}).finally(()=>clearTimeout(timer));
     buffers.set(id,pending);
   }
@@ -227,8 +278,9 @@ export function drawShowroom(ctx,project,skin,lamps={}){
   const scale=Math.min(w/5.35,h/(z>.4?3.96:2.94))/fit;
   gl.uniform2f(loc('scale'),2*scale/w,2*scale/h);
   gl.uniform1f(loc('roof'),height);
-  gl.uniform1i(loc('sorento'),id==='sorento'?1:0);
+  gl.uniform1i(loc('sorento'),Object.hasOwn(joints,id)?1:0);
   gl.uniform1i(loc('finish'),finishes.indexOf(finishValue(skin.finish)));
+  gl.uniform1i(loc('livery'),liveryIndex(skin));
   const hex=skin.paint||'#e7edf4';
   gl.uniform3fv(loc('paint'),[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)/255));
   gl.uniform4f(loc('lamps'),lamps.brake?1:lamps.tail ? .32 : 0,lamps.highBeam||lamps.lowBeam?1:0,lamps.left?1:0,lamps.right?1:0);

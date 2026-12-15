@@ -110,7 +110,7 @@ export function drawVehicleMesh(ctx,project,{view=project.view||[-8,0,6],ego=tru
   for(const side of [-1,1]){
     const y=side*.68;
     front(y-.18,y+.18,.59,.7,ego?(lamps.lowBeam||lamps.highBeam?'#f4f9ff':'#4a5663'):'#4a5663');
-    if(ego&&['ev9','ev3','ev5','sportage','sorento','carnival','palisade'].includes(style))front(y-.04,y+.04,.45,.81,lamps.lowBeam||lamps.highBeam?'#f4f9ff':'#4a5663');
+    if(ego&&body?.id!=='sorento2022'&&['ev9','ev3','ev5','sportage','sorento','carnival','palisade'].includes(style))front(y-.04,y+.04,.45,.81,lamps.lowBeam||lamps.highBeam?'#f4f9ff':'#4a5663');
     if(ego&&style==='ioniq5')for(let p=0;p<4;p++)front(y-.12+p*.065,y-.075+p*.065,.62,.68,lamps.lowBeam||lamps.highBeam?'#f4f9ff':'#4a5663');
     if(ego&&['kona','staria','santafe'].includes(style))front(-.82,.82,.79,.815,lamps.lowBeam||lamps.highBeam?'#f4f9ff':'#4a5663');
     const amber=ego&&(side<0?lamps.left:lamps.right)===true?'#ffb126':'#65513b';

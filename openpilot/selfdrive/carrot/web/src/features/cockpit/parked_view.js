@@ -68,7 +68,7 @@ export function bindParkedPanel(doc,root,interaction){
     if(mode!==previous||heading.textContent!==(skin?.name||'')){
       const driver=doc.getElementById('parkDriver');
       if(driver){
-        const separate=skin?.id==='sorento';
+        const separate=skin?.id==='sorento'||skin?.id==='sorento2022';
         driver.hidden=!separate;
         overlay.dataset.sorento=String(separate);
         const door=overlay.querySelector('[data-part=door]');

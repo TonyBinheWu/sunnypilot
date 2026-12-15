@@ -71,16 +71,20 @@
 <div class="segments text-sizes" role="group" aria-label="字體比例"><button data-text-scale="90">90%</button><button data-text-scale="100">100%</button><button data-text-scale="125">125%</button><button data-text-scale="150">150%</button><button data-text-scale="200">200%</button></div>
 <p id="displayStatus" role="status"></p>
 </section>
-<section class="preference-section" aria-labelledby="paintHeading">
+<section class="preference-section" id="paintPanel" aria-labelledby="paintHeading">
 <h3 id="paintHeading">本車外觀</h3>
 <canvas id="paintPreview" aria-label="本車配色預覽"></canvas><p id="vehicleSkinStatus">正在讀取車型</p>
 <div class="paint-fields">
 <label for="vehicleModel">本車模型<select id="vehicleModel"><option value="auto">依車型自動選擇</option></select></label>
-<label for="vehiclePaint">車身顏色<select id="vehiclePaint" aria-label="車身顏色"><option value="white">珍珠白</option><option value="silver">銀色</option><option value="gray">石墨灰</option><option value="black">曜石黑</option><option value="red">紅色</option><option value="blue">海洋藍</option><option value="green">森林綠</option><option value="beige">米金色</option><option value="orange">橙色</option><option value="custom">自訂色</option></select></label>
+<label for="vehiclePaint">車身顏色<select id="vehiclePaint" aria-label="車身顏色"><option value="white">珍珠白</option><option value="silver">銀色</option><option value="gray">石墨灰</option><option value="black">曜石黑</option><option value="red">紅色</option><option value="blue">海洋藍</option><option value="green">森林綠</option><option value="beige">米金色</option><option value="orange">橙色</option><option value="#897e78">瓦地倫棕 BN4</option><option value="#4e5d58">派翠克綠 CGE</option><option value="#100f13">極光黑 ABP</option><option value="#a5cbdc">冰川藍</option><option value="#1c3056">午夜藍</option><option value="#138786">湖水青</option><option value="#742339">酒紅</option><option value="#766593">暮光紫</option><option value="#e3b444">琥珀金</option><option value="custom">自訂色</option></select></label>
 <label for="customPaint">自訂車色<input type="color" id="customPaint" value="#e7edf4"></label>
 </div>
 <div id="ccSwatches" aria-label="快捷車色"></div>
-<div class="segments" role="group" aria-label="展示塗裝"><button data-finish="gloss">亮面</button><button data-finish="matte">消光</button><button data-finish="roof">黑車頂</button><button data-finish="stripe">雙飾條</button></div>
+<div class="segments" role="group" aria-label="展示塗裝"><button data-finish="gloss">亮面</button><button data-finish="matte">消光</button><button data-finish="roof">黑車頂</button></div>
+<div class="segments" id="ccLiveries" role="group" aria-label="車身彩繪">
+<button data-livery="none">無彩繪</button><button data-livery="stripe">雙飾條</button><button data-livery="rally">競速斜紋</button>
+<button data-livery="ridge">山稜線</button><button data-livery="pixel">數位方格</button><button data-livery="aurora">極光漸層</button>
+</div>
 <p id="finishHelp">塗裝僅用於本機首頁與車況模型。</p>
 <p id="vehiclePaintStatus" role="status"></p>
 </section></dialog><dialog id="apps" class="apps-sheet"><form method="dialog"><button class="close" aria-label="關閉應用程式">×</button></form><h2>應用程式</h2><section class="app-section"><h3>駕駛與導航</h3><div class="app-grid">

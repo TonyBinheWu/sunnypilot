@@ -95,10 +95,12 @@ function renderWebSettingsItem(item) {
       </label>`;
   }
 
-  if (field.type === "enum") {
+  const paint = item.id === "vision_vehicle_color" && field.type === "str";
+  if (field.type === "enum" || paint) {
     const value = String(getWebSettingValue(item));
     const allowed = new Set(field.choices || []);
-    const options = (item.options || [])
+    const custom = paint && /^#[0-9a-f]{6}$/i.test(value) && !item.options.some(option => option.value === value);
+    const options = (custom ? [{ value, label: value.toUpperCase() }, ...item.options] : item.options || [])
       .filter((option) => allowed.size === 0 || allowed.has(option.value))
       .map((option) => `
         <option value="${escapeHtml(option.value)}" ${option.value === value ? "selected" : ""}>

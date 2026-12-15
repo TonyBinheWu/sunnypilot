@@ -29,7 +29,33 @@ function split(poly,planes,rest){
 }
 const box=(x,X,y,Y,z,Z)=>[[1,0,0,X],[-1,0,0,-x],[0,1,0,Y],[0,-1,0,-y],[0,0,1,Z],[0,0,-1,-z]];
 
+// The two imports retain the source panels as consecutive triangle ranges.
+// Their joint attribute is already on the GPU, including glass, mirrors and
+// trim. Pivot positions below are in metres in the mirrored scene basis.
+function importedSorento(geometry,pe){
+  const matrices=Array.from({length:8},()=>new T.Matrix4());
+  const back=new T.Matrix4();
+  function pivot(i,x,y,z,axis,angle){
+    const matrix=matrices[i];
+    if(!angle){matrix.identity();return;}
+    if(axis==='z')matrix.makeRotationZ(angle);else matrix.makeRotationY(angle);
+    matrix.setPosition(x,y,z).multiply(back.makeTranslation(-x,-y,-z));
+  }
+  function update({driver=0,door=0,frunk=0,trunk=0,charge=0}){
+    pivot(1,.925,-.887,0,'z',1.23*driver);
+    pivot(2,.925,.887,0,'z',-1.12*door);
+    pivot(3,-.113,-.902,0,'z',.96*door);
+    pivot(4,-.113,.902,0,'z',-.96*door);
+    pivot(5,1.17,0,1.132,'y',-1.01*frunk);
+    pivot(6,-1.825,0,1.577,'y',1.64*trunk);
+    const side=pe?-1:1;
+    pivot(7,-1.382,side*.925,1.01,'z',-side*1.29*charge);
+  }
+  return {geometry,matrices,update,shellCount:geometry.attributes.position.count};
+}
+
 export function buildParkedParts(source,id){
+  if(id==='sorento'||id==='sorento2022')return importedSorento(source,id==='sorento');
   const {position,normal,slot}=source.attributes;
   source.computeBoundingBox();
   const {min,max}=source.boundingBox;
@@ -37,7 +63,6 @@ export function buildParkedParts(source,id){
   // Exclude projecting mirrors from the side sheet reference.
   let W=0;
   for(let i=0;i<position.count;i++)if(position.getZ(i)<H*.57)W=Math.max(W,Math.abs(position.getY(i)));
-  const sorento=id==='sorento';
   const truck=['qt500','k2500','porter2'].includes(id);
   const van=id.startsWith('staria')||id==='carnival'||id==='custin';
   const sliding=van;
@@ -45,7 +70,7 @@ export function buildParkedParts(source,id){
   const portRight=['ev6','ev9','ioniq5','ioniq5n'].includes(id);
   const side=portRight?1:-1;
   const portX=truck?.46:-.603,portZ=truck?.524:.553;
-  const front=sorento?.374:truck?.855:van?.50:.414,post=truck?.31:van?.035:-.055;
+  const front=truck?.855:van?.50:.414,post=truck?.31:van?.035:-.055;
   const hood=truck?.88:van?.62:.465;
   const rear=truck?-.96:sport?-.645:van?-.82:-.749;
   const regions=[];
@@ -53,10 +78,7 @@ export function buildParkedParts(source,id){
   add(7,box(portX-.06,portX+.06,side===1?.8:-1.3,side===1?1.3:-.8,portZ-.052,portZ+.052));
   for(const s of [-1,1]){
     const y=s<0?[-1.4,-.61]:[.61,1.4];
-    if(sorento){
-      // Leave the windshield, roof and B pillar attached to the cabin.
-      add(s<0?1:2,[...box(post,front,...y,.218,.904),[1,0,1.01,1.015],[0,-s,-.43,-1.087]]);
-    }else add(s<0?1:2,[...box(post,front,...y,truck?.38:.225,.918),
+    add(s<0?1:2,[...box(post,front,...y,truck?.38:.225,.918),
       [1,0,truck?.4:.88,front+.88*.67],[-1,0,-.19,-post-.19*.225]]);
     if(!truck)add(s<0?3:4,[...box(-.474,post,...y,.225,.918),
       [-1,0,-.51,.193],[1,0,0,post-.012]]);
@@ -112,30 +134,8 @@ export function buildParkedParts(source,id){
       block(x-.094,s*.42,.66+z,.023,.12,.06,3);
     }
     const door=s<0?1:2;
-    if(sorento){
-      // Padded door card, upper seal, rising armrest, bright pull and storage pocket.
-      const path=[[-.051,.004],[-.028,.013],[.017,.035],[.128,.046],[.241,.038],[.322,.023],[.369,.003]];
-      function trim(sections,mat){
-        const row=([y,z,k])=>path.map(([x,bow])=>[x,s*(y-bow*k),z+bow*.36,0,s,.4]);
-        const a=row(sections[0]),b=row(sections[1]);
-        for(let j=1;j<a.length;j++)emit([a[j-1],a[j],b[j],b[j-1]],door,mat);
-      }
-      trim([[.952,.238,0],[.853,.269,1]],1);
-      trim([[.853,.269,1],[.842,.581,1]],2);
-      trim([[.842,.581,1],[.91,.614,0]],1);
-      trim([[.91,.614,0],[.954,.614,0]],2);
-      trim([[.828,.408,1],[.713,.459,1.5]],1);
-      trim([[.713,.459,1.5],[.849,.489,1]],7);
-      trim([[.846,.521,1],[.833,.534,1]],3);
-      for(const x of [-.047,.361])block(x,s*.909,.426,.009,.118,.373,1,door);
-      trim([[.742,.466,1.5],[.802,.488,1.35]],1);
-      block(.205,s*.793,.517,.093,.044,.023,1,door);
-      block(.082,s*.789,.324,.222,.05,.048,1,door);
-      block(.141,s*.762,.239,.461,.139,.044);
-    }else{
-      block((front+post)/2,s*.885,truck?.493:.433,(front-post)*.77,.055,truck?.14:.307,2,door);
-      block((front+post)/2,s*.83,truck?.51:.457,.15,.054,.036,1,door);
-    }
+    block((front+post)/2,s*.885,truck?.493:.433,(front-post)*.77,.055,truck?.14:.307,2,door);
+    block((front+post)/2,s*.83,truck?.51:.457,.15,.054,.036,1,door);
     if(!truck)block(-.231,s*.888,.44,.229,.065,.274,2,door+2);
   }
   if(!truck){
@@ -165,9 +165,9 @@ export function buildParkedParts(source,id){
     m.setPosition(x*L,y*W,z*H);
     m.multiply(translation.makeTranslation(-x*L,-y*W,-z*H));
   }
-  function update({door=0,driver=0,frunk=0,trunk=0,charge=0}){
+  function update({door=0,frunk=0,trunk=0,charge=0}){
     for(const s of [-1,1]){
-      const swing=sorento&&s<0?1.32*driver:1.11*door;
+      const swing=1.11*door;
       hinge(s<0?1:2,front,s*.94,0,'z',-s*swing);
       const i=s<0?3:4;
       if(sliding)matrices[i].makeTranslation(-L*.36*door,s*.15*Math.min(1,4*door),0);

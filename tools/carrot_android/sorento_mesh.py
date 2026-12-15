@@ -1,356 +1,454 @@
-"""Sorento MQ4 display mesh, authored in metres in the showroom's +X forward basis."""
-from collections import defaultdict
-from math import cos, sin, tau, sqrt
+"""Bake both MQ4 models into the cockpit's packed display format.
 
+Use the 2k GLB download linked in assets/showroom/CREDITS.md. Only needed
+to re-export the asset, not to build or run the cockpit. The named parts
+and component indices below refer to this particular Sketchfab export.
+"""
+
+import argparse
+import hashlib
+import json
+import struct
+from pathlib import Path
+
+import fast_simplification
+import numpy as np
+from scipy.spatial import cKDTree
+from scipy.sparse import coo_matrix
+from scipy.sparse.csgraph import connected_components
+
+SHA256 = '165151035ce2ddec4159f52276770a955ab1531eada0e1d041c8dc2ba71582f3'
 BODY, DARK, GLASS, SILVER, TAIL, LIGHT, TIRE, ALLOY = range(8)
 
 
-def loft(strip, rows):
-  prev = None
-  for row, material in rows:
-    if prev:
-      strip(prev, row, material)
-    prev = row
+def read_glb(raw):
+  if hashlib.sha256(raw).hexdigest() != SHA256:
+    raise ValueError('Unexpected source. Use the 2k Sorento GLB by twr422, see CREDITS.md')
+  length = struct.unpack_from('<I', raw, 12)[0]
+  g = json.loads(raw[20 : 20 + length])
+
+  def attr(i):
+    a = g['accessors'][i]
+    b = g['bufferViews'][a['bufferView']]
+    typ = np.dtype({5126: '<f4', 5125: '<u4', 5123: '<u2', 5121: '<u1'}[a['componentType']])
+    k = {'VEC3': 3, 'SCALAR': 1}[a['type']]
+    offset = 28 + length + b.get('byteOffset', 0) + a.get('byteOffset', 0)
+    return np.ndarray((a['count'], k), typ, raw, offset, (b.get('byteStride', typ.itemsize * k), typ.itemsize))
+
+  parts = {}
+
+  def visit(i, t):
+    node = g['nodes'][i]
+    if 'matrix' in node:
+      t = t @ np.array(node['matrix']).reshape(4, 4).T
+    for child in node.get('children', []):
+      visit(child, t)
+    if 'mesh' in node:
+      key = node['mesh']
+      m = g['meshes'][key]['primitives'][0]
+      v = attr(m['attributes']['POSITION']) @ t[:3, :3].T + t[:3, 3]
+      normals = attr(m['attributes']['NORMAL']) @ np.linalg.inv(t[:3, :3])
+      normals /= np.maximum(np.linalg.norm(normals, axis=1, keepdims=True), 1e-8)
+      parts[key] = v, normals, attr(m['indices']).reshape(-1, 3)
+
+  visit(g['scenes'][0]['nodes'][0], np.eye(4))
+  return parts
 
 
-def upper(quad, strip):
-  # The glazed area narrows under the roof. Roll both ends of each cross
-  # section into the side windows, with a painted surround on the backlight.
-  rings = [
-    (1.046,-2.30,1.175,.894,BODY,.58), (1.087,-2.282,1.14,.874,BODY,.65),
-    (1.106,-2.263,1.108,.868,BODY,.70), (1.125,-2.246,1.078,.865,DARK,.736),
-    (1.155,-2.229,1.04,.859,GLASS,.749), (1.24,-2.176,.93,.84,GLASS,.74),
-    (1.42,-2.058,.654,.795,GLASS,.685), (1.535,-1.966,.449,.759,GLASS,.637),
-    (1.57,-1.929,.358,.743,DARK,.609), (1.594,-1.897,.297,.726,BODY,.58),
-    (1.62,-1.823,.208,.662,BODY,.529), (1.639,-1.76,.138,.566,BODY,.425)]
-  for s in (-1, 1):
-    prev = None
-    for z, back, nose, w, mat, glass in rings:
-      row = []
-      for i in range(13):
-        u = i/12
-        y = u*glass
-        lift = max(0, 1-abs(z-1.106)/.129)*(.023*u**3) * min(1,(z-1.046)/.06)
-        row.append((back+.066*(y/w)**2+.235*(y/w)**16, s*y, z+lift))
-      for i in range(1, 7):
-        t = i/6
-        y = glass+(w-glass)*t
-        x = back+.066*(y/w)**2+.235*(y/w)**16
-        row.append((x, s*y, z+lift*(1-t*t)))
-      row.append((nose-.155, s*w, z))
-      row.extend((nose-.085*u*u-.07*u**12, s*w*u, z) for u in [i/14 for i in range(13,-1,-1)])
-      if prev:
-        strip(prev[:13], row[:13], mat)
-        strip(prev[12:19], row[12:19], BODY)
-        strip(prev[18:21], row[18:21], SILVER if z==1.106 else mat)
-        strip(prev[20:], row[20:], mat)
-      prev = row
-    # Longitudinal creases in the bonnet fade into the upper grille.
-    def bonnet(x, z, k, end):
-      row = []
-      for u,d in [(0,0),(.28,.001),(.54,.007),(.63,.019),(.69,.004),(.71,.003),
-                  (.78,.013),(.87,.022),(.92,.032),(.97,.050),(1,.079)]:
-        row.append((x-end*u**8, .894*s*u, max(1.046,z-k*d)))
-      return row
-    front_edge = [(2.29-.29*t**4, s*.894*(1-(1-t)**3), 1.046) for t in [i/15 for i in range(16)]]
-    strip(front_edge, [(1.99,y,1.047) for _,y,_ in front_edge], BODY)
-    hood = [bonnet(*v) for v in [(2.29,1.046,0,.29),(2.20,1.095,.62,.20),(2,1.123,1,0),
-                                  (1.51,1.15,1.32,0),(1.036,1.144,1.24,.087)]]
-    loft(strip, [(row,BODY) for row in hood])
-    for a,b in zip(hood,hood[1:]):
-      quad(a[-1],b[-1],(*b[-1][:2],1.046),(*a[-1][:2],1.046),BODY)
-
-    quad((.138,s*.566,1.639),(.138,s*.662,1.62),(-1.76,s*.662,1.62),(-1.76,s*.566,1.639),BODY)
-    # Flush channel, rail and a solid crown with a stamped liftgate seam.
-    sections = [(-1.76,0),(-1.706,.32),(-1.695,.33),(-1.45,.68),(-.89,1),(-.37,.88),(-.06,.59),(.138,0)]
-    loft(strip, [([(x,s*.566*u,1.639+.022*k*(1-u*u)) for u in [i/10 for i in range(11)]],
-                  ALLOY if x==-1.695 else BODY) for x,k in sections])
-    rail = [(-1.867,1.597),(-1.73,1.646),(-1.57,1.655),(-.15,1.66),(.12,1.643),(.276,1.603)]
-    loft(strip, [([(x,s*y,z+d) for x,z in rail],mat) for y,d,mat in
-                 [(.586,-.04,BODY),(.591,-.015,ALLOY),(.602,-.002,SILVER),(.616,0,BODY),
-                  (.637,-.004,BODY),(.646,-.015,ALLOY),(.651,-.05,BODY)]])
-    # Tapered spoiler, smoked underside and recessed high-mounted stop lamp.
-    us = [i/20 for i in range(21)]
-    def lip(x,z,bend,fall,w):
-      return [(x+bend*(.35*u*u+.65*u**7), s*u*w, z-fall*u**4) for u in us]
-    loft(strip, [(lip(x,z,d,h,w),m) for x,z,d,h,w,m in [
-      (-1.76,1.639,.01,.027,.68,BODY),(-1.91,1.636,.051,.042,.698,BODY),
-      (-2.052,1.621,.112,.043,.701,BODY),(-2.126,1.596,.155,.028,.695,BODY),
-      (-2.14,1.581,.165,.023,.689,BODY),(-2.133,1.57,.161,.026,.685,DARK),
-      (-2.089,1.516,.104,.017,.65,DARK),(-1.936,1.515,.04,.014,.63,DARK)]])
-    loft(strip, [([(-2.138+d+.016*u*u, s*.366*u, z-.002*u*u) for u in us],TAIL)
-                 for d,z in [(0,1.568),(.007,1.552),(.019,1.541)]])
-    quad((-1.91,s*.699,1.59),(-1.974,s*.689,1.556),(-1.985,s*.65,1.499),(-1.835,s*.63,1.501),DARK)
-    # Shark fin.
-    path = [(-1.676,.024,1.646),(-1.663,.039,1.657),(-1.647,.013,1.7),
-            (-1.624,.009,1.698),(-1.508,.018,1.66),(-1.496,.009,1.646)]
-    ridge = [(x,0,z) for x,y,z in path]
-    outline = [(x,s*y,z-.004) for x,y,z in path]
-    strip(ridge,outline,BODY)
-    strip(outline,[(x,s*y,1.638) for x,y,z in path],ALLOY)
+def islands(v, f):
+  # Weld UV seams before identifying disconnected parts in the same material.
+  _, idx = np.unique(v.round(5), axis=0, return_inverse=True)
+  t = idx[f]
+  a, b = t[:, 0], t[:, 1]
+  size = idx.max() + 1
+  mat = coo_matrix((np.ones(2 * len(t)), (np.r_[a, b], np.r_[b, t[:, 2]])), shape=(size, size))
+  comp = connected_components(mat, directed=False)[1][a]
+  return [f[comp == c] for c in np.argsort(-np.bincount(comp), kind='stable') if np.any(comp == c)]
 
 
-def mirror(quad, strip, s):
-  def oval(x,y,z,a,b):
-    return [(x+a*cos(i*tau/20),s*(y+b*sin(i*tau/20)),z) for i in range(21)]
-  loft(strip, [(oval(.848,.918,1.098,.058,.073),DARK),(oval(.823,.987,1.17,.049,.081),DARK)])
-  loft(strip, [(oval(.814,1.01,z,a,b),mat) for z,a,b,mat in [
-    (1.141,.01,.018,DARK),(1.157,.061,.084,DARK),(1.189,.079,.114,DARK),
-    (1.206,.081,.115,DARK),(1.231,.075,.109,BODY),(1.254,.056,.087,BODY),(1.264,.001,.002,BODY)]])
-  for side,mat in [(1,LIGHT),(-1,GLASS)]:
-    loft(strip, [([(.814+side*.083*cos(t),s*(1.01+.117*sin(t)),1.199+h*cos(t)) for t in
-                  [(i-6)*.21 for i in range(13)]],mat) for h in ([-.006,.006] if side==1 else [-.043,.045])])
+def simplify(v, n, f, target):
+  # Simplify each part separately, then transfer smooth original normals.
+  indices, remap = np.unique(f.ravel(), return_inverse=True)
+  points = v[indices]
+  normals = n[indices]
+  if len(f) <= target:
+    return v[f], n[f]
+  _, first, weld = np.unique(points.round(6), axis=0, return_index=True, return_inverse=True)
+  faces = weld[remap].reshape(-1, 3)
+  p, tri = fast_simplification.simplify(points[first], faces.astype(np.int32), target_count=target, agg=7)
+  pts = p[tri]
+  if not len(tri):
+    return pts, pts
+  face = np.cross(pts[:, 1] - pts[:, 0], pts[:, 2] - pts[:, 0])
+  face /= np.maximum(np.linalg.norm(face, axis=1, keepdims=True), 1e-10)
+  dist, near = cKDTree(points).query(p, k=6)
+  candidate = normals[near[tri]]
+  dots = (candidate * face[:, None, None, :]).sum(-1)
+  weight = np.maximum(dots, 0.01) ** 4 / (dist[tri] + 0.0002) ** 2
+  result = (candidate * weight[:, :, :, None]).sum(2)
+  result /= np.maximum(np.linalg.norm(result, axis=2, keepdims=True), 1e-10)
+  return pts, result
 
 
-def detailing(quad, strip, face):
-  # Stepped lower intake, staggered hexagons and the shallow central notch.
-  def panel(points, mat, offset):
-    face(True,points,mat,offset)
-  panel([(-.70,.354),(.70,.354),(.63,.588),(-.63,.588)],DARK,.014)
-  for i in range(4):
-    z = .367+.039*i
-    panel([(-.64,z),(.64,z),(.64,z+.013),(-.64,z+.013)],GLASS,.024)
-  for s in (-1,1):
-    def half(points, mat, offset):
-      panel([(s*y,z) for y,z in points],mat,offset)
-    half([(0,.731),(.53,.682),(.67,1.014),(0,1.014)],DARK,.014)
-    half([(.17,.706),(.523,.671),(.53,.677),(.19,.714)],BODY,.042)
-    half([(.166,.72),(.533,.69),(.525,.702),(.21,.724)],SILVER,.029)
-    half([(.153,.736),(.206,.71),(.23,.721),(.172,.748)],SILVER,.033)
-    half([(0,.734),(.165,.734),(.174,.748),(0,.748)],SILVER,.031)
-    half([(0,.978),(.482,.978),(.59,1.012),(0,1.018)],GLASS,.03)
-    half([(0,.284),(.56,.277),(.623,.344),(0,.344)],SILVER,.035)
-    half([(.24,.262),(.5,.267),(.59,.322),(.29,.311)],DARK,.046)
-    half([(.12,.386),(.14,.386),(.14,.498),(.12,.498)],DARK,.037)
-    half([(.543,.392),(.684,.392),(.675,.418),(.532,.418)],LIGHT,.035)
-    # The marker and side vent run back into the front quarter.
-    quad((2.308,s*.847,1.005),(1.94,s*.943,1.019),(1.873,s*.936,1.046),(2.295,s*.854,1.047),GLASS)
-    quad((2.301,s*.852,1.012),(1.977,s*.945,1.021),(1.938,s*.944,1.035),(2.293,s*.864,1.031),LIGHT)
-    quad((.693,s*.955,.942),(1.081,s*.955,.942),(1.195,s*.955,.99),(.628,s*.955,.99),SILVER)
-    quad((.715,s*.958,.961),(.928,s*.958,.965),(.996,s*.958,.98),(.674,s*.958,.98),ALLOY)
-    strip([(x,s*.944,z) for x,z in [(-.961,.219),(-.82,.219),(.793,.219),(.97,.219)]],
-          [(x,s*.944,z) for x,z in [(-.961,.297),(-.82,.356),(.793,.356),(.97,.297)]],DARK)
-    quad((-.872,.947*s,.304),(.877,.947*s,.304),(.763,.947*s,.339),(-.756,.947*s,.339),SILVER)
-  panel([(-.53,.418),(.53,.418),(.53,.536),(-.53,.536)],DARK,.032)
-  # Recessed four-row grille with raised bevels, staggered cells and a lower step.
-  for s in (-1,1):
-    def section(y0,y1,z0,z1,m,d):
-      panel([(y0*s,z0),(y1*s,z0),(y1*s,z1),(y0*s,z1)],m,d)
-    section(.731,.825,.696,.978,GLASS,.037)
-    for i in range(4):
-      z=.713+.067*i
-      section(.743,.818,z,z+.053,ALLOY,.045)
-      section(.751,.812,z+.008,z+.043,LIGHT,.052)
-    section(.78,.827,.384,.54,GLASS,.04)
-    for i in range(3):
-      section(.245,.549,.363+.039*i,.37+.039*i,ALLOY,.043)
-    section(.24,.252,.36,.461,GLASS,.045)
-    section(.704,.84,.992,1.014,DARK,.04)
-    for i in range(3):
-      section(.52,.629,.375+i*.025,.386+i*.025,SILVER,.042)
-    section(.089,.101,.363,.476,DARK,.045)
-    section(.338,.352,.363,.476,DARK,.045)
-  for j in range(4):
-    for i in range(-5,6):
-      y=.121*(i+.5*(j%2))
-      if abs(y)>.478+.045*j:
+def add_inserts(bones):
+  # Close the unmodelled engine compartment and door backs when articulated.
+  def block(center, size, slot, bone=0):
+    for axis in range(3):
+      for direction in [-1, 1]:
+        normal = [0, 0, 0]
+        normal[axis] = direction
+        for a, b in [(-1, -1), (1, -1), (1, 1), (-1, -1), (1, 1), (-1, 1)]:
+          xyz = [direction, a, b]
+          xyz = xyz[-axis:] + xyz[:-axis]
+          pos = [round((c + s * t / 2) * 10000) for c, s, t in zip(center, size, xyz, strict=True)]
+          bones[bone].extend(struct.pack('<hhhbbbB', *pos, *(127 * d for d in normal), slot))
+
+  block((1.53, 0, 0.612), (1.12, 1.43, 0.264), DARK)
+  block((2.147, 0, 0.46), (0.034, 1.34, 0.297), DARK)
+  block((1.566, 0, 0.794), (0.601, 0.778, 0.112), GLASS)
+  for y in [-0.68, 0.68]:
+    block((1.57, y, 0.786), (0.9, 0.181, 0.12), DARK)
+  for i in range(5):
+    block((1.407 + i * 0.072, 0, 0.856), (0.024, 0.514, 0.012), DARK)
+  for side in [-1, 1]:
+    for x, joint, width in [(0.389, 1 if side == 1 else 2, 0.91), (-0.637, 3 if side == 1 else 4, 0.81)]:
+      block((x, side * 0.838, 0.713), (width, 0.061, 0.589), DARK, joint)
+      block((x, side * 0.781, 0.711), (width * 0.74, 0.119, 0.071), GLASS, joint)
+      block((x + 0.085, side * 0.797, 0.921), (0.176, 0.036, 0.028), ALLOY, joint)
+    block((-1.49, side * 0.843, 1.009), (0.226, 0.047, 0.144), DARK)
+    block((-1.49, side * 0.873, 1.009), (0.084, 0.014, 0.084), GLASS)
+
+
+def bake(parts, cabin_only=False):
+  bones = [bytearray() for _ in range(8)]
+
+  def add(key, slot, count, joint=0, components=None, wheel=None):
+    v, n, f = parts[key]
+    if components is not None:
+      groups = islands(v, f)
+      f = np.concatenate([groups[j] for j in components])
+    target = count * 3 if slot == BODY else int(count * 1.5)
+    if key == 380 and joint == 5:
+      target = len(f)
+    if key in (217, 385, 190, 31, 216, 219, 352, 70, 359, 382, 356, 230, 253, 313, 312, 206, 195, 185, 411, 419, 430, 447):
+      target = len(f)
+    p, norm = simplify(v, n, f, target)
+
+    if wheel is not None:
+      tyre, front, side = wheel
+      t = parts[tyre][0]
+      pivot = (t.max(0) + t.min(0)) / 2
+      scale = np.array([0.235, 0.7411, 0.7411]) / np.ptp(t, axis=0)
+      p = (p - pivot) * scale + [-side * (0.823 if front else 0.828), 0.37055, -1.4825 if front else 1.3325]
+    else:
+      # Fit the app's common Sorento envelope, with mirrors outside body width.
+      scale = np.array([1.0363, 1.7 / 1.65970713, 4.815 / 4.6479])
+      p = (p + [0, 0.08534301, -0.04004]) * scale
+    p = p[:, :, [2, 0, 1]] * [-1, -1, 1]
+    norm = (norm / scale)[:, :, [2, 0, 1]] * [-1, -1, 1]
+    norm /= np.maximum(np.linalg.norm(norm, axis=2, keepdims=True), 1e-10)
+    xyz = np.round(p * 10000).astype('<i2')
+    keep = np.any(np.cross((xyz[:, 1] - xyz[:, 0]).astype(int), (xyz[:, 2] - xyz[:, 0]).astype(int)), axis=1)
+    data = np.empty(xyz.shape[:2], dtype=[('p', '<i2', 3), ('n', 'i1', 3), ('m', 'u1')])
+    data['p'], data['n'], data['m'] = xyz, np.round(norm * 127), slot
+    if key == 352:
+      # Inner pair of vertical lenses moves with the liftgate.
+      data['m'][p[:, :, 2].mean(1) < 0.91] = LIGHT
+    bones[joint].extend(data[keep].tobytes())
+
+  # Shared MQ4 cabin. The SketchUp exterior has no seats or dashboard.
+  # Reuse only the internal surfaces from the attributed PHEV download.
+  add(55, DARK, 885)
+  add(57, GLASS, 165)
+  add(176, DARK, 240)
+  add(143, DARK, 136)
+  add(395, DARK, 115)
+  add(25, DARK, 116)
+  add(27, DARK, 150)
+  for joint, trim in [(1, 342), (2, 306), (3, 277), (4, 231)]:
+    add(trim, DARK, 204, joint)
+  if cabin_only:
+    return bones
+  # Main stampings, rocker panels, arch trim, rails, roof and glass.
+  add(380, BODY, 4950, components=[0, 1, 2, 3, 7, 8, 9, 10, 11])
+  add(380, BODY, 330, 5, [5])
+  add(380, BODY, 650, 6, [4, 6])
+  add(87, BODY, 1075)
+  add(378, BODY, 430)
+  add(29, BODY, 168)
+  add(31, BODY, 195)
+  add(190, GLASS, 355, components=[0, 2, 3])
+  add(391, SILVER, 496)
+  add(381, GLASS, 410)
+  add(382, DARK, 830)
+  add(384, DARK, 102)
+  add(387, DARK, 228, components=[0, 1, 2])
+  add(390, DARK, 154)
+  add(394, DARK, 66)
+  add(185, BODY, 60)
+  add(195, BODY, 102, 7)
+  add(82, DARK, 90)
+  add(84, SILVER, 32)
+  # Nose and front lighting.
+  add(191, DARK, 2600)
+  add(375, DARK, 110)
+  add(371, SILVER, 475)
+  add(372, ALLOY, 104)
+  add(374, DARK, 315)
+  add(385, SILVER, 32)
+  add(386, DARK, 36)
+  add(392, DARK, 88)
+  add(63, LIGHT, 1410)
+  add(65, GLASS, 1500)
+  add(64, ALLOY, 320, components=[0, 1])
+  add(67, ALLOY, 150)
+  add(192, SILVER, 174)
+  add(193, DARK, 92)
+  # Liftgate, taillights and lower valance.
+  for k, m, b in [
+    (206, BODY, 1070),
+    (207, SILVER, 104),
+    (212, DARK, 194),
+    (214, DARK, 220),
+    (216, GLASS, 72),
+    (217, SILVER, 38),
+    (219, TAIL, 60),
+    (221, SILVER, 90),
+    (397, ALLOY, 50),
+  ]:
+    add(k, m, b, 6)
+  add(352, TAIL, 340, 0, [0, 1])
+  add(352, TAIL, 175, 6, [2, 3])
+  add(353, DARK, 214, components=[0, 1])
+  add(356, BODY, 365)
+  add(358, SILVER, 276)
+  add(359, DARK, 428)
+  add(362, GLASS, 146)
+  add(367, TAIL, 60)
+
+  # Order follows parked_parts.js. Source -X is vehicle left.
+  for joint, ids in [
+    (1, [313, 338, 316, 320, 349, 318, 322, 348, 347, 399]),
+    (2, [312, 302, 283, 311, 286, 280, 304, 287, 290, 400]),
+  ]:
+    for k, (m, b) in zip(
+      ids,
+      [
+        (BODY, 355),
+        (BODY, 198),
+        (BODY, 64),
+        (GLASS, 107),
+        (GLASS, 110),
+        (SILVER, 180),
+        (DARK, 122),
+        (DARK, 143),
+        (LIGHT, 46),
+        (DARK, 84),
+      ],
+      strict=True,
+    ):
+      add(k, m, b, joint)
+  for joint, ids in [(3, [253, 258, 254, 259, 256, 262, 257, 252]), (4, [230, 248, 226, 229, 228, 224, 225, 245])]:
+    for k, (m, b) in zip(
+      ids,
+      [(BODY, 306), (BODY, 273), (BODY, 68), (GLASS, 55), (GLASS, 134), (SILVER, 97), (DARK, 76), (DARK, 67)],
+      strict=True,
+    ):
+      add(k, m, b, joint)
+  # Recentre each wheel independently. The source has a slight steering angle.
+  for tyre, rim, spokes, front, side in [
+    (411, 404, 408, True, 1),
+    (447, 440, 444, True, -1),
+    (419, 426, 422, False, 1),
+    (430, 437, 433, False, -1),
+  ]:
+    for k, m, b in [(tyre, TIRE, 420), (rim, ALLOY, 422), (spokes, SILVER, 234)]:
+      add(k, m, b, wheel=(tyre, front, side))
+  add_inserts(bones)
+  return b''.join(bones), [len(b) // 30 for b in bones]
+
+
+def read_dae(raw):
+  import xml.etree.ElementTree as ET
+
+  if hashlib.sha256(raw).hexdigest() != '47db4955a774d68394a1fc6437d467928b5f80eab9974002469031e6d2fad5fb':
+    raise ValueError('Unexpected SketchUp COLLADA export')
+  doc = ET.fromstring(raw.replace(b' xmlns="http://www.collada.org/2005/11/COLLADASchema"', b''))
+  nodes = {'#' + e.get('id'): e for e in doc.iter() if e.get('id')}
+  pieces = {}
+
+  def visit(node, t):
+    if node.find('matrix') is not None:
+      t = t @ np.fromstring(node.findtext('matrix'), sep=' ').reshape(4, 4)
+    for child in node.findall('node'):
+      visit(child, t)
+    for sub in node.findall('instance_node'):
+      visit(nodes[sub.get('url')], t)
+    for ref in node.findall('instance_geometry'):
+      mats = {m.get('symbol'): int(m.get('target')[3:]) for m in ref.iter('instance_material')}
+      geom = nodes[ref.get('url')]
+      for tri in geom.iter('triangles'):
+        material = mats[tri.get('material')]
+        data = {}
+        for attr in geom.find('mesh/vertices'):
+          data[attr.get('semantic')] = np.fromstring(nodes[attr.get('source')].findtext('float_array'), sep=' ').reshape(
+            -1, 3
+          )
+        v = (data['POSITION'] @ t[:3, :3].T + t[:3, 3]) * 0.0254
+        n = data['NORMAL'] @ np.linalg.inv(t[:3, :3])
+        n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-10)
+        f = (
+          np.fromstring(tri.findtext('p'), dtype=np.int32, sep=' ')
+          .reshape(-1, len(tri.findall('input')))[:, 0]
+          .reshape(-1, 3)
+        )
+        key = (material, node.get('name').replace('_2021_Kia_Sorento_', ''))
+        pieces.setdefault(key, []).append((v, n, f))
+
+  visit(doc.find('.//visual_scene'), np.eye(4))
+  return pieces
+
+
+def bake_pe(pieces, bones):
+  from collections import defaultdict
+
+  by = defaultdict(list)
+  for (m, _), seq in pieces.items():
+    by[m].extend(seq)
+
+  # SketchUp has both reversed back faces and separate front / back materials.
+  # Deduplicate by position within a part and place all visible trim on its door.
+  attach = {
+    9: [[76, 81, 88], [77, 82, 85], [75, 86], [74, 87], [27], [73, 79, 93], [89]],
+    3290: [[2], [5], [3], [4], [], [1]],
+    6255: [[1, 15, 17, 24], [2, 16, 18, 25], [3, 19, 21, 23], [4, 5, 20, 22]],
+    3397: [[16, 23, 27], [11, 15, 22], [6, 19], [3, 25], [], [14, 18, 21, 31, 35]],
+    3419: [[6], [7], [10], [9], [], [1, 11]],
+    5466: [[1], [3]],
+    3534: [[16], [17], [], [], [], [22]],
+    5946: [[], [], [], [], [], [2]],
+    6084: [[5, 10, 11], [6, 13, 14], [], [], [], [8, 20]],
+    2835: [[6], [7], [], [], [], [0, 1, 2, 3, 4, 5, 8, 9]],
+    21: [[], [], [], [], [], [233]],
+  }
+  materials = {
+    9: BODY,
+    21: DARK,
+    875: DARK,
+    1081: ALLOY,
+    1459: LIGHT,
+    1569: GLASS,
+    2835: SILVER,
+    3290: GLASS,
+    3397: DARK,
+    3408: DARK,
+    3419: DARK,
+    3534: ALLOY,
+    4090: SILVER,
+    4978: DARK,
+    5466: LIGHT,
+    5485: TIRE,
+    5530: ALLOY,
+    5946: TAIL,
+    6084: DARK,
+    6255: SILVER,
+    6465: DARK,
+  }
+  for m, slot in materials.items():
+    for i, (v, n, f) in enumerate(by[m]):
+      if (
+        m == 21
+        and i in (104, 105, 115, 122, 128, 134, 222, 223, 229, 230, 234, 235, 236, 237, 238, 239)
+        or m == 9
+        and i in (16, 17, 22, 35, 36, 39)
+        or m == 875
+        and i == 0
+        or m == 3397
+        and i in (0, 46)
+        or m == 4090
+        and i < 14
+        or m == 5485
+        and i % 2
+      ):
         continue
-      z=.765+.063*j
-      outer=[(y-.057,z+.026),(y+.057,z+.026),(y+.044,z-.023),(y-.044,z-.023)]
-      inner=[(y-.048,z+.016),(y+.048,z+.016),(y+.039,z-.016),(y-.039,z-.016)]
-      panel(outer,GLASS,.038)
-      for k in range(4):
-        panel([outer[k-1],outer[k],inner[k],inner[k-1]],ALLOY if k==1 else DARK,.046)
-      panel([(y-.037,z+.003),(y+.04,z+.003),(y+.039,z-.002),(y-.038,z-.002)],ALLOY,.05)
-  quad((2.456,-.214,.463),(2.456,.214,.463),(2.456,.214,.61),(2.456,-.214,.61),DARK)
-  quad((2.46,-.205,.475),(2.46,.205,.475),(2.46,.205,.597),(2.46,-.205,.597),SILVER)
-  # Thin raised chrome emblem along the leading edge.
-  for y0,z0,y1,z1 in [(-.099,0,-.099,.042),(-.099,0,-.032,.042),(-.032,.042,-.032,0),
-                      (-.032,0,.032,.042),(.019,0,.091,.042),(.091,.042,.091,0)]:
-    def badge(y,z):
-      return (2.24-z,y,1.084+.55*z)
-    quad(badge(y0-.007,z0),badge(y0+.007,z0),badge(y1+.007,z1),badge(y1-.007,z1),SILVER)
+      joint = next((k for k, ids in enumerate(attach.get(m, []), 1) if i in ids), 0)
+      mat = slot
+      if m == 21 and i in (160, 233):
+        mat = SILVER
+      if m == 3419 and i == 8:
+        mat = BODY
+      if m == 3290 and i in (6, 7, 10):
+        mat = BODY
+      if m == 3397 and i in (1, 4, 13):
+        mat = BODY
+      if m == 1569 and i >= 10:
+        mat = LIGHT
+      if m == 2835 and i in (6, 7):
+        mat = GLASS
+      if m == 3534 and i < 14:
+        mat = DARK
+      _, ind = np.unique(v.round(6), axis=0, return_inverse=True)
+      _, unique = np.unique(np.sort(ind[f], axis=1), axis=0, return_index=True)
+      f = f[np.sort(unique)]
+      factor = {
+        9: 1,
+        21: 0.27,
+        6255: 0.125,
+        6084: 0.06,
+        2835: 0.12,
+        4978: 0.1,
+        5485: 1,
+        5530: 0.24,
+        5946: 0.47,
+        3397: 0.35,
+        4090: 0.29,
+      }.get(m, 0.65)
+      limit = max(20, int(len(f) * factor))
+      p, norm = simplify(v, n, f, limit)
+      if not len(p):
+        continue
+      if m in (5485, 5530, 3408) or (m == 3290 and i >= 13):
+        front, side = v[:, 1].mean() < 2, 1 if v[:, 0].mean() > 0.5 else -1
+        t = by[5485][(0 if front else 6) if side == 1 else (2 if front else 4)][0]
+        center = (t.max(0) + t.min(0)) / 2
+        scale = np.array([0.235, 0.7411, 0.7411]) / np.ptp(t, axis=0)
+        p = (p - center) * scale + [side * (0.823 if front else 0.828), -1.4825 if front else 1.3325, 0.37055]
+      else:
+        scale = np.array([0.98429, 0.984878, 0.970456])
+        p = (p - [0.51067, 2.28710, 0]) * scale
+      p = p[:, :, [1, 0, 2]] * [-1, 1, 1]
+      norm = (norm / scale)[:, :, [1, 0, 2]] * [-1, 1, 1]
+      norm /= np.maximum(np.linalg.norm(norm, axis=2, keepdims=True), 1e-10)
+      xyz = np.round(p * 10000).astype('<i2')
+      keep = np.any(np.cross((xyz[:, 1] - xyz[:, 0]).astype(int), (xyz[:, 2] - xyz[:, 0]).astype(int)), axis=1)
+      data = np.empty(xyz.shape[:2], dtype=[('p', '<i2', 3), ('n', 'i1', 3), ('m', 'u1')])
+      data['p'], data['n'], data['m'] = xyz, np.round(norm * 127), mat
+      if m == 5946 and i in (0, 3):
+        data['m'][p[:, :, 2].mean(1) < 0.914] = LIGHT
+        inner = np.abs(p[:, :, 1].mean(1)) < 0.713
+        bones[6].extend(data[keep & inner].tobytes())
+        keep &= ~inner
+      bones[joint].extend(data[keep].tobytes())
+  add_inserts(bones)
+  return b''.join(bones), [len(b) // 30 for b in bones]
 
 
-def flank(quad, strip, width, s):
-  # Trace the rising belt, swept quarter window and radiused A/D pillars.
-  # Each station is shared by the paint, glass and bright reveal.
-  stations = [(-1.883,1.223,1.228),(-1.843,1.211,1.248),(-1.73,1.19,1.339),
-              (-1.50,1.17,1.444),(-1.30,1.159,1.516),(-1.11,1.15,1.548),
-              (-.95,1.145,1.554),(-.20,1.115,1.56),(.09,1.104,1.553),
-              (.222,1.10,1.533),(.395,1.097,1.468),(.62,1.094,1.346),
-              (.825,1.091,1.207),(.936,1.09,1.113),(.951,1.09,1.091)]
-  def line(x,z,extra=0):
-    return (x,s*(width(z)+extra),z)
-  def ribbon(section,offset):
-    return [line(x,z,offset) for x,z in section]
-  lower = [(x,z) for x,z,_ in stations]
-  upper = [(x,z) for x,_,z in stations]
-  strip(ribbon([(x,1.045) for x,_ in lower],.002),ribbon(lower,.01),BODY)
-  for curve,sign in [(lower,1),(upper,-1)]:
-    strip(ribbon(curve,.018),ribbon([(x,z+sign*.017) for x,z in curve],.018),SILVER)
-    strip(ribbon([(x,z+sign*.017) for x,z in curve],.018),
-          ribbon([(x,z+sign*.029) for x,z in curve],.015),DARK)
-  def fill_band(curve,edge):
-    # Match the tumblehome on the base shell.
-    loft(strip, [([line(x,z+(edge-z)*t/5,.011) for x,z in curve],BODY) for t in range(6)])
-  fill_band(upper[3:10],1.578)
-  strip(ribbon(upper[:6],.014),ribbon([(-2.158,1.152),(-2.107,1.247),(-2.035,1.348),
-        (-1.94,1.465),(-1.85,1.557),(-1.106,1.588)],.012),BODY)
-  strip(ribbon(upper[-6:],.014),ribbon([(.241,1.573),(.415,1.446),(.61,1.309),
-        (.866,1.18),(.977,1.111),(.982,1.09)],.013),BODY)
-  quad(line(-2.158,1.152,.014),line(-1.91,1.226,.014),line(-1.844,1.057,.015),line(-2.107,1.08,.013),BODY)
-  for x,t,w in [(-.125,-.17,.1),(-1.184,-.98,.092)]:
-    strip([line(x+(t-x)*i/8,1.147 if i==0 and x<-1 else 1.128+i*.05,.022) for i in range(9)],
-          [line(x+w+(t-x)*i/8,1.147 if i==0 and x<-1 else 1.128+i*.05,.022) for i in range(9)],DARK)
-  quad(line(-1.396,1.175,.024),line(-1.172,1.154,.024),line(-1.103,1.301,.024),line(-1.187,1.289,.024),SILVER)
-  # Close the reveal under the point of the rear quarter light.
-  quad(line(-1.905,1.23,.012),line(-1.873,1.213,.011),line(-1.81,1.053,.01),line(-1.93,1.053,.01),BODY)
-  for x in (-.933,.082):
-    # Rounded handle cups and machined grab rails.
-    for r,h,y,m in [(.124,.033,.955,DARK),(.118,.024,.964,BODY),(.087,.007,.969,ALLOY)]:
-      z0 = 1.017 if x>0 else 1.036
-      loft(strip, [([(x+r*cos(a),s*(y+.007*sin(a)**2),z0+v*h*sin(a))
-                     for a in [i*tau/24 for i in range(13)]],m) for v in (-1,0,1)])
-  # Rounded shoulder wraps between the windshield and A pillar.
-  for (x,z),(v,h) in zip(upper[9:],upper[10:]):
-    quad(line(x,z,.01),line(v,h,.01),line(v+.051,h+.021,-.034),line(x+.051,z+.021,-.034),BODY)
-  # Wheel-arch return into the lower bumper.
-  strip([(x,s*y,z) for x,y,z in [(-2.386,.696,.463),(-2.31,.885,.445),(-2.04,.942,.412),(-1.83,.956,.305)]],
-        [(x,s*y,z) for x,y,z in [(-2.365,.684,.235),(-2.292,.878,.199),(-2.04,.941,.18),(-1.83,.956,.181)]],DARK)
-
-
-def alloy(quad, wheel):
-  # Five pairs of bevelled spokes. The machined tips sit proud of the barrel.
-  for k in range(40):
-    a,b = k*tau/40,(k+1)*tau/40
-    for r,depth,m in [(.193,.929,ALLOY),(.221,.926,DARK)]:
-      quad(wheel(r-.029,depth,a),wheel(r,depth,a),wheel(r,depth,b),wheel(r-.029,depth,b),m)
-  for k in range(48):
-    a = k*tau/48
-    quad(wheel(.342,.942,a),wheel(.374,.921,a+.019),wheel(.374,.921,a+.028),wheel(.342,.942,a+.008),DARK)
-  for j in range(5):
-    def rim(r,a,y):
-      return wheel(r,y,j*tau/5+a)
-    def blade(coords,mat):
-      quad(*(rim(*p) for p in coords),mat)
-    blade([(.047,-.55,.964),(.086,-.47,.956),(.086,.47,.956),(.047,.55,.964)],DARK)
-    for s in [-1,1]:
-      a=(.072,.05*s,.961)
-      b=(.234,.21*s,.957)
-      c=(.239,.53*s,.949)
-      d=(.11,.55*s,.944)
-      blade([a,b,c,d],DARK)
-      blade([a,(.174,.198*s,.968),b,(.17,.052*s,.951)],ALLOY)
-      blade([(.171,.192*s,.969),(.235,.208*s,.965),(.24,.457*s,.963),(.209,.302*s,.965)],SILVER)
-      blade([(.171,.192*s,.969),(.209,.302*s,.965),c,d],GLASS)
-      blade([a,d,(.126,.481*s,.969),(.095,.27*s,.969)],ALLOY)
-      blade([a,(.095,.27*s,.969),(.126,.481*s,.969),(.17,.20*s,.969)],GLASS)
-    blade([(.046,-.143,.966),(.061,-.114,.966),(.061,.114,.966),(.046,.143,.966)],SILVER)
-    blade([(.027,-.625,.963),(.034,-.627,.963),(.034,.627,.963),(.027,.625,.963)],ALLOY)
-    blade([(.002,-.62,.964),(.027,-.63,.964),(.027,.63,.964),(.002,.62,.964)],DARK)
-
-
-def rear(quad, strip, profiles):
-  def width(z):
-    for (lo,_,_,a,_),(hi,_,_,b,_) in zip(profiles,profiles[1:]):
-      if z<=hi:
-        return a+(b-a)*(z-lo)/(hi-lo)
-    return profiles[-1][3]
-
-  for s in (-1,1):
-    # Back panel cross-sections: character line, tapered inlay, lower return
-    # and the recessed valance. Keep the side edge aligned with the quarters.
-    rows = []
-    for z,x,inset,depth,mat in [
-        (.185,-2.195,.54,0,DARK),(.245,-2.33,.54,0,DARK),(.305,-2.386,.54,0,DARK),
-        (.343,-2.396,.54,0,DARK),(.38,-2.4,.54,0,DARK),(.419,-2.393,.54,0,DARK),
-        (.455,-2.39,.54,0,DARK),(.482,-2.399,.54,0,BODY),(.50,-2.398,.54,0,BODY),
-        (.536,-2.397,.54,0,BODY),(.554,-2.37,.54,0,BODY),(.562,-2.369,.54,0,DARK),
-        (.57,-2.386,.54,0,BODY),(.632,-2.387,.54,0,BODY),(.66,-2.385,.54,0,BODY),
-        (.685,-2.359,.54,.005,BODY),(.706,-2.35,.528,.047,BODY),(.82,-2.346,.416,.063,BODY),
-        (.87,-2.345,.367,.069,BODY),(.89,-2.345,.347,.068,BODY),(.93,-2.352,.34,.015,BODY),
-        (.952,-2.359,.34,0,BODY),(.978,-2.353,.34,0,BODY),(.996,-2.341,.34,0,BODY),
-        (1.028,-2.32,.34,0,BODY),(1.046,-2.30,.34,0,BODY)]:
-      w = width(z)
-      row = []
-      for y in [0,.123,.231,inset-.025,inset,inset+.041,.61,.658,.699,.712,.74,.762,
-                .926*w,.94*w,.96*w,.975*w,.987*w,.995*w,w]:
-        u = y/w
-        shift = depth*max(0,min(1,(inset+.041-y)/.066))
-        upsweep = max(0,1-abs(.96-z)/.12)*.046*u**4
-        if .5<z<.64:
-          upsweep += .086*max(0,min(1,(y-.54)/.21))*min(1,(.64-z)/.072,(z-.5)/.053)
-        row.append((x+.066*u*u+(-x-2.066)*u**16+shift,s*y,z+upsweep))
-      rows.append((row,mat))
-    loft(strip, rows)
-    # Two folded satin skid-plate surfaces with raised outboard ends.
-    def skid(z,x):
-      return [(x+.022*u*u+.043*u**9,s*u*.814,z+.019*u**3+.049*min(1,max(0,(u-.56)*7)))
-              for u in [i/24 for i in range(25)]]
-    skid_rows = [(skid(z,x),mat) for z,x,mat in [(.17,-2.19,DARK),(.185,-2.305,DARK),(.205,-2.37,ALLOY),
-                 (.243,-2.407,ALLOY),(.27,-2.402,SILVER),(.311,-2.413,SILVER),(.326,-2.405,ALLOY),
-                 (.31,-2.17,DARK)]]
-    loft(strip, skid_rows)
-    edge = [r[-1] for r,_ in skid_rows]
-    strip(edge,[(-2.18,s*.814,p[2]) for p in edge],ALLOY)
-    quad((-2.393,s*.55,.36),(-2.336,s*.80,.367),(-2.339,s*.785,.396),(-2.392,s*.603,.39),TAIL)
-    # Painted plate well, reverse camera and floating emblem.
-    quad((-2.309,s*.219,.763),(-2.309,0,.763),(-2.306,0,.867),(-2.306,s*.219,.867),SILVER)
-    quad((-2.346,s*.033,.893),(-2.346,0,.893),(-2.35,0,.908),(-2.35,s*.033,.908),DARK)
-    if s>0:
-      for y,z,v,h in [(-.105,1.,-.105,.946),(-.105,.946,-.032,1.),(-.032,1.,-.032,.946),
-                      (-.032,.946,.035,1.),(.022,.946,.105,1.),(.105,1.,.105,.946)]:
-        quad((-2.363,y-.007,z),(-2.363,y+.007,z),(-2.363,v+.007,h),(-2.363,v-.007,h),SILVER)
-    # Split vertical light signatures follow the wraparound corners.
-    def lens(y,z,d):
-      u = y/width(z)
-      return (-2.369+.062*u*u+.282*u**16-d,s*y,z+.05*(y-.68))
-    def blade(a,b,lo,hi,d,mat):
-      row = []
-      for i in range(9):
-        y = a+(b-a)*i/8
-        t = (y-.68)/.2
-        z = lo+.021*t
-        top = hi+.041*t
-        bevel = .009*max(0,1-min(i,8-i)/2)
-        row.append([lens(y,z+bevel+v*(top-z-2*bevel),d-bevel) for v in [0,.11,.43,.77,.94,1]])
-      loft(strip, [(path,mat) for path in row])
-    for a,b in [(.685,.762),(.799,.894)]:
-      blade(a,b,.672,.967,.011,DARK)
-      blade(a+.008,b-.008,.688,.953,.022,TAIL)
-      blade(a+.023,b-.023,.711,.936,.032,TAIL)
-    blade(.689,.875,.921,.965,.035,TAIL)
-    blade(.757,.799,.694,.911,.026,LIGHT)
-    quad(lens(.897,.698,.018),(-2.143,s*.947,.701),(-2.144,s*.954,.903),lens(.897,.902,.018),TAIL)
-    quad(lens(.897,.902,.018),(-2.144,s*.954,.903),(-1.967,s*.954,.973),lens(.897,.979,.018),TAIL)
-
-
-def finish(mesh, vertex):
-  """Remove collapsed wheel-well triangles and weld shading across curved panels."""
-  groups = defaultdict(list)
-  corners = []
-  vertices = vertex.iter_unpack(mesh)
-  for a,b,c in zip(vertices,vertices,vertices):
-    u = [b[i]-a[i] for i in range(3)]
-    v = [c[i]-a[i] for i in range(3)]
-    n = [u[i-2]*v[i-1]-u[i-1]*v[i-2] for i in range(3)]
-    length = sqrt(sum(k*k for k in n))
-    if not length:
-      continue
-    normal = tuple(k/length for k in n)
-    for vert in (a,b,c):
-      key = (*vert[:3],vert[-1])
-      groups[key].append(normal)
-      corners.append((key,normal))
-  result = bytearray()
-  for key,normal in corners:
-    n = [0.,0.,0.]
-    for other in groups[key]:
-      dot = sum(i*j for i,j in zip(normal,other))
-      if abs(dot)>.82:
-        for i,k in enumerate(other):
-          n[i] += k if dot>0 else -k
-    length = sqrt(sum(k*k for k in n))
-    result.extend(vertex.pack(*key[:3],*(round(k*127/length) for k in n),key[-1]))
-  return result
+if __name__ == '__main__':
+  parser = argparse.ArgumentParser(description=__doc__)
+  parser.add_argument('model_2025', type=Path, help='SketchUp COLLADA export, even if named .zip')
+  parser.add_argument('model_2022', type=Path, help='Sketchfab 2k GLB by twr422')
+  args = parser.parse_args()
+  web = Path(__file__).resolve().parents[2] / 'openpilot/selfdrive/carrot/web'
+  phev = read_glb(args.model_2022.read_bytes())
+  results = {
+    'sorento': bake_pe(read_dae(args.model_2025.read_bytes()), bake(phev, cabin_only=True)),
+    'sorento2022': bake(phev),
+  }
+  manifest = {}
+  for name, (data, counts) in results.items():
+    if len(counts) != 8 or min(counts) <= 0 or len(data) != sum(counts) * 30 or len(data) > 3900000:
+      raise ValueError(f'Invalid mesh or articulation ranges for {name}')
+    manifest[name] = {'triangles': counts, 'sha256': hashlib.sha256(data).hexdigest()}
+  for name, (data, _) in results.items():
+    (web / 'assets/showroom' / f'{name}.bin').write_bytes(data)
+  (web / 'src/features/cockpit/sorento_parts.json').write_text(json.dumps(manifest, indent=2) + '\n', encoding='utf8')

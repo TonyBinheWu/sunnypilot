@@ -110,7 +110,7 @@ export function createVehicleInspector(mount) {
     update(next, car, stamp) {
       if (!next?.scale) return;
       const nextLamps=vehicleLamps(car,!car,Number.isFinite(stamp)?stamp:0);
-      const key=[next.id,next.name,next.paint,next.finish,...Object.values(nextLamps)].join('/');
+      const key=[next.id,next.name,next.paint,next.finish,next.livery,...Object.values(nextLamps)].join('/');
       if (key===signature) return;
       signature=key; skin=next; lamps=nextLamps;
       label.textContent=next.name;

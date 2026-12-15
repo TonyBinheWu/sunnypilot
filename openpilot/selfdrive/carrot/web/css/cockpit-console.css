@@ -248,6 +248,54 @@ body #displaySettings #ccSwatches button[aria-pressed=true] {outline:2px solid v
 body #displaySettings #finishHelp {font-size:clamp(12px,.83vw,18px);color:var(--cc-muted)}
 body #displaySettings .paint-fields label {color:var(--cc-muted);font-size:clamp(14px,.92vw,20px)}
 
+body #displaySettings #ccLiveries {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin-top:6px}
+body #displaySettings #paintPanel .segments button {min-height:42px;padding:5px 1px}
+body #displaySettings #ccSwatches button[aria-pressed=true]::after {content:'✓';color:white;text-shadow:0 1px 3px black,0 0 3px black}
+body #displaySettings #paintPanel :is(#vehicleSkinStatus,#vehiclePaintStatus,#finishHelp) {margin:4px 0;line-height:1.25}
+body #displaySettings #paintPanel .paint-fields label {min-width:0}
+@media(max-width:560px) {
+  #ccSwatches {grid-template-columns:repeat(6,minmax(0,1fr))}
+  #paintPanel .paint-fields label:first-child {grid-column:1/-1}
+}
+@media(min-width:1120px) and (min-aspect-ratio:3/2) {
+  body #displaySettings #paintPanel {padding:0}
+  body #displaySettings #paintPanel .paint-fields {grid-template-columns:minmax(0,1.25fr) minmax(0,1fr) auto;gap:8px}
+  body #displaySettings #paintPanel .paint-fields label:first-child {grid-column:auto}
+  body #displaySettings #paintPanel .paint-fields select {min-width:0;padding:0 6px;font-size:clamp(14px,1vw,18px)}
+  #paintPreview {height:clamp(120px,22vh,260px)}
+  #paintHeading {display:none}
+}
+
+body #displaySettings #paintFocus {min-height:42px;padding:4px 12px;color:var(--cc-accent);background:var(--cc-active);font-size:16px}
+body #displaySettings.paint-focus[open] {display:block;padding-block:8px}
+body #displaySettings.paint-focus :is(.preference-section:not(#paintPanel),#paintHeading) {display:none}
+body #displaySettings.paint-focus .cockpit-dialog-head {margin:0 0 6px;padding:0;min-height:46px}
+body #displaySettings.paint-focus #paintPanel {padding:0}
+@media(min-width:760px) and (orientation:landscape) {
+  body #displaySettings.paint-focus[open] {width:min(96vw,1450px);max-height:98vh;padding-inline:2vw}
+  body #displaySettings.paint-focus #paintPanel {display:grid;grid-template-columns:minmax(0,1fr) minmax(420px,44%);column-gap:2vw;align-items:center}
+  #displaySettings.paint-focus #paintPanel > * {grid-column:2;min-width:0}
+  #displaySettings.paint-focus #paintPreview {grid-column:1;grid-row:1/6;height:clamp(195px,55vh,430px)}
+  #displaySettings.paint-focus #vehicleSkinStatus {grid-column:1;grid-row:6;text-align:center}
+  body #displaySettings.paint-focus #paintPanel .paint-fields {grid-template-columns:minmax(0,1.25fr) minmax(0,1fr) auto;gap:6px}
+  body #displaySettings.paint-focus #paintPanel .paint-fields label:first-child {grid-column:auto}
+  body #displaySettings.paint-focus #paintPanel .paint-fields select {min-width:0;padding:0 4px;font-size:clamp(14px,1vw,18px)}
+  body #displaySettings.paint-focus #paintPanel .segments {padding:0}
+  #displaySettings.paint-focus #ccSwatches {margin:6px 0}
+}
+@media(min-width:1120px) and (min-height:650px) and (max-height:800px) and (min-aspect-ratio:3/2) {
+  body #displaySettings[open] {padding-block:8px}
+  body #displaySettings .cockpit-dialog-head {margin-bottom:6px;padding:0}
+  body #displaySettings .preference-section:not(#paintPanel) {padding:6px 0}
+  body #displaySettings .preference-section h3 {margin:4px 0}
+  body #displaySettings .preference-section > label {padding:3px 0}
+}
+
+@media(min-width:760px) and (max-height:450px) {
+  body #displaySettings.paint-focus #paintPanel #finishHelp {grid-column:1;grid-row:7}
+  body #displaySettings.paint-focus #paintPanel #vehiclePaintStatus {grid-column:2;grid-row:6}
+}
+
 /* Shared in-app controls, including the native hand-off and local player. */
 body dialog:not(#apps) :is(.vision-option,.preference-section,.vision-camera-row,.cc-device-row) {
   background:none;border:0;border-bottom:1px solid var(--cc-rule);padding-block:1em

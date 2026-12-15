@@ -1,16 +1,19 @@
+import {createHash} from 'node:crypto';
+import joints from '../src/features/cockpit/sorento_parts.json' with {type:'json'};
+import {createClusterBody} from '../src/features/cockpit/cluster_body.js';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {finishValue,showroomModels,validMesh} from '../src/features/cockpit/showroom.js';
+import {paintOptions,liveries,finishValue,showroomModels,validMesh} from '../src/features/cockpit/showroom.js';
 import {resolveVehicleSkin} from '../src/features/cockpit/vehicle.js';
 
 test('each Taiwan showcase ID resolves to a bounded local triangle mesh with paintable surfaces',()=>{
-  const names=['ev6','ev9','sorento','carnival','sportage','picanto','stonic','k2500','staria','stariavan','stariacamper','palisade','kona','inster','venue','santafe','mufasa','tucson','tucsonpremium','custin','porter2','ioniq5n','qt500','ioniq5'];
+  const names=['ev6','ev9','sorento','sorento2022','carnival','sportage','picanto','stonic','k2500','staria','stariavan','stariacamper','palisade','kona','inster','venue','santafe','mufasa','tucson','tucsonpremium','custin','porter2','ioniq5n','qt500','ioniq5'];
   assert.deepEqual(Object.keys(showroomModels).sort(),names.sort());
   for(const id of names){
     assert.equal(resolveVehicleSkin({CarName:'KIA '+id}).id,id);
     const data=readFileSync(new URL('../assets/showroom/'+id+'.bin',import.meta.url));
-    assert.ok(validMesh(data.buffer.slice(data.byteOffset,data.byteOffset+data.length)));
+    assert.ok(validMesh(data.buffer.slice(data.byteOffset,data.byteOffset+data.length),id));
     assert.ok(data.length/30>7500,id);
     const slots=new Set(),brakes=new Set(),signals=new Set();
     for(let offset=0;offset<data.length;offset+=10){
@@ -46,4 +49,88 @@ test('Sorento has a solid painted roof and a separate centre stop lens above the
     }
   }
   assert.ok(roof>0&&stop>0);
+});
+
+test('Sorento imports match their packed articulation ranges and close without stale transforms',()=>{
+  const hashes=new Set();
+  for(const [id,info] of Object.entries(joints)){
+    const bytes=readFileSync(new URL('../assets/showroom/'+id+'.bin',import.meta.url));
+    const data=bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength);
+    assert.equal(createHash('sha256').update(bytes).digest('hex'),info.sha256);
+    hashes.add(info.sha256);
+    assert.equal(info.triangles.length,8);
+    assert.ok(info.triangles.every(n=>n>0));
+    assert.equal(validMesh(data,id),true);
+    assert.equal(validMesh(data.slice(30),id),false);
+    assert.equal(validMesh(data,'ev6'),false);
+    const source={id,height:1.7,data},body=createClusterBody();
+    const show=parts=>body.update(source,{id,finish:'gloss'},{},null,parts);
+    const mesh=show({driver:1}),{joint,position,slot}=mesh.geometry.attributes;
+    let start=0;
+    for(const [bone,count] of info.triangles.entries()){
+      const end=start+3*count;
+      assert.ok(joint.array.subarray(start,end).every(n=>n===bone));
+      if(bone>=1&&bone<=4){
+        const mats=new Set(slot.array.subarray(start,end));
+        assert.ok(mats.has(0)&&mats.has(2),'paint and glazing swing together');
+        for(let i=start;i<end;i++)assert.ok(position.getY(i)*(bone%2?-1:1)>0);
+      }
+      start=end;
+    }
+    assert.equal(position.count,start);
+    const transforms=mesh.material.uniforms.joints.value;
+    for(const [parts,moving] of [[{driver:1},[1]],[{door:1},[2,3,4]],[{trunk:1},[6]],[{frunk:1},[5]],[{charge:1},[7]],[null,[]]]){
+      assert.equal(show(parts),mesh);
+      for(let j=1;j<8;j++)assert.equal(!transforms[j].equals(transforms[0]),moving.includes(j));
+    }
+    body.dispose();
+  }
+  assert.equal(hashes.size,2);
+});
+
+test('2025 Sorento body, axle offsets and four tyre envelopes retain the Taiwan display dimensions',()=>{
+  const data=readFileSync(new URL('../assets/showroom/sorento.bin',import.meta.url));
+  // Coordinates are tenths of a millimetre. Measure below the mirrors.
+  const min=[Infinity,Infinity,Infinity],max=min.map(v=>-v),wheels=new Map();
+  for(let i=0;i<data.length;i+=10){
+    const p=[0,2,4].map(j=>data.readInt16LE(i+j));
+    for(let j=0;j<3;j++){
+      if(j===1&&p[2]>=11000)continue;
+      min[j]=Math.min(min[j],p[j]);max[j]=Math.max(max[j],p[j]);
+    }
+    if(data[i+9]!==6)continue;
+    const key=(p[0]>0?'front':'rear')+Math.sign(p[1]);
+    if(!wheels.has(key))wheels.set(key,[[],[],[]]);
+    p.forEach((v,j)=>wheels.get(key)[j].push(v));
+  }
+  assert.deepEqual(min,[-24075,-9500,0]);
+  assert.deepEqual(max,[24075,9500,17000]);
+  assert.equal(wheels.size,4);
+  for(const [key,[x,y,z]] of wheels){
+    const front=key.startsWith('front'),cx=(Math.min(...x)+Math.max(...x))/2;
+    assert.ok(Math.abs(cx-(front?14825:-13325))<=.5);
+    assert.equal(Math.abs(Math.min(...y)+Math.max(...y)),front?16460:16560);
+    assert.equal(Math.max(...y)-Math.min(...y),2350);
+    assert.deepEqual([Math.min(...z),Math.max(...z)],[0,7411]);
+  }
+});
+
+test('legacy stripes migrate, and paint, finish, graphics and lamps remain independent',()=>{
+  assert.deepEqual(paintOptions('stripe',null),{finish:'gloss',livery:'stripe'});
+  assert.deepEqual(paintOptions('file','url()'),{finish:'gloss',livery:'none'});
+  for(const id of ['sorento','sorento2022','ev6','ev9']){
+    const body=createClusterBody(),bytes=readFileSync(new URL('../assets/showroom/'+id+'.bin',import.meta.url));
+    const source={id,height:1.7,data:bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength)};
+    const mesh=body.update(source,{id},{});
+    for(const [index,livery] of liveries.entries()){
+      const skin={id,paint:'#897e78',...paintOptions('matte',livery)};
+      assert.equal(body.update(source,skin,{brake:true,right:true}),mesh);
+      const u=mesh.material.uniforms;
+      assert.equal(u.livery.value,index);
+      assert.equal(u.finish.value,1);
+      assert.deepEqual(u.paint.value.toArray(),[137/255,126/255,120/255]);
+      assert.deepEqual(u.lamps.value.toArray(),[1,0,0,1]);
+    }
+    body.dispose();
+  }
 });

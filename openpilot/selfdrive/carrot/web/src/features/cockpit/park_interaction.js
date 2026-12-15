@@ -69,7 +69,7 @@ export function createParkInteraction(root,now,repaint){
     return m.from+(m.to-m.from)*smooth(t);
   }
   function toggle(key){
-    if(!active||!ready||!Object.hasOwn(durations,key)||(key==='driver'&&model!=='sorento'))return false;
+    if(!active||!ready||!Object.hasOwn(durations,key)||(key==='driver'&&model!=='sorento'&&model!=='sorento2022'))return false;
     const time=now(),from=progress(key,time),to=motions.get(key)?.to===1?0:1;
     motions.set(key,{from,to,time,duration:Math.max(1,durations[key]*Math.abs(to-from))});
     if(key==='driver'&&fingers.size===0)aim(to?0:135,time);

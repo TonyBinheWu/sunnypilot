@@ -1,4 +1,5 @@
 "use strict";
+import {VEHICLE_PAINTS,paintPresetKeys} from "../../cockpit/vehicle_paint.js";
 
 // Web settings presentation schema. Value type, default, choices, and
 // validation come only from services/web_settings.py. This file owns grouping,
@@ -107,7 +108,7 @@ const WEB_SETTINGS_GROUPS = [
       {id:"vision_rainbow_lane",titleKey:"vision_rainbow_lane",descKey:"vision_rainbow_lane_desc"},
       {id:"vision_parking_assist",titleKey:"vision_parking_assist",descKey:"vision_parking_assist_desc"},
       {id:"vision_parking_map",titleKey:"vision_parking_map",descKey:"vision_parking_map_desc"},
-      {id:"vision_vehicle_color",titleKey:"vision_vehicle_color",descKey:"vision_vehicle_color_desc",options:["white","silver","gray","black","red","blue","green","beige","orange"].map(value=>({value,labelKey:`vehicle_color_${value}`}))},
+      {id:"vision_vehicle_color",titleKey:"vision_vehicle_color",descKey:"vision_vehicle_color_desc",options:Object.keys(VEHICLE_PAINTS).map(value=>({value,labelKey:`vehicle_color_${paintPresetKeys[value]??value}`}))},
       {id:"vision_object_detection",titleKey:"scene_detection",descKey:"scene_detection_desc"},
       {id:"vision_road_detection",titleKey:"road_detection",descKey:"road_detection_desc"},
       {id:"vision_environment_occupancy",titleKey:"vision_environment_occupancy",descKey:"vision_environment_occupancy_desc"},

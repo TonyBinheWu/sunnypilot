@@ -6,7 +6,8 @@ export const VEHICLE_SKINS=Object.freeze({
   generic:preset('generic','通用跨界休旅車',vehicleScales.generic,[-.76,.70,1.53]),
   ev6:preset('ev6','Kia EV6',vehicleScales.ev6,[-.94,.55,1.43],'ev6'),
   ioniq5:preset('ioniq5','Hyundai IONIQ 5',vehicleScales.ioniq5,[-1.12,.75,1.43],'ioniq5'),
-  sorento:preset('sorento','Kia Sorento',vehicleScales.sorento,[-1.30,.85,1.45],'sorento'),
+  sorento2022:preset('sorento2022','Kia Sorento 2022 PHEV',vehicleScales.sorento,[-1.32,.83,1.45],'sorento'),
+  sorento:preset('sorento','Kia Sorento 2025',vehicleScales.sorento,[-1.30,.85,1.45],'sorento'),
   sportage:preset('sportage','Kia Sportage',vehicleScales.sportage,[-1.12,.78,1.45],'sportage'),
   carnival:preset('carnival','Kia Carnival',vehicleScales.carnival,[-1.50,.84,1.45],'carnival'),
   ev9:preset('ev9','Kia EV9',vehicleScales.ev9,[-1.43,.82,1.45],'ev9'),
@@ -46,6 +47,7 @@ export function resolveVehicleSkin(values={}){
   if(compact.includes('KIAEV6'))id='ev6';
   else if(/IONIQ ?5 N(?: |$)/.test(normalized)||compact.endsWith('IONIQ5N'))id='ioniq5n';
   else if(compact.includes('IONIQ5'))id='ioniq5';
+  else if(compact.includes('SORENTO2022'))id='sorento2022';
   else if(compact.includes('SORENTO'))id='sorento';
   else if(compact.includes('SPORTAGE'))id='sportage';
   else if(compact.includes('CARNIVAL'))id='carnival';

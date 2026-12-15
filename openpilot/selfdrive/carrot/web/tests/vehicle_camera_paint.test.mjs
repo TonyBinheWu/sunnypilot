@@ -59,3 +59,29 @@ test('live road camera keeps the ego at the same short-edge scale and horizon af
   }
  }
 });
+
+test('all paint presets have unique RGB and match cockpit choices, including BN4 and custom RGB',async()=>{
+ const {readFileSync}=await import('node:fs');
+ const html=readFileSync(new URL('../cockpit.html',import.meta.url),'utf8');
+ const menu=html.match(/<select id="vehiclePaint"[^>]*>(.*?)<\/select>/)[1];
+ const ids=Object.keys(VEHICLE_PAINTS);
+ assert.deepEqual([...menu.matchAll(/<option value="([^"]+)"/g)].map(m=>m[1]),[...ids,'custom']);
+ assert.equal(new Set(Object.values(VEHICLE_PAINTS)).size,18);
+ assert.match(menu,/value="#897e78">瓦地倫棕 BN4/);
+ for(const id of [...ids,'#5a3e29'])assert.equal(paintedVehicle(VEHICLE_SKINS.sorento,id).paintId,id);
+});
+
+test('general web settings show the RGB-backed palette and retain an existing custom color',async()=>{
+ globalThis.window=globalThis;
+ globalThis.__CARROT_BOOTSTRAP__={
+   webSettingsSpec:[{key:'vision_vehicle_color',type:'str',default:'white'}],
+   webSettings:{vision_vehicle_color:'#123456'},
+ };
+ globalThis.getUIText=key=>key;
+ globalThis.escapeHtml=value=>String(value);
+ const {renderWebSettingsDialogHtml}=await import('../src/features/tools/web_settings/render.js');
+ const html=renderWebSettingsDialogHtml();
+ assert.match(html,/<option value="#123456" selected>/);
+ for(const id of Object.keys(VEHICLE_PAINTS))assert.ok(html.includes('<option value="'+id+'"'));
+ assert.ok(html.includes('vehicle_color_bn4'));
+});

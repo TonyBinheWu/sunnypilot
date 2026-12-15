@@ -43,11 +43,11 @@ Formosa 座艙是連接 C3X／C4 的繁體中文 Android App。寬螢幕介面�
 
 ### 展示車輛與塗裝
 
-依 [Kia 台灣](https://www.kia.com/tw/main.html) 8 款和 [Hyundai 台灣](https://www.hyundai-motor.com.tw/) 15 款外觀建模，STARIA VAN 和 CAMPER 分開計算，另保留 IONIQ 5，共 24 份預製網格。部分衍生款沿用同車系網格並調整車頂、車窗或飾件。Sorento 採用獨立繪製的 18,342 個三角形。車身依正面、側面、俯視和局部參考圖重畫，包含四排格柵、上揚側窗、雙直立尾燈、五組雙輻輪圈和弧形尾翼。尾翼下方的高位燈僅隨有效煞車訊號亮起。這些是即時顯示用的授權簡化模型與原創示意，無法代表原廠 CAD、個別年份、配備或車輛控制支援。EV9 與兩款 TUCSON 的模型限非商業用途並適用相同方式分享條款，詳見[來源與授權](../../openpilot/selfdrive/carrot/web/assets/showroom/CREDITS.md)。
+依 [Kia 台灣](https://www.kia.com/tw/main.html) 8 款和 [Hyundai 台灣](https://www.hyundai-motor.com.tw/) 15 款外觀建模，STARIA VAN 和 CAMPER 分開計算，另保留 IONIQ 5，另提供 2022 Sorento PHEV，共 25 份預製網格。部分衍生款沿用同車系網格並調整車頂、車窗或飾件。既有 Sorento 預設顯示車友提供的 2025 小改款外觀，亦可手選 twr422 的 2022 海外版。兩款均採用 twr422 的部分內裝。尾翼下方的高位燈僅隨有效煞車訊號亮起。這些是即時顯示用的授權簡化模型與原創示意，無法代表原廠 CAD、個別年份、配備或車輛控制支援。EV9 與兩款 TUCSON 的模型限非商業用途並適用相同方式分享條款，詳見[來源與授權](../../openpilot/selfdrive/carrot/web/assets/showroom/CREDITS.md)。
 
-在「顯示與字體」選車型、九款車色或自訂色。亮面、消光、黑車頂和雙飾條記錄在本機。Sorento 的「黑車頂」選項顯示為「全景天窗」，可在兩側行李架之間顯示兩片深色玻璃。選「亮面」可回到車身同色的實心車頂。WebGL 2 顯示預製車身，未就緒或不可用時使用簡化外觀。左右方向燈與煞車燈依有效車況亮起，過期熄滅。方向燈由介面依旗標模擬閃爍，無法保證與實燈同相位。
+在「顯示與字體」點「車色與彩繪」，可放大預覽並選車型、18 款車色或自訂色。瓦地倫棕 BN4 位於寬螢幕第二排第一格。車色儲存在車機，實際顯色依螢幕及模型光線而異。亮面、消光、黑車頂可搭配雙飾條、競速斜紋、山稜線、數位方格或極光漸層，這兩組選擇只保留在此裝置。切換「無彩繪」可還原純色。Sorento 的「黑車頂」選項顯示為「全景天窗」，可在兩側行李架之間顯示兩片深色玻璃。選「亮面」可回到車身同色的實心車頂。WebGL 2 顯示預製車身，未就緒或不可用時使用簡化外觀。左右方向燈與煞車燈依有效車況亮起，過期熄滅。方向燈由介面依旗標模擬閃爍，無法保證與實燈同相位。
 
-駕駛視覺使用車機既有車道線、路徑與前車資料。已分類物件依類別取用預製模型，未分類保留中性標記，沒有可靠深度的影像辨識不放入道路空間。模型僅供顯示。重建車身可在專案根目錄執行 `python tools/carrot_android/build_showroom.py`，其他預製外觀與物件在 `openpilot/selfdrive/carrot/web` 執行 `node build-scene-assets.mjs`。更新完另執行 `node build.mjs` 並重建座艙 APK。
+駕駛視覺使用車機既有車道線、路徑與前車資料。已分類物件依類別取用預製模型，未分類保留中性標記，沒有可靠深度的影像辨識不放入道路空間。模型僅供顯示。重建車身可在專案根目錄執行 `python tools/carrot_android/build_showroom.py`，其他預製外觀與物件在 `openpilot/selfdrive/carrot/web` 執行 `node build-scene-assets.mjs`。更新完另執行 `node build.mjs`。本次更新由車機提供，原有座艙 APK 可直接載入。
 
 ### 駐車特寫
 

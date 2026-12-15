@@ -66,3 +66,14 @@ def test_front_camera_recognition_is_opt_in_and_independent_of_vehicle_display_s
   enabled = web_settings.sanitize_web_settings({'vision_object_detection': True, 'RainbowMode': True})
   assert enabled['vision_object_detection'] is True
   assert 'RainbowMode' not in enabled  # Native vehicle Params has its own setting API.
+
+
+def test_sorento_variants_persist_without_changing_paint(tmp_path, monkeypatch):
+  monkeypatch.setattr(web_settings, 'CARROT_WEB_SETTINGS_PATH', str(tmp_path/'web_settings.json'))
+  web_settings.update_web_settings({'vision_vehicle_color': '#897E78'})
+  for model in ('sorento', 'sorento2022', 'sorento'):
+    web_settings.update_web_settings({'vision_vehicle_model': model})
+    settings = web_settings.read_web_settings()
+    assert settings['vision_vehicle_model'] == model
+    assert settings['vision_vehicle_color'] == '#897e78'
+  assert web_settings.sanitize_web_settings({'vision_vehicle_model': '../sorento'})['vision_vehicle_model'] == 'auto'

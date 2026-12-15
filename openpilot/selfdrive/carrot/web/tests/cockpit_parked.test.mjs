@@ -178,7 +178,7 @@ test('preview can reverse in mid-open, several panels move independently, D clos
   controller.destroy();
 });
 
-test('all 24 preloaded bodies have articulated panels, fixed hinges and exact closed geometry',()=>{
+test('all preloaded bodies have articulated panels, fixed hinges and exact closed geometry',()=>{
   for(const id of Object.keys(showroomModels)){
     const b=readFileSync(new URL('../assets/showroom/'+id+'.bin',import.meta.url));
     const asset={id,height:1.7,data:b.buffer.slice(b.byteOffset,b.byteOffset+b.byteLength)},body=createClusterBody();
