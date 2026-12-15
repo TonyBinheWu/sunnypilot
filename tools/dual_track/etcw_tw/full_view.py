@@ -9,7 +9,8 @@ import subprocess
 
 import numpy as np
 
-from openpilot.sunnypilot.modeld_v2.foveation import CameraWarp, PROFILES, _offroad
+from openpilot.sunnypilot.modeld_v2.foveation import CameraWarp, _offroad
+from openpilot.sunnypilot.modeld_v2.tw_view import CENTER, periphery, side_view
 from ..full_view import dimensions, events, pairs, verify
 from . import MODEL
 from .decoder import verify_base
@@ -17,42 +18,6 @@ from .decoder import verify_base
 NAME = 'ETCW Driving Full View TW'
 IMAGE = (2, 6, 128, 256)
 WARMUP = 132  # longest ETCW queue, in consecutive model frames
-# Preserve the stock pixels around the horizon. Slices index packed 2x2 cells.
-CENTER = (slice(16, 88), slice(64, 192))
-
-
-def periphery(size, wide, sx, sy, *, fraction=1.):
-  """Stretch only peripheral pixels. Do not extrapolate past a sensor edge."""
-  if not 0 <= fraction <= 1:
-    raise ValueError("invalid edge fraction")
-  w, h = size
-  side, up, down, _ = PROFILES[w][wide]
-  fx, cy = (455., 151.8) if wide else (910., 47.6)
-  # Limit both by the target field and by the calibrated margins in the actual frame.
-  left, top, bottom = fx * np.tan(np.radians([side, up, down]))
-
-  def spread(coord, length, lo, hi, before, after):
-    n = coord.shape[1]
-    axis = np.arange(n, dtype=np.float32)
-    # Global offsets preserve monotonicity and do not bend lines along the other axis.
-    scale = np.median(coord[:, -1] - coord[:, 0]) / (n-1)
-    if scale <= 0 or not np.isfinite(coord).all():
-      raise ValueError('invalid camera projection')
-    start = fraction * min(max(0., before) * scale, max(0., coord[:, 0].min()-1))
-    end = fraction * min(max(0., after) * scale, max(0., length-2-coord[:, -1].max()))
-    return coord - start * np.maximum(0., (lo-axis)/lo)**2 + end * np.maximum(0., (axis-hi)/(n-1-hi))**2
-
-  y, x = CENTER
-  return (spread(sx, w, 2*x.start, 2*x.stop-1, left-256, left-255),
-          spread(sy.T, h, 2*y.start, 2*y.stop-1, top-cy, bottom-(255-cy)).T)
-
-
-def side_view(size, wide, sx, sy):
-  """Leave all telephoto and vertical geometry unchanged. Expand only peripheral wide columns."""
-  if not wide:
-    return sx, sy
-  x, _ = periphery(size, wide, sx, sy, fraction=.25)
-  return x, sy
 
 
 def window(good, count):

@@ -46,6 +46,20 @@ def wait_for_reader(model):
     time.sleep(.001)
 
 
+def test_tw_waits_for_first_projection_then_fails_closed(pair, monkeypatch):
+  model, peer, _ = pair
+  model.waiting_for_tw_projection = True
+  model.projection_start = None
+  zero = dict.fromkeys(model.vision_input_names, [[0.] * 3] * 3)
+  now = [5.]
+  monkeypatch.setattr(runner, 'time', SimpleNamespace(monotonic=lambda: now[0]))
+  assert model.run({}, zero, {}, False) is None and not peer.poll()
+  now[0] += 2
+  with pytest.raises(TimeoutError, match='calibration'):
+    model.run({}, zero, {}, False)
+  assert model.shared is None
+
+
 def test_prepare_frame_then_late_first_output(pair):
   model, peer, frame = pair
   peer.send((True, 'prepared'))

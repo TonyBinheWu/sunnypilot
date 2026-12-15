@@ -593,6 +593,21 @@ def test_library_retired_entry_cannot_be_selected(feature, monkeypatch, tmp_path
   assert not (tmp_path / 'selection.json').exists()
 
 
+def test_tw_status_distinguishes_shared_weights_and_fallback(feature, monkeypatch, tmp_path):
+  from openpilot.common import sunny_models as sunny
+  monkeypatch.setenv('CARROT_BIG_MODEL_DIR', str(tmp_path))
+  sunny.save('big', sunny.ETCW_TW)
+  sunny.freeze_boot()
+  sunny.model_file(sunny.ETCW).touch()
+  flags = {'UsbGpuHardwareSeen', 'UsbGpuPresent', 'UsbGpuActive'}
+  params = SimpleNamespace(get_bool=flags.__contains__)
+  for source, key in [('usbGpu', sunny.ETCW), ('internal', 'cd210'), ('usbGpu', sunny.ETCW_TW)]:
+    card = feature.build_status_payload(params)
+    assert card['model_id'] == sunny.ETCW_TW
+    feature.published_status(card, {'source': source, 'id': key})
+    assert card['active'] == (key == sunny.ETCW_TW)
+
+
 def test_device_local_download_routes(feature, monkeypatch, tmp_path):
   from aiohttp import web
   from aiohttp.test_utils import TestClient, TestServer
@@ -661,7 +676,8 @@ def test_web_model_selector_without_egpu(feature, monkeypatch, tmp_path):
         return status['library']['selector']
       models = (await (await client.get('/api/driving-models/catalog')).json())['models']
       groups = {size: [r['id'] for r in models if r['source'] == 'sunnypilot' and r['size'] == size] for size in ('small', 'large')}
-      assert (len(groups['small']), len(groups['large'])) == (79, 26)
+      assert (len(groups['small']), len(groups['large'])) == (79, 27)
+      assert sunny.ETCW_TW in groups['large']
       variant, = [r for r in models if r.get('source_model') == sunny.ETCW]
       assert variant['id'] in groups['large'] and variant['id'] != sunny.ETCW
       assert sunny.ETCW in groups['large']

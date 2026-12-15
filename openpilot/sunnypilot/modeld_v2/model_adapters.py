@@ -154,7 +154,7 @@ class LegacyModelAdapter(BaseModelAdapter):
 
 
 class NativeTinygradAdapter(BaseModelAdapter):
-  def __init__(self, *args, **kwargs):
+  def __init__(self, *args, sampled_frame_size=None, **kwargs):
     super().__init__(*args, **kwargs)
     self.is_native = True
     self.input_specs = self.jits['input_specs']
@@ -164,7 +164,7 @@ class NativeTinygradAdapter(BaseModelAdapter):
     self.state_pairs = {name: f'next_{name}' for name in self.input_shapes if f'next_{name}' in self.jits['metadata']['output_shapes']}
 
     stride, y_height, uv_height, _ = get_nv12_info(self.cam_w, self.cam_h)
-    self.frame_copy_size = stride * (y_height + uv_height)
+    self.frame_copy_size = sampled_frame_size or stride * (y_height + uv_height)
 
     self._vision_input_names = ['img', 'big_img']
     self.vision_output_slices = _MetadataUnpickler(io.BytesIO(codecs.decode(self.jits['metadata']['metadata']['output_slices'].encode(), 'base64'))).load()

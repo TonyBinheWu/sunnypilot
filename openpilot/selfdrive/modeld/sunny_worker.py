@@ -44,6 +44,9 @@ def load_engine(key, w, h, validate_device=None):
   if validate_device is not None:
     validate_device(Device['AMD'])
   device = 'AMD' if big else 'QCOM'
+  if key == library.ETCW_TW:
+    from openpilot.sunnypilot.modeld_v2.tw_runtime import create_engine
+    return create_engine(model, entry, int(w), int(h), Device['AMD'])
   jits = load_model(str(model), extend=fused_with_warp(int(w), int(h), big))
   adapter = get_model_adapter(jits, int(w), int(h), device, device, jits['metadata'].get('warp_dev',device), big)
   return Inference(adapter, entry)
@@ -74,6 +77,8 @@ def main():
       engine.run(frames, transforms, dummy)
       if engine.chestnut and Device['AMD'].error_state.host.view(fmt='q')[0]:
         raise RuntimeError('AMD runtime error during sunnypilot warmup')
+    if key == library.ETCW_TW:
+      engine.check_cadence(frames, Device['AMD'])
     engine.reset()
     conn.send((True, [k for k in ('nav_map', 'navigation') if k in adapter.numpy_inputs]))
     while True:

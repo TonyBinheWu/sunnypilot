@@ -1,4 +1,4 @@
-"""Dual front-camera replay adapter. No camera subscriptions or control outputs.
+"""Dual-camera projection and replay helpers. No camera subscriptions or control outputs.
 
 Geometry adapted from sunnypilot/sunnypilot #2144 (64ad29ff), copyright
 2021- sunnypilot and contributors. See LICENSE.md.
@@ -49,10 +49,14 @@ def grid(width, wide, expanded=True):
 
 
 def _indices(size, wide, rpy, padded, expanded, periphery):
-  w, h = size
   dc = DEVICE_CAMERAS[SENSORS[size]]
   camera = dc.ecam if wide else dc.fcam
   matrix = get_warp_matrix(rpy, camera.intrinsics, wide).astype(np.float32)
+  return projection_indices(size, wide, matrix, padded, expanded, periphery)
+
+
+def projection_indices(size, wide, matrix, padded, expanded, periphery):
+  w, h = size
   x, y = grid(w, wide, expanded)
   a, b, z = (row[0]*x + row[1]*y + row[2] for row in matrix)
   if not np.isfinite(matrix).all() or np.any(z <= 0):

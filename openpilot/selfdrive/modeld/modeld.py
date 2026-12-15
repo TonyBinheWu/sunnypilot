@@ -353,6 +353,8 @@ def main(demo=False):
       for attempt in range(1, init_attempts + 1):
         try:
           if sunny_big:
+            if sunny_big == sunny_models.ETCW_TW and (main_wide_camera or not use_extra_client):
+              raise ValueError("Full View TW requires separate road and wide cameras")
             usbgpu_model = SunnyModelState(vipc_client_main.width, vipc_client_main.height, sunny_big)
             sunny_models.mark_load(True, None)
           elif precompiled:

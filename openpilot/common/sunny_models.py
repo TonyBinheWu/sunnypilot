@@ -20,6 +20,7 @@ from openpilot.common.model_download import copy_download, notify
 # paired with sunnypilot modeld_v2 at abada631, which reads both catalog generations.
 LAT2V = 'lat2v'
 ETCW = 'sunny-28-24-b42fec8f40'
+ETCW_TW = f'{ETCW}-tw-sides-v1'
 ETCW_REVISION = 2
 ETCW_CHOICE = f'{ETCW}-r{ETCW_REVISION}'
 LAT2V_NAME = 'lat2v (Nvidia)'
@@ -48,6 +49,8 @@ def versioned_label(label, revision):
 def catalog():
   entries = json.loads((library.DIRECTORY / 'sunnypilot.json').read_bytes())
   entries[ETCW_CHOICE] = {**entries[ETCW], 'name': versioned_label(LAT2V_NAME, ETCW_REVISION), 'source_key': ETCW}
+  # Same immutable file, different camera pipeline. Never collapse this ID to the stock worker.
+  entries[ETCW_TW] = {**entries[ETCW], 'name': 'ETCW Driving Full View TW (Experimental)', 'weight_key': ETCW}
   return entries
 
 

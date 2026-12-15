@@ -16,7 +16,7 @@ def _groups():
     groups.setdefault(identity, []).append((key, name))
   for group in groups.values():
     # Keep the source ID stable when a second menu label uses its installed file.
-    group.sort(key=lambda row: bool(sunny.catalog().get(row[0], {}).get('source_key')))
+    group.sort(key=lambda row: any(k in sunny.catalog().get(row[0], {}) for k in ('source_key', 'weight_key')))
   return groups.values()
 
 
