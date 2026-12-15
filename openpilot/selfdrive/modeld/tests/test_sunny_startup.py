@@ -195,3 +195,21 @@ def test_packed_camera_handoff(pair):
   assert peer.recv() == ({}, {'springbok_packed': True})
   assert model.shared[:] == b'prepared'
   assert model.completed_frames == 1
+
+
+@pytest.mark.parametrize('paced', [True, False])
+def test_springbok_warmup_does_not_burst(paced):
+  from openpilot.selfdrive.modeld.sunny_worker import warmup_passes
+  now = [0.]
+  sleeps = []
+  starts = []
+
+  def wait(delay):
+    sleeps.append(delay)
+    now[0] += delay
+
+  for i, _ in enumerate(warmup_passes(3, paced=paced, clock=lambda: now[0], sleep=wait)):
+    starts.append(now[0])
+    now[0] += [.1, .03, .01][i]
+  assert starts == pytest.approx([0., .11, .16] if paced else [0., .10, .13])
+  assert sleeps == pytest.approx([.01, .02, .04] if paced else [])

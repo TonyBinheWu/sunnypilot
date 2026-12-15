@@ -9,6 +9,16 @@ import time
 from openpilot.common import sunny_models as library, openpilot10_models as op10
 
 
+def warmup_passes(count, *, paced, clock=time.monotonic, sleep=time.sleep):
+  for _ in range(count):
+    start = clock()
+    yield
+    if paced:
+      # Match the 20 Hz camera, including the gap before history reset.
+      # Do not try to catch up after a slow load or a long first dispatch.
+      sleep(max(.010, .050 - (clock() - start)))
+
+
 def watch_parent(pid):
   while os.getppid() == pid:
     time.sleep(.2)
@@ -114,7 +124,7 @@ def main():
       transforms = {name: np.eye(3, dtype=np.float32) for name in ('img', 'big_img')}
     # Exercise consecutive queue submissions and AMD readback before handing
     # the worker to modeld. A single successful warp does not cover frame two.
-    for _ in range(3 if engine.chestnut else 1):
+    for _ in warmup_passes(3 if engine.chestnut else 1, paced=key == op10.SPRINGBOK):
       engine.run(frames, transforms, dummy)
       if engine.chestnut and Device['AMD'].error_state.host.view(fmt='q')[0]:
         raise RuntimeError('AMD runtime error during sunnypilot warmup')
@@ -131,7 +141,7 @@ def main():
         # inputs enter this pass. Never hand an output or history to modeld.
         can_prime = False
         engine.guard.check_at = None
-        for _ in range(3):
+        for _ in warmup_passes(2, paced=True):
           engine.run(frames, transforms, dict(dummy, springbok_packed=True, springbok_heads=True))
           if Device['AMD'].error_state.host.view(fmt='q')[0]:
             raise RuntimeError('AMD fault while priming Springbok')
