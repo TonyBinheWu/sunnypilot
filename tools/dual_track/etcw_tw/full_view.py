@@ -77,12 +77,45 @@ def artifact(path):
   return len(test)
 
 
-def views(size, rpy, device, fraction=1., *, sides_only=False, dual=False, etcw2144=False):
+# Fixed throughout each replay, including all history frames. These rows
+# start above the nominal ETCW horizons (47.6 road and 151.8 wide).
+STOCK_FROM = (40, 144)
+
+
+def approach_view(rpy, foveated, size, wide, sx, sy):
+  """Offline TW variant retaining ETCW's full-width lower rays before NV12 packing."""
+  if foveated:
+    from openpilot.common.transformations.camera import DEVICE_CAMERAS
+    from openpilot.common.transformations.model import get_warp_matrix
+    from openpilot.sunnypilot.modeld_v2.foveation import SENSORS, etcw_grid
+    dc = DEVICE_CAMERAS[SENSORS[size]]
+    camera = dc.ecam if wide else dc.fcam
+    matrix = get_warp_matrix(np.asarray(rpy, np.float32), camera.intrinsics, wide).astype(np.float32)
+    x, y = etcw_grid(size[0], wide)
+    a, b, z = (row[0]*x + row[1]*y + row[2] for row in matrix)
+    if np.any(z <= 0):
+      raise ValueError('invalid foveated projection')
+    tx, ty = a/z, b/z
+  else:
+    tx, ty = dual_view(size, wide, sx, sy)
+  # Fade ray displacement, never blend sampled pixels or previous images.
+  t = np.clip(1. - np.arange(sx.shape[0], dtype=np.float32)[:, None] / STOCK_FROM[wide], 0., 1.)
+  weight = t*t*(3. - 2.*t)
+  return sx + weight*(tx-sx), sy + weight*(ty-sy)
+
+
+def views(size, rpy, device, fraction=1., *, sides_only=False, dual=False, etcw2144=False, stock_lower=False):
   base = CameraWarp(size, rpy, expanded=False, device=device)
   if sum((sides_only, dual, etcw2144)) > 1:
     raise ValueError('select one camera profile')
   remap = dual_view if dual else side_view if sides_only else partial(periphery, fraction=fraction)
-  tw = CameraWarp(size, rpy, expanded=False, device=device, periphery=None if etcw2144 else remap, etcw2144=etcw2144)
+  if stock_lower:
+    if not (dual or etcw2144):
+      raise ValueError('stock lower rows require TW Dual or 2144')
+    remap = partial(approach_view, rpy, etcw2144)
+    tw = CameraWarp(size, rpy, expanded=False, device=device, periphery=remap)
+  else:
+    tw = CameraWarp(size, rpy, expanded=False, device=device, periphery=None if etcw2144 else remap, etcw2144=etcw2144)
   if tw.shape != IMAGE or base.shape != IMAGE:
     raise ValueError('unexpected ETCW image layout')
   metrics = {}
@@ -91,6 +124,11 @@ def views(size, rpy, device, fraction=1., *, sides_only=False, dual=False, etcw2
     a, b = base.indices[i], tw.indices[i]
     if not np.array_equal(a[:, y, x], b[:, y, x]):
       raise ValueError('central rays changed')
+    start = STOCK_FROM[i] // 2
+    changed = np.count_nonzero(a[:, start:] != b[:, start:])
+    if stock_lower and changed:
+      raise ValueError('ETCW lower rays changed')
+    metrics[key+'_lower_changed_fraction'] = changed / a[:, start:].size
     # Pixel spans are a geometric metric, not a recognition or accuracy score.
     for axis, fn in [('x', lambda z: z % size[0]), ('y', lambda z: z // size[0])]:
       metrics[f'{key}_{axis}_span_ratio'] = float((np.ptp(fn(b[:4])) + 1) / (np.ptp(fn(a[:4])) + 1))
@@ -110,7 +148,8 @@ def sample(warp, road, wide):
   return out
 
 
-def evaluate(folders, model, device='NP', count=32, engine=None, per_route=1, fraction=1., *, sides_only=False, dual=False, etcw2144=False):
+def evaluate(folders, model, device='NP', count=32, engine=None, per_route=1, fraction=1., *, sides_only=False, dual=False, etcw2144=False,
+             stock_lower=False):
   if not 1 <= count <= 1200-WARMUP or per_route < 0:
     raise ValueError('invalid replay limits')
   _offroad()
@@ -140,7 +179,7 @@ def evaluate(folders, model, device='NP', count=32, engine=None, per_route=1, fr
         _offroad()
         rpy = row[2]
         if previous != rpy:
-          warps, stats = views(size, rpy, device, fraction, sides_only=sides_only, dual=dual, etcw2144=etcw2144)
+          warps, stats = views(size, rpy, device, fraction, sides_only=sides_only, dual=dual, etcw2144=etcw2144, stock_lower=stock_lower)
           previous = rpy
         a, b = read_a(), read_b()
         stock, test = (sample(warp, a, b) for warp in warps)
@@ -158,7 +197,7 @@ def evaluate(folders, model, device='NP', count=32, engine=None, per_route=1, fr
     raise ValueError('no continuous synchronized Taiwan clips')
   report = dict(totals, experiment=NAME, base=MODEL, segments=sum(routes.values()), routes=len(routes),
                 warp_device=device, sides_only=sides_only, dual=dual, etcw2144=etcw2144, edge_fraction=None if dual or etcw2144 else .25 if sides_only else fraction,
-                image_shape=IMAGE, reference_heads=heads, model_executed=bool(deltas),
+                stock_lower=stock_lower, image_shape=IMAGE, reference_heads=heads, model_executed=bool(deltas),
                 mean={k: v/totals['pairs'] for k, v in metrics.items()})
   if deltas:
     report.update(scored_pairs=len(deltas), inference_device=engine.backend, warmup_per_segment=WARMUP,
@@ -175,15 +214,18 @@ if __name__ == '__main__':
   parser.add_argument('--samples', type=int, default=32, help='consecutive pairs after 132 warmup frames')
   parser.add_argument('--per-route', type=int, default=1, help='segments per route, 0 for all')
   parser.add_argument('--device', choices=('NP', 'CUDA', 'QCOM', 'AMD'), default='NP', help='camera sampling backend')
+  parser.add_argument('--stock-lower', action='store_true', help='compare TW with stock lower input rays for the full sequence')
   sampling = parser.add_mutually_exclusive_group()
   sampling.add_argument('--etcw2144', action='store_true', help='use the ETCW Foveated TW 2144 profile')
   sampling.add_argument('--dual', action='store_true', help='use the TW Dual camera profile')
-  sampling.add_argument('--sides-only', action='store_true', help='expand wide horizontal edges only at 25% displacement')
+  sampling.add_argument('--sides-only', action='store_true', help='expand wide horizontal edges only at 25%% displacement')
   sampling.add_argument('--edge-fraction', type=float, default=1., help='0 for identical-input control, 1 for full peripheral shift')
   mode = parser.add_mutually_exclusive_group()
   mode.add_argument('--onnx', type=Path, help='same-checkpoint desktop inference using ONNX Runtime CUDA')
   mode.add_argument('--infer-rx9060', action='store_true', help='also run both histories on an idle, qualified Chestnut')
   args = parser.parse_args()
+  if args.stock_lower and not (args.dual or args.etcw2144):
+    parser.error('--stock-lower requires --dual or --etcw2144')
   if not 0 <= args.edge_fraction <= 1:
     parser.error('edge fraction must be between 0 and 1')
   runner = None
@@ -204,5 +246,5 @@ if __name__ == '__main__':
     _chestnut().check()
   folders = sorted(p.parent for p in args.dataset.glob('*/complete.json'))
   report = evaluate(folders, args.model, args.device, args.samples, runner, args.per_route, args.edge_fraction, sides_only=args.sides_only, dual=args.dual,
-                    etcw2144=args.etcw2144)
+                    etcw2144=args.etcw2144, stock_lower=args.stock_lower)
   print(json.dumps(report, indent=2, allow_nan=False))

@@ -7,7 +7,7 @@ import pytest
 from openpilot.sunnypilot.modeld_v2.foveation import CameraWarp, SENSORS
 from openpilot.system.camerad.cameras.nv12_info import get_nv12_info
 from .decoder import SHAPE
-from .full_view import CENTER, IMAGE, artifact, periphery, views, window
+from .full_view import CENTER, IMAGE, STOCK_FROM, artifact, periphery, views, window
 from .paired import PairedETCW
 
 
@@ -58,6 +58,73 @@ def test_no_history_across_gaps(field):
   seq[99][field] += 100_000_000 if field == 7 else 1
   assert window(seq, 164) == []
   assert len(window(seq, 90)) == 90
+
+
+@pytest.mark.parametrize('size', SENSORS)
+@pytest.mark.parametrize('rpy', ([0., 0., 0.], [.015, -.025, .02], [-.012, .04, -.04]))
+@pytest.mark.parametrize('profile', ['dual', 'etcw2144'])
+def test_stock_lower_nv12(size, rpy, profile):
+  (_, original_tw), before = views(size, rpy, 'NP', **{profile: True})
+  (base, candidate), after = views(size, rpy, 'NP', stock_lower=True, **{profile: True})
+  raw = np.random.default_rng(894).integers(0, 256, (2, base.length), np.uint8)
+  stock, tw, protected = (warp(*raw) for warp in (base, original_tw, candidate))
+  for i, name in enumerate(('road', 'wide')):
+    key = name+'_lower_changed_fraction'
+    start = STOCK_FROM[i] // 2
+    assert after[key] == 0 and before[key] > 0
+    assert np.any(stock[i, :, start:] != tw[i, :, start:])
+    np.testing.assert_array_equal(stock[i, :, start:], protected[i, :, start:])
+    assert np.any(stock[i, :, :start] != protected[i, :, :start])
+    luma = candidate.indices[i][:4].reshape(2, 2, 128, 256).transpose(2, 1, 3, 0).reshape(256, 512)
+    assert np.min(np.diff(luma % size[0], axis=1)) >= 0
+    assert np.min(np.diff(luma // size[0], axis=0)) >= 0
+
+
+def test_stock_lower_requires_profile():
+  with pytest.raises(ValueError, match='require TW'):
+    views((1344, 760), [0.]*3, 'NP', stock_lower=True)
+
+
+def test_cli_profiles_help():
+  import subprocess
+  import sys
+  command = [sys.executable, '-m', 'tools.dual_track.etcw_tw.full_view', '--help']
+  help_text = subprocess.run(command, stdin=subprocess.DEVNULL, capture_output=True, check=True, text=True, timeout=30).stdout
+  assert '--stock-lower' in help_text and '25%' in help_text
+
+
+@pytest.mark.parametrize('profile', ['dual', 'etcw2144'])
+def test_lower_through_warmup_and_calibration_change(profile, tmp_path, monkeypatch):
+  from contextlib import nullcontext
+  from . import full_view as fv
+  (tmp_path / 'complete.json').write_text('{"route_group":"test"}')
+  monkeypatch.setattr(fv, 'artifact', lambda model: 1)
+  monkeypatch.setattr(fv, 'verify', lambda folder: 'test')
+  monkeypatch.setattr(fv, 'events', lambda path: [])
+  monkeypatch.setattr(fv, 'dimensions', lambda path: (1344, 760))
+  seq = [[i, i, (.01 if i >= 75 else 0., 0., 0.), 0, [], 0., i, 50_000_000*i] for i in range(fv.WARMUP+2)]
+  monkeypatch.setattr(fv, 'pairs', lambda events, with_timing: seq)
+  frame = np.random.default_rng(1).integers(0, 256, 1344*760*3//2, np.uint8)
+  monkeypatch.setattr(fv, 'stream', lambda *args: nullcontext(lambda: frame))
+
+  class CheckInputs:
+    backend = 'test'
+    metrics = ['fixture']
+
+    def reset(self):
+      self.calls = 0
+
+    def compare(self, a, b):
+      self.calls += 1
+      for i, start in enumerate(STOCK_FROM):
+        assert np.array_equal(a[i, :, start//2:], b[i, :, start//2:])
+      return [0.]
+
+  engine = CheckInputs()
+  report = fv.evaluate([tmp_path], None, count=2, engine=engine, stock_lower=True, **{profile: True})
+  assert report['stock_lower'] and report[profile] and report['scored_pairs'] == 2
+  assert engine.calls == fv.WARMUP+2
+  assert report['mean']['road_lower_changed_fraction'] == report['mean']['wide_lower_changed_fraction'] == 0
 
 
 def test_histories_are_independent_and_reset():
