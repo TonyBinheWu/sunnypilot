@@ -345,6 +345,20 @@ os._exit(0)
     assert (tmp_path/case).exists() == (case != 'ok')
     if case == 'delay':
       assert b'deadline overrun' in proc.stderr
+      assert 'fault=-1' in (tmp_path/case).read_text()
+    if case == 'watts':
+      record = (tmp_path/case).read_text()
+      assert 'input reserve' in record and 'mv=12500 ma=8000 fault=0 cutoff_uw=100000000' in record
+    if case == 'fault':
+      assert 'fault=1' in (tmp_path/case).read_text()
+
+
+def test_latched_reason_retains_first_observer(tmp_path, monkeypatch):
+  from openpilot.selfdrive.modeld import egpu_power_guard as guard
+  monkeypatch.setattr(guard, 'TRIP', tmp_path/'trip')
+  guard.latch_trip('stale bridge watchdog')
+  guard.latch_trip('latched')
+  assert guard.TRIP.read_text() == 'guard stale bridge watchdog'
 
 
 def test_springbok_sends_warp_and_rotates_histories(monkeypatch):

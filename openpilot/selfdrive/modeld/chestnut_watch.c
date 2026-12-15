@@ -37,6 +37,9 @@ static void *bridge;
 static transfer_fn transfer;
 static int min_mv, cutoff_uw, timeout_ms, gap_ms;
 static const char *trip_path;
+// Only the polling thread owns a completed sample. Never present a previous
+// sample as the cause of a timer or scheduling failure.
+static _Thread_local int sample_mv, sample_ma, sample_fault = -1;
 
 static int64_t now_ns(void) {
   struct timespec ts;
@@ -45,8 +48,18 @@ static int64_t now_ns(void) {
 }
 
 static void stop_worker(const char *reason, int64_t elapsed) {
-  int fd = open(trip_path, O_CREAT | O_WRONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK, 0600);
-  if (fd >= 0) close(fd);
+  // Creation is the interlock. A missing or partial diagnostic never permits a restart.
+  int fd = open(trip_path, O_CREAT | O_EXCL | O_WRONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK, 0600);
+  if (fd >= 0) {
+    char record[192];
+    int n = snprintf(record, sizeof(record), "bridge %s elapsed_us=%lld mv=%d ma=%d fault=%d cutoff_uw=%d\n",
+                     reason, (long long)(elapsed / 1000), sample_mv, sample_ma, sample_fault, cutoff_uw);
+    if (n > 0 && (size_t)n < sizeof(record)) {
+      ssize_t written = write(fd, record, (size_t)n);
+      (void)written;
+    }
+    close(fd);
+  }
   dprintf(2, "Chestnut watchdog: %s (%lld us)\n", reason, (long long)(elapsed / 1000));
   _exit(78);
 }
@@ -90,6 +103,8 @@ static void *supervise(void *unused) {
 
 // Return a reason even when the transfer was successful but too late.
 static const char *poll_bridge(int64_t *elapsed) {
+  sample_mv = sample_ma = 0;
+  sample_fault = -1;
   unsigned char data[8] = {0};
   int64_t start = now_ns();
   if (start < 0 || (stamp && start - stamp >= gap_ms * 1000000LL)) return "sample gap";
@@ -107,6 +122,9 @@ static const char *poll_bridge(int64_t *elapsed) {
   if (!access(trip_path, F_OK) || errno != ENOENT) return "latched";
   int mv = data[0] | (data[1] << 8);
   int ma = (int16_t)(data[2] | (data[3] << 8));
+  sample_mv = mv;
+  sample_ma = ma;
+  sample_fault = data[4];
   if (data[4] || mv < min_mv || mv > 16000 || ma <= 0) return "supply fault";
   if ((mv < 12000 ? 12000 : mv) * ma >= cutoff_uw) return "input reserve";
   pthread_mutex_lock(&mutex);

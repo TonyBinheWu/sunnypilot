@@ -32,9 +32,14 @@ def power_limit():
   return MAX_PPT_W
 
 
-def latch_trip():
+def latch_trip(reason='power watchdog'):
   try:
-    TRIP.touch(mode=0o600, exist_ok=True)
+    # Only the first observer records a cause. Keep the latch on write failure.
+    fd = os.open(TRIP, os.O_CREAT | os.O_EXCL | os.O_WRONLY | getattr(os, 'O_NOFOLLOW', 0) | getattr(os, 'O_NONBLOCK', 0), 0o600)
+    try:
+      os.write(fd, ('guard ' + reason[:96]).encode('ascii', 'replace'))
+    finally:
+      os.close(fd)
   except OSError:
     pass  # A full tmpfs must not prevent worker termination.
 
@@ -385,9 +390,9 @@ class PowerGuard:
   def check(self):
     try:
       self._check()
-    except PowerFault:
+    except PowerFault as exc:
       if self.direct is not None:
-        latch_trip()
+        latch_trip(str(exc))
       raise
 
   def _check(self):
