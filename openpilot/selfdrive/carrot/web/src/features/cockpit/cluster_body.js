@@ -48,6 +48,7 @@ function makeMesh(surface){
     side:T.DoubleSide,uniforms:{
       joints:{value:Array.from({length:8},()=>new T.Matrix4())},
       eye:{value:new T.Vector3(-1,0,.42).normalize()},paint:{value:new T.Vector3()},
+      facelift:{value:surface.id==='sorento'},tailOn:{value:false},
       finish:{value:0},livery:{value:0},roof:{value:surface.height},sorento:{value:Object.hasOwn(joints,surface.id)},lamps:{value:new T.Vector4()},
     },
   });
@@ -78,6 +79,7 @@ export function createClusterBody(){
     uniforms.paint.value.set(...[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)/255));
     uniforms.finish.value=Math.max(0,finishes.indexOf(skin.finish));
     uniforms.livery.value=liveryIndex(skin);
+    uniforms.tailOn.value=lamps.tail===true;
     uniforms.lamps.value.set(lamps.brake?1:lamps.tail ? .32 : 0,lamps.lowBeam||lamps.highBeam?1:0,lamps.left?1:0,lamps.right?1:0);
     return mesh;
   }

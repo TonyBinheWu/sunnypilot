@@ -94,8 +94,17 @@ export function drawVehicleMesh(ctx,project,{view=project.view||[-8,0,6],ego=tru
     tail(-.27,.27,.37,.51,'#53616d');front(-.65,.65,.36,.50,['ev6','ev9'].includes(style)?'#687786':'#303f4b');
     tail(-.35,.35,.83,.88,'#b5c0cb');
   }
+  const facelift=ego&&body?.id==='sorento';
   if(style==='ev6'){
     for(let i=0;i<16;i++){const y=-.84+i*.105,z=.69+.12*(1-(y/.9)**2);tail(y,y+.105,z,z+.045,red);}tail(-.9,-.7,.62,.76,red);tail(.7,.9,.62,.76,red);
+  }else if(facelift){
+    for(const side of [-1,1]){
+      const outline=lamps.tail?'#ff3323':'#73121a';
+      tail(side*.63,side*.86,.79,.82,outline);
+      tail(side*.83,side*.86,.48,.79,outline);
+      tail(side*.74,side*.82,.49,.78,brake?'#ff343d':'#471519');
+      tail(side*.63,side*.70,.48,.74,(side<0?lamps.left:lamps.right)?'#ffb126':'#34131a');
+    }
   }else if(['sorento','carnival','ev9','ev3','ev5','palisade','staria'].includes(style)){
     for(const side of [-1,1])for(const offset of [0,.13])tail(side*(.7+offset)-.035,side*(.7+offset)+.035,.46,.82,red);
     if(style!=='sorento')tail(-.82,.82,.78,.82,red);
@@ -114,7 +123,8 @@ export function drawVehicleMesh(ctx,project,{view=project.view||[-8,0,6],ego=tru
     if(ego&&style==='ioniq5')for(let p=0;p<4;p++)front(y-.12+p*.065,y-.075+p*.065,.62,.68,lamps.lowBeam||lamps.highBeam?'#f4f9ff':'#4a5663');
     if(ego&&['kona','staria','santafe'].includes(style))front(-.82,.82,.79,.815,lamps.lowBeam||lamps.highBeam?'#f4f9ff':'#4a5663');
     const amber=ego&&(side<0?lamps.left:lamps.right)===true?'#ffb126':'#65513b';
-    if(ego){tail(y-.13,y+.13,.51,.57,amber);front(y-.13,y+.13,.53,.58,amber);face([[.9,side*1.085,.94],[1.13,side*1.085,.94],[1.13,side*1.085,.97],[.9,side*1.085,.97]],amber);}
+    if(ego&&!facelift)tail(y-.13,y+.13,.51,.57,amber);
+    if(ego){front(y-.13,y+.13,.53,.58,amber);face([[.9,side*1.085,.94],[1.13,side*1.085,.94],[1.13,side*1.085,.97],[.9,side*1.085,.97]],amber);}
   }
   const shadow=ring(.02,2.3,1.02).map(p=>project(...transform(p)));ctx.save();
   if(shadow.every(Boolean)){ctx.beginPath();shadow.forEach((p,i)=>i?ctx.lineTo(...p):ctx.moveTo(...p));ctx.closePath();ctx.fillStyle=VEHICLE_CONTACT_SHADOW;ctx.fill();}

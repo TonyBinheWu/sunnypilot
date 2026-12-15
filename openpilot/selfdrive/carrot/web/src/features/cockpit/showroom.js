@@ -37,7 +37,7 @@ flat in int m;
 uniform vec3 eye,paint;
 uniform int finish,livery;
 uniform float roof;
-uniform bool sorento;
+uniform bool sorento,facelift,tailOn;
 uniform vec4 lamps;
 out vec4 color;
 // Coordinates stay in the closed body frame as the panels articulate.
@@ -75,6 +75,45 @@ vec3 bodyPaint(){
     if(tile.y/9.<edge-.24)return vec3(.03,.66,.72);
   }
   return paint;
+}
+// The MQ4 facelift has separate ribbed emitters on either side of the
+// liftgate seam. Use closed-panel coordinates so they travel with the hatch.
+vec3 faceliftLens(bool turn,float band){
+  float u=abs(p.y)-.637+.22*(p.x+2.269);
+  float h=p.z-.86;
+  float stop=step(.9,lamps.x);
+  float a=clamp(fwidth(h),.0006,.012);
+  float b=clamp(fwidth(u),.0006,.012);
+  bool inside=u<.089;
+  float origin=inside?.015:.116;
+  float width=inside?.056:.058;
+  float across=(u-origin)/width;
+  float aperture=smoothstep(-b,b,u-origin)*(1.-smoothstep(width-b,width+b,u-origin));
+  float rows=inside?8.:9.;
+  float pitch=.022;
+  float v=(h-(inside?.014:.023)-.021*clamp(across,0.,1.))/pitch;
+  float cell=abs(fract(v)-.5);
+  float aa=clamp(a/pitch,.02,.19);
+  float rib=1.-smoothstep(.38-aa,.38+aa,cell);
+  // Blend the slots at distance to avoid a moving moire pattern.
+  rib=mix(rib,.82,smoothstep(.005,.016,fwidth(h)));
+  float blades=aperture*rib*step(0.,v)*step(v,rows);
+  float top=.242+.047*u;
+  float hook=max(u-.015,0.);
+  float lower=min(top-.014,.185+max(hook-.005,0.)*1.32);
+  float upper=smoothstep(lower-a,lower+a,h)*(1.-smoothstep(top-a,top+a,h));
+  float rail=smoothstep(.181-b,.181+b,u)*(1.-smoothstep(.202-b,.202+b,u));
+  float foot=smoothstep(.119-b,.119+b,u)*(1.-smoothstep(.202-b,.202+b,u))*
+             (1.-smoothstep(.006+.47*(u-.119)-a,.006+.47*(u-.119)+a,h));
+  float surround=max(foot,max(upper,rail*step(h,top)))*smoothstep(.002,.009,h)*smoothstep(.001,.008,u)*(1.-smoothstep(.195,.21,u));
+  vec3 lens=vec3(.095,.014,.023)+.025*band;
+  lens+=vec3(.145,.006,.009)*blades;
+  lens=mix(lens,tailOn?vec3(1.,.105,.045):vec3(.38,.018,.036),surround);
+  float on=inside?(turn?1.:0.):stop;
+  vec3 lit=inside?vec3(1.,.66,.023):vec3(1.,.137,.049);
+  float spill=exp(-max(0.,abs(across-.5)-.42)*4.-max(0.,abs(v-rows*.5)-rows*.42)*1.6);
+  lens+=on*spill*.29*lit;
+  return mix(lens,lit+vec3(.14,.055,.018)*(1.-cell*2.),on*blades);
 }
 void main(){
   vec3 N=normalize(n);
@@ -151,6 +190,10 @@ void main(){
       rgb+=.044*sky;
     }else if(m==5 && p.x>0.){
       rgb+=.14*vec3(.86,.94,1.);
+    }else if(facelift && (m==4||m==5) && p.x< -1.9 && p.z>.80 && p.z<1.18){
+      rgb=faceliftLens(turn,band);
+    }else if(facelift && m==4 && p.z<.65){
+      rgb=vec3(.25,.015,.022)+.022*band;
     }else if(m==4){
       // Low reflectors do not light with the brakes.
       float brake=step(.9,lamps.x);
@@ -171,12 +214,32 @@ void main(){
       if(p.z<.45)rgb=vec3(.27,.018,.029);
     }else if(m==5 && p.x<0.)rgb=vec3(.071,.062,.068)+.037*band;
   }
-  if(sorento && lamps.x>.9 && p.x< -1.94 && (m==0||m==2||m==1)){
+  if(facelift && p.x< -1.9){
+    float y=abs(p.y);
+    if(p.z>1.33){
+      // Thin stop bar under the spoiler, independent of position lamps.
+      float d=length(vec2(max(0.,y-.352),p.z-1.55));
+      if(lamps.x>.9){
+        rgb+=vec3(.62,.014,.009)*exp(-d*35.);
+        if(p.x< -2.08)rgb=mix(rgb,vec3(1.,.165,.069),1.-smoothstep(.007,.013,d));
+      }
+    }else if(p.z>.68 && p.z<1.29 && (m==0||m==1||m==2)){
+      float dz=max(0.,abs(p.z-.978)-.088);
+      if(lamps.x>.9)rgb+=vec3(.49,.012,.006)*exp(-length(vec2(y-.770,dz))*20.);
+      if(turn)rgb+=vec3(.42,.144,.002)*exp(-length(vec2(y-.671,dz))*24.);
+    }
+  }else if(!facelift && sorento && lamps.x>.9 && p.x< -1.94 && (m==0||m==2||m==1)){
     float lens=length(vec2(max(0.,abs(p.y)-.33),p.z-1.546));
     float edge=length(vec2(abs(abs(p.y)-.794),max(0.,abs(p.z-.835)-.115)));
     rgb+=vec3(.39,.012,.021)*(exp(-lens*24.)+.56*exp(-edge*13.));
   }
-  if(turn && m==5 && abs(p.y)>.5)rgb=vec3(1.,.58,.035);
+  if(facelift && abs(p.y)>.96 && p.z>1.18 && p.z<1.25 && p.x>.55 && p.x<.76){
+    if(m==5||m==7)rgb=turn?vec3(1.,.69,.04):vec3(.37,.39,.43);
+    if(turn){
+      float tip=smoothstep(.98,1.041,abs(p.y));
+      rgb+=tip*vec3(1.2,.66,.012)*exp(-abs(p.z-1.214)*76.);
+    }
+  }else if(turn && m==5 && abs(p.y)>.5 && (!facelift||p.x>0.))rgb=vec3(1.,.58,.035);
   color=vec4(rgb,1.);
 }`;
 
@@ -279,6 +342,8 @@ export function drawShowroom(ctx,project,skin,lamps={}){
   gl.uniform2f(loc('scale'),2*scale/w,2*scale/h);
   gl.uniform1f(loc('roof'),height);
   gl.uniform1i(loc('sorento'),Object.hasOwn(joints,id)?1:0);
+  gl.uniform1i(loc('facelift'),id==='sorento'?1:0);
+  gl.uniform1i(loc('tailOn'),lamps.tail?1:0);
   gl.uniform1i(loc('finish'),finishes.indexOf(finishValue(skin.finish)));
   gl.uniform1i(loc('livery'),liveryIndex(skin));
   const hex=skin.paint||'#e7edf4';

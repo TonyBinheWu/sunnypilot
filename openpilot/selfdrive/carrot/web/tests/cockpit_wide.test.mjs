@@ -101,3 +101,24 @@ test('packaged static templates cover other silhouettes, animals and observation
   assert.throws(()=>unpackTemplates(data.slice(0,-1)));
   assert.throws(()=>unpackTemplates(new ArrayBuffer(24)));
 });
+
+test('only the MQ4 facelift uses the split rear lens and a separate position light uniform',()=>{
+  const body=createClusterBody();
+  const signals={tailLights:true,brakeLights:true,leftBlinker:true,rightBlinker:true};
+  for(const id of ['sorento','sorento2022','ev9']){
+    const source=surface(id);
+    const update=(ms,stale=false)=>body.update(source,{id},vehicleLamps(signals,stale,ms)).material.uniforms;
+    const u=update(120);
+    assert.equal(u.facelift.value,id==='sorento');
+    assert.equal(u.tailOn.value,true);
+    assert.deepEqual(u.lamps.value.toArray(),[1,0,1,1]);
+    assert.deepEqual(update(610).lamps.value.toArray(),[1,0,0,0]);
+    assert.equal(u.tailOn.value,true);
+    assert.deepEqual(update(1120,true).lamps.value.toArray(),[0,0,0,0]);
+    assert.equal(u.tailOn.value,false);
+    const tailOnly=body.update(source,{id},{tail:true}).material.uniforms;
+    assert.deepEqual(tailOnly.lamps.value.toArray(),[.32,0,0,0]);
+    assert.equal(tailOnly.tailOn.value,true);
+  }
+  body.dispose();
+});
