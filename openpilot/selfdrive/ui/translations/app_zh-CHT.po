@@ -399,6 +399,10 @@ msgid "Driver Distracted"
 msgstr "駕駛員分心"
 
 #: openpilot/selfdrive/selfdrived/events.py
+msgid "Sleep Detected"
+msgstr "偵測到睡意，請儘快安全停車休息"
+
+#: openpilot/selfdrive/selfdrived/events.py
 msgid "Driver Unresponsive"
 msgstr "駕駛員無響應"
 

@@ -95,6 +95,9 @@ class Metadata(pickle.Unpickler):
     return slice if (module, name) == ('builtins', 'slice') else Placeholder
 
   def persistent_load(self, key):
+    length, offset = key
+    assert length > 0 and offset >= 0 and offset % 256 == 0
+    self.spans.append(offset + length)
     return Placeholder()
 
 
@@ -102,7 +105,12 @@ def verified_metadata(path, digest, size, *, packed=False):
   assert path.stat().st_size == size and library.digest(path) == digest
   with path.open('rb') as f:
     header = f.read(struct.unpack('<q', f.read(8))[0]) if packed else f.read()
-  return Metadata(io.BytesIO(header)).load()
+  reader = Metadata(io.BytesIO(header))
+  reader.spans = []
+  result = reader.load()
+  if packed:
+    assert max(reader.spans) == size - 8 - len(header)
+  return result
 
 
 @pytest.mark.skipif(not os.getenv('OPENPILOT10_FIXTURES'), reason='requires pinned private exports')
@@ -155,3 +163,14 @@ def test_install_interrupted_selection_unchanged(tmp_path, monkeypatch):
   with pytest.raises(ValueError, match='interrupted'):
     library.select(True, packages.SPRINGBOK, lambda: next(parked))
   assert library.key_for(True) == library.ETCW_FOVEATED
+
+
+def test_missing_loader_cannot_replace_existing_model_choice(tmp_path, monkeypatch):
+  monkeypatch.setenv('CARROT_BIG_MODEL_DIR', str(tmp_path))
+  library.save('big', library.ETCW_DUAL)
+  broken = library.directory() / packages.RUNTIME / 'tinygrad'
+  broken.mkdir(parents=True)
+  (broken / '__init__.py').touch()
+  with pytest.raises(ValueError, match='Incomplete'):
+    library.select(True, packages.SPRINGBOK, lambda: True)
+  assert library.key_for(True) == library.ETCW_DUAL

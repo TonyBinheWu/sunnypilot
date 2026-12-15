@@ -113,8 +113,14 @@ def download(url, sha, path, offroad, limit, progress=None, name=None, size=None
 
 def install_runtime(offroad, progress=None, *, official=False):
   target = directory() / op10.RUNTIME if official else runtime()
-  if (target / 'tinygrad/__init__.py').is_file():
+
+  def ready(path):
+    return (path / 'tinygrad/__init__.py').is_file() and (not official or (path / 'examples/openpilot/helpers.py').is_file())
+
+  if ready(target):
     return
+  if official and target.exists():
+    raise ValueError('Incomplete openpilot 1.0 runtime')
   ref, sha = (op10.RUNTIME, op10.RUNTIME_SHA) if official else (RUNTIME_REF, RUNTIME_SHA)
   owner = 'tinygrad' if official else 'sunnypilot'
   archive = directory() / (ref + '.zip')
@@ -136,12 +142,12 @@ def install_runtime(offroad, progress=None, *, official=False):
         out.parent.mkdir(exist_ok=True, parents=True)
         with z.open(info) as src, out.open('wb') as dst:
           shutil.copyfileobj(src, dst)
-    if not (dest / 'tinygrad/__init__.py').is_file():
+    if not ready(dest):
       raise ValueError('Missing tinygrad runtime')
     try:
       dest.rename(target)
     except OSError:
-      if not (target / 'tinygrad/__init__.py').is_file():
+      if not ready(target):
         raise
 
 

@@ -1041,6 +1041,10 @@ msgid "Driver Distracted"
 msgstr ""
 
 #: openpilot/selfdrive/selfdrived/events.py
+msgid "Sleep Detected"
+msgstr ""
+
+#: openpilot/selfdrive/selfdrived/events.py
 msgid "DISENGAGE IMMEDIATELY"
 msgstr ""
 
