@@ -267,6 +267,64 @@ def springbok_supply(tmp_path, monkeypatch):
   return g, sample
 
 
+def test_springbok_stable_window_uses_distinct_samples(springbok_supply):
+  g, _ = springbok_supply
+  now = [0.]
+  samples = iter((12100, 12600, 13000, 13500, 13510, 13400))
+  g.wait_for_springbok_supply(lambda: next(samples), sleep=lambda delay: now.__setitem__(0, now[0]+delay), clock=lambda: now[0])
+  assert now[0] == pytest.approx(.30)
+
+
+def test_springbok_unstable_supply_has_bounded_wait(springbok_supply):
+  g, _ = springbok_supply
+  now = [0.]
+  with pytest.raises(g.PowerFault, match='unstable supply'):
+    g.wait_for_springbok_supply(lambda: 12399, sleep=lambda delay: now.__setitem__(0, now[0]+delay), clock=lambda: now[0])
+  assert 1 <= now[0] < 1.06
+
+
+def test_springbok_voltage_drop_during_preflight(springbok_supply, monkeypatch):
+  from openpilot.common import chestnut_usb as usb
+  g, sample = springbok_supply
+  mv = iter((13650, 11866, 13300))
+
+  def read(timeout_ms):
+    sample.voltage_mv = next(mv)
+    sample.current_ma = 4544
+    return sample
+
+  monkeypatch.setattr(usb, 'get_usbgpu_power_status', read)
+  with pytest.raises(g.PowerFault, match='voltage outside'):
+    g.configure_springbok_load()
+  assert next(mv) == 13300
+  assert 'AM_POWER_LIMIT' not in os.environ
+
+
+def test_springbok_voltage_after_load_is_latched(springbok_supply):
+  g, _ = springbok_supply
+  mv = iter((13650, 13430, 11866, 13200))
+  guard = g.PowerGuard(100, lambda: (next(mv), 4544, False), lambda: 100, pytest.fail, direct=g.Supply.STOCK)
+  with pytest.raises(g.PowerFault, match='voltage outside'):
+    g.check_springbok_warmup(guard)
+  assert guard.tripped and g.TRIP.exists() and next(mv) == 13200
+  g.save_trip_record()
+  path = g.policy.PROFILE.parent/'last-trip.json'
+  assert 'voltage outside' in path.read_text()
+  assert g.TRIP.exists() and not g.policy.PROFILE.exists()
+  g.TRIP.unlink()
+  g.save_trip_record()
+  assert path.exists() and not g.TRIP.exists()
+
+
+@pytest.mark.parametrize('payload', [b'', b'bridge '+b'x'*510, b'unrelated', b'guard x\ny', b'bridge \xff'])
+def test_springbok_bad_trip_record_is_ignored(springbok_supply, payload):
+  g, _ = springbok_supply
+  g.TRIP.write_bytes(payload)
+  g.save_trip_record()
+  assert not (g.policy.PROFILE.parent/'last-trip.json').exists()
+  assert g.TRIP.read_bytes() == payload
+
+
 def test_stock_springbok_only(springbok_supply):
   g, _ = springbok_supply
   assert g.configure_springbok_load() == (100, g.Supply.STOCK)
@@ -328,8 +386,8 @@ lib=c.CDLL('./watch.so')
 def send(h,r,b,v,i,x,n,t):
  assert (h,r,b,v,i,n,t)==(1,192,192,0,0,8,5)
  if test=='delay':time.sleep(2)
- mv=11800 if test=='volt' else 12500
- ma=8000 if test=='watts' else 2200
+ mv=11866 if test=='volt' else 12500
+ ma=8000 if test=='watts' else 4544 if test=='volt' else 2200
  x[0],x[1],x[2],x[3],x[4]=mv,mv>>8,ma,ma>>8,int(test=='fault')
  return 3 if test=='short' else 8
 lib.chestnut_phase(2)
@@ -354,6 +412,8 @@ os._exit(0)
     if case == 'watts':
       record = (tmp_path/case).read_text()
       assert 'input reserve' in record and 'mv=12500 ma=8000 fault=0 cutoff_uw=100000000' in record
+    if case == 'volt':
+      assert 'mv=11866 ma=4544 fault=0' in (tmp_path/case).read_text()
     if case == 'fault':
       assert 'fault=1' in (tmp_path/case).read_text()
 

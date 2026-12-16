@@ -305,12 +305,19 @@ class SunnyModelState:
       raise
 
   def close(self):
+    if self.process is not None and self.springbok:
+      # The worker can be gone before its error reaches the connection.
+      # Do not wait on persistent storage in the fallback path.
+      try:
+        from openpilot.selfdrive.modeld.egpu_power_guard import save_trip_record
+        threading.Thread(target=save_trip_record, daemon=True).start()
+      except Exception:
+        pass
     if self.process is not None:
       self.process.kill()
       try:
         self.process.wait(timeout=.1)
       except subprocess.TimeoutExpired:
-        import threading
         threading.Thread(target=self.process.wait, daemon=True).start()
       self.process = None
     if self.connection is not None:

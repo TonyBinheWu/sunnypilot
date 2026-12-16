@@ -18,6 +18,10 @@ TRIP = Path('/dev/shm/carrot-chestnut-power-trip')
 MAX_GAP = .050
 DERATED_W = 85
 MIN_MV = 11900
+# Extra headroom before applying a new workload only. This is not the
+# bridge cutoff or a claim about the rating of the vehicle socket.
+SPRINGBOK_START_MV = MIN_MV + 500
+START_SPREAD_MV = 200
 BRIDGE_BUDGET_UW = 105_000_000  # provisional 150 W x 70%, never inferred from vehicle fingerprint
 DERATE_UW = 100_000_000
 SAMPLE_TIMEOUT_MS = 5
@@ -42,6 +46,35 @@ def latch_trip(reason='power watchdog'):
       os.close(fd)
   except OSError:
     pass  # A full tmpfs must not prevent worker termination.
+
+
+def save_trip_record():
+  """Keep one bounded local diagnostic. This file is never used to authorize a load."""
+  import tempfile
+  try:
+    flags = os.O_RDONLY | getattr(os, 'O_NOFOLLOW', 0) | getattr(os, 'O_NONBLOCK', 0)
+    fd = os.open(TRIP, flags)
+    try:
+      info = os.fstat(fd)
+      if not stat.S_ISREG(info.st_mode) or not 0 < info.st_size <= 512:
+        return
+      line = os.read(fd, 513).decode('ascii').strip()
+    finally:
+      os.close(fd)
+    if not line.isprintable() or not line.startswith(('guard ', 'bridge ')):
+      return
+    folder = policy.PROFILE.parent
+    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    f = tempfile.NamedTemporaryFile(dir=folder, delete=False)
+    tmp = Path(f.name)
+    try:
+      with f:
+        f.write(json.dumps(dict(time_ns=info.st_mtime_ns, fault=line)).encode())
+      os.replace(tmp, folder/'last-trip.json')
+    finally:
+      tmp.unlink(missing_ok=True)
+  except (OSError, ValueError):
+    pass
 
 
 def trip():
@@ -229,6 +262,32 @@ def _ppt(direct):
   return Supply.STOCK.value if direct is Supply.STOCK else policy.DIRECT_PPT.get(direct, 0)
 
 
+def wait_for_springbok_supply(sample, *, sleep=time.sleep, clock=time.monotonic):
+  """Qualify idle or post-load supply. A hard fault never gets a retry."""
+  # Wait longer than the native watchdog TTL between observations so
+  # the same cached bridge reading cannot count twice.
+  deadline = clock() + 1.
+  window = []
+  for _ in range(17):
+    mv = sample()
+    if type(mv) is not int or not MIN_MV <= mv <= 16000:
+      raise PowerFault('voltage outside qualified window')
+    if clock() > deadline:
+      break
+    window = (window + [mv])[-3:]
+    if len(window) == 3 and min(window) >= SPRINGBOK_START_MV and max(window) - min(window) <= START_SPREAD_MV:
+      return
+    sleep(.060)
+  raise PowerFault('unstable supply before Springbok warmup')
+
+
+def check_springbok_warmup(guard):
+  def read():
+    guard.check()
+    return guard.last['bridge_mv']
+  wait_for_springbok_supply(read)
+
+
 def configure_springbok_load():
   """Use the upstream 1.0 PPT in this worker only, respecting stricter supplies."""
   if not policy.C4:
@@ -253,12 +312,19 @@ def preflight(*, springbok=False):
       before = usb.get_usbgpu_device()
       if before is None or before.speed_mbps < 5000 or not usb.is_current_usbgpu_firmware(before.product):
         raise PowerFault('single verified SuperSpeed bridge required')
-      sample = usb.get_usbgpu_power_status(timeout_ms=20)
-      after = usb.get_usbgpu_device()
-      if sample is None or after != before:
-        raise PowerFault('unstable bridge at startup')
-      if bridge_power_uw(sample.voltage_mv, sample.current_ma, sample.fault, direct=direct) >= board_budget_uw(direct) - 5_000_000:
-        raise PowerFault('no startup headroom')
+
+      def read_supply():
+        sample = usb.get_usbgpu_power_status(timeout_ms=20)
+        if sample is None or usb.get_usbgpu_device() != before or TRIP.exists():
+          raise PowerFault('unstable bridge at startup')
+        if bridge_power_uw(sample.voltage_mv, sample.current_ma, sample.fault, direct=direct) >= board_budget_uw(direct) - 5_000_000:
+          raise PowerFault('no startup headroom')
+        return sample.voltage_mv
+
+      if springbok:
+        wait_for_springbok_supply(read_supply)
+      else:
+        read_supply()
     except PowerFault:
       raise
     except Exception as exc:

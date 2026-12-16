@@ -122,6 +122,11 @@ def main():
       transforms = startup_transforms((int(w), int(h)))
     else:
       transforms = {name: np.eye(3, dtype=np.float32) for name in ('img', 'big_img')}
+    if key == op10.SPRINGBOK:
+      # Power can sag while loading the model. Use the owner's monitored
+      # readings here, never claim a second USB handle.
+      from openpilot.selfdrive.modeld.egpu_power_guard import check_springbok_warmup
+      check_springbok_warmup(engine.guard)
     # Exercise consecutive queue submissions and AMD readback before handing
     # the worker to modeld. A single successful warp does not cover frame two.
     for _ in warmup_passes(3 if engine.chestnut else 1, paced=key == op10.SPRINGBOK):
