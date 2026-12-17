@@ -123,13 +123,27 @@ class TestKiaCorner:
     constant, slowing = KiaCorner(), KiaCorner()
     speeds = []
     for i in range(11):
-      args = frame(i, side=side, angle=angle)
+      args = frame(i, side=side, angle=angle, speed=11.)
       speeds.append(constant.update(*args, fresh=True).prepare_speed)
       args[2].aEgo = -1.5
       assert slowing.update(*args, fresh=True).prepare_speed is None
     assert all(s is None for s in speeds[:8])
-    assert speeds[-1] is not None
-    assert 9.8 <= speeds[-1] < 10.
+    previous = 11.
+    for speed in speeds[8:]:
+      assert speed is not None and 0. < previous - speed <= .45 * .05 + 1e-10
+      previous = speed
+
+  def test_earlier_entry_does_not_require_braking(self):
+    mild = run(KiaCorner(), speed=10.)
+    assert mild.earlier > 0.
+    assert mild.adaptive >= 10.
+    assert mild.prepare_speed is None
+
+  def test_small_speed_gap_tapers(self):
+    policy = KiaCorner()
+    first = run(policy, n=9, speed=10.7)
+    second = policy.update(*frame(9, speed=10.7), fresh=True)
+    assert 0. < first.prepare_speed - second.prepare_speed < 10.7 - first.prepare_speed < .45 * .05
 
   def test_minimum_speed_and_bad_geometry(self):
     for name in ('KIA_NIRO_PHEV', 'KIA_OPTIMA_G4'):
@@ -139,11 +153,11 @@ class TestKiaCorner:
 
   def test_recovery_and_single_frame_shortfall(self):
     policy = KiaCorner()
-    assert run(policy).prepare_speed is not None
-    args = frame(11)
+    assert run(policy, speed=11.).prepare_speed is not None
+    args = frame(11, speed=11.)
     args[5].curvature = args[5].desiredCurvature
     assert policy.update(*args, fresh=True).prepare_speed is None
-    assert policy.update(*frame(12), fresh=True).prepare_speed is None
+    assert policy.update(*frame(12, speed=11.), fresh=True).prepare_speed is None
 
   def test_stale_capture(self):
     items = [NS(which=lambda k=k: k, logMonoTime=190_000_000, valid=True, **{k: None})

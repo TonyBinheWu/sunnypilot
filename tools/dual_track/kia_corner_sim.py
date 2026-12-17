@@ -9,7 +9,7 @@ import numpy as np
 
 from openpilot.selfdrive.controls.lib.hkg_phase1 import CURVE_RELEASE_ACCEL, CurveSpeedEnvelope
 from openpilot.selfdrive.modeld.constants import ModelConstants
-from .kia_corner import KiaCorner
+from .kia_corner import EXTRA_DECEL, KiaCorner
 from .kia_corner_replay import events, samples
 
 DT = .05
@@ -172,14 +172,15 @@ def simulate(course, response, mode):
       # Slow the additional response only. A tighter fixed cap wins even
       # when it changes more rapidly than this experimental preference.
       previous_goal = history[-1][5] if history else cruise
-      goal = min(reference_goal, max(goal, previous_goal - .45 * elapsed))
+      goal = min(reference_goal, max(goal, previous_goal - EXTRA_DECEL * elapsed))
       # Bound the transition back to the reference envelope after an extra
       # slowdown. Never raise a more restrictive reference speed.
       if limit is not None:
-        # A wheel still catching up near the apex should not be paired
-        # with an immediate speed rebound. Hold only an existing reduction.
-        waiting = (abs(wheel - desired) > max(8., .15 * abs(desired)) and desired * wheel > 0.
-                   and recovery_wait < 2. and goal > limit)
+        # Catching up briefly does not mean the tightening bend has ended.
+        # Hold only an existing reduction while the same bend still needs it.
+        tightening = result.apex_speed is not None and result.apex_speed < limit
+        lagging = abs(wheel - desired) > max(8., .15 * abs(desired))
+        waiting = (tightening or lagging) and desired * wheel > 0. and recovery_wait < 2. and goal > limit
         if waiting:
           recovery_wait += elapsed
         goal = min(goal, limit if waiting else limit + CURVE_RELEASE_ACCEL * elapsed)

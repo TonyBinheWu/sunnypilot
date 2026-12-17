@@ -11,6 +11,8 @@ from openpilot.selfdrive.modeld.constants import ModelConstants
 
 # Research thresholds in SI units. A tracking deficit is not a measured EPS limit.
 MAX_EXTRA_TIME = .35
+EXTRA_DECEL = .45
+PREPARE_TIME = 1.  # Spread small remaining speed differences across at least one second.
 MIN_CURVE = .003
 MAX_SPEED = 60 / 3.6
 PREVIEW_N = sum(t <= CURVE_HORIZON for t in ModelConstants.T_IDXS)
@@ -29,6 +31,7 @@ class Preview:
   deficit: float = 0.
   longitudinal: bool = False       # recorded authority only, never a command
   prepare_speed: float | None = None  # qualified speed preview after existing deceleration
+  apex_speed: float | None = None  # supported bend speed, independent of wheel shortfall
 
 
 def approaching(model, speed, side):
@@ -168,6 +171,11 @@ class KiaCorner:
           reduction = min(.10 * v * self.weight, CURVE_APPROACH_DECEL * distance / v,
                           2. * (v - distance / required))
           ceiling = min(ceiling, max(MIN_CURVE_SPEED, v - reduction))
+    # Advance preparation for the existing comfort speed, but never turn a
+    # tracking error alone into additional braking on an otherwise mild bend.
+    # Use the same signed, three-point-supported curvature as the preview.
+    apex_speed = max(MIN_CURVE_SPEED, math.sqrt(CURVE_LAT_ACCEL / max(k for _, k in points)))
+    ceiling = min(fixed, max(ceiling, apex_speed))
     if ceiling < cp.minSteerSpeed:
       return self.reset('below_steer_speed')
     # Do not double-count a slowdown already under way. Extrapolate at most
@@ -180,6 +188,7 @@ class KiaCorner:
       self.approach_speed = None
     if self.below_count >= 3:
       previous = v if self.approach_speed is None else self.approach_speed
-      self.approach_speed = min(v, max(ceiling, previous - CURVE_APPROACH_DECEL * elapsed))
+      decel = min(EXTRA_DECEL, max(0., previous - ceiling) / PREPARE_TIME)
+      self.approach_speed = min(v, max(ceiling, previous - decel * elapsed))
     return Preview('tracking' if not self.weight else 'margin', fixed, ceiling, baseline_time - earlier,
-                   earlier, deficit, longitudinal, self.approach_speed)
+                   earlier, deficit, longitudinal, self.approach_speed, apex_speed)

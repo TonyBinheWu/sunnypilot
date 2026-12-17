@@ -83,18 +83,24 @@ def test_isolate_changes():
   assert not np.array_equal(fixed[:, 1], timing[:, 1])
 
 
-def test_supplemental_speed_limiter():
-  # A bend whose fixed speed cap remains above cruise but which produced
-  # a sharp supplemental slowdown during the initial sweep.
-  course, response = list(sim.stress_cases())[36]
+@pytest.mark.parametrize('seed,index', [(617, 36)] + [(2819, i) for i in (4, 12, 17, 34, 36, 38, 45)])
+def test_mild_bend_preserves_cruise(seed, index):
+  course, response = list(sim.stress_cases(seed))[index]
   assert course.automatic
   fixed = sim.simulate(course, response, 'fixed')
-  raw = sim.simulate(course, response, 'raw')
   revised = sim.simulate(course, response, 'combined')
   assert np.ptp(fixed[:, 5]) == 0.
-  assert min(revised[:, 5]) < course.speed[0]
-  assert min(np.diff(revised[:, 5])) >= -.45 * sim.DT - 1e-10
-  assert min(revised[:, 3]) > min(raw[:, 3])
+  np.testing.assert_array_equal(revised[:, [2, 3, 5]], fixed[:, [2, 3, 5]])
+
+
+@pytest.mark.parametrize('seed,index', [(2819, 1), (9108, 2), (9113, 8)])
+def test_early_preparation_lowers_peak_deceleration(seed, index):
+  course, response = list(sim.stress_cases(seed))[index]
+  fixed = sim.simulate(course, response, 'fixed')
+  revised = sim.simulate(course, response, 'combined')
+  assert min(fixed[:, 3]) < min(revised[:, 3]) < 0.
+  assert revised[revised[:, 3] < 0., 0][0] < fixed[fixed[:, 3] < 0., 0][0]
+  assert revised[-1, 5] == pytest.approx(fixed[-1, 5])
 
 
 def test_original_slowdown_still_available():
