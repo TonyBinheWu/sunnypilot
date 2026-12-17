@@ -3,7 +3,7 @@ const wrap=n=>((n+180)%360+360)%360-180;
 export function orbitCamera(camera,pose,zoom=1){
   const yaw=Number.isFinite(pose?.yaw)?wrap(pose.yaw):0;
   const pitch=Number.isFinite(pose?.pitch)?clamp(pose.pitch,18,60):25;
-  return {...camera,yaw,pitch,distance:camera.distance/clamp(Number.isFinite(zoom)?zoom:1,.6,1.6),anchorY:camera.anchorY};
+  return {...camera,yaw,pitch,driveZoom:clamp(Number.isFinite(zoom)?zoom:1,.6,1.6)};
 }
 export function createViewOrbit(homePitch=25){
   let pose={yaw:0,pitch:homePitch},drag=null,zoom=1;

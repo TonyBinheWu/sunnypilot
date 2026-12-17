@@ -110,7 +110,7 @@ body[data-cockpit-live=true] .chud.has-custom-metrics .clive-cluster:not([hidden
 
 /* Projected readout. Use the original three values and stale-state treatment. */
 body[data-cockpit-live=true] #carrotStage .clive {
-  --hud:clamp(12px,min(2.2vw,3.3vh),25px);--glow:#8cfff1
+  --hud:11px;--glow:#8cfff1
 }
 body[data-cockpit-live=true] #carrotStage .clive.is-stale {--glow:#bfced9}
 body[data-cockpit-live=true] #carrotStage .clive .clive-cluster {
@@ -141,7 +141,7 @@ body[data-cockpit-live=true] #carrotStage .clive-cell:first-child b {
   padding:0 .2em;background:linear-gradient(#59f3e229,transparent)
 }
 body[data-cockpit-live=true] #carrotStage .clive-cell .clive-limit {
-  font-size:1.35em;line-height:1.72em;width:1.72em;height:1.72em;border:.15em solid #ff5056;
+  font-size:1.35em;line-height:2em;width:2em;height:2em;border:.15em solid #ff5056;
   text-shadow:none;box-shadow:0 1px 8px #00131cab
 }
 body[data-cockpit-live=true] #carrotStage .clive-rail:not([hidden]) {
@@ -151,4 +151,56 @@ body[data-cockpit-live=true] #carrotStage .clive-rail button {border:0;border-ra
 body[data-cockpit-live=true] #carrotStage .clive-rail button[aria-expanded=true] {color:#87f4e1;box-shadow:inset 3px 0 currentColor}
 @media(max-width:620px){
   body[data-cockpit-live=true] #carrotStage .clive:not(.tools-collapsed) .clive-cluster {left:calc(50% + 32px)}
+}
+
+/* Camera HUDs use the same three telemetry fields as the projected readout.
+   Keep instrument dimensions independent of the app's text-size preference. */
+body[data-cockpit-live=true] #carrotStage .clive .clive-cluster {
+  -webkit-text-size-adjust:none;text-size-adjust:none;--carrot-text-scale:1;--carrot-text-scale-chrome:1
+}
+body[data-cockpit-live=true] #carrotStage .clive:is([data-instruments=c3x],[data-instruments=c4]) {
+  --dial-left:126px;--dial-size:40px;--sign-size:16px
+}
+body[data-cockpit-live=true] #carrotStage .clive[data-instruments].tools-collapsed {--dial-left:10px}
+body[data-cockpit-live=true] #carrotStage .clive:is([data-instruments=c3x],[data-instruments=c4]) .clive-cluster:not([hidden]) {
+  display:grid!important;grid-template-columns:1fr 1fr;gap:6px 4px;width:104px;padding:8px;
+  left:var(--dial-left);bottom:50%;transform:translateY(50%);border-radius:15px;background:#061320db;
+  border:1px solid #b4d9ee30;box-shadow:0 2px 10px #0003;text-shadow:none
+}
+#carrotStage .clive:is([data-instruments=c3x],[data-instruments=c4]) .clive-cluster::before,
+#carrotStage .clive:is([data-instruments=c3x],[data-instruments=c4]) .clive-cluster::after {display:none}
+body[data-cockpit-live=true] #carrotStage .clive[data-instruments=c4] .clive-cluster:not([hidden]) {
+  bottom:10px;transform:none;width:92px;padding:6px;gap:5px 3px;--dial-size:34px;--sign-size:15px
+}
+body[data-cockpit-live=true] #carrotStage .clive:is([data-instruments=c3x],[data-instruments=c4]) .clive-dial {
+  grid-area:1/1/2/3;width:100%;padding-bottom:6px;border-bottom:1px solid #abd2e54d
+}
+body[data-cockpit-live=true] #carrotStage .clive:is([data-instruments=c3x],[data-instruments=c4]) .clive-speed {
+  font-size:var(--dial-size);font-weight:500;text-shadow:none
+}
+body[data-cockpit-live=true] #carrotStage .clive:is([data-instruments=c3x],[data-instruments=c4]) .clive-cell {
+  grid-row:2;min-width:0;width:auto;gap:4px
+}
+body[data-cockpit-live=true] #carrotStage .clive:is([data-instruments=c3x],[data-instruments=c4]) .clive-cell:first-child {grid-column:2}
+body[data-cockpit-live=true] #carrotStage .clive:is([data-instruments=c3x],[data-instruments=c4]) .clive-cell:last-child {grid-column:1}
+body[data-cockpit-live=true] #carrotStage .clive:is([data-instruments=c3x],[data-instruments=c4]) .clive-cell b {
+  font-size:var(--sign-size);box-sizing:border-box;width:2.36em;height:2.36em;line-height:2.02em;text-align:center;padding:0
+}
+body[data-cockpit-live=true] #carrotStage .clive:is([data-instruments=c3x],[data-instruments=c4]) .clive-cell:first-child b {
+  border:0;border-radius:9px;background:#183643;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.12
+}
+body[data-cockpit-live=true] #carrotStage .clive:is([data-instruments=c3x],[data-instruments=c4]) .clive-cell:first-child b::before {
+  content:"";width:15px;height:7px;border:2px solid currentColor;border-bottom:0;border-radius:12px 12px 0 0;
+  background:linear-gradient(125deg,transparent 48%,currentColor 50% 59%,transparent 61%)
+}
+body[data-cockpit-live=true] #carrotStage .clive[data-instruments=c4] .clive-cell small {
+  position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden
+}
+@media(max-width:660px){
+  body[data-cockpit-live=true] #carrotStage .clive[data-instruments]:not(.tools-collapsed) {--dial-left:90px}
+}
+@media(max-height:420px){
+  body[data-cockpit-live=true] #carrotStage .clive[data-instruments=c3x] .clive-cluster:not([hidden]) {
+    bottom:6px;transform:none;gap:4px;padding-block:4px;--dial-size:32px
+  }
 }

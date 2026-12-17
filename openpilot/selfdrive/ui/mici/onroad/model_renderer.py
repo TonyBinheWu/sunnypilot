@@ -8,6 +8,7 @@ from openpilot.common.params import Params
 from openpilot.common.filter_simple import FirstOrderFilter
 from openpilot.selfdrive.locationd.calibrationd import HEIGHT_INIT
 from openpilot.selfdrive.ui.ui_state import ui_state, UIStatus
+from openpilot.selfdrive.ui.onroad.lane_change_path import LaneChangePath
 from openpilot.selfdrive.ui.onroad.rainbow_path import RainbowPath
 from openpilot.selfdrive.ui.vision_status import blindspot_source_packet, blindspot_sources
 from openpilot.selfdrive.ui.road_markings import lane_dash_segments, project_blindspot_barrier, blindspot_barrier_quads
@@ -88,6 +89,7 @@ class ModelRenderer(Widget):
 
     # Initialize ModelPoints objects
     self._path = ModelPoints()
+    self._lane_change_path = LaneChangePath()
     self._lane_lines = [ModelPoints() for _ in range(4)]
     self._lane_marking_codes = [-1] * 4
     self._lane_marking_segments: list[list[np.ndarray]] = [[] for _ in range(4)]
@@ -201,6 +203,7 @@ class ModelRenderer(Widget):
   def _update_raw_points(self, model):
     """Update raw 3D points from model data"""
     self._path.raw_points = np.array([model.position.x, model.position.y, model.position.z], dtype=np.float32).T
+    self._display_path = self._lane_change_path.ribbon(model, self._path.raw_points)
 
     for i, lane_line in enumerate(model.laneLines):
       self._lane_lines[i].raw_points = np.array([lane_line.x, lane_line.y, lane_line.z], dtype=np.float32).T
@@ -346,7 +349,7 @@ class ModelRenderer(Widget):
 
     max_idx = self._get_path_length_idx(path_x_array, max_distance)
     self._path.projected_points = self._map_line_to_polygon(
-      self._path.raw_points, y_off, self._path_offset_z, max_idx, allow_invert=False
+      self._display_path, y_off, self._path_offset_z, max_idx, allow_invert=False
     )
 
     self._update_experimental_gradient()

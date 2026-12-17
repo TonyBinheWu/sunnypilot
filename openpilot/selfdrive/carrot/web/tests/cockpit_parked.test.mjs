@@ -227,3 +227,26 @@ test('Sorento driver preview moves just the left front hinge and closes on depar
   body.dispose();
   controller.destroy();
 });
+
+test('Kia road pinch and zoom buttons are independent of the parked orbit',()=>{
+  const {controller,frame,handlers,send}=interaction();
+  frame(0,null);
+  send('down',1,100);send('move',1,110);
+  assert.equal(controller.driveZoom,1);
+  send('down',2,210);send('move',2,250);
+  assert.equal(controller.driveZoom,1.4);
+  send('move',2,410);
+  assert.equal(controller.driveZoom,1.6);
+  send('up',1,110);send('up',2,410);
+  const click=driveLens=>handlers.click({target:{closest:()=>({dataset:{driveLens}})}});
+  click('reset');click('out');
+  assert.equal(controller.driveZoom,.9);
+  assert.equal(frame(10).zoom,1);
+  handlers.wheel({deltaY:-100,preventDefault(){}});
+  assert.ok(frame(20).zoom>1);
+  frame(30,null);
+  assert.equal(controller.driveZoom,.9);
+  controller.resetDrive();
+  assert.equal(controller.driveZoom,1);
+  controller.destroy();
+});

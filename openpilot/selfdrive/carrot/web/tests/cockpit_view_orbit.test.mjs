@@ -21,3 +21,28 @@ test('all skins remain finite and within the scene when orbiting near and far on
   assert.equal(p.view.length,3);assert.ok(Number.isFinite(p.depth(30,3)));
  }
 });
+
+import {sceneCamera,sceneProjection} from '../src/features/cockpit/scene_camera.js';
+
+test('driving zoom follows a fixed ego pivot, including with a rear radar track',()=>{
+ const rear={x:-14,y:2,rearRadar:true};
+ for(const rearPoints of [[],[rear]])for(const [w,h] of [[1280,720],[412,820],[1366,400]]){
+  const base={distance:7.2,roadOverview:true,rearPoints};
+  const spec=sceneCamera(w,h,base);
+  const home=sceneProjection(w,h,base)(...spec.pivot);
+  let prev=Infinity;
+  for(const factor of [.6,.7,1,1.1,1.2,1.3,1.4,1.5,1.6]){
+   const view=orbitCamera(base,null,factor),camera=sceneCamera(w,h,view);
+   const pivot=sceneProjection(w,h,view)(...camera.pivot);
+   assert.ok(Math.abs(pivot[0]-home[0])<1e-6);
+   assert.ok(pivot[1]>=h*.5-1e-6&&pivot[1]<=home[1]+1e-6);
+   assert.ok(Math.abs(camera.position[2]-camera.pivot[2]-(spec.position[2]-spec.pivot[2])*camera.range/spec.range)<1e-6);
+   assert.ok(camera.range<=prev+1e-6,'magnifying must never move the camera backwards');
+   prev=camera.range;
+   if(factor===1)assert.deepEqual(camera,spec);
+  }
+  assert.ok(prev<spec.range*.8);
+  assert.equal(sceneCamera(w,h,{...base,parking:true,driveZoom:1.6}).range,sceneCamera(w,h,{...base,parking:true}).range);
+ }
+ assert.deepEqual(rear,{x:-14,y:2,rearRadar:true});
+});

@@ -1,4 +1,5 @@
 import {inclinedProjection, parkingDistanceText, parkingObservation, parkingWheelTicks} from './parking_environment.js';
+import {signalModel,signalSlots,drawSignal} from './traffic_signal.js';
 import {roadColors,pathChevrons,nearPathSurface,dashedRibbon,nearPathCar,parkingOutline} from './road_scene_style.js';
 import {displayHeading,roadModelKind} from './road_model_selection.js';
 import {paintStripes,stripePattern} from './road_paint.js';
@@ -46,13 +47,7 @@ function paintSceneObject(ctx,project,object,{ego=false,flat=false,night=false,l
     const head=project(x,y,object.height);
     if(!head)return;
     const unit=Math.max(2,Math.min(14,Math.abs(head[1]-(project(x,y,object.height+.5)||head)[1])));
-    const w=unit*(object.horizontal?3:1.2),h=unit*(object.horizontal?1.2:3);
-    ctx.fillStyle='#344551';ctx.fillRect(head[0]-w/2,head[1]-h/2,w,h);
-    if(object.color!=='unknown'){
-      const offset=object.fraction-.5;
-      ctx.fillStyle={red:'#ff5146',yellow:'#ffd255',green:'#50dc88'}[object.color];
-      ctx.beginPath();ctx.arc(head[0]+(object.horizontal?offset*w:0),head[1]+(object.horizontal?0:offset*h),unit*.45,0,Math.PI*2);ctx.fill();
-    }
+    drawSignal(ctx,{...signalModel(object),x:head[0],y:head[1],size:unit*2});
     return;
   }
   if(kind==='unknown' && object.nativeVehicleMarker && !flat){
@@ -77,7 +72,7 @@ function paintSceneObject(ctx,project,object,{ego=false,flat=false,night=false,l
   }else if(flat&&ANIMALS.includes(kind)){
     const p=project(x,y);if(!p)return;ctx.fillStyle='#96aebd';ctx.beginPath();ctx.ellipse(p[0],p[1],5,9,0,0,Math.PI*2);ctx.fill();
     ctx.beginPath();ctx.arc(p[0],p[1]-9,3.5,0,Math.PI*2);ctx.fill();
-  }else if(!flat&&['car','bus','truck','person','motorcycle','bicycle','traffic cone','barrier','drum',...ANIMALS].includes(kind)){
+  }else if(!flat&&['car','van','bus','truck','person','motorcycle','bicycle','traffic cone','barrier','drum',...ANIMALS].includes(kind)){
     drawDetectedMesh(ctx,project,object);
   }else if(person){
     const feet=project(x,y,0),head=project(x,y,1.65),hip=project(x,y,.7);if(!feet||!head||!hip)return;
@@ -175,9 +170,10 @@ export function drawDrivingScene(ctx,width,height,scene,{rainbow=false,text,draw
         else stroke(line,style==='boundary'?palette.edge:paint.color,1.6,offset);
       });
     });
-    const path=camera?.parking?null:model.position;
+    const path=camera?.parking?null:(scene.displayPath??model.position);
     if(rainbow){['#f36d83','#f6b35b','#ece367','#72cba0','#6ab9e9','#a28ade','#d795cf'].forEach((color,i)=>ribbon(path,-.9+i*1.8/7,-.9+(i+1)*1.8/7,color));}
-    else {ribbon(path,-.83,.83,palette.path);fillTriangles(nearPathSurface(path),palette.near);fillTriangles(pathChevrons(path),palette.chevron);}
+    else {ribbon(path,-.83,.83,palette.path);fillTriangles(nearPathSurface(path),palette.near);}
+    if(!rainbow||Number.isFinite(path?.laneChangeFrame))fillTriangles(pathChevrons(path),palette.chevron);
   }
   // When WebGL is lost mid-frame, keep the same observed near-field surfaces.
   // Draw only calibrated occupied cells, in depth order, with the same ego compensation.
@@ -226,4 +222,5 @@ export function drawDrivingScene(ctx,width,height,scene,{rainbow=false,text,draw
   }
   if(drawEgo)drawEgo(ctx,inclinedProjection(project,attitude));
   else drawSceneObject(ctx,project,{kind:'car',x:0,y:0},{ego:true,text});
+  if(!camera?.parking)for(const slot of signalSlots(scene.signals||[],width,height))drawSignal(ctx,slot);
 }

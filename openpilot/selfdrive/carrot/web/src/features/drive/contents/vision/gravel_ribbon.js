@@ -1,9 +1,10 @@
 // Stable texture coordinates follow the projected ribbon as it bends. Limit
 // each fleck to one segment so it cannot cross either edge on a tight curve.
-const stones = Array.from({length:72}, (_, i) => ({
-  length: (i + .5) / 72,
-  across: .06 + .88 * ((i * .618034) % 1),
-  width: .012 + .019 * ((i * .414214) % 1),
+const stoneCount = 288;
+const stones = Array.from({length:stoneCount}, (_, i) => ({
+  length: (i + .5) / stoneCount,
+  across: .045 + .91 * ((i * .618034 + .045 * Math.sin(13 * i)) % 1),
+  width: .009 + .016 * ((i * .414214) % 1),
 }));
 const shades = [{r:245,g:228,b:190}, {r:75,g:65,b:55}, {r:196,g:173,b:141}];
 

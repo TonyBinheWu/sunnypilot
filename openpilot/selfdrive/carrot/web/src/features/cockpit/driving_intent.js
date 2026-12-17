@@ -32,19 +32,20 @@ export function createDrivingIntent(fetchStatus, now = () => performance.now()) 
       current={...current,sceneObjects:[...linked,...(current.sceneObjects||[])]};
     }
     if(data.signalHeads && !(age < data.signalTtlMs))current={...current,signalHeads:[]};
+    if(data.signalHint && !(age < data.signalHintTtlMs))current={...current,signalHint:null};
     return current;
   }
   return {update, read, clear};
 }
 
-export function intentText(data) {
+export function intentText(data, showSignals=true) {
   if (!data) return '';
   const nav = data.navigation;
   const distance = nav?.[1];
   const turn = nav && Number.isFinite(distance) ?
     `${nav[0]} · ${distance < 1000 ? distance + ' m' : (distance / 1000).toFixed(1) + ' km'}` : '';
   // A single bearing has no measured depth. Show its direction in the HUD.
-  const heads = (data.signalHeads || []).filter(row => Array.isArray(row) && ['bearing','image'].includes(row[0]));
+  const heads = (showSignals && data.signalHeads || []).filter(row => Array.isArray(row) && ['bearing','image'].includes(row[0]));
   const lamps = heads.map(([reference,x,,,color]) => {
     const offset = reference === 'image' ? x-.5 : x;
     const arrow = offset < -.08 ? '↖' : offset > .08 ? '↗' : '↑';

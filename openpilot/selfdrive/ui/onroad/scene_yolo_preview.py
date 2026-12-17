@@ -84,6 +84,26 @@ def read_preview(now, boot):
   return None
 
 
+def yolo_signal(now, boot):
+  """Presence and housing orientation only. A 2-D box supplies neither depth nor colour."""
+  try:
+    with PACKET.open('rb') as src:
+      row = json.loads(src.read(MAX_PACKET_BYTES))
+    age, exposure = now-row['stamp'], boot-row['eof']*1e-9
+    if row['lens'] not in ('road', 'wide') or not (0 <= age < TTL and 0 <= exposure < TTL):
+      return None
+    width, height = row['imageSize']
+    if not (0 < width <= 8192 and 0 < height <= 8192):
+      return None
+    boxes = row['imageBoxes'] if row['lens'] == 'road' else row.get('wideSignals', [])
+    for kind, lft, top, right, bottom in boxes[:24]:
+      if kind == 'traffic light' and 0 <= lft < right <= 10000 and 0 <= top < bottom <= 10000:
+        return (right-lft)*width > (bottom-top)*height, TTL-max(age, exposure)
+  except (OSError, ValueError, KeyError, TypeError, OverflowError):
+    pass
+  return None
+
+
 class Preview:
   """One outstanding inference at most. Inherit sceneobjectd's little cores and nice +15."""
   def __init__(self, cores, *, c4=False):
@@ -123,7 +143,9 @@ class Preview:
     labels = [kind for kind in LABELS if any(name == kind and all(math.isfinite(v) for v in box) for name, box in boxes)]
     items = candidates(boxes)
     points = project_observations(items, lens, calibration, geometry)
-    return {'imageBoxes': live_boxes(boxes) if lens == 'road' else [], 'imageSize': [image.shape[1], image.shape[0]],
+    visible = live_boxes(boxes)
+    return {'wideSignals': [b for b in visible if b[0] == 'traffic light'] if lens == 'wide' else [],
+            'imageBoxes': visible if lens == 'road' else [], 'imageSize': [image.shape[1], image.shape[0]],
             'candidates': items, 'points': points, 'lens': lens, 'frame': frame_id, 'stamp': stamp, 'eof': eof,
             'calibration': calibration, 'labels': labels, 'inference_ms': round((time.monotonic()-start)*1000, 2)}
 

@@ -108,7 +108,7 @@ def _scene_status(state):
   from openpilot.cereal import messaging
   from openpilot.common.forced_offroad import fresh
   from openpilot.selfdrive.ui.driving_intent import SERVICES, corner_observations, driving_intent, parking_sectors
-  from openpilot.selfdrive.ui.onroad.scene_objects import cockpit_classifications
+  from openpilot.selfdrive.ui.onroad.scene_objects import cockpit_classifications, signal_hint
   from openpilot.selfdrive.ui.onroad.scene_radar_classes import RadarClasses
   from openpilot.selfdrive.ui.scc_lead_monitor import SccLeadMonitor
 
@@ -127,6 +127,7 @@ def _scene_status(state):
     label, distance = display['navigation']
     display['navigation'] = (translations.get(label) or label, distance)
   rows, display['sceneTtlMs'], display['signalHeads'], display['signalTtlMs'], stamp = cockpit_classifications(now, with_stamp=True)
+  display['signalHint'], display['signalHintTtlMs'] = signal_hint(sm, now)
   if 'radar_classes' not in state:
     state['radar_classes'] = RadarClasses()
   display['sceneObjects'], display['radarSceneObjects'] = state['radar_classes'].resolve(sm, rows, stamp, now)

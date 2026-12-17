@@ -11,7 +11,7 @@ import numpy as np
 from openpilot.selfdrive.ui.onroad.scene_occupancy import camera_clock
 from openpilot.selfdrive.ui.onroad.scene_van import CameraPixels
 from openpilot.selfdrive.ui.onroad.scene_body_results import AsyncBodies, apply_results, exposure, merge_counts
-from openpilot.selfdrive.ui.onroad.scene_signals import SignalHeads, refreshed_boxes, signal_motion, visible_signals
+from openpilot.selfdrive.ui.onroad.scene_signals import SignalDirection, SignalHeads, refreshed_boxes, signal_motion, visible_signals
 
 PACKET = Path('/dev/shm/driving-scene-objects.json')
 MODEL = Path(__file__).resolve().parents[2] / 'carrot/web/vendor/bev-detector/efficientdet_lite0.tflite'
@@ -192,6 +192,34 @@ def signal_sources(packet, now, boot):
   return heads
 
 
+def unlocated_signal(packet, now, boot):
+  # A camera can still see the housing when calibration or ego pose is missing.
+  horizontal = packet.get('unlocatedSignal')
+  if type(horizontal) is bool and fresh_packet(packet, now, boot):
+    return SignalDirection('hud', .5, .17, horizontal, 'unknown', .5)
+  return None
+
+
+def signal_hint(sm, now, started_frame=None):
+  """Independent HUD fallback when a signal has no measured world position."""
+  from openpilot.selfdrive.ui.onroad.scene_yolo_preview import yolo_signal
+
+  observation = yolo_signal(now, camera_clock())
+  horizontal, ttl = observation or (False, 0.)
+  color = 'unknown'
+  service = 'longitudinalPlan'
+  if sm.valid.get(service, False) and (started_frame is None or sm.recv_frame[service] >= started_frame):
+    plan = sm[service]
+    age = now - sm.logMonoTime[service]*1e-9
+    if 0 <= age < .5 and not getattr(plan, 'signalDetectionSuspended', False):
+      color = {1: 'red', 2: 'green'}.get(getattr(plan, 'trafficState', 0), 'unknown')
+      if color != 'unknown':
+        ttl = .5-age
+  if ttl <= 0:
+    return None, 0
+  return (horizontal, color, {'red': 1/6, 'green': 5/6}.get(color, .5)), int(ttl*1000)
+
+
 def cockpit_classifications(now, *, with_stamp=False):
   """Return the same exposure as the C4 chase view, with its remaining lifetime."""
   try:
@@ -209,6 +237,9 @@ def cockpit_classifications(now, *, with_stamp=False):
       if stamp+limit > now:
         deadlines.append(stamp+limit)
     light_ttl = int((min(deadlines)-now)*1000) if lights and deadlines else 0
+    if not lights and (hint := unlocated_signal(packet, now, boot)):
+      lights = [hint]
+      light_ttl = int((.65 - max(now - packet['eof']*1e-9, boot - packet['bootEof']*1e-9))*1000)
     packet = visible_packet(packet, now, boot)
     if fresh_packet(packet, now, boot):
       apply_results(packet, now, boot)
@@ -233,6 +264,8 @@ def read_scene(now, *, positions_only=False, include_signals=False, with_stamp=F
     signals = ()
     if include_signals:
       signals = visible_signals(signal_sources(packet, now, boot), now)
+      if not signals and (hint := unlocated_signal(packet, now, boot)):
+        signals = (hint,)
     packet = visible_packet(packet, now, boot)
     if not fresh_packet(packet, now, boot):
       if include_signals:
@@ -503,6 +536,11 @@ def combine(observations):
   if requested:
     packet['previewLenses'] = requested
   packet['signalHeads'] = {f.name: (f.stamp, signal_motion(f), f.signals) for f, _, _ in current if getattr(f, 'signals', ())}
+  for f, _, _ in current:
+    if getattr(f, 'signal_boxes', ()) and not f.signals:
+      _, _, w, h = f.signal_boxes[0]
+      packet['unlocatedSignal'] = bool(w*f.size[0] > h*f.size[1])
+      break
   packet['lensCounts'] = {f.name: {'placed': len(tracks), 'imageOnly': sum(image_only.values())}
                           for f, tracks, image_only in current}
   if any(getattr(f, 'body_slots', None) for f, _, _ in current):
@@ -595,7 +633,7 @@ def main():
   sm = messaging.SubMaster(services + (['modelV2'] if watch_model else []))
   detector_pub = messaging.PubMaster(["sceneDetectorFrame"])
   display_pub, params, next_cluster_check = None, Params(), 0.
-  lenses = [Lens(name, VisionIpcClient('camerad', stream, True), subtypes, signals=compact)
+  lenses = [Lens(name, VisionIpcClient('camerad', stream, True), subtypes, signals=True)
             for name, stream in (('road', VisionStreamType.VISION_STREAM_ROAD), ('wide', VisionStreamType.VISION_STREAM_WIDE_ROAD))]
   temporary = PACKET.with_suffix('.tmp')
   previous_pair = None

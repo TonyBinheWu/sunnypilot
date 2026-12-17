@@ -14,6 +14,8 @@ import {cockpitPerceptionReport,modelPerceptionSource} from '../features/cockpit
 import {installCockpitDialogHeaders,closeEmbeddedDialog} from '../features/cockpit/interactions.js';
 import {nightAppearance,readAppearance,setCockpitTextScale,tireLabels} from '../features/cockpit/appearance.js';
 import {createKiaRenderer} from '../features/cockpit/kia_cluster.js';
+import {signalIndicators} from '../features/drive/contents/vision/hud/traffic_signal.js';
+import {createLaneChangePath} from '../features/drive/contents/vision/lane_change_path.js';
 import {cockpitTraffic} from '../features/cockpit/traffic.js';
 import {trackingReport} from '../features/drive/contents/vision/hud/perception_scene.js';
 import {combineParking,vehicleParkingSource} from '../features/drive/contents/vision/hud/vehicle_parking.js';
@@ -444,8 +446,8 @@ $('soundDock').onclick=openSound;$('soundShortcut').onclick=()=>{$('apps').close
 $('visionTools').onclick=()=>{$('visionSettingFeedback').textContent='';$('visionSettings').showModal();};
 bindAppDialog('visionShortcut','visionSettings',()=>$('visionTools').onclick());
 $('vehicleButton').onclick=showVehicle;
-$('resetView').onclick=()=>coreWindow()?.CarrotVisionView?.reset();
-$('resetViewSetting').onclick=()=>{const api=coreWindow()?.CarrotVisionView;if(!api)return;api.reset();$('visionSettingFeedback').textContent='已將駕駛視覺回到前方。';};
+$('resetView').onclick=()=>{kiaRenderer.resetDrive();coreWindow()?.CarrotVisionView?.reset();};
+$('resetViewSetting').onclick=()=>{const api=coreWindow()?.CarrotVisionView;if(!api)return;kiaRenderer.resetDrive();api.reset();$('visionSettingFeedback').textContent='已將駕駛視覺回到前方。';};
 bindAppDialog('vehicleShortcut','vehicleDetails',showVehicle);
 bindAppDialog('profileShortcut','profiles',()=>$('profile').onclick());
 $('deviceMirror').onclick=()=>{
@@ -687,6 +689,7 @@ window.CarrotLocalVoice=new Proxy({}, {get(_target,key){
   const api=coreWindow()?.CarrotLocalVoice,fn=api?.[key];if(typeof fn!=='function')return undefined;
   return (...args)=>{if(['findSettings','setValue','setResultValue'].includes(key))panel('setting');return fn.apply(api,args);};
 }});
+const previewPath = createLaneChangePath();
 const drivingIntent = createDrivingIntent((url, options) => fetch(url, options));
 function displayIntent() {
   // A partial planner response can still carry valid object or navigation
@@ -780,7 +783,7 @@ function render(){
     const payload=cockpitHudPayload(state,metric==null?true:Boolean(Number(metric)),frameWindow?.CarrotHudDataBridge,intent);
     if(frameWindow){
       const frame=$('features').getBoundingClientRect();let obstruction=0;
-      for(const node of [document.querySelector('.dock'),$('workspaceTitle')]){const r=node?.getBoundingClientRect();
+      for(const node of [document.querySelector('.dock'),$('workspaceTitle'),$('ccDrive')]){const r=node?.getBoundingClientRect();
         if(r&&r.width&&r.height&&r.right>frame.left&&r.left<frame.right&&r.top>=frame.top+frame.height/2&&r.top<frame.bottom)obstruction=Math.max(obstruction,frame.bottom-r.top);
       }
       frameWindow.document.documentElement?.style?.setProperty('--cockpit-bottom-obstruction',`${Math.max(0,obstruction)}px`);
@@ -853,13 +856,13 @@ function render(){
     const road=freshModel?model:null;
     const liveCar=validCar?car:null;
     kiaRenderer.render(frameWindow,traffic,road,liveCar,skin,lights,night,
-      frameWindow&&!replaying(frameWindow)?stamp:null);
+      frameWindow&&!replaying(frameWindow)?stamp:null,signalIndicators(intent));
   }
   const c=$('scene'),r=previewBounds;
   if(!r.width||!r.height||visibleCore()==='vision'){vehicleParking.update(false);preview3d?.pause();return;}
   const scale=Math.min(devicePixelRatio||1,1.5),w=Math.max(1,Math.round(r.width*scale)),h=Math.max(1,Math.round(r.height*scale));if(c.width!==w||c.height!==h){c.width=w;c.height=h;}ctx.setTransform(scale,0,0,scale,0,0);
   const at=performance.now();
-  const cue=intentText(intent);
+  const cue=intentText(intent,false);
   $('sceneTurn').hidden=!cue;
   $('sceneTurn').textContent=cue;
   const parkingAssist=coreWindow()?.CarrotWebSettingsState?.vision_parking_assist===true;
@@ -878,6 +881,8 @@ function render(){
   if(previewOwner!==factory){releasePreview();if(factory){
     previewOwner=factory;preview3d=factory(document,coreWindow(),{localScene:true});$('scene-surface').appendChild(preview3d.canvas);
   }}
+  preview.signals=signalIndicators(intent);
+  preview.displayPath=previewPath(camera?null:preview.model);
   const rearPoints=preview.tracks.filter(o=>o.rearRadar);
   const previewCamera=camera||(rearPoints.length?{roadOverview:true,rearPoints}:null);
   const rendered=!!preview3d?.render(w,h,preview,{night,view:previewCamera,skin,lamps});

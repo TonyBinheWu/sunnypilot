@@ -16,8 +16,9 @@ export function consoleGesture(dx,dy,area) {
 function listen(node,area,handle) {
   let start=null;
   node.addEventListener('pointerdown',e=>{
+    if (!e.isPrimary || e.target.closest('.kia-drive-zoom')){start=null;return;}
     if (node.dataset.parkView==='park'||node.dataset.parkView==='transition')return;
-    if (!e.isPrimary || e.button!==0 || e.target.closest('input,select,textarea,canvas:not(#kiaRoad)')) return;
+    if (e.button!==0 || e.target.closest('input,select,textarea,canvas:not(#kiaRoad)')) return;
     start={x:e.clientX,y:e.clientY,id:e.pointerId};
     e.target.setPointerCapture?.(e.pointerId);
   });

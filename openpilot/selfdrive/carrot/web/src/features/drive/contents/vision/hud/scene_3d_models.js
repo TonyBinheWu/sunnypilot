@@ -1,3 +1,4 @@
+import {lampPaint} from './traffic_signal.js';
 import * as T from 'three';
 import {templateGeometry} from '../../../../cockpit/scene_assets.js';
 import {toCreasedNormals} from 'three/addons/utils/BufferGeometryUtils.js';
@@ -49,7 +50,6 @@ export function createSceneModels(packed=null){
       g.add(new T.Mesh(geometry(templateGeometry(packed.get(kind))),materials.get('packed')));
       return g;
     }
-    if(kind==='radarBox'){block(g,[0,0,.48],[2.2,1.35,.96],'#a7b6c4');return g;}
     if(kind==='unknown'){
       // Unclassified target: a neutral open volume, NEVER a car-shaped guess.
       const shape=geometry(new T.EdgesGeometry(new T.BoxGeometry(1.1,.8,.85)));
@@ -118,9 +118,19 @@ export function createSceneModels(packed=null){
     if(kind.startsWith('signalHead:')){
       if(!templates.has(kind)){
         const head=new T.Group(),color=kind.slice('signalHead:'.length);
-        block(head,[0,0,0],[.3,.57,1.5],'#344551');
-        if(color!=='unknown')ball(head,[-.17,0,0],[.10,.23,.23],{red:'#ff5146',yellow:'#ffd255',green:'#50dc88'}[color]);
-        templates.set(kind,head);
+        block(head,[0,0,0],[.34,.64,1.64],'#8093a8');
+        block(head,[-.16,0,0],[.13,.575,1.56],'#152131');
+        for(const z of [-.5,0,.5]){
+          block(head,[-.275,0,z+.222],[.18,.45,.041],'#344555');
+          ball(head,[-.228,0,z],[.055,.196,.196],'#435567');
+        }
+        const model=combine(head);
+        if(Object.hasOwn(lampPaint,color)){
+          if(!materials.has(kind))materials.set(kind,new T.MeshBasicMaterial({color:lampPaint[color]}));
+          const lens=new T.Mesh(sphere,materials.get(kind));
+          lens.position.x=-.258; lens.scale.set(.065,.2,.2);model.add(lens);
+        }
+        templates.set(kind,model);
       }
       return templates.get(kind).clone(true);
     }

@@ -5,6 +5,7 @@ import time
 import numpy as np
 
 from openpilot.selfdrive.ui.onroad.path_geometry import project_path, sample_path
+from openpilot.selfdrive.ui.onroad.lane_change_path import LaneChangePath
 from openpilot.selfdrive.ui.onroad.rainbow_path import RainbowPath
 from openpilot.selfdrive.ui.render_diagnostics import RenderDiagnostics
 import pyray as rl
@@ -96,6 +97,7 @@ class ModelRenderer(Widget):
 
     # Initialize ModelPoints objects
     self._path = ModelPoints()
+    self._lane_change_path = LaneChangePath()
     self._lane_lines = [ModelPoints() for _ in range(4)]
     self._road_edges = [ModelPoints() for _ in range(2)]
     self._acceleration_x = np.empty((0,), dtype=np.float32)
@@ -1258,6 +1260,7 @@ class ModelRenderer(Widget):
     if model_position.shape[0] == 0:
       return False
 
+    model_position = self._lane_change_path.ribbon(sm['modelV2'], model_position)
     max_distance = np.clip(model_position[-1, 0], MIN_DRAW_DISTANCE, MAX_DRAW_DISTANCE)
     max_distance -= 2.0
 

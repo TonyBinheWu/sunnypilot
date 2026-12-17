@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createLiveYolo, validRoadSample, matchRoadSample } from '../src/features/drive/contents/vision/live_yolo.js';
 import { createRoadOverlayGeometryRenderer } from '../src/features/drive/contents/vision/road_overlay_geometry_renderer.js';
+import { createRoadOverlayLeadModel } from '../src/features/drive/contents/vision/road_overlay_lead_model.js';
 import { createRoadOverlayLeadRenderer } from '../src/features/drive/contents/vision/road_overlay_lead_renderer.js';
 
 test('only fresh, matching road images receive bounded device boxes', () => {
@@ -38,12 +39,26 @@ test('cockpit road style overrides ordinary rainbow only during Live View', t =>
   }
   assert.equal(draw('rainbow').length,7);
   const gravel=draw('gravel');
-  assert.equal(gravel.length,73);
+  assert.equal(gravel.length,289);
   assert.deepEqual(draw('gravel'),gravel);
   assert.ok(gravel.flat().every(({x,y})=>x>=0&&x<=150&&y>=0&&y<=100));
   globalThis.CarrotWebSettingsState={vision_rainbow_lane:true};
   assert.equal(draw('default').length,1);
   assert.equal(draw().length,7);
+});
+
+test('live box uses the matched camera center and falls back to radar for uncertain or unrelated detections', () => {
+  const {alignedLateral} = createRoadOverlayLeadModel();
+  const radarY = .24;
+  const center = lead => alignedLateral(lead, 43, radarY);
+  assert.equal(center({prob:.99, x:[44.52], y:[.05]}), .05);
+  assert.equal(center({prob:.99, x:44.52, y:0}), 0);
+  assert.equal(alignedLateral({prob:.99, x:[44.16], y:[-.05]}, 45.69, 1.21), -.05);
+  assert.equal(alignedLateral({prob:.99, x:[12], y:[1.1]}, 10, 0), 0);
+  for (const lead of [null, {prob:.99, x:44.52, y:null}, {prob:.99, x:44.52, y:-2.8},
+                      {prob:.99, x:21, y:0}, {prob:.5, x:44.52, y:0}]) {
+    assert.equal(center(lead), radarY);
+  }
 });
 
 test('hiding lead boxes also skips path cutouts and retains the status anchor', t => {

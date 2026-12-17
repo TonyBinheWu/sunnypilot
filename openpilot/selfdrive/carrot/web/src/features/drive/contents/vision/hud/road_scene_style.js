@@ -35,13 +35,15 @@ export function nearPathCar(object,path) {
 
 export function pathChevrons(path) {
   const triangles=[];
-  for(let tip=3;tip<=24;tip+=3.5){
-    const base=tip+1.0,tipY=pathLateral(path,tip),baseY=pathLateral(path,base);
+  const changing=Number.isFinite(path?.laneChangeFrame);
+  const phase=changing?(path.laneChangeFrame%20)*3.5/20:0;
+  for(let tip=3+phase;tip<=(changing?46:24);tip+=3.5){
+    const base=tip+(changing?-1:1),tipY=pathLateral(path,tip),baseY=pathLateral(path,base);
     if(tipY===null||baseY===null)continue;
     // Reject a missing sample inside the glyph as well as at its endpoints.
-    const contiguous=segments(path).filter(([a,b])=>a<base&&b>tip);
+    const contiguous=segments(path).filter(([a,b])=>a<Math.max(base,tip)&&b>Math.min(base,tip));
     if(!contiguous.length||contiguous.some((s,i)=>i&&s[0]!==contiguous[i-1][1]))continue;
-    const z=.045, mid=[tip,tipY,z], back=[tip+.64,tipY,z];
+    const z=.045, mid=[tip,tipY,z], back=[tip+(changing?-.64:.64),tipY+(baseY-tipY)*.64,z];
     for(const side of [-1,1]){
       const end=[base,baseY+side*.76,z], inner=[base,baseY+side*.42,z];
       triangles.push(...mid,...end,...inner,...mid,...inner,...back);

@@ -147,6 +147,7 @@ class SetSpeedOverride:
 
 class HudRenderer(Widget):
   reality_hud = False
+  reserve_signals = False
 
   def __init__(self):
     super().__init__()
@@ -294,7 +295,7 @@ class HudRenderer(Widget):
     lane_shown = False
     if self.reality_hud:
       from openpilot.selfdrive.ui.onroad.reality_scene import draw_scene_instruments
-      lane_shown = draw_scene_instruments(rect, ui_state, HUD_LAYOUT)
+      lane_shown = draw_scene_instruments(rect, ui_state, HUD_LAYOUT, reserve_signals=self.reserve_signals)
     elif HUD_LAYOUT["scene_style"]:
       from openpilot.selfdrive.ui.onroad.reality_scene import draw_minimal_hud
       draw_minimal_hud(rect, ui_state, self, HUD_LAYOUT)

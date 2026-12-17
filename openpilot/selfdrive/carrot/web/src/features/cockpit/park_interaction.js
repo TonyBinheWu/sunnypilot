@@ -1,3 +1,5 @@
+import {createViewOrbit} from './view_orbit.js';
+
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
 const wrap=x=>((x+180)%360+360)%360-180;
 const smooth=x=>x*x*(3-2*x);
@@ -8,6 +10,14 @@ const durations={driver:760,door:680,frunk:790,trunk:950,charge:460};
 export function createParkInteraction(root,now,repaint){
   const fingers=new Map(),motions=new Map();
   const reset=root.querySelector('[data-lens="reset"]');
+  const drive=createViewOrbit();
+  const driveLabel=root.querySelector('[data-drive-lens="reset"]');
+  let driving=false;
+  function zoomTo(value){
+    if(!driving)return setZoom(value);
+    if(drive.setZoom(value))driveLabel.textContent=Math.round(drive.zoom*100)+'%';
+  }
+  const magnify=factor=>zoomTo((driving?drive.zoom:zoom)*factor);
   let yaw=135,zoom=1,focus=null,active=false,ready=false,model=null;
   const setZoom=z=>{
     zoom=clamp(z,.65,1.85);
@@ -25,26 +35,27 @@ export function createParkInteraction(root,now,repaint){
   function clear(){
     release();
     motions.clear();
-    yaw=135;setZoom(1);focus=null;active=ready=false;model=null;
+    yaw=135;setZoom(1);focus=null;driving=active=ready=false;model=null;
   }
   const shutdown=new AbortController();
   const on=(name,fn,options={})=>root.addEventListener(name,fn,{signal:shutdown.signal,...options});
   on('pointerdown',e=>{
-    if(!active||e.button!==0||fingers.size>=2||e.target.closest('button'))return;
-    e.preventDefault();
+    if((!active&&!driving)||e.button!==0||fingers.size>=2||e.target.closest('button'))return;
+    if(!driving||fingers.size)e.preventDefault();
     focus=null;
     root.setPointerCapture(e.pointerId);
     fingers.set(e.pointerId,{x:e.clientX,y:e.clientY});
   });
   on('pointermove',e=>{
     const p=fingers.get(e.pointerId);
-    if(!p||!active)return;
+    if(!p||(!active&&!driving))return;
     const previous=fingers.size===2?distance([...fingers.values()]):0;
+    if(driving&&fingers.size===1){p.x=e.clientX;p.y=e.clientY;return;}
     const dx=e.clientX-p.x;
     if(dx||p.y!==e.clientY)root.dataset.orbiting='true';
     p.x=e.clientX;p.y=e.clientY;
     if(fingers.size===1)yaw=wrap(yaw+360*dx/Math.max(1,root.getBoundingClientRect().width));
-    else if(previous>4)setZoom(zoom*distance([...fingers.values()])/previous);
+    else if(previous>4)magnify(distance([...fingers.values()])/previous);
     repaint();
   });
   for(const name of ['pointerup','pointercancel','lostpointercapture'])on(name,e=>{
@@ -52,10 +63,17 @@ export function createParkInteraction(root,now,repaint){
     if(!fingers.size)delete root.dataset.orbiting;
   });
   on('wheel',e=>{
-    if(!active)return;
-    e.preventDefault();setZoom(zoom*Math.exp(-clamp(e.deltaY,-200,200)*.0017));repaint();
+    if(!active&&!driving)return;
+    e.preventDefault();magnify(Math.exp(-clamp(e.deltaY,-200,200)*.0017));repaint();
   },{passive:false});
   on('click',e=>{
+    if(driving){
+      const key=e.target.closest('[data-drive-lens]')?.dataset.driveLens;
+      if(!key)return;
+      zoomTo(key==='reset'?1:Math.round(drive.zoom*10+(key==='in'?1:-1))/10);
+      repaint();
+      return;
+    }
     const action=e.target.closest('[data-lens]')?.dataset.lens;
     if(!active||!action)return;
     if(action==='reset'){aim(135,now());setZoom(1);}
@@ -85,8 +103,10 @@ export function createParkInteraction(root,now,repaint){
   function sample(step,id,supported,instant,time){
     if(!step){
       if(model!==null)clear();
+      driving=true;
       return null;
     }
+    if(driving){release();driving=false;}
     if(model!==null&&id!==model)clear();
     model=id;
     active=step.done;
@@ -115,5 +135,5 @@ export function createParkInteraction(root,now,repaint){
     }
     return {yaw,zoom,parts,moving};
   }
-  return {toggle,sample,clear,canPreview:()=>active&&ready,destroy(){shutdown.abort();clear();}};
+  return {toggle,sample,clear,get driveZoom(){return drive.zoom;},resetDrive(){if(driving){zoomTo(1);repaint();}},canPreview:()=>active&&ready,destroy(){shutdown.abort();clear();}};
 }

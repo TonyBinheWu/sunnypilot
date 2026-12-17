@@ -2,16 +2,19 @@ import {createParkInteraction} from './park_interaction.js';
 import {createParkedTransition,bindParkedPanel} from './parked_view.js';
 import {sceneCamera,sceneProjection} from './scene_camera.js';
 import {drivingSurface} from './showroom.js';
+import {createLaneChangePath} from '../drive/contents/vision/lane_change_path.js';
+import {pathChevrons,roadColors} from '../drive/contents/vision/hud/road_scene_style.js';
+import {drawSignal,signalSlots} from '../drive/contents/vision/hud/traffic_signal.js';
 import {drawSceneObject} from '../drive/contents/vision/hud/driving_scene.js';
 import {drawCockpitVehicle} from './vehicle.js';
 
 // Keep the view fixed while cars pass. Positive x is forward and positive y is right.
-export function clusterProjection(width, height) {
-  const metresToPx=Math.min(width*.066,height*.14);
+export function clusterProjection(width, height, zoom=1) {
+  const metresToPx=Math.min(width*.066,height*.14)*zoom;
   return (x,y,z=0)=>{
     const depth=x>=0 ? 1/(1+x/19) : 1;
     const ground=x>=0 ? .57-.36*(1-depth) : .57+.40*(-x)/(8-x);
-    return [width*.5+y*metresToPx*depth,height*ground-z*metresToPx*.58*depth];
+    return [width*.5+y*metresToPx*depth,height*(.57+(ground-.57)*zoom)-z*metresToPx*.58*depth];
   };
 }
 
@@ -31,7 +34,7 @@ function marker(ctx,project,x,y,night) {
   face([[-1.5,-.78,1],[-1.5,.78,1],[-1.5,.78,0],[-1.5,-.78,0]],night?'#8796a3':'#a3b3bd');
 }
 
-export function drawKiaCluster(canvas, traffic, model, car, skin, lamps, night, step=null, view=null) {
+export function drawKiaCluster(canvas, traffic, model, car, skin, lamps, night, step=null, view=null, path=null, signals=[]) {
   const w=canvas.clientWidth,h=canvas.clientHeight;
   if(!w||!h)return;
   const scale=Math.min(globalThis.devicePixelRatio||1,1.5);
@@ -43,7 +46,7 @@ export function drawKiaCluster(canvas, traffic, model, car, skin, lamps, night, 
   if(!ctx)return;
   ctx.setTransform(scale,0,0,scale,0,0);
   ctx.clearRect(0,0,w,h);
-  const project=clusterProjection(w,h);
+  const project=clusterProjection(w,h,view?.driveZoom);
   if(step){
     ctx.save();
     ctx.globalAlpha=1-step.fade;
@@ -63,8 +66,20 @@ export function drawKiaCluster(canvas, traffic, model, car, skin, lamps, night, 
     }
     ctx.stroke();
   });
+  if(Number.isFinite(path?.laneChangeFrame)){
+    const colors=roadColors(night);
+    for(let i=1;i<path.x.length;i++){
+      const a=path.x[i-1],b=path.x[i];
+      if(a<0||b>100||b<=a)continue;
+      polygon(ctx,[project(a,path.y[i-1]-.83),project(a,path.y[i-1]+.83),
+        project(b,path.y[i]+.83),project(b,path.y[i]-.83)], colors.path);
+    }
+    const arrows=pathChevrons(path);
+    for(let i=0;i<arrows.length;i+=9)polygon(ctx,[i,i+3,i+6].map(j=>project(arrows[j],arrows[j+1])),colors.chevron);
+  }
+  for(const slot of signalSlots(signals,w,h))drawSignal(ctx,slot);
   function drawTarget(t){
-    if(t.kind==='unknown')marker(ctx,project,t.x,t.y,night);
+    if(t.kind==='unknown'&&!t.nativeVehicleMarker)marker(ctx,project,t.x,t.y,night);
     else drawSceneObject(ctx,project,t,{night,labels:false});
   }
   for(const t of traffic)if(t.x>=0)drawTarget(t);
@@ -101,6 +116,7 @@ export function drawKiaCluster(canvas, traffic, model, car, skin, lamps, night, 
 // Source geometry and classes have already been computed by the device.
 // This renderer only consumes the active cockpit subscription and planner feed.
 export function createKiaRenderer(doc){
+  const displayPath=createLaneChangePath();
   const root=doc.getElementById('kiaCluster'),flat=doc.getElementById('kiaRoad');
   const win=doc.defaultView,transition=createParkedTransition();
   const interaction=createParkInteraction(root,()=>win.performance.now(),schedule);
@@ -141,7 +157,7 @@ export function createKiaRenderer(doc){
     panel(step,skin,car);
     const scale=Math.min(Math.max(win.devicePixelRatio||1,1.25),1.75,1920/root.clientWidth,1080/root.clientHeight);
     const w=Math.round(root.clientWidth*scale),h=Math.round(root.clientHeight*scale);
-    const view={distance:7.2,pitch:25,rearPoints:traffic.filter(t=>t.rearRadar)};
+    const view={distance:7.2,pitch:25,driveZoom:interaction.driveZoom,rearPoints:traffic.filter(t=>t.rearRadar)};
     if(step){
       start??=sceneCamera(w,h,{...view,skinScale:skin.scale,roadOverview:true});
       if(step.returning)start=sceneCamera(w,h,{...view,skinScale:skin.scale,roadOverview:true});
@@ -154,13 +170,15 @@ export function createKiaRenderer(doc){
     const clear=step?.fade===1;
     const data={cluster:true,model:clear?null:model,tracks:clear?[]:traffic,
       clusterMesh,parts:pose?.parts,parkFade:step?.fade||0};
+    data.displayPath=displayPath(data.model);
+    data.signals=clear?[]:sample.signals;
     const drawn=!!scene?.render(w,h,data,{night,skin,lamps,view});
     flat.hidden=drawn;
     root.dataset.backend=drawn?'webgl2':'canvas';
-    if(!drawn)drawKiaCluster(flat,data.tracks,data.model,car,skin,lamps,night,step,view);
+    if(!drawn)drawKiaCluster(flat,data.tracks,data.model,car,skin,lamps,night,step,view,data.displayPath,data.signals);
     if(step&&(!step.done||pose.moving))schedule();
   }
-  function render(frame,traffic,model,car,skin,lamps,night,stamp){
+  function render(frame,traffic,model,car,skin,lamps,night,stamp,signals=[]){
     for(const [id,on] of [['kiaLeft',lamps.left],['kiaRight',lamps.right],['kiaBrake',lamps.brake]]){
       doc.getElementById(id).hidden=!on;
     }
@@ -175,8 +193,8 @@ export function createKiaRenderer(doc){
       scene.canvas.classList.add('kia-world');
       root.prepend(scene.canvas);
     }
-    sample={traffic,model,car,skin,lamps,night,stamp};
+    sample={traffic,model,car,skin,lamps,night,stamp,signals};
     if(animation===null)paint();
   }
-  return {render,pause,destroy};
+  return {render,pause,destroy,resetDrive:interaction.resetDrive};
 }

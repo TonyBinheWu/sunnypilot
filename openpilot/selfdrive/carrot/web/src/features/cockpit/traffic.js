@@ -109,8 +109,5 @@ export function cockpitTraffic(model, radar, stamps, now, tracks = [], car = nul
 }
 
 
-export function cockpitDisplayTraffic(...args) {
-  return cockpitTraffic(...args).map(track => sceneKinds.has(track.kind)
-    ? {...track, kind:'unknown', nativeVehicleMarker:true}
-    : track);
-}
+// Only the renderer chooses an illustrative sedan for an unclassified vehicle.
+export const cockpitDisplayTraffic = cockpitTraffic;

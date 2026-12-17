@@ -11,6 +11,7 @@ import {createGpuSceneReceiver} from './gpu_scene_receiver.js';
 import {createSceneModels} from './scene_3d_models.js';
 import {surroundingTargets} from './scene_objects.js';
 import {paintStripes,stripePattern} from './road_paint.js';
+import {signalModel,signalSlots} from './traffic_signal.js';
 import {roadColors, pathChevrons, nearPathSurface, nearPathCar, parkingOutline, dashedRibbon} from './road_scene_style.js';
 import {ROAD_CLASSES} from './object_classes.js';
 
@@ -256,8 +257,8 @@ export function createDrivingScene3D(doc,target,{onChange=()=>{},scenery=null,lo
         volume.rotation.z=data.environmentMotion?.angle||0;
       }
       const model=data.model, paintKey=JSON.stringify(data.paint??null);
-      if(!roadCache||roadCache.model!==model||roadCache.paintKey!==paintKey||roadCache.night!==night||roadCache.rainbow!==rainbow||roadCache.parking!==Boolean(view?.parking)){
-        roadCache={model,paintKey,night,rainbow,parking:Boolean(view?.parking)};
+      if(!roadCache||roadCache.model!==model||roadCache.path!==data.displayPath||roadCache.paintKey!==paintKey||roadCache.night!==night||roadCache.rainbow!==rainbow||roadCache.parking!==Boolean(view?.parking)){
+        roadCache={model,path:data.displayPath,paintKey,night,rainbow,parking:Boolean(view?.parking)};
         for(const m of ribbons)m.visible=false;
         if(model){
         (model.roadEdges||[]).slice(0,2).forEach((p,i)=>{
@@ -274,9 +275,10 @@ export function createDrivingScene3D(doc,target,{onChange=()=>{},scenery=null,lo
             else ribbon(index,p,offset-.055,offset+.055,style==='boundary'?palette.edge:paint.color,false);
           });
         });
-        const path=view?.parking?null:model.position;
+        const path=view?.parking?null:(data.displayPath??model.position);
         if(rainbow)['#ff4c72','#ffad35','#f8e45d','#43dda1','#22baff','#8c74ff'].forEach((c,i)=>ribbon(i+6,path,-.83+i*1.66/6,-.83+(i+1)*1.66/6,c,false));
-        else {ribbon(6,path,-.83,.83,palette.path,false);geometryAt(19,nearPathSurface(path),palette.near);geometryAt(18,pathChevrons(path),palette.chevron);}
+        else {ribbon(6,path,-.83,.83,palette.path,false);geometryAt(19,nearPathSurface(path),palette.near);}
+        if(!rainbow||Number.isFinite(path?.laneChangeFrame))geometryAt(18,pathChevrons(path),palette.chevron);
       }
       }
       for(const [i,node] of parkingNodes.entries()){
@@ -290,16 +292,17 @@ export function createDrivingScene3D(doc,target,{onChange=()=>{},scenery=null,lo
       for(const [i,o] of objects.entries()){
         const key=o.trackingId!==undefined?o.id:`${o.source||'observation'}:${o.id??i}:${o.kind}`;visible.add(key);let node=objectNodes.get(key);
         if(o.origin==='device_signal'){
-          const kind='signalHead:'+o.color;
+          const signal=signalModel(o),kind='signalHead:'+signal.color;
           if(node&&node.userData.poolKind!==kind)changeKind(node,kind);
           if(!node){node=acquire(kind);objectNodes.set(key,node);}
           node.position.set(o.x,o.y,o.height);
           node.rotation.x=o.horizontal?Math.PI/2:0;
-          if(node.children[1])node.children[1].position.z=(.5-o.fraction)*1.35;
+          node.scale.setScalar(Math.max(1,Math.min(3.4,o.x*.045)));
+          if(node.children[1])node.children[1].position.z=(1-signal.index)*.5;
           continue;
         }
         const modelKind=roadModelKind(o);
-        const fallback=['sedan','suv','mpv','pickup'].includes(modelKind)?'car':modelKind==='cone'?'traffic cone':(modelKind||(o.nativeVehicleMarker?'radarBox':o.kind));
+        const fallback=['sedan','suv','mpv','pickup'].includes(modelKind)?'car':modelKind==='cone'?'traffic cone':(modelKind||o.kind);
         if(node&&node.userData.poolKind!==fallback)changeKind(node,fallback);
         if(!node){node=acquire(fallback);objectNodes.set(key,node);}
         node.position.set(o.x,o.y,0);node.rotation.z=displayHeading(o);appearance(node,o.state==='predicted');
@@ -359,6 +362,16 @@ export function createDrivingScene3D(doc,target,{onChange=()=>{},scenery=null,lo
       }
       const drawCalls=renderer.info.render.calls,triangles=renderer.info.render.triangles;
       const imageKeys=new Set();hudCamera.right=width;hudCamera.top=height;hudCamera.updateProjectionMatrix();
+      const indicators=view?.parking?[]:signalSlots(data.signals||[],width,height);
+      for(const [i,slot] of indicators.entries()){
+        const kind='signalHead:'+slot.color,key=kind+':'+i;
+        imageKeys.add(key);
+        let node=hudNodes.get(key);
+        if(!node){node=models.get(kind);hudNodes.set(key,node);hud.add(node);}
+        node.position.set(slot.x,height-slot.y,0);node.scale.setScalar(slot.size);
+        node.rotation.set(0,Math.PI/2-.14,slot.horizontal?Math.PI:Math.PI/2,'ZYX');
+        if(node.children[1])node.children[1].position.z=(1-slot.index)*.5;
+      }
       for(const slot of imageSlots.slice(0,5)){
         if(!['traffic light','stop sign','bird','crosswalk','traffic cone'].includes(slot.kind)||![slot.x,slot.y,slot.size].every(finite))continue;
         imageKeys.add(slot.kind);let node=hudNodes.get(slot.kind);if(!node){node=models.get(slot.kind);hudNodes.set(slot.kind,node);hud.add(node);}

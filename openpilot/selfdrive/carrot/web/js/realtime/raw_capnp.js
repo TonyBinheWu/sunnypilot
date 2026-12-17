@@ -323,6 +323,7 @@ carrotRawCapnpGlobal.CarrotRawCapnp = (() => {
         velocity: { kind: "struct", offset: 2, schema: XYZT_SCHEMA },
         laneLines: { kind: "list<struct>", offset: 4, schema: XYZT_SCHEMA },
         laneLineProbs: { kind: "list<float32>", offset: 5 },
+        laneLineStds: { kind: "list<float32>", offset: 9 },
         roadEdges: { kind: "list<struct>", offset: 6, schema: XYZT_SCHEMA },
         roadEdgeStds: { kind: "list<float32>", offset: 10 },
         leadsV3: { kind: "list<struct>", offset: 12, schema: LEAD_V3_SCHEMA },

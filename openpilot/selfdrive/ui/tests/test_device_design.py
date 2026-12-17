@@ -117,8 +117,8 @@ def test_ego_art_and_unclassified_rear_returns(device, w, h):
   scene.ego_art = EGO_ART["KIA_EV6"]
   rect = rl.Rectangle(0, 0, w, h)
   faces = scene.geometry(rect, None, None, car_ok=True, rear=((-9,-6), (-9,6)))
-  assert len(faces) == 5 and all(not isinstance(item, VehicleStamp) for item in faces[:-1])
-  ego = faces[-1]
+  ego, = [item for item in faces if isinstance(item, VehicleStamp)]
+  assert sum(color.r == 0xCE for _, color in faces[1:]) == 2
   assert isinstance(ego, VehicleStamp)
   assert (ego.source.x, ego.source.y) == (256, 200)
   assert ego.destination.width > 0 and ego.destination.height > 0

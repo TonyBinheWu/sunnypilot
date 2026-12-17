@@ -1,3 +1,4 @@
+import { createLaneChangePath } from '../lane_change_path.js';
 import {navigationCue} from '../../../../cockpit/navigation_cue.js';
 import {intentInstruments, intentText} from '../../../../cockpit/driving_intent.js';
 import {PARKING_VIEW, parkingAttitude, parkingDistanceText, parkingObservation} from './parking_environment.js';
@@ -7,6 +8,7 @@ import {createParkingPerception} from './parking_perception.js';
 import {paintedVehicle} from '../../../../cockpit/vehicle_paint.js';
 import {drawCockpitVehicle,createVehicleSkinCache,selectedSkin,VEHICLE_SKINS} from '../../../../cockpit/vehicle.js';
 import {OBJECT_NAMES} from './object_classes.js';
+import {signalIndicators} from './traffic_signal.js';
 import {describeSignal,signalBadge} from './signal_badge.js';
 import {visionPresentation,cockpitTelemetryStale} from '../../../../cockpit/presentation.js';
 import {createSpeedZoom,sceneSpeedKph} from '../../../../cockpit/speed_zoom.js';
@@ -128,6 +130,7 @@ export function drawBirdScene(ctx,w,h,scene,{rainbow=false,projection=null,maxDi
 }
 
 export function createTeslaView(doc,target) {
+  const displayPath = createLaneChangePath();
   const text=(key,fallback)=>target.getUIText?.(key,fallback)||fallback;
   const root=el(doc,'div',{class:'tesla-view'});
   const research=researchMap(target);
@@ -169,6 +172,19 @@ export function createTeslaView(doc,target) {
   let orbitEnabled=false;
   const orbitPointers=new Map();let pinchStart=null;
   const refreshOrbit=()=>{lastSignature='';render(data,stale,unit,metricVisible,viewActive);};
+  const lens=el(doc,'div',{class:'drive-zoom'});
+  const lensButtons=[['−','縮小'],['100%','回正視角'],['+','放大']].map(([label,title],index)=>{
+    const button=el(doc,'button',{text:label,attrs:{type:'button',title,'aria-label':title}});
+    button.addEventListener('click',e=>{
+      e.stopPropagation();
+      if(!orbitEnabled)return;
+      if(index===1)orbit.reset();
+      else orbit.setZoom(Math.round(orbit.zoom*10+(index===0?-1:1))/10);
+      refreshOrbit();
+    });
+    lens.appendChild(button);
+    return button;
+  });
   const orbitDown=e=>{if(!orbitEnabled||e.button!==0||orbitPointers.size>=2)return;parkingView.interact();const surface=e.currentTarget||canvas,r=surface.getBoundingClientRect();orbitPointers.set(e.pointerId,[e.clientX,e.clientY]);if(orbitPointers.size===2){orbit.cancel();const [a,b]=[...orbitPointers.values()];pinchStart={distance:Math.hypot(a[0]-b[0],a[1]-b[1]),zoom:orbit.zoom};}else orbit.begin(e.pointerId,e.clientX,e.clientY,r.width,r.height);e.preventDefault();e.stopPropagation();surface.setPointerCapture?.(e.pointerId);surface.focus?.({preventScroll:true});};
   const orbitMove=e=>{if(!orbitEnabled||!orbitPointers.has(e.pointerId))return;orbitPointers.set(e.pointerId,[e.clientX,e.clientY]);let moved=false;if(orbitPointers.size===2&&pinchStart?.distance>0){const [a,b]=[...orbitPointers.values()];moved=orbit.setZoom(pinchStart.zoom*Math.hypot(a[0]-b[0],a[1]-b[1])/pinchStart.distance);}else moved=orbit.move(e.pointerId,e.clientX,e.clientY);if(moved){e.preventDefault();e.stopPropagation();refreshOrbit();}};
   const orbitEnd=e=>{orbitPointers.delete(e.pointerId);pinchStart=null;orbit.end(e.pointerId);const surface=e.currentTarget||canvas;if(surface.hasPointerCapture?.(e.pointerId))surface.releasePointerCapture?.(e.pointerId);};
@@ -289,7 +305,7 @@ export function createTeslaView(doc,target) {
   parkingPanel.append(parkingStatus,parkingButton);
   root.appendChild(volumeLegend);
   const turnCue=el(doc,'output',{class:'cockpit-turn-cue'});
-  root.append(turnCue,scene3d.canvas,parkingPanel,notice,perceptionStatus,predictionLegend,imageObservations,metrics,toggle,editor,bev.root);
+  root.append(lens,turnCue,scene3d.canvas,parkingPanel,notice,perceptionStatus,predictionLegend,imageObservations,metrics,toggle,editor,bev.root);
   function render(next={},isStale=true,units='km/h',visible=metricVisible,active=viewActive){
     data=next||{};stale=isStale;unit=units;metricVisible=visible;viewActive=active;
     const settings=target.CarrotWebSettingsState||{},isBev=visionPresentation(target)==='bev',tesla=['tesla','bev'].includes(visionPresentation(target));
@@ -321,13 +337,15 @@ export function createTeslaView(doc,target) {
     const replay = target.CarrotVisionReplay?.status?.()?.active === true;
     const intent = cockpit && !replay ? target.CarrotCockpitDrivingIntent?.() : null;
     if (tesla && cockpit && !replay) data = {...data, ...intentInstruments(intent, unit)};
-    const cue=tesla && viewActive && !bev.frozen ? (cockpit && !replay ? intentText(intent) : navigationCue(nav,navAge)) : '';
+    const cue=tesla && viewActive && !bev.frozen ? (cockpit && !replay ? intentText(intent,isBev) : navigationCue(nav,navAge)) : '';
     turnCue.dataset.laneActive = String(Boolean(intent?.lane) && Boolean(cue));
     turnCue.hidden=!cue;
     if(cue)setText(turnCue,cue);
     if(!tesla)mapCredit.hidden=true;
     if(tesla){liveScene.paint=lanePaint(target,now());liveScene.mapLines=map.lines;}
     const scene={...bev.prepare(liveScene),text};
+    // Only the driving ribbon uses this curve. Keep raw data for vehicle matching and BEV annotations.
+    scene.displayPath=displayPath(isBev ? null : scene.model);
     scene.environment=environmentActive&&occ.status==='ready'?occ.positions:null;
     volumeLegend.hidden=!environmentActive||settings.vision_environment_occupancy!==true;
     const trackingActive=tesla&&viewActive&&!doc.hidden&&!bev.frozen;
@@ -362,8 +380,10 @@ export function createTeslaView(doc,target) {
       else imageCounts.set(o.kind,(imageCounts.get(o.kind)||0)+1);
     }
     heads.sort((a,b)=>a.box[0]-b.box[0]||a.box[1]-b.box[1]);
-    imageObservations.hidden=!tesla||(!imageCounts.size&&!heads.length);
-    const signals=heads.map(h=>describeSignal(h,text,vision.signalReader));
+    scene.signals=trackingActive&&!isBev?signalIndicators(intent,heads):[];
+    const imageSignals=cockpit&&!isBev?[]:heads;
+    imageObservations.hidden=!tesla||(!imageCounts.size&&!imageSignals.length);
+    const signals=imageSignals.map(h=>describeSignal(h,text,vision.signalReader));
     const imageKey=JSON.stringify([signals.map(s=>s.label),[...imageCounts].map(([kind,count])=>[kind,count,text('scene_kind_'+kind.replaceAll(' ','_'),kind)])]);
     if(imageKey!==imageSignature){
     imageSignature=imageKey;imageObservations.replaceChildren();
@@ -376,7 +396,7 @@ export function createTeslaView(doc,target) {
       const label=el(doc,'span',{text:`${text('scene_kind_'+kind.replaceAll(' ','_'),OBJECT_NAMES[kind]||kind)}${count>1?' ×'+count:''}`});
       badge.append(icon,label);imageObservations.appendChild(badge);
     }
-    if(imageCounts.size||heads.length)imageObservations.appendChild(el(doc,'small',{text:text('scene_image_observations','Image observations · no 3D position')}));
+    if(imageCounts.size||imageSignals.length)imageObservations.appendChild(el(doc,'small',{text:text('scene_image_observations','Image observations · no 3D position')}));
     }
     const frozenHud=bev.frozenHud,displayData=frozenHud?.data||data,displayStale=(frozenHud?.stale??stale)||(!frozenHud&&cockpitTelemetryStale(target)),displayUnit=frozenHud?.unit||unit;
     const zoomEnabled=doc.body.dataset.cockpitPanel==='vision'&&!isBev;
@@ -422,6 +442,10 @@ export function createTeslaView(doc,target) {
     if(parking.spin){predictionLegend.hidden=true;scene.tracks=[];scene.model=null;scene.radar=null;scene.vision=null;scene.road=null;scene.parking=[];scene.environment=null;}
     canvas.dataset.parkingView=String(parking.overhead);canvas.dataset.parkingSpin=String(parking.spin);canvas.dataset.parkingCandidates=String(scene.parking.length);canvas.dataset.parkingYaw=String(parking.yaw);canvas.dataset.parkingGear=String(displayData.vehicleGear);canvas.dataset.parkingSpeed=String(speedKph);
     orbitEnabled=zoomEnabled&&viewActive&&!editing&&!bev.frozen;
+    lens.hidden=!orbitEnabled||parking.overhead||parking.spin;
+    setText(lensButtons[1],Math.round(orbit.zoom*100)+'%');
+    lensButtons[0].disabled=orbit.zoom<=.6;
+    lensButtons[2].disabled=orbit.zoom>=1.6;
     if(!orbitEnabled){orbit.cancel();orbitPointers.clear();pinchStart=null;}
     if(!isBev){canvas.style.pointerEvents=orbitEnabled?'auto':'none';canvas.style.touchAction=orbitEnabled?'none':'';}
     canvas.tabIndex=orbitEnabled?0:-1;
@@ -463,7 +487,7 @@ export function createTeslaView(doc,target) {
       }
       const obstruction=parseFloat(target.getComputedStyle?.(doc.documentElement)?.getPropertyValue('--cockpit-bottom-obstruction'))||0;
       const bottomFraction=Math.min(.40,Math.max(inset,obstruction)/Math.max(1,vh));
-      const signature=`${occ.revision}:${occ.status}:${tracks.length?Math.floor(now()/40):0}:${w}:${h}:${skin.id}:${skin.paint}:${night}:${stamp}:${rs}:${!!scene.model}:${!!scene.radar}:${map.revision}:${scene.vision?.revision}:${scene.road?.revision}:${vision.status}:${road.status}:${settings.vision_rainbow_lane}:${isBev}:${bev.range}:${settings.vision_bev_grid}:${settings.vision_bev_details}:${bev.revision}:${zoomEnabled?zoom.progress.toFixed(3):'manual'}:${orbit.pose.yaw}:${orbit.pose.pitch}:${orbit.zoom}:${lamps.brake}:${lamps.left}:${lamps.right}:${lamps.lowBeam}:${lamps.highBeam}:${lamps.tail}:${displayData.measuredRoadWheelDeg}:${parking.overhead}:${parking.vertical}:${bottomFraction}:${parking.yaw}:${paint.revision}:${vehicleFrame?.frame}:${lot.status}:${attitude?.roll}:${attitude?.pitch}`;
+      const signature=`${JSON.stringify(scene.signals)}:${occ.revision}:${occ.status}:${tracks.length?Math.floor(now()/40):0}:${w}:${h}:${skin.id}:${skin.paint}:${night}:${stamp}:${rs}:${!!scene.model}:${!!scene.radar}:${map.revision}:${scene.vision?.revision}:${scene.road?.revision}:${vision.status}:${road.status}:${settings.vision_rainbow_lane}:${isBev}:${bev.range}:${settings.vision_bev_grid}:${settings.vision_bev_details}:${bev.revision}:${zoomEnabled?zoom.progress.toFixed(3):'manual'}:${orbit.pose.yaw}:${orbit.pose.pitch}:${orbit.zoom}:${lamps.brake}:${lamps.left}:${lamps.right}:${lamps.lowBeam}:${lamps.highBeam}:${lamps.tail}:${displayData.measuredRoadWheelDeg}:${parking.overhead}:${parking.vertical}:${bottomFraction}:${parking.yaw}:${paint.revision}:${vehicleFrame?.frame}:${lot.status}:${attitude?.roll}:${attitude?.pitch}`;
       mapCredit.hidden=isBev||!scene.model||!scene.mapLines?.length||parking.overhead||parking.spin;
       const rearPoints=tracks.filter(o=>o.rearRadar);
       const drivingCamera=orbitCamera({...zoom.camera,skinScale:skin.scale},orbit.pose,orbit.zoom);
@@ -484,6 +508,11 @@ export function createTeslaView(doc,target) {
   return {root,canvas,render,destroy(){destroyed=true;viewActive=false;parkingPoseActive(false);perceptionScene.clear();stopZoomAnimation();orbit.cancel();for(const [name,handler] of Object.entries(orbitEvents)){canvas.removeEventListener(name,handler);scene3d.canvas.removeEventListener(name,handler);}scene3d.destroy();if(target.CarrotVisionView===viewControls)delete target.CarrotVisionView;doc.removeEventListener?.('visibilitychange',visibility);if(target.CarrotVisionPerception===diagnostics)delete target.CarrotVisionPerception;perception.destroy();roadPerception.destroy();environment.destroy();vehicleSkin.destroy();bev.destroy();parkingMap.destroy();parkingPerception.destroy();vehicleParking.destroy();observer?.disconnect();canvas.remove();root.remove();}};
 }
 export const TESLA_VIEW_CSS=`
+.drive-zoom{position:absolute;z-index:6;right:12px;bottom:calc(14px + var(--cockpit-bottom-obstruction,0px));display:flex;pointer-events:auto;overflow:hidden;border:1px solid #afc2d538;border-radius:14px;background:#102130e8;box-shadow:0 3px 10px #0002}
+.drive-zoom button{appearance:none;touch-action:manipulation;cursor:pointer;background:none;border:none;color:#ecf5fc;min-width:44px;height:44px;padding:0 8px;font:500 23px system-ui}
+.drive-zoom button:nth-child(2){font:600 14px system-ui;font-variant-numeric:tabular-nums;min-width:62px;color:#7eead6;border-inline:1px solid #ffffff26}
+.drive-zoom button:active{background:#315365}.drive-zoom button:disabled{opacity:.4}
+@media(max-width:480px){.drive-zoom{flex-direction:column;right:6px;bottom:calc(8px + var(--cockpit-bottom-obstruction,0px))}.drive-zoom button:nth-child(2){min-width:46px;font-size:12px;padding:0 4px}}
 .tesla-volume-legend{position:absolute;z-index:2;left:50%;top:3px;transform:translateX(-50%);max-width:62%;background:#14232de8;color:#a8e5e5;border-radius:5px;padding:3px 8px;text-align:center;font:12px system-ui;pointer-events:none}
 .tesla-view{position:absolute;inset:0;pointer-events:none;z-index:4;color:#fff;font-family:system-ui,sans-serif}.tesla-view[hidden],.tesla-view [hidden]{display:none!important}
 .tesla-map-credit{position:absolute;z-index:1;bottom:3px;left:8px;font:11px/1.25 system-ui;color:#b1c5da;background:#24272bd9;border-radius:3px;padding:2px 4px}.tesla-map-credit[hidden]{display:none}

@@ -78,12 +78,13 @@ export function createLiveView(doc, target, actions) {
   const eventTitle = el(doc, 'strong', {text:text('vision_live_events')});
   const eventRows = el(doc, 'div', {class:'clive-event-rows'});
   const eventPanel = el(doc, 'aside', {class:'clive-events', attrs:{'aria-label':text('vision_live_events')}}, [eventTitle, eventRows]);
-  const options = createLiveOptions(doc, target, button);
+  const options = createLiveOptions(doc, target, button, style => root.setAttribute('data-instruments', style));
   let eventSignature = '';
   let teslaMode = false, priorTeslaTools = null;
   function setTeslaMode(value) {
     if (teslaMode === value) return;
     teslaMode = value;
+    if (teslaMode) options.update(false);
     if (value) {
       priorTeslaTools = {toolsVisible, eventsVisible};
       eventsVisible = false;

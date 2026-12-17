@@ -574,6 +574,17 @@
         <div id="carrotStage" class="carrot-stage" data-drive-workspace-slot="primary">
         <canvas id="carrotAmbientCanvas" class="carrot-stage__ambient" aria-hidden="true"></canvas>
         <div id="carrotReplayViewport" class="carrot-stage__replayViewport" aria-hidden="true"></div>
+        <svg width="0" height="0" aria-hidden="true" focusable="false" style="position:absolute">
+          <defs>
+            <filter id="live-camera-bright" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
+              <feComponentTransfer>
+                <feFuncR type="gamma" amplitude="1" exponent="0.70" offset="0"/>
+                <feFuncG type="gamma" amplitude="1" exponent="0.70" offset="0"/>
+                <feFuncB type="gamma" amplitude="1" exponent="0.70" offset="0"/>
+              </feComponentTransfer>
+            </filter>
+          </defs>
+        </svg>
         <video id="carrotRoadVideo" class="carrot-stage__video" autoplay playsinline muted disablepictureinpicture></video>
         <canvas id="carrotLastFrameCanvas" class="carrot-stage__videoHold" aria-hidden="true"></canvas>
         <canvas id="carrotPerformanceCanvas" class="carrot-stage__canvas carrot-stage__canvas--performance" aria-hidden="true"></canvas>

@@ -10,6 +10,7 @@ from typing import NamedTuple
 from openpilot.selfdrive.carrot.server.config import CARROT_WEB_SETTINGS_PATH, WEB_DIR
 from openpilot.selfdrive.controls.radar_constants import RADAR_TO_CAMERA
 from openpilot.selfdrive.ui.driving_intent import corner_observations, driving_intent, parking_sectors
+from openpilot.selfdrive.ui.onroad.lane_change_path import LaneChangePath
 from openpilot.selfdrive.ui.onroad.scene_radar_classes import RadarClasses
 from openpilot.selfdrive.ui.onroad.scene_road_paint import WHITE, YELLOW, LaneChangeMarkings, changing_lanes, current_paint, lane_change_paint, read_paint
 from openpilot.selfdrive.ui.onroad.scene_signals import SignalDirection
@@ -179,14 +180,8 @@ def ego_lamps(car):
 
 
 # Half width, height and full length are icon dimensions, not size measurements.
-UNCLASSIFIED_BOX = (
-  (((-1., -.76), (-1., -.18), (-.83, 0.), (.83, 0.), (1., -.18), (1., -.76)), 0xB0BECA),
-  (((-1., -.76), (1., -.76), (.76, -1.18), (.61, -1.25), (-.61, -1.25), (-.76, -1.18)), 0xE5EBEF),
-)
-
-
 TRAFFIC_STYLE = {
-  'car': (0.88, 1.35, 3.8, 0x72BDCF),
+  'car': (0.88, 1.35, 3.8, 0xA5B2BD),
   'van': (1.0, 1.95, 4.65, 0x9CBFD0),
   'truck': (1.2, 2.6, 5.5, 0x94B9DA),
   'bus': (1.2, 2.65, 6.0, 0x70C8AC),
@@ -236,7 +231,7 @@ def draw_detected(face, kind, z, x, heading, size, camera_z, *, volume=False):
       if kind == 'bus':
         symbol([(-width*.08, height*.53), (width*.08, height*.53), (width*.08, height), (-width*.08, height)], color)
     return
-  pose = heading if heading is not None else .55  # illustrative oblique pose for a stationary icon
+  pose = heading if heading is not None else (.55 if kind in ('motorcycle', 'bicycle') else 0.)
   c, s = cos(pose), sin(pose)
 
   def oriented(points, paint):
@@ -261,7 +256,10 @@ def draw_detected(face, kind, z, x, heading, size, camera_z, *, volume=False):
 
   if kind == 'car':
     shell(0.12 * size, height * 0.56, width, half, width, half, color)
-    shell(height * 0.56, height, width * 0.87, half * 0.72, width * 0.68, half * 0.45, 0x607985)
+    shell(height * 0.56, height, width * 0.87, half * 0.72, width * 0.68, half * 0.45, 0x526374)
+    oriented([(a*width, b*half, height+.005) for a,b in ((-.65,-.44),(.65,-.44),(.65,.44),(-.65,.44))], tint(0xCED6DD))
+    for sign in (-1, 1):
+      oriented([(a*width, -half, h*height) for a,h in ((sign*.52,.39),(sign*.94,.39),(sign*.94,.48),(sign*.52,.48))], tint(0x893B41))
   elif kind == 'van':
     shell(0.12 * size, height * 0.55, width, half, width, half, color)
     shell(height * 0.55, height, width, half, width * 0.88, half * 0.80, 0x819BA9)
@@ -321,8 +319,7 @@ SIGNAL_COLORS = {'red': 0xFF514C, 'yellow': 0xFFD64D, 'green': 0x51E7A2}
 
 
 def draw_signal_direction(faces, rect, style, marker):
-  # A fixed-size viewfinder symbol carries direction only. Omit the shaded
-  # sides and perspective scaling reserved for a localized 3-D housing.
+  # Project the same housing at fixed scale when distance is unknown.
   if marker.reference == 'bearing':
     u = .435 + .74*marker.x + style['vehicle_x']/100
     elevation = 740*marker.y/450
@@ -339,22 +336,12 @@ def draw_signal_direction(faces, rect, style, marker):
   cx = rect.x + min(max(u*rect.width, (w+1)*unit), rect.width-(w+1)*unit)
   cy = rect.y + min(max(v*rect.height, (h+1)*unit), rect.height-(h+1)*unit)
 
-  def polygon(points, color):
-    vertices = rl.ffi.new("Vector2[]", [(cx+x*unit, cy-y*unit) for x, y in points])
-    faces.append((vertices, tint(color)))
+  def orthographic(_layer, points, color):
+    vertices = rl.ffi.new("Vector2[]", [(cx+(x-.22*z)*unit, cy-(y+.12*z)*unit) for x, z, y in points])
+    faces.append((vertices, color))
 
-  polygon([(-w,-h), (w,-h), (w,h), (-w,h)], 0x283744)
-  for sx in (-1, 1):
-    for sy in (-1, 1):
-      x, y = sx*(w+.25), sy*(h+.25)
-      for dx, dy in ((.56,.18), (.18,.56)):
-        x1, x2 = sorted((x, x-sx*dx))
-        y1, y2 = sorted((y, y-sy*dy))
-        polygon([(x1,y1), (x2,y1), (x2,y2), (x1,y2)], 0xA2BDC9)
-  lit = min(2, int(marker.fraction*3)) if marker.color in SIGNAL_COLORS else -1
-  for i in range(3):
-    bx, by = (i-1, 0.) if marker.horizontal else (0., 1-i)
-    polygon([(bx+.42*a, by+.42*b) for a,b in SIGNAL_DISC], SIGNAL_COLORS[marker.color] if i == lit else 0x566772)
+  # Local model coordinates only. No world range is assigned to this head.
+  draw_signal_head(orthographic, 0., 0., 0., marker.horizontal, marker.color, marker.fraction, -50.)
 
 
 class RealityScene:
@@ -367,7 +354,9 @@ class RealityScene:
     self.paint_packet = (0, ())
     self.paint = ()
     self.lane_markings = LaneChangeMarkings()
+    self.lane_change_path = LaneChangePath()
     self.lane_session = None
+    self.zoom = 1.
     self.radar_classes = RadarClasses()
     self.scene_exposure = None
     self.font = font
@@ -383,6 +372,8 @@ class RealityScene:
     self.geometry_guard = None
     self.objects = self.junction = self.unplaced = self.cells = ()
     self.signals = ()
+    self.signal_hint = None
+    self.hint_until = 0.
     self.next_objects = 0.
     self.corners = ()
     self.corner_sides = (False, False)
@@ -431,7 +422,10 @@ class RealityScene:
     rear = rear_points(sm["carState"] if car_ok else None, sm["radarState"] if radar_ok else None, self.corners)
     close_view = self.compact_chase and not model_only
     if self.lane_session != state.started_frame:
+      if self.lane_session is not None:
+        self.next_objects = 0.
       self.lane_markings = LaneChangeMarkings()
+      self.lane_change_path = LaneChangePath()
       self.lane_session = state.started_frame
       self.radar_classes = RadarClasses()
       self.scene_exposure = None
@@ -443,21 +437,22 @@ class RealityScene:
       if lane_time > 0 and 0 <= now - lane_time < .35 and abs(sm.logMonoTime["modelV2"] * 1e-9 - lane_time) < .2:
         lane_codes = (None, car.leftLaneLine, car.rightLaneLine, None)
     if now >= self.next_objects:
-      from openpilot.selfdrive.ui.onroad.scene_objects import read_scene
+      from openpilot.selfdrive.ui.onroad.scene_objects import read_scene, signal_hint
       from openpilot.selfdrive.ui.onroad.scene_occupancy import read_cells
-      if close_view:
-        self.objects, self.junction, self.unplaced, self.signals, self.scene_exposure = read_scene(now, include_signals=True, with_stamp=True)
-      else:
-        self.objects, self.junction, self.unplaced = read_scene(now)
-        self.signals = ()
+      self.objects, self.junction, self.unplaced, self.signals, self.scene_exposure = read_scene(now, include_signals=True, with_stamp=True)
+      self.signal_hint, ttl = signal_hint(sm, now, state.started_frame)
+      self.hint_until = now + ttl/1000
       self.cells = () if close_view else read_cells(now)
       self.paint_packet = read_paint() if close_view and model_ok else (0, ())
       self.next_objects = now + .1
+    if now >= self.hint_until:
+      self.signal_hint = None
     if self.signals:
       stopped = car_ok and sm["carState"].standstill and abs(sm["carState"].vEgo) < .1
       if not stopped:
         driving = car_ok and sm["carState"].gearShifter == 'drive'
-        self.signals = tuple(row for row in self.signals if not isinstance(row, SignalDirection) or (driving and row.reference == 'bearing'))
+        self.signals = tuple(row for row in self.signals if not isinstance(row, SignalDirection) or
+                             row.reference == 'hud' or (driving and row.reference == 'bearing'))
     self.paint = current_paint(self.paint_packet, sm["modelV2"].timestampEof) if close_view and model_ok else ()
     self.update_appearance(now)
     if not model_only and self.vehicle_texture is None:
@@ -474,8 +469,8 @@ class RealityScene:
     detailed = bool(model_ok and car_ok and not model_only and not getattr(state, 'device_scene_eco', False)
                     and getattr(state, 'egpu_label', None) and getattr(getattr(state, 'model_transition', None), 'current', None) == 'usbGpu')
     # Drop expired sources and reflect lamp/view/viewport transitions immediately.
-    guard = (model_only, model_ok, radar_ok, car_ok, lamps, self.objects, class_keys, self.junction, self.cells, self.signals, self.ego_art,
-             self.ego_scale, rect.x, rect.y, rect.width, rect.height, state.started_frame, len(rear), bool(self.corners), lane_codes, self.paint, detailed)
+    guard = (model_only, model_ok, radar_ok, car_ok, lamps, self.objects, class_keys, self.junction, self.cells, self.signals, self.signal_hint, self.ego_art,
+             self.ego_scale, self.zoom, rect.x, rect.y, rect.width, rect.height, state.started_frame, len(rear), bool(self.corners), lane_codes, self.paint, detailed)
     key = (sm.recv_frame["modelV2"] if model_ok else -1, sm.recv_frame["radarState"] if radar_ok else -1, rear, frame, setback)
     period = 1 / (12 if getattr(state, "device_scene_eco", False) else 20)
     if guard != self.geometry_guard or (key != self.key and now - self.last_geometry >= period):
@@ -512,10 +507,11 @@ class RealityScene:
         from openpilot.system.ui.lib.text_measure import measure_text_cached
         font = max(10, int(rect.height * .025))
         occupied = []
+        camera_z, camera_height = self.chase_camera(rect, self.rendered_setback)
         for kind, z, x, *_ in sorted(self.objects, key=lambda obj: obj[1]):
-          scale = 740 / (z + 8 + self.rendered_setback)
+          scale = 740 / (z - camera_z)
           px = rect.x + rect.width * ((435 + x * scale) / 1000 + self.style["vehicle_x"] / 100)
-          py = rect.y + rect.height * ((118 + 2.2 * scale) / 450 + self.style["vehicle_y"] / 100) - font * 1.4
+          py = rect.y + rect.height * ((118 + (camera_height - 1.8) * scale) / 450 + self.style["vehicle_y"] / 100) - font * 1.4
           name = self.translate(kind)
           width = int(measure_text_cached(face_font, name, font).x)
           if (rect.x <= px - width/2 and px + width/2 <= rect.x + rect.width and rect.y <= py < rect.y + rect.height - font
@@ -572,6 +568,19 @@ class RealityScene:
             rl.Rectangle(rect.x + rect.width * side, rect.y + rect.height * 0.42, rect.width * 0.012, rect.height * 0.13), tint(0xFFB54E)
           )
 
+  def chase_camera(self, rect, setback):
+    # Dolly towards the ego sprite's centre, keeping its screen anchor stable.
+    # At high magnification lift the framing just enough to keep its bumper visible.
+    if self.zoom == 1. or self.compact_chase:
+      return -8 - setback, 4.
+    depth = 9.3 + setback
+    length, _, height = self.ego_scale
+    half = 1.3 * (.75 * height + .25 * length) * self.style['vehicle_size']/100 * 200/256
+    half *= rect.width * .45 / max(1., rect.height)
+    camera_height = half + (4. - half)/self.zoom
+    limit = (450*(.97-self.style['vehicle_y']/100)-118)*depth/(740*self.zoom)
+    return 1.3-depth/self.zoom, min(camera_height, limit)
+
   def geometry(self, rect, model, radar, car_ok=False, lamps=(False, False, False), rear=(), objects=(), model_only=False, *, setback=None,
                lane_codes=(), detailed=False):
     v = self.style
@@ -584,13 +593,13 @@ class RealityScene:
     # Standalone snapshots frame their observations. The live view supplies its session framing.
     if setback is None:
       setback = self.COMPACT_SETBACK if close_view else rear_setback(rear)
-    camera_z = -8 - setback
+    camera_z, camera_height = self.chase_camera(rect, setback)
     near_z = camera_z + 1.0
 
     def screen_xy(layer, x, z, height):
       scale = 740 / (z - camera_z)
       return (rect.x + rect.width * ((435 + x * scale) / 1000 + v[layer + '_x'] / 100),
-              rect.y + rect.height * ((118 + (4 - height) * scale) / 450 + v[layer + '_y'] / 100))
+              rect.y + rect.height * ((118 + (camera_height - height) * scale) / 450 + v[layer + '_y'] / 100))
 
     def project(layer, x, z, height):
       return rl.Vector2(*screen_xy(layer, x, z, height))
@@ -712,11 +721,20 @@ class RealityScene:
       for edge, std in zip(getattr(model, "roadEdges", ()), getattr(model, "roadEdgeStds", ())):
         if 0 <= std < 0.5:
           ribbon("lane", zip(edge.x, edge.y), 0.09, 85)
-      ribbon("path", zip(model.position.x, model.position.y), 1.65, 132)
+      source_y = model.position.y
+      path_y = self.lane_change_path.lateral(model, model.position.x, source_y)
+      ribbon("path", zip(model.position.x, path_y, strict=False), 1.65, 132)
+      if path_y is not source_y:
+        width = .72 * v['path_size'] / 100
+        for tip in np.arange(3 + (getattr(model, 'frameId', 0) % 20)*.175, min(46., model.position.x[-1]), 3.5):
+          front, back = np.interp([tip, tip-1], model.position.x, path_y)
+          for dx in (-width, width):
+            face('path', [(front, tip, .04), (back+dx, tip-1, .04), (back+dx, tip-1.55, .04),
+                          ((front+back)/2, tip-.55, .04)], tint(0xB7ECFF, alpha=190))
       if detailed:
         # Both edges stay inside the existing projected path band.
         for side in (-1, 1):
-          ribbon('path', zip(model.position.x, model.position.y), .065, 175, 0xAEF3EA, side * .79 * v['path_size'] / 100)
+          ribbon('path', zip(model.position.x, path_y, strict=False), .065, 175, 0xAEF3EA, side * .79 * v['path_size'] / 100)
       for i, (line, prob) in enumerate(zip(model.laneLines, model.laneLineProbs)):
         weak = i in continued
         if not prob > .5 and not weak:
@@ -777,38 +795,21 @@ class RealityScene:
           if len(motion) < 2:
             d, y = match[0] + RADAR_TO_CAMERA, match[1]
         classified.append((kind, d, y, *motion))
-      # Class information has already matched camera and radar. Draw one neutral
-      # marker at each resulting ground contact, independent of its class.
-      objects = ()
+      objects = classified
       vehicles = [(z, x) for z, x, _ in available if z >= 0]
-      vehicles.extend((d - RADAR_TO_CAMERA, y) for _, d, y, *_ in classified)
       rear = ()
     elif objects:
       vehicles = [(d, y) for d, y in vehicles if not any(abs(d + RADAR_TO_CAMERA - od) < 2 and abs(y - oy) < 1.2 for _, od, oy, *_ in objects)]
-    # A neutral box marks an unclassified return. Its bottom center is the
-    # measured ground point. The symmetric symbol conveys no vehicle heading.
-    for z, x in sorted(chain(vehicles, rear), reverse=True):
-      camera_distance = z + RADAR_TO_CAMERA
-      if not (isfinite(x) and isfinite(z) and camera_distance >= near_z):
-        continue
-      anchor = project('vehicle', x, camera_distance, 0)
-      half_width = min(rect.height * .025, rect.width * .80 * 740 / (1000 * (camera_distance - camera_z)),
-                       anchor.x - rect.x, rect.x + rect.width - anchor.x, (anchor.y - rect.y) / 1.25)
-      if half_width <= 0 or anchor.y > rect.y + rect.height:
-        continue
-      start = len(faces)
-      for outline, shade in UNCLASSIFIED_BOX:
-        vertices = rl.ffi.new("Vector2[]", [(anchor.x + u * half_width, anchor.y + v * half_width) for u, v in outline])
-        faces.append((vertices, tint(shade)))
-      preserve_front_icon(start, z, x)
-
-    # Far-to-near compositing for the classified bodies, occupied cells and ego.
+    # Keep semantic labels for camera matches. Radar-only returns use a
+    # generic car at the measured position, without assigning a sensor class.
     actors = [(kind, z, x, motion[0] if motion else None) for kind, z, x, *motion in objects]
-    if close_view:
-      for signal in self.signals:
-        if not isinstance(signal, SignalDirection):
-          z, x, *attributes = signal
-          actors.append(('signal', z, x, attributes))
+    actors.extend(('car', z + RADAR_TO_CAMERA, x, None) for z, x in chain(vehicles, rear)
+                  if isfinite(x) and isfinite(z) and z + RADAR_TO_CAMERA >= near_z)
+    signals = () if model_only else self.signals
+    for signal in signals:
+      if not isinstance(signal, SignalDirection):
+        z, x, *attributes = signal
+        actors.append(('signal', z, x, attributes))
     if not close_view:
       actors.extend(('occupancy', z, x, up) for z, x, up in self.cells)
     if car_ok:
@@ -825,7 +826,7 @@ class RealityScene:
         continue
       if kind != 'ego':
         start = len(faces)
-        draw_detected(face, kind, z, x, attribute, v["vehicle_size"] / 100, camera_z, volume=close_view)
+        draw_detected(face, kind, z, x, attribute, v["vehicle_size"] / 100, camera_z, volume=not model_only)
         if z > ego_z:  # Closer classified actors already draw after ego.
           preserve_front_icon(start, z - RADAR_TO_CAMERA, x)
         continue
@@ -881,10 +882,11 @@ class RealityScene:
           if indicator:
             panel([(sign * a, 0, h) for a, h in ((0.73, 0.52), (0.92, 0.52), (0.92, 0.69), (0.73, 0.69))], tint(0xFFB020))
             panel([(sign * a, 2.35, h) for a, h in ((0.88, 0.94), (1.09, 0.94), (1.09, 1.04), (0.88, 1.04))], tint(0xFFB020))
-    if close_view:
-      for signal in self.signals:
-        if isinstance(signal, SignalDirection):
-          draw_signal_direction(faces, rect, v, signal)
+    for signal in signals:
+      if isinstance(signal, SignalDirection):
+        draw_signal_direction(faces, rect, v, signal)
+    if not model_only and not signals and self.signal_hint:
+      draw_signal_direction(faces, rect, v, SignalDirection('hud', .5, .17, *self.signal_hint))
     return faces
 
   def update_map(self, state, now, *, split=False):
@@ -965,7 +967,7 @@ def lead_distance(state, now):
   return None
 
 
-def draw_scene_instruments(rect, state, layout):
+def draw_scene_instruments(rect, state, layout, *, reserve_signals=False):
   from openpilot.selfdrive.ui.device_design import caption
   from openpilot.system.ui.lib.multilang import tr
 
@@ -1027,6 +1029,9 @@ def draw_scene_instruments(rect, state, layout):
       from openpilot.selfdrive.ui.device_design import compact_stack
       box = compact_stack(rect)[0]
       box.height = h * len(cues) + 6
+    elif reserve_signals:
+      # Leave the space above the forward lanes clear, including at maximum zoom.
+      box = rl.Rectangle(rect.x + rect.width*.025, rect.y + rect.height*.025, rect.width*.36, h * len(cues) + 6)
     else:
       box = rl.Rectangle(rect.x + rect.width*.245, rect.y + rect.height*.025, rect.width*.45, h * len(cues) + 6)
     rl.draw_rectangle_rounded(box, .15, 4, tint(0x081421, alpha=242))

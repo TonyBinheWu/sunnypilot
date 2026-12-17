@@ -1,4 +1,5 @@
 const LONG_PLAN_SOURCE_LEAD1 = 2;
+const RADAR_TO_CAMERA = 1.52;
 
 function finiteNumber(value, fallback = 0) {
   const number = Number(value);
@@ -12,7 +13,21 @@ export function createRoadOverlayLeadModel(options = {}) {
     const lead = Array.isArray(model?.leadsV3) ? model.leadsV3[0] : null;
     const prob = finiteNumber(lead?.prob, 0);
     const distance = finiteNumber(lead?.x?.[0], 0);
-    return prob > 0.5 && distance > 0 ? Math.max(0, distance - 1.52) : 0;
+    return prob > 0.5 && distance > 0 ? Math.max(0, distance - RADAR_TO_CAMERA) : 0;
+  }
+
+  // Radar supplies range. Use the camera lateral estimate only when the two
+  // observations agree closely, so a neighboring car cannot pull the box away.
+  function alignedLateral(vision, distance, radarY) {
+    const x = Array.isArray(vision?.x) ? vision.x[0] : vision?.x;
+    const y = Array.isArray(vision?.y) ? vision.y[0] : vision?.y;
+    // Allow about two degrees of bearing error at range, capped below an
+    // adjacent lane even for very distant targets.
+    const lateralGate = Math.min(1.5, Math.max(.65, .035 * distance));
+    if (!(vision?.prob >= .8) || !Number.isFinite(x) || !Number.isFinite(y) ||
+        Math.abs(x - RADAR_TO_CAMERA - distance) > Math.max(2, distance * .1) ||
+        Math.abs(y - radarY) > lateralGate) return radarY;
+    return y;
   }
 
   function resolveLeadState(overlayState, hudState) {
@@ -106,6 +121,7 @@ export function createRoadOverlayLeadModel(options = {}) {
 
   return Object.freeze({
     getPrimaryVisionDistance,
+    alignedLateral,
     resolveLeadState,
     getDistanceBadgeTextColor,
     getPathStatusText,

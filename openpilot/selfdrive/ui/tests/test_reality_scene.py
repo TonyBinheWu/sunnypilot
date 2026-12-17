@@ -175,17 +175,17 @@ def test_follow_to_stop_keeps_one_visible_front_icon_through_sensor_handoff(devi
   for camera, fused in ((model, radar), (model, None), (None, radar)):
     faces = scene.geometry(rect, camera, fused, car_ok=True, lamps=(True, False, False))
     # The close lead is composited above ego, with brake lamps still independently visible.
-    assert isinstance(faces[0], VehicleStamp) and len(faces) == 6
-    assert [face[1].r for face in faces[1:3]] == [0xB0, 0xE5]
-    assert all((color.r, color.g, color.b) == (255, 52, 52) for _, color in faces[3:])
-    projections.append([axis for vertices, _ in faces[1:3] for p in vertices for axis in (p.x, p.y)])
+    assert isinstance(faces[0], VehicleStamp)
+    assert sum(color.r == 0xCE for _, color in faces[1:-3]) == 1  # one roof
+    assert all((color.r, color.g, color.b) == (255, 52, 52) for _, color in faces[-3:])
+    projections.append([axis for vertices, _ in faces[1:-3] for p in vertices for axis in (p.x, p.y)])
   assert projections[1] == pytest.approx(projections[0], abs=1e-4)
   assert projections[2] == pytest.approx(projections[0], abs=1e-4)
 
-  # A fresh camera classification replaces the box at the same ground point.
+  # A fresh camera classification must not add a second vehicle.
   typed = scene.geometry(rect, model, radar, True, objects=[('car', 3.4 + RADAR_TO_CAMERA, 0., None)])
-  assert isinstance(typed[0], VehicleStamp) and len(typed) == 3
-  assert all(color.r not in (0xB0, 0xE5) for _, color in typed[1:])
+  assert isinstance(typed[0], VehicleStamp)
+  assert [axis for vertices, _ in typed[1:] for p in vertices for axis in (p.x, p.y)] == pytest.approx(projections[0], abs=1e-4)
   # The real lead pulling away updates immediately. Missing observations clear it.
   radar.leadOne.dRel = 28.
   far = scene.geometry(rect, None, radar, True)
@@ -249,7 +249,7 @@ def test_live_view_holds_lead_position_when_rear_radar_drops_out(monkeypatch):
     scene.draw(rl.Rectangle(0, 0, 476, 240), state)
     # The front return sits to the right of this independently measured left rear.
     boxes = [vertices for item in scene.faces if not isinstance(item, reality_scene.VehicleStamp)
-             for vertices, color in (item,) if color.r == 0xB0]
+             for vertices, color in (item,) if color.r == 0xCE]
     centers = [sum(p.x for p in vertices) / len(vertices) for vertices in boxes]
     return boxes[centers.index(max(centers))][0].y if centers else None
 
@@ -265,7 +265,7 @@ def test_live_view_holds_lead_position_when_rear_radar_drops_out(monkeypatch):
 
 
 @pytest.mark.parametrize('device,width,height', [('c4', 476, 240), ('c3x', 1600, 1000)])
-def test_unclassified_ground_returns_stay_at_measured_positions_behind_ego_art(device, width, height):
+def test_radar_vehicle_models_preserve_measured_position_and_depth_order(device, width, height):
   from openpilot.selfdrive.ui.onroad.reality_scene import VehicleStamp, rear_points, rear_setback
 
   scene = RealityScene(defaults()['devices'][device])
@@ -278,17 +278,17 @@ def test_unclassified_ground_returns_stay_at_measured_positions_behind_ego_art(d
   assert rear == ((-4.0, -3.2), (-4.0, 3.2))
   scene.corners = ((1.2, -1.35), (32, 3.2))
   faces = scene.geometry(rect, None, None, car_ok=True, rear=rear)
-  assert len(faces) == 9 and isinstance(faces[-1], VehicleStamp)
-  for i, (z, x) in enumerate(sorted((*scene.corners, *rear), reverse=True)):
-    vertices = [p for corners, _ in faces[i*2:i*2+2] for p in corners]
-    xs, ys = [p.x for p in vertices], [p.y for p in vertices]
+  stamps = [i for i, item in enumerate(faces) if isinstance(item, VehicleStamp)]
+  assert len(stamps) == 1
+  roofs = [(i, vertices) for i, item in enumerate(faces) if not isinstance(item, VehicleStamp)
+           for vertices, color in (item,) if color.r == 0xCE]
+  assert len(roofs) == 4
+  for (index, vertices), (z, x) in zip(roofs, sorted((*scene.corners, *rear), key=lambda p: -p[0]), strict=True):
+    assert (index < stamps[0]) == (z + RADAR_TO_CAMERA > 1.3)
     depth = z + RADAR_TO_CAMERA + 8 + rear_setback(rear)
-    assert (min(xs) + max(xs)) / 2 == pytest.approx(rect.x + width * (435 + x * 740 / depth) / 1000)
-    assert max(ys) == pytest.approx(rect.y + height * (118 + 4 * 740 / depth) / 450)
-    assert max(xs) - min(xs) <= height * .05 + .001
-    assert max(ys) - min(ys) <= height * .03125 + .001
-    front, roof = faces[i*2:i*2+2]
-    assert len(front[0]) == len(roof[0]) == 6 and roof[1].r > front[1].r
+    center_x = rect.x + width * (435 + x * 740 / depth) / 1000
+    assert min(p.x for p in vertices) < center_x < max(p.x for p in vertices)
+    assert all(math.isfinite(p.y) for p in vertices)
 
 
 def test_blindspot_flags_and_invalid_ranges_do_not_create_ground_returns():
@@ -427,7 +427,8 @@ def test_dynamic_scene_crossing_traffic_unknown_leads_and_elevated_occupancy():
     # A measured point with no class/heading must not acquire the ego's rear-facing stamp.
     scene.corners = ((20.0, 0.0),)
     plain = scene.geometry(rect, None, None, car_ok=True)
-    assert len(plain) == 3 and sum(isinstance(f, VehicleStamp) for f in plain) == 1
+    assert sum(isinstance(f, VehicleStamp) for f in plain) == 1
+    assert sum(c.r == 0xCE for _, c in plain[:-1]) == 1
 
     # The camera classification subsumes the co-located corner point. Check the
     # projection actually puts the tip of the travel arrow on the side of travel.
@@ -444,7 +445,7 @@ def test_dynamic_scene_crossing_traffic_unknown_leads_and_elevated_occupancy():
       scene.corners = ()
       assert len(crossing(h)) == len(cue)
     unknown = crossing(None)
-    assert len(unknown) == 2
+    assert len(unknown) == len(cue) - 2  # body without a motion arrow
     scene.cells = ((20.0, 2.0, 1.0),)
     low = scene.geometry(rect, None, None)
     scene.cells = ((20.0, 2.0, 2.0),)
@@ -463,7 +464,7 @@ def test_native_dynamic_mode_reads_observations_and_clears_stale_packet(monkeypa
   for i in range(6):
     row = tracker.update([('car', 20.0, -2 + i * 0.7)], 9 + i * 0.2, (0, 0))[0]
   assert row[3] is not None
-  monkeypatch.setattr(scene_objects, 'read_scene', lambda stamp, **_: ((row,), (), ()) if stamp < 10.5 else ((), (), ()))
+  monkeypatch.setattr(scene_objects, 'read_scene', lambda stamp, **_: ((row,), (), (), (), stamp) if stamp < 10.5 else ((), (), (), (), None))
   occupancy = Obj(read_cells=lambda stamp: ((21.0, -3.0, 1.0),) if stamp < 10.5 else ())
   monkeypatch.setitem(sys.modules, 'openpilot.selfdrive.ui.onroad.scene_occupancy', occupancy)
   monkeypatch.setattr(reality_scene.time, 'monotonic', lambda: now[0])

@@ -1850,7 +1850,10 @@ window.HomeDrive = (() => {
     const topReserve = Math.max(200.0 * uiScale, 96.0);
     const bottomReserve = Math.max(80.0 * uiScale, 42.0);
     const sideReserve = Math.max(350.0 * uiScale, 120.0);
-    const topMargin = Math.max(topReserve, visibleRect.top + 6 * uiScale);
+    // Keep a projected live box on the car, including on hills and bends.
+    // Path-only status labels and the classic HUD retain their larger reserves.
+    const fitVehicle = window.CarrotCockpitLiveOptions && transform;
+    const topMargin = Math.max(fitVehicle ? 0 : topReserve, visibleRect.top + 6 * uiScale);
 
     // C3 base: maxCenterY = fb_h - 80
     let maxCenterY = videoHeight - bottomReserve;
@@ -1869,7 +1872,7 @@ window.HomeDrive = (() => {
 
     // Preserve the native side reserve when space allows, but keep a usable
     // center lane in aggressively cropped/portrait replay viewports.
-    const sideInset = Math.min(sideReserve, Math.max(0, visibleRect.width * 0.28));
+    const sideInset = fitVehicle ? 0 : Math.min(sideReserve, Math.max(0, visibleRect.width * 0.28));
     const minCenterX = visibleRect.left + sideInset;
     const maxCenterX = visibleRect.right - sideInset;
 
@@ -1885,22 +1888,34 @@ window.HomeDrive = (() => {
     };
   }
 
+  // In cockpit Live View, project a passenger-car footprint instead of using
+  // the large minimum size reserved for the classic distance display.
+  function leadFootprint(videoWidth, videoHeight) {
+    const scale = getLeadProjectionScale(videoWidth, videoHeight);
+    return window.CarrotCockpitLiveOptions
+      ? { halfWidth: 1, minWidth: 20 * scale, maxWidth: 800 * scale, pad: 3 * scale, bottom: 3 * scale }
+      : { halfWidth: 1.2, minWidth: 120 * scale, maxWidth: 800 * scale, pad: Math.max(10 * getLeadUiScale(videoWidth, videoHeight), 5), bottom: 0 };
+  }
+
   function projectLeadBox(lead, modelPath, calibTransform, videoWidth, videoHeight, slot = 0, stageWidth = videoWidth, stageHeight = videoHeight, transform = null, options = {}) {
     if (!lead?.status) return null;
     const distance = finiteNumber(lead.dRel, NaN);
     if (!Number.isFinite(distance) || distance <= 0) return null;
 
-    const yCenter = -finiteNumber(lead.yRel, 0);
+    const footprint = leadFootprint(videoWidth, videoHeight);
+    const radarY = -finiteNumber(lead.yRel, 0);
+    const yCenter = window.CarrotCockpitLiveOptions
+      ? roadOverlayLeadModel.alignedLateral(options.visionLead, distance, radarY) : radarY;
     const z = roadOverlayProjection.samplePathZ(modelPath, distance) + PATH_Z_OFFSET;
-    const left = projectPointPrecise(calibTransform, distance, yCenter - 1.2, z);
-    const right = projectPointPrecise(calibTransform, distance, yCenter + 1.2, z);
+    const left = projectPointPrecise(calibTransform, distance, yCenter - footprint.halfWidth, z);
+    const right = projectPointPrecise(calibTransform, distance, yCenter + footprint.halfWidth, z);
     if (!left || !right) return null;
 
     const rawWidth = Math.abs(right.x - left.x);
     if (!Number.isFinite(rawWidth) || rawWidth <= 1) return null;
 
     const rawCenterX = (left.x + right.x) * 0.5;
-    const rawCenterY = (left.y + right.y) * 0.5;
+    const rawCenterY = (left.y + right.y) * 0.5 + footprint.bottom;
     const { minCenterX, maxCenterX, topMargin, maxCenterY, visibleRect } = getLeadBoxClampMargins(
       videoWidth,
       videoHeight,
@@ -1914,15 +1929,14 @@ window.HomeDrive = (() => {
     const _path_x = clamp(rawCenterX, minCenterX, maxCenterX);
     const _path_y = clamp(rawCenterY, topMargin, maxCenterY);
     const uiScale = getLeadUiScale(videoWidth, videoHeight);
-    const projectionScale = getLeadProjectionScale(videoWidth, videoHeight);
-    const sidePad = Math.max(10 * uiScale, 5);
+    const sidePad = footprint.pad;
     const horizontalWidthLimit = Math.max(
       1,
       2 * Math.max(0, Math.min(_path_x - visibleRect.left, visibleRect.right - _path_x) - sidePad),
     );
-    const verticalWidthLimit = Math.max(1, (maxCenterY - visibleRect.top) / 0.8);
-    const maxWidth = Math.max(1, Math.min(800 * projectionScale, horizontalWidthLimit, verticalWidthLimit));
-    const minWidth = Math.min(120 * projectionScale, maxWidth);
+    const verticalWidthLimit = Math.max(1, (maxCenterY - visibleRect.top - 2 * footprint.bottom) / 0.8);
+    const maxWidth = Math.max(1, Math.min(footprint.maxWidth, horizontalWidthLimit, verticalWidthLimit));
+    const minWidth = Math.min(footprint.minWidth, maxWidth);
     const _path_width = clamp(rawWidth, minWidth, maxWidth);
 
     // ── Step 2: Time-based EMA on clamped values ──
@@ -1943,7 +1957,7 @@ window.HomeDrive = (() => {
 
     // ── Step 3: Build box from smoothed values ──
     const width = Math.max(Math.trunc(clamp(path_fw, minWidth, maxWidth)), 1);
-    const height = Math.max(Math.trunc(width * 0.8), Math.round(12 * uiScale));
+    const height = Math.max(Math.trunc(width * 0.8 + 2 * footprint.bottom), Math.round(12 * uiScale));
     const safeMinX = visibleRect.left + sidePad + width * 0.5;
     const safeMaxX = visibleRect.right - sidePad - width * 0.5;
     const path_x = Math.trunc(safeMaxX >= safeMinX
@@ -1981,10 +1995,11 @@ window.HomeDrive = (() => {
     const distance = finiteNumber(lead.dRel, NaN);
     if (!Number.isFinite(distance) || distance <= 0) return null;
 
+    const footprint = leadFootprint(videoWidth, videoHeight);
     const yCenter = -finiteNumber(lead.yRel, 0);
     const z = roadOverlayProjection.samplePathZ(modelPath, distance) + PATH_Z_OFFSET;
-    const left = projectPointPrecise(calibTransform, distance, yCenter - 1.2, z);
-    const right = projectPointPrecise(calibTransform, distance, yCenter + 1.2, z);
+    const left = projectPointPrecise(calibTransform, distance, yCenter - footprint.halfWidth, z);
+    const right = projectPointPrecise(calibTransform, distance, yCenter + footprint.halfWidth, z);
     if (!left || !right) return null;
 
     const prev = leadTwoEmaState;
@@ -2013,23 +2028,22 @@ window.HomeDrive = (() => {
     const clampedCenterX = clamp((xl + xr) * 0.5, minCenterX, maxCenterX);
     const rawWidth = Math.max(xr - xl, 1);
     const uiScale = getLeadUiScale(videoWidth, videoHeight);
-    const projectionScale = getLeadProjectionScale(videoWidth, videoHeight);
-    const sidePad = Math.max(10 * uiScale, 5);
+    const sidePad = footprint.pad;
     const horizontalWidthLimit = Math.max(
       1,
       2 * Math.max(0, Math.min(clampedCenterX - visibleRect.left, visibleRect.right - clampedCenterX) - sidePad),
     );
-    const verticalWidthLimit = Math.max(1, (maxCenterY - visibleRect.top) / 0.8);
-    const maxWidth = Math.max(1, Math.min(800 * projectionScale, horizontalWidthLimit, verticalWidthLimit));
-    const minWidth = Math.min(120 * projectionScale, maxWidth);
+    const verticalWidthLimit = Math.max(1, (maxCenterY - visibleRect.top - 2 * footprint.bottom) / 0.8);
+    const maxWidth = Math.max(1, Math.min(footprint.maxWidth, horizontalWidthLimit, verticalWidthLimit));
+    const minWidth = Math.min(footprint.minWidth, maxWidth);
     const width = Math.max(Math.trunc(clamp(rawWidth, minWidth, maxWidth)), 1);
-    const height = Math.max(Math.trunc(width * 0.8), Math.round(12 * uiScale));
+    const height = Math.max(Math.trunc(width * 0.8 + 2 * footprint.bottom), Math.round(12 * uiScale));
     const safeMinX = visibleRect.left + sidePad + width * 0.5;
     const safeMaxX = visibleRect.right - sidePad - width * 0.5;
     const centerX = safeMaxX >= safeMinX
       ? clamp(clampedCenterX, safeMinX, safeMaxX)
       : visibleRect.left + visibleRect.width * 0.5;
-    const yInt = Math.trunc(clamp(y, Math.min(maxCenterY, Math.max(topMargin, visibleRect.top + height)), maxCenterY));
+    const yInt = Math.trunc(clamp(y + footprint.bottom, Math.min(maxCenterY, Math.max(topMargin, visibleRect.top + height)), maxCenterY));
     const xlInt = Math.trunc(centerX - width * 0.5);
     return {
       rect: {

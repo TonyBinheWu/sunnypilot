@@ -105,11 +105,16 @@ export function createRoadOverlayLeadRenderer(options = {}) {
     };
   }
 
+  function leadCornerRadius(rect, uiScale, primary) {
+    const radius = Math.max((primary ? 15 : 12) * uiScale, primary ? 7 : 6);
+    return globalThis.CarrotCockpitLiveOptions ? Math.min(radius, rect.height * .16) : radius;
+  }
+
   function drawLeadBoxCard(box, strokeColor, fillColor, primary = true) {
     if (!box?.rect || globalThis.CarrotCockpitLiveOptions?.lead === false) return;
     const { x, y, width, height } = box.rect;
     const uiScale = ui.getScale(box.videoWidth || baseCamera.width, box.videoHeight || baseCamera.height);
-    const radius = Math.max((primary ? 15 : 12) * uiScale, primary ? 7 : 6);
+    const radius = leadCornerRadius(box.rect, uiScale, primary);
     const strokeWidth = Math.max((primary ? 3.0 : 2.2) * uiScale, primary ? 1.7 : 1.3);
     ui.fillRoundedRect(context, x, y, width, height, radius, fillColor);
     ui.strokeRoundedRect(context, x, y, width, height, radius, strokeColor, strokeWidth);
@@ -127,7 +132,7 @@ export function createRoadOverlayLeadRenderer(options = {}) {
       y,
       width,
       height,
-      Math.max((primary ? 15 : 12) * uiScale, primary ? 7 : 6),
+      leadCornerRadius(box.rect, uiScale, primary),
       "rgba(0,0,0,1)",
     );
     context.restore();
@@ -324,6 +329,7 @@ export function createRoadOverlayLeadRenderer(options = {}) {
       stageHeight,
       transform,
       {
+        visionLead: sourceModel?.leadsV3?.[0],
         includeDistanceBadge: leadState?.showDistanceBadge !== false,
         includeStateText: Boolean(leadState?.text),
       },

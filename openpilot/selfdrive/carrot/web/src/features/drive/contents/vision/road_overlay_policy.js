@@ -1,3 +1,4 @@
+import { createLaneChangePath } from "./lane_change_path.js";
 import { DriveVisionHudModel } from "./hud_model.js";
 
 function finiteNumber(value, fallback = 0) {
@@ -18,9 +19,10 @@ export function createRoadOverlayPolicy(options = {}) {
   const hudModel = options.hudModel || DriveVisionHudModel;
   if (!hudModel?.isLaneMode || !hudModel?.isLongActive) return null;
 
+  const displayPath = createLaneChangePath();
+
   function resolve(overlayState, hudState, params = {}) {
-    // Geometry follows the actual planner result, never the requested mode
-    // alone. The HUD icon separately acknowledges requested/fallback state.
+    // Choose the active planner source before shaping the display ribbon.
     const laneModeState = hudModel.resolveLaneModeState?.(hudState);
     const laneMode = laneModeState?.pathActive ?? hudModel.isLaneMode(hudState);
     const model = overlayState?.modelV2 || null;
@@ -29,7 +31,7 @@ export function createRoadOverlayPolicy(options = {}) {
     const hasLanePath = Array.isArray(lanePath?.x) && lanePath.x.length > 2;
     const selectedPath = {
       model,
-      pathData: laneMode && hasLanePath ? lanePath : model?.position || null,
+      pathData: displayPath(model, laneMode && hasLanePath ? lanePath : model?.position || null),
       pathSource: laneMode && hasLanePath ? "lateralPlan" : "modelV2",
       laneMode,
     };

@@ -9,6 +9,7 @@ from openpilot.selfdrive.ui.carrot_param_cache import BorderParamSnapshot, Timed
 from openpilot.selfdrive.ui.ui_state import ui_state, UIStatus
 from openpilot.selfdrive.ui.onroad.alert_renderer import AlertRenderer
 from openpilot.selfdrive.ui.widgets.body_eyes import horizontal_swipe, is_tap
+from openpilot.selfdrive.ui.onroad.chase_zoom import ChaseZoom
 from openpilot.selfdrive.ui.onroad.driver_preview import DriverPreview
 from openpilot.selfdrive.ui.onroad.hud_renderer import HudRenderer
 from openpilot.selfdrive.ui.alpamayo_caption import AlpamayoCaption
@@ -56,6 +57,7 @@ class AugmentedRoadView(CameraView):
     self._content_rect = rl.Rectangle()
     self._suppress_camera_for_cluster = False
     self._selector = DrivingViewSelector(False)
+    self._zoom = ChaseZoom()
 
     self.model_renderer = ModelRenderer()
     self._render_diagnostics = RenderDiagnostics('ui')
@@ -152,6 +154,7 @@ class AugmentedRoadView(CameraView):
       if self._reality.style["scene_style"]:
         rail = road.width * .22
         road = rl.Rectangle(road.x+rail, road.y, road.width-rail, road.height)
+      self._reality.zoom = 1. if view == 2 else self._zoom.factor
       timing.call("model", self._reality.draw, road, ui_state, view == 2)
       model_ms = (time.monotonic() - _t) * 1000.
     elif view == -1 and not self._suppress_camera_for_cluster:
@@ -161,12 +164,15 @@ class AugmentedRoadView(CameraView):
       model_ms = (time.monotonic() - _t) * 1000.0
     _t = time.monotonic()
     self._hud_renderer.reality_hud = reality
+    self._hud_renderer.reserve_signals = reality and view != 2 and bool(self._reality.signals or self._reality.signal_hint)
     timing.call('hud', self._hud_renderer.render, self._content_rect)  # includes plot when enabled
     alert = self.alert_renderer.get_alert(ui_state.sm)
     if ui_state.started and alert is None and not self._suppress_camera_for_cluster:
       self._alpamayo_caption.draw(self._content_rect, ui_state)
     self._selector.draw(self._content_rect, view if view >= 0 else (0 if reality else 1),
                         ui_state.started and not self._suppress_camera_for_cluster and alert is None)
+    self._multi_touch = reality and view != 2 and ui_state.started and alert is None
+    self._zoom.draw(road if reality else self._content_rect, self._multi_touch)
     hud_ms = (time.monotonic() - _t) * 1000.0
     _t = time.monotonic()
     timing.call('alert', self.alert_renderer.render, self._content_rect)
@@ -202,7 +208,18 @@ class AugmentedRoadView(CameraView):
     self._pm.send('uiDebug', msg)
     timing.finish()
 
+  def _handle_mouse_event(self, event):
+    if self._zoom.event(event):
+      self._press_start = None
+      self._selector.cancelled = True
+
+  def hide_event(self):
+    self._zoom.clear()
+    super().hide_event()
+
   def _handle_mouse_press(self, pos):
+    if self._zoom.fingers:
+      return
     self._press_start = None if self._selector.begin(pos) or self._hud_renderer.user_interacting() else pos
 
   def close(self):

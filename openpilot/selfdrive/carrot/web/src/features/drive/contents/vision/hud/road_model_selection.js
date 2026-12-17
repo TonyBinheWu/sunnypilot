@@ -25,6 +25,7 @@ export function displayHeading(track) {
 }
 
 export function roadModelKind(track) {
+  if(track.nativeVehicleMarker && track.kind==='unknown')return 'sedan';
   if(track.origin==='device_scene'){
     if(track.kind==='bus' || track.kind==='truck')return track.kind;
     if(track.kind==='van')return 'mpv';

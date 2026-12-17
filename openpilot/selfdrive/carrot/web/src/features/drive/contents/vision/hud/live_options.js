@@ -4,10 +4,15 @@ import { createLiveYolo } from '../live_yolo.js';
 const storageKey = 'carrot.cockpit.live.overlays.v1';
 const paths = {default:'預設道路', rainbow:'彩虹道路', gravel:'碎石道路'};
 
+const cameraTones = {original:'C4 原始', bright:'C3X 明亮'};
+const instruments = {c3x:'C3X', c4:'C4', scifi:'科幻'};
+
 function readOptions(target) {
   let saved;
   try { saved = JSON.parse(target.localStorage.getItem(storageKey)); } catch {}
   return {
+    cameraTone: saved?.cameraTone === 'bright' ? 'bright' : 'original',
+    instruments: typeof saved?.instruments === 'string' && Object.hasOwn(instruments, saved.instruments) ? saved.instruments : 'scifi',
     lead: saved?.lead !== false,
     yolo: saved?.yolo === true,
     path: typeof saved?.path === 'string' && Object.hasOwn(paths, saved.path) ? saved.path :
@@ -15,7 +20,7 @@ function readOptions(target) {
   };
 }
 
-export function createLiveOptions(doc, target, button) {
+export function createLiveOptions(doc, target, button, applyInstruments) {
   const toggle = button(null, () => show(panel.hidden));
   toggle.className = 'clive-options-toggle';
   setText(toggle, '顯示設定');
@@ -26,14 +31,21 @@ export function createLiveOptions(doc, target, button) {
   const lead = button(null, () => change('lead', !prefs.lead), panel);
   const yolo = button(null, () => change('yolo', !prefs.yolo), panel);
   const status = el(doc, 'small');
-  panel.append(status, el(doc, 'strong', {text:'行駛路徑'}));
-  const choices = el(doc, 'div', {class:'clive-paths'});
-  const buttons = Object.entries(paths).map(([id, label]) => {
-    const item = button(null, () => change('path', id), choices);
-    setText(item, label);
-    return [id, item];
-  });
-  panel.appendChild(choices);
+  panel.appendChild(status);
+  function group(key, title, className, values) {
+    const row = el(doc, 'div', {class:className, attrs:{role:'group','aria-label':title}});
+    panel.append(el(doc, 'strong', {text:title}), row);
+    return Object.entries(values).map(([id, label]) => {
+      const item = button(null, () => change(key, id), row);
+      setText(item, label);
+      return [key, id, item];
+    });
+  }
+  const buttons = [
+    ...group('cameraTone', '攝影機亮度', 'clive-camera-tones', cameraTones),
+    ...group('instruments', '儀表樣式', 'clive-instruments', instruments),
+    ...group('path', '行駛路徑', 'clive-paths', paths),
+  ];
   const stream = createLiveYolo(doc, target, value => setText(status, value));
   let prefs;
   function show(open) {
@@ -52,7 +64,9 @@ export function createLiveOptions(doc, target, button) {
       node.setAttribute('aria-pressed', String(on));
       setText(node, label + (on ? '　開' : '　關'));
     }
-    for (const [id, item] of buttons) item.setAttribute('aria-pressed', String(id === prefs.path));
+    for (const [key, id, item] of buttons) item.setAttribute('aria-pressed', String(id === prefs[key]));
+    doc.body.dataset.liveCameraTone = prefs.cameraTone;
+    applyInstruments(prefs.instruments);
     if (!prefs.yolo) setText(status, '使用車機 YOLO，僅顯示同步的前鏡頭物件');
     stream.update(prefs.yolo);
   }
@@ -61,7 +75,11 @@ export function createLiveOptions(doc, target, button) {
     if (!active) {
       show(false);
       stream.stop();
-      if (prefs && target.CarrotCockpitLiveOptions === prefs) delete target.CarrotCockpitLiveOptions;
+      if (prefs && target.CarrotCockpitLiveOptions === prefs) {
+        delete target.CarrotCockpitLiveOptions;
+        delete doc.body.dataset.liveCameraTone;
+        applyInstruments('');
+      }
       return;
     }
     if (!prefs) prefs = readOptions(target);
@@ -84,7 +102,9 @@ export const LIVE_OPTIONS_CSS = `
 .clive-options button[aria-pressed=true]{color:#8affea;background:#153f3c;border-color:#58deca}
 .clive-options>button:first-child{float:right;width:64px}
 .clive-options>button:not(:first-child){width:100%;margin-top:6px}
-.clive-paths{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.clive-paths,.clive-instruments,.clive-camera-tones{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:6px}
+/* Touch only the displayed camera pixels, including the last presented frame. */
+body[data-cockpit-live=true][data-live-camera-tone=bright] #carrotStage :is(#carrotRoadVideo,#carrotLastFrameCanvas){filter:url("#live-camera-bright")}
 @media(max-width:660px){.clive-options{left:88px;width:calc(100% - 94px);padding:8px}.clive-options button{font-size:12px}}
 @container chud (max-height:290px){
   .clive-options{padding:6px;top:4px;max-height:calc(100% - 8px)}
