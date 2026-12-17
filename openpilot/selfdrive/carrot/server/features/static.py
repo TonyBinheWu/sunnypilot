@@ -325,12 +325,18 @@ async def handle_cockpit(request: web.Request) -> web.Response:
   return web.Response(text=html, content_type="text/html", headers={"Cache-Control": "no-store"})
 
 
+async def handle_sorento_mesh(request: web.Request) -> web.FileResponse:
+  # Older cockpit APKs intercept /assets/showroom/sorento.bin, including query strings.
+  return web.FileResponse(os.path.join(WEB_DIR, "assets", "showroom", "sorento.bin"), headers={"Cache-Control": "no-cache"})
+
+
 async def handle_model_y_preview(request: web.Request) -> web.FileResponse:
   return web.FileResponse(os.path.join(WEB_DIR, "previews", "model-y", "index.html"))
 
 
 def register(app: web.Application) -> None:
   app.router.add_get("/cockpit", handle_cockpit)
+  app.router.add_get("/cockpit/models/sorento.bin", handle_sorento_mesh)
   app.router.add_get("/previews/model-y/", handle_model_y_preview)
   app.router.add_get("/", handle_index)
   if os.path.isdir(TRAINING_ASSETS_DIR):

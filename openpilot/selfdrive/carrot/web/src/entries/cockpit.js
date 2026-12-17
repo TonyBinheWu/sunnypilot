@@ -855,8 +855,10 @@ function render(){
     const night=document.body.classList.contains('night');
     const road=freshModel?model:null;
     const liveCar=validCar?car:null;
+    const steer=liveCar&&skin.id==='sorento'
+      ? cockpitHudPayload(state,true,frameWindow?.CarrotHudDataBridge,intent)?.measuredRoadWheelDeg : null;
     kiaRenderer.render(frameWindow,traffic,road,liveCar,skin,lights,night,
-      frameWindow&&!replaying(frameWindow)?stamp:null,signalIndicators(intent));
+      frameWindow&&!replaying(frameWindow)?stamp:null,signalIndicators(intent),steer);
   }
   const c=$('scene'),r=previewBounds;
   if(!r.width||!r.height||visibleCore()==='vision'){vehicleParking.update(false);preview3d?.pause();return;}

@@ -11,6 +11,8 @@ import json
 import struct
 from pathlib import Path
 
+from sorento_rims import replace_rims
+
 import fast_simplification
 import numpy as np
 from scipy.spatial import cKDTree
@@ -430,6 +432,7 @@ def bake_pe(pieces, bones):
         keep &= ~inner
       bones[joint].extend(data[keep].tobytes())
   add_inserts(bones)
+  bones[0] = replace_rims(bones[0])
   return b''.join(bones), [len(b) // 30 for b in bones]
 
 

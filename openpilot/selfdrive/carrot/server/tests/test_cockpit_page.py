@@ -30,6 +30,23 @@ def test_missing_cockpit_page_has_explicit_update_failure(tmp_path, monkeypatch)
   assert '更新' in error.value.text
 
 
+def test_cockpit_sorento_fallback_serves_device_mesh(tmp_path, monkeypatch):
+  showroom = tmp_path / 'assets/showroom'
+  showroom.mkdir(parents=True)
+  (showroom / 'sorento.bin').write_bytes(b'updated chassis')
+  monkeypatch.setattr(static, 'WEB_DIR', str(tmp_path))
+
+  async def request_mesh():
+    app = web.Application()
+    static.register(app)
+    async with TestClient(TestServer(app)) as client:
+      mesh = await client.get('/cockpit/models/sorento.bin')
+      assert mesh.status == 200 and await mesh.read() == b'updated chassis'
+      assert mesh.headers['Cache-Control'] == 'no-cache'
+
+  asyncio.run(request_mesh())
+
+
 def test_vehicle_preview_entry_serves_html_modules_and_revalidates_mesh(tmp_path, monkeypatch):
   preview_dir = tmp_path / 'previews/model-y'
   preview_dir.mkdir(parents=True)

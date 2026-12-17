@@ -53,6 +53,46 @@ test('course marker reuses its layer and clears the direction when heading is ab
  assert.equal(icons.length,2);assert.match(icons[0],/rotate\(90deg\)/);assert.match(icons[1],/map-fix/);
  p.setView({position:null});await p.next();assert.ok(p.calls.some(c=>c[0]==='remove'));
 });
+async function courseAt(page,generated_at,lat,lng,bearing){
+ page.setView({generated_at,position:lat===null?null:{lat,lng,bearing},route_id:0});
+ await page.next();
+ const icon=page.calls.filter(c=>c[0]==='icon'||c[0]==='marker').at(-1)[1].html;
+ return icon.includes('map-fix')?null:Number(icon.match(/rotate\(([0-9.]+)deg\)/)[1]);
+}
+
+test('a stuck north reading follows observed travel in all four directions without an active route',async()=>{
+ const p=fixture();await settle();
+ assert.equal(await courseAt(p,100,25,121,0),0);
+ assert.equal(await courseAt(p,101,25,121.00015,0),90);
+ assert.equal(await courseAt(p,102,24.99985,121.00015,0),180);
+ assert.equal(await courseAt(p,103,24.99985,121,0),270);
+ assert.equal(await courseAt(p,104,25,121,0),0);
+ assert.equal(await courseAt(p,105,25,121.00015,49.5),49.5);
+ assert.equal(await courseAt(p,106,25,121.00015,0),0);
+});
+
+test('small steps accumulate, GPS jitter and duplicate samples do not redirect the marker',async()=>{
+ const p=fixture();await settle();
+ assert.equal(await courseAt(p,100,25,121,0),0);
+ assert.equal(await courseAt(p,101,25,121.00005,0),0);
+ assert.equal(await courseAt(p,102,25,121.0001,0),90);
+ assert.equal(await courseAt(p,102,25,121.0001,0),90);
+ assert.equal(await courseAt(p,103,25.00001,121.0001,0),90);
+ assert.equal(await courseAt(p,104,25.00001,121.0001),null);
+ assert.equal(await courseAt(p,105,25,121),270);
+});
+
+test('no direction inferred across a jump, stale fix, lost GPS or a hidden map',async()=>{
+ const p=fixture();await settle();
+ await courseAt(p,100,25,121,0);
+ assert.equal(await courseAt(p,101,25.01,121),null);
+ assert.equal(await courseAt(p,115,25.01,121.00015),null);
+ await courseAt(p,116,null);
+ assert.equal(await courseAt(p,117,25.01,121,0),0);
+ p.setVisible(false);await p.next();p.setVisible(true);
+ assert.equal(await courseAt(p,118,25.01,121.00015),null);
+});
+
 test('fork follows the specified side and an unknown maneuver does not imply straight ahead',async()=>{
  const p=fixture();await settle();
  for(const [type,modifier,label] of [['fork','slight right','Keep right'],['rotary','','Roundabout'],['invalid','','']]){

@@ -172,13 +172,14 @@ export function createKiaRenderer(doc){
       clusterMesh,parts:pose?.parts,parkFade:step?.fade||0};
     data.displayPath=displayPath(data.model);
     data.signals=clear?[]:sample.signals;
-    const drawn=!!scene?.render(w,h,data,{night,skin,lamps,view});
+    const egoMotion=!step&&car?{speed:car.vEgo,reverse:car.gearShifter==='reverse',steer:sample.steer}:{};
+    const drawn=!!scene?.render(w,h,data,{night,skin,lamps,view,egoMotion});
     flat.hidden=drawn;
     root.dataset.backend=drawn?'webgl2':'canvas';
     if(!drawn)drawKiaCluster(flat,data.tracks,data.model,car,skin,lamps,night,step,view,data.displayPath,data.signals);
     if(step&&(!step.done||pose.moving))schedule();
   }
-  function render(frame,traffic,model,car,skin,lamps,night,stamp,signals=[]){
+  function render(frame,traffic,model,car,skin,lamps,night,stamp,signals=[],steer=null){
     for(const [id,on] of [['kiaLeft',lamps.left],['kiaRight',lamps.right],['kiaBrake',lamps.brake]]){
       doc.getElementById(id).hidden=!on;
     }
@@ -193,7 +194,7 @@ export function createKiaRenderer(doc){
       scene.canvas.classList.add('kia-world');
       root.prepend(scene.canvas);
     }
-    sample={traffic,model,car,skin,lamps,night,stamp,signals};
+    sample={traffic,model,car,skin,lamps,night,stamp,signals,steer};
     if(animation===null)paint();
   }
   return {render,pause,destroy,resetDrive:interaction.resetDrive};

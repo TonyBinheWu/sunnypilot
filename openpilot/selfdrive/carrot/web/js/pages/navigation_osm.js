@@ -115,9 +115,32 @@
         failed.add(event.tile);tileMessage=failureText;updateStatus();
       }).on('tileunload',forgetTile).on('tileload',forgetTile).addTo(map);
     }
-    let lastBearing;
-    function updateMarker(point,bearing) {
-      if(!point){if(marker)map.removeLayer(marker);marker=null;lastBearing=undefined;return;}
+    let lastBearing,anchor=null;
+    const metresPerDegree=6371000*Math.PI/180;
+    const minTravel=8,maxInterval=4,maxSpeed=65; // metres, seconds, m/s
+    // Some receivers report a constant 0° while moving. Use observed travel
+    // only for the marker, never the planned route or the map's centre.
+    function markerCourse(point,bearing,stamp){
+      const time=Number.isFinite(stamp)?stamp:Date.now()/1000;
+      const elapsed=anchor?time-anchor.time:0;
+      if(!anchor||elapsed<0||elapsed>maxInterval||bearing>0||(bearing===0&&anchor.bearing>0)){
+        anchor={point,time,bearing};
+        return bearing;
+      }
+      const [lat,lng]=anchor.point;
+      const north=(point[0]-lat)*metresPerDegree;
+      const east=((point[1]-lng+540)%360-180)*metresPerDegree*Math.cos((point[0]+lat)*Math.PI/360);
+      const metres=Math.hypot(east,north);
+      // Accumulate small steps, but don't turn GPS jitter into a new direction.
+      if(metres<minTravel)return bearing===null?null:(lastBearing??bearing);
+      anchor={point,time,bearing};
+      if(metres>maxSpeed*elapsed)return bearing;
+      const degrees=(Math.atan2(east,north)*180/Math.PI+360)%360;
+      return bearing===0&&Math.min(degrees,360-degrees)<15?0:Math.round(degrees)%360;
+    }
+    function updateMarker(point,course,stamp) {
+      if(!point){if(marker)map.removeLayer(marker);marker=null;lastBearing=undefined;anchor=null;return;}
+      const bearing=markerCourse(point,course,stamp);
       if(!marker||bearing!==lastBearing){
         const html=bearing===null?'<i class="map-fix"></i>':
           `<svg class="map-course" viewBox="0 0 32 36" style="transform:rotate(${bearing}deg)" aria-hidden="true"><path d="M16 3 28 31 16 25 4 31Z"/></svg>`;
@@ -154,15 +177,16 @@
     async function refresh(){
       if(stopped)return;
       if(visible()){await configure();refreshParking();}
+      else anchor=null;
       if(stopped)return;
       if(!busy&&visible()&&ensureMap()){
         busy=true;const controller=new AbortController(),deadline=setTimeout(()=>controller.abort(),8000);
         try{
           const response=await fetch('/api/navigation/route_view',{cache:'no-store',signal:controller.signal});
-          if(!response.ok)throw Error();const view=normalize(await response.json());
+          if(!response.ok)throw Error();const payload=await response.json(),view=normalize(payload);
           if(visible()){
           route.setLatLngs(view.route);lastPoint=view.point;instruction(view.instruction);
-          updateMarker(view.point,view.bearing);
+          updateMarker(view.point,view.bearing,payload?.generated_at);
           if(view.point&&follow){map.setView(view.point,firstFix?Math.max(map.getZoom(),16):map.getZoom(),{animate:false});firstFix=false;}
           showDestination();message(view.point||selected?'':tr('현재 GPS 위치를 기다리는 중입니다.','Waiting for a current GPS position.'));
           }

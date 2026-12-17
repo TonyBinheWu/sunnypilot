@@ -115,6 +115,58 @@ test('2025 Sorento body, axle offsets and four tyre envelopes retain the Taiwan 
   }
 });
 
+test('a stale APK chassis retries the Sorento from the device once and caches the validated mesh',async t=>{
+  const {preloadShowroom}=await import('../src/features/cockpit/showroom.js?apk-fallback');
+  const current=readFileSync(new URL('../assets/showroom/sorento.bin',import.meta.url));
+  const requests=[];
+  t.mock.method(globalThis,'fetch',async url=>{
+    requests.push(url);
+    if(url==='/assets/showroom/sorento.bin')return new Response(new Uint8Array(3875250));
+    if(url==='/cockpit/models/sorento.bin')return new Response(current);
+    return new Response(null,{status:404});
+  });
+  await preloadShowroom();
+  await preloadShowroom();
+  assert.deepEqual(requests.filter(url=>url.endsWith('/sorento.bin')||url.startsWith('/cockpit/')),
+    ['/assets/showroom/sorento.bin','/cockpit/models/sorento.bin']);
+});
+
+test('2025 Sorento has ten pairs of machined spoke tips per wheel in the fixed chassis',()=>{
+  const bytes=readFileSync(new URL('../assets/showroom/sorento.bin',import.meta.url));
+  const wheels=new Map();
+  for(let i=0;i<joints.sorento.triangles[0]*30;i+=10){
+    if(bytes[i+9]!==3)continue;
+    const x=bytes.readInt16LE(i),y=bytes.readInt16LE(i+2),z=bytes.readInt16LE(i+4);
+    const dx=x-(x>0?14825:-13325),dz=z-3705.5,r=Math.hypot(dx,dz);
+    // Sample the diagonal shoulder between the centre cap and the outer lip.
+    if(Math.abs(y)<9000||r<1750||r>2450)continue;
+    const key=Math.sign(x)+','+Math.sign(y);
+    if(!wheels.has(key))wheels.set(key,new Set());
+    const sector=Math.atan2(dz,dx)*5/Math.PI;
+    const fork=Math.round(sector);
+    wheels.get(key).add(2*((fork+10)%10)+(sector>fork?1:0));
+  }
+  assert.equal(wheels.size,4);
+  for(const tips of wheels.values())assert.equal(tips.size,20);
+});
+
+test('Sorento rim animation respects direction, missing samples and display pauses',()=>{
+  const bytes=readFileSync(new URL('../assets/showroom/sorento.bin',import.meta.url));
+  const id='sorento',body=createClusterBody();
+  const surface={id,height:1.7,data:bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength)};
+  const pose=(at,motion)=>body.update(surface,{id},{},null,null,motion,at).material.uniforms.wheelPose.value.toArray();
+  const forward={speed:3.7055,steer:30};
+  pose(0,forward);
+  const [c,s,yawC,yawS]=pose(100,forward);
+  assert.ok(Math.abs(c-Math.cos(1))<1e-6&&Math.abs(s-Math.sin(1))<1e-6);
+  assert.ok(Math.abs(yawC-Math.cos(Math.PI/6))<1e-6&&Math.abs(yawS-.5)<1e-6);
+  assert.deepEqual(pose(200,{speed:forward.speed,reverse:true}),[1,0,1,0]);
+  assert.deepEqual(pose(1000,{speed:12,steer:NaN}),[1,0,1,0]);
+  pose(1020,{});
+  assert.deepEqual(pose(1040,{speed:12}),[1,0,1,0]);
+  body.dispose();
+});
+
 test('legacy stripes migrate, and paint, finish, graphics and lamps remain independent',()=>{
   assert.deepEqual(paintOptions('stripe',null),{finish:'gloss',livery:'stripe'});
   assert.deepEqual(paintOptions('file','url()'),{finish:'gloss',livery:'none'});

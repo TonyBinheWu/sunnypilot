@@ -150,7 +150,18 @@ void main(){
     // Long soft highlights over the paint, with a separate smoked high stop lens.
     float band=exp(-pow(abs(R.z-.48)*4.,2.))+.5*exp(-pow(abs(R.z+.15)*9.,2.));
     float rim=pow(1.-clamp(dot(N,eye),0.,1.),3.);
-    if(m==0){
+    // MQ4 wheel finishes are independent of paint, roof and body graphics.
+    vec2 hub=vec2(p.x>0.?1.4825:-1.3325,.37055);
+    if(facelift && abs(p.y)>.70 && length(p.xz-hub)<.291 && m!=6){
+      vec2 offset=p.xz-hub;
+      float radius=length(offset);
+      float sweep=exp(-abs(offset.y-.42*offset.x+.11*R.x-.05)*19.);
+      float shine=.30*band+.18*sky+.14*rim+.15*sweep;
+      if(m==3)rgb=vec3(.76,.77,.79)+.12*N.z+.08*band+.17*sweep+.12*offset.y;
+      else if(m==7)rgb=vec3(.055,.061,.074)+shine*.44+.06*max(N.z,0.)+.12*step(radius,.035);
+      else if(m==2)rgb=vec3(.105,.108,.115)+shine*.25+.15*step(radius,.075);
+      else rgb=vec3(.022,.025,.031)+shine*.16;
+    }else if(m==0){
       float value=.634+.136*N.z+.098*max(0.,dot(N,normalize(vec3(-.48,.3,1.))))+.048*R.z;
       value+=.037*cos(p.y*5.)-.07*(1.-smoothstep(.24,.61,p.z));
       value+=.046*exp(-pow(abs(abs(p.y)-.49)*8.,2.))*smoothstep(1.54,1.64,p.z);
@@ -284,9 +295,19 @@ function readMesh(id){
   if(!buffers.has(id)){
     const controller=new AbortController();
     const timer=setTimeout(()=>controller.abort(),8000);
-    const pending=fetch('/assets/showroom/'+id+'.bin',{signal:controller.signal,cache:'no-cache',credentials:'same-origin'})
-      .then(r=>{if(!r.ok)throw Error('Missing model');return r.arrayBuffer();})
-      .then(data=>{if(!validMesh(data,id))throw Error('Invalid mesh');return data;})
+    const fetchMesh=async url=>{
+      const response=await fetch(url,{signal:controller.signal,cache:'no-cache',credentials:'same-origin'});
+      if(!response.ok)throw Error('Missing model');
+      const data=await response.arrayBuffer();
+      if(!validMesh(data,id))throw Error('Invalid mesh');
+      return data;
+    };
+    const pending=fetchMesh('/assets/showroom/'+id+'.bin')
+      .catch(error=>{
+        // A previous APK may supply the old chassis with different joint ranges.
+        if(id!=='sorento'||controller.signal.aborted)throw error;
+        return fetchMesh('/cockpit/models/sorento.bin');
+      })
       .catch(error=>{buffers.delete(id);throw error;}).finally(()=>clearTimeout(timer));
     buffers.set(id,pending);
   }

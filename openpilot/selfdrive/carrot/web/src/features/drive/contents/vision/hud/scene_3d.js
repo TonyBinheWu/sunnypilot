@@ -336,7 +336,7 @@ export function createDrivingScene3D(doc,target,{onChange=()=>{},scenery=null,lo
       shadow.count=shadowCount;shadow.instanceMatrix.needsUpdate=true;
       for(const [key,node] of objectNodes)if(!visible.has(key))release(key,node);
       const surface=data.cluster?data.clusterMesh:localScene&&skin&&doc.defaultView?drivingSurface(doc,skin.id):null;
-      const detailed=clusterBody.update(surface,skin,lamps,camera.position,data.parts);
+      const detailed=clusterBody.update(surface,skin,lamps,camera.position,data.parts,egoMotion,frameTime);
       const cuv=detailed||egoModel.update({skin,lamps,quality,range:spec.range,at:frameTime,...egoMotion});
       if(cuv){
         if(ego!==cuv){if(ego)egoPivot.remove(ego);egoPivot.add(cuv);ego=cuv;egoKey='';}

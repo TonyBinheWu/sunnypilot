@@ -1,7 +1,7 @@
 {
   "sorento": {
     "triangles": [
-      90994,
+      91787,
       6631,
       6421,
       5230,
@@ -10,7 +10,7 @@
       10985,
       165
     ],
-    "sha256": "9ecdf51339bb0adcecb1f8a507b85096f5b852726a47753023327fb284c86e45"
+    "sha256": "c9d7189b4d3d45b84d17ea2af2f3861fb8382a4fa1ed490a90b4f04aea06c47b"
   },
   "sorento2022": {
     "triangles": [
