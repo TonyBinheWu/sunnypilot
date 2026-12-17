@@ -131,22 +131,26 @@ test('a stale APK chassis retries the Sorento from the device once and caches th
     ['/assets/showroom/sorento.bin','/cockpit/models/sorento.bin']);
 });
 
-test('2025 Sorento has ten pairs of machined spoke tips per wheel in the fixed chassis',()=>{
+test('2025 Sorento has black outer lips and ten pairs of machined spoke tips per wheel',()=>{
   const bytes=readFileSync(new URL('../assets/showroom/sorento.bin',import.meta.url));
-  const wheels=new Map();
+  const wheels=new Map(),lips=new Set();
   for(let i=0;i<joints.sorento.triangles[0]*30;i+=10){
-    if(bytes[i+9]!==3)continue;
     const x=bytes.readInt16LE(i),y=bytes.readInt16LE(i+2),z=bytes.readInt16LE(i+4);
     const dx=x-(x>0?14825:-13325),dz=z-3705.5,r=Math.hypot(dx,dz);
-    // Sample the diagonal shoulder between the centre cap and the outer lip.
-    if(Math.abs(y)<9000||r<1750||r>2450)continue;
     const key=Math.sign(x)+','+Math.sign(y);
+    if(Math.abs(y)>9300&&Math.abs(r-2870)<2&&bytes[i+9]!==6){
+      assert.equal(bytes[i+9],1,'black outer rim');
+      lips.add(key);
+    }
+    // Sample the diagonal shoulder between the centre cap and the outer lip.
+    if(bytes[i+9]!==3||Math.abs(y)<9000||r<1750||r>2450)continue;
     if(!wheels.has(key))wheels.set(key,new Set());
     const sector=Math.atan2(dz,dx)*5/Math.PI;
     const fork=Math.round(sector);
     wheels.get(key).add(2*((fork+10)%10)+(sector>fork?1:0));
   }
   assert.equal(wheels.size,4);
+  assert.deepEqual(lips,new Set(wheels.keys()));
   for(const tips of wheels.values())assert.equal(tips.size,20);
 });
 

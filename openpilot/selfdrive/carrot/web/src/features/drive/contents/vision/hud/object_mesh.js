@@ -88,7 +88,7 @@ export function drawVehicleMesh(ctx,project,{view=project.view||[-8,0,6],ego=tru
         // Keep the low-detail Canvas fallback recognizable while the mesh loads.
         const point=(a,r,y)=>[x+Math.cos(a)*r,side*y,.36+Math.sin(a)*r];
         const disc=(r,y,color)=>face(Array.from({length:32},(_,i)=>point(i*Math.PI/16,r,y)),color);
-        disc(.28,.97,'#bdc1c8');
+        disc(.28,.97,'#08090b');
         disc(.27,.972,'#0e1014');
         const depth=faces.at(-1).depth;
         for(let i=0;i<10;i++)for(const d of [-1,1]){
@@ -116,10 +116,11 @@ export function drawVehicleMesh(ctx,project,{view=project.view||[-8,0,6],ego=tru
     for(let i=0;i<16;i++){const y=-.84+i*.105,z=.69+.12*(1-(y/.9)**2);tail(y,y+.105,z,z+.045,red);}tail(-.9,-.7,.62,.76,red);tail(.7,.9,.62,.76,red);
   }else if(facelift){
     for(const side of [-1,1]){
-      const outline=lamps.tail?'#ff3323':'#73121a';
+      const outline=brake?'#ff343d':lamps.tail?'#c4171e':'#73121a';
       tail(side*.63,side*.86,.79,.82,outline);
       tail(side*.83,side*.86,.48,.79,outline);
-      tail(side*.74,side*.82,.49,.78,brake?'#ff343d':'#471519');
+      tail(side*.74,side*.86,.48,.51,outline);
+      tail(side*.74,side*.82,.51,.78,brake?'#90151b':'#471519');
       tail(side*.63,side*.70,.48,.74,(side<0?lamps.left:lamps.right)?'#ffb126':'#34131a');
     }
   }else if(['sorento','carnival','ev9','ev3','ev5','palisade','staria'].includes(style)){
