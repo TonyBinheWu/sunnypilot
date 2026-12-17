@@ -1,7 +1,7 @@
 {
-  "catalogCommit": "610fb37cf0db73e05d590483a9d169fa13a02a4c",
-  "contentHash": "9c4e83cf50d3b0729218fd5a4fd8b2a58f62316ea43e0e967ffbc6402d52a80e",
-  "generatedAt": "2026-12-13T14:47:26Z",
+  "catalogCommit": "0d284150531c4fe197efb617a7a037edfef2aaf0",
+  "contentHash": "a7ff3c36317742e4cc5f0209316b9b1aab6d15e46dc78930e285af3563e71448",
+  "generatedAt": "2026-12-17T17:03:32Z",
   "locales": [
     "ko",
     "en",
@@ -93,6 +93,10 @@
       "bytes": 1701,
       "hash": "c832639c43e8d2e29e7b0302e0ca7dea42f290e26dcbb3c483a2f6bba2184e9b"
     },
+    "EN-Camera-speed-sign-ceiling-(experimental).md": {
+      "bytes": 1368,
+      "hash": "36f9181a24638b5f391cfc4f0dd47423b4a8e4a9d10133a51775162e718dfe23"
+    },
     "EN-Cancel-Button-Mode(0).md": {
       "bytes": 1825,
       "hash": "55acac32dd86581f764b3521df1207bf6b33849164c54d8770e192d31cbd504a"
@@ -178,8 +182,8 @@
       "hash": "bcb0a00ac280d7e56064261ec17012ed8606a64847b3acf7aa0145fd28b96c87"
     },
     "EN-Cruise-speed-planner.md": {
-      "bytes": 1584,
-      "hash": "54b133a512eadce30cb5624c42457b67e78456e3858220cb2ac60b6582907377"
+      "bytes": 1555,
+      "hash": "51e005c188c037be0b3fa8512c8156c2ef9cf4c10f1fc40d61a73e333731615a"
     },
     "EN-CruiseOnDist(0cm).md": {
       "bytes": 1767,
@@ -1042,8 +1046,8 @@
       "hash": "104eac7ed26f4a8bbfaae560e12e0d8cb015e699116f16ba6760a0ffc96ac4c0"
     },
     "KO-순항-속도-계획.md": {
-      "bytes": 1612,
-      "hash": "edc58b25d66935ece93c6d64d42043e3a37c3aab06853a2c54f12701be41acb2"
+      "bytes": 1624,
+      "hash": "a8b42b0a53ae9bc3cefefccd171d18ba360f2f5906fa1a43da59ffa6ddfbae5b"
     },
     "KO-시간정보표시.md": {
       "bytes": 1668,
@@ -1164,6 +1168,10 @@
     "KO-저속조향제한해제.md": {
       "bytes": 2188,
       "hash": "4ae63e97001ed2a1fce09b4b6c5fbe434238c97e1140554e03f89315aef5d19a"
+    },
+    "KO-전방-카메라-제한속도-표지-(실험).md": {
+      "bytes": 1446,
+      "hash": "ff7e1d9608c18baa4acfc6697e39e5dd1e1567bf16684a54dbf91f08ec31d1c0"
     },
     "KO-정차-SPAS-깜박이-시험.md": {
       "bytes": 2256,
@@ -1354,8 +1362,8 @@
       "hash": "cf252cd5e267e23e89b3ed9a3beb8339cca6e3f5708b9d9e9da208a15c8d423f"
     },
     "Settings-Catalog.md": {
-      "bytes": 111052,
-      "hash": "7f0205ed975e671e4dbaa2bf0d751cba9e7d1797c9198bd04e95acc042bd87e6"
+      "bytes": 111923,
+      "hash": "2be2fc7a6a92eb4c31726b7599c3ba746145b72a8e2e73a91150a52902939116"
     },
     "ZH-ATC-自动转向控制.md": {
       "bytes": 2106,
@@ -1573,6 +1581,10 @@
       "bytes": 3231,
       "hash": "ddbdc5060df1b2524089a37ce1241dcd9209ac7f539ccb74844bc4eca3408b58"
     },
+    "ZH-TW-前鏡頭速限牌自動限速(實驗).md": {
+      "bytes": 1392,
+      "hash": "2779fb314779fc6761b62b77eaf6b2a8954b344a21f110aa4851e991b98a7f40"
+    },
     "ZH-TW-動態實驗模式控制(DEC).md": {
       "bytes": 1446,
       "hash": "e29473c5c613d3d9fa5e730ec4157a4f2f84f20e77360d5c82383f9f69a22695"
@@ -1718,8 +1730,8 @@
       "hash": "13be34fe616aacc4c91850b24d3629f8a1a082ccc16e2a61ecc59b96ebb14471"
     },
     "ZH-TW-巡航速度規劃器.md": {
-      "bytes": 1552,
-      "hash": "9679c08d67125007a32c44abd8f6decf179c9fbd1bc416a893469411d12fd83b"
+      "bytes": 1545,
+      "hash": "8c2363d89088a7116ee3bd84c42e2c83c79f450a44c4ba8c241b73d6c0036dc3"
     },
     "ZH-TW-巡航長撥調速步幅.md": {
       "bytes": 1802,
@@ -2153,6 +2165,10 @@
       "bytes": 1270,
       "hash": "281c5ab3c2285a01489fe261ccc3806ecb5c18ea5b2a1af99ed6f1b0ac750f41"
     },
+    "ZH-前摄像头限速牌上限(实验).md": {
+      "bytes": 1374,
+      "hash": "189a7625f96b8b8c38f91c53000f7323e1d8852e1dcf6d9b0b0c28f7ed409d57"
+    },
     "ZH-动态实验模式控制(DEC).md": {
       "bytes": 1443,
       "hash": "c7581810882553fca61bf04df12fa41e1358611d6dd2789b57c73f7f6750c82a"
@@ -2330,8 +2346,8 @@
       "hash": "cf5046d47aee5daa383d23149fbb13f8451682a401273da629db855db8e47ee4"
     },
     "ZH-巡航速度规划器.md": {
-      "bytes": 1543,
-      "hash": "d1ea9776860e7e2a21cff2eeb6a4c16ca91f69c6241e54075e0a4fe58d9cfa91"
+      "bytes": 1542,
+      "hash": "28faa5e74834e6d80659722850c87c39d78f61a55d2167a031d951f4b9231a59"
     },
     "ZH-巡航长按调速步幅.md": {
       "bytes": 1799,
@@ -2704,7 +2720,7 @@
   },
   "review": {
     "current": 31,
-    "needs_review": 137
+    "needs_review": 138
   },
   "schemaVersion": 1,
   "settings": {
@@ -4815,6 +4831,37 @@
       },
       "reviewStatus": "needs_review",
       "semanticHash": "0aab8f5fa0c29c37fd4b650cd2a25ffe0451f1c62b9f8fcbcb386721f8c81218"
+    },
+    "FormosaCameraLimit": {
+      "group": "DAILY_DRIVING",
+      "locales": {
+        "en": {
+          "anchor": "FormosaCameraLimit",
+          "factsHash": "8a4d5a91b860f240f2f29f7a118908ef342088c49462a24cad4fc06e1def2307",
+          "page": "EN-Camera-speed-sign-ceiling-(experimental).md",
+          "reviewStatus": "needs_review"
+        },
+        "ko": {
+          "anchor": "FormosaCameraLimit",
+          "factsHash": "6bfdedc6e06097443191dba9eb2286943533a2f44d94c9ceb8e71d5ff31ec2ec",
+          "page": "KO-전방-카메라-제한속도-표지-(실험).md",
+          "reviewStatus": "needs_review"
+        },
+        "zh": {
+          "anchor": "FormosaCameraLimit",
+          "factsHash": "180182ef1f7c0a4a904d1e49fac4b830f77adc6f3b31f1f2199855bc9937b8bc",
+          "page": "ZH-前摄像头限速牌上限(实验).md",
+          "reviewStatus": "needs_review"
+        },
+        "zh-tw": {
+          "anchor": "FormosaCameraLimit",
+          "factsHash": "9099facfd1fafba8289944d9d39d157c9fa382ed6c6dbf94b3f9431568778f51",
+          "page": "ZH-TW-前鏡頭速限牌自動限速(實驗).md",
+          "reviewStatus": "needs_review"
+        }
+      },
+      "reviewStatus": "needs_review",
+      "semanticHash": "df4fa25b34665119fca6d34d64e669f40d8de0968b541693ba9eb77cfcc46e75"
     },
     "HDPuse": {
       "group": "VEH_CANFD",
@@ -7456,31 +7503,31 @@
       "locales": {
         "en": {
           "anchor": "SunnyCruisePlanner",
-          "factsHash": "bd0365b9c49739f447106a0ecf4c7a5df051a474d10e7a346f76574c0c7d32c9",
+          "factsHash": "251a8b9da8be3208e5b16de9edfe532d60a34828d2dd2cb8ed508445ece07951",
           "page": "EN-Cruise-speed-planner.md",
           "reviewStatus": "needs_review"
         },
         "ko": {
           "anchor": "SunnyCruisePlanner",
-          "factsHash": "1419c37468a0f8ace8e80c3f81b745306cae37bd3a6422ff5c1984c73418141a",
+          "factsHash": "48549093190a279228b3f73a5e198e40d9e022e6bc206c09b99439fd2f0707c8",
           "page": "KO-순항-속도-계획.md",
           "reviewStatus": "needs_review"
         },
         "zh": {
           "anchor": "SunnyCruisePlanner",
-          "factsHash": "4abcf8959707881904fda4850ed8952af462057457449b67c9117d87c6e6712b",
+          "factsHash": "4cab261db6fc1ade8e1a63223880d29d3d05861f33a2cd891f35a09b7f7b0251",
           "page": "ZH-巡航速度规划器.md",
           "reviewStatus": "needs_review"
         },
         "zh-tw": {
           "anchor": "SunnyCruisePlanner",
-          "factsHash": "1ddc4aa837f981affba9756f31ff6b8771be1694c701d92196a23b42bbc9bec3",
+          "factsHash": "52cdd6ab86f78f1e7732fcac498b6c699b42869a37da7b61805c116299247d29",
           "page": "ZH-TW-巡航速度規劃器.md",
           "reviewStatus": "needs_review"
         }
       },
       "reviewStatus": "needs_review",
-      "semanticHash": "c38bc552088c099ef8b690307d86f5d076d3fce258662e3c4042e827d3a7bd3d"
+      "semanticHash": "a23d3b0d601325dbc20b25deeadfd5cf53b0eaecd5daf2d4fd29c380d5beaedd"
     },
     "SunnyLaneCenter": {
       "group": "DAILY_DRIVING",

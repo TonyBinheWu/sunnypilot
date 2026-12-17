@@ -102,6 +102,12 @@ def only_onroad(started: bool, params: Params, CP: car.CarParams) -> bool:
   return started
 
 
+def camera_speed_sign(started: bool, params: Params, CP: car.CarParams) -> bool:
+  from openpilot.common.driving_planner import FORMOSA_10
+  return (started and CP.drivingPlannerMode == FORMOSA_10 and CP.openpilotLongitudinalControl and not CP.passive
+          and not CP.dashcamOnly and params.get_bool("FormosaCameraLimit") and params.get_bool("IsMetric"))
+
+
 def signal_color_observer(started: bool, params: Params, CP: car.CarParams) -> bool:
   from openpilot.selfdrive.modeld.signal_color_shadow import requested
   return started and requested()
@@ -197,6 +203,7 @@ procs = [
   PythonProcess("lat2vinstallerd", "openpilot.selfdrive.modeld.lat2v_installer", lat2v_install_requested, enabled=TICI, spawn=True),
   PythonProcess("alpamayosubtitled", "openpilot.selfdrive.alpamayo.subtitles", lat2v_chinese_subtitles, enabled=TICI, spawn=True),
   PythonProcess("modeld", "openpilot.selfdrive.modeld.modeld", only_onroad),
+  PythonProcess("camerasignd", "openpilot.selfdrive.modeld.camera_speed_sign", camera_speed_sign, enabled=TICI, spawn=True),
   PythonProcess("signalcolord", "openpilot.selfdrive.modeld.signal_color_shadow", signal_color_observer, spawn=True),
   PythonProcess("jetlinkd", "openpilot.selfdrive.modeld.jetlink.daemon", always_run, enabled=TICI, restart_if_crash=True),
   PythonProcess("dmonitoringmodeld", "openpilot.selfdrive.modeld.dmonitoringmodeld", enable_dm_model, enabled=(WEBCAM or not PC)),

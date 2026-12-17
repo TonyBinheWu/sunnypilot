@@ -184,6 +184,15 @@ def test_direction_and_maneuver_are_independent(sm):
   assert (read()['navigation'], read()['lane'], read()['reason']) == (None, '', '')
 
 
+def test_formosa_camera_limit_keeps_drivers_setting(sm):
+  plan = sm['longitudinalPlan']
+  plan.plannerProfile, plan.speedConstraint, plan.cameraLimitKph = 'formosa10', 'speedLimit', 80
+  data = driving_intent(sm, NOW)
+  assert (data['cruiseKph'], data['limitKph'], data['reason']) == (110., 80, 'Road speed limit')
+  plan.plannerProfile = 'sunny'
+  assert driving_intent(sm, NOW)['limitKph'] is None
+
+
 def test_speed_sources_units_ceiling_and_expiry(sm):
   def read():
     return driving_intent(sm, NOW)

@@ -163,6 +163,9 @@ async def planner_status(request: web.Request) -> web.Response:
   if fresh(sm, "longitudinalPlan", .5, now):
     plan = sm["longitudinalPlan"]
     result["profile"] = plan.plannerProfile
+    if plan.plannerProfile == 'formosa10' and getattr(plan, 'cameraLimitKph', 0):
+      result["cameraLimitKph"] = plan.cameraLimitKph
+      result["effectiveCeilingKph"] = plan.cruiseTarget
     if plan.visionPlannerSetup:
       result["setup"] = plan.visionPlannerSetup
     if plan.speedConstraint == "stockLong":
@@ -176,7 +179,7 @@ async def planner_status(request: web.Request) -> web.Response:
     from openpilot.selfdrive.car.cruise import V_CRUISE_MAX, V_CRUISE_UNSET
     ceiling = sm["carState"].vCruise
     if 0 < ceiling < V_CRUISE_UNSET:
-      result["cruiseCeilingKph"] = round(min(ceiling, V_CRUISE_MAX), 1) if result.get("profile") in ("visionE2e", "upstream", "sunny", "sunnyRelease", "sunnyVision") else round(ceiling, 1)
+      result["cruiseCeilingKph"] = round(min(ceiling, V_CRUISE_MAX), 1) if result.get("profile") in ("visionE2e", "upstream", "sunny", "sunnyRelease", "sunnyVision", "formosa10") else round(ceiling, 1)
   if fresh(sm, "controlsState", .5, now):
     result["steering"] = sm["controlsState"].steeringInfluence
   if fresh(sm, "mapRenderState", 1.5, now) and fresh(sm, "navRoute", 5., now):

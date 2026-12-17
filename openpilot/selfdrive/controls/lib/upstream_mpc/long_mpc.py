@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import os
+import sys
 import time
 import numpy as np
 from openpilot.cereal import log
@@ -7,20 +8,20 @@ from opendbc.car.interfaces import ACCEL_MIN, ACCEL_MAX
 from openpilot.common.realtime import DT_MDL
 from openpilot.common.swaglog import cloudlog
 # WARNING: imports outside of constants will not trigger a rebuild
-from openpilot.selfdrive.modeld.constants import index_function
-from openpilot.selfdrive.controls.radar_constants import LEAD_ACCEL_TAU as _LEAD_ACCEL_TAU
+from openpilot.selfdrive.modeld.constants import ModelConstants, index_function
+from openpilot.selfdrive.controls.radar_constants import LEAD_ACCEL_TAU as _LEAD_ACCEL_TAU, RADAR_TO_CAMERA
 
 if __name__ == '__main__':  # generating code
   from acados.acados_template import AcadosModel, AcadosOcp, AcadosOcpSolver
-else:
-  from openpilot.selfdrive.controls.lib.upstream_mpc.c_generated_code.acados_ocp_solver_pyx import AcadosOcpSolverCython
 
 from casadi import SX, vertcat
 
-MODEL_NAME = 'upstream_long'
+# Keep the original sunny solver and its iteration budget unchanged.
+GENERATE_V1 = __name__ == '__main__' and '--formosa10' in sys.argv
+MODEL_NAME = 'formosa_long' if GENERATE_V1 else 'upstream_long'
 LONG_MPC_DIR = os.path.dirname(os.path.abspath(__file__))
-EXPORT_DIR = os.path.join(LONG_MPC_DIR, "c_generated_code")
-JSON_FILE = os.path.join(LONG_MPC_DIR, "acados_ocp_upstream_long.json")
+EXPORT_DIR = os.path.join(LONG_MPC_DIR, "v1_generated_code" if GENERATE_V1 else "c_generated_code")
+JSON_FILE = os.path.join(LONG_MPC_DIR, f"acados_ocp_{MODEL_NAME}.json")
 
 LongitudinalPlanSource = log.LongitudinalPlan.LongitudinalPlanSource
 MPC_SOURCES = (LongitudinalPlanSource.lead0, LongitudinalPlanSource.lead1, LongitudinalPlanSource.cruise)
@@ -58,6 +59,26 @@ MIN_X_LEAD_FACTOR = 0.5
 CRUISE_MIN_ACCEL = -1.2
 CRUISE_MAX_ACCEL = 1.6
 
+# Lead projection from commaai/openpilot v1.0 (8773a6b3, MIT).
+RADAR_RESIDUAL_W = np.exp(-T_IDXS / 2.0)
+CLIP_MODEL_LEAD_ACCEL = 2.0
+LEAD_FALLBACK_RANGE = [2.5, 3.5]
+
+
+def matched_prediction(model, lead):
+  # DPath can put the FIRST vision lead's supporting corner track in leadTwo.
+  # Never transfer the second prediction by slot number alone.
+  if model is None or not lead.status or lead.modelProb <= .5:
+    return None
+  for i in range(2):
+    obs = model.leadsV3[i]
+    if (obs.prob > .5 and abs(obs.prob - lead.modelProb) < .05
+        and abs(obs.x[0] - RADAR_TO_CAMERA - lead.dRel) <= max(2., .12 * lead.dRel)
+        and abs(obs.y[0] + lead.yRel) < 1.25 and abs(obs.v[0] - lead.vLead) < 4.):
+      return obs
+  return None
+
+
 def get_jerk_factor(personality=log.LongitudinalPersonality.standard):
   if personality==log.LongitudinalPersonality.relaxed:
     return 1.0
@@ -79,8 +100,8 @@ def get_T_FOLLOW(personality=log.LongitudinalPersonality.standard, *, cruise_obs
   else:
     raise NotImplementedError("Longitudinal personality not supported")
 
-def get_stopped_equivalence_factor(v_lead):
-  return (v_lead**2) / (2 * COMFORT_BRAKE)
+def get_stopped_equivalence_factor(v_lead, brake=COMFORT_BRAKE):
+  return (v_lead**2) / (2 * brake)
 
 def get_safe_obstacle_distance(v_ego, t_follow):
   return (v_ego**2) / (2 * COMFORT_BRAKE) + t_follow * v_ego + STOP_DISTANCE
@@ -201,7 +222,7 @@ def gen_long_ocp():
 
   # More iterations take too much time and less lead to inaccurate convergence in
   # some situations. Ideally we would run just 1 iteration to ensure fixed runtime.
-  ocp.solver_options.qp_solver_iter_max = 10
+  ocp.solver_options.qp_solver_iter_max = 20 if GENERATE_V1 else 10
   ocp.solver_options.qp_tol = 1e-3
 
   # set prediction horizon
@@ -213,9 +234,13 @@ def gen_long_ocp():
 
 
 class LongitudinalMpc:
-  def __init__(self, dt=DT_MDL):
+  def __init__(self, dt=DT_MDL, *, formosa10=False):
     self.dt = dt
-    self.solver = AcadosOcpSolverCython(MODEL_NAME, ACADOS_SOLVER_TYPE, N)
+    if formosa10:
+      from openpilot.selfdrive.controls.lib.upstream_mpc.v1_generated_code.acados_ocp_solver_pyx import AcadosOcpSolverCython
+    else:
+      from openpilot.selfdrive.controls.lib.upstream_mpc.c_generated_code.acados_ocp_solver_pyx import AcadosOcpSolverCython
+    self.solver = AcadosOcpSolverCython('formosa_long' if formosa10 else 'upstream_long', ACADOS_SOLVER_TYPE, N)
     self.reset()
     self.source = LongitudinalPlanSource.cruise
 
@@ -278,26 +303,26 @@ class LongitudinalMpc:
         self.solver.set(i, 'x', self.x0)
 
   @staticmethod
-  def extrapolate_lead(x_lead, v_lead, a_lead, a_lead_tau):
-    a_lead_traj = a_lead * np.exp(-a_lead_tau * (T_IDXS**2)/2.)
+  def integrate_lead(x_lead, v_lead, a_lead_traj):
     v_lead_traj = np.clip(v_lead + np.cumsum(T_DIFFS * a_lead_traj), 0.0, 1e8)
     x_lead_traj = x_lead + np.cumsum(T_DIFFS * v_lead_traj)
-    lead_xv = np.column_stack((x_lead_traj, v_lead_traj))
-    return lead_xv
+    return np.column_stack((x_lead_traj, v_lead_traj))
 
-  def process_lead(self, lead):
+  def process_lead(self, radar_lead, model_lead=None):
     v_ego = self.x0[1]
-    if lead is not None and lead.status:
-      x_lead = lead.dRel
-      v_lead = lead.vLead
-      a_lead = lead.aLeadK
-      a_lead_tau = lead.aLeadTau
+    if radar_lead is not None and radar_lead.status:
+      x_lead = radar_lead.dRel
+      v_lead = radar_lead.vLead
+      a_lead = radar_lead.aLeadK
+      a_lead_tau = radar_lead.aLeadTau
+      model_prob = radar_lead.modelProb
     else:
       # Fake a fast lead car, so mpc can keep running in the same mode
       x_lead = 50.0
       v_lead = v_ego + 10.0
       a_lead = 0.0
       a_lead_tau = _LEAD_ACCEL_TAU
+      model_prob = 0.0
 
     # MPC will not converge if immediate crash is expected
     # Clip lead distance to what is still possible to brake for
@@ -305,14 +330,34 @@ class LongitudinalMpc:
     x_lead = np.clip(x_lead, min_x_lead, 1e8)
     v_lead = np.clip(v_lead, 0.0, 1e8)
     a_lead = np.clip(a_lead, -10., 5.)
-    lead_xv = self.extrapolate_lead(x_lead, v_lead, a_lead, a_lead_tau)
-    return lead_xv
 
-  def update(self, radarstate, personality=log.LongitudinalPersonality.standard, *, v_cruise=None):
+    # radar only lead traj estimate
+    a_radar = a_lead * np.exp(-a_lead_tau * (T_IDXS**2) / 2.)
+    radar_xv = self.integrate_lead(x_lead, v_lead, a_radar)
+
+    if model_lead is not None and model_prob > 0.5:
+      a_model = np.interp(T_IDXS, ModelConstants.LEAD_T_IDXS, np.clip(model_lead.a, -10., CLIP_MODEL_LEAD_ACCEL))
+      a_lead_traj = np.clip(a_model + (a_lead - a_model[0]) * RADAR_RESIDUAL_W, -10., np.maximum(a_radar, CLIP_MODEL_LEAD_ACCEL))
+      lead_xv = self.integrate_lead(x_lead, v_lead, a_lead_traj)
+
+      # smoothly fall back to the more pessimistic radar trajectory when radar requires hard braking
+      x_obs_radar = radar_xv[0, 0] + get_stopped_equivalence_factor(radar_xv[0, 1], brake=max(-ACCEL_MIN, -a_lead))
+      d_hi, d_lo = (STOP_DISTANCE + get_stopped_equivalence_factor(v_ego, brake=a) for a in LEAD_FALLBACK_RANGE)
+      w = np.interp(x_obs_radar, [d_lo, d_hi + 0.5], [1.0, 0.0])
+
+      x_obs_fused_comfort = lead_xv[:, 0] + get_stopped_equivalence_factor(lead_xv[:, 1])
+      x_obs_radar_comfort = radar_xv[:, 0] + get_stopped_equivalence_factor(radar_xv[:, 1])
+      pessimistic = np.where((x_obs_radar_comfort < x_obs_fused_comfort)[:, None], radar_xv, lead_xv)
+      lead_xv = (1.0 - w) * lead_xv + w * pessimistic
+      return lead_xv
+
+    return radar_xv
+
+  def update(self, radarstate, personality=log.LongitudinalPersonality.standard, *, v_cruise=None, model=None):
     t_follow = get_T_FOLLOW(personality, cruise_obstacle=v_cruise is not None)
 
-    lead_xv_0 = self.process_lead(radarstate.leadOne)
-    lead_xv_1 = self.process_lead(radarstate.leadTwo)
+    lead_xv_0 = self.process_lead(radarstate.leadOne, matched_prediction(model, radarstate.leadOne))
+    lead_xv_1 = self.process_lead(radarstate.leadTwo, matched_prediction(model, radarstate.leadTwo))
 
     # To estimate a safe distance from a moving lead, we calculate how much stopping
     # distance that lead needs as a minimum. We can add that to the current distance

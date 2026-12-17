@@ -13,16 +13,16 @@
 
 `SunnyCruisePlanner`
 
-Applies next drive with openpilot longitudinal control. 0 keeps the current planner. 1 uses sunnypilot cruise with the vehicle's radar and vision lead estimates. 2 uses the same planner with camera leads only. Enable DEC for scene-based switching in Experimental Mode.
+Next drive with openpilot longitudinal control. 0 keeps the existing planner, 1 uses vehicle sensors, 2 uses camera leads. 3 compares the model, lead planner and cruise ceiling every frame without DEC.
 
 <!-- CARROT:AUTO:BEGIN SunnyCruisePlanner -->
-<!-- CARROT:AUTO:SOURCE facts="bd0365b9c49739f447106a0ecf4c7a5df051a474d10e7a346f76574c0c7d32c9" semantic="c38bc552088c099ef8b690307d86f5d076d3fce258662e3c4042e827d3a7bd3d" review="needs_review" -->
+<!-- CARROT:AUTO:SOURCE facts="251a8b9da8be3208e5b16de9edfe532d60a34828d2dd2cb8ed508445ece07951" semantic="a23d3b0d601325dbc20b25deeadfd5cf53b0eaecd5daf2d4fd29c380d5beaedd" review="needs_review" -->
 <!-- CARROT:SECTION:BEGIN OVERVIEW -->
 - **Type:** Select
 - **Default:** Current planner (`0`)
-- **Range:** Current planner (`0`) ~ sunnypilot · camera leads (`2`)
+- **Range:** Current planner (`0`) ~ FormosaPilot 1.0 · Autospeed (`3`)
 - **Step:** `1`
-- **Options:** `0` Current planner, `1` sunnypilot · vehicle sensors, `2` sunnypilot · camera leads
+- **Options:** `0` Current planner, `1` sunnypilot · vehicle sensors, `2` sunnypilot · camera leads, `3` FormosaPilot 1.0 · Autospeed
 - **Menu:** Driving \> Start & Auto \> Daily driving
 <!-- CARROT:SECTION:END OVERVIEW -->
 <!-- CARROT:AUTO:END SunnyCruisePlanner -->

@@ -21,6 +21,8 @@ MODELS = 'openpilot/selfdrive/modeld/models/'
 REQUIRED = {
   'openpilot/common/params_pyx.so', 'openpilot/selfdrive/pandad/pandad', 'openpilot/system/camerad/camerad',
   'openpilot/system/loggerd/loggerd', 'openpilot/system/loggerd/encoderd',
+  'openpilot/selfdrive/controls/lib/upstream_mpc/v1_generated_code/acados_ocp_solver_pyx.so',
+  'openpilot/selfdrive/controls/lib/upstream_mpc/v1_generated_code/libacados_ocp_solver_formosa_long.so',
   MODELS + 'tg_input_devices.json', MODELS + 'dm_warp_1344x760_tinygrad.pkl', MODELS + 'dm_warp_1928x1208_tinygrad.pkl',
   MODELS + 'dmonitoring_model_metadata.pkl', MODELS + 'driving_tinygrad.pkl.chunkmanifest', MODELS + 'dmonitoring_model_tinygrad.pkl.chunkmanifest',
 }

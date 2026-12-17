@@ -648,3 +648,5 @@ The [lat2v guide](../../../openpilot/selfdrive/alpamayo/README.md) describes sel
 ### Sorento ccNC signs and speed limits
 
 Enable **Show OEM traffic signs and speed limits** to retain factory signs, including their supplementary plates. On the Sorento 2024–25 without HDA II using camera SCC and openpilot longitudinal control, an empty metric speed-limit display can use a current posted limit from the selected navigation provider. An expired or unknown navigation limit clears the fallback number. The cruise set speed is separate.
+
+In Daily driving, choose FormosaPilot 1.0 · Autospeed under Cruise speed planner. The separate camera sign ceiling is off by default. [See its limits and reset behavior](speed-deceleration.md).

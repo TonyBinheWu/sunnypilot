@@ -276,7 +276,13 @@ struct SceneDetectorFrame @0xf98d843bfd7004a3 {
   groundObjects @6 :UInt16;
 }
 
-struct CustomReserved7 @0xb86e6369214c01c8 {
+struct CameraSpeedSign @0xb86e6369214c01c8 {
+  timestampEof @0 :UInt64;
+  frameId @1 :UInt32;
+  limitKph @2 :UInt8; # zero when unknown or ambiguous
+  x @3 :Float32;
+  y @4 :Float32;
+  diameter @5 :Float32; # native road-camera crop pixels
 }
 
 struct CustomReserved8 @0xf416ec09499d9d19 {

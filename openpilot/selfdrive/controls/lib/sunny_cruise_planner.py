@@ -9,7 +9,7 @@ from opendbc.car.interfaces import ACCEL_MIN, ACCEL_MAX
 
 from openpilot.cereal import log
 from openpilot.common.constants import CV
-from openpilot.common.driving_planner import SUNNY_RELEASE, SUNNY_RELEASE_VISION
+from openpilot.common.driving_planner import FORMOSA_10, SUNNY_RELEASE, SUNNY_RELEASE_VISION
 from openpilot.common.filter_simple import FirstOrderFilter
 from openpilot.common.realtime import DT_MDL
 from openpilot.selfdrive.car.cruise import V_CRUISE_MAX, V_CRUISE_UNSET
@@ -23,6 +23,9 @@ from openpilot.selfdrive.controls.lib.upstream_planner import (
 
 
 def make_longitudinal_planner(CP, init_v=0.):
+  if CP.drivingPlannerMode == FORMOSA_10:
+    from openpilot.selfdrive.controls.lib.formosa10 import FormosaPlanner
+    return FormosaPlanner(CP, init_v=init_v)
   if CP.drivingPlannerMode in (SUNNY_RELEASE, SUNNY_RELEASE_VISION):
     return SunnyCruisePlanner(CP, init_v=init_v, vision_only=CP.drivingPlannerMode == SUNNY_RELEASE_VISION)
   return LongitudinalPlanner(CP, init_v=init_v, sunny=True)
@@ -65,8 +68,8 @@ def valid_fused_leads(radar, stamp):
 
 
 class SunnyCruisePlanner(LongitudinalPlanner):
-  def __init__(self, CP, init_v=0., init_a=0., dt=DT_MDL, *, vision_only=False):
-    super().__init__(CP, init_v, init_a, dt, sunny=True, vision_only=vision_only)
+  def __init__(self, CP, init_v=0., init_a=0., dt=DT_MDL, *, vision_only=False, formosa10=False):
+    super().__init__(CP, init_v, init_a, dt, sunny=True, vision_only=vision_only, formosa10=formosa10)
     self.planner_profile = 'sunnyVision' if vision_only else 'sunnyRelease'
     self.lead_filters = [FirstOrderFilter(0., .2, dt) for _ in range(2)]
     self.a_desired = init_a
@@ -86,41 +89,49 @@ class SunnyCruisePlanner(LongitudinalPlanner):
     for filt in self.lead_filters:
       filt.x = 0.
 
-  def update(self, sm):
+  def accept_inputs(self, sm, upper, near_stop):
     cs, model = sm['carState'], sm['modelV2']
-    sd, controls = sm['selfdriveState'], sm['controlsState']
     stamp, eof = sm.logMonoTime['modelV2'], model.timestampEof
     v_ego = cs.vEgo
     gas = model.meta.disengagePredictions.gasPressProbs
-    steer_angle = cs.steeringAngleDeg - sm['liveParameters'].angleOffsetDeg
-    upper = acc_comfort_limit(self.CP, v_ego, steer_angle)
-    was_valid = self.camera_input_valid
     if not (0 < eof <= stamp and stamp - eof <= 250_000_000
             and all(abs(stamp - sm.logMonoTime[k]) <= 150_000_000 for k in ('carState', 'controlsState'))):
       self.invalidate()
-      return
+      return False
     continuous = ((not self.previous_model_stamp or 0 < stamp - self.previous_model_stamp <= 150_000_000)
                   and eof > self.last_eof)
     self.previous_model_stamp, self.last_eof = max(stamp, self.previous_model_stamp), max(eof, self.last_eof)
-    near_stop = near_stop_prediction(cs, model, self.CP.vEgoStopping)
     if not (continuous
             and sm.all_checks(['modelV2', 'carState', 'controlsState', 'selfdriveState', 'liveParameters'])
             and cs.canValid and not cs.canTimeout and upper is not None and valid_observations(model, near_stop=near_stop)
             and all(map(math.isfinite, (v_ego, cs.aEgo, sm['liveParameters'].roll, model.action.desiredAcceleration,
                                         model.action.desiredCurvature))) and len(gas) > 1 and 0. <= gas[1] <= 1.):
       self.invalidate()
-      return
+      return False
     if self.vision_only:
       self.leads = camera_leads(model, v_ego, self.lead_filters)
     else:
       if not sm.all_checks(['radarState']) or not valid_fused_leads(sm['radarState'], stamp):
         self.invalidate()
-        return
+        return False
       self.leads = sm['radarState']
 
     self.camera_input_valid = True
     self.ceiling_available = math.isfinite(cs.vCruise) and 0. < cs.vCruise < V_CRUISE_UNSET
     self.cruise_target = min(cs.vCruise, V_CRUISE_MAX) if self.ceiling_available else 0.
+    return True
+
+  def update(self, sm):
+    cs, model = sm['carState'], sm['modelV2']
+    sd, controls = sm['selfdriveState'], sm['controlsState']
+    v_ego = cs.vEgo
+    gas = model.meta.disengagePredictions.gasPressProbs
+    steer_angle = cs.steeringAngleDeg - sm['liveParameters'].angleOffsetDeg
+    upper = acc_comfort_limit(self.CP, v_ego, steer_angle)
+    was_valid = self.camera_input_valid
+    near_stop = near_stop_prediction(cs, model, self.CP.vEgoStopping)
+    if not self.accept_inputs(sm, upper, near_stop):
+      return
     if self.ceiling_available:
       v_cruise, ceiling_reason = assisted_ceiling(sm, self.cruise_target * CV.KPH_TO_MS, self.map_curve, self.speed_limit)
     else:
@@ -207,6 +218,10 @@ class SunnyCruisePlanner(LongitudinalPlanner):
     if target > self.prev_upper:
       self.speed_reason = 'accComfort' if self.allow_throttle else 'modelCoast'
     self.output_a_target = float(np.clip(target, ACCEL_MIN, self.prev_upper))
+    self.guard_target(cs, controls, active, near_stop, cut_in, v_cruise, ceiling_reason)
+
+  def guard_target(self, cs, controls, active, near_stop, cut_in, v_cruise, ceiling_reason):
+    v_ego = cs.vEgo
     if near_stop:
       self.allow_throttle = False
       self.output_should_stop = True

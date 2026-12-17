@@ -13,16 +13,16 @@
 
 `SunnyCruisePlanner`
 
-다음 주행부터 적용. 0은 기존 계획기, 1은 sunnypilot 순항과 레이더·카메라 선행차, 2는 같은 순항과 카메라 선행차만 사용합니다. DEC를 켜면 실험 모드에서 주행 상황에 따라 전환합니다.
+다음 주행부터 적용. 0 기존, 1 차량 센서, 2 카메라 선행차, 3 FormosaPilot 1.0. 3은 오픈파일럿 가감속에서 모델, 선행차와 설정 속도를 매번 비교하며 DEC를 사용하지 않습니다.
 
 <!-- CARROT:AUTO:BEGIN SunnyCruisePlanner -->
-<!-- CARROT:AUTO:SOURCE facts="1419c37468a0f8ace8e80c3f81b745306cae37bd3a6422ff5c1984c73418141a" semantic="c38bc552088c099ef8b690307d86f5d076d3fce258662e3c4042e827d3a7bd3d" review="needs_review" -->
+<!-- CARROT:AUTO:SOURCE facts="48549093190a279228b3f73a5e198e40d9e022e6bc206c09b99439fd2f0707c8" semantic="a23d3b0d601325dbc20b25deeadfd5cf53b0eaecd5daf2d4fd29c380d5beaedd" review="needs_review" -->
 <!-- CARROT:SECTION:BEGIN OVERVIEW -->
 - **종류:** 선택
 - **기본값:** 기존 계획기 (`0`)
-- **범위:** 기존 계획기 (`0`) ~ sunnypilot · 카메라 선행차 (`2`)
+- **범위:** 기존 계획기 (`0`) ~ FormosaPilot 1.0 · Autospeed (`3`)
 - **변경 단위:** `1`
-- **선택지:** `0` 기존 계획기, `1` sunnypilot · 차량 센서, `2` sunnypilot · 카메라 선행차
+- **선택지:** `0` 기존 계획기, `1` sunnypilot · 차량 센서, `2` sunnypilot · 카메라 선행차, `3` FormosaPilot 1.0 · Autospeed
 - **메뉴:** 주행 제어 \> 시작·오토 \> 일상 주행
 <!-- CARROT:SECTION:END OVERVIEW -->
 <!-- CARROT:AUTO:END SunnyCruisePlanner -->

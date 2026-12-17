@@ -13,16 +13,16 @@
 
 `SunnyCruisePlanner`
 
-下次行程生效。0 保留原規劃器，1 使用 sunnypilot 巡航與車機提供的雷達及視覺前車，2 使用相同巡航規劃且跟車只看攝影機。在實驗模式開啟 DEC 可依路況切換。
+下次行程生效。0 原規劃器，1 車輛感測器，2 攝影機跟車。3 需 openpilot 縱向控制，每幀比較模型、前車和巡航上限，不使用 DEC。
 
 <!-- CARROT:AUTO:BEGIN SunnyCruisePlanner -->
-<!-- CARROT:AUTO:SOURCE facts="1ddc4aa837f981affba9756f31ff6b8771be1694c701d92196a23b42bbc9bec3" semantic="c38bc552088c099ef8b690307d86f5d076d3fce258662e3c4042e827d3a7bd3d" review="needs_review" -->
+<!-- CARROT:AUTO:SOURCE facts="52cdd6ab86f78f1e7732fcac498b6c699b42869a37da7b61805c116299247d29" semantic="a23d3b0d601325dbc20b25deeadfd5cf53b0eaecd5daf2d4fd29c380d5beaedd" review="needs_review" -->
 <!-- CARROT:SECTION:BEGIN OVERVIEW -->
 - **型別:** 選擇
 - **預設值:** 原規劃器 (`0`)
-- **範圍:** 原規劃器 (`0`) ~ sunnypilot · 攝影機跟車 (`2`)
+- **範圍:** 原規劃器 (`0`) ~ FormosaPilot 1.0 · Autospeed (`3`)
 - **步長:** `1`
-- **選項:** `0` 原規劃器, `1` sunnypilot · 車輛感測器, `2` sunnypilot · 攝影機跟車
+- **選項:** `0` 原規劃器, `1` sunnypilot · 車輛感測器, `2` sunnypilot · 攝影機跟車, `3` FormosaPilot 1.0 · Autospeed
 - **選單:** 駕駛控制 \> 啟動·自動 \> 日常駕駛
 <!-- CARROT:SECTION:END OVERVIEW -->
 <!-- CARROT:AUTO:END SunnyCruisePlanner -->

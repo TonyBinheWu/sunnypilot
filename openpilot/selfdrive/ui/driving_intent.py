@@ -178,7 +178,7 @@ def driving_intent(sm, now, started_frame=None, *, scc_monitor=None):
       speed = max(0., speed_ms) * 3.6
     if 0 < car.vCruise < V_CRUISE_UNSET:
       ceiling = min(car.vCruise, V_CRUISE_MAX) if plan and plan.plannerProfile in (
-        'carrot', 'upstream', 'visionE2e', 'sunny', 'sunnyRelease', 'sunnyVision') else car.vCruise
+        'carrot', 'upstream', 'visionE2e', 'sunny', 'sunnyRelease', 'sunnyVision', 'formosa10') else car.vCruise
   lane = reason = ''
   scc_cue = ''
   if scc_monitor is not None:
@@ -203,5 +203,7 @@ def driving_intent(sm, now, started_frame=None, *, scc_monitor=None):
         reason = 'Auto Hold active · Cruise off'
       elif ceiling is not None and round(speed) < round(ceiling):
         reason = _speed_reason(plan, car, control)
-  return {'speedKph': speed, 'cruiseKph': ceiling, 'limitKph': _road_limit(sample('carrotNavi', 2), instruction, sample('navInstruction', 2), now),
+  camera_limit = getattr(plan, 'cameraLimitKph', 0) if plan and plan.plannerProfile == 'formosa10' else 0
+  limit = camera_limit or _road_limit(sample('carrotNavi', 2), instruction, sample('navInstruction', 2), now)
+  return {'speedKph': speed, 'cruiseKph': ceiling, 'limitKph': limit,
           'navigation': navigation, 'lane': lane, 'reason': reason}

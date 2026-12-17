@@ -1310,6 +1310,7 @@ struct LongitudinalPlan @0xe00b5b3eba12876c {
   cruiseCoastingPercent @63 :UInt8;
   signalDetectionSuspended @64 :Bool; # fresh vNavi motorway/urban expressway classification
   signalObservationColor @65 :UInt8; # helper current evidence: 0 unknown, 1 red, 2 green, 3 mixed
+  cameraLimitKph @72 :UInt8; # active sign ceiling, zero when absent
   plannerProfile @67 :Text;
   speedConstraint @68 :Text;
   visionPlannerSetup @70 :Text; # resolved native/alpha/stock/passive provider
@@ -2825,7 +2826,7 @@ struct Event {
     alpamayoSubtitle @111 :Custom.AlpamayoSubtitle;
     drivingSceneObjects @112 :Custom.DrivingSceneObjects;
     sceneDetectorFrame @113 :Custom.SceneDetectorFrame;
-    customReserved7 @114 :Custom.CustomReserved7;
+    cameraSpeedSign @114 :Custom.CameraSpeedSign;
     customReserved8 @115 :Custom.CustomReserved8;
     customReserved9 @116 :Custom.CustomReserved9;
     customReserved10 @136 :Custom.CustomReserved10;

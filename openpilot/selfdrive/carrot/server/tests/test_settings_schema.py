@@ -95,8 +95,10 @@ def test_cruise_and_gap_tuning_is_removed(settings):
   assert "DynamicExperimentalControl" in daily["items"]
   cruise = by_name["SunnyCruisePlanner"]
   assert "SunnyCruisePlanner" in daily["items"]
-  assert (cruise["min"], cruise["max"], cruise["default"], cruise["control"]) == (0, 2, 0, "select")
-  assert all(len(options) == 3 for options in cruise["options"].values())
+  assert (cruise["min"], cruise["max"], cruise["default"], cruise["control"]) == (0, 3, 0, "select")
+  assert "FormosaCameraLimit" in daily["items"]
+  assert by_name["FormosaCameraLimit"]["default"] == 0
+  assert all(len(options) == 4 for options in cruise["options"].values())
   dec = by_name["DynamicExperimentalControl"]
   assert (dec["default"], dec["control"]) == (0, "toggle")
   assert '{"DynamicExperimentalControl", {PERSISTENT, BOOL, "0"}}' in PARAMS_KEYS_PATH.read_text(encoding="utf8")

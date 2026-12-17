@@ -131,3 +131,5 @@ All three driving views keep the driver monitor and takeover alerts on screen. T
 With **lat2v (Nvidia)** selected, the driver-facing monitoring process continues to evaluate attention while the external GPU plans from the forward cameras. A hardware replay result or a radar observation does not establish driver readiness. Respond to driver-monitoring alerts and take over when the road or a narrow turn requires it.
 
 On a C4 using Chinese, the caption translator starts once lat2v supplies stable trajectories. The display shows the explanation for the trajectory currently in use.
+
+The optional FormosaPilot 1.0 speed sign reader uses the forward road camera. It does not use the driver camera or change attention alerts. Keep checking the applicable signs yourself.

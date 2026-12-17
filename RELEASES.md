@@ -1,3 +1,8 @@
+FormosaPilot 1.0 (development)
+===============================
+* Optional Autospeed profile with openpilot v1.0 lead projection, speed planning and curve preview. Existing profiles remain selected on upgrade.
+* Experimental metric speed sign ceiling using the C3X or C4 road camera. Disabled by default. Closed-course evaluation pending.
+
 carrot-wip (2026-11-24)
 ========================
 * Autospeed uses the driving model, lead-vehicle planner and driver-set cruise ceiling whenever openpilot controls longitudinal motion.

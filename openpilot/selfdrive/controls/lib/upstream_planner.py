@@ -99,7 +99,7 @@ def camera_leads(model, v_ego, prob_filters=None):
 
 
 class LongitudinalPlanner:
-  def __init__(self, CP, init_v=0.0, init_a=0.0, dt=DT_MDL, *, vision_only=False, sunny=False):
+  def __init__(self, CP, init_v=0.0, init_a=0.0, dt=DT_MDL, *, vision_only=False, sunny=False, formosa10=False):
     self.vision_only = vision_only
     self.sunny = sunny
     self.planner_profile = 'visionE2e' if vision_only else 'sunny' if sunny else 'upstream'
@@ -121,7 +121,7 @@ class LongitudinalPlanner:
     self.previous_model_stamp = 0
     self.longitudinal_mode = ''
     self.CP = CP
-    self.mpc = LongitudinalMpc(dt=dt)
+    self.mpc = LongitudinalMpc(dt=dt, formosa10=True) if formosa10 else LongitudinalMpc(dt=dt)
     self.fcw = False
     self.dt = dt
     self.curve_speed = CurveSpeed(dt)
@@ -409,7 +409,7 @@ class LongitudinalPlanner:
     longitudinalPlan.accels = self.a_desired_trajectory.tolist()
     longitudinalPlan.jerks = self.j_desired_trajectory.tolist()
 
-    longitudinalPlan.hasLead = self.leads.leadOne.status
+    longitudinalPlan.hasLead = self.leads.leadOne.status or (self.planner_profile == "formosa10" and self.leads.leadTwo.status)
     if self.vision_only:
       longitudinalPlan.cameraLeadState = self.leads
     longitudinalPlan.longitudinalPlanSource = self.plan_source
@@ -428,6 +428,8 @@ class LongitudinalPlanner:
     longitudinalPlan.vTargetNow = float(max(0., sm['carState'].vEgo + self.output_a_target * self.dt))
     longitudinalPlan.jTargetNow = float(self.j_desired_trajectory[0])
     longitudinalPlan.cruiseTarget = self.cruise_target
+    if self.planner_profile == 'formosa10':
+      longitudinalPlan.cameraLimitKph = self.camera_limit
     longitudinalPlan.tFollow = self.t_follow
     if self.near_guard is not None:
       from openpilot.selfdrive.controls.lib.near_radar import guard_plan, boot_time_ns

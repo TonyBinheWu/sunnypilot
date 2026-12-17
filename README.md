@@ -1,4 +1,8 @@
-# carrotpilot ｜繁體中文
+# FormosaPilot 1.0 ｜繁體中文
+
+在「日常駕駛 → 巡航速度規劃器」可選用 **FormosaPilot 1.0 · Autospeed**。保留原有選項和設定，僅適用於 openpilot 控制縱向的車輛。此版本號屬於本分支。
+
+前鏡頭速限牌功能預設關閉，辨識可能漏讀或誤讀其他車道的標誌。新版規劃與鏡頭限速仍待實機及封閉場地驗證。請參閱[設定、限制與離線驗證紀錄](docs/FORMOSAPILOT_1_0.zh-TW.md)。
 
 以 openpilot 為基礎的駕駛輔助軟體，可搭配 Carrot Web、Formosa 座艙或 CarrotAssist 使用。
 
