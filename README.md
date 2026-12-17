@@ -14,7 +14,7 @@
 
 ## Formosa 座艙
 
-**[下載 Formosa 座艙 0.8.3 APK](https://github.com/TonyBinheWu/sunnypilot/releases/download/carrot-cockpit-tw-v0.8.3/CarrotCockpit-TW-0.8.3.apk)** · [SHA-256](https://github.com/TonyBinheWu/sunnypilot/releases/download/carrot-cockpit-tw-v0.8.3/SHA256SUMS.txt) · [GitHub 發行頁](https://github.com/TonyBinheWu/sunnypilot/releases/tag/carrot-cockpit-tw-v0.8.3) · [座艙專屬操作手冊](tools/carrot_android/COCKPIT.md)
+**[下載 Formosa 座艙 0.8.4 APK](https://github.com/TonyBinheWu/sunnypilot/releases/download/carrot-cockpit-tw-v0.8.4/CarrotCockpit-TW-0.8.4.apk)** · [SHA-256](https://github.com/TonyBinheWu/sunnypilot/releases/download/carrot-cockpit-tw-v0.8.4/SHA256SUMS.txt) · [GitHub 發行頁](https://github.com/TonyBinheWu/sunnypilot/releases/tag/carrot-cockpit-tw-v0.8.4) · [座艙專屬操作手冊](tools/carrot_android/COCKPIT.md)
 
 **Android 8.0 以上 · 繁體中文測試版 · 版本代碼 19**
 
@@ -27,7 +27,7 @@ Formosa 座艙讓平板、手機或 Android 車機透過 Wi-Fi 連接 C3X／C4�
 | 輸入目的地 | 點「搜尋目的地／最愛」，用內建注音、英文、數字及門牌快捷鍵輸入，無需叫出裝置鍵盤。 |
 | 查看本車 | 可選 25 款預載展示模型和自訂塗裝。停妥入 P 檔後可旋轉、縮放及預覽門片開合，回到 D 檔時鏡頭轉回行車視角。 |
 
-**0.8.3 更新**　座艙預載 2025 小改款 Sorento，原本選擇 Sorento 的使用者會自動套用，也可另選 2022 PHEV 海外版。搭配車機介面 21，2025 車型會分別顯示外側煞車燈、中央高位煞車燈、內側琥珀色方向燈與後視鏡方向燈。請一併更新車機與座艙 APK。
+**0.8.4 更新**　2025 小改款 Sorento 換上黑色外緣與銀色切削輪輻。收到煞車燈訊號時，左右尾燈的上緣、外側直條和下方折角會一起亮紅，中央高位煞車燈同步亮起。內側琥珀色方向燈仍可獨立閃爍。2022 PHEV 外觀維持原樣。搭配新版車機，導航箭頭也會在航向持續為 0° 或缺失時，依足夠的定位位移校正方向。
 
 **首次安裝或升級**　停車後先更新並重新啟動本倉庫的 `carrot-wip` 車機，再安裝座艙 APK。讓兩台裝置連到同一個 Wi-Fi 或熱點，開啟「Formosa 座艙」並選擇車機。APK 預載模型，座艙介面由車機提供。只更新 APK 可能仍會看到舊版介面。
 

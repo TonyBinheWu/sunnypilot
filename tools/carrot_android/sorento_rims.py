@@ -31,8 +31,8 @@ def rim():
         face(mat, point(i, r, y), point(i+1, r, y), point(i+1, s, h), point(i, s, h))
 
   # Lip, chamfer, recessed barrel, brake rotor, hub and centre cap.
-  lathe([(278, -108, BLACK), (278, 105, GRAPHITE), (287, 115, CUT),
-         (287, 120, CUT), (280, 120, GRAPHITE), (274, 114, BLACK), (274, -108, None)], 80)
+  lathe([(278, -108, BLACK), (278, 105, BLACK), (287, 115, BLACK),
+         (287, 120, BLACK), (280, 120, BLACK), (274, 114, BLACK), (274, -108, None)], 80)
   # A recessed shadow surface keeps bright scenery out of the wheel well.
   lathe([(276, -104, BLACK), (0, -104, None)], 40)
   lathe([(191, 28, BLACK), (191, 51, ROTOR), (78, 51, BLACK), (78, 81, None)], 48)

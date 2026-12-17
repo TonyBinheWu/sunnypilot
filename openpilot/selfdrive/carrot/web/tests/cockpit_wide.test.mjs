@@ -116,6 +116,9 @@ test('only the MQ4 facelift uses the split rear lens and a separate position lig
     assert.equal(u.tailOn.value,true);
     assert.deepEqual(update(1120,true).lamps.value.toArray(),[0,0,0,0]);
     assert.equal(u.tailOn.value,false);
+    const dayBrake=body.update(source,{id},vehicleLamps({brakeLights:true,tailLights:false})).material.uniforms;
+    assert.deepEqual(dayBrake.lamps.value.toArray(),[1,0,0,0]);
+    assert.equal(dayBrake.tailOn.value,false);
     const tailOnly=body.update(source,{id},{tail:true}).material.uniforms;
     assert.deepEqual(tailOnly.lamps.value.toArray(),[.32,0,0,0]);
     assert.equal(tailOnly.tailOn.value,true);
