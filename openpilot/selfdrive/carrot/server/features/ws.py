@@ -191,6 +191,8 @@ async def planner_status(request: web.Request) -> web.Response:
 
 
 def register(app: web.Application) -> None:
+  from .live_yolo import live_yolo
+  app.router.add_get("/api/cockpit/live-yolo", live_yolo)
   app["planner_status_reader"] = {}
   app.router.add_get("/api/planner/status", planner_status)
   app.router.add_get("/ws/compact_state", ws_compact_state)

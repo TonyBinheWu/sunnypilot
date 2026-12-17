@@ -106,7 +106,7 @@ export function createRoadOverlayLeadRenderer(options = {}) {
   }
 
   function drawLeadBoxCard(box, strokeColor, fillColor, primary = true) {
-    if (!box?.rect) return;
+    if (!box?.rect || globalThis.CarrotCockpitLiveOptions?.lead === false) return;
     const { x, y, width, height } = box.rect;
     const uiScale = ui.getScale(box.videoWidth || baseCamera.width, box.videoHeight || baseCamera.height);
     const radius = Math.max((primary ? 15 : 12) * uiScale, primary ? 7 : 6);
@@ -116,7 +116,7 @@ export function createRoadOverlayLeadRenderer(options = {}) {
   }
 
   function eraseLeadBoxOcclusion(box, primary = true) {
-    if (!box?.rect) return;
+    if (!box?.rect || globalThis.CarrotCockpitLiveOptions?.lead === false) return;
     const { x, y, width, height } = box.rect;
     const uiScale = ui.getScale(box.videoWidth || baseCamera.width, box.videoHeight || baseCamera.height);
     context.save();

@@ -71,6 +71,12 @@ Sorento 在縮放鍵旁提供「左前門」。點一下切換到俯視角並打
 
 進入 Live View 時自動收起側邊工具列與事件面板。點「顯示工具列」可開啟詳細資訊、車速面板、視野與當前事件。視野在完整、原始與裁剪間切換，只作用於這個座艙頁面。影格狀態與 HUD 分開，串流連線或車速更新均不能證明影像正常。影像統計沒有有效資料時顯示「—」。此功能沿用 [Carrot Vision Live View](../../docs/CARROT_MOBILE.zh-TW.md)，未整合第三方 APK 或複製第三方素材。
 
+在 **Live View → 顯示工具列 → 顯示設定** 可調整下列項目，選擇會儲存在目前裝置的座艙網頁。
+
+- **前車目標框** 預設開啟，關閉後仍保留距離與狀態提示。
+- **周遭物件框** 預設關閉。青色框標示汽車、巴士、貨車和交通號誌，黃色框標示行人、機車和自行車。僅引用車機已產生的前鏡頭 YOLO 結果。車機須更新並已有 YOLO 預覽輸出（目前需外接 GPU 同時執行視覺和動作模型，且 CPU 有餘裕）。取樣間隔與延遲會影響顯示，沒有對應影格時會清空框線。無框不代表周圍無人車。
+- **行駛路徑** 可選預設道路、彩虹道路或碎石道路。首次使用會沿用既有彩虹道路偏好。這些選項只改變 Live View 的顯示。
+
 設計參考 Kia ccNC 的[首頁與選單](https://ownersmanual.kia.com/ivi/ccNC/AVNT/NZL/English/Systemoverview_home.html)、[快速控制](https://ownersmanual.kia.com/ivi/ccNC/AVNT/NZL/English/Systemoverview_quickcontrol.html)及[分割畫面](https://ownersmanual.kia.com/ivi/ccNC/AVNT/NZL/English/Systemoverview_widget.html)。本機模擬器的車型選項使用合成資料。公開道路示意影格僅在模擬器中顯示，不屬於車機網頁，不代表實際鏡頭、路況或實車測試。
 
 ## 常見問題

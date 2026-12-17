@@ -332,7 +332,7 @@ export function createHudOverlay(doc) {
   return {
     root,
     togglePresentation,
-    toggleLiveTools: () => !destroyed && active && suppressions.size === 0 && livePresentation && live.toggleTools(),
+    toggleLiveTools: () => !destroyed && active && suppressions.size === 0 && presentation !== 'carrot' && live.toggleTools(),
     update,
     relayout,
     activate,

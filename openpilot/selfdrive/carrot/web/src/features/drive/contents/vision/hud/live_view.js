@@ -1,3 +1,4 @@
+import { createLiveOptions, LIVE_OPTIONS_CSS } from './live_options.js';
 import { el, setText } from "./dom.js";
 import {cockpitTelemetryStale} from '../../../../cockpit/presentation.js';
 import { createLiveFrameHealth } from "./live_health.js";
@@ -36,6 +37,7 @@ export function createLiveView(doc, target, actions) {
   });
   let detailed = false, speedVisible = true, toolsVisible = true;
   const detailsButton = button("vision_live_details", () => {
+    options.close();
     detailed = !detailed; details.hidden = !detailed;
     detailsButton.setAttribute("aria-expanded", String(detailed));
     render();
@@ -76,6 +78,7 @@ export function createLiveView(doc, target, actions) {
   const eventTitle = el(doc, 'strong', {text:text('vision_live_events')});
   const eventRows = el(doc, 'div', {class:'clive-event-rows'});
   const eventPanel = el(doc, 'aside', {class:'clive-events', attrs:{'aria-label':text('vision_live_events')}}, [eventTitle, eventRows]);
+  const options = createLiveOptions(doc, target, button);
   let eventSignature = '';
   let teslaMode = false, priorTeslaTools = null;
   function setTeslaMode(value) {
@@ -98,6 +101,7 @@ export function createLiveView(doc, target, actions) {
     root.classList.toggle("tools-collapsed", !toolsVisible);
     toolsButton.setAttribute("aria-expanded", String(toolsVisible));
     if (!toolsVisible) {
+      options.close();
       detailed = false; details.hidden = true; detailsButton.setAttribute("aria-expanded", "false");
       if (focus) toolsButton.focus?.();
     }
@@ -122,7 +126,7 @@ export function createLiveView(doc, target, actions) {
   const streamDetail = el(doc, "div", { class: "clive-stream-detail" });
   const details = el(doc, "section", { class: "clive-details" }, [vehicleDetail, streamDetail]);
   details.hidden = true;
-  root.append(rail, cluster, state, healthLabel, details, eventPanel);
+  root.append(rail, cluster, state, healthLabel, details, eventPanel, options.panel);
   let last = {}, isMetric = true, lastUpdate = null, active = false, unsubscribe = null;
   const now = () => target.performance?.now?.() ?? Date.now();
   const health = createLiveFrameHealth();
@@ -139,7 +143,7 @@ export function createLiveView(doc, target, actions) {
         eventsVisible = false;
         if (toolsVisible) toggleTools(false);
       }
-      if (!active) { unsubscribe?.(); unsubscribe = null; }
+      if (!active) { options.update(false); unsubscribe?.(); unsubscribe = null; }
     }
     subscribe();
   }
@@ -178,6 +182,7 @@ export function createLiveView(doc, target, actions) {
     setText(toolsButton, text(toolsVisible ? "vision_live_hide_tools" : "vision_live_show_tools"));
     setText(fullscreenButton, text(doc.fullscreenElement || target.CarrotAndroidVision?.isImmersive?.() ? "vision_live_exit_fullscreen" : "vision_live_fullscreen"));
     const cockpitLive=doc.body?.dataset?.cockpitLive==='true';
+    options.update(active && cockpitLive && !replay && !teslaMode);
     classicButton.hidden=fullscreenButton.hidden=cockpitLive;
     const display = (cockpitLive && doc.body.dataset.cockpitFraming) || target.CarrotAndroidVision?.displayMode?.() || target.CarrotWebSettingsState?.vision_display_mode || "normal";
     setText(displayButton, `${text("vision_live_framing")}: ${text(`display_${display}`)}`);
@@ -195,7 +200,7 @@ export function createLiveView(doc, target, actions) {
   };
 }
 
-export const LIVE_VIEW_CSS = `
+export const LIVE_VIEW_CSS = LIVE_OPTIONS_CSS + `
 .clive{display:none;position:absolute;inset:0;z-index:1;font-family:system-ui,sans-serif;color:#fff;font-weight:600}
 .chud.is-live-view .clive{display:block}
 .chud.is-live-view .chud-zone:not(.chud-zone--tc),.chud.is-live-view .chud-corner{display:none}

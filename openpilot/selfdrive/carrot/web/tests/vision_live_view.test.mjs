@@ -170,3 +170,35 @@ test('cockpit framing is session-local and cannot write the ordinary display pre
   assert.equal(buttons[0].hidden,false);
   view.setActive(false);
 });
+
+test('cockpit display choices persist locally and are scoped to live presentation', () => {
+  const doc = {body:{dataset:{cockpitLive:'true'}},createElement:()=>new Node()};
+  const storage = new Map();
+  const target = {localStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)}};
+  const click = node => node.listeners.click({stopPropagation(){}});
+  const view = createLiveView(doc, target, {});
+  view.setActive(true);
+  view.toggleTools();
+  const toggle = find(view.root,'clive-options-toggle'), panel = find(view.root,'clive-options');
+  click(toggle);
+  assert.equal(panel.hidden,false);
+  assert.deepEqual(target.CarrotCockpitLiveOptions,{lead:true,yolo:false,path:'default'});
+  click(panel.children[2]);
+  click(panel.children[3]);
+  click(find(panel,'clive-paths').children[2]);
+  assert.deepEqual(target.CarrotCockpitLiveOptions,{lead:false,yolo:true,path:'gravel'});
+  assert.equal(find(panel,'clive-paths').children[2].attrs['aria-pressed'],'true');
+  view.toggleTools();
+  assert.equal(panel.hidden,true);
+  target.CarrotVisionReplay = {status:()=>({active:true})};
+  view.render();
+  assert.equal(toggle.hidden,true);
+  assert.equal(target.CarrotCockpitLiveOptions,undefined);
+  view.setActive(false);
+  delete target.CarrotVisionReplay;
+  const reopened = createLiveView(doc,target,{});
+  reopened.setActive(true);
+  assert.deepEqual(target.CarrotCockpitLiveOptions,{lead:false,yolo:true,path:'gravel'});
+  reopened.setActive(false);
+  assert.equal(target.CarrotCockpitLiveOptions,undefined);
+});

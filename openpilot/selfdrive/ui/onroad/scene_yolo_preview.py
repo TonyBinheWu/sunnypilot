@@ -5,11 +5,28 @@ from collections import deque
 from pathlib import Path
 import time
 
-from openpilot.selfdrive.ui.onroad.scene_approach import Expansion, candidates
+from openpilot.selfdrive.ui.onroad.scene_approach import Expansion, KINDS, candidates
 
 PACKET = Path('/dev/shm/carrot-yolo-preview.json')
 LABELS = ('person', 'motorcycle', 'bicycle')
 TTL = .65
+MAX_PACKET_BYTES = 8192
+LIVE_KINDS = (*KINDS, 'traffic light')
+
+
+def live_boxes(boxes):
+  """Source-image edges in ten-thousandths, independent of ground contact or expansion."""
+  rows = []
+  for kind, box in boxes:
+    if kind not in LIVE_KINDS or len(box) != 4 or not all(map(math.isfinite, box)):
+      continue
+    x, y, w, h = map(float, box)
+    left, top, right, bottom = (round(min(1., max(0., v)) * 10000) for v in (x, y, x+w, y+h))
+    if left < right and top < bottom:
+      rows.append([kind, left, top, right, bottom])
+    if len(rows) == 24:
+      break
+  return rows
 
 
 def external(model):
@@ -58,7 +75,7 @@ def project_observations(items, lens, calibration, geometry):
 def read_preview(now, boot):
   try:
     with PACKET.open('rb') as src:
-      row = json.loads(src.read(4096))
+      row = json.loads(src.read(MAX_PACKET_BYTES))
     if (row['lens'] in ('road', 'wide') and 0 <= now-row['stamp'] < TTL and 0 <= boot-row['eof']*1e-9 < TTL
         and isinstance(row['labels'], list)):
       return tuple(k for k in LABELS if k in row['labels'])
@@ -106,8 +123,9 @@ class Preview:
     labels = [kind for kind in LABELS if any(name == kind and all(math.isfinite(v) for v in box) for name, box in boxes)]
     items = candidates(boxes)
     points = project_observations(items, lens, calibration, geometry)
-    return dict(candidates=items, points=points, lens=lens, frame=frame_id, stamp=stamp, eof=eof, calibration=calibration, labels=labels,
-                inference_ms=round((time.monotonic()-start)*1000, 2))
+    return {'imageBoxes': live_boxes(boxes) if lens == 'road' else [], 'imageSize': [image.shape[1], image.shape[0]],
+            'candidates': items, 'points': points, 'lens': lens, 'frame': frame_id, 'stamp': stamp, 'eof': eof,
+            'calibration': calibration, 'labels': labels, 'inference_ms': round((time.monotonic()-start)*1000, 2)}
 
   def tick(self, sm, frame=None):
     if self.disabled:

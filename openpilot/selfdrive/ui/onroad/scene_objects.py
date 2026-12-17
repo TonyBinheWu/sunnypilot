@@ -156,10 +156,10 @@ def display_objects(packet, now, boot):
   objects = positioned_objects(packet)
   if not packet.get('previewLenses') or len(objects) >= 24:
     return objects
-  from openpilot.selfdrive.ui.onroad.scene_yolo_preview import PACKET as preview_path
+  from openpilot.selfdrive.ui.onroad.scene_yolo_preview import MAX_PACKET_BYTES, PACKET as preview_path
   try:
     with preview_path.open('rb') as stream:
-      row = json.loads(stream.read(4096))
+      row = json.loads(stream.read(MAX_PACKET_BYTES))
     lens = row['lens']
     if (lens not in packet['previewLenses'] or packet['sources'].get(lens) != [row['frame'], row['eof']]
         or not 0 <= now-row['stamp'] < .65 or not 0 <= boot-row['eof']*1e-9 < .65):

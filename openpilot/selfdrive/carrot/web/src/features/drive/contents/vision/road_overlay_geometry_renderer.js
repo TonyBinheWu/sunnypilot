@@ -1,3 +1,4 @@
+import { drawGravelRibbon } from "./gravel_ribbon.js";
 import { drawRainbowRibbon } from "./rainbow_ribbon.js";
 /* ============================================================================
  * CARROT VISION GRAPHICS - DO NOT CHANGE CASUALLY
@@ -130,9 +131,10 @@ export function createRoadOverlayGeometryRenderer(options = {}) {
     });
   }
 
-  function drawPathRibbon(ribbon, style, canvasHeight) {
+  function drawPathRibbon(ribbon, style, canvasHeight, surface) {
     if (!ribbon.polygon.length) return;
-    if (globalThis.CarrotWebSettingsState?.vision_rainbow_lane === true && drawRainbowRibbon(geometry, ribbon, rgba)) {
+    if ((surface === "rainbow" && drawRainbowRibbon(geometry, ribbon, rgba)) ||
+        (surface === "gravel" && drawGravelRibbon(geometry, ribbon, rgba))) {
       if (style.emphasisStroke) geometry.drawPolygon(ribbon.polygon, 'rgba(0,0,0,0)', style.strokeColor, 2);
       return;
     }
@@ -234,8 +236,10 @@ export function createRoadOverlayGeometryRenderer(options = {}) {
     );
     if (ribbon.polygon.length < 3) return;
 
-    drawPathRibbon(ribbon, style, canvasHeight);
-    if (globalThis.CarrotWebSettingsState?.vision_rainbow_lane === true) return;
+    const surface = globalThis.CarrotCockpitLiveOptions?.path ??
+      (globalThis.CarrotWebSettingsState?.vision_rainbow_lane === true ? "rainbow" : "default");
+    drawPathRibbon(ribbon, style, canvasHeight, surface);
+    if (surface !== "default") return;
     if (style.mode === 0) return;
     if (style.mode >= 13 && style.mode <= 15) {
       drawSpecialPath(ribbon, style);
