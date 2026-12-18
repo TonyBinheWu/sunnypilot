@@ -69,9 +69,10 @@ def qualification_id():
     raise ValueError('Missing machine identity')
   from openpilot.common import sunny_models
   variant = b''
-  if sunny_models.key_for(True, boot=True) == sunny_models.EDGE_C4:
+  key = sunny_models.key_for(True, boot=True)
+  if key in sunny_models.EDGE_MODELS:
     from openpilot.selfdrive.alpamayo import edge_c4
-    variant = edge_c4.TUNED.encode()
+    variant = key.encode() + edge_c4.digest(key).encode()
   return hashlib.sha256(machine + CONFIG.read_bytes() + identity().encode() + variant).hexdigest()
 
 

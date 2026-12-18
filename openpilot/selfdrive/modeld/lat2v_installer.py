@@ -22,9 +22,9 @@ def prepare_once(params, request):
     try:
       if not install.ready():
         carrot.prepare_selection(current)
-      if current() and key == sunny.EDGE_C4:
+      if current() and key in sunny.EDGE_MODELS:
         from openpilot.selfdrive.alpamayo import edge_c4
-        edge_c4.install_head(current)
+        edge_c4.install_head(current, key)
       if current() and not sunny.lat2v_ready(key):
         raise ValueError('lat2v package preparation did not finish')
     except (OSError, ValueError, RuntimeError) as exc:

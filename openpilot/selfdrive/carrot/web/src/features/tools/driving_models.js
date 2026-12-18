@@ -117,7 +117,8 @@ export async function renderDrivingLibrary(root, library) {
   const state = library.selector;
   const job = state.job;
   const install = state.lat2v_install || {};
-  const alpamayo = id => id === "lat2v" || id === "alpamayo-2-edge-c4";
+  const edge = id => id === "alpamayo-2-edge-c4" || id === "alpamayo-2-edge-c4-r2";
+  const alpamayo = id => id === "lat2v" || edge(id);
   const installing = install.model || "lat2v";
   const target = install.state ? installing : alpamayo(job?.model) ? job.model : alpamayo(state.next.large) ? state.next.large : "lat2v";
   const transfer = job?.state === "preparing" ? job :
@@ -234,7 +235,7 @@ export async function renderDrivingLibrary(root, library) {
   }
   if (job?.state !== "preparing" && (install.state === "failed" ||
       (!install.state && alpamayo(job?.model) && job.state === "failed"))) {
-    const retry = element("button", t(target === "alpamayo-2-edge-c4" ? "edge_retry" : "lat2v_retry"));
+    const retry = element("button", t(edge(target) ? "edge_retry" : "lat2v_retry"));
     retry.type = "button";
     retry.className = "btn btn-secondary";
     retry.disabled = !state.offroad || !canQueue;

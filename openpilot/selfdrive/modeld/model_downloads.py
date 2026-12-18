@@ -27,9 +27,9 @@ def _files(key):
     compiled = internal_models.artifact(key, '.pkl')
     return [internal_models.artifact(key, '.onnx'), compiled, compiled.with_suffix('.pkl.chunkmanifest'),
             *compiled.parent.glob(compiled.name + '.chunk[0-9][0-9]of[0-9][0-9]')]
-  if key == sunny.EDGE_C4:
+  if key in sunny.EDGE_MODELS:
     from openpilot.selfdrive.alpamayo import edge_c4
-    return [edge_c4.path()]
+    return [edge_c4.path(key)]
   if key == sunny.LAT2V:
     # Leave overrides, diagnostics, replay outputs and user-provided files in place.
     base = library.storage() / 'lat2v'
@@ -46,7 +46,7 @@ def _protected():
     protected.update(selection.get(field) for field in ('small', 'big', 'drive_big') if isinstance(selection.get(field), str))
   if request := sunny.lat2v_request():
     protected.add(request.get('model', sunny.LAT2V))
-  if sunny.EDGE_C4 in protected:
+  if protected.intersection(sunny.EDGE_MODELS):
     protected.add(sunny.LAT2V)
   if sunny.LAT2V in protected:
     protected.add(sunny.ETCW)  # Parked installer also maintains the same-boot fallback.

@@ -549,14 +549,15 @@ def load_adapter(config, *, startup_path=None):
     adapter = ShadowAdapter(settings)
   board = {'arch': adapter.manifest['arch']}
   from openpilot.common import sunny_models
-  if sunny_models.key_for(True, boot=True) == sunny_models.EDGE_C4:
+  key = sunny_models.key_for(True, boot=True)
+  if key in sunny_models.EDGE_MODELS:
     from openpilot.selfdrive.alpamayo import edge_c4
     try:
-      edge_c4.bind(adapter)
+      edge_c4.bind(adapter, key)
     except Exception:
       adapter.close()
       raise
-    board.update(selection_id=sunny_models.EDGE_C4, projection_sha256=edge_c4.TUNED)
+    board.update(selection_id=key, projection_sha256=edge_c4.TUNED, package_sha256=edge_c4.digest(key))
   with contextlib.suppress(AttributeError, ValueError, OSError):
     reported, nominal = chestnut_vram(adapter.runtime.backend.device)
     board.update(vram_bytes=reported, nominal_vram_bytes=nominal)

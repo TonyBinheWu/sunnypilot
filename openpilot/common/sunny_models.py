@@ -21,7 +21,10 @@ from openpilot.common.model_download import copy_download, notify
 LAT2V = 'lat2v'
 EDGE_C4 = 'alpamayo-2-edge-c4'
 EDGE_C4_NAME = 'Alpamayo 2 Edge C4 (Dual, Experimental)'
-ALPAMAYO_MODELS = (LAT2V, EDGE_C4)
+EDGE_R2 = 'alpamayo-2-edge-c4-r2'
+EDGE_NAMES = {EDGE_C4: EDGE_C4_NAME, EDGE_R2: 'Alpamayo 2 Edge C4 r2 (Dual, Experimental)'}
+EDGE_MODELS = tuple(EDGE_NAMES)
+ALPAMAYO_MODELS = (LAT2V, *EDGE_MODELS)
 ETCW = 'sunny-28-24-b42fec8f40'
 ETCW_TW = f'{ETCW}-tw-sides-v1'
 ETCW_DUAL = f'{ETCW}-tw-dual-v2'
@@ -234,15 +237,15 @@ def lat2v_install_status(park_block):
 
 def lat2v_ready(key):
   from openpilot.selfdrive.alpamayo.install import ready
-  if key == EDGE_C4:
+  if key in EDGE_MODELS:
     from openpilot.selfdrive.alpamayo import edge_c4
-    return ready() and edge_c4.ready()
+    return ready() and edge_c4.ready(key)
   return key == LAT2V and ready()
 
 
 def edge_shadow_only(key):
   """Allow the experiment to run while keeping unverified plans out of driving decisions."""
-  if key != EDGE_C4:
+  if key not in EDGE_MODELS:
     return False
   from openpilot.selfdrive.alpamayo import install
   return key_for(True, boot=True) != key or not lat2v_ready(key) or not install.replay_passed()
@@ -386,7 +389,7 @@ def model_items():
   from openpilot.common import internal_models as internal
   return ([(False, key, model[0]) for key, model in internal.MODELS.items()]
           + [(True, key, model['name']) for key, model in library.available().items()]
-          + [(True, LAT2V, LAT2V_NAME), (True, EDGE_C4, EDGE_C4_NAME)]
+          + [(True, LAT2V, LAT2V_NAME), *[(True, key, name) for key, name in EDGE_NAMES.items()]]
           + [(row['big'], key, row['name']) for key, row in reversed(catalog().items())])
 
 

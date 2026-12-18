@@ -97,3 +97,62 @@ def test_only_first_row_can_change(monkeypatch):
     edge.projection(before[::-1], after[:1024])
   with pytest.raises(ValueError):
     edge.projection(before, bytes(1024))
+
+
+def test_r2_is_separate_from_r1(device, monkeypatch):
+  r1 = package(monkeypatch)
+  edge.install_head(lambda: True)
+  assert edge.path().read_bytes() == r1 and not edge.ready(sunny.EDGE_R2)
+  request = sunny.queue_lat2v(sunny.EDGE_R2)
+  assert sunny.lat2v_request()['model'] == sunny.EDGE_R2
+  assert {sunny.EDGE_R2, sunny.LAT2V, sunny.ETCW} <= model_downloads._protected()
+  stream = BytesIO()
+  binary = b'\x7fELFtest'
+  with zipfile.ZipFile(stream, 'w') as z:
+    z.writestr('accel.bf16', bytes(1024))
+    z.writestr('refine.f32', bytes(12))
+    z.writestr('longitudinal.elf', binary)
+  raw = stream.getvalue()
+  monkeypatch.setattr(edge, 'R2_SIZE', len(raw))
+  monkeypatch.setattr(edge, 'R2_SHA256', hashlib.sha256(raw).hexdigest())
+  monkeypatch.setattr(sunny.urllib.request, 'urlopen', lambda url, timeout: BytesIO(raw))
+  assert lat2v_installer.prepare_once(device, request) == 60  # Kernel pin must match too.
+  assert not edge.ready(sunny.EDGE_R2) and edge.ready()
+  monkeypatch.setattr(edge, 'R2_KERNEL', hashlib.sha256(binary).hexdigest())
+  assert lat2v_installer.prepare_once(device, request) is None
+  sunny.freeze_boot()
+  assert sunny.key_for(True, True) == sunny.EDGE_R2 and sunny.edge_shadow_only(sunny.EDGE_R2)
+  assert edge.path().read_bytes() == r1 and edge.path(sunny.EDGE_R2).read_bytes() == raw
+  assert sunny.queue_lat2v(sunny.EDGE_C4) == {}
+  assert sunny.key_for(True) == sunny.EDGE_C4 and sunny.key_for(True, True) == sunny.EDGE_R2
+  assert set(sunny.EDGE_MODELS) <= model_downloads._protected()
+
+
+def test_edge_r2_inputs_and_output_limits():
+  import numpy as np
+  from openpilot.selfdrive.alpamayo.edge_longitudinal import MEAN, STD, check_output, longitudinal, model_input
+  params = np.array([0.4, 0.2, 0.1], dtype=np.float32)
+  def run(speed, accel, last=0.):
+    xyz = np.zeros((20, 3), np.float32)
+    xyz[1:, 0] = np.cumsum(np.linspace(speed - last, speed, 19) * .1)
+    plan = np.zeros((64, 2), np.float32)
+    plan[:, 0] = (accel - MEAN) / STD
+    x = model_input(plan, xyz, speed)
+    refined = longitudinal(x, params)
+    check_output(x, refined)
+    assert np.array_equal(refined[20:], plan[20:, 0])
+    return x, (refined - plan[:, 0]) * STD
+  held, delta = run(0., .12)
+  assert -.1 <= delta[8] < 0
+  for speed, accel in ((0., .5), (1., .2), (18., .25), (26., -.05), (30., -1.5)):
+    assert not run(speed, accel)[1].any()
+  highway, _ = run(26., .3)
+  highway[130:133] = [.2, .4, .2]
+  assert 0 < (longitudinal(highway, params)[8] - highway[8]) * STD <= .080001
+  highway[132] = -.1
+  assert np.array_equal(longitudinal(highway, params), highway[:64])
+  for bad in (np.full(64, np.nan), held[:64] + .3, held[:64] + .001):
+    with pytest.raises(ValueError):
+      check_output(held, bad)
+  with pytest.raises(ValueError):
+    run(0., np.nan)

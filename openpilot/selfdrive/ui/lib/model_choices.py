@@ -112,7 +112,7 @@ class ModelChoices:
     if self.active[big] == key and self.load_errors[big] == key:
       return tr("Load failed")
     if self.active[big] == key:
-      if key == sunny.EDGE_C4 and self.edge_shadow:
+      if key in sunny.EDGE_MODELS and self.edge_shadow:
         return tr("Evaluation only · Parked replay required")
       return tr("This boot")
     if self.pending[big] == key:

@@ -259,7 +259,7 @@ def qualify(root):
               'nominal_vram_bytes': adapter.manifest.get('nominal_vram_bytes'), 'samples': scores,
               'weights': adapter.manifest['fp8_weights_sha256'], 'load_s': round(loaded-start, 2), 'warmup_s': round(warmed-loaded, 2)}
     if 'projection_sha256' in adapter.manifest:
-      report.update(selection_id=adapter.manifest['selection_id'], projection_sha256=adapter.manifest['projection_sha256'])
+      report.update({key: adapter.manifest[key] for key in ('selection_id', 'projection_sha256', 'package_sha256')})
     progress('finish', 'Finishing GPU replay')
   install.write(install.ROOT/'replay-result.json', json.dumps(report)+'\n')
   return True

@@ -78,7 +78,7 @@ def build_status_payload(params: Any | None = None) -> dict[str, Any]:
   if _lat2v_card():
     key = sunny_models.key_for(True, True) or sunny_models.LAT2V
     compiled = sunny_models.lat2v_ready(key)
-    name = sunny_models.EDGE_C4_NAME if key == sunny_models.EDGE_C4 else sunny_models.LAT2V_NAME
+    name = sunny_models.EDGE_NAMES.get(key, sunny_models.LAT2V_NAME)
     active = compiled and _params_bool(params, 'UsbGpuActive') and not _params_bool(params, 'UsbGpuLoading')
     waiting = _params_bool(params, 'Lat2vWaitingDisengaged')
     failed = _params_bool(params, 'UsbGpuStartupFailed')
@@ -215,8 +215,8 @@ def published_status(payload, runtime):
       payload.update(state='installed', error_code=None)
   if payload['active'] and usb_id == sunny_models.LAT2V:
     payload.update(state='installed', error_code=None, last_health_stop=None, gpu_stage=None)
-    if payload.get('selection_id') == sunny_models.EDGE_C4:
-      return {**runtime, 'name': sunny_models.EDGE_C4_NAME}
+    if payload.get('selection_id') in sunny_models.EDGE_MODELS:
+      return {**runtime, 'name': sunny_models.EDGE_NAMES[payload['selection_id']]}
   if hashed:
     if digest.startswith(usb_id) and payload.get('display_name'):
       return {**runtime, 'name': payload['display_name']}
@@ -365,7 +365,7 @@ async def api_lat2v_diagnostics(request: web.Request) -> web.Response:
     manager, action = lat2v_process_snapshot(selector['offroad'])
     latest, failure = lat2v_attempt_history(install.ROOT/'output', boot_id(), include_previous_boot=True)
     key = selector['boot'].get('large')
-    edge = key == sunny_models.EDGE_C4
+    edge = key in sunny_models.EDGE_MODELS
     return {'model_id': key if edge else 'lat2v', 'boot': selector['boot'], 'next': selector['next'], 'offroad': selector['offroad'],
             'park_block': selector['lat2v_park_block'], 'installation': selector['lat2v_install'],
             'package_complete': install.complete(), 'gpu_replay_passed': replayed,
