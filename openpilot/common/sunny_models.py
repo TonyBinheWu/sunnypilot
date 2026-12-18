@@ -25,6 +25,7 @@ ETCW_DUAL = f'{ETCW}-tw-dual-v2'
 ETCW_FOVEATED = f'{ETCW}-pr2144-tw-v1'
 ETCW_REVISION = 2
 ETCW_CHOICE = f'{ETCW}-r{ETCW_REVISION}'
+LAT2V_3 = 'lat2v-3'
 LAT2V_NAME = 'lat2v (Nvidia)'
 LAT2V_PARK_MESSAGES = {
   'forced_offroad': 'Waiting for confirmed Park, standstill and inactive controls.',
@@ -56,6 +57,13 @@ def versioned_label(label, revision):
 def catalog():
   entries = json.loads((library.DIRECTORY / 'sunnypilot.json').read_bytes())
   entries[ETCW_CHOICE] = {**entries[ETCW], 'name': versioned_label(LAT2V_NAME, ETCW_REVISION), 'source_key': ETCW}
+  # A distinct, opt-in gfx1200 bundle. Keep the old alias, download and boot ID intact.
+  entries[LAT2V_3] = {
+    **entries[ETCW], 'name': 'lat2v-3 (gfx1200, Experimental)',
+    'sha256': '2336818213d513204a8f3389b6fa7f405fc2f8fca97835f73529bf95c881af0e',
+    'url': 'https://github.com/TonyBinheWu/sunnypilot/releases/download/lat2v-3-gfx1200-r1/lat2v-3-gfx1200.pkl',
+    'size': 798321283,
+  }
   # Same immutable file, different camera pipeline. Never collapse this ID to the stock worker.
   entries[ETCW_TW] = {**entries[ETCW], 'name': 'ETCW Driving Full View TW (Experimental)', 'weight_key': ETCW, 'camera_view': 'sides'}
   entries[ETCW_DUAL] = {**entries[ETCW], 'name': 'ETCW Driving Full View TW Dual (Experimental)',
@@ -67,7 +75,7 @@ def catalog():
 
 
 def is_etcw(key):
-  return key in (ETCW, ETCW_CHOICE, ETCW_TW, ETCW_DUAL, ETCW_FOVEATED)
+  return key in (ETCW, ETCW_CHOICE, LAT2V_3, ETCW_TW, ETCW_DUAL, ETCW_FOVEATED)
 
 
 def requires_camera_pair(key):
@@ -306,7 +314,7 @@ def prepare_catalog_model(big, key, offroad, progress=None):
       if not path.is_file() or digest(path) != sha:
         notify(progress, 'connecting', name)
         download(warp_url(sha, size), sha, path, offroad, size, progress, name, size)
-  download(entry['url'], entry['sha256'], model_file(key), offroad, 3 << 30, progress, entry['name'])
+  download(entry['url'], entry['sha256'], model_file(key), offroad, entry.get('size', 3 << 30), progress, entry['name'], entry.get('size'))
   if not offroad():
     raise ValueError('Park before selecting a model')
 

@@ -15,6 +15,36 @@ def watch_parent(pid):
   os._exit(1)
 
 
+def load_lat2v3(model, extend, guard):
+  """Verify all four raw outputs before frame fusion replaces the raw inputs."""
+  from openpilot.sunnypilot.modeld_v2.helpers import PlainJit, read_parts
+  parts, extras = read_parts(str(model))
+  header, blob = parts['run']
+  check = header.get('check')
+  if not check or len(check['outputs']) != 4 or check.get('output_container') != 'output_buffers':
+    raise ValueError('Missing lat2v-3 reference outputs')
+  # Reuse the read-only weight allocations for the fused graph.
+  shared = {}
+  guard.check()
+  PlainJit(header, blob, verify=True, shared=shared)
+  guard.check()
+  fused, combined = extend(parts, extras)['run']
+  return extras | {'run': PlainJit(fused, combined, shared=shared)}
+
+
+def check_lat2v3_cadence(engine, frames, transforms, inputs, device):
+  """Use the same 20 Hz startup budget as the other experimental ETCW variants."""
+  durations = []
+  for _ in range(20):
+    start = time.monotonic()
+    result = engine.run(frames, transforms, inputs)
+    if device.error_state.host.view(fmt='q')[0] or 'action' not in result or result['action'].shape != (1, 2):
+      raise RuntimeError('lat2v-3 startup inference failed')
+    durations.append(time.monotonic() - start)
+  if sum(durations) > len(durations) * .05 or max(durations) >= .15:
+    raise RuntimeError('lat2v-3 failed 20 Hz startup check')
+
+
 def load_engine(key, w, h, validate_device=None, *, shared=None):
   if key in op10.MODELS:
     from openpilot.selfdrive.modeld.openpilot10 import load
@@ -31,7 +61,7 @@ def load_engine(key, w, h, validate_device=None, *, shared=None):
     from openpilot.common import device_inference
     from openpilot.selfdrive.modeld.precompiled_worker import claim_gpu_owner
     claim_gpu_owner()
-    if library.is_etcw(key) and (device_inference.C4 or device_inference.PHYSICAL):
+    if key == library.LAT2V_3 or (library.is_etcw(key) and (device_inference.C4 or device_inference.PHYSICAL)):
       from openpilot.selfdrive.modeld.egpu_power_guard import configure_etcw_load
       cap, supply = configure_etcw_load()
     else:
@@ -64,7 +94,8 @@ def load_engine(key, w, h, validate_device=None, *, shared=None):
     from openpilot.sunnypilot.modeld_v2.tw_runtime import create_engine
     engine = create_engine(model, entry, int(w), int(h), Device[device])
   else:
-    jits = load_model(str(model), extend=fused_with_warp(int(w), int(h), big))
+    extend = fused_with_warp(int(w), int(h), big)
+    jits = load_lat2v3(model, extend, guard) if key == library.LAT2V_3 else load_model(str(model), extend=extend)
     adapter = get_model_adapter(jits, int(w), int(h), device, device, jits['metadata'].get('warp_dev',device), big)
     engine = Inference(adapter, entry)
   if guard is not None:
@@ -133,6 +164,8 @@ def main():
       engine.run(frames, transforms, dummy)
       if engine.chestnut and Device['AMD'].error_state.host.view(fmt='q')[0]:
         raise RuntimeError('AMD runtime error during sunnypilot warmup')
+    if key == library.LAT2V_3:
+      check_lat2v3_cadence(engine, frames, transforms, dummy, Device['AMD'])
     if sampled:
       engine.check_cadence(frames, Device['AMD'] if engine.chestnut else None)
     engine.reset()

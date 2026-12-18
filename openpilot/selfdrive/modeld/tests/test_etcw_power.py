@@ -76,8 +76,8 @@ def test_no_stock_bypass(supply, monkeypatch, error):
 
 
 @pytest.mark.parametrize('worker,key', [(sunny_worker, k) for k in (
-  library.ETCW, library.ETCW_CHOICE, library.ETCW_TW, library.ETCW_DUAL, library.ETCW_FOVEATED)] +
-  [(replay, library.ETCW), (replay, library.ETCW_CHOICE)])
+  library.ETCW, library.ETCW_CHOICE, library.LAT2V_3, library.ETCW_TW, library.ETCW_DUAL, library.ETCW_FOVEATED)] +
+  [(replay, library.ETCW), (replay, library.ETCW_CHOICE), (replay, library.LAT2V_3)])
 def test_guard_before_driver_and_after_checksum(worker, key, supply, monkeypatch, tmp_path):
   events = []
   monkeypatch.setattr(precompiled_worker, 'claim_gpu_owner', lambda: events.append('owner'))
@@ -197,3 +197,39 @@ def test_only_verified_etcw_replay_gets_stock(supply, monkeypatch):
     attach.assert_called_once_with(gpu, 100, expected_direct=guard.Supply.STOCK)
   finally:
     _chestnut.cache_clear()
+
+
+@pytest.mark.parametrize('case', ['ok', 'slow', 'spike', 'error', 'missing'])
+def test_lat2v3_admission(case, monkeypatch):
+  import numpy as np
+  durations = [.06 if case == 'slow' else .03] * 20
+  if case == 'spike':
+    durations[2] = .16
+  ticks = iter(t for i, dt in enumerate(durations) for t in (i, i + dt))
+  monkeypatch.setattr(sunny_worker, 'time', SimpleNamespace(monotonic=lambda: next(ticks)))
+  engine, device = Mock(), Mock()
+  device.error_state.host.view.return_value = [int(case == 'error')]
+  engine.run.return_value = {} if case == 'missing' else {'action': np.zeros((1, 2))}
+  if case == 'ok':
+    sunny_worker.check_lat2v3_cadence(engine, {}, {}, {}, device)
+    assert engine.run.call_count == 20
+  else:
+    with pytest.raises(RuntimeError):
+      sunny_worker.check_lat2v3_cadence(engine, {}, {}, {}, device)
+
+
+def test_lat2v3_self_check_precedes_fusion(monkeypatch):
+  from openpilot.sunnypilot.modeld_v2 import helpers
+  header = {'check': None}
+  monkeypatch.setattr(helpers, 'read_parts', lambda _: ({'run': (header, b'')}, {}))
+  jit, extend, monitor = Mock(), Mock(), Mock()
+  monkeypatch.setattr(helpers, 'PlainJit', jit)
+  with pytest.raises(ValueError, match='Missing'):
+    sunny_worker.load_lat2v3('path', extend, monitor)
+  jit.assert_not_called()
+  header['check'] = {'outputs': [1, 2, 3, 4], 'output_container': 'output_buffers'}
+  jit.side_effect = helpers.ArtifactMismatch('bad output')
+  with pytest.raises(helpers.ArtifactMismatch):
+    sunny_worker.load_lat2v3('path', extend, monitor)
+  assert jit.call_args.kwargs['verify'] is True
+  extend.assert_not_called()

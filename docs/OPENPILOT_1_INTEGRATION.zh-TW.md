@@ -50,7 +50,7 @@ Scarab 透過 QCOM 配置的 CPU 可見緩衝區上傳，保留一次完整複�
 
 ## Springbok 與 ETCW 的 C4 供電和停車驗證
 
-- [上游 1.0 的 modeld](https://github.com/commaai/openpilot/blob/5df3948e31e94c423a7402d06a19d7c3cf64383d/openpilot/selfdrive/modeld/modeld.py#L8-L10) 預設 GPU PPT 為 100 W。C4 的 Springbok 與 ETCW（含 lat2v-2 別名及三種 TW 視野）僅在直供設定檔不存在時使用這項預設。只設定模型程序的 GPU 上限，沒有寫入插座額定值。保留本專案的橋接板預算 105 W、5 W 取樣餘量、11.9 V 門檻、溫度與降額保護。已儲存較低設定仍優先。明確關閉、損毀設定、衝突環境、舊韌體或故障鎖都會阻擋。ETCW 專用回放採用相同保護，通用診斷仍須原有的獨立確認。須偵測到唯一且韌體符合要求的 SuperSpeed 橋接器，啟動前後均檢查供電，載入後再核對 PPT。板端數字無法證明車輛插座容量，使用前仍須核對實際線材和供電能力。
+- [上游 1.0 的 modeld](https://github.com/commaai/openpilot/blob/5df3948e31e94c423a7402d06a19d7c3cf64383d/openpilot/selfdrive/modeld/modeld.py#L8-L10) 預設 GPU PPT 為 100 W。C4 的 Springbok 與 ETCW（含 lat2v-2 別名、[lat2v-3 實驗版](LAT2V_3.zh-TW.md)及三種 TW 視野）僅在直供設定檔不存在時使用這項預設。只設定模型程序的 GPU 上限，沒有寫入插座額定值。保留本專案的橋接板預算 105 W、5 W 取樣餘量、11.9 V 門檻、溫度與降額保護。已儲存較低設定仍優先。明確關閉、損毀設定、衝突環境、舊韌體或故障鎖都會阻擋。ETCW 專用回放採用相同保護，通用診斷仍須原有的獨立確認。須偵測到唯一且韌體符合要求的 SuperSpeed 橋接器，啟動前後均檢查供電，載入後再核對 PPT。板端數字無法證明車輛插座容量，使用前仍須核對實際線材和供電能力。
 - Springbok 與 ETCW 都使用原生取樣器，由 SCons 在 larch64 建置。沿用唯一的 USB 擁有者及已核對的 usbfs 描述符，無第二次開啟。獨立單調時鐘監督 5 ms 取樣期限與 50 ms 新鮮度，避免 Python 載入權重卡住。核心 HZ=100 時，usbfs 另留一個 10 ms 刻度給系統呼叫取消，超過 5 ms 的樣本一律拒用並鎖定。開發測試以假傳輸驗證延遲、過短封包、欠壓、功率及故障旗標。故障後停止使用，檢查供電與連線，勿刪除故障鎖。
 - 使用同版 QCOM 轉換檔，雙鏡頭 NV12 留在 C4，將 393,216 位元組影像及 512 位元組輸入送往 AMD。完整 Springbok 權重、循環狀態和推論保留在 eGPU。與 AMD 轉換的合成圖像對照，單位矩陣相同，另一組透視矩陣的 8 張影像每張有 9 個位元組不同，最大絕對差 191。尚無道路精度或等價性結論。
 - 在 C4 更新並完成原生建置後，待機時從模型清單安裝 Springbok，舊測試版需重新下載以補齊 QCOM 相機檔。停妥、P 檔、強制待機觀察有效且 Chestnut 有電時，可執行 `python3 -m tools.dual_track.bench_scarab --springbok --textured --frames 600`。保持車輛靜止。測試只在記憶體建立訊息，不發布控制或變更選擇。回復可於停車時重新選擇原模型。

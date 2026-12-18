@@ -11,8 +11,8 @@ def test_choices_keep_named_aliases_and_freeze_boot(tmp_path, monkeypatch):
   monkeypatch.setenv('CARROT_BIG_MODEL_DIR', str(tmp_path))
   small = [k for k,v in sunny.catalog().items() if not v['big']]
   big = [k for k,v in sunny.catalog().items() if v['big']]
-  assert (len(small), len(big)) == (82, 30)
-  assert len({v['sha256'] for v in sunny.catalog().values()}) == 105
+  assert (len(small), len(big)) == (82, 31)
+  assert len({v['sha256'] for v in sunny.catalog().values()}) == 106
   sunny.save('small', small[0])
   sunny.save('big', big[-1])
   sunny.freeze_boot()
@@ -150,3 +150,41 @@ def test_legacy_pedal_and_disengagement_layouts_are_distinct():
   assert a[LegacyMeta.GAS_PRESS].tolist() == [7,14,21,28,35]
   assert not hasattr(LegacyMeta, 'BRAKE_PRESS')
   assert a[Meta.HARD_BRAKE_5].tolist() == [6,12,18,24,30]
+
+
+def test_lat2v3_is_independent_and_requires_complete_verified_download(tmp_path, monkeypatch):
+  from openpilot.selfdrive.modeld import model_downloads
+  monkeypatch.setenv('CARROT_BIG_MODEL_DIR', str(tmp_path))
+  key = sunny.LAT2V_3
+  entry = sunny.catalog()[key]
+  assert key == 'lat2v-3' and sunny.is_etcw(key) and entry['big']
+  assert 'source_key' not in entry and 'weight_key' not in entry
+  assert entry['name'].startswith('lat2v-3 ') and 'Experimental' in entry['name']
+  assert entry['url'].endswith('/lat2v-3-gfx1200-r1/lat2v-3-gfx1200.pkl')
+  assert entry['size'] == 798321283
+  assert sunny.model_file(key) != sunny.model_file(sunny.ETCW_CHOICE)
+  assert [g for g in model_downloads._groups() if key in dict(g)] == [[(key, entry['name'])]]
+  assert sunny.key_for(True) is None
+  sunny.save('big', sunny.ETCW_CHOICE)
+  sunny.freeze_boot()
+  original = sunny.model_file(sunny.ETCW)
+  original.write_bytes(b'previous')
+  with pytest.raises(ValueError, match='Park'):
+    sunny.choose_model(True, key, lambda: False)
+  with pytest.raises(ValueError, match='Park'):
+    sunny.choose_model(False, key, lambda: True)
+  payload = b'new test artifact'
+  entries = {**sunny.catalog(), key: {**entry, 'sha256': hashlib.sha256(payload).hexdigest(), 'size': len(payload)}}
+  monkeypatch.setattr(sunny, 'catalog', lambda: entries)
+  monkeypatch.setattr(sunny, 'install_runtime', lambda *args: None)
+  monkeypatch.setattr(sunny, 'WARPS', {})
+  chunks = iter((payload[:-1], b'x' * len(payload), payload))
+  monkeypatch.setattr(sunny.urllib.request, 'urlopen', lambda *args, **kw: BytesIO(next(chunks)))
+  for error in ('Incomplete', 'verification failed'):
+    with pytest.raises(ValueError, match=error):
+      sunny.choose_model(True, key, lambda: True)
+    assert not sunny.model_file(key).exists() and sunny.key_for(True) == sunny.ETCW_CHOICE
+  sunny.choose_model(True, key, lambda: True)
+  assert sunny.key_for(True) == key and sunny.key_for(True, boot=True) == sunny.ETCW_CHOICE
+  assert sunny.model_file(key).read_bytes() == payload and original.read_bytes() == b'previous'
+  assert key in model_downloads._protected()
