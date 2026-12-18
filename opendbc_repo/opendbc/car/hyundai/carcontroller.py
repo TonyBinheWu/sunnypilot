@@ -319,6 +319,7 @@ class CarController(CarControllerBase):
     self.camera_scc_params = Params().get_int("HyundaiCameraSCC")
     self.is_ldws_car = Params().get_bool("IsLdwsCar")
     self.show_stock_signs = True
+    self.sorento_hud_three_lane = False
     self.enable_corner_radar = 0
     self.paddle_mode = Params().get_int("PaddleMode")
 
@@ -415,6 +416,11 @@ class CarController(CarControllerBase):
           self.show_stock_signs = params.get("HyundaiShowStockSigns", return_default=True)
         except UnknownKeyName:
           self.show_stock_signs = True
+        if self.CP.carFingerprint == CAR.KIA_SORENTO_2024:
+          try:
+            self.sorento_hud_three_lane = params.get_bool("SorentoHudThreeLane")
+          except UnknownKeyName:
+            self.sorento_hud_three_lane = False
       self.enable_corner_radar = params.get_int("EnableCornerRadar")
       self.paddle_mode = params.get_int("PaddleMode")
 
@@ -775,7 +781,7 @@ class CarController(CarControllerBase):
             self.CP, self.packer, self.CAN, self.frame, CC, CS, hud_control, apply_angle,
             left_lane_warning, right_lane_warning, self.enable_corner_radar, stopping,
             self.canfd_debug, self.paddle_mode, hud_lateral=hud_lateral, now_nanos=now_nanos, show_stock_signs=self.show_stock_signs,
-            corners=corners, changing=changing,
+            corners=corners, changing=changing, sorento_hud_three_lane=self.sorento_hud_three_lane,
           ))
           if hda2:
             can_sends.extend(hyundaicanfd.create_adrv_messages(self.CP, self.packer, self.CAN, self.frame,

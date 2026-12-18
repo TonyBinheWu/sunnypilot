@@ -1462,6 +1462,30 @@ def _sorento_lane_indications(CS, desire, now):
   return (side, 0) if phase == LaneChangeState.off else (0, 0)
 
 
+def _sorento_standby_hud(edits, stock, CS, CC, now):
+  """Display only. The HUD can still gate the scene on its own SCC state."""
+  out, hud = CS.out, CC.hudControl
+  if (CC.enabled or CC.longActive or out.gearShifter != "drive" or not out.canValid or out.canTimeout
+      or out.stockAeb or out.stockFcw or out.steerFaultTemporary or out.steerFaultPermanent
+      or hud.driverMonitoringAlert or str(hud.visualAlert) != "none" or hud.leftLaneDepart or hud.rightLaneDepart
+      or stock["BACKGROUND"] in (4, 6) or stock["FCA_ICON"] or stock["FCA_ALT_ICON"] or stock["FCA_IMAGE"]
+      or stock["BCA_LEFT"] or stock["BCA_RIGHT"] or stock["DAW_ICON"] or stock["CAR_CIRCLE"]
+      or any(stock[f"ALERTS_{i}"] for i in range(1, 6)) or any(stock[f"SOUNDS_{i}"] for i in range(1, 5))):
+    return
+  scene = _fresh_cluster_rx(CS.cp_cam, "CCNC_0x162", 0x162, now)
+  if not scene or CS.ccnc_0x162 is None or any(v for k, v in scene.items() if k.startswith("FAULT_")):
+    return
+  # Retain the gray ego marker only. Do not assert an active HDA/ACC icon,
+  # set speed, following gap, target lock or green centering to unlock a HUD.
+  edits["CAR_CIRCLE"] = 1
+  if (stock["LANELINE_LEFT_POSITION"] == stock["LANELINE_RIGHT_POSITION"] == 15
+      and not (out.leftBlinker or out.rightBlinker or out.leftBlindspot or out.rightBlindspot)
+      and stock["LANELINE_LEFT"] in (0, 2) and stock["LANELINE_RIGHT"] in (0, 2)):
+    positions = _camera_lane_positions(CS.cp_cam, now)
+    if len(positions) == 2:
+      edits.update(positions)
+
+
 def _sorento_hud_edits(stock, values, CS, CC, hud, target_lane, change, lane_curve, centering, now):
   # Overlay the existing cruise presentation on the stock wire image.
   edits = {key: values[key] for key in ("SETSPEED", "SETSPEED_HUD", "vSetDis", "DISTANCE",
@@ -1582,7 +1606,7 @@ def new_ccnc_buttons(CS, now_nanos):
 def create_ccnc_messages(CP, packer, CAN, frame, CC, CS, hud_control,
                          disp_angle, left_lane_warning, right_lane_warning,
                          enable_corner_radar, stopping, canfd_debug, paddle_mode, hud_lateral=None, now_nanos=0, show_stock_signs=True,
-                         corners=None, changing=0):
+                         corners=None, changing=0, sorento_hud_three_lane=False):
   ret = []
   interlock_active = longitudinal_interlock_active(CS)
 
@@ -1675,6 +1699,8 @@ def create_ccnc_messages(CP, packer, CAN, frame, CC, CS, hud_control,
       elif sorento_hud and CS.adrv_0x161 is not None:
         cruise = _cluster_cruise_display(CS, CC, hud_control, _display_lead(radar))
         edits = _sorento_hud_edits(sorento_hud, cruise, CS, CC, hud_control, target_lane, sorento_change, lane_curve, centering, now_nanos)
+        if sorento_hud_three_lane and CP.openpilotLongitudinalControl:
+          _sorento_standby_hud(edits, sorento_hud, CS, CC, now_nanos)
         ret.append(_patch_cluster_frame(packer, CAN.ECAN, camera, "ADRV_0x161", 0x161, sorento_hud, edits))
       elif (not sorento_display and CS.adrv_0x161 is not None and
             (not ioniq_display or lane_stock)):
