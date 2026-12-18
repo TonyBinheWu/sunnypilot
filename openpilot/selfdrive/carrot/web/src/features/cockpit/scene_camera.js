@@ -12,9 +12,14 @@ export function sceneCamera(width,height,view={}){
  const yaw=(orbit?parkYaw*orbit:finite(view?.yaw)?view.yaw:0)*Math.PI/180;
  const requestedPitch=finite(view?.pitch)?view.pitch:25;
  const scale=Array.isArray(view?.skinScale)&&view.skinScale.length===3&&view.skinScale.every(n=>finite(n)&&n>.5&&n<2)?view.skinScale:framed?[1,1,1.08]:[1.25,1.15,1.55];
- const pivot=[0,0,.78*scale[2]],anchor=framed ? .72-.26*orbit : view?.parking===true ? .62 : clamp((finite(view?.anchorY)?view.anchorY:.80)-.20,.56,.65);
+ const magnification=orbit&&finite(view.parkZoom)?clamp(view.parkZoom,.65,1.8):1;
+ // At high magnification keep the front wheel above the Live View button.
+ const lift=.025*Math.max(0,magnification-1);
+ const pivot=[0,0,.78*scale[2]],anchor=framed ? .72-(.26+lift)*orbit : view?.parking===true ? .62 : clamp((finite(view?.anchorY)?view.anchorY:.80)-.20,.56,.65);
  // Preserve space for both touch columns on narrow split screens.
- const zoom=1.07+(Math.min(1.30,Math.max(1,aspect)*.98)-1.07)*orbit;
+ // A full-width panel can use more of its height than a split pane.
+ const parkedZoom=Math.min(1.42,Math.max(1,aspect)*.98,1.30+Math.max(0,aspect-1.65)*.28);
+ const zoom=1.07+(parkedZoom-1.07)*orbit;
  const fov=framed ? 2*Math.atan(h/(2*shortSide*zoom))*180/Math.PI : Math.max(50,Math.min(100,2*Math.atan(Math.tan(Math.PI/8)/Math.max(.25,aspect))*180/Math.PI));
  const tan=Math.tan(fov*Math.PI/360),centreAngle=Math.atan((anchor*2-1)*tan);
  // Frame the vanishing point at one third of the usable height. A portrait
@@ -47,7 +52,7 @@ export function sceneCamera(width,height,view={}){
  if(!orbit)for(const o of view?.rearPoints||[])if(o.rearRadar)envelope.push([o.x-2,-o.y,0],[o.x+2,-o.y,1.6]);
  // Establish the normal rear-aware composition first. A manual dolly then
  // follows the same car pivot. Fit the ego body, never move a measured object.
- const manual=overview&&!orbit&&finite(view.driveZoom)?clamp(view.driveZoom,.6,1.6):1;
+ const manual=overview&&!orbit&&finite(view.driveZoom)?clamp(view.driveZoom,.6,1.8):1;
  function place(r){
   position=[-r*Math.cos(pitch)*cy,r*Math.cos(pitch)*sy,pivot[2]+r*Math.sin(pitch)];
  }
@@ -96,7 +101,7 @@ export function sceneCamera(width,height,view={}){
   }
  }
  // Apply intentional pinch magnification after fitting the unzoomed envelope.
- const factor=orbit&&finite(view?.parkZoom)?1+(clamp(view.parkZoom,.65,1.85)-1)*orbit:1;
+ const factor=1+(magnification-1)*orbit;
  const lens=factor===1?fov:2*Math.atan(tan/factor)*180/Math.PI;
  return {position,target:position.map((p,i)=>p+forward[i]*20),pivot,aspect,fov:lens,range,forward,right,up,viewportHeight:h,bottomInset:fullHeight-h};
 }

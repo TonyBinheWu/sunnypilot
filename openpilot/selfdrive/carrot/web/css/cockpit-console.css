@@ -362,7 +362,8 @@ body[data-live-full=true] #ccTop #ccLiveBar :is(div,#ccLocal,#ccStream:disabled)
 
 #kiaCluster {isolation:isolate;touch-action:pan-y}
 body[data-console-home=true] #kiaCluster[data-park-view=drive],#kiaCluster[data-park-view=drive] {touch-action:none;user-select:none}
-#kiaCluster .kia-drive-zoom {display:none;position:absolute;z-index:2;bottom:12px;right:12px;border-radius:14px;overflow:hidden;background:#102130e8;border:1px solid #afc2d538}
+/* Keep the zoom row above the separate 視覺設定 button in expanded view. */
+#kiaCluster .kia-drive-zoom {display:none;position:absolute;z-index:2;bottom:max(80px,calc(env(safe-area-inset-bottom) + 76px));right:12px;border-radius:14px;overflow:hidden;background:#102130e8;border:1px solid #afc2d538}
 #kiaCluster[data-park-view=drive] .kia-drive-zoom {display:flex}
 body[data-console-home=true] #kiaCluster .kia-drive-zoom {bottom:calc(var(--gap) + clamp(48px,3.6vw,72px) + 8px)}
 #kiaCluster .kia-drive-zoom button {min-width:44px;height:44px;border:0;background:none;font:500 23px system-ui;color:#ecf5fc;padding:0 8px;cursor:pointer}
@@ -602,7 +603,49 @@ body[data-live-full=true] #ccTop #ccHome {flex:none}
 #kiaParked .park-lens #parkDriver {font-size:clamp(13px,3cqh,18px);width:4.4em;border-right:1px solid #85bcd04a}
 #kiaParked #parkDriver[hidden] {display:none}
 #kiaParked .park-lens #parkDriver[aria-pressed=true] {background:#39cdc62e}
-#kiaParked[data-sorento=true] header {right:max(40%,calc(4% + 225px))}
+#kiaCluster [data-zoom-lock] svg {
+  width:23px;height:23px;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;fill:none
+}
+#kiaCluster [data-zoom-lock][aria-pressed=false] .shackle {display:none}
+#kiaCluster:is([data-park-close=true],[data-park-locked=true]) #parkFeedback[data-hint=true] {display:none}
+#kiaCluster[data-park-close=true] #parkFeedback:not([data-hint]) {
+  inset-inline:0;width:fit-content;margin:auto;background:#081623ec;color:#bcfff4;border-radius:6px;padding:4px 10px
+}
+@container (max-width:950px) {
+  #kiaCluster[data-park-close=true] #kiaParked .park-controls {inset-inline:1%}
+  #kiaCluster[data-park-close=true] #kiaParked .park-controls button {
+    width:clamp(60px,10cqw,86px);font-size:clamp(12px,1.8cqw,16px);background:#102130de;color:#eaffff
+  }
+}
+#kiaCluster [data-zoom-lock][aria-pressed=true] {background:var(--cc-accent);color:var(--cc-bg,#102130)}
+#kiaCluster :is([data-drive-lens],[data-lens]):disabled {opacity:.55}
+#kiaCluster [data-lens=reset]:disabled,
+#kiaCluster [data-drive-lens=reset]:disabled {opacity:1}
+#kiaParked .park-lens {pointer-events:auto}
+#kiaCluster #kiaParked header {right:calc(4% + clamp(196px,15vw,264px))}
+#kiaCluster #kiaParked[data-sorento=true] header {right:calc(4% + clamp(266px,21vw,350px))}
+@container (max-width:600px) {
+  #kiaParked header span:last-child {display:none}
+  #kiaCluster #kiaParked .park-lens button {width:44px;font-size:18px}
+  #kiaCluster #kiaParked .park-lens [data-lens=reset] {width:54px;font-size:14px}
+  #kiaCluster #kiaParked .park-lens #parkDriver {width:62px;font-size:14px}
+}
+@container (max-width:330px) {
+  #kiaCluster #kiaParked .park-lens {right:1%}
+  #kiaCluster #kiaParked header {left:1%;right:auto}
+}
 @container (max-width:350px) {
   #kiaParked[data-sorento=true] #parkModel {display:none}
+}
+/* Short landscape shells otherwise draw the cluster under the app bars. */
+@media (orientation:landscape) and (max-height:500px), (orientation:landscape) and (max-width:899px) {
+  body[data-panel=vision][data-cluster-style=kia][data-console-home=false]:not(.advanced-vision) main {
+    position:relative;inset:auto;grid-row:2;min-height:0
+  }
+  body[data-panel=vision][data-cluster-style=kia][data-console-home=false]:not(.advanced-vision) #workspaceTitle {
+    inset:auto 12px 8px auto;max-width:30%;width:auto
+  }
+  body[data-panel=vision][data-cluster-style=kia][data-console-home=false]:not(.advanced-vision) #kiaCluster .kia-drive-zoom {
+    left:12px;right:auto;bottom:10px
+  }
 }

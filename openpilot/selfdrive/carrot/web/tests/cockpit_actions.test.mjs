@@ -25,7 +25,10 @@ function harness({ready=true,wide=false}={}){
   const panels=['navigation','vision','logs','setting','tools'].map(panel=>Object.assign(element(),{dataset:{panel}}));
   const document={hidden:false,body:element(),documentElement:{...element(),style:{setProperty(){}}},head:element(),
     getElementById:id=>nodes.get(id),querySelector:s=>s==='.dock [data-panel="logs"]'?panels[2]:null,querySelectorAll:s=>s==='[data-mode]'?buttons:['button[data-panel]','.dock [data-panel]'].includes(s)?panels:[],
-    addEventListener:(name,fn)=>{docEvents[name]=fn;},createElement:()=>element()};
+    addEventListener:(name,fn)=>{
+      const prior=docEvents[name];
+      docEvents[name]=prior&&name==='visibilitychange'?event=>{prior(event);fn(event);}:fn;
+    },createElement:()=>element()};
   const innerDocument={...document,documentElement:{...element(),hasAttribute:()=>true}};
   nodes.get('features').contentWindow={addEventListener:(name,fn)=>{events['core:'+name]=fn;},location:{origin:'http://fixture'},document:innerDocument,showPage:p=>pages.push(p),
     DriveVisionHudContent:{update:p=>hud.push(p)},
@@ -593,4 +596,31 @@ test('expanded cluster enters fullscreen Live View, exposes errors and recovers 
   assert.equal(starts,1);
   h.el('ccHome').onclick();
   assert.equal(h.el('liveNotice').hidden,true);
+});
+
+test('a foreground return recreates the Kia canvas without tapping Live View',()=>{
+  const h=harness({wide:true}),cluster=h.el('kiaCluster');
+  Object.assign(cluster,{clientWidth:900,clientHeight:500,prepend(){}});
+  h.el('kiaParked').querySelector=()=>({lastChild:{},setAttribute(){}});
+  let created=0,destroyed=0,drawn=0;
+  h.frame.CarrotCreateDrivingScene3D=()=>{
+    const id=++created;
+    return {canvas:{classList:{add(){}}},render(){drawn=id;return true;},pause(){},destroy(){destroyed++;}};
+  };
+  h.tick();
+  assert.equal(drawn,1);
+  h.context.CarrotCockpit.pause();
+  h.context.CarrotCockpit.pause();
+  h.tick();
+  assert.equal(destroyed,1);
+  assert.equal(created,1);
+  h.context.CarrotCockpit.resume();
+  assert.equal(drawn,2);
+  h.context.document.hidden=true;
+  h.docEvents.visibilitychange();
+  assert.equal(destroyed,2);
+  h.context.document.hidden=false;
+  h.docEvents.visibilitychange();
+  assert.equal(drawn,3);
+  assert.deepEqual(h.writes,[]);
 });

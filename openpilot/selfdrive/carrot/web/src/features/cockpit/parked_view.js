@@ -53,11 +53,13 @@ export function bindParkedPanel(doc,root,interaction){
   for(const key of keys)key.addEventListener('click',()=>{
     if(key.disabled)return;
     if(!interaction?.canPreview()){
+      if(note.dataset)delete note.dataset.hint;
       note.textContent='未連接車輛控制 · 此模型不支援開合預覽';
       return;
     }
     const open=interaction.toggle(key.dataset.part);
     key.setAttribute('aria-pressed',String(open));
+    if(note.dataset)delete note.dataset.hint;
     note.textContent='模型預覽 · '+key.getAttribute('aria-label')+(open?'開啟':'關閉');
   });
   let previous='';
@@ -79,11 +81,13 @@ export function bindParkedPanel(doc,root,interaction){
       root.dataset.parkView=mode;
       overlay.hidden=!step;
       heading.textContent=skin?.name||'';
+      if(note.dataset)note.dataset.hint='true';
       note.textContent=mode==='park'?'單指旋轉 · 雙指縮放':'';
       for(const key of overlay.querySelectorAll('button')){
         key.disabled=mode!=='park';
-        key.removeAttribute('aria-pressed');
+        if(!key.hasAttribute?.('data-zoom-lock'))key.removeAttribute('aria-pressed');
       }
+      interaction?.syncZoom?.(mode);
       previous=mode;
     }
     root.style.setProperty('--drive-opacity',String(1-(step?.fade||0)));

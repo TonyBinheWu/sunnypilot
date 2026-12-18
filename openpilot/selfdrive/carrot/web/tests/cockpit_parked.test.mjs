@@ -111,7 +111,7 @@ test('D retraces a complete or interrupted P orbit, with immediate cancellation 
   assert.equal(s.update(drive,600,1101),null);
 });
 
-function interaction(){
+function interaction(storage=null){
   let time=0;
   const handlers={},pointers=new Set(),reset={};
   const root={dataset:{},querySelector:()=>reset,getBoundingClientRect:()=>({width:600}),
@@ -120,6 +120,7 @@ function interaction(){
       options.signal.addEventListener('abort',()=>delete handlers[name]);
     },
     hasPointerCapture:id=>pointers.has(id),setPointerCapture:id=>pointers.add(id),releasePointerCapture:id=>pointers.delete(id)};
+  if(storage)root.ownerDocument={defaultView:{localStorage:storage},getElementById:()=>null};
   const controller=createParkInteraction(root,()=>time,()=>{});
   const send=(type,id,x,y=0)=>handlers['pointer'+type]({target:{closest:()=>false},button:0,
     pointerId:id,clientX:x,clientY:y,preventDefault(){}});
@@ -136,8 +137,8 @@ test('one-finger orbit wraps 360°, pinch does not rotate, cancellation never le
   send('move',1,600);
   assert.equal(frame(20).yaw,135);
   send('down',2,510);send('move',2,420);
-  assert.equal(frame(30).zoom,1.85);
-  assert.equal(reset.textContent,'185%');
+  assert.equal(frame(30).zoom,1.8);
+  assert.equal(reset.textContent,'180%');
   send('move',2,590);
   assert.equal(frame(40).zoom,.65);
   assert.equal(frame(40).yaw,135);
@@ -236,7 +237,7 @@ test('Kia road pinch and zoom buttons are independent of the parked orbit',()=>{
   send('down',2,210);send('move',2,250);
   assert.equal(controller.driveZoom,1.4);
   send('move',2,410);
-  assert.equal(controller.driveZoom,1.6);
+  assert.equal(controller.driveZoom,1.8);
   send('up',1,110);send('up',2,410);
   const click=driveLens=>handlers.click({target:{closest:()=>({dataset:{driveLens}})}});
   click('reset');click('out');
@@ -249,4 +250,51 @@ test('Kia road pinch and zoom buttons are independent of the parked orbit',()=>{
   controller.resetDrive();
   assert.equal(controller.driveZoom,1);
   controller.destroy();
+});
+
+test('independent parked and driving zoom locks survive a restart without restoring an open door',()=>{
+  const store=new Map();
+  const storage={getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v),removeItem:k=>store.delete(k)};
+  const click=(app,dataset)=>app.handlers.click({target:{closest:()=>({dataset})}});
+  let app=interaction(storage);
+  app.frame(0);
+  for(let i=0;i<9;i++)click(app,{lens:'in'});
+  click(app,{zoomLock:'park'});
+  assert.equal(app.controller.toggle('trunk'),true);
+  click(app,{lens:'reset'});
+  app.handlers.wheel({deltaY:200,preventDefault(){}});
+  app.send('down',1,100);app.send('down',2,200);app.send('move',2,150);
+  assert.equal(app.frame(1).zoom,1.8);
+  app.send('up',2,150);app.send('move',1,120);
+  assert.notEqual(app.frame(2).yaw,135);
+  app.controller.clear();
+  assert.deepEqual(app.frame(3).parts,{});
+  assert.equal(app.frame(4).zoom,1.8);
+  app.frame(5,null);
+  click(app,{driveLens:'in'});click(app,{zoomLock:'drive'});
+  app.controller.resetDrive();
+  assert.equal(app.controller.driveZoom,1.1);
+  app.controller.destroy();
+
+  app=interaction(storage);
+  assert.equal(app.controller.driveZoom,1.1);
+  assert.equal(app.frame(0).zoom,1.8);
+  click(app,{zoomLock:'park'});click(app,{lens:'out'});
+  assert.equal(app.frame(1).zoom,1.7);
+  app.controller.destroy();
+  app=interaction(storage);
+  assert.equal(app.frame(2).zoom,1);
+  assert.equal(app.controller.driveZoom,1.1);
+  app.controller.destroy();
+});
+
+test('invalid or inaccessible zoom preferences leave the controls usable',()=>{
+  for(const getItem of [()=> 'NaN',()=> '4',()=>{throw Error('blocked');}]){
+    const app=interaction({getItem});
+    assert.equal(app.frame(0).zoom,1);
+    app.handlers.click({target:{closest:()=>({dataset:{zoomLock:'park'}})}});
+    app.handlers.click({target:{closest:()=>({dataset:{lens:'in'}})}});
+    assert.equal(app.frame(1).zoom,1.1);
+    app.controller.destroy();
+  }
 });

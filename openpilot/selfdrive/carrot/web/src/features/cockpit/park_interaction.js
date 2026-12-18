@@ -1,5 +1,3 @@
-import {createViewOrbit} from './view_orbit.js';
-
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
 const wrap=x=>((x+180)%360+360)%360-180;
 const smooth=x=>x*x*(3-2*x);
@@ -9,20 +7,58 @@ const durations={driver:760,door:680,frunk:790,trunk:950,charge:460};
 // All coordinates and actuation here are exclusively for the local model.
 export function createParkInteraction(root,now,repaint){
   const fingers=new Map(),motions=new Map();
-  const reset=root.querySelector('[data-lens="reset"]');
-  const drive=createViewOrbit();
-  const driveLabel=root.querySelector('[data-drive-lens="reset"]');
-  let driving=false;
-  function zoomTo(value){
-    if(!driving)return setZoom(value);
-    if(drive.setZoom(value))driveLabel.textContent=Math.round(drive.zoom*100)+'%';
+  // Persist only a user-locked magnification, never the gear or open panels.
+  function lens(mode,attr,min){
+    const key='carrot_cockpit_'+mode+'_zoom';
+    const label=root.querySelector('['+attr+'="reset"]');
+    const lock=root.querySelector('[data-zoom-lock="'+mode+'"]');
+    const controls=root.querySelectorAll?.('['+attr+']')||[];
+    let value=1,locked=false;
+    try{
+      const saved=Number(root.ownerDocument.defaultView.localStorage.getItem(key));
+      if(saved>=min&&saved<=1.8){value=saved;locked=true;}
+    }catch{}
+    function sync(enabled=true){
+      label.textContent=Math.round(value*100)+'%';
+      for(const button of controls)button.disabled=!enabled||locked;
+      if(mode==='park')root.dataset.parkLocked=String(locked);
+      if(lock){
+        lock.disabled=!enabled;
+        lock.setAttribute?.('aria-pressed',String(locked));
+        lock.title=locked?'解除縮放鎖定':'鎖定縮放並記住倍率';
+        lock.setAttribute?.('aria-label',lock.title);
+      }
+    }
+    function set(z){
+      if(locked||!Number.isFinite(z))return;
+      value=clamp(z,min,1.8);
+      label.textContent=Math.round(value*100)+'%';
+    }
+    function toggle(){
+      const next=Math.round(value*100)/100;
+      try{
+        const storage=root.ownerDocument.defaultView.localStorage;
+        if(locked)storage.removeItem(key);
+        else storage.setItem(key,String(next));
+      }catch{
+        const note=root.ownerDocument?.getElementById('parkFeedback');
+        if(note&&mode==='park'){
+          delete note.dataset.hint;
+          note.textContent='無法儲存縮放，請檢查裝置儲存空間';
+        }
+        return;
+      }
+      value=next;locked=!locked;sync();
+    }
+    sync(mode==='drive');
+    return {set,sync,toggle,get value(){return value;},get locked(){return locked;}};
   }
-  const magnify=factor=>zoomTo((driving?drive.zoom:zoom)*factor);
-  let yaw=135,zoom=1,focus=null,active=false,ready=false,model=null;
-  const setZoom=z=>{
-    zoom=clamp(z,.65,1.85);
-    reset.textContent=Math.round(zoom*100)+'%';
-  };
+  const drive=lens('drive','data-drive-lens',.6);
+  const park=lens('park','data-lens',.65);
+  let driving=false;
+  const current=()=>driving?drive:park;
+  const magnify=factor=>current().set(current().value*factor);
+  let yaw=135,focus=null,active=false,ready=false,model=null;
   const aim=(target,time)=>{
     focus={from:yaw,travel:wrap(target-yaw),time};
   };
@@ -35,7 +71,8 @@ export function createParkInteraction(root,now,repaint){
   function clear(){
     release();
     motions.clear();
-    yaw=135;setZoom(1);focus=null;driving=active=ready=false;model=null;
+    delete root.dataset.parkClose;
+    yaw=135;park.set(1);focus=null;driving=active=ready=false;model=null;
   }
   const shutdown=new AbortController();
   const on=(name,fn,options={})=>root.addEventListener(name,fn,{signal:shutdown.signal,...options});
@@ -67,17 +104,15 @@ export function createParkInteraction(root,now,repaint){
     e.preventDefault();magnify(Math.exp(-clamp(e.deltaY,-200,200)*.0017));repaint();
   },{passive:false});
   on('click',e=>{
-    if(driving){
-      const key=e.target.closest('[data-drive-lens]')?.dataset.driveLens;
-      if(!key)return;
-      zoomTo(key==='reset'?1:Math.round(drive.zoom*10+(key==='in'?1:-1))/10);
-      repaint();
-      return;
+    if(!active&&!driving)return;
+    const lens=current();
+    if(e.target.closest('[data-zoom-lock]')?.dataset.zoomLock===(driving?'drive':'park')){
+      lens.toggle();repaint();return;
     }
-    const action=e.target.closest('[data-lens]')?.dataset.lens;
-    if(!active||!action)return;
-    if(action==='reset'){aim(135,now());setZoom(1);}
-    else setZoom(zoom*(action==='in'?1.15:1/1.15));
+    const action=driving?e.target.closest('[data-drive-lens]')?.dataset.driveLens:e.target.closest('[data-lens]')?.dataset.lens;
+    if(!action||lens.locked)return;
+    if(action==='reset'){if(!driving)aim(135,now());lens.set(1);}
+    else lens.set(Math.round(lens.value*10+(action==='in'?1:-1))/10);
     repaint();
   });
   function progress(key,time,instant=false){
@@ -133,7 +168,8 @@ export function createParkInteraction(root,now,repaint){
         else if(instant)m.time=time-m.duration;
       }else moving=true;
     }
-    return {yaw,zoom,parts,moving};
+    if(root.dataset.parkClose!==String(park.value>=1.4))root.dataset.parkClose=String(park.value>=1.4);
+    return {yaw,zoom:park.value,parts,moving};
   }
-  return {toggle,sample,clear,get driveZoom(){return drive.zoom;},resetDrive(){if(driving){zoomTo(1);repaint();}},canPreview:()=>active&&ready,destroy(){shutdown.abort();clear();}};
+  return {toggle,sample,clear,syncZoom(mode){park.sync(mode==='park');},get driveZoom(){return drive.value;},resetDrive(){if(driving){drive.set(1);repaint();}},canPreview:()=>active&&ready,destroy(){shutdown.abort();clear();}};
 }

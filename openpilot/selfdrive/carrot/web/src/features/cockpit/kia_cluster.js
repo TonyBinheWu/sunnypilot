@@ -46,7 +46,7 @@ export function drawKiaCluster(canvas, traffic, model, car, skin, lamps, night, 
   if(!ctx)return;
   ctx.setTransform(scale,0,0,scale,0,0);
   ctx.clearRect(0,0,w,h);
-  const project=clusterProjection(w,h,view?.driveZoom);
+  const project=clusterProjection(w,h*(1-(view?.bottomFraction||0)),view?.driveZoom);
   if(step){
     ctx.save();
     ctx.globalAlpha=1-step.fade;
@@ -158,6 +158,13 @@ export function createKiaRenderer(doc){
     const scale=Math.min(Math.max(win.devicePixelRatio||1,1.25),1.75,1920/root.clientWidth,1080/root.clientHeight);
     const w=Math.round(root.clientWidth*scale),h=Math.round(root.clientHeight*scale);
     const view={distance:7.2,pitch:25,driveZoom:interaction.driveZoom,rearPoints:traffic.filter(t=>t.rearRadar)};
+    // Account for Live View in both the split and expanded layouts. A short
+    // display can lose almost a third of the scene to this bottom button.
+    const live=doc.getElementById('ccLive');
+    if(live?.offsetHeight){
+      const overlap=root.getBoundingClientRect().bottom-live.getBoundingClientRect().top;
+      view.bottomFraction=Math.min(.4,Math.max(0,overlap/root.clientHeight-.09));
+    }
     if(step){
       start??=sceneCamera(w,h,{...view,skinScale:skin.scale,roadOverview:true});
       if(step.returning)start=sceneCamera(w,h,{...view,skinScale:skin.scale,roadOverview:true});
@@ -190,12 +197,14 @@ export function createKiaRenderer(doc){
     if(!root.clientWidth||!root.clientHeight||doc.hidden){pause();return false;}
     if(factory && !scene){
       owner=factory;
-      scene=factory(doc,frame,{localScene:true});
+      scene=factory(doc,frame,{localScene:true,onChange:schedule});
       scene.canvas.classList.add('kia-world');
       root.prepend(scene.canvas);
     }
     sample={traffic,model,car,skin,lamps,night,stamp,signals,steer};
     if(animation===null)paint();
   }
-  return {render,pause,destroy,resetDrive:interaction.resetDrive};
+  // A backgrounded Android WebView may discard its drawing surface without
+  // sending webglcontextlost. Recreate that surface on the next visible render.
+  return {render,pause,suspend:releaseScene,destroy,resetDrive:interaction.resetDrive};
 }
