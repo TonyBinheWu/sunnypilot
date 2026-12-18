@@ -44,10 +44,13 @@ class Stock:
   stamp: float = -math.inf
   counter: int = -1
   consecutive: int = 0
+  parking: bool = False
+  idle_count: int = 0
 
 
 class Session:
-  def __init__(self, bus):
+  def __init__(self, bus, *, ev6=False):
+    self.ev6 = ev6
     self.bus = bus
     self.stock = {a: Stock() for a in SPAS}
     self.state = 'idle'
@@ -70,6 +73,7 @@ class Session:
     if address in SPAS:
       st = self.stock[address]
       if len(data) != SPAS[address] or int.from_bytes(data[:2], 'little') != checksum(address, data):
+        st.idle_count = 0
         if address == 0x16A:
           self.stock_direction = None
         st.consecutive = 0
@@ -78,6 +82,22 @@ class Session:
         return
       st.consecutive = min(20, st.consecutive+1) if 0 <= now-st.stamp < .1 and data[2] == (st.counter+1) % 256 else 1
       st.stamp, st.counter = now, data[2]
+      if self.ev6:
+        # EV6 parking signatures observed with both lamps dark. These fields
+        # can only veto a handoff. Require known idle frames to lift the veto.
+        if address == 0x165:
+          parking = data[3] == 0x4b or any(data[12:14])
+          idle = data[3] in (0x48, 0x49) and data[4:] == bytes(7)+b'\x0c\x00\x00\x02'+bytes(9)
+        else:
+          parking = data[3] == 0x26
+          idle = data[3:] == b'\x01\x01'+bytes(10)+b'\x03'+bytes(4)+b'\x10'+bytes(11)
+        st.idle_count = min(st.consecutive, st.idle_count+1) if idle else 0
+        if parking:
+          st.parking = True
+          if self.state in ('extended', 'disable', 'quiet'):
+            self.reason = 'stock_conflict'
+        elif st.idle_count >= 10:
+          st.parking = False
       if address == 0x16A:
         self.stock_direction = data[16] >> 5
       if self.state == 'active':
@@ -91,6 +111,9 @@ class Session:
 
   def stock_ready(self, now):
     return all(s.consecutive >= 10 and 0 <= now-s.stamp < .1 for s in self.stock.values())
+
+  def stock_available(self, now):
+    return self.stock_ready(now) and not any(s.parking for s in self.stock.values())
 
   def acknowledged(self, prefix):
     return self.reply is not None and self.changed <= self.reply[0] and self.reply[1].startswith(prefix)
@@ -114,7 +137,7 @@ class Session:
     allowed = (healthy and continuous and not driver_override and direction in ('left', 'right') and
                isinstance(request, str) and 0 < len(request) <= 100)
     if self.state == 'idle':
-      if changed_request and allowed and self.stock_ready(now):
+      if changed_request and allowed and self.stock_available(now):
         self.request, self.direction, self.started = request, direction, now
         self.duration = max(.1, min(300., duration))
         self.reason = ''

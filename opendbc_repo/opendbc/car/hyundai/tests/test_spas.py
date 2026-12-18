@@ -39,6 +39,50 @@ def test_supplied_vectors_match():
   assert frame(0x16A, 0, "right", 0).dat.hex() == "848c000000000000000000000000000080000000000000000000000000000000"
 
 
+@pytest.mark.parametrize('addr', list(SPAS))
+def test_original_parking_has_priority_even_with_lamps_dark(addr):
+  s = Session(0, ev6=True)
+  t = stock(s)
+  step(s, t, request=None)
+  for i in range(10, 21):
+    t += .02
+    for a in SPAS:
+      data = bytearray(frame(a, i, None, 0).dat)
+      if a == 0x165:
+        data[3], data[11], data[14] = 0x48, 12, 2
+      else:
+        data[3], data[4], data[15], data[20] = 1, 1, 3, 16
+      if a == addr and i == 10:
+        data[3] = 0x4b if a == 0x165 else 0x26
+      data[:2] = checksum(a, data).to_bytes(2, 'little')
+      s.observe(a, 0, data, t)
+    assert s.stock_ready(t)
+    assert s.stock_available(t) == (i == 20)
+    assert step(s, t) == []  # no replay when parking ends
+  assert step(s, t+.01, request='new')[0].dat == EXTENDED
+
+
+@pytest.mark.parametrize('state', ['extended', 'disable', 'quiet'])
+def test_ev6_parking_aborts_pending_handoff(state):
+  s = Session(0, ev6=True)
+  t = stock(s)
+  step(s, t, request=None)
+  assert step(s, t+.01)[0].dat == EXTENDED
+  if state != 'extended':
+    reply(s, t+.02, b'\x50\x03')
+    assert step(s, t+.03)[0].dat == DISABLE
+  if state == 'quiet':
+    reply(s, t+.04, b'\x68\x03')
+    assert not step(s, t+.05)
+  assert s.state == state
+  data = bytearray(frame(0x16A, 10, None, 0).dat)
+  data[3] = 0x26
+  data[:2] = checksum(0x16A, data).to_bytes(2, 'little')
+  s.observe(0x16A, 0, data, t+.06)
+  assert [m.dat for m in step(s, t+.07)] == [ENABLE]
+  assert s.state == 'restore_enable' and s.reason == 'stock_conflict'
+
+
 @pytest.mark.parametrize("bus", [0, 1, 4, 5])
 def test_bus_contract_and_native_frames(bus):
   assert compatible({bus: SPAS}, bus)

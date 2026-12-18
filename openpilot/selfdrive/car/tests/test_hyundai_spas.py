@@ -516,6 +516,27 @@ def test_web_lamp_tap_deadline_and_driver_override(monkeypatch, tmp_path, side, 
   else:
     assert not sent and s.test_request is None
 
+@pytest.mark.parametrize("platform,blocked", [("KIA_EV6", True), ("HYUNDAI_IONIQ_5_PE", False)])
+def test_web_tap_ev6_parking_signature(monkeypatch, tmp_path, platform, blocked):
+  from openpilot.selfdrive.carrot.bluetooth.model import atomic_json, read_json
+  from opendbc.car.hyundai.spas import checksum
+  sig, _, cs, sm = setup(monkeypatch, platform)
+  sig.web_indicator.root, sig.web_indicator.started = tmp_path, 9.
+  warm(sig)
+  sig.update(cs, sm, 10., True)
+  data = bytearray(frame(0x165, 10, None, 0).dat)
+  data[12] = 1
+  data[:2] = checksum(0x165, data).to_bytes(2, 'little')
+  sig.session.observe(0x165, 0, data, 10.02)
+  atomic_json(tmp_path / 'request.json', {'stamp': 10.02, 'side': 'left'})
+  sig.settings_at = 0
+  sent = sig.update(cs, sm, 10.03, True)
+  result = read_json(tmp_path / 'reply.json')
+  assert result['accepted'] == (not blocked)
+  assert result['reason'] == ('stock_conflict' if blocked else None)
+  assert bool(sent) == (not blocked)
+
+
 @pytest.mark.parametrize("setting,previous,in_progress,reason", [
   (2, 2, False, "another_test_selected"),
   (0, 0, True, "parked_test_in_progress"),

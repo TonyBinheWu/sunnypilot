@@ -18,7 +18,7 @@ class SpasSignals:
     self.kick = self.enabled and bool(cp.flags & HyundaiFlags.CANFD_BLINKER_KICK)
     self.kick_disabled = False
     self.params = params
-    self.session = Session(CanBus(cp).ECAN) if self.enabled else None
+    self.session = Session(CanBus(cp).ECAN, ev6=cp.carFingerprint == 'KIA_EV6') if self.enabled else None
     self.worker = None
     self.feedback_at = self.settings_at = 0.
     self.worker_retry = 0.
@@ -192,7 +192,7 @@ class SpasSignals:
                   sm.valid['pandaStates'] and sm.alive['pandaStates'] and 0 <= now-sm.recv_time['pandaStates'] < .75 and
                   len(sm['pandaStates']) > 0 and not any(p.controlsAllowed for p in sm['pandaStates']))
         direct = setting >= 5
-        direct_ready = (not direct or (now >= self.direct_cooldown and self.can_health(sm['pandaStates']) is not None and self.session.stock_ready(now) and
+        direct_ready = (not direct or (now >= self.direct_cooldown and self.can_health(sm['pandaStates']) is not None and self.session.stock_available(now) and
                         self.session.stock_direction == 0 and not (cs.leftBlinker or cs.rightBlinker)))
         accepted = (parked and (setting <= 2 or self.hold_supported) and self.session.state == 'idle'
                     and self.web_feedback_stamp is None and direct_ready)
@@ -209,6 +209,7 @@ class SpasSignals:
             (continuous, 'control_loop_not_continuous'),
             (not self.driver_override, 'driver_override'),
             (self.session.stock_ready(now), 'stock_spas_not_ready'),
+            (self.session.stock_available(now), 'stock_conflict'),
             (self.session.stock_direction == 0 and not (cs.leftBlinker or cs.rightBlinker), 'indicator_active'),
             (getattr(cs, 'turnLampPhaseValid', False) and str(cs.turnLampState) == 'dark', 'lamp_feedback_missing'),
             (now >= self.direct_cooldown, 'test_cooldown'),
@@ -329,7 +330,7 @@ class SpasSignals:
     direct_active = (direct and request == self.test_request and healthy and not self.driver_override and
                      self.test_can_health is not None and self.can_health(sm['pandaStates']) == self.test_can_health and
                      continuous and self.test_blocked == tuple(getattr(p, 'safetyTxBlocked', 0) for p in sm['pandaStates']) and
-                     self.session.stock_ready(now) and self.session.stock_direction == 0)
+                     self.session.stock_available(now) and self.session.stock_direction == 0)
     if direct and not direct_active:
       self.test_until = min(self.test_until, now)  # no resumption after guard loss
     pulse_active = now < self.phase_until if self.test_setting in (11, 12) else now-self.direct_started < .2
@@ -368,7 +369,7 @@ class SpasSignals:
     self.status = ('parked_direct' if direct_active else 'parked_direct_ended') if direct else self.session.reason or self.session.state
     if self.worker is not None and now >= self.feedback_at:
       self.worker.send({'stamp': now, 'accepted_id': self.session.request if self.session.state == 'active' else None,
-                        'available': healthy and not self.test_setting and (self.session.stock_ready(now) or self.session.state == 'active'),
+                        'available': healthy and not self.test_setting and (self.session.stock_available(now) or self.session.state == 'active'),
                         'state': 'driver_override' if self.driver_override else 'ready' if self.session.state == 'active' else 'waiting'})
       self.feedback_at = now+.05
     if self.test_request is not None and self.web_feedback_stamp is None and self.session.state in ('idle', 'failed') and now >= self.test_until:
