@@ -60,6 +60,8 @@ class FullViewInference(Inference):
     self.sample_ms = 0.
 
   def run(self, frames, transforms, inputs):
+    if self.guard is not None:
+      self.guard.check()
     start = time.monotonic()
     images = self.sampler.sample(frames, transforms)
     self.sample_ms = (time.monotonic() - start) * 1000

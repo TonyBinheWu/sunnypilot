@@ -44,7 +44,7 @@ class PairedETCW(Paired):
     if 'tinygrad' in sys.modules or not (runtime/'tinygrad/__init__.py').is_file():
       raise RuntimeError('start a fresh process with the installed ETCW runtime')
     sys.path.insert(0, str(runtime))
-    self.guard = _chestnut()
+    self.guard = _chestnut(etcw=True)
     import tinygrad
     if not Path(tinygrad.__file__).resolve().is_relative_to(runtime):
       raise RuntimeError('incorrect tinygrad runtime')

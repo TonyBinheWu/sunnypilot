@@ -7,6 +7,8 @@ from openpilot.sunnypilot.modeld_v2.parse_model_outputs import Parser
 
 
 class Inference:
+  guard = None
+
   def __init__(self, adapter, entry):
     self.fidx = 3
     self.adapter = adapter
@@ -17,14 +19,20 @@ class Inference:
     self.parser = Parser()
 
   def reset(self):
+    if self.guard is not None:
+      self.guard.check()
     self.prev_desire.fill(0)
     self.adapter.reset_warmup_buffers()
     if not self.adapter.is_native:
       for name, queue in self.adapter.input_queues.items():
         if name.endswith('_q'):
           queue.assign(0).realize()
+    if self.guard is not None:
+      self.guard.check()
 
   def run(self, frames, transforms, inputs):
+    if self.guard is not None:
+      self.guard.check()
     self.adapter.copy_frames(frames)
 
     desire_key = self.adapter._desire_key
@@ -121,4 +129,6 @@ class Inference:
       result['_sunny_legacy_meta'] = True
     if not self.mlsim and 'desired_curvature' in result:
       result['_sunny_curvature'] = result['desired_curvature'][0, 0]
+    if self.guard is not None:
+      self.guard.check()
     return result

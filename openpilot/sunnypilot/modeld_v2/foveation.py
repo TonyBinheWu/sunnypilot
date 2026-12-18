@@ -128,19 +128,23 @@ def _offroad():
 
 
 @lru_cache(maxsize=1)
-def _chestnut():
+def _chestnut(*, etcw=False):
   # Use the same ownership and power guard as the dedicated replay worker.
-  from openpilot.selfdrive.modeld.egpu_power_guard import attach, configure_guarded_load
+  from openpilot.common import device_inference
+  from openpilot.selfdrive.modeld.egpu_power_guard import attach, configure_etcw_load, configure_guarded_load
   from openpilot.selfdrive.modeld.precompiled_worker import claim_gpu_owner
   claim_gpu_owner()
-  cap = configure_guarded_load()
+  if etcw and device_inference.C4:
+    cap, supply = configure_etcw_load()
+  else:
+    cap, supply = configure_guarded_load(), None
   os.environ.update(DEV='USB+AMD:LLVM', GMMU='0', JIT_BATCH_SIZE='0')
   from tinygrad import Device
   gpu = Device['AMD']
   usb = gpu.is_usb() if callable(gpu.is_usb) else gpu.is_usb
   if not usb or gpu.arch != "gfx1200":
     raise ValueError("Chestnut USB gfx1200 required")
-  return attach(gpu, cap)
+  return attach(gpu, cap, expected_direct=supply)
 
 
 class CameraWarp:

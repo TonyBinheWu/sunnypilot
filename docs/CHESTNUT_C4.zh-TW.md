@@ -1,5 +1,7 @@
 > **歷史候選版說明**　carrot-wip 已還原 86e498fa3 的車機 eGPU 路徑，以下供電與選單功能不適用於還原版。舊版韌體檢查只接受 custom ed4e39b7-CLEAN。請勿依下文啟用或更換韌體。
 
+> 目前 Springbok 與 ETCW 的 100 W 預設條件及保護請見 [C4 供電和停車驗證](OPENPILOT_1_INTEGRATION.zh-TW.md)。
+
 # C4、Chestnut 與 lat2v／ETCW
 
 ## 啟用前

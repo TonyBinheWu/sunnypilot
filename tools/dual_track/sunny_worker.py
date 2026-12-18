@@ -24,9 +24,13 @@ def load_engine(key, w, h, validate_device=None):
     raise ValueError('sunnypilot model or camera kernel checksum mismatch')
   if big:
     from openpilot.selfdrive.modeld.precompiled_worker import claim_gpu_owner
-    from openpilot.selfdrive.modeld.egpu_power_guard import configure_guarded_load
+    from openpilot.common import device_inference
+    from openpilot.selfdrive.modeld.egpu_power_guard import configure_etcw_load, configure_guarded_load
     claim_gpu_owner()
-    cap = configure_guarded_load()
+    if library.is_etcw(key) and device_inference.C4:
+      cap, supply = configure_etcw_load()
+    else:
+      cap, supply = configure_guarded_load(), None
   sys.path.insert(0, str(library.runtime()))
   os.environ.update(DEV='USB+AMD:LLVM' if big else 'QCOM', GMMU='0', JIT_BATCH_SIZE='0')
   from tinygrad import Device
@@ -44,7 +48,7 @@ def load_engine(key, w, h, validate_device=None):
     usb = Device['AMD'].is_usb
     if (usb() if callable(usb) else usb) is not True:
       raise RuntimeError('USB AMD backend required')
-    guard = attach(Device['AMD'], cap)
+    guard = attach(Device['AMD'], cap, expected_direct=supply)
   if validate_device is not None:
     validate_device(Device['AMD'])
   device = 'AMD' if big else 'QCOM'
@@ -52,7 +56,10 @@ def load_engine(key, w, h, validate_device=None):
   adapter = get_model_adapter(jits, int(w), int(h), device, device, jits['metadata'].get('warp_dev',device), big)
   engine = Inference(adapter, entry)
   if big:
+    guard.check()
     engine.power_guard = guard
+    if supply is not None:
+      engine.guard = guard
   return engine
 
 
@@ -165,6 +172,9 @@ def main():
     conn.send((False, str(exc)))
   finally:
     conn.close()
+    if library.is_etcw(key):
+      # The native bridge monitor must exit with its owner before libusb teardown.
+      os._exit(0)
 
 
 if __name__ == '__main__':

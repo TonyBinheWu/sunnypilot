@@ -66,6 +66,10 @@ def catalog():
   return entries
 
 
+def is_etcw(key):
+  return key in (ETCW, ETCW_CHOICE, ETCW_TW, ETCW_DUAL, ETCW_FOVEATED)
+
+
 def requires_camera_pair(key):
   return key in op10.MODELS or 'camera_view' in catalog()[key]
 

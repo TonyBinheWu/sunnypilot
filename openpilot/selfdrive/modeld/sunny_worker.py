@@ -26,11 +26,17 @@ def load_engine(key, w, h, validate_device=None, *, shared=None):
   # Host-sampled profiles do not load the separate stock GPU warp.
   if library.digest(model) != entry['sha256'] or ('camera_view' not in entry and library.digest(warp) != library.WARPS[warp.name][0]):
     raise ValueError('sunnypilot model or camera kernel checksum mismatch')
+  supply = None
   if big:
+    from openpilot.common import device_inference
     from openpilot.selfdrive.modeld.precompiled_worker import claim_gpu_owner
-    from openpilot.selfdrive.modeld.egpu_power import configure_chestnut_power
     claim_gpu_owner()
-    configure_chestnut_power()
+    if library.is_etcw(key) and (device_inference.C4 or device_inference.PHYSICAL):
+      from openpilot.selfdrive.modeld.egpu_power_guard import configure_etcw_load
+      cap, supply = configure_etcw_load()
+    else:
+      from openpilot.selfdrive.modeld.egpu_power import configure_chestnut_power
+      configure_chestnut_power()
   sys.path.insert(0, str(library.runtime()))
   os.environ.update(DEV='USB+AMD:LLVM' if big else 'QCOM', GMMU='0', JIT_BATCH_SIZE='0')
   from tinygrad import Device
@@ -47,15 +53,24 @@ def load_engine(key, w, h, validate_device=None, *, shared=None):
     usb = Device['AMD'].is_usb
     if (usb() if callable(usb) else usb) is not True:
       raise RuntimeError('USB AMD backend required')
+  guard = None
+  if supply is not None:
+    from openpilot.selfdrive.modeld.egpu_power_guard import attach
+    guard = attach(Device['AMD'], cap, expected_direct=supply)
   if validate_device is not None:
     validate_device(Device['AMD'])
   device = 'AMD' if big else 'QCOM'
   if 'camera_view' in entry:
     from openpilot.sunnypilot.modeld_v2.tw_runtime import create_engine
-    return create_engine(model, entry, int(w), int(h), Device[device])
-  jits = load_model(str(model), extend=fused_with_warp(int(w), int(h), big))
-  adapter = get_model_adapter(jits, int(w), int(h), device, device, jits['metadata'].get('warp_dev',device), big)
-  return Inference(adapter, entry)
+    engine = create_engine(model, entry, int(w), int(h), Device[device])
+  else:
+    jits = load_model(str(model), extend=fused_with_warp(int(w), int(h), big))
+    adapter = get_model_adapter(jits, int(w), int(h), device, device, jits['metadata'].get('warp_dev',device), big)
+    engine = Inference(adapter, entry)
+  if guard is not None:
+    guard.check()
+    engine.guard = guard
+  return engine
 
 
 def watch_parked_test(key, args):
@@ -134,7 +149,7 @@ def main():
         if engine.chestnut and Device['AMD'].error_state.host.view(fmt='q')[0]:
           raise RuntimeError('AMD runtime error')
         conn.send((True, output))
-        if key == op10.SPRINGBOK:
+        if key == op10.SPRINGBOK or (library.is_etcw(key) and engine.guard is not None):
           # Refresh SMU/PPT a frame early in the idle interval. Synchronous
           # checks before and after each graph remain mandatory if overdue.
           if time.monotonic() + .080 >= engine.guard.check_at:
@@ -154,7 +169,7 @@ def main():
     conn.send((False, str(exc)))
   finally:
     conn.close()
-    if key == op10.SPRINGBOK:
+    if key == op10.SPRINGBOK or library.is_etcw(key):
       # Stop native sampling together with the owner, before Python destructors
       # can tear down the shared libusb handle.
       os._exit(0)

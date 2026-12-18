@@ -206,9 +206,9 @@ class Supply(Enum):
   STOCK = 100
 
 
-def _direct_supply(springbok):
+def _direct_supply(allow_stock):
   direct = policy.direct_rating()
-  if springbok and direct is None:
+  if allow_stock and direct is None:
     # Only an absent setting can use the stock profile. Explicit zero,
     # malformed records, symlinks and permission failures stay blocked.
     try:
@@ -225,23 +225,31 @@ def _ppt(direct):
 
 
 def configure_springbok_load():
-  """Use the upstream 1.0 PPT in this worker only, respecting stricter supplies."""
+  return _configure_stock_load('Springbok')
+
+
+def configure_etcw_load():
+  """Only ETCW workers use this path. Generic diagnostics still require a confirmed supply."""
+  return _configure_stock_load('ETCW')
+
+
+def _configure_stock_load(model):
   if not policy.C4:
-    raise PowerFault('Springbok requires C4 Chestnut')
-  direct = preflight(springbok=True)
+    raise PowerFault(f'{model} requires C4 Chestnut')
+  direct = preflight(allow_stock=True)
   cap = min(Supply.STOCK.value, _ppt(direct))
   if not cap or 'AM_PERF_LEVEL' in os.environ or os.environ.get('AM_POWER_LIMIT', str(cap)) != str(cap):
-    raise PowerFault('conflicting Springbok power profile')
+    raise PowerFault(f'conflicting {model} power profile')
   os.environ.setdefault('AM_POWER_LIMIT', str(cap))
   return cap, direct
 
 
-def preflight(*, springbok=False):
+def preflight(*, allow_stock=False):
   if STANDARD_ONLY:
     raise PowerFault('external compute disabled in standard device candidate')
   if policy.C4:
     from openpilot.common import chestnut_usb as usb
-    direct = _direct_supply(springbok)
+    direct = _direct_supply(allow_stock)
     if not _ppt(direct) or TRIP.exists():
       raise PowerFault('confirm the direct 12V socket rating or inspect the latched fault')
     try:
