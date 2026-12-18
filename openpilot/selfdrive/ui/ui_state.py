@@ -273,7 +273,7 @@ class UIState:
     # UI completion state tied to the active model so that fallback use does
     # not look like the newly downloaded model was already compiled.
     from openpilot.common import sunny_models
-    lat2v = sunny_models.key_for(True, boot=True) == sunny_models.LAT2V and not sunny_models.internal_primary(True)
+    lat2v = sunny_models.key_for(True, boot=True) in sunny_models.ALPAMAYO_MODELS and not sunny_models.internal_primary(True)
     if lat2v:
       from openpilot.selfdrive.alpamayo.install import ready
       self.usbgpu_compiled = ready()

@@ -390,6 +390,8 @@ window.CarrotTranslations.register("zh-tw", {
     driving_models_lat2v_engaged: "請解除駕駛輔助並停妥車輛。",
     driving_models_lat2v_offroad: "請熄火，或在 P 檔啟用「強制非行車模式」。",
     driving_models_lat2v_unsaved: "上次準備已停止，未儲存這次選擇。",
+    driving_models_edge_retry: "重新準備 Alpamayo 2 Edge C4",
+    driving_models_edge_shadow: "僅供評估。這台 C4 通過停車回放前，仍由內建模型負責駕駛控制。",
     driving_models_lat2v_retry: "重新準備 lat2v",
     driving_models_lat2v_diagnostics: "匯出 lat2v 診斷",
     driving_models_lat2v_unsupported: "需要 comma four",

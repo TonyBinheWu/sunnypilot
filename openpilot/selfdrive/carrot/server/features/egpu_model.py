@@ -33,7 +33,7 @@ def _params_bool(params: Any, key: str) -> bool:
 
 
 def _lat2v_card() -> bool:
-  return sunny_models.key_for(True, True) == sunny_models.LAT2V and not sunny_models.internal_primary(True)
+  return sunny_models.key_for(True, True) in sunny_models.ALPAMAYO_MODELS and not sunny_models.internal_primary(True)
 
 
 def _lat2v_attempt_status(state, latest, failure):
@@ -76,8 +76,9 @@ def build_status_payload(params: Any | None = None) -> dict[str, Any]:
     return {"ok": True, "available": False}
 
   if _lat2v_card():
-    from openpilot.selfdrive.alpamayo.install import ready
-    compiled = ready()
+    key = sunny_models.key_for(True, True) or sunny_models.LAT2V
+    compiled = sunny_models.lat2v_ready(key)
+    name = sunny_models.EDGE_C4_NAME if key == sunny_models.EDGE_C4 else sunny_models.LAT2V_NAME
     active = compiled and _params_bool(params, 'UsbGpuActive') and not _params_bool(params, 'UsbGpuLoading')
     waiting = _params_bool(params, 'Lat2vWaitingDisengaged')
     failed = _params_bool(params, 'UsbGpuStartupFailed')
@@ -93,7 +94,7 @@ def build_status_payload(params: Any | None = None) -> dict[str, Any]:
       state, health_stop = _lat2v_attempt_status(state, latest, failure)
       if latest:
         gpu_stage = latest.get('gpu_startup', {}).get('stage')
-    return dict(ok=True, available=True, display_name=sunny_models.LAT2V_NAME, model_id=sunny_models.LAT2V,
+    return dict(ok=True, available=True, display_name=name, model_id=sunny_models.LAT2V, selection_id=key,
                 state=state, last_health_stop=health_stop, gpu_stage=gpu_stage,
                 compiled=compiled, active=active, can_restart=False, engaged=_params_bool(params, 'IsEngaged'),
                 error_code=None, recovery={}, rejection={})
@@ -101,7 +102,7 @@ def build_status_payload(params: Any | None = None) -> dict[str, Any]:
   # A sunnypilot graph has its own selection and cache. The legacy manifest
   # may still name the Jetson preset, even while the USB worker is running.
   boot_key = sunny_models.key_for(True, True)
-  if boot_key and boot_key != sunny_models.LAT2V:
+  if boot_key and boot_key not in sunny_models.ALPAMAYO_MODELS:
     entry = sunny_models.catalog()[boot_key]
     source_key = entry.get('source_key', boot_key)
     installed = sunny_models.model_file(boot_key).is_file()
@@ -214,6 +215,8 @@ def published_status(payload, runtime):
       payload.update(state='installed', error_code=None)
   if payload['active'] and usb_id == sunny_models.LAT2V:
     payload.update(state='installed', error_code=None, last_health_stop=None, gpu_stage=None)
+    if payload.get('selection_id') == sunny_models.EDGE_C4:
+      return {**runtime, 'name': sunny_models.EDGE_C4_NAME}
   if hashed:
     if digest.startswith(usb_id) and payload.get('display_name'):
       return {**runtime, 'name': payload['display_name']}
@@ -361,10 +364,12 @@ async def api_lat2v_diagnostics(request: web.Request) -> web.Response:
       replay_power = {key: preparation.get(key) for key in ('time', 'voltage_mv', 'current_ma', 'power_fault')}
     manager, action = lat2v_process_snapshot(selector['offroad'])
     latest, failure = lat2v_attempt_history(install.ROOT/'output', boot_id(), include_previous_boot=True)
-    return {'model_id': 'lat2v', 'boot': selector['boot'], 'next': selector['next'], 'offroad': selector['offroad'],
+    key = selector['boot'].get('large')
+    edge = key == sunny_models.EDGE_C4
+    return {'model_id': key if edge else 'lat2v', 'boot': selector['boot'], 'next': selector['next'], 'offroad': selector['offroad'],
             'park_block': selector['lat2v_park_block'], 'installation': selector['lat2v_install'],
             'package_complete': install.complete(), 'gpu_replay_passed': replayed,
-            'package_ready': install.ready(), 'last_worker_attempt': latest, 'last_failed_worker_attempt': failure,
+            'package_ready': sunny_models.lat2v_ready(key) if edge else install.ready(), 'last_worker_attempt': latest, 'last_failed_worker_attempt': failure,
             'manager': manager, 'current_action': action, 'parked_replay_power': replay_power,
             'recent_process_exits': recent_process_exits(Path(REPORT_DIR)),
             'bridge_mbps': bridge.speed_mbps if bridge else None,

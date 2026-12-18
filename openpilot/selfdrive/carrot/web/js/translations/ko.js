@@ -257,6 +257,8 @@ window.CarrotTranslations.register("ko", {
     driving_models_lat2v_engaged: "주행 보조를 해제하고 주차하세요.",
     driving_models_lat2v_offroad: "시동을 끄거나 P단에서 강제 오프로드 모드를 켜세요.",
     driving_models_lat2v_unsaved: "준비가 중단되어 이번 선택은 저장되지 않았습니다.",
+    driving_models_edge_retry: "Alpamayo 2 Edge C4 다시 준비",
+    driving_models_edge_shadow: "평가 전용입니다. 이 C4가 주차 상태의 재생 검증을 통과할 때까지 내장 모델이 제어합니다.",
     driving_models_lat2v_retry: "lat2v 다시 준비",
     driving_models_lat2v_diagnostics: "lat2v 진단 내보내기",
     driving_models_lat2v_unsupported: "comma four가 필요합니다",

@@ -189,6 +189,11 @@ def replay_parked():
     guarded(command, parked, None, worker_environment(config, Path(config['cache'])), mode=mode, idle_timeout=REPLAY_IDLE_TIMEOUT)
     if not parked():
       raise ValueError('Ignition changed before lat2v verification completed')
+    if sunny_models.key_for(True, True) == sunny_models.EDGE_C4:
+      from openpilot.selfdrive.alpamayo import edge_c4
+      report = json.loads((install.ROOT/'replay-result.json').read_bytes())
+      if report.get('projection_sha256') != edge_c4.TUNED or report.get('selection_id') != sunny_models.EDGE_C4:
+        raise ValueError('Replay did not evaluate the selected C4 projection')
     install.write(install.ROOT/'qualified', install.qualification_id()+'\n')
 
 
@@ -260,7 +265,7 @@ class CarrotPlan:
       self.params.put_bool('UsbGpuLoading', False)
       self.params.put_bool('UsbGpuStartupFailed', failed)
       self.params.put_bool('Lat2vWaitingDisengaged', self.state.state == BigModelState.WAITING)
-      sunny_models.mark_load(True, sunny_models.LAT2V if failed else None)
+      sunny_models.mark_load(True, sunny_models.key_for(True, True) if failed else None)
 
 
 def run_parked(parent, mode, command, environment):

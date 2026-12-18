@@ -78,12 +78,13 @@ class ModelChoices:
       self.active = tuple(sunny.key_for(bool(b), True) or default for b, default in enumerate((internal.active(), external.effective_id())))
       self.pending = tuple(sunny.key_for(bool(b)) or default for b, default in enumerate((internal.pending(), external.preferences()['selected'])))
       self.failed = bool(internal.state().get('failed'))
+      self.edge_shadow = sunny.edge_shadow_only(self.active[1])
       self.lat2v_block = sunny.lat2v_park_block(self.params)
       self.lat2v_install = sunny.lat2v_install_status(self.lat2v_block)
-    if key == sunny.LAT2V:
+    if key in sunny.ALPAMAYO_MODELS:
       if not self.lat2v_supported:
         return tr("Requires a comma four")
-      if state := self.lat2v_install.get('state'):
+      if self.lat2v_install.get('model', sunny.LAT2V) == key and (state := self.lat2v_install.get('state')):
         label = tr(LAT2V_INSTALL_TEXT[state])
         if self.lat2v_block and (state == 'waiting_egpu' or (state == 'waiting_offroad' and self.lat2v_block != 'offroad')):
           label += ' · ' + tr(sunny.LAT2V_PARK_MESSAGES[self.lat2v_block])
@@ -100,7 +101,7 @@ class ModelChoices:
         if progress.get('phase') == 'downloading' and progress.get('total'):
           return f"{label} · {100 * progress['received'] // progress['total']}%"
         return label
-    if key == sunny.LAT2V and self.park_error and self.error == (big, key):
+    if key in sunny.ALPAMAYO_MODELS and self.park_error and self.error == (big, key):
       return tr(sunny.LAT2V_PARK_MESSAGES[self.lat2v_block]) if self.lat2v_block else tr("Select again")
     if self.error == (big, key):
       return self.error_detail or tr("Selection failed")
@@ -111,10 +112,12 @@ class ModelChoices:
     if self.active[big] == key and self.load_errors[big] == key:
       return tr("Load failed")
     if self.active[big] == key:
+      if key == sunny.EDGE_C4 and self.edge_shadow:
+        return tr("Evaluation only · Parked replay required")
       return tr("This boot")
     if self.pending[big] == key:
       return tr("Next boot")
-    if key == sunny.LAT2V and self.lat2v_block:
+    if key in sunny.ALPAMAYO_MODELS and self.lat2v_block:
       return tr(sunny.LAT2V_PARK_MESSAGES[self.lat2v_block])
     return tr("Select")
 
@@ -208,7 +211,7 @@ class ModelChoices:
     if self.managing:
       return (not self.busy and not self.reading_downloads and key in self.downloads and
               not self.downloads[key]['protected'] and self._confirmed_offroad())
-    return self.offroad() and not self.busy and (key != sunny.LAT2V or
+    return self.offroad() and not self.busy and (key not in sunny.ALPAMAYO_MODELS or
            (self.lat2v_supported and self.lat2v_block in (None, 'forced_offroad')))
 
   def _check_preview(self):
@@ -237,7 +240,7 @@ class ModelChoices:
         sunny.choose_model(big, key, self.offroad, params=self.params)
       except Exception as exc:
         self.park_error = isinstance(exc, sunny.Lat2vParkedError)
-        self.error_detail = str(exc) if key == sunny.LAT2V and isinstance(exc, ValueError) else None
+        self.error_detail = str(exc) if key in sunny.ALPAMAYO_MODELS and isinstance(exc, ValueError) else None
         self.error = (big, key)
       finally:
         self.next_refresh = 0.

@@ -27,6 +27,9 @@ def _files(key):
     compiled = internal_models.artifact(key, '.pkl')
     return [internal_models.artifact(key, '.onnx'), compiled, compiled.with_suffix('.pkl.chunkmanifest'),
             *compiled.parent.glob(compiled.name + '.chunk[0-9][0-9]of[0-9][0-9]')]
+  if key == sunny.EDGE_C4:
+    from openpilot.selfdrive.alpamayo import edge_c4
+    return [edge_c4.path()]
   if key == sunny.LAT2V:
     # Leave overrides, diagnostics, replay outputs and user-provided files in place.
     base = library.storage() / 'lat2v'
@@ -41,7 +44,9 @@ def _protected():
   for boot in (False, True):
     selection = sunny.prefs(boot)
     protected.update(selection.get(field) for field in ('small', 'big', 'drive_big') if isinstance(selection.get(field), str))
-  if sunny.lat2v_request():
+  if request := sunny.lat2v_request():
+    protected.add(request.get('model', sunny.LAT2V))
+  if sunny.EDGE_C4 in protected:
     protected.add(sunny.LAT2V)
   if sunny.LAT2V in protected:
     protected.add(sunny.ETCW)  # Parked installer also maintains the same-boot fallback.
@@ -85,7 +90,7 @@ def remove_download(key, offroad):
   if group is None:
     raise ValueError('Unknown downloadable model')
   keys = {k for k, _ in group}
-  worker = sunny.installer_lock(blocking=False) if keys & {sunny.LAT2V, sunny.ETCW} else nullcontext()
+  worker = sunny.installer_lock(blocking=False) if keys & {*sunny.ALPAMAYO_MODELS, sunny.ETCW} else nullcontext()
   # Same lock order as selection. Recheck live state and all aliases under the writers' locks.
   with sunny.choice_lock(), worker, library.library_lock(), model_library.delivery_lock():
     if _protected() & keys:

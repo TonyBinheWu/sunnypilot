@@ -24,7 +24,7 @@ def planner_mode():
   """Alpamayo takes the place of the big driving model: installed, not turned off, and not in record-only mode."""
   from openpilot.selfdrive.alpamayo.install import complete
   from openpilot.common import sunny_models
-  return sunny_models.key_for(True, True) == sunny_models.LAT2V and not sunny_models.internal_primary(True) and complete()
+  return sunny_models.key_for(True, True) in sunny_models.ALPAMAYO_MODELS and not sunny_models.internal_primary(True) and complete()
 
 
 class WorkerStopped(RuntimeError):
@@ -178,8 +178,9 @@ def supervise(config, config_path, python, root, handoff, cache, boot):
   held = {c: {} for c in CAMERAS}  # Free-running: frames the worker retains, {camera: {frame_id: sof}}.
   anchor_wait = min(ANCHOR_WAIT_NS, max(slots.period_ns*2//5, 80_000_000))  # a frame is ready about 41 ms after its SOF
   frames_per_slot = slots.period_ns//CAMERA_FRAME_NS
+  from openpilot.common import sunny_models
   pm = None
-  if planner_mode():
+  if planner_mode() and not sunny_models.edge_shadow_only(sunny_models.key_for(True, True)):
     from openpilot.cereal import messaging
     pm = messaging.PubMaster(['alpamayoPlan'])
   def publish(payload=None):
@@ -270,7 +271,7 @@ def supervise(config, config_path, python, root, handoff, cache, boot):
         else:
           working_since = None
         latest = handoff/'plan.json'
-        if pm is not None and latest.exists():
+        if latest.exists():
           # Rename before reading: a newer result can replace the mailbox without being unlinked here.
           reading = latest.replace(handoff/'reading.json')
           payload = json.loads(reading.read_bytes())

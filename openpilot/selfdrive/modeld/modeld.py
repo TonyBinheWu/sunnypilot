@@ -261,11 +261,10 @@ def main(demo=False):
   from openpilot.selfdrive.modeld.sunny_runner import SunnyModelState
   sunny_small, sunny_big = sunny_models.key_for(False, True), sunny_models.key_for(True, True)
   internal_primary = sunny_models.internal_primary(boot=True)
-  lat2v_requested = sunny_big == sunny_models.LAT2V and not internal_primary
+  lat2v_requested = sunny_big in sunny_models.ALPAMAYO_MODELS and not internal_primary
   usbgpu_pkl_path = None if lat2v_requested else usbgpu_compiled_path()
   if lat2v_requested:
-    from openpilot.selfdrive.alpamayo.install import ready
-    lat2v_installed = ready()
+    lat2v_installed = sunny_models.lat2v_ready(sunny_big)
   else:
     lat2v_installed = False
   lat2v_pending = lat2v_requested and not lat2v_installed and bool(sunny_models.lat2v_request())
@@ -286,11 +285,14 @@ def main(demo=False):
   if lat2v_requested:
     _startup_failed = not lat2v_installed and not lat2v_pending
     params.put_bool("UsbGpuStartupFailed", _startup_failed)
-    if lat2v_installed:
+    if lat2v_installed and sunny_models.edge_shadow_only(sunny_big):
+      sunny_models.mark_load(True, None)
+      cloudlog.warning("Alpamayo C4 evaluation only until parked replay passes on this device")
+    elif lat2v_installed:
       from openpilot.selfdrive.alpamayo.carrot import CarrotPlan
       lat2v = CarrotPlan(messaging, params)
     elif _startup_failed:
-      sunny_models.mark_load(True, sunny_models.LAT2V)
+      sunny_models.mark_load(True, sunny_big)
     else:
       sunny_models.mark_load(True, None)
       cloudlog.warning("lat2v package preparation pending; starting the internal model")

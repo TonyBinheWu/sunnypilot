@@ -17,6 +17,8 @@ const EN = {
   lat2v_offroad: "Turn the ignition off or enable forced offroad in Park.",
   lat2v_unsaved: "Preparation stopped before the choice was saved.",
   lat2v_retry: "Prepare lat2v again",
+  edge_retry: "Prepare Alpamayo 2 Edge C4 again",
+  edge_shadow: "Evaluation only. The internal model retains control until this C4 passes parked replay.",
   restore_large: "Download and verify selected model",
   lat2v_diagnostics: "Export lat2v diagnostics",
   lat2v_unsupported: "Requires a comma four",
@@ -115,14 +117,17 @@ export async function renderDrivingLibrary(root, library) {
   const state = library.selector;
   const job = state.job;
   const install = state.lat2v_install || {};
+  const alpamayo = id => id === "lat2v" || id === "alpamayo-2-edge-c4";
+  const installing = install.model || "lat2v";
+  const target = install.state ? installing : alpamayo(job?.model) ? job.model : alpamayo(state.next.large) ? state.next.large : "lat2v";
   const transfer = job?.state === "preparing" ? job :
-    install.state === "preparing" ? {model: "lat2v", progress: install.progress} : null;
+    install.state === "preparing" ? {model: installing, progress: install.progress} : null;
   const name = id => models.find(model => model.id === id)?.name || id;
   const paused = install.state === "waiting_offroad" && install.previous_state;
   const verify = install.state === "verifying_gpu" || paused === "verifying_gpu";
   const replay = verify && install.progress?.stage ? t("lat2v_" + install.progress.stage) || install.progress.file : "";
   const item = replay && install.progress.count ? ` ${install.progress.completed}/${install.progress.count}` : "";
-  const signature = JSON.stringify([{...state, runtime: undefined, lat2v_install: [install.state, install.detail, paused, paused && install.progress, replay, item],
+  const signature = JSON.stringify([{...state, runtime: undefined, lat2v_install: [installing, install.state, install.detail, paused, paused && install.progress, replay, item],
     job: [job?.state, job?.model, job?.park_block, job?.detail]}, library.selected, library.jetson_inventory_fresh, t("title")]);
   if (root.dataset.signature === signature) {
     updateTransfer(root, transfer, name(transfer?.model), state.connection_lost);
@@ -138,26 +143,27 @@ export async function renderDrivingLibrary(root, library) {
   const boot = element("p", t("boot") + " · " + [name(state.boot.small), name(state.boot.large), t(state.boot.primary)].join(" / "));
   boot.className = "model-boot";
   root.append(boot);
+  if (state.edge_shadow_only) root.append(element("p", t("edge_shadow")));
   if (!state.offroad) root.append(element("p", t("parked")));
   const lat2vBlock = state.lat2v_park_block;
   const canQueue = state.lat2v_supported !== false && (!lat2vBlock || (state.lat2v_supported && lat2vBlock === "forced_offroad"));
   if (!install.state && lat2vBlock && (state.offroad || lat2vBlock !== "offroad") && !state.connection_lost)
-    root.append(element("p", name("lat2v") + " · " + t("lat2v_" + lat2vBlock)));
+    root.append(element("p", name(target) + " · " + t("lat2v_" + lat2vBlock)));
   if (install.state) {
     const progress = install.progress;
     const received = paused && progress?.received > 0 ? formatMiB(progress.received) : "";
     const last = paused ? [t("last_step"), t("lat2v_" + paused), replay ? replay + item : progress?.file, received].filter(Boolean).join(" · ") : "";
     const block = !state.connection_lost && lat2vBlock && (install.state === "waiting_egpu" ||
       (install.state === "waiting_offroad" && lat2vBlock !== "offroad")) ? t("lat2v_" + lat2vBlock) : "";
-    const note = element("p", [name("lat2v"), t("lat2v_" + install.state), !paused && replay && replay + item, block, last, install.detail].filter(Boolean).join(" · "));
+    const note = element("p", [name(target), t("lat2v_" + install.state), !paused && replay && replay + item, block, last, install.detail].filter(Boolean).join(" · "));
     note.setAttribute("role", "status");
     root.append(note);
-  } else if (state.next.large === "lat2v" && state.boot.large !== "lat2v" && job?.model !== "lat2v") {
-    root.append(element("p", name("lat2v") + " · " + t("saved")));
+  } else if (alpamayo(state.next.large) && state.boot.large !== state.next.large && job?.model !== state.next.large) {
+    root.append(element("p", name(target) + " · " + t("saved")));
   }
 
   async function submit(field, value) {
-    if (writing || !state.offroad || (value === "lat2v" && !canQueue)) return;
+    if (writing || !state.offroad || (alpamayo(value) && !canQueue)) return;
     writing = true;
     for (const input of root.querySelectorAll("select")) input.disabled = true;
     try {
@@ -190,7 +196,7 @@ export async function renderDrivingLibrary(root, library) {
       for (const [id, title] of options) {
         const option = element("option", title);
         option.value = id;
-        if (id === "lat2v" && !canQueue) {
+        if (alpamayo(id) && !canQueue) {
           option.disabled = true;
           if (state.lat2v_supported === false) option.textContent += " · " + t("lat2v_unsupported");
         }
@@ -208,7 +214,7 @@ export async function renderDrivingLibrary(root, library) {
         const original = library.models.find(item => item.id === m.id);
         return [m.id, original?.noo ? m.name + " · NOO" : m.name];
       })]);
-    addSelect(size, size === "large" && install.state ? "lat2v" : state.next[size], groups);
+    addSelect(size, size === "large" && install.state ? installing : state.next[size], groups);
   }
   addSelect("primary", state.next.primary, [["", [["internal", t("internal")], ["auto", t("auto")]]]]);
   addSelect("scene", state.scene, [["", ["legacy", "dynamic", "camera", "perception"].map((label, i) => [i - 1, t(label)])]]);
@@ -227,19 +233,19 @@ export async function renderDrivingLibrary(root, library) {
     root.append(note);
   }
   if (job?.state !== "preparing" && (install.state === "failed" ||
-      (!install.state && job?.model === "lat2v" && job.state === "failed"))) {
-    const retry = element("button", t("lat2v_retry"));
+      (!install.state && alpamayo(job?.model) && job.state === "failed"))) {
+    const retry = element("button", t(target === "alpamayo-2-edge-c4" ? "edge_retry" : "lat2v_retry"));
     retry.type = "button";
     retry.className = "btn btn-secondary";
     retry.disabled = !state.offroad || !canQueue;
-    retry.addEventListener("click", () => submit("large", "lat2v"));
+    retry.addEventListener("click", () => submit("large", target));
     root.append(retry);
   }
   for (const key of state.failed || []) root.append(element("p", t("load_failed") + " · " + name(key)));
   if (state.internal_build_failed) root.append(element("p", t("load_failed") + " · " + t("small")));
   if (!state.connection_lost && library.jetson_inventory_fresh && library.selected && library.selected !== state.next.large)
     root.append(element("p", t("jetson") + " · " + name(library.selected)));
-  if (install.state || state.next.large === "lat2v" || state.boot.large === "lat2v") {
+  if (install.state || alpamayo(state.next.large) || alpamayo(state.boot.large)) {
     const link = element("a", t("lat2v_diagnostics"));
     link.href = "./api/egpu/model/lat2v/diagnostics";
     link.download = "lat2v-diagnostics.json";

@@ -257,6 +257,8 @@ window.CarrotTranslations.register("en", {
     driving_models_lat2v_engaged: "Disengage assistance and park the vehicle.",
     driving_models_lat2v_offroad: "Turn the ignition off or enable forced offroad in Park.",
     driving_models_lat2v_unsaved: "Preparation stopped before the choice was saved.",
+    driving_models_edge_retry: "Prepare Alpamayo 2 Edge C4 again",
+    driving_models_edge_shadow: "Evaluation only. The internal model retains control until this C4 passes parked replay.",
     driving_models_lat2v_retry: "Prepare lat2v again",
     driving_models_lat2v_diagnostics: "Export lat2v diagnostics",
     driving_models_lat2v_unsupported: "Requires a comma four",

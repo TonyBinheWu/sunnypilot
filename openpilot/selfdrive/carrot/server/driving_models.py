@@ -34,7 +34,9 @@ def selection_status(params):
       'primary': 'internal' if sunny_models.internal_primary(boot) else 'auto',
     }
   park_block = sunny_models.lat2v_park_block(params)
-  return {'boot': selection(True), 'next': selection(False), 'offroad': offroad(params),
+  boot = selection(True)
+  return {'boot': boot, 'next': selection(False), 'offroad': offroad(params),
+          'edge_shadow_only': sunny_models.edge_shadow_only(boot['large']),
           'lat2v_park_block': park_block, 'lat2v_supported': sunny_models.lat2v_supported(),
           'lat2v_install': sunny_models.lat2v_install_status(park_block),
           'scene': raw_scene if raw_scene in (-1, 0, 1, 2) else None,
@@ -99,7 +101,7 @@ class ModelPreparation:
       self.job = {'state': 'failed', 'model': key}
       if isinstance(exc, sunny_models.Lat2vParkedError):
         self.job['park_block'] = exc.reason
-      elif key == sunny_models.LAT2V and isinstance(exc, ValueError):
+      elif key in sunny_models.ALPAMAYO_MODELS and isinstance(exc, ValueError):
         self.job['detail'] = str(exc)
 
 
@@ -129,7 +131,7 @@ async def change(request):
     if not isinstance(body, dict) or set(body) != {'field', 'value'}:
       raise ValueError('Invalid selection')
     field, value = body['field'], body['value']
-    is_lat2v = field == 'large' and value == sunny_models.LAT2V
+    is_lat2v = field == 'large' and value in sunny_models.ALPAMAYO_MODELS
     if not offroad(params):
       if is_lat2v:
         reason = sunny_models.lat2v_park_block(params) or 'offroad'

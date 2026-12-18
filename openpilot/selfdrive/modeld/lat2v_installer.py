@@ -8,6 +8,7 @@ from openpilot.selfdrive.alpamayo import carrot, install
 def prepare_once(params, request):
   """Return seconds to the next check, or stop until the manager sees a new request."""
   request_id = request['id']
+  key = request.get('model', sunny.LAT2V)
   mode = carrot.parking_mode(params)
 
   def current():
@@ -15,12 +16,16 @@ def prepare_once(params, request):
 
   if mode is None or not carrot.strictly_parked(params, mode, wait=True) or not current():
     return None
-  if not install.ready():
+  if not sunny.lat2v_ready(key):
     if not sunny.update_lat2v_request(request_id, 'preparing'):
       return None
     try:
-      carrot.prepare_selection(current)
-      if current() and not install.ready():
+      if not install.ready():
+        carrot.prepare_selection(current)
+      if current() and key == sunny.EDGE_C4:
+        from openpilot.selfdrive.alpamayo import edge_c4
+        edge_c4.install_head(current)
+      if current() and not sunny.lat2v_ready(key):
         raise ValueError('lat2v package preparation did not finish')
     except (OSError, ValueError, RuntimeError) as exc:
       if current():
@@ -28,7 +33,7 @@ def prepare_once(params, request):
         return 60
       return None
 
-  sunny.update_lat2v_request(request_id, 'saved', verified=lambda: carrot.strictly_parked(params, mode) and install.ready())
+  sunny.update_lat2v_request(request_id, 'saved', verified=lambda: carrot.strictly_parked(params, mode) and sunny.lat2v_ready(key))
   return None
 
 
@@ -48,7 +53,7 @@ def main():
       return
     mode = carrot.parking_mode(params)
     def allowed():
-      return mode is not None and carrot.strictly_parked(params, mode) and sunny.key_for(True) == sunny.LAT2V and not sunny.internal_primary()
+      return mode is not None and carrot.strictly_parked(params, mode) and sunny.key_for(True) in sunny.ALPAMAYO_MODELS and not sunny.internal_primary()
     if not allowed():
       return
     try:

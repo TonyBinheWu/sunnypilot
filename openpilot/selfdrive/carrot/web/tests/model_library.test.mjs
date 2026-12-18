@@ -50,6 +50,7 @@ test('shared tools render both model catalogs without an eGPU and submit the sel
     ['cd210', 'CD210', 'small', 'carrot-wip'], ['sunny-s', 'SP small', 'small', 'sunnypilot'],
     ['scarab', 'Scarab', 'small', 'comma.ai'], ['springbok', 'Springbok', 'large', 'comma.ai'],
     ['n16', 'N16', 'large', 'carrot-wip'], ['lat2v', 'lat2v (Nvidia)', 'large', 'carrot-wip'],
+    ['alpamayo-2-edge-c4', 'Alpamayo 2 Edge C4 (Dual, Experimental)', 'large', 'carrot-wip'],
     ['sunny-b', 'SP large', 'large', 'sunnypilot'], ['sunny-r2', 'lat2v-2(Nvidia)', 'large', 'sunnypilot', 'sunny-b'],
   ];
   let loads = 0;
@@ -106,6 +107,16 @@ test('shared tools render both model catalogs without an eGPU and submit the sel
     await renderLibrary({...data, selector: {...selector, lat2v_supported: true, lat2v_install: job, ...extra}});
   }
   const paragraphs = () => root.querySelectorAll('p').map(e => e.textContent).join(' ');
+  const edge = 'alpamayo-2-edge-c4';
+  await showInstall({}, {edge_shadow_only: true, boot: {...selector.boot, large: edge}});
+  assert.match(paragraphs(), /Evaluation only.*parked replay/);
+  await showInstall({model: edge, state: 'failed'});
+  assert.equal(root.querySelectorAll('select').find(e => e.dataset.field === 'large').value, edge);
+  assert.match(paragraphs(), /Alpamayo 2 Edge C4 .*Verification failed/);
+  await root.querySelector('button').events.click();
+  assert.deepEqual(calls.at(-1), ['/api/driving-models/selection', {field: 'large', value: edge}]);
+  await showInstall({}, {lat2v_supported: false});
+  assert.ok(root.querySelectorAll('option').find(e => e.value === edge).disabled);
   const live = {source: 'usbGpu', id: 'sunny-b'};
   await showInstall({}, {offroad: false, runtime: {source: 'usbGpu', id: 'lat2v'}});
   const onroadSelect = root.querySelector('select');
