@@ -676,7 +676,7 @@ def test_web_model_selector_without_egpu(feature, monkeypatch, tmp_path):
         return status['library']['selector']
       models = (await (await client.get('/api/driving-models/catalog')).json())['models']
       groups = {size: [r['id'] for r in models if r['source'] == 'sunnypilot' and r['size'] == size] for size in ('small', 'large')}
-      assert (len(groups['small']), len(groups['large'])) == (81, 29)
+      assert (len(groups['small']), len(groups['large'])) == (81, 30)
       assert {row['id']: row['size'] for row in models if row['source'] == 'comma.ai'} == {
         sunny.op10.SCARAB: 'small', sunny.op10.SPRINGBOK: 'large'}
       assert {sunny.ETCW_TW, sunny.ETCW_DUAL, sunny.ETCW_FOVEATED} <= set(groups['large'])
@@ -684,6 +684,8 @@ def test_web_model_selector_without_egpu(feature, monkeypatch, tmp_path):
       variant, = [r for r in models if r.get('source_model') == sunny.ETCW]
       assert variant['id'] in groups['large'] and variant['id'] != sunny.ETCW
       assert sunny.ETCW in groups['large']
+      candidate, = [r for r in models if r['id'] == sunny.LAT2V_3]
+      assert candidate['id'] in groups['large'] and not candidate.get('source_model')
       assert [r['id'] for r in models if r['size'] == 'small' and r['source'] == 'carrot-wip'] == ['cd210', 'mrlv2', 'rebel']
       assert (await state())['scene'] == -1
       assert (await change('scene', 2)).status == 200 and (await state())['scene'] == 2
@@ -728,6 +730,12 @@ def test_web_model_selector_without_egpu(feature, monkeypatch, tmp_path):
         selected = await state()
         assert selected['job']['state'] == 'saved' and selected['next'][size] == groups[size][0]
         assert selected['boot'][size] != selected['next'][size]
+      for choice in (sunny.LAT2V_3, sunny.ETCW_CHOICE):
+        assert (await change('large', choice)).status == 202
+        await app[driving_models.PREPARATION].task
+        selected = await state()
+        assert selected['job']['state'] == 'saved' and selected['next']['large'] == choice
+        assert selected['boot']['large'] == 'n16'
       assert (await change('large', 'flip-flop')).status == 202
       await app[driving_models.PREPARATION].task
       assert (await state())['next'] == {'primary': 'auto', 'small': groups['small'][0], 'large': 'flip-flop'}
