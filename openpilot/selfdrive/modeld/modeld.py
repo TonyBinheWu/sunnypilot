@@ -353,15 +353,16 @@ def main(demo=False):
     # PCIe link. One retry allows delayed readiness, then start the internal model.
     init_attempts = USBGPU_PRECOMPILED_INIT_ATTEMPTS if precompiled else USBGPU_INIT_ATTEMPTS
 
+    load_reason = 'unknown'
+
     def load_usbgpu_model():
-      nonlocal usbgpu_model
+      nonlocal usbgpu_model, load_reason
       for attempt in range(1, init_attempts + 1):
         try:
           if sunny_big:
             if sunny_models.requires_camera_pair(sunny_big) and (main_wide_camera or not use_extra_client):
               raise ValueError("Selected model requires separate road and wide cameras")
             usbgpu_model = SunnyModelState(vipc_client_main.width, vipc_client_main.height, sunny_big)
-            sunny_models.mark_load(True, None)
           elif precompiled:
             from openpilot.selfdrive.modeld.precompiled_runner import PrecompiledModelState
             usbgpu_model = PrecompiledModelState(vipc_client_main.width, vipc_client_main.height, usbgpu_pkl_path)
@@ -374,6 +375,7 @@ def main(demo=False):
             time.sleep(USBGPU_INIT_RETRY_INTERVAL)
             refresh_usbgpu_device_cache()
             continue
+          load_reason = sunny_models.failure_code(exc)
           cloudlog.exception("eGPU model load failed")
           queue_usbgpu_error_tmux(params, "model load failed")
           return
@@ -391,6 +393,8 @@ def main(demo=False):
     loader.join(max(0., deadline - time.monotonic()))
     if loader.is_alive():
       cloudlog.error(f"eGPU model load timed out after {USBGPU_MODEL_LOAD_TIMEOUT}s")
+      if sunny_big:
+        sunny_models.mark_load(True, sunny_big, stage="load", reason="timeout")
       queue_usbgpu_error_tmux(params, "model load timed out")
       params.put_bool("UsbGpuStartupFailed", True)
       params.put_bool("UsbGpuLoading", False)
@@ -399,9 +403,9 @@ def main(demo=False):
       # internal model for the rest of this ignition cycle.
       raise RuntimeError("eGPU model loader did not terminate")
     model = usbgpu_model
+    if sunny_big:
+      sunny_models.mark_load(True, sunny_big if model is None else None, stage="load", reason=load_reason)
     if model is None:
-      if sunny_big:
-        sunny_models.mark_load(True, sunny_big)
       params.put_bool("UsbGpuStartupFailed", True)
     usbgpu_model_loaded = model is not None
     params.put_bool("UsbGpuActive", usbgpu_model_loaded)
@@ -648,7 +652,7 @@ def main(demo=False):
         run_count, last_vipc_frame_id = 0, meta_main.frame_id
         continue
       if isinstance(model, SunnyModelState) and sunny_big:
-        sunny_models.mark_load(True, sunny_big)
+        sunny_models.mark_load(True, sunny_big, stage="inference", reason=sunny_models.failure_code(exc))
       if not params.get_bool("UsbGpuActive") or small_model is None:
         raise
       cloudlog.exception("eGPU model failed, falling back to internal GPU")

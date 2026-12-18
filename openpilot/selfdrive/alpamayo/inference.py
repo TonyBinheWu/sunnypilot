@@ -1,6 +1,7 @@
 """Source revisions and device requirements for the isolated Alpamayo runtime."""
 from functools import partial
 import contextlib
+from contextvars import ContextVar
 import hashlib
 import os
 from pathlib import Path
@@ -9,8 +10,21 @@ import sys
 
 TINYGRAD_REVISION = '89846dcfb383a98ee01cfec3bba440ae7dcf9b1e'
 NVIDIA_REVISION = '02f55a7aeabc1a2b9f7a80445c08e40bddc89f5e'
-WEIGHT_CHUNK_BYTES = 8 << 20
+WEIGHT_CHUNK_BYTES = 4 << 20
+VERIFY_BATCH_BYTES = 128 << 20
 HASH_BLOCK_WORDS = (1 << 20) // 4
+
+
+_startup_record = ContextVar('alpamayo_startup_record', default=None)
+
+
+@contextlib.contextmanager
+def startup_progress(record):
+  token = _startup_record.set(record)
+  try:
+    yield
+  finally:
+    _startup_record.reset(token)
 
 
 def trim_startup_heap():
@@ -75,19 +89,48 @@ def _copy_weight_chunks(source, nbytes, copy, synchronize):
     raise ValueError('FP8 weight size differs')
 
 
+def _verify_weight_batches(weights, storage, nbytes, proofs, tail):
+  """Bound host digest staging, preserving the selected GPU kernel and the final byte comparison."""
+  group = weights._LEAF * weights._LANES
+  batch = VERIFY_BATCH_BYTES // group * group
+  if batch < group or nbytes < group or len(tail) != nbytes % group:
+    raise ValueError('Invalid FP8 verification geometry')
+  if nbytes <= batch:
+    return weights._verify_storage(storage, nbytes, proofs, tail)
+  # Each lane hashes one independent leaf. The last group may include an unaligned tail.
+  aligned = nbytes - len(tail)
+  if len(proofs) < aligned // weights._LEAF * 32:
+    raise ValueError('Stored leaf proofs are incomplete')
+  for offset in range(0, aligned, batch):
+    end = min(offset + batch, aligned)
+    remainder = tail if end == aligned else b''
+    size = end - offset + len(remainder)
+    expected = proofs[offset // weights._LEAF * 32:end // weights._LEAF * 32]
+    weights._verify_storage(storage.view(size, offset).ensure_allocated(), size, expected, remainder)
+
+
 def _upload_weights(source, nbytes, proofs):
   from tinygrad import Device
   from tinygrad.device import Buffer
   from openpilot.selfdrive.alpamayo.selected import weights
   if nbytes <= 0 or os.fstat(source.fileno()).st_size != nbytes:
     raise ValueError('FP8 weight size differs')
+  record = _startup_record.get()
+  if record:
+    record('uploading_weights')
   storage = Buffer(Device.DEFAULT, nbytes).ensure_allocated()
   def copy(offset, data):
     storage.view(len(data), offset).ensure_allocated().copy_from(Buffer('NPY', len(data), opaque=data))
   _copy_weight_chunks(source, nbytes, copy, Device[storage.device].synchronize)
   # Staging is out of scope before the original GPU leaf digests and remainder comparison allocate their own buffers.
   source.seek(nbytes - nbytes % (weights._LEAF * weights._LANES))
-  weights._verify_storage(storage, nbytes, proofs, source.read())
+  trim_startup_heap()
+  if record:
+    record('verifying_weights')
+  _verify_weight_batches(weights, storage, nbytes, proofs, source.read())
+  if record:
+    record('packing_weights')
+  trim_startup_heap()
   return storage
 
 

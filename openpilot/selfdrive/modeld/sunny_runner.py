@@ -88,6 +88,8 @@ class SunnyModelState:
     except queue.Empty:
       raise TimeoutError('sunnypilot model response timed out') from None
     if not ok:
+      if str(result).startswith('sunnypilot worker response failed:') and self.process is not None and self.process.poll() == 78:
+        raise RuntimeError('Chestnut power watchdog stopped worker')
       raise RuntimeError(result)
     return result
 

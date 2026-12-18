@@ -81,6 +81,79 @@ def test_sunny_boot_selection_takes_precedence_over_light_preset(feature, tmp_pa
   assert feature.build_status_payload(params)['error_code'] == 'model_missing'
 
 
+@pytest.mark.parametrize('stage,exc,reason', [
+  ('load', RuntimeError('Chestnut interlock: no startup headroom'), 'power_guard'),
+  ('load', RuntimeError('Chestnut power watchdog stopped worker'), 'power_watchdog'),
+  ('load', RuntimeError('lat2v-3 failed 20 Hz startup check'), 'cadence'),
+  ('load', RuntimeError('output 2 differs from the compile-time reference frame'), 'reference'),
+  ('load', RuntimeError('sunnypilot model or camera kernel checksum mismatch'), 'checksum'),
+  ('load', MemoryError(), 'memory'),
+  ('inference', TimeoutError(), 'timeout'),
+  ('inference', ValueError('private_path'), 'unknown'),
+])
+def test_sunny_diagnostics_bound_to_this_boot_and_selection(feature, tmp_path, monkeypatch, stage, exc, reason):
+  from openpilot.selfdrive.carrot.server.services.native_diagnostics import model_summary
+  sunny, models = feature.sunny_models, feature.driving_models
+  monkeypatch.setenv('CARROT_BIG_MODEL_DIR', str(tmp_path))
+  monkeypatch.setattr(sunny.library, 'boot_id', lambda: 'current')
+  sunny.save('big', sunny.LAT2V_3)
+  sunny.freeze_boot()
+  sunny.model_file(sunny.LAT2V_3).touch()
+  sunny.mark_load(True, sunny.LAT2V_3, stage=stage, reason=sunny.failure_code(exc))
+  sunny.mark_load(False, None)
+  assert sunny.failure_info(sunny.ETCW) == {}
+  card = payload(feature)
+  summary = model_summary(card)
+  assert summary['failure_stage'] == stage and summary['failure_reason'] == reason
+  assert summary['model_id'] == sunny.LAT2V_3 and summary['error_code'] == 'runtime'
+  assert 'private_path' not in (sunny.directory() / 'load-status.json').read_text()
+  monkeypatch.setattr(models, 'device_params', lambda: SimpleNamespace(get_bool=lambda key: False))
+  monkeypatch.setitem(sys.modules, 'openpilot.system.hardware.usbgpu', SimpleNamespace(get_usbgpu_device=lambda: None))
+  monkeypatch.setattr(feature, 'usb_link_diagnostics', lambda port: {})
+  monkeypatch.setattr(feature, 'active_manifest', lambda: pytest.fail('legacy model selected'))
+  request = SimpleNamespace(query={'sha256': card['sha256']}, app={models.PUBLISHED_MODEL: SimpleNamespace(read=lambda _: None)})
+  report = json.loads(asyncio.run(feature.api_diagnostics(request)).text)
+  assert report['model_id'] == sunny.LAT2V_3 and report['failure']['failure_reason'] == reason
+  assert 'private_path' not in json.dumps(report)
+  monkeypatch.setattr(sunny.library, 'boot_id', lambda: 'next')
+  assert sunny.failure_info(sunny.LAT2V_3) == {}
+  monkeypatch.setattr(sunny.library, 'boot_id', lambda: 'current')
+  sunny.mark_load(True, None)
+  assert 'failure_reason' not in payload(feature)
+  assert asyncio.run(feature.api_diagnostics(request)).status == 404
+
+
+@pytest.mark.parametrize('key', ['alpamayo-2-edge-c4', 'alpamayo-2-edge-c4-r2'])
+def test_shadow_only_reports_current_ram_stop_but_never_claims_active(feature, monkeypatch, key):
+  from openpilot.selfdrive.carrot.server.services.native_diagnostics import model_summary
+  sunny = feature.sunny_models
+  monkeypatch.setattr(sunny, 'key_for', lambda *args, **kw: key)
+  monkeypatch.setattr(sunny, 'internal_primary', lambda *args: False)
+  monkeypatch.setattr(sunny, 'lat2v_ready', lambda _: True)
+  monkeypatch.setattr(sunny, 'edge_shadow_only', lambda _: True)
+  attempt = dict(started_ns=10, gpu_startup=dict(stage='loading_adapter'))
+  failed = {**attempt, 'supervisor-error': dict(type='ResourceShortage', resource='system_ram')}
+  monkeypatch.setattr(feature, 'lat2v_attempt_history', lambda *_: (attempt, failed))
+  card = payload(feature)
+  summary = model_summary(card)
+  assert summary['model_id'] == key and summary['shadow_only'] and not card['active']
+  assert summary['last_health_stop'] == 'system_ram' and summary['gpu_stage'] == 'loading_adapter'
+  attempt.update(started_ns=30)
+  assert 'last_health_stop' not in model_summary(payload(feature))
+
+
+def test_etcw_fallback_failure_does_not_implicate_requested_edge_model(feature, tmp_path, monkeypatch):
+  from openpilot.selfdrive.carrot.server.services.native_diagnostics import model_summary
+  sunny = feature.sunny_models
+  monkeypatch.setenv('CARROT_BIG_MODEL_DIR', str(tmp_path))
+  sunny.library.atomic_json(sunny.directory() / 'boot.json', dict(boot=sunny.library.boot_id(), big=sunny.EDGE_R2, drive_big=sunny.ETCW))
+  sunny.model_file(sunny.ETCW).touch()
+  sunny.mark_load(True, sunny.ETCW, stage='load', reason='timeout')
+  summary = model_summary(payload(feature))
+  assert summary['model_id'] == sunny.ETCW and summary['fallback_for'] == sunny.EDGE_R2
+  assert summary['failure_reason'] == 'timeout'
+
+
 def test_active_gpu_wins_over_recovery_status(feature, monkeypatch):
   monkeypatch.setattr(feature, 'read_egpu_recovery', lambda: {'state': 'ready'})
   params = SimpleNamespace(get_bool=lambda key: key in ('UsbGpuHardwareSeen', 'UsbGpuActive'))

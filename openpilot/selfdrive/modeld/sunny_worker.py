@@ -28,6 +28,9 @@ def load_lat2v3(model, extend, guard):
   guard.check()
   PlainJit(header, blob, verify=True, shared=shared)
   guard.check()
+  # _allocate_buffers gives writable scratch unique object keys. Only tuple keys
+  # (immutable data and the device mapping flag) can be reused across graphs.
+  shared = {key: value for key, value in shared.items() if isinstance(key, tuple)}
   fused, combined = extend(parts, extras)['run']
   return extras | {'run': PlainJit(fused, combined, shared=shared)}
 
@@ -199,7 +202,7 @@ def main():
   except (EOFError, BrokenPipeError):
     pass
   except Exception as exc:
-    conn.send((False, str(exc)))
+    conn.send((False, str(exc) or type(exc).__name__))
   finally:
     conn.close()
     if key == op10.SPRINGBOK or library.is_etcw(key):

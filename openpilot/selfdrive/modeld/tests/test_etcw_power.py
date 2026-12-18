@@ -233,3 +233,22 @@ def test_lat2v3_self_check_precedes_fusion(monkeypatch):
     sunny_worker.load_lat2v3('path', extend, monitor)
   assert jit.call_args.kwargs['verify'] is True
   extend.assert_not_called()
+
+
+def test_lat2v3_reuses_only_immutable_buffers_after_verification(monkeypatch):
+  from openpilot.sunnypilot.modeld_v2 import helpers
+  header = {'check': {'outputs': [1, 2, 3, 4], 'output_container': 'output_buffers'}}
+  monkeypatch.setattr(helpers, 'read_parts', lambda _: ({'run': (header, b'')}, {}))
+  weights = {('mapped', 'AMD'): False, ('AMD', 'float', 16, 4): object()}
+  def build(graph, blob, *, shared, verify=True):
+    if graph is header:
+      assert verify and not shared
+      shared.update(weights)
+      shared[object()] = object()
+    else:
+      assert graph == 'fused' and shared == weights
+      return 'ready'
+  monkeypatch.setattr(helpers, 'PlainJit', build)
+  monitor = Mock()
+  result = sunny_worker.load_lat2v3('path', lambda *_: {'run': ('fused', b'')}, monitor)
+  assert result == {'run': 'ready'} and monitor.check.call_count == 2

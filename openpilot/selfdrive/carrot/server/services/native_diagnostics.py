@@ -80,7 +80,7 @@ class NativeDiagnostics:
       try:
         from ..features.egpu_model import build_status_payload
         status = build_status_payload()
-        facts['model'] = {key: status.get(key) for key in ('available', 'state', 'error_code', 'progress')}
+        facts['model'] = model_summary(status)
       except Exception:
         missing.append('model_status')
       facts['unavailable'] = missing
@@ -97,6 +97,16 @@ class NativeDiagnostics:
       report['ticket'] = self.tickets.issue(report['actions'])
       self.cached = (now, report)
       return report
+
+
+def model_summary(status):
+  summary = {key: status.get(key) for key in ('available', 'state', 'error_code', 'progress')}
+  if status.get('selection_id'):
+    summary['model_id'] = status['selection_id']
+    for key in ('fallback_for', 'failure_stage', 'failure_reason', 'gpu_stage', 'last_health_stop', 'shadow_only'):
+      if status.get(key) is not None:
+        summary[key] = status[key]
+  return summary
 
 
 service = NativeDiagnostics()

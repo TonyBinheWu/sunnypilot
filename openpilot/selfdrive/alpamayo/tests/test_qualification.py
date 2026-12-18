@@ -74,8 +74,42 @@ def test_weight_upload_reuses_one_host_buffer_and_preserves_gpu_verification(tmp
       with pytest.raises(ValueError, match='GPU verification failed'):
         inference._upload_weights(stream, len(data), b'proofs')
     else:
-      assert inference._upload_weights(stream, len(data), b'proofs').device == 'AMD'
+      stages = []
+      with inference.startup_progress(stages.append):
+        assert inference._upload_weights(stream, len(data), b'proofs').device == 'AMD'
+      assert stages == ['uploading_weights', 'verifying_weights', 'packing_weights']
+      assert inference._startup_record.get() is None
   assert copied_lengths == [7, 7, 7, 7, 3] and len(set(staging)) == 1 and checked == [b'proofs']
+
+
+@pytest.mark.parametrize('size', [33, 47, 48, 64, 79, 80, 91])
+def test_weight_batches_verify_each_leaf_and_tail_without_gaps(monkeypatch, size):
+  monkeypatch.setattr(inference, 'VERIFY_BATCH_BYTES', 35)
+  original = bytes(range(size))
+  storage = bytearray(original)
+  class Storage:
+    def view(self, count, offset):
+      return SimpleNamespace(ensure_allocated=lambda: storage[offset:offset+count])
+  def hashes(buf):
+    return b''.join(hashlib.sha256(buf[i:i+4]+bytes(16)).digest() for i in range(0, len(buf)-len(buf)%4, 4))
+  def verify(buf, count, proofs, tail):
+    aligned = count-count%16
+    assert count == len(buf) and 0 < aligned <= 32
+    if hashes(buf[:aligned]) != proofs or buf[aligned:] != tail:
+      raise ValueError('mismatch')
+  weights = SimpleNamespace(_LEAF=4, _LANES=4, _verify_storage=verify)
+  proofs = hashes(original)
+  tail = original[size-size%16:]
+  def check(expected):
+    inference._verify_weight_batches(weights, Storage(), size, expected, tail)
+  check(proofs)
+  with pytest.raises(ValueError, match='incomplete'):
+    check(proofs[:size//16*128-1])
+  for index in range(size):
+    storage[index] ^= 1
+    with pytest.raises(ValueError, match='mismatch'):
+      check(proofs)
+    storage[index] ^= 1
 
 
 @pytest.mark.parametrize('size', [0, 1, 2, 13, 14, 15, 16, 127])

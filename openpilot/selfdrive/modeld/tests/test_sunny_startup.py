@@ -126,6 +126,17 @@ def test_successful_first_output_keeps_runtime_timeout(pair):
   assert model.connection is None
 
 
+def test_watchdog_exit_is_distinct_from_a_corrupt_response(pair):
+  model, peer, _ = pair
+  peer.close()
+  model.process = SimpleNamespace(poll=lambda: 78)
+  try:
+    with pytest.raises(RuntimeError, match='Chestnut power watchdog'):
+      model.receive(1)
+  finally:
+    model.process = None
+
+
 def test_corrupt_response_fails_immediately(pair):
   model, peer, frame = pair
   peer.send_bytes(b'not a prediction')

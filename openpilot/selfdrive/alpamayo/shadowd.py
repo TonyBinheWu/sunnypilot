@@ -90,6 +90,7 @@ def worker_environment(config, cache):
   # first even when a worker is launched with python -m or -c from that checkout.
   return dict(os.environ, LLVM_PATH=str(runtime/LLVM_FILE), LD_LIBRARY_PATH=libraries,
               PYTHONPATH=os.pathsep.join(map(str, paths)), PYTHONSAFEPATH='1', PYTHONNOUSERSITE='1',
+              MALLOC_ARENA_MAX='2', OPENBLAS_NUM_THREADS='1', TOKENIZERS_PARALLELISM='false',
               DEV='USB+AMD:LLVM', GMMU='0', TC_OPT='2', HF_HUB_OFFLINE='1', TRANSFORMERS_OFFLINE='1',
               XDG_CACHE_HOME=str(cache), CACHEDB=str(cache/'compiler-cache.db'))
 

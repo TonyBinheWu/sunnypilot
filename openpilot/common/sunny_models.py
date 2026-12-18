@@ -547,13 +547,55 @@ def failed_key(big):
   return state.get(str(big)) if state.get('boot') == library.boot_id() else None
 
 
-def mark_load(big, failed):
+# Keep diagnostics bounded and independent of exception text, paths and telemetry.
+_FAILURE_CODES = {
+  'power_watchdog': ('chestnut power watchdog',),
+  'usb_bridge': ('superspeed bridge', 'unstable bridge', 'usb bridge', 'usb amd backend'),
+  'power_guard': ('powerfault', 'chestnut interlock:'),
+  'pcie': ('pcie',),
+  'memory': ('memoryerror', 'out of memory', 'cannot allocate memory'),
+  'checksum': ('checksum mismatch',),
+  'reference': ('compile-time reference', 'reference outputs'),
+  'camera_pair': ('separate road and wide',),
+  'camera_layout': ('unexpected nv12 camera layout',),
+  'calibration': ('missing camera calibration',),
+  'worker_busy': ('previous egpu worker is still exiting',),
+  'runtime_assets': ('incorrect tinygrad runtime', 'no module named', 'no such file or directory'),
+  'cadence': ('20 hz startup',),
+  'nonfinite': ('model output not finite',),
+  'gpu_runtime': ('amd runtime error', 'startup inference failed'),
+  'timeout': ('timed out', 'timeouterror'),
+  'worker_connection': ('worker response failed', 'brokenpipeerror', 'connectionreseterror'),
+}
+
+
+def failure_code(error):
+  message = f'{type(error).__name__}: {error}'.lower()
+  return next((code for code, patterns in _FAILURE_CODES.items() if any(p in message for p in patterns)), 'unknown')
+
+
+def failure_info(key):
+  state = library.read_json(directory() / 'load-status.json')
+  if not key or state.get('boot') != library.boot_id() or state.get('True') != key:
+    return {}
+  stage, code = state.get('failure_stage'), state.get('failure_reason')
+  if stage in ('load', 'inference') and code in (*_FAILURE_CODES, 'unknown'):
+    return dict(failure_stage=stage, failure_reason=code)
+  return {}
+
+
+def mark_load(big, failed, *, stage=None, reason=None):
   try:
     with library.library_lock():
       path = directory() / 'load-status.json'
       state = library.read_json(path)
       if state.get('boot') != library.boot_id():
         state = {'boot': library.boot_id()}
+      if big:
+        state.pop('failure_stage', None)
+        state.pop('failure_reason', None)
+        if failed and stage in ('load', 'inference') and reason in (*_FAILURE_CODES, 'unknown'):
+          state.update(failure_stage=stage, failure_reason=reason)
       if big and failed in ALPAMAYO_MODELS:
         state['lat2v_failure_ns'] = time.time_ns()
       library.atomic_json(path, {**state, str(big): failed})
