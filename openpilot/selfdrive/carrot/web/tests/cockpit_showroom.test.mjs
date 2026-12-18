@@ -77,7 +77,11 @@ test('Sorento imports match their packed articulation ranges and close without s
       }
       start=end;
     }
-    assert.equal(position.count,start);
+    assert.equal(start*10,data.byteLength);
+    // Only the facelift adds two fixed front guides (10 quads per side).
+    assert.equal(position.count,start+(id==='sorento'?2*10*6:0));
+    assert.ok(joint.array.subarray(start).every(n=>n===0));
+    assert.ok(slot.array.subarray(start).every(n=>n===8));
     const transforms=mesh.material.uniforms.joints.value;
     for(const [parts,moving] of [[{driver:1},[1]],[{door:1},[2,3,4]],[{trunk:1},[6]],[{frunk:1},[5]],[{charge:1},[7]],[null,[]]]){
       assert.equal(show(parts),mesh);

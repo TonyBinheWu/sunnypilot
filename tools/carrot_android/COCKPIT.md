@@ -1,8 +1,8 @@
-# Formosa 座艙 0.8.4 操作手冊
+# Formosa 座艙 0.8.5 操作手冊
 
-**[下載 Formosa 座艙 0.8.4 APK](https://github.com/TonyBinheWu/sunnypilot/releases/download/carrot-cockpit-tw-v0.8.4/CarrotCockpit-TW-0.8.4.apk)** · [SHA-256](https://github.com/TonyBinheWu/sunnypilot/releases/download/carrot-cockpit-tw-v0.8.4/SHA256SUMS.txt) · [GitHub 發行頁](https://github.com/TonyBinheWu/sunnypilot/releases/tag/carrot-cockpit-tw-v0.8.4)
+**[下載 Formosa 座艙 0.8.5 APK](https://github.com/TonyBinheWu/sunnypilot/releases/download/carrot-cockpit-tw-v0.8.5/CarrotCockpit-TW-0.8.5.apk)** · [SHA-256](https://github.com/TonyBinheWu/sunnypilot/releases/download/carrot-cockpit-tw-v0.8.5/SHA256SUMS.txt) · [GitHub 發行頁](https://github.com/TonyBinheWu/sunnypilot/releases/tag/carrot-cockpit-tw-v0.8.5)
 
-**0.8.4 更新**　2025 小改款 Sorento 換上黑色外緣與銀色切削輪輻。收到煞車燈訊號時，左右尾燈的上緣、外側直條和下方折角會一起亮紅，中央高位煞車燈同步亮起。內側琥珀色方向燈仍可獨立閃爍。2022 PHEV 外觀維持原樣。搭配新版車機，導航箭頭也會在航向持續為 0° 或缺失時，依足夠的定位位移校正方向。
+**0.8.5 更新**　2025 小改款 Sorento 的前方向燈改為深琥珀色，從水箱護罩往外依序點亮，再沿外側燈條向下延伸。雙黃燈左右同步。車機回報有效的近燈或遠燈訊號時，四顆白色投射燈會跟著亮起。Sorento CAN-FD 目前尚未提供實際大燈狀態，選擇 AUTO 不會讓模型自行亮燈。請一併更新並重新啟動 C3X／C4。
 
 Formosa 座艙是連接 C3X／C4 的繁體中文 Android App。寬螢幕介面參考 Kia ccNC，適合在平板或 Android 車機並排查看駕駛視覺和導航。可與 CarrotAssist 繁中並存，連線與授權各自保存。座艙版不使用麥克風，手機語音指令由 CarrotAssist 提供。
 
@@ -10,20 +10,20 @@ Formosa 座艙是連接 C3X／C4 的繁體中文 Android App。寬螢幕介面�
 
 ## 安裝與連線
 
-1. 將車停妥，更新 [carrot-wip](https://github.com/TonyBinheWu/sunnypilot/tree/carrot-wip) 並重新啟動 C3X／C4。座艙介面從車機的 `/cockpit` 載入，0.8.4 搭配介面 21。車機提供燈光和駐車預覽程式，APK 提供車模，請一併更新。
-2. 在 Android 8.0 以上裝置下載並安裝 `CarrotCockpit-TW-0.8.4.apk`。既有相同簽章的座艙版可直接覆蓋安裝。套件名稱為 `me.shind0.carrotweb.tw.cockpit`，版本代碼 20。
+1. 將車停妥，更新 [carrot-wip](https://github.com/TonyBinheWu/sunnypilot/tree/carrot-wip) 並重新啟動 C3X／C4。座艙介面從車機的 `/cockpit` 載入，0.8.5 搭配介面 21。車機提供燈光和駐車預覽程式，APK 提供車模，請一併更新。
+2. 在 Android 8.0 以上裝置下載並安裝 `CarrotCockpit-TW-0.8.5.apk`。既有相同簽章的座艙版可直接覆蓋安裝。套件名稱為 `me.shind0.carrotweb.tw.cockpit`，版本代碼 21。
 3. 讓 Android 裝置和車機連到同一個 Wi-Fi 或熱點。開啟「Formosa 座艙」，選擇搜尋到的車機，或輸入車機的區域網路 IP。此版本需要本地連線。
 4. 在「顯示設定」選擇「自動分割」。若要查看駐車模型，選擇「Kia 環車儀表」，並在「顯示與字體」確認車型與車色。
 
 ### 核對下載檔
 
-[對應原始碼](https://github.com/TonyBinheWu/sunnypilot/tree/carrot-cockpit-tw-v0.8.4)
+[對應原始碼](https://github.com/TonyBinheWu/sunnypilot/tree/carrot-cockpit-tw-v0.8.5)
 
-在 Windows 的下載資料夾開啟 PowerShell，執行 `Get-FileHash .\CarrotCockpit-TW-0.8.4.apk -Algorithm SHA256`。輸出的雜湊值應與上方 SHA-256 連結中的檢查碼一致，英文字母大小寫可忽略。
+在 Windows 的下載資料夾開啟 PowerShell，執行 `Get-FileHash .\CarrotCockpit-TW-0.8.5.apk -Algorithm SHA256`。輸出的雜湊值應與上方 SHA-256 連結中的檢查碼一致，英文字母大小寫可忽略。
 
 ## 寬螢幕首頁
 
-0.8.4 APK 內含本車與道路物件模型。0.8.0 至 0.8.3 APK 內含先前的 Sorento 模型，請覆蓋安裝 0.8.4。瀏覽器會從更新後的車機取得模型。畫面依 Android 實際提供的視窗排版，1920 × 720 是參考尺寸，原車螢幕解析度不一定等於 App 可用尺寸。
+0.8.5 APK 沿用 0.8.4 的本車與道路物件模型。流水燈與大燈效果由更新後的車機提供。0.8.0 至 0.8.3 APK 內含先前的 Sorento 模型，請覆蓋安裝 0.8.5。瀏覽器會從更新後的車機取得模型。畫面依 Android 實際提供的視窗排版，1920 × 720 是參考尺寸，原車螢幕解析度不一定等於 App 可用尺寸。
 
 - 在「顯示設定」選擇「自動分割」。介面 21 的寬螢幕首頁固定為兩格，左側駕駛視覺約占 54%，右側地圖約占 46%。可用視窗至少 900 × 340 CSS 像素且寬高比至少 3 比 2，或至少 740 × 300 且寬高比至少 2 比 1 時使用此配置。其他尺寸沿用精簡操作列。
 - 點左上選單，或在地圖下方標題或頁碼區左滑，進入應用程式。右滑返回。車況與胎壓、本機音樂都能從選單開啟。點時鐘或從時鐘下拉可開啟快速控制。單頁模式可從「應用程式 → 快速控制」恢復分割。
@@ -89,7 +89,7 @@ Sorento 在縮放鍵旁提供「左前門」。點一下切換到俯視角並打
 | 注音能選字，搜尋卻沒結果 | 選字由本機完成。請再檢查連線與[導航服務設定](../../docs/NAVIGATION_MAPBOX_OSM.zh-TW.md)。 |
 | 看不到駐車動畫 | 確認儀表模式、P 檔和車況更新，並檢查「駐車轉場」是否設定為直接切換。門片預覽需 WebGL 2。 |
 
-0.8.2 已在瀏覽器用本機 WebRTC 動態測試影像驗證暫停後點按、全畫面、縮小與退出，並檢查 Sorento 預覽，實體 Android 車機仍待驗證。以下保留歷次版本的功能與測試紀錄，操作以本頁上方的 0.8.4 說明為準。
+0.8.2 已在瀏覽器用本機 WebRTC 動態測試影像驗證暫停後點按、全畫面、縮小與退出，並檢查 Sorento 預覽，實體 Android 車機仍待驗證。以下保留歷次版本的功能與測試紀錄，操作以本頁上方的 0.8.5 說明為準。
 
 ## 0.7.1 座艙顯示設定
 

@@ -16,8 +16,16 @@ test('Sorento physical envelope, split stop lamps and direction indicators are p
   const {position,slot}=mesh.geometry.attributes;
   const data=new DataView(source.data);
   assert.ok(position.count>30000);
-  const lights=new Set();
-  for(let i=0;i<position.count;i++){
+  const lights=new Set(),guides=new Set();
+  const originalCount=data.byteLength/10;
+  for(let i=originalCount;i<position.count;i++){
+    assert.equal(slot.getX(i),8);
+    assert.equal(mesh.geometry.attributes.joint.getX(i),0);
+    assert.ok(position.getX(i)>1.7&&position.getZ(i)>.94);
+    guides.add(Math.sign(position.getY(i)));
+  }
+  assert.equal(guides.size,2);
+  for(let i=0;i<originalCount;i++){
     assert.ok(Math.abs(position.getY(i)+data.getInt16(i*10+2,true)/10000)<1e-6);
     if(position.getX(i)<-2 && Math.abs(position.getY(i))>.5 && position.getZ(i)>.7)
       lights.add(slot.getX(i)*Math.sign(position.getY(i)));
@@ -100,6 +108,22 @@ test('packaged static templates cover other silhouettes, animals and observation
   }
   assert.throws(()=>unpackTemplates(data.slice(0,-1)));
   assert.throws(()=>unpackTemplates(new ArrayBuffer(24)));
+});
+
+test('Sorento front sweep and validated beam levels are independent and clear on stale car state',()=>{
+  const body=createClusterBody(),id='sorento',source=surface(id);
+  function render(data,at,stale=false){
+    const lamps=vehicleLamps(data,stale,at,id);
+    const u=body.update(source,{id},lamps).material.uniforms;
+    return [u.lamps.value.y,...u.frontLight.value.toArray()];
+  }
+  const left={leftBlinker:true,lightingStateValid:true,lowBeamOn:true};
+  assert.deepEqual(render(left,360),[1,1,-1,0]);
+  assert.deepEqual(render(left,500),[1,0,-1,0]);
+  assert.deepEqual(render({rightBlinker:true,lightingStateValid:true,highBeamOn:true},360),[1,-1,1,1]);
+  assert.deepEqual(render({...left,lightingStateValid:false,highBeamOn:true},360),[0,1,-1,0]);
+  assert.deepEqual(render(left,360,true),[0,-1,-1,0]);
+  body.dispose();
 });
 
 test('only the MQ4 facelift uses the split rear lens and a separate position light uniform',()=>{

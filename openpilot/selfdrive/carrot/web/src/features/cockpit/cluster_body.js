@@ -1,7 +1,8 @@
+import {frontLampLevels} from './vehicle_lamps.js';
 import joints from './sorento_parts.json' with {type:'json'};
 import * as T from 'three';
 import {buildParkedParts} from './parked_parts.js';
-import {showroomFragment,finishes,validMesh,liveryIndex} from './showroom.js';
+import {showroomFragment,finishes,validMesh,liveryIndex,withFrontGuides} from './showroom.js';
 
 // The asset uses +Y left. The driving scene accepts sensor coordinates (+Y right)
 // then mirrors the world once. Keep material and lamp tests in the asset basis.
@@ -43,7 +44,7 @@ void main(){
 }`;
 
 function makeMesh(surface){
-  const bytes=new DataView(surface.data),count=bytes.byteLength/10;
+  const bytes=new DataView(withFrontGuides(surface.data,surface.id)),count=bytes.byteLength/10;
   const positions=new Float32Array(3*count),normals=new Float32Array(3*count),slots=new Uint8Array(count);
   for(let i=0;i<count;i++){
     for(let j=0;j<3;j++){
@@ -66,6 +67,7 @@ function makeMesh(surface){
   const material=new T.RawShaderMaterial({
     glslVersion:T.GLSL3,vertexShader,fragmentShader:showroomFragment.replace('#version 300 es',''),
     side:T.DoubleSide,uniforms:{
+      frontLight:{value:new T.Vector3()},
       wheelPose:{value:new T.Vector4(1,0,1,0)},
       joints:{value:Array.from({length:8},()=>new T.Matrix4())},
       eye:{value:new T.Vector3(-1,0,.42).normalize()},paint:{value:new T.Vector3()},
@@ -112,6 +114,7 @@ export function createClusterBody(){
     uniforms.finish.value=Math.max(0,finishes.indexOf(skin.finish));
     uniforms.livery.value=liveryIndex(skin);
     uniforms.tailOn.value=lamps.tail===true;
+    uniforms.frontLight.value.fromArray(frontLampLevels(lamps));
     uniforms.lamps.value.set(lamps.brake?1:lamps.tail ? .32 : 0,lamps.lowBeam||lamps.highBeam?1:0,lamps.left?1:0,lamps.right?1:0);
     return mesh;
   }

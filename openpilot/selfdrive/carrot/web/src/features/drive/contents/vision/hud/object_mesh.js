@@ -1,4 +1,5 @@
 export const VEHICLE_CONTACT_SHADOW='#16161970';
+import {frontLampLevels} from '../../../../cockpit/vehicle_lamps.js';
 import {ANIMALS} from './object_classes.js';
 // Original closed sedan mesh. Dimensions and styling are illustrative, never inferred.
 export function drawVehicleMesh(ctx,project,{view=project.view||[-8,0,6],ego=true,body=null,lamps={},outline=null}={}){
@@ -136,13 +137,26 @@ export function drawVehicleMesh(ctx,project,{view=project.view||[-8,0,6],ego=tru
   if(ego)face([[roofShape[0]-.01,-.27,roofShape[2]],[roofShape[0]-.01,.27,roofShape[2]],[roofShape[0]-.01,.27,roofShape[2]+.035],[roofShape[0]-.01,-.27,roofShape[2]+.035]],red);
   for(const side of [-1,1]){
     const y=side*.68;
-    front(y-.18,y+.18,.59,.7,ego?(lamps.lowBeam||lamps.highBeam?'#f4f9ff':'#4a5663'):'#4a5663');
-    if(ego&&body?.id!=='sorento2022'&&['ev9','ev3','ev5','sportage','sorento','carnival','palisade'].includes(style))front(y-.04,y+.04,.45,.81,lamps.lowBeam||lamps.highBeam?'#f4f9ff':'#4a5663');
-    if(ego&&style==='ioniq5')for(let p=0;p<4;p++)front(y-.12+p*.065,y-.075+p*.065,.62,.68,lamps.lowBeam||lamps.highBeam?'#f4f9ff':'#4a5663');
-    if(ego&&['kona','staria','santafe'].includes(style))front(-.82,.82,.79,.815,lamps.lowBeam||lamps.highBeam?'#f4f9ff':'#4a5663');
-    const amber=ego&&(side<0?lamps.left:lamps.right)===true?'#ffb126':'#65513b';
-    if(ego&&!facelift)tail(y-.13,y+.13,.51,.57,amber);
-    if(ego){front(y-.13,y+.13,.53,.58,amber);face([[.9,side*1.085,.94],[1.13,side*1.085,.94],[1.13,side*1.085,.97],[.9,side*1.085,.97]],amber);}
+    if(facelift){
+      const level=frontLampLevels(lamps)[side<0?0:1];
+      const white=lamps.highBeam?'#ffffff':lamps.lowBeam?'#d0e7ff':'#27313b';
+      const guide=level<0?white:'#252b34';
+      const amber='#ff5404';
+      for(let i=0;i<4;i++)front(side*.71,side*.78,.47+i*.072,.516+i*.072,white);
+      for(let i=0;i<10;i++)front(side*(.42+.044*i),side*(.464+.044*i),.76,.795,level>i/10?amber:guide);
+      for(let i=0;i<4;i++)front(side*.81,side*.85,.68-i*.08,.76-i*.08,level>.65+.08*i?amber:guide);
+    }else{
+      front(y-.18,y+.18,.59,.7,ego?(lamps.lowBeam||lamps.highBeam?'#f4f9ff':'#4a5663'):'#4a5663');
+      if(ego&&body?.id!=='sorento2022'&&['ev9','ev3','ev5','sportage','sorento','carnival','palisade'].includes(style))front(y-.04,y+.04,.45,.81,lamps.lowBeam||lamps.highBeam?'#f4f9ff':'#4a5663');
+      if(ego&&style==='ioniq5')for(let p=0;p<4;p++)front(y-.12+p*.065,y-.075+p*.065,.62,.68,lamps.lowBeam||lamps.highBeam?'#f4f9ff':'#4a5663');
+      if(ego&&['kona','staria','santafe'].includes(style))front(-.82,.82,.79,.815,lamps.lowBeam||lamps.highBeam?'#f4f9ff':'#4a5663');
+    }
+    const indicator=ego&&(side<0?lamps.left:lamps.right)===true?'#ffb126':'#65513b';
+    if(ego&&!facelift){
+      tail(y-.13,y+.13,.51,.57,indicator);
+      front(y-.13,y+.13,.53,.58,indicator);
+    }
+    if(ego)face([[.9,side*1.085,.94],[1.13,side*1.085,.94],[1.13,side*1.085,.97],[.9,side*1.085,.97]],indicator);
   }
   const shadow=ring(.02,2.3,1.02).map(p=>project(...transform(p)));ctx.save();
   if(shadow.every(Boolean)){ctx.beginPath();shadow.forEach((p,i)=>i?ctx.lineTo(...p):ctx.moveTo(...p));ctx.closePath();ctx.fillStyle=VEHICLE_CONTACT_SHADOW;ctx.fill();}

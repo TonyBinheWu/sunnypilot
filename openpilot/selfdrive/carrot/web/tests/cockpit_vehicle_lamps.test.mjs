@@ -11,6 +11,21 @@ test('brake lamps follow measured brakeLights, never inferred deceleration; stal
  assert.deepEqual(vehicleLamps({leftBlinker:true,rightBlinker:true},false,1100),{brake:false,left:true,right:true});
  assert.equal(vehicleLamps({brakeLights:'true',leftBlinker:1}).brake,false);
 });
+test('MQ4 sweeps outwards, holds, blanks and repeats on the same clock as both rear lamps',()=>{
+ const data={leftBlinker:true,rightBlinker:true,lightingStateValid:true,lowBeamOn:true};
+ const sample=at=>vehicleLamps(data,false,at,'sorento');
+ const steps=[0,100,200,300,400,499,500,990,1000].map(sample);
+ assert.ok(steps.slice(1,5).every((s,i)=>s.frontLeft>steps[i].frontLeft));
+ assert.deepEqual(steps.slice(4).map(s=>s.frontLeft),[1,1,0,0,.08]);
+ for(const lamps of steps){
+   assert.equal(lamps.frontLeft,lamps.frontRight);
+   assert.equal(lamps.left,lamps.frontLeft>0);
+   assert.equal(lamps.lowBeam,true);
+ }
+ assert.equal(vehicleLamps(data,false,250,'sorento2022').frontLeft,undefined);
+ assert.deepEqual(vehicleLamps(data,true,250,'sorento'),{brake:false,left:false,right:false});
+});
+
 test('compact cockpit HUD carries only fresh measured brake and both blinker states',()=>{
  let now=0;const s=createCockpitState(()=>now);s.accept({service:'carState',sequence:1,decoded:{brakeLights:true,leftBlinker:false,rightBlinker:true}});
  const p=cockpitHudPayload(s);assert.equal(p.brakeLights,true);assert.equal(p.leftBlinker,false);assert.equal(p.rightBlinker,true);
@@ -24,8 +39,12 @@ test('five Kia models resolve separately, render different geometry and illumina
    drawCockpitVehicle(ctx,(x,y,z)=>[y*100,x*20-z*30],{skin,lamps});return faces;};
   const off=draw({}),on=draw({brake:true,left:true});signatures.add(JSON.stringify(off));
   assert.equal(off.some(f=>f.color==='#ff343d'),false);assert.ok(on.some(f=>f.color==='#ff343d'));
-  const amber=on.filter(f=>f.color==='#ffb126');assert.equal(amber.length,3);assert.ok(amber.every(f=>f.points.every(p=>p[0]<0)));
-  assert.equal(draw({right:true}).filter(f=>f.color==='#ffb126').every(f=>f.points.every(p=>p[0]>0)),true);
+  for(const side of [-1,1]){
+    const faces=side<0?on:draw({right:true});
+    const amber=faces.filter(f=>f.color==='#ffb126'||f.color==='#ff5404');
+    assert.equal(amber.length,id==='sorento'?16:3);
+    assert.ok(amber.every(f=>f.points.every(p=>side*p[0]>0)));
+  }
  }
  assert.equal(signatures.size,5);assert.equal(resolveVehicleSkin({CarName:'UNRECOGNIZED_REAL_CAR'}).id,'generic');
 });

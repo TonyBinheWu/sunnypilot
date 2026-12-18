@@ -598,18 +598,18 @@ for(const [id,color] of Object.entries(VEHICLE_PAINTS)){
   button.setAttribute('style','--paint:'+color);button.onclick=()=>savePaint(id);
   $('ccSwatches').append(button);swatches.push([id,button]);
 }
-function updatePaintPreview(skin){
+function updatePaintPreview(skin,lamps){
   if(!$('displaySettings').open)return;
   const canvas=$('paintPreview');
   const w=canvas.clientWidth*2,h=canvas.clientHeight*2;
   if(!w||!h)return;
-  const key=[w,h,skin.id,skin.paint,skin.paintId,skin.finish,skin.livery,showroomRevision(),savingPaint].join('/');
+  const key=[w,h,skin.id,skin.paint,skin.paintId,skin.finish,skin.livery,showroomRevision(),savingPaint,JSON.stringify(lamps)].join('/');
   if(key===previewKey)return;
   previewKey=key;
   canvas.width=w;canvas.height=h;
   const ctx=canvas.getContext('2d'),project=inspectorCamera(w,h,.89,.28);
-  const available=drawShowroom(ctx,project,skin);
-  if(!available)drawCockpitVehicle(ctx,project,{skin});
+  const available=drawShowroom(ctx,project,skin,lamps);
+  if(!available)drawCockpitVehicle(ctx,project,{skin,lamps});
   for(const button of finishButtons){
     if(button.dataset.finish==='roof')button.textContent=skin.style==='sorento'?'全景天窗':'黑車頂';
     button.disabled=!available;
@@ -730,7 +730,7 @@ document.addEventListener('visibilitychange',()=>{disconnect();if(!document.hidd
 $('connection').onclick=()=>{$('connectionDetails').showModal();};
 $('retryConnection').onclick=()=>{reconnect();coreWindow()?.CarrotVisionRaw?.reconnect?.();};
 function render(){
-  if(document.hidden)return;vehicleSkin.refresh();const choice=coreWindow()?.getWebSettingByKey?.("vision_vehicle_model")||"auto";if(!modelSelect.disabled&&document.activeElement!==modelSelect)modelSelect.value=choice;const skin=paintedVehicle(selectedSkin(vehicleSkin.current(),choice),coreWindow()?.getWebSettingByKey?.("vision_vehicle_color"));Object.assign(skin,decoration);currentShowroomSkin=skin;updatePaintPreview(skin);$('vehicleSkinStatus').textContent=`${skin.manual?'手動選擇':skin.identity?'自動選擇':'車型未確認'} · ${skin.name}（示意）`;$('skinLabel').textContent=skin.name+' · 示意外觀';if(!savingPaint&&document.activeElement!==$('vehiclePaint'))showPaint(skin.paintId);const t=telemetry(state),model=state.get('modelV2'),radar=state.get('radarState');
+  if(document.hidden)return;vehicleSkin.refresh();const choice=coreWindow()?.getWebSettingByKey?.("vision_vehicle_model")||"auto";if(!modelSelect.disabled&&document.activeElement!==modelSelect)modelSelect.value=choice;const skin=paintedVehicle(selectedSkin(vehicleSkin.current(),choice),coreWindow()?.getWebSettingByKey?.("vision_vehicle_color"));Object.assign(skin,decoration);currentShowroomSkin=skin;$('vehicleSkinStatus').textContent=`${skin.manual?'手動選擇':skin.identity?'自動選擇':'車型未確認'} · ${skin.name}（示意）`;$('skinLabel').textContent=skin.name+' · 示意外觀';if(!savingPaint&&document.activeElement!==$('vehiclePaint'))showPaint(skin.paintId);const t=telemetry(state),model=state.get('modelV2'),radar=state.get('radarState');
   const frameWindow=coreWindow();
   const started = state.get('deviceState')?.started;
   drivingOnDevice=started===true && !t.parked;
@@ -808,6 +808,8 @@ function render(){
   document.body.dataset.parked=String(t.parked);
   const now=performance.now(), car=state.get('carState'), stamp=state.stamp('carState');
   const validCar=car?.canValid===true && !car.canTimeout && !car._sourceInvalid && Number.isFinite(stamp) && now>=stamp && now-stamp<=500;
+  const lights=vehicleLamps(car,!validCar,now,skin.id);
+  updatePaintPreview(skin,skin.id==='sorento'?lights:{});
   const battery=tractionBatteryPercent(car,vehicleSkin.current(),stamp,now);
   if($('vehicleDetails').open){
     $('ccFactGear').textContent=validCar?$('gear').textContent:'—';
@@ -851,7 +853,6 @@ function render(){
     const stamps={carState:stamp,modelV2:state.stamp('modelV2'),radarState:state.stamp('radarState')};
     const traffic=cockpitTraffic(model,radar,stamps,now,[],car,intent?.corners,intent?.sceneObjects ?? null,intent?.signalHeads);
     const freshModel=!model?._sourceInvalid && Number.isFinite(stamps.modelV2) && now>=stamps.modelV2 && now-stamps.modelV2<=500;
-    const lights=vehicleLamps(car,!validCar,now);
     const night=document.body.classList.contains('night');
     const road=freshModel?model:null;
     const liveCar=validCar?car:null;
@@ -878,7 +879,7 @@ function render(){
     camera.parkingPoints=preview.parking?.flatMap(slot=>slot.corners);
     if(observed)$('sceneStatus').textContent='停車俯視 · 車機 USB eGPU 模型'+(preview.parkingCue?' · 距前鏡頭約 '+Math.round(preview.parkingCue.distance)+' m':'')+(observed.slots.length?' · 影像覆核車格 '+observed.slots.length:'');
   }
-  const lamps=vehicleLamps(car,!car,at);
+  const lamps=lights;
   const factory=coreWindow()?.CarrotCreateDrivingScene3D;
   if(previewOwner!==factory){releasePreview();if(factory){
     previewOwner=factory;preview3d=factory(document,coreWindow(),{localScene:true});$('scene-surface').appendChild(preview3d.canvas);

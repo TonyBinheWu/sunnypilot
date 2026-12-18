@@ -453,7 +453,7 @@ export function createTeslaView(doc,target) {
     scene3d.canvas.style.pointerEvents=orbitEnabled?'auto':'none';scene3d.canvas.style.touchAction=orbitEnabled?'none':'';scene3d.canvas.tabIndex=canvas.tabIndex;scene3d.canvas.title=canvas.title;
     if(!tesla||isBev||!viewActive||doc.hidden)scene3d.pause();
     if(!viewActive||doc.hidden)lastSignature='';
-    const lamps=vehicleLamps(displayData,displayStale,frozenHud?.lampTime??now());
+    const lamps=vehicleLamps(displayData,displayStale,frozenHud?.lampTime??now(),skin.id);
     const drawEgo=(context,project)=>drawCockpitVehicle(context,project,{skin,lamps});
     const zoom=speedZoom.update(sceneSpeedKph(displayData,displayUnit,displayStale),now(),{
       active:zoomEnabled&&viewActive&&!doc.hidden&&!editing&&!bev.frozen,
@@ -487,7 +487,7 @@ export function createTeslaView(doc,target) {
       }
       const obstruction=parseFloat(target.getComputedStyle?.(doc.documentElement)?.getPropertyValue('--cockpit-bottom-obstruction'))||0;
       const bottomFraction=Math.min(.40,Math.max(inset,obstruction)/Math.max(1,vh));
-      const signature=`${JSON.stringify(scene.signals)}:${occ.revision}:${occ.status}:${tracks.length?Math.floor(now()/40):0}:${w}:${h}:${skin.id}:${skin.paint}:${night}:${stamp}:${rs}:${!!scene.model}:${!!scene.radar}:${map.revision}:${scene.vision?.revision}:${scene.road?.revision}:${vision.status}:${road.status}:${settings.vision_rainbow_lane}:${isBev}:${bev.range}:${settings.vision_bev_grid}:${settings.vision_bev_details}:${bev.revision}:${zoomEnabled?zoom.progress.toFixed(3):'manual'}:${orbit.pose.yaw}:${orbit.pose.pitch}:${orbit.zoom}:${lamps.brake}:${lamps.left}:${lamps.right}:${lamps.lowBeam}:${lamps.highBeam}:${lamps.tail}:${displayData.measuredRoadWheelDeg}:${parking.overhead}:${parking.vertical}:${bottomFraction}:${parking.yaw}:${paint.revision}:${vehicleFrame?.frame}:${lot.status}:${attitude?.roll}:${attitude?.pitch}`;
+      const signature=`${JSON.stringify(scene.signals)}:${occ.revision}:${occ.status}:${tracks.length?Math.floor(now()/40):0}:${w}:${h}:${skin.id}:${skin.paint}:${night}:${stamp}:${rs}:${!!scene.model}:${!!scene.radar}:${map.revision}:${scene.vision?.revision}:${scene.road?.revision}:${vision.status}:${road.status}:${settings.vision_rainbow_lane}:${isBev}:${bev.range}:${settings.vision_bev_grid}:${settings.vision_bev_details}:${bev.revision}:${zoomEnabled?zoom.progress.toFixed(3):'manual'}:${orbit.pose.yaw}:${orbit.pose.pitch}:${orbit.zoom}:${lamps.brake}:${lamps.left}:${lamps.right}:${lamps.frontLeft}:${lamps.frontRight}:${lamps.lowBeam}:${lamps.highBeam}:${lamps.tail}:${displayData.measuredRoadWheelDeg}:${parking.overhead}:${parking.vertical}:${bottomFraction}:${parking.yaw}:${paint.revision}:${vehicleFrame?.frame}:${lot.status}:${attitude?.roll}:${attitude?.pitch}`;
       mapCredit.hidden=isBev||!scene.model||!scene.mapLines?.length||parking.overhead||parking.spin;
       const rearPoints=tracks.filter(o=>o.rearRadar);
       const drivingCamera=orbitCamera({...zoom.camera,skinScale:skin.scale},orbit.pose,orbit.zoom);

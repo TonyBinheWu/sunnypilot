@@ -1,3 +1,4 @@
+import {frontLampLevels} from './vehicle_lamps.js';
 import joints from './sorento_parts.json' with {type:'json'};
 import catalog from '../../../assets/showroom/catalog.json' with {type:'json'};
 // All IDs are from the local asset catalog. Never build a URL from a vehicle name.
@@ -14,6 +15,36 @@ export function liveryIndex(skin){
 }
 export function finishValue(id){
   return finishes.includes(id)?id:'gloss';
+}
+// The MQ4 reflector mesh has openings. Span them with a continuous 18 mm
+// guide sampled along the front fascia. Append after validation so the
+// original panel ranges stay intact and the new triangles use joint zero.
+export function withFrontGuides(data,id){
+  if(id!=='sorento')return data;
+  const arc=[
+    [2.269,.47,.962],[2.241,.52,.964],[2.205,.58,.968],[2.161,.64,.972],
+    [2.117,.70,.978],[2.081,.74,.982],[2.037,.78,.988],[1.985,.80,.994],
+    [1.929,.83,1.001],[1.872,.855,1.009],[1.799,.865,1.016],
+  ];
+  const bytes=new Uint8Array(data.byteLength+2*(arc.length-1)*6*10);
+  bytes.set(new Uint8Array(data));
+  const view=new DataView(bytes.buffer);
+  let offset=data.byteLength;
+  function vertex([x,y,z],side,dz){
+    view.setInt16(offset,Math.round(x*10000),true);
+    view.setInt16(offset+2,Math.round(y*side*10000),true);
+    view.setInt16(offset+4,Math.round(z*10000)+dz,true);
+    view.setInt8(offset+6,90);
+    view.setInt8(offset+7,90*side);
+    view.setUint8(offset+9,8);
+    offset+=10;
+  }
+  for(const side of [-1,1])for(let i=1;i<arc.length;i++){
+    const a=arc[i-1],b=arc[i];
+    vertex(a,side,-90);vertex(b,side,-90);vertex(a,side,90);
+    vertex(a,side,90);vertex(b,side,-90);vertex(b,side,90);
+  }
+  return bytes.buffer;
 }
 const vert=`#version 300 es
 layout(location=0) in vec3 pos;
@@ -39,6 +70,7 @@ uniform int finish,livery;
 uniform float roof;
 uniform bool sorento,facelift,tailOn;
 uniform vec4 lamps;
+uniform vec3 frontLight;
 out vec4 color;
 // Coordinates stay in the closed body frame as the panels articulate.
 // The mask is applied only to painted panels, before lighting and reflections.
@@ -122,6 +154,45 @@ vec3 faceliftLens(bool turn,float band){
     lens=mix(lens+.29*spill*amber,amber+vec3(.14,.055,.018)*(1.-cell*2.),blades);
   }
   return lens;
+}
+// MQ4 front lens in metres. The light guide curves from the grille towards
+// the fender, then branches down alongside the four white projectors.
+vec3 frontLens(vec3 base){
+  float y=abs(p.y);
+  float arc=2.267-.53*(y-.45)-.93*(y-.45)*(y-.45);
+  float recess=clamp(arc-p.x,0.,.18)*(1.-smoothstep(.77,.82,y));
+  float u=y-.45+.7*(2.275-p.x-recess);
+  // Project the recessed horizontal lens onto a common arc so gaps between
+  // the cover and the reflectors do not break the sweep.
+  u=mix(1.42*(y-.45),u,smoothstep(.67,.82,y));
+  float h=p.z;
+  float top=.961+.020*u+.067*u*u-.07*recess;
+  float corner=.829-.010*(h-.95);
+  float bar=length(vec2(max(0.,max(.028-u,u-.785)),h-top));
+  float leg=length(vec3(y-corner,max(0.,max(.742-h,h-top+.003)),max(0.,1.882-p.x)));
+  float dist=min(bar,leg);
+  float aa=clamp(fwidth(leg),.001,.011);
+  float strip=m==8?1.:1.-smoothstep(.009-aa,.009+aa,leg);
+  float travel=(m==8||bar<=leg)?u/.80:(.57+.83*(top-h))/.80;
+  float sweep=p.y>0.?frontLight.x:frontLight.y;
+  float wave=sweep>0.?1.-smoothstep(sweep-.03,sweep+.02,travel):0.;
+  float beam=step(.5,lamps.y);
+  float high=frontLight.z;
+  vec3 white=vec3(.78,.89,1.);
+  vec3 amber=vec3(1.,.29,.008)+vec3(0.,.105,.012)*exp(-dist*165.);
+  vec3 lens=m==5?vec3(.048,.062,.082):base;
+  // Projectors stay white while the amber guide sweeps across the lens.
+  float row=clamp(floor((h-.73)/.055),0.,3.);
+  vec2 q=vec2(y-.782,h-.758-.055*row);
+  float d=length(max(abs(q)-vec2(.012,.006),vec2(0.)));
+  float spot=1.-smoothstep(.006,.011+min(.01,fwidth(d)),d);
+  float power=beam*mix(.92,1.22,high);
+  lens+=white*(power*.44*exp(-d*56.));
+  lens=mix(lens,white*(.17+power+.14*exp(-d*210.)),spot);
+  float running=sweep>=0.?0.:beam;
+  vec3 guide=mix(vec3(.14,.16,.18),white*1.03,running);
+  lens+=exp(-dist*76.)*(wave*amber*.53+running*white*.19);
+  return mix(lens,mix(guide,amber,wave),strip);
 }
 void main(){
   vec3 N=normalize(n);
@@ -260,7 +331,9 @@ void main(){
       float tip=smoothstep(.98,1.041,abs(p.y));
       rgb+=tip*vec3(1.2,.66,.012)*exp(-abs(p.z-1.214)*76.);
     }
-  }else if(turn && m==5 && abs(p.y)>.5 && (!facelift||p.x>0.))rgb=vec3(1.,.58,.035);
+  }else if(facelift && p.x>1.66 && abs(p.y)>.42 && p.z>.70 && p.z<1.05 && (m==1||m==2||m==5||m==7||m==8)){
+    rgb=frontLens(rgb);
+  }else if(turn && m==5 && abs(p.y)>.5 && !facelift)rgb=vec3(1.,.58,.035);
   color=vec4(rgb,1.);
 }`;
 
@@ -341,11 +414,12 @@ function load(id,doc){
       gpu??=createGPU(doc);
       const {gl}=gpu;
       if(gl.isContextLost())return;
-      gl.bufferData(gl.ARRAY_BUFFER,data,gl.STATIC_DRAW);
+      const geometry=withFrontGuides(data,id);
+      gl.bufferData(gl.ARRAY_BUFFER,geometry,gl.STATIC_DRAW);
       const bytes=new DataView(data);
       let height=0;
       for(let i=4;i<data.byteLength;i+=10)height=Math.max(height,bytes.getInt16(i,true)*.0001);
-      Object.assign(gpu,{id,count:data.byteLength/10,height,data});
+      Object.assign(gpu,{id,count:geometry.byteLength/10,height,data});
       revision++;
       doc.dispatchEvent(new Event('carrot:showroomready'));
     }).catch(()=>{if(request===pending)failed=id;})
@@ -379,6 +453,7 @@ export function drawShowroom(ctx,project,skin,lamps={}){
   gl.uniform1i(loc('livery'),liveryIndex(skin));
   const hex=skin.paint||'#e7edf4';
   gl.uniform3fv(loc('paint'),[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)/255));
+  gl.uniform3fv(loc('frontLight'),frontLampLevels(lamps));
   gl.uniform4f(loc('lamps'),lamps.brake?1:lamps.tail ? .32 : 0,lamps.highBeam||lamps.lowBeam?1:0,lamps.left?1:0,lamps.right?1:0);
   gl.drawArrays(gl.TRIANGLES,0,count);
   ctx.save();ctx.resetTransform();ctx.drawImage(canvas,0,0);ctx.restore();
