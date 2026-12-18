@@ -274,6 +274,7 @@
                   "zh": "转向限制",
                   "params": [
                     "CustomSteerMax",
+                    "KiaTaco2Torque",
                     "LowSpeedSteerReserve",
                     "CustomSteerDeltaUp",
                     "CustomSteerDeltaDown",
@@ -963,6 +964,28 @@
       "brands": [
         "hyundai"
       ]
+    },
+    {
+      "group": "조향토크",
+      "name": "KiaTaco2Torque",
+      "title": "기아 taco2 조향 토크 (실험)",
+      "descr": "기본 꺼짐. 주차 후 재시작하면 지원되는 기아 토크 조향 차량에 적용됩니다. CAN-FD는 39.6 km/h 기준으로 토크 환산 비율이 달라지고 고속에서도 조향이 강해질 수 있습니다. 일반 CAN은 차종별 한계를 적용합니다. 실차 검증 전입니다.",
+      "egroup": "LAT_TQ",
+      "etitle": "Kia taco2 steering torque (experimental)",
+      "edescr": "Off by default. Restart while parked. Supported Kia torque racks use two CAN-FD scales split at 39.6 km/h or vehicle-specific classic CAN limits. Steering may be stronger even at highway speeds. Existing safety checks remain active. No on-car validation yet.",
+      "cgroup": "转向扭矩",
+      "ctitle": "起亚 taco2 转向扭矩（实验）",
+      "cdescr": "默认关闭，停车重启后生效。仅限支持扭矩转向的起亚车型。CAN-FD 以 39.6 km/h 分段换算扭矩，高速转向也可能增强。传统 CAN 按车型设限。保留原有安全检查。尚未实车验证。",
+      "min": 0,
+      "max": 1,
+      "default": 0,
+      "unit": 1,
+      "tgroup": "轉向扭力",
+      "ttitle": "Kia taco2 轉向扭力（實驗）",
+      "tdescr": "預設關閉，停車重新啟動後生效。僅限支援扭力轉向的 Kia 車型。CAN-FD 以 39.6 km/h 分段換算扭力，高速轉向也可能增強。傳統 CAN 依車型設限。保留原有安全檢查。尚未實車驗證。",
+      "control": "toggle",
+      "risk": "high",
+      "brands": ["hyundai"]
     },
     {
       "group": "조향토크",

@@ -4,6 +4,24 @@
 
 ## 控制器行為
 
+### Kia taco2 轉向扭力（實驗）
+
+在「轉向限制」中使用 `KiaTaco2Torque`。預設關閉，控制器啟動時讀取一次。停車重啟後才套用。只適用於清單中的 Kia 扭力轉向車型。車型與實際 CAN 協定須相符，排除角度控制、被動模式及行車紀錄器模式。EV6 PE、EV5 和 EV9 不套用。下文的原有設定說明以此選項關閉為準。
+
+| 協定 | 條件 | 正規化扭力需求的換算比例 |
+|---|---|---:|
+| CAN-FD | 原始車速低於 11 m/s（39.6 km/h） | 384 |
+| CAN-FD | 原始車速達 11 m/s | 330 |
+| 傳統 CAN | Forte、Niro PHEV、Optima Hybrid 含 G4 FL、舊款 Sorento 等指定平台 | 255 |
+| 傳統 CAN | 其餘 ALT_LIMITS 平台 | 270 |
+| 傳統 CAN | 其餘支援平台 | 384 |
+
+換算比例和實際上限分開。以扭力需求 0.5、無手動限制的 EV6 鏡頭側為例，原本的 135 會換算為低速 192 或高速 165。沒有額外低速餘量時仍受 270 限制。啟用低速餘量也須通過既有持續需求、輪速與駕駛介入檢查，並受分段上限約束。正值 CustomSteerMax 可進一步限制換算比例。駕駛施力時不額外放大需求。ADAS ECU 版 EV6 原本已有相同兩段比例。
+
+參照 [taco2 參數](https://github.com/commaai/openpilot/blob/a8c957e9d98cb3c334ab60c09e731c262605ae56/selfdrive/car/hyundai/values.py#L19-L51) 和 [控制器](https://github.com/commaai/openpilot/blob/a8c957e9d98cb3c334ab60c09e731c262605ae56/selfdrive/car/hyundai/carcontroller.py#L60-L72)。保留本分支的 Panda、接手與角度保護。低速不直接採用每幀增減 10 的設定，分界處沿用速率限制逐步收回。EV6 HDA2 及 Sorento 2024 的增力每 10 ms 最多 2。此選項不改模型曲率、CAN 路由或縱向規劃。
+
+高速中小幅轉向指令也可能增強。離線測試只檢查固定輸入下的控制器輸出及模擬訊息。仍需在封閉場地分別驗證高速穩定性、跨速域、駕駛接手和出彎回正。
+
 ### Kia EV6 HDA2 接 ADAS ECU
 
 車機辨識為 `KIA_EV6`、HDA2 且採扭矩轉向的 ADAS ECU 接線車型，依原始車速決定扭矩換算比例。低於 11 m/s（39.6 km/h）採 384，達到分界時採 330，單位為 CAN 扭矩指令。正值 `CustomSteerMax` 可進一步降低兩段上限。轉向模型的正規化需求限制在 ±1。方向盤實際轉動角度取決於車況與方向機。[taco2 車速分段](https://github.com/commaai/openpilot/blob/a8c957e9d98cb3c334ab60c09e731c262605ae56/selfdrive/car/hyundai/values.py#L27-L34)

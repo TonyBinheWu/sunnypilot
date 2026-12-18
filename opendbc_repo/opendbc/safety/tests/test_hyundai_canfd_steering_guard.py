@@ -394,14 +394,16 @@ def test_sorento_sustained_turn_request_interval(monkeypatch, camera_period_us, 
 
 @pytest.mark.parametrize("sign", [-1, 1])
 @pytest.mark.parametrize("camera_period_us", [10050, 10200])
-def test_sorento_changing_torque_under_camera_clock_drift(monkeypatch, sign, camera_period_us):
+@pytest.mark.parametrize("taco2", [False, True])
+def test_sorento_changing_torque_under_camera_clock_drift(monkeypatch, sign, camera_period_us, taco2):
   from opendbc.car.hyundai.tests.test_steering_handover_controller import setup_controller, step
   from opendbc.car.hyundai.values import CAR, HyundaiFlags
 
   model = CAR.KIA_SORENTO_2024
   cp = CarParams(brand="hyundai", carFingerprint=model, flags=int(HyundaiFlags.CANFD | HyundaiFlags.CAMERA_SCC),
                  steerControlType="torque", wheelbase=model.config.specs.wheelbase, steerRatio=model.config.specs.steerRatio)
-  controller, cs, cc, _ = setup_controller(monkeypatch, angle=False, cp_override=cp)
+  controller, cs, cc, settings = setup_controller(monkeypatch, angle=False, cp_override=cp)
+  settings['KiaTaco2Torque'] = int(taco2)
   cs.out.steeringPressed = False
   cs.out.steeringTorque = 0
   cs.out.steeringAngleDeg = sign * 30
@@ -432,15 +434,17 @@ def test_sorento_changing_torque_under_camera_clock_drift(monkeypatch, sign, cam
     for addr, data, bus in messages:
       if addr == 0x12A:
         assert guard.s.safety_tx_hook(libsafety_py.make_CANPacket(addr, bus, data))
+  assert controller.kia_taco2 == taco2
   assert max(physical) - min(physical) > 150
   assert all(b - a <= 2 for a, b in zip(physical, physical[1:]))
 
 
-def controller_stream(monkeypatch, camera, sign, *, fingerprint=None, phase1=None):
+def controller_stream(monkeypatch, camera, sign, *, fingerprint=None, phase1=None, taco2=False):
   from opendbc.car.hyundai.tests.test_low_speed_steer_reserve import torque_fixture
   from opendbc.car.hyundai.tests.test_steering_handover_controller import step
   from opendbc.car.hyundai.values import HyundaiFlags
   controller,cs,cc,settings=torque_fixture(monkeypatch, enabled=phase1 is None)
+  settings['KiaTaco2Torque'] = int(taco2)
   if fingerprint is not None:
     controller.CP.brand = 'hyundai'
     controller.CP.carFingerprint = fingerprint
@@ -473,6 +477,16 @@ def controller_stream(monkeypatch, camera, sign, *, fingerprint=None, phase1=Non
     prior=output.torqueOutputCan
     trace.append(prior)
   return trace
+
+
+@pytest.mark.parametrize('fingerprint', ['KIA_EV6', 'KIA_CARNIVAL_4TH_GEN', 'KIA_SORENTO_4TH_GEN'])
+@pytest.mark.parametrize('camera', [False, True])
+@pytest.mark.parametrize('sign', [-1, 1])
+def test_kia_taco2_controller_stream(monkeypatch, fingerprint, camera, sign):
+  trace = controller_stream(monkeypatch, camera, sign, fingerprint=fingerprint, phase1=True, taco2=True)
+  assert trace[79] == 160 * sign
+  assert max(map(abs, trace)) == 384
+  assert trace[-1] == 0
 
 
 @pytest.mark.parametrize('fingerprint', ['KIA_EV6', 'HYUNDAI_IONIQ_5', 'KIA_CARNIVAL_4TH_GEN', 'KIA_SORENTO_4TH_GEN'])

@@ -7,6 +7,7 @@ from opendbc.can import CANPacker
 from opendbc.car import Bus, DT_CTRL, apply_driver_steer_torque_limits, common_fault_avoidance, make_tester_present_msg, structs, apply_std_steer_angle_limits
 from opendbc.car.common.conversions import Conversions as CV
 from opendbc.car.hyundai import hyundaicanfd, hyundaican
+from opendbc.car.hyundai import kia_taco2
 from opendbc.car.hyundai.carstate import CarState
 from opendbc.car.hyundai.cluster_radar import EV6ClusterCorners
 from opendbc.car.hyundai.stopping import CanfdStopping
@@ -34,9 +35,6 @@ from openpilot.common.params import Params, UnknownKeyName
 MAX_ANGLE = 85
 MAX_ANGLE_FRAMES = 89
 MAX_ANGLE_CONSECUTIVE_FRAMES = 2
-EV6_LOW_SPEED_TORQUE_MAX = 384
-EV6_HIGH_SPEED_TORQUE_MAX = 330
-EV6_TORQUE_SPEED_THRESHOLD = 11.0  # m/s, taco2 uses raw vehicle speed
 DRIVER_TORQUE_FILTER_TAU = 0.12
 PRE_OVERRIDE_PREDICTION_TIME = 0.15
 PRE_OVERRIDE_START_RATIO = 0.90
@@ -228,10 +226,12 @@ class CarController(CarControllerBase):
     self.CAN = CanBus(CP)
     self.params = CarControllerParams(CP)
     self.ev6_adas_torque = uses_ev6_adas_torque(CP)
+    self.kia_taco2 = False
+    self.kia_taco2_cap = 0
     self.ioniq5_camera_torque = (CP.carFingerprint == CAR.HYUNDAI_IONIQ_5 and CP.steerControlType == "torque"
                                  and bool(CP.flags & HyundaiFlags.CANFD_HDA2) and bool(CP.flags & HyundaiFlags.CAMERA_SCC)
                                  and not bool(CP.flags & HyundaiFlags.ANGLE_CONTROL))
-    self.default_steer_max = EV6_LOW_SPEED_TORQUE_MAX if self.ev6_adas_torque else self.params.STEER_MAX
+    self.default_steer_max = kia_taco2.FD_LOW.maximum if self.ev6_adas_torque else self.params.STEER_MAX
     self.low_speed_steer_reserve = LowSpeedSteerReserve()
     self.reserve_supported = supports_reserve(CP)
     self.reserve_enabled = False
@@ -327,7 +327,15 @@ class CarController(CarControllerBase):
 
   def update(self, CC, CS, now_nanos):
 
-    if (self.ev6_adas_torque and CC.latActive and
+    if self.frame == 0:
+      # Latch at controller startup. Never change the torque mapping mid-manoeuvre.
+      try:
+        self.kia_taco2 = kia_taco2.supported(self.CP) and Params().get_bool("KiaTaco2Torque")
+      except UnknownKeyName:
+        # A cached native Params build may predate the opt-in key.
+        self.kia_taco2 = False
+
+    if ((self.ev6_adas_torque or self.kia_taco2) and CC.latActive and
         (not CS.out.canValid or CS.out.canTimeout or CS.out.steerFaultTemporary or CS.out.steerFaultPermanent or
          not math.isfinite(CS.out.vEgoRaw) or CS.out.vEgoRaw < 0)):
       CC = CC.as_builder()
@@ -358,6 +366,7 @@ class CarController(CarControllerBase):
         lower, upper = self.angle_frame_bounds
         self.max_angle_frames = max(lower, min(max_angle_frames, upper))
       steerMax = params.get_int("CustomSteerMax")
+      self.kia_taco2_cap = max(0, steerMax)
       self.reserve_enabled = self.reserve_supported and (params.get_bool("LowSpeedSteerReserve") or phase1_enabled(self.CP, params))
       steerDeltaUp = params.get_int("CustomSteerDeltaUp")
       steerDeltaDown = params.get_int("CustomSteerDeltaDown")
@@ -422,13 +431,20 @@ class CarController(CarControllerBase):
     angle_control = self.CP.flags & HyundaiFlags.ANGLE_CONTROL
 
     # steering torque
-    torque_scale = self.params.STEER_MAX
+    base = self.params.STEER_MAX
+    band = kia_taco2.profile(self.CP, CS.out.vEgoRaw) if self.kia_taco2 or self.ev6_adas_torque else None
     if self.ev6_adas_torque:
-      low_speed = 0 <= CS.out.vEgoRaw < EV6_TORQUE_SPEED_THRESHOLD
-      torque_scale = min(torque_scale, EV6_LOW_SPEED_TORQUE_MAX if low_speed else EV6_HIGH_SPEED_TORQUE_MAX)
+      base = min(base, band.maximum)
+    torque_scale = base
+    if self.kia_taco2:
+      # The reference uses the speed band to convert normalized demand.
+      # Keep the pre-existing independent CAN ceiling and qualification.
+      torque_scale = min(band.maximum, self.kia_taco2_cap or band.maximum)
+      if CS.out.steeringPressed or abs(CS.out.steeringTorque) > self.params.STEER_DRIVER_ALLOWANCE:
+        torque_scale = min(torque_scale, base)
     new_torque = int(round(actuators.torque * torque_scale))
     reserve_max = self.low_speed_steer_reserve.update(
-      enabled=self.reserve_enabled, active=CC.latActive, cs=CS.out, base=torque_scale,
+      enabled=self.reserve_enabled, active=CC.latActive, cs=CS.out, base=base,
       model_frame=CS.modelV2.frameId if CS.modelV2 is not None else None, demand=actuators.torque)
     if self.ev6_adas_torque:
       # One torque envelope on both steering buses. Keep the current Panda-compatible
@@ -445,6 +461,19 @@ class CarController(CarControllerBase):
         # Panda can see driver torque or wheel-speed changes before the host.
         # Keep each increase within the factory rate even while using the reserve.
         self.params.STEER_DELTA_UP = self.steerDeltaUpOrg
+    if self.kia_taco2:
+      # A speed band limits the already authorized demand. Never stack a
+      # reserve on top, relax driver override, or hard-clip the last command
+      # on a speed crossing. Keep the local withdrawal rate for takeover.
+      reserve_max = min(reserve_max, torque_scale)
+      if self.reserve_enabled:
+        # The reserve's own qualification, taper and platform overrides
+        # already restrict these rates. The band can only narrow them.
+        self.params.STEER_DELTA_UP = min(self.params.STEER_DELTA_UP, band.up)
+        self.params.STEER_DELTA_DOWN = min(self.params.STEER_DELTA_DOWN, band.down)
+      else:
+        self.params.STEER_DELTA_UP = min(self.params.STEER_DELTA_UP, band.up, self.steerDeltaUpOrg)
+        self.params.STEER_DELTA_DOWN = min(band.down, self.steerDeltaDownOrg)
     if self.ioniq5_camera_torque:
       # The camera LFA path must stay within the base Panda envelope even
       # when a saved manual tune or low-speed reserve requests more torque.
@@ -866,7 +895,7 @@ class CarController(CarControllerBase):
         self.steering_observations.update(
           now=now_nanos * 1e-9, enabled=self.reserve_enabled, active=CC.latActive, cs=CS.out,
           requested=new_torque, command=apply_torque, target_angle=actuators.steeringAngleDeg,
-          base=torque_scale, ceiling=reserve_max,
+          base=base, ceiling=reserve_max,
           up=self.params.STEER_DELTA_UP, down=self.params.STEER_DELTA_DOWN, reason=reason)
       except Exception:
         pass  # No observed value is fed back into control or safety limits.
