@@ -77,10 +77,20 @@ class SunnyModelState:
                                           pass_fds=(b.fileno(), f.fileno()))
         self.responses = queue.SimpleQueue()
         threading.Thread(target=read_responses, args=(self.connection, self.responses), daemon=True).start()
-        self.views = dict.fromkeys(self.receive(105))
+        self._accept_layout(self.receive(105), self.stride * (y_height + uv_height))
     except BaseException:
       self.close()
       raise
+
+  def _accept_layout(self, ready, planes):
+    if isinstance(ready, dict):
+      offset = ready['packet_offset']
+      if (not self.usbgpu or self.sampled_camera or self.frame_offset or type(offset) is not int or
+          not 0 <= offset <= 65536 or offset + 2 * planes > len(self.shared)):
+        raise ValueError('Invalid shared NV12 packet layout')
+      self.frame_offset, self.size = offset, planes
+      ready = ready['views']
+    self.views = dict.fromkeys(ready)
 
   def receive(self, timeout):
     try:
@@ -99,7 +109,7 @@ class SunnyModelState:
       self.drain_deadline = None
     self.connection.send('reset')
     self.receive(2)
-    if self.sampled_camera or self.frame_offset:
+    if self.sampled_camera or self.key in op10.MODELS:
       self.waiting_for_tw_projection = True
       self.projection_start = None
 

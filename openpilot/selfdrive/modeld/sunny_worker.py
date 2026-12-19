@@ -44,6 +44,9 @@ def check_lat2v3_cadence(engine, frames, transforms, inputs, device):
     if device.error_state.host.view(fmt='q')[0] or 'action' not in result or result['action'].shape != (1, 2):
       raise RuntimeError('lat2v-3 startup inference failed')
     durations.append(time.monotonic() - start)
+  from openpilot.selfdrive.modeld.egpu_events import log_event
+  log_event('lat2v3_cadence', frames=len(durations), mean_ms=round(sum(durations)*1000/len(durations), 2),
+            max_ms=round(max(durations)*1000, 2))
   if sum(durations) > len(durations) * .05 or max(durations) >= .15:
     raise RuntimeError('lat2v-3 failed 20 Hz startup check')
 
@@ -126,6 +129,54 @@ def watch_parked_test(key, args):
   threading.Thread(target=watch, daemon=True).start()
 
 
+def bind_camera_packet(adapter, shared, planes, tensor):
+  """Share an unsplit NPY upload packet with modeld. No GPU mapping of cached VisionIPC buffers."""
+  import numpy as np
+  if adapter.chestnut is not True or adapter.frame_copy_size != planes:
+    return None
+  names = [adapter._road_key, adapter._wide_key]
+  if list(adapter._vision_input_names) != names or 'light_img' in adapter.numpy_inputs:
+    return None
+  if adapter.is_native:
+    if adapter.split or adapter.warp_frame_size != planes or adapter.frames.shape != (2, planes):
+      return None
+    old, slots = adapter.packed_input, adapter.frames
+  else:
+    if not hasattr(adapter, 'frame_slots') or 'packed_npy_inputs' not in adapter.input_queues or set(adapter.frame_slots) != set(names):
+      return None
+    slots = [adapter.frame_slots[name] for name in names]
+    old = slots[0].base
+  if not isinstance(old, np.ndarray) or old.dtype != np.uint8 or old.ndim != 1 or not old.flags.c_contiguous:
+    return None
+  head = old.nbytes - 2 * planes
+  if not 0 <= head <= 65536 or old.nbytes > len(shared):
+    return None
+  for index, frame in enumerate(slots):
+    if (frame.dtype != np.uint8 or not frame.flags.c_contiguous or frame.nbytes != planes or
+        frame.ctypes.data != old.ctypes.data + head + index * planes):
+      return None
+  packet = np.frombuffer(shared, np.uint8, count=old.nbytes)
+  views = {}
+  for key, view in adapter.numpy_inputs.items():
+    offset = view.ctypes.data - old.ctypes.data
+    if offset < 0 or offset + view.nbytes > head or not view.flags.c_contiguous:
+      return None
+    views[key] = np.ndarray(view.shape, view.dtype, buffer=packet, offset=offset)
+  host = tensor(packet, device='NPY').realize()
+  mapped = np.frombuffer(host._buffer().as_memoryview(allow_zero_copy=True), np.uint8)
+  if mapped.shape != packet.shape or mapped.ctypes.data != packet.ctypes.data:
+    return None
+  packet[:] = old
+  pair = packet[head:].reshape(2, planes)
+  if adapter.is_native:
+    adapter.packed_input, adapter.host, adapter.frames = packet, host, pair
+  else:
+    adapter.input_queues['packed_npy_inputs'] = host
+    adapter.frame_slots.update(zip(names, pair, strict=True))
+  adapter.numpy_inputs.update(views)
+  return head
+
+
 def main():
   key, w, h, socket_fd, file_fd, parent, *args = sys.argv[1:]
   threading.Thread(target=watch_parent, args=(int(parent),), daemon=True).start()
@@ -156,6 +207,19 @@ def main():
     dummy = {'desire_pulse': np.zeros(8), 'lateral_control_params': np.zeros(2),
              'action_t': np.zeros(2), 'traffic_convention': np.array([1., 0.])}
     sampled = 'camera_view' in library.catalog().get(key, {})
+    direct = None
+    if not sampled and key not in op10.MODELS and getattr(adapter, 'chestnut', False) is True:
+      from tinygrad import Tensor
+      from openpilot.system.camerad.cameras.nv12_info import get_nv12_info
+      stride, rows, uv_rows, allocation = get_nv12_info(int(w), int(h))
+      if size != allocation:
+        raise ValueError('Unexpected camera allocation')
+      direct = bind_camera_packet(adapter, shared, stride * (rows + uv_rows), Tensor)
+      from openpilot.selfdrive.modeld.egpu_events import log_event
+      log_event('sunny_camera_packet', model=key, direct=direct is not None,
+                ipc_bytes=2 * (stride * (rows + uv_rows) if direct is not None else size))
+      if direct is not None:
+        frames = {}  # The parent writes both camera planes in place before sending each command.
     if sampled:
       from openpilot.sunnypilot.modeld_v2.tw_runtime import startup_transforms
       transforms = startup_transforms((int(w), int(h)))
@@ -172,7 +236,8 @@ def main():
     if sampled:
       engine.check_cadence(frames, Device['AMD'] if engine.chestnut else None)
     engine.reset()
-    conn.send((True, [k for k in ('nav_map', 'navigation') if k in adapter.numpy_inputs]))
+    views = [k for k in ('nav_map', 'navigation') if k in adapter.numpy_inputs]
+    conn.send((True, views if direct is None else {'views': views, 'packet_offset': direct}))
     next_report = 0.
     while True:
       cmd = conn.recv()
