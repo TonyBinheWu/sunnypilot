@@ -349,9 +349,16 @@ class NativeBridgeWatchdog:
   def __init__(self, usb, link, direct):
     from openpilot.common.usbgpu_bus_lock import USBGPU_BUS_LOCK_PATH
     self.usb = usb
+    # CDLL and Path.exists both release the GIL. Reacquiring it after a
+    # Python timeslice can exhaust the 5 ms deadline even for a cached read.
+    # Only the snapshot reader holds the GIL. USB polling stays on its native thread.
     self.lib = ctypes.CDLL(str(Path(__file__).with_name('libchestnut_watch.so')))
     self.lib.chestnut_start.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_char_p, ctypes.c_char_p] + [ctypes.c_int]*4
-    self.lib.chestnut_latest.argtypes = [ctypes.POINTER(ctypes.c_int)]*2
+    reader = ctypes.PYFUNCTYPE(ctypes.c_int, ctypes.POINTER(ctypes.c_int), ctypes.POINTER(ctypes.c_int))
+    self._checked = hasattr(self.lib, 'chestnut_checked_latest')
+    self._snapshot = reader(('chestnut_checked_latest' if self._checked else 'chestnut_latest', self.lib))
+    self._mv, self._ma = ctypes.c_int(), ctypes.c_int()
+    self._args = ctypes.byref(self._mv), ctypes.byref(self._ma)
     if self.lib.chestnut_start(owner_usb_fd(link), self.lib.chestnut_status, os.fsencode(USBGPU_BUS_LOCK_PATH), os.fsencode(TRIP),
                                MIN_MV, board_budget_uw(direct) - 5_000_000, SAMPLE_TIMEOUT_MS, round(MAX_GAP*1000)):
       raise PowerFault('native watchdog unavailable')
@@ -362,13 +369,13 @@ class NativeBridgeWatchdog:
       time.sleep(.0005)
 
   def _read(self):
-    mv, ma = ctypes.c_int(), ctypes.c_int()
-    status = self.lib.chestnut_latest(ctypes.byref(mv), ctypes.byref(ma))
-    return (mv.value, ma.value, False) if status == 1 else None
+    status = self._snapshot(*self._args)
+    return (self._mv.value, self._ma.value, False) if status == 1 else None
 
   def latest(self):
     sample = self._read()
-    if sample is None or TRIP.exists():
+    # Older libraries lack the native latch lookup. Retain the original check.
+    if sample is None or (not self._checked and TRIP.exists()):
       raise PowerFault('stale bridge watchdog')
     return sample
 

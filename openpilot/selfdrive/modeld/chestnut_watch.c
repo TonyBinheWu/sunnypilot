@@ -142,6 +142,14 @@ int chestnut_latest(int *mv, int *ma) {
   return !start ? 0 : (now >= start && now - start < gap_ms * 1000000LL ? 1 : -1);
 }
 
+// The host reads a cached sample, never the USB bus. Keep both the latch
+// lookup and the age check inside the same bounded native call. Fail closed
+// on any filesystem error other than an absent trip marker.
+int chestnut_checked_latest(int *mv, int *ma) {
+  if (!trip_path || !access(trip_path, F_OK) || errno != ENOENT) return -1;
+  return chestnut_latest(mv, ma);
+}
+
 int chestnut_start(void *handle, transfer_fn fn, const char *bus, const char *trip,
                    int minimum_mv, int limit_uw, int timeout, int gap) {
   if (bridge || !handle || !fn || !bus || !trip || minimum_mv < 11900 ||

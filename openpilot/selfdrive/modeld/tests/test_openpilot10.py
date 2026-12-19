@@ -337,6 +337,9 @@ time.sleep(.12)
 a,b=c.c_int(),c.c_int()
 assert lib.chestnut_latest(c.byref(a),c.byref(b))==1
 assert (a.value,b.value)==(12500,2200)
+read=c.PYFUNCTYPE(c.c_int,c.POINTER(c.c_int),c.POINTER(c.c_int))(('chestnut_checked_latest',lib))
+assert read(c.byref(a),c.byref(b))==1
+assert (a.value,b.value)==(12500,2200)
 os._exit(0)
 """
   for case in ('ok', 'delay', 'short', 'volt', 'watts', 'fault'):
