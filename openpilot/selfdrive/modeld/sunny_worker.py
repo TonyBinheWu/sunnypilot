@@ -38,20 +38,20 @@ def load_lat2v3(model, extend, guard):
   return extras | {'run': PlainJit(fused, combined, shared=shared)}
 
 
-def check_lat2v3_cadence(engine, frames, transforms, inputs, device):
+def check_etcw_cadence(engine, frames, transforms, inputs, device, key):
   """Use the same 20 Hz startup budget as the other experimental ETCW variants."""
   durations = []
   for _ in range(20):
     start = time.monotonic()
     result = engine.run(frames, transforms, inputs)
     if device.error_state.host.view(fmt='q')[0] or 'action' not in result or result['action'].shape != (1, 2):
-      raise RuntimeError('lat2v-3 startup inference failed')
+      raise RuntimeError(f'{key} startup inference failed')
     durations.append(time.monotonic() - start)
   from openpilot.selfdrive.modeld.egpu_events import log_event
-  log_event('lat2v3_cadence', frames=len(durations), mean_ms=round(sum(durations)*1000/len(durations), 2),
+  log_event('etcw_cadence', model=key, frames=len(durations), mean_ms=round(sum(durations)*1000/len(durations), 2),
             max_ms=round(max(durations)*1000, 2))
   if sum(durations) > len(durations) * .05 or max(durations) >= .15:
-    raise RuntimeError('lat2v-3 failed 20 Hz startup check')
+    raise RuntimeError(f'{key} failed 20 Hz startup check')
 
 
 def load_engine(key, w, h, validate_device=None, *, shared=None):
@@ -96,9 +96,9 @@ def load_engine(key, w, h, validate_device=None, *, shared=None):
   if supply is not None:
     from openpilot.selfdrive.modeld.egpu_power_guard import attach
     guard = attach(Device['AMD'], cap, expected_direct=supply)
-    if key == library.LAT2V_3 and supply is not None:
-      from openpilot.selfdrive.modeld.egpu_power_guard import limit_lat2v3_boost
-      limit_lat2v3_boost(Device['AMD'], guard)
+    if supply is not None:
+      from openpilot.selfdrive.modeld.egpu_power_guard import limit_etcw_boost
+      limit_etcw_boost(Device['AMD'], guard, key)
   if validate_device is not None:
     validate_device(Device['AMD'])
   device = 'AMD' if big else 'QCOM'
@@ -237,8 +237,8 @@ def main():
       engine.run(frames, transforms, dummy)
       if engine.chestnut and Device['AMD'].error_state.host.view(fmt='q')[0]:
         raise RuntimeError('AMD runtime error during sunnypilot warmup')
-    if key == library.LAT2V_3:
-      check_lat2v3_cadence(engine, frames, transforms, dummy, Device['AMD'])
+    if key == library.LAT2V_3 or (key in (library.ETCW, library.ETCW_CHOICE) and engine.guard is not None):
+      check_etcw_cadence(engine, frames, transforms, dummy, Device['AMD'], key)
     if sampled:
       engine.check_cadence(frames, Device['AMD'] if engine.chestnut else None)
     engine.reset()

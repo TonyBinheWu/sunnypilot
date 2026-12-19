@@ -463,23 +463,30 @@ class PowerGuard:
       raise PowerFault('monitor unavailable') from exc
 
 
-def limit_lat2v3_boost(device, guard):
-  """Bound short FP32 bursts while the SMU's average PPT controller catches up."""
+def limit_etcw_boost(device, guard, key):
+  """Bound short graphics bursts while the SMU's average PPT controller catches up."""
+  from openpilot.common import sunny_models as library
+  if key == library.LAT2V_3:
+    limit, ppt = 1000, 74
+  elif key in (library.ETCW, library.ETCW_CHOICE) and guard.direct is Supply.STOCK:
+    limit, ppt = 1300, Supply.STOCK.value
+  else:
+    return
   guard.check()
-  if device.arch != 'gfx1200' or guard.cap > 74:
-    raise PowerFault('unexpected lat2v-3 power profile')
+  if device.arch != 'gfx1200' or guard.cap > ppt:
+    raise PowerFault('unexpected ETCW power profile')
   smu = device.iface.dev_impl.smu
   clk = smu.smu_mod.PPCLK_GFXCLK
   # Same GFXCLK soft maximum as the pinned AM_SMU.set_clocks, lowering
   # only the auto ceiling. Leave all minimums and other domains alone.
   rates = smu.read_clocks((clk,)).get(clk, [])
-  if not rates or not all(type(v) is int and 0 < v < 0xffff for v in rates) or min(rates) > 1000:
+  if not rates or not all(type(v) is int and 0 < v < 0xffff for v in rates) or min(rates) > limit:
     raise PowerFault('unsupported GFXCLK range')
-  ceiling = min(1000, max(rates))
+  ceiling = min(limit, max(rates))
   smu._send_msg(smu.smu_mod.PPSMC_MSG_SetSoftMaxByFreq, (clk << 16) | ceiling, timeout=20)
   guard.check()
   from openpilot.selfdrive.modeld.egpu_events import log_event
-  log_event('lat2v3_boost', gfxclk_max_mhz=ceiling, ppt_w=guard.cap)
+  log_event('etcw_boost', model=key, gfxclk_max_mhz=ceiling, ppt_w=guard.cap)
 
 
 def attach(device, cap, *, expected_direct=None):
