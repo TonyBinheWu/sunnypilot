@@ -151,7 +151,9 @@ def decode_windows(directory, config, selections):
           if i in wanted:
             if (frame.width, frame.height) != (1344, 760):
               raise RecordingUnavailable('Unexpected recorded camera size')
-            pixels[cam, i] = frame.to_ndarray(format='nv12')
+            packed = frame.to_ndarray(format='nv12')
+            packed.flags.writeable = False
+            pixels[cam, i] = packed
           if i >= max(wanted):
             break
     except (OSError, av.FFmpegError) as exc:

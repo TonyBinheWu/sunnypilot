@@ -7,6 +7,23 @@ import pytest
 from openpilot.selfdrive.alpamayo import camera_input
 
 
+@pytest.mark.parametrize('offset', [0, 1, 127])
+def test_borrowed_c4_snapshot_matches_original_conversion(monkeypatch, tmp_path, offset):
+  data = np.random.default_rng(23).integers(0, 256, 1140*1344 + offset, dtype=np.uint8)
+  image = data[offset:].reshape(1140, 1344)
+  image.flags.writeable = False
+  expected = av.VideoFrame.from_ndarray(image, format='nv12').to_ndarray(format='rgb24', threads=1)
+  borrow = av.VideoFrame.from_numpy_buffer
+  def checked(array, *, format):
+    frame = borrow(array, format=format)
+    assert frame.planes[0].buffer_ptr == image.ctypes.data
+    assert frame.planes[1].buffer_ptr == image.ctypes.data + 760*1344
+    return frame
+  monkeypatch.setattr(av, 'VideoFrame', SimpleNamespace(from_numpy_buffer=checked))
+  monkeypatch.setattr(camera_input, 'project_rgb', lambda rgb, *a, **kw: rgb)
+  np.testing.assert_array_equal(camera_input.calibrated_image(image, 6, {}, {}, cache_dir=tmp_path), expected)
+
+
 @pytest.mark.parametrize('camera', [1, 6])
 def test_nv12_uses_one_swscale_thread_before_projection(monkeypatch, tmp_path, camera):
   nv12 = np.random.default_rng(7).integers(0, 256, (1140, 1344), dtype=np.uint8)
