@@ -194,7 +194,7 @@ def test_watchdog_exit_is_distinct_from_a_corrupt_response(pair):
 
 @pytest.mark.skipif(os.name != 'posix', reason='Linux Chestnut watchdog')
 @pytest.mark.parametrize('pid,status,expected', [
-  (170, None, 'watchdog_bus_busy'), (170, 78, 'watchdog_bus_busy'),
+  (170, None, 'watchdog_bus_busy'), (170, 78, 'watchdog_bus_busy'), (170, 0, 'watchdog_bus_busy'),
   (171, 78, 'power_watchdog'), (171, None, 'worker_connection'), (170, 1, 'worker_connection'),
 ])
 def test_watchdog_eof_race(pair, tmp_path, monkeypatch, pid, status, expected):

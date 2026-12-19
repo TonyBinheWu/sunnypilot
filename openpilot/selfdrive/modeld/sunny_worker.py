@@ -240,6 +240,8 @@ def main():
     from tinygrad import Device
     from openpilot.selfdrive.modeld.gpu_workload import GpuWorkload
     workload = GpuWorkload(Device["AMD"], key) if engine.chestnut else None
+    if workload is not None:
+      workload.guard = getattr(engine, 'guard', None)
     adapter = engine.adapter
     if 'fidx' in adapter.numpy_inputs:
       from openpilot.common.params import Params

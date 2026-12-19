@@ -142,7 +142,7 @@ class SunnyModelState:
     except queue.Empty:
       raise TimeoutError('sunnypilot model response timed out') from None
     if not ok:
-      if str(result).startswith('sunnypilot worker response failed:'):
+      if str(result).startswith(('sunnypilot worker response failed:', 'Chestnut interlock:')):
         self._check_watchdog_exit()
       raise RuntimeError(result)
     if reset_ack:

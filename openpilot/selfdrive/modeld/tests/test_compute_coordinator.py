@@ -18,6 +18,7 @@ def test_owner_timing_respects_existing_watch_and_clears_idle_history(monkeypatc
   task.start = 0.
   task.completed(.1, 1.)
   assert not task.path.exists()
+  task.guard = NS(last=dict(bridge_mv=12800, ppt_w=74, hotspot_c=54, diagnostic='private'), tripped=False)
   work.WATCH.touch()
   now = work.WATCH.stat().st_mtime
   monkeypatch.setattr(work, 'time', NS(time=lambda: now+1))
@@ -25,6 +26,10 @@ def test_owner_timing_respects_existing_watch_and_clears_idle_history(monkeypatc
     end = 1+(i+1)/20
     task.completed(end-(.06 if i == 19 else .04), end)
   row = json.loads(task.path.read_text())
+  assert row['bridge_mv'] == 12800 and row['ppt_w'] == 74 and row['hotspot_c'] == 54 and 'diagnostic' not in row
+  task.guard.tripped = True
+  task.completed(2.96, 3.)
+  assert 'bridge_mv' not in json.loads(task.path.read_text())
   assert row['worker_samples'] == 20 and row['worker_over_50ms'] == 1
   assert row['worker_p50_ms'] == row['worker_p95_ms'] == 40 and row['worker_max_ms'] == 60
 
