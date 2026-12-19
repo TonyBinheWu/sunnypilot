@@ -14,6 +14,7 @@ import zipfile
 from functools import lru_cache
 
 from openpilot.common import big_model_catalog as library, openpilot10_models as op10
+from openpilot.common.egpu_diagnostics import WATCHDOG_REASONS
 from openpilot.common.model_download import copy_download, notify
 
 # Plain kernels retain their build metadata. The loader uses the tinygrad submodule
@@ -549,8 +550,10 @@ def failed_key(big):
 
 # Keep diagnostics bounded and independent of exception text, paths and telemetry.
 _FAILURE_CODES = {
+  **{'watchdog_' + reason.lower().replace(' ', '_').replace('-', '_'): (f'chestnut power watchdog stopped worker ({reason.lower()})',)
+     for reason in WATCHDOG_REASONS},
   'power_watchdog': ('chestnut power watchdog',),
-  'usb_bridge': ('superspeed bridge', 'unstable bridge', 'usb bridge', 'usb amd backend'),
+  'usb_bridge': ('superspeed bridge', 'unstable bridge', 'usb bridge', 'usb amd backend', 'bulk out 0x', 'bulk in 0x'),
   'power_guard': ('powerfault', 'chestnut interlock:'),
   'pcie': ('pcie',),
   'memory': ('memoryerror', 'out of memory', 'cannot allocate memory'),

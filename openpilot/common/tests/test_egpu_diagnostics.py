@@ -18,6 +18,21 @@ def evidence(tmp_path, monkeypatch):
   return cache, params, usb, tmp_path, tmp_path / 'update.log'
 
 
+@pytest.mark.skipif(diag.os.name != 'posix', reason='Linux Chestnut watchdog')
+def test_watchdog_report_only_includes_known_reasons(evidence, tmp_path, monkeypatch):
+  marker = tmp_path / 'trip'
+  monkeypatch.setattr(diag, 'WATCHDOG_TRIP', marker)
+  marker.write_bytes(b'123:input reserve')
+  assert diag.collect_report(*evidence)['chestnut_trip_this_boot'] == 'input reserve'
+  for data in (b'', b'123:private', b'123:bus busy\nprivate', b'123:\xff', b'123:' + b'a'*100, b'-1:USB status'):
+    marker.write_bytes(data)
+    assert diag.watchdog_reason() is None
+  marker.unlink()
+  marker.symlink_to(tmp_path / 'other')
+  (tmp_path / 'other').write_bytes(b'123:bus busy')
+  assert diag.watchdog_reason() is None
+
+
 def test_rejected_artifact_retains_failure_and_usb_evidence(evidence):
   cache, params, usb, _, _ = evidence
   sha = 'a' * 64

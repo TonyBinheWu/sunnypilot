@@ -13,6 +13,7 @@ import time
 import numpy as np
 
 from openpilot.common import sunny_models as catalog, openpilot10_models as op10
+from openpilot.common.egpu_diagnostics import watchdog_reason
 from openpilot.selfdrive.modeld.egpu_events import log_event
 from openpilot.system.camerad.cameras.nv12_info import get_nv12_info
 
@@ -100,14 +101,32 @@ class SunnyModelState:
       ready = ready['views']
     self.views = dict.fromkeys(ready)
 
+  def _check_watchdog_exit(self):
+    if self.process is None:
+      return
+    status = self.process.poll()
+    # Pipe closure may race waitpid. Never delay fallback to wait for exit.
+    if self.usbgpu and status in (None, 78) and (reason := watchdog_reason(self.process.pid)):
+      raise RuntimeError(f'Chestnut power watchdog stopped worker ({reason})')
+    if status == 78:
+      raise RuntimeError('Chestnut power watchdog stopped worker')
+
+  def _send(self, request):
+    try:
+      self.connection.send(request)
+    except ConnectionError:
+      # The worker may have exited in the idle interval between frames.
+      self._check_watchdog_exit()
+      raise
+
   def receive(self, timeout):
     try:
       ok, result = self.responses.get(timeout=timeout)
     except queue.Empty:
       raise TimeoutError('sunnypilot model response timed out') from None
     if not ok:
-      if str(result).startswith('sunnypilot worker response failed:') and self.process is not None and self.process.poll() == 78:
-        raise RuntimeError('Chestnut power watchdog stopped worker')
+      if str(result).startswith('sunnypilot worker response failed:'):
+        self._check_watchdog_exit()
       raise RuntimeError(result)
     return result
 
@@ -115,7 +134,7 @@ class SunnyModelState:
     if self.drain_deadline is not None:
       self.receive(max(0., self.drain_deadline - time.monotonic()))
       self.drain_deadline = None
-    self.connection.send('reset')
+    self._send('reset')
     self.receive(2)
     if self.sampled_camera or self.key in op10.MODELS:
       self.waiting_for_tw_projection = True
@@ -151,7 +170,7 @@ class SunnyModelState:
           raise ValueError('Unexpected NV12 camera layout')
         data = np.frombuffer(buf.data, np.uint8, count=count)
         np.frombuffer(self.shared, np.uint8, count, self.frame_offset + i * self.size)[:] = data
-      self.connection.send((transforms, inputs))
+      self._send((transforms, inputs))
       try:
         if started is None:
           result = self.receive(INFERENCE_TIMEOUT)

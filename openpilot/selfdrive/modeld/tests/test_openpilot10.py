@@ -317,25 +317,56 @@ def test_native_bridge_watchdog(tmp_path):
   import subprocess
   import sys
   source = Path(op.__file__).with_name('chestnut_watch.c')
-  subprocess.run(['cc', '-shared', '-fPIC', '-Wall', '-Wextra', '-Werror', '-pthread', str(source), '-o', 'watch.so'],
+  # Force a collision on the second sample. Release the real competing lock
+  # immediately after the first failed probe, or keep it for the whole test.
+  (tmp_path/'collision.c').write_text("""
+#include <errno.h>
+#include <fcntl.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/file.h>
+#include <unistd.h>
+int __real_flock(int fd, int op);
+int __wrap_flock(int fd, int op) {
+  static int probes;
+  if (op == (LOCK_EX | LOCK_NB) && ++probes == 2) {
+    const char *test = getenv("COLLISION");
+    if (!strcmp(test, "interrupted")) { errno = EINTR; return -1; }
+    if (!strcmp(test, "badfd")) { errno = EBADF; return -1; }
+    if (!strcmp(test, "brief") || !strcmp(test, "held")) {
+      int other = open("bus-test", O_RDWR);
+      if (other < 0 || __real_flock(other, op)) abort();
+      if (__real_flock(fd, op) != -1 || errno != EWOULDBLOCK) abort();
+      if (!strcmp(test, "brief")) close(other);
+      errno = EWOULDBLOCK;
+      return -1;
+    }
+  }
+  return __real_flock(fd, op);
+}
+""")
+  subprocess.run(['cc', '-shared', '-fPIC', '-Wall', '-Wextra', '-Werror', '-pthread', str(source),
+                  'collision.c', '-Wl,--wrap=flock', '-o', 'watch.so'],
                  check=True, cwd=tmp_path)
   # Real native monitor, fake transfer, private lock and latch per subprocess.
   script = """
 import ctypes as c,sys,time,os
 test=sys.argv[1]
+os.environ['COLLISION']=test
 polls=[]
 lib=c.CDLL('./watch.so')
 @c.CFUNCTYPE(c.c_int,c.c_void_p,c.c_uint8,c.c_uint8,c.c_uint16,c.c_uint16,c.POINTER(c.c_ubyte),c.c_uint16,c.c_uint)
 def send(h,r,b,v,i,x,n,t):
  assert (h,r,b,v,i,n,t)==(1,192,192,0,0,8,5)
  polls.append(time.monotonic())
+ if test in ('held','badfd') and len(polls)>1:os._exit(99)
  if test=='delay' or (test=='blocked' and len(polls)>1):time.sleep(2)
  mv=11800 if test=='volt' else 12500
  ma=8000 if test=='watts' else 2200
  x[0],x[1],x[2],x[3],x[4]=mv,mv>>8,ma,ma>>8,int(test=='fault')
  return 3 if test=='short' else 8
 assert lib.chestnut_start(1,send,b'bus-test',test.encode(),11900,100000000,5,50)==0
-if test in ('ok','blocked'):
+if test in ('ok','blocked','brief','interrupted'):
  for _ in range(50):
   if polls:break
   time.sleep(.001)
@@ -354,10 +385,19 @@ assert read(c.byref(a),c.byref(b))==1
 assert (a.value,b.value)==(12500,2200)
 os._exit(0)
 """
-  for case in ('ok', 'delay', 'blocked', 'short', 'volt', 'watts', 'fault'):
+  healthy = ('ok', 'brief', 'interrupted')
+  for case in (*healthy, 'held', 'badfd', 'delay', 'blocked', 'short', 'volt', 'watts', 'fault'):
     proc = subprocess.run([sys.executable, '-c', script, case], cwd=tmp_path, capture_output=True, timeout=5)
-    assert proc.returncode == (0 if case == 'ok' else 78), proc.stderr
-    assert (tmp_path/case).exists() == (case != 'ok')
+    assert proc.returncode == (0 if case in healthy else 78), (case, proc.stderr)
+    assert (tmp_path/case).exists() == (case not in healthy)
+    if case not in healthy:
+      from openpilot.common.egpu_diagnostics import WATCHDOG_REASONS
+      pid, reason = (tmp_path/case).read_text().split(':')
+      assert int(pid) > 0 and reason in WATCHDOG_REASONS
+      expected = {'held': 'bus busy', 'badfd': 'bus lock', 'volt': 'supply fault', 'fault': 'supply fault',
+                  'watts': 'input reserve', 'short': 'USB status', 'delay': 'deadline overrun'}
+      if case in expected:
+        assert reason == expected[case]
     if case == 'delay':
       assert b'deadline overrun' in proc.stderr
 

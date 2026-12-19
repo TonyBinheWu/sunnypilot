@@ -6,6 +6,7 @@ from collections import deque
 import os
 from pathlib import Path
 import re
+import stat
 import subprocess
 import tempfile
 import time
@@ -14,6 +15,30 @@ LIMIT = 64 * 1024
 PARAM_KEYS = ('UsbGpuPresent', 'UsbGpuHardwareSeen', 'UsbGpuCompiled', 'UsbGpuLoading',
               'UsbGpuActive', 'UsbGpuStartupFailed', 'GitCommit', 'GitBranch')
 MARKER = '\n===== EGPU DIAGNOSTICS v1 =====\n'
+WATCHDOG_TRIP = Path('/dev/shm/carrot-chestnut-power-trip')
+WATCHDOG_REASONS = ('bus busy', 'bus lock', 'bus unlock', 'USB status', 'supply fault', 'input reserve',
+                    'deadline overrun', 'sample gap', 'late sample', 'pre-upload timeout', 'stale before upload',
+                    'watchdog scheduling', 'poll clock', 'upload clock', 'clock failure')
+
+
+def watchdog_reason(worker_pid: int | None = None) -> str | None:
+  """Read only a bounded native trip record. Legacy and Python latches may be empty."""
+  if os.name != 'posix':
+    return None
+  try:
+    fd = os.open(WATCHDOG_TRIP, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
+    try:
+      info = os.fstat(fd)
+      if not stat.S_ISREG(info.st_mode) or not 0 < info.st_size < 64:
+        return None
+      pid, _, reason = os.read(fd, 64).decode('ascii').partition(':')
+    finally:
+      os.close(fd)
+  except (OSError, UnicodeError):
+    return None
+  if not re.fullmatch(r'[1-9][0-9]{0,9}', pid) or (worker_pid is not None and int(pid) != worker_pid):
+    return None
+  return reason if reason in WATCHDOG_REASONS else None
 
 
 def redact(text: str) -> str:
@@ -107,6 +132,8 @@ def collect_report(cache: Path, params: Path, usb_root: Path, repo: Path, update
             'status': select(read_json(cache / 'status.json'),
                              ('state', 'detail', 'error_code', 'retry_count', 'retry_in_seconds', 'sha256',
                               'downloaded_bytes', 'total_bytes', 'updated_at', 'read_error'))}
+  if reason := watchdog_reason():
+    report['chestnut_trip_this_boot'] = reason
   state = read_json(cache / 'state.json')
   active = state.get('active')
   report['active_model'] = (select(active, ('model_id', 'sha256', 'filename', 'size'))

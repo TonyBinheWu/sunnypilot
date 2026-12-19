@@ -84,6 +84,8 @@ def test_sunny_boot_selection_takes_precedence_over_light_preset(feature, tmp_pa
 @pytest.mark.parametrize('stage,exc,reason', [
   ('load', RuntimeError('Chestnut interlock: no startup headroom'), 'power_guard'),
   ('load', RuntimeError('Chestnut power watchdog stopped worker'), 'power_watchdog'),
+  ('inference', RuntimeError('Chestnut power watchdog stopped worker (bus busy)'), 'watchdog_bus_busy'),
+  ('inference', RuntimeError('Chestnut power watchdog stopped worker (supply fault)'), 'watchdog_supply_fault'),
   ('load', RuntimeError('lat2v-3 failed 20 Hz startup check'), 'cadence'),
   ('load', RuntimeError('output 2 differs from the compile-time reference frame'), 'reference'),
   ('load', RuntimeError('sunnypilot model or camera kernel checksum mismatch'), 'checksum'),

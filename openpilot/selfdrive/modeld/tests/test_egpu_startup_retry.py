@@ -5,6 +5,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from openpilot.common import sunny_models
 from openpilot.selfdrive.modeld import precompiled_runner
 from openpilot.selfdrive.modeld.helpers import usbgpu_pcie_not_ready
 
@@ -31,6 +32,7 @@ def test_link_retry_stops_then_preserves_internal_fallback(monkeypatch, tmp_path
     return sentinel
   monkeypatch.setattr(precompiled_runner, 'PrecompiledModelState', construct)
   namespace = {
+    'sunny_models': sunny_models, 'load_reason': 'unknown',
     'sunny_big': None, 'precompiled': precompiled, 'usbgpu_model': None, 'usbgpu_pkl_path': tmp_path / 'model.pkl',
     'vipc_client_main': SimpleNamespace(width=1928, height=1208), 'ModelState': construct,
     'usbgpu_pcie_not_ready': usbgpu_pcie_not_ready, 'time': SimpleNamespace(sleep=sleeps.append),
@@ -46,3 +48,4 @@ def test_link_retry_stops_then_preserves_internal_fallback(monkeypatch, tmp_path
     assert namespace['usbgpu_model'] is sentinel and not queued
   else:
     assert namespace['usbgpu_model'] is None and len(queued) == 1
+    assert namespace['load_reason'] == ('pcie' if message.startswith('PCIe') else 'usb_bridge')

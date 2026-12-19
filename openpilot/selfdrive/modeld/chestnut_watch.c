@@ -46,8 +46,18 @@ static int64_t now_ns(void) {
 }
 
 static void stop_worker(const char *reason, int64_t elapsed) {
-  int fd = open(trip_path, O_CREAT | O_WRONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK, 0600);
-  if (fd >= 0) close(fd);
+  // Latch first, never overwrite an earlier trip. The parent may see EOF
+  // before waitpid reports the exit status. Bind the evidence to this worker.
+  int fd = open(trip_path, O_CREAT | O_EXCL | O_WRONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK, 0600);
+  if (fd >= 0) {
+    char detail[64];
+    int size = snprintf(detail, sizeof(detail), "%ld:%s", (long)getpid(), reason);
+    if (size > 0 && (size_t)size < sizeof(detail)) {
+      ssize_t written = write(fd, detail, size);
+      (void)written;  // Best effort. An empty latch still stops the worker.
+    }
+    close(fd);
+  }
   dprintf(2, "Chestnut watchdog: %s (%lld us)\n", reason, (long long)(elapsed / 1000));
   _exit(78);
 }
@@ -97,13 +107,35 @@ static const char *poll_bridge(int64_t *elapsed) {
   int64_t limit = start + timeout_ms * 1000000LL;
   if (stamp && stamp + gap_ms * 1000000LL < limit) limit = stamp + gap_ms * 1000000LL;
   arm(limit);
-  if (flock(lock_fd, LOCK_EX | LOCK_NB)) return "bus busy";
+  // Bulk transfers briefly own the same bus. Allow at most 1 ms of the
+  // already armed sample budget for contention. Never spin at RT priority,
+  // block in flock, extend the deadline, or reuse the previous measurement.
+  int64_t lock_limit = limit;
+  while (flock(lock_fd, LOCK_EX | LOCK_NB)) {
+    if (errno != EWOULDBLOCK && errno != EINTR) return "bus lock";
+    if (start + 1000000LL < lock_limit) lock_limit = start + 1000000LL;
+    int64_t now = now_ns();
+    *elapsed = now - start;
+    if (now < start || now + 50000LL >= lock_limit) return "bus busy";
+    struct timespec pause = {0, 50000};
+    int rc = clock_nanosleep(CLOCK_MONOTONIC, 0, &pause, NULL);
+    if (rc && rc != EINTR) return "clock failure";
+    now = now_ns();
+    *elapsed = now - start;
+    if (now < start || now >= lock_limit) return "bus busy";
+  }
+  int64_t acquired = now_ns();
+  if (acquired < start || acquired >= lock_limit) {
+    *elapsed = acquired - start;
+    if (flock(lock_fd, LOCK_UN)) return "bus unlock";
+    return acquired < start || acquired >= limit ? "late sample" : "bus busy";
+  }
   int n = transfer(bridge, 0xc0, 0xc0, 0, 0, data, sizeof(data), timeout_ms);
   if (flock(lock_fd, LOCK_UN)) return "bus unlock";
   int64_t end = now_ns();
   *elapsed = end - start;
   if (n < 5 || n > 8) return "USB status";
-  if (start < 0 || end < start || *elapsed > timeout_ms * 1000000LL) return "late sample";
+  if (end < acquired || *elapsed >= timeout_ms * 1000000LL) return "late sample";
   if (stamp && (start < stamp || end - stamp >= gap_ms * 1000000LL)) return "sample gap";
   if (!access(trip_path, F_OK) || errno != ENOENT) return "latched";
   int mv = data[0] | (data[1] << 8);

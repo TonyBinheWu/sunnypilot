@@ -157,10 +157,36 @@ def test_successful_first_output_keeps_runtime_timeout(pair):
 def test_watchdog_exit_is_distinct_from_a_corrupt_response(pair):
   model, peer, _ = pair
   peer.close()
-  model.process = SimpleNamespace(poll=lambda: 78)
+  model.usbgpu = True
+  model.process = SimpleNamespace(pid=-1, poll=lambda: 78)
   try:
     with pytest.raises(RuntimeError, match='Chestnut power watchdog'):
       model.receive(1)
+  finally:
+    model.process = None
+
+
+@pytest.mark.skipif(os.name != 'posix', reason='Linux Chestnut watchdog')
+@pytest.mark.parametrize('pid,status,expected', [
+  (170, None, 'watchdog_bus_busy'), (170, 78, 'watchdog_bus_busy'),
+  (171, 78, 'power_watchdog'), (171, None, 'worker_connection'), (170, 1, 'worker_connection'),
+])
+def test_watchdog_eof_race(pair, tmp_path, monkeypatch, pid, status, expected):
+  from openpilot.common import egpu_diagnostics as diag
+  model, peer, _ = pair
+  marker = tmp_path / 'trip'
+  marker.write_bytes(b'170:bus busy')
+  monkeypatch.setattr(diag, 'WATCHDOG_TRIP', marker)
+  model.usbgpu = True
+  model.process = SimpleNamespace(pid=pid, poll=lambda: status)
+  peer.close()
+  try:
+    with pytest.raises(RuntimeError) as failure:
+      model.receive(1)
+    assert runner.catalog.failure_code(failure.value) == expected
+    with pytest.raises((RuntimeError, ConnectionError)) as send_failure:
+      model._send('reset')
+    assert runner.catalog.failure_code(send_failure.value) == expected
   finally:
     model.process = None
 
