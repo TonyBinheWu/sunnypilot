@@ -79,6 +79,28 @@ export function createDrivingScene3D(doc,target,{onChange=()=>{},scenery=null,lo
   const hudNodes=new Map(),parkingNodes=[];
   const objectNodes=new Map(),pool=new Map(),ribbons=[];
   let volume=null,lastPositions=null,rangeLines=null,lastRanges=null;
+  let cloud=null,lastPoints=null;
+  function updatePoints(points,motion){
+    if(!points?.length){
+      if(cloud)cloud.geometry.setDrawRange(0,0);
+      lastPoints=null;return;
+    }
+    if(!cloud){
+      const geometry=new T.BufferGeometry();
+      geometry.setAttribute('position',new T.BufferAttribute(new Float32Array(64*36*3),3).setUsage(T.DynamicDrawUsage));
+      cloud=new T.Points(geometry,new T.PointsMaterial({color:'#08acbc',size:3,sizeAttenuation:false,
+        transparent:true,opacity:.78,depthWrite:false}));
+      cloud.frustumCulled=false;cloud.userData.owned=true;world.add(cloud);
+    }
+    if(lastPoints!==points){
+      const buffer=cloud.geometry.attributes.position;
+      buffer.array.set(points);
+      buffer.clearUpdateRanges();buffer.addUpdateRange(0,points.length);
+      buffer.needsUpdate=true;cloud.geometry.setDrawRange(0,points.length/3);lastPoints=points;
+    }
+    cloud.position.set(motion?.x||0,motion?.y||0,0);
+    cloud.rotation.z=motion?.angle||0;
+  }
   function updateRanges(ranges){
     if(!ranges?.length){if(rangeLines)rangeLines.geometry.setDrawRange(0,0);lastRanges=null;return;}
     if(lastRanges===ranges)return;
@@ -155,7 +177,7 @@ export function createDrivingScene3D(doc,target,{onChange=()=>{},scenery=null,lo
   let renderWidth=0,renderHeight=0,lastStats={backend:'not-started',objects:0,classified:0,unknown:0};
   const dispose=()=>{studio?.dispose();studio=null;clusterBody.dispose();distanceSprite?.material.map.dispose();distanceSprite?.material.dispose();distanceSprite=null;distanceLabel='';proximityMarker=null;for(const m of ribbons){m.geometry.dispose();m.material.dispose();}ribbons.length=0;models?.dispose();models=null;scene?.traverse(o=>{if(o.userData?.owned){o.geometry?.dispose();o.material?.dispose();}});renderer?.dispose();renderer=null;discarded+=objectNodes.size+pooled;objectNodes.clear();pool.clear();pooled=0;predictedMesh?.dispose();predictedLine?.dispose();highlightedCar?.dispose();highlightedCar=null;shadow=null;roadCache=null;hudNodes.clear();parkingNodes.length=0;ego=null;renderWidth=renderHeight=0;};
   const contextLost=e=>{e.preventDefault();lost=true;canvas.hidden=true;lastStats={...lastStats,backend:'context-lost'};onChange();};
-  const contextRestored=()=>{if(closed)return;lost=false;failed=false;volume?.dispose();volume=null;lastPositions=null;rangeLines=null;lastRanges=null;dispose();library.dispose();library=createRoadLibrary(target,doc,onChange);onChange();};
+  const contextRestored=()=>{if(closed)return;lost=false;failed=false;volume?.dispose();volume=null;lastPositions=null;rangeLines=null;lastRanges=null;cloud=null;lastPoints=null;dispose();library.dispose();library=createRoadLibrary(target,doc,onChange);onChange();};
   canvas.addEventListener('webglcontextlost',contextLost);canvas.addEventListener('webglcontextrestored',contextRestored);
   function start(){
     if(failed||lost||closed||!target.WebGL2RenderingContext)return false;if(renderer)return true;
@@ -248,6 +270,7 @@ export function createDrivingScene3D(doc,target,{onChange=()=>{},scenery=null,lo
       markProximity(cue);
       updateVolume(data.environment,view?.parking===true);
       updateRanges(data.environment&&data.environmentRanges);
+      updatePoints(data.environment&&data.environmentPoints,data.environmentMotion);
       if(rangeLines){
         rangeLines.position.set(data.environmentMotion?.x||0,data.environmentMotion?.y||0,0);
         rangeLines.rotation.z=data.environmentMotion?.angle||0;
@@ -381,5 +404,5 @@ export function createDrivingScene3D(doc,target,{onChange=()=>{},scenery=null,lo
       if(hudNodes.size){renderer.setViewport?.(0,0,width,height);renderer.autoClear=false;renderer.clearDepth();renderer.render(hud,hudCamera);}
       lastStats={backend:'webgl2',parkingObservation:cue,egoModel:detailed?skin.id:cuv?'generic-cuv':skin?.id||'fallback',modelLibrary:library.status,packedTemplates:packed?.size||0,lodCounts,objects:objects.length,classified:objects.filter(o=>o.kind!=='unknown').length,unknown:objects.filter(o=>o.kind==='unknown').length,imageIcons:hudNodes.size,width,height,drawCalls,triangles,allocated,reused,discarded,pooled,geometries:renderer.info.memory?.geometries??null,textures:renderer.info.memory?.textures??null};canvas.dataset.renderer='webgl2';return true;
     }catch{failed=true;dispose();canvas.hidden=true;lastStats={...lastStats,backend:'canvas-fallback'};return false;}
-  },pause(){active=false;canvas.hidden=true;},snapshot:()=>({...lastStats,environmentRanges:active&&!lost&&renderer&&lastRanges?lastRanges.length/6:0,environmentCells:active&&!lost&&renderer?volume?.count||0:0}),destroy(){closed=true;egoModel.dispose();library.dispose();canvas.removeEventListener('webglcontextlost',contextLost);canvas.removeEventListener('webglcontextrestored',contextRestored);volume?.dispose();dispose();canvas.remove();}};
+  },pause(){active=false;canvas.hidden=true;},snapshot:()=>({...lastStats,environmentPoints:active&&!lost&&renderer&&lastPoints?lastPoints.length/3:0,environmentRanges:active&&!lost&&renderer&&lastRanges?lastRanges.length/6:0,environmentCells:active&&!lost&&renderer?volume?.count||0:0}),destroy(){closed=true;egoModel.dispose();library.dispose();canvas.removeEventListener('webglcontextlost',contextLost);canvas.removeEventListener('webglcontextrestored',contextRestored);volume?.dispose();dispose();canvas.remove();}};
 }

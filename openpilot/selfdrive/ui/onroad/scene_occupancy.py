@@ -21,16 +21,38 @@ def camera_clock():
   return time.monotonic()
 
 
-def read_cells(now):
+def read_surface(now):
+  from openpilot.selfdrive.ui.onroad.scene_depth import BAND_LIMIT, POINT_LIMIT, Surface
   try:
     with PACKET.open('rb') as f:
-      packet = json.loads(f.read(12288))
-    if not (0 <= now-packet['stamp'] < MAX_AGE and 0 <= camera_clock()-packet['bootEof']*1e-9 < MAX_AGE):
-      return ()
-    return tuple((x, y, z) for x, y, z in packet['cells'][:CELL_LIMIT]
-                 if 2 <= x <= 45.5 and abs(y) <= 17.5 and 1 <= z <= 6)
-  except (OSError, KeyError, TypeError, ValueError):
-    return ()
+      packet = json.loads(f.read(16384))
+    stamp, eof, frame = packet['stamp'], packet['bootEof'], packet.get('frame', -1)
+    if type(frame) is not int or type(eof) is not int:
+      return Surface()
+    ages = (now-stamp, camera_clock()-eof*1e-9)
+    if not all(0 <= age < MAX_AGE for age in ages):
+      return Surface()
+
+    def inside(x, y, z):
+      return 2 <= x <= 45 and abs(y) <= 17 and -.65 <= z <= 6
+
+    cells = tuple((x, y, z) for x, y, z in packet['cells'][:CELL_LIMIT]
+                  if 2 <= x <= 45.5 and abs(y) <= 17.5 and 1 <= z <= 6)
+    points = tuple(tuple(p) for p in packet.get('points', [])[:POINT_LIMIT] if inside(*p))
+    bands = tuple(tuple(b) for b in packet.get('bands', [])[:BAND_LIMIT] if inside(*b[:3]) and inside(*b[3:]) and 0 < b[3]-b[0] <= 9)
+    motion = packet.get('motion')
+    if motion is not None:
+      speed, yaw = motion
+      if not (0 <= speed <= 80 and abs(yaw) <= 2):
+        return Surface()
+      motion = speed, yaw
+    return Surface(frame, eof, cells, points, bands, now+MAX_AGE-max(ages), motion, stamp)
+  except (OSError, KeyError, TypeError, ValueError, AttributeError, OverflowError):
+    return Surface()
+
+
+def read_cells(now):
+  return read_surface(now).cells
 
 
 def optical_crop(width, height, focal):
@@ -42,22 +64,8 @@ def optical_crop(width, height, focal):
 
 
 def elevated_cells(occupied, visible_free, inverse, height, roi):
-  if occupied.shape != (1, 43, 36, 64) or visible_free.shape != occupied.shape:
-    raise ValueError('Unexpected occupancy output dimensions')
-  grid = occupied[0]
-  peak = grid.argmax(axis=0)
-  confidence = np.take_along_axis(grid, peak[None], axis=0)[0]
-  valid = (confidence >= .22) & (confidence <= 1) & np.isfinite(visible_free[0,0])
-  row, col = np.nonzero(valid)
-  depth = peak[row, col] + 2.5
-  x0, y0, x1, y1 = roi
-  pixels = np.array([x0+(col+.5)*(x1-x0)/64, y0+(row+.5)*(y1-y0)/36, np.ones_like(depth)])
-  forward, right, down = (inverse @ pixels) * depth
-  up = height - down
-  valid = (forward >= 2) & (forward <= 45) & (np.abs(right) <= 17) & (up >= .5) & (up <= 6)
-  cells = np.column_stack([np.floor(forward[valid])+.5, np.floor(right[valid])+.5, np.floor(up[valid]+.5)])
-  # Multiple pixels seeing the same 1 m cell contribute one display primitive.
-  return np.unique(cells, axis=0)[:CELL_LIMIT].tolist()
+  from openpilot.selfdrive.ui.onroad.scene_depth import reconstruct
+  return reconstruct(occupied, visible_free, inverse, height, roi)[0]
 
 
 class SceneOccupancy:
@@ -68,6 +76,7 @@ class SceneOccupancy:
     self.generation = 0
     self.last_calibration = None
     self.published = False
+    self.admitted = True
     self.lock = Lock()
 
   def invalidate(self):
@@ -101,8 +110,8 @@ class SceneOccupancy:
       logger.warning('Native display occupancy unavailable: %s', exc)
       self.next_frame = now + 30.
 
-  def offer(self, buf, stamp, boot_eof, inverse, height, focal, resize):
-    if not self.enabled:
+  def offer(self, buf, stamp, boot_eof, inverse, height, focal, resize, *, frame_id, motion):
+    if not self.enabled or not self.admitted:
       return
     calibration = np.append(inverse.ravel(), height)
     if self.last_calibration is not None and not np.allclose(self.last_calibration, calibration, atol=.002, rtol=.004):
@@ -113,14 +122,18 @@ class SceneOccupancy:
     roi = optical_crop(buf.width, buf.height, focal)
     if roi is None:
       return
+    if frame_id != buf.frame_id:
+      return
     bgr = resize(buf, 224, 126, roi)
+    if frame_id != buf.frame_id:
+      return
     if self.pool is None:
       from concurrent.futures import ThreadPoolExecutor
       self.pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix='scene-occupancy')
     self.next_frame = stamp + .45
-    self.job = self.pool.submit(self.infer, bgr, inverse, height, roi, stamp, boot_eof, self.generation)
+    self.job = self.pool.submit(self.infer, bgr, inverse, height, roi, stamp, boot_eof, self.generation, frame_id, motion)
 
-  def infer(self, bgr, inverse, height, roi, stamp, boot_eof, generation):
+  def infer(self, bgr, inverse, height, roi, stamp, boot_eof, generation, frame_id=-1, motion=None):
     if self.session is None:
       from urllib.request import Request, urlopen
       import onnxruntime as ort
@@ -132,7 +145,7 @@ class SceneOccupancy:
         if not verify_model(MODEL):
           raise ValueError('Occupancy model integrity')
       options = ort.SessionOptions()
-      options.intra_op_num_threads = 2
+      options.intra_op_num_threads = 1
       options.inter_op_num_threads = 1
       options.add_session_config_entry('session.intra_op.allow_spinning', '0')
       self.session = ort.InferenceSession(str(MODEL), sess_options=options, providers=['CPUExecutionProvider'])
@@ -143,13 +156,15 @@ class SceneOccupancy:
     rgb /= np.array([.229, .224, .225], dtype=np.float32)
     batch = np.ascontiguousarray(rgb.transpose(2,0,1)[None])
     occupied, visible_free = self.session.run(['occupied', 'visible_free'], {'rgb': batch})
-    cells = elevated_cells(occupied, visible_free, inverse, height, roi)
+    from openpilot.selfdrive.ui.onroad.scene_depth import reconstruct
+    cells, points, bands = reconstruct(occupied, visible_free, inverse, height, roi)
     # The detector may be processing another lens. Publish at inference completion.
     with self.lock:
-      if (self.enabled and generation == self.generation and 0 <= camera_clock()-boot_eof*1e-9 < MAX_AGE
+      if (self.enabled and self.admitted and generation == self.generation and 0 <= camera_clock()-boot_eof*1e-9 < MAX_AGE
           and 0 <= time.monotonic()-stamp < MAX_AGE):
         tmp = PACKET.with_suffix('.tmp')
-        tmp.write_text(json.dumps({'stamp': stamp, 'bootEof': boot_eof, 'cells': cells}))
+        tmp.write_text(json.dumps({'stamp': stamp, 'bootEof': boot_eof, 'frame': frame_id,
+                                   'cells': cells, 'points': points, 'bands': bands, 'motion': motion}, separators=(',', ':'), allow_nan=False))
         tmp.replace(PACKET)
         self.published = True
         return True

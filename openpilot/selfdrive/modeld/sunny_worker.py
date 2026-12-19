@@ -226,6 +226,9 @@ def main():
   try:
     import numpy as np
     shared = mmap.mmap(int(file_fd), 0)
+    result_fd = None
+    if args[:1] == ['--output-slot']:
+      result_fd, args = int(args[1]), args[2:]
     if args:
       watch_parked_test(key, args)
     if key in op10.MODELS:
@@ -273,7 +276,7 @@ def main():
     # Exercise consecutive queue submissions and AMD readback before handing
     # the worker to modeld. A single successful warp does not cover frame two.
     for _ in range(3 if engine.chestnut else 1):
-      engine.run(frames, transforms, dummy)
+      warm_output = engine.run(frames, transforms, dummy)
       if engine.chestnut and Device['AMD'].error_state.host.view(fmt='q')[0]:
         raise RuntimeError('AMD runtime error during sunnypilot warmup')
     if key == library.LAT2V_3 or (key in (library.ETCW, library.ETCW_CHOICE) and engine.guard is not None):
@@ -288,6 +291,14 @@ def main():
       ready = {'views': views, 'plane_bytes': span}
     else:
       ready = views
+    slot = None
+    if result_fd is not None:
+      from openpilot.selfdrive.modeld.egpu_output_slot import VERSION, OutputSlot, describe
+      if engine.chestnut and (spec := describe(warm_output)):
+        slot = OutputSlot(result_fd, spec, writer=True)
+        ready = (VERSION, ready, spec)
+      os.close(result_fd)
+    del warm_output
     frame_gc = FrameGC()
     # A competing parent watcher must not hold the GIL for the entire
     # 5 ms voltage budget. The native supervisor remains independent.
@@ -306,7 +317,7 @@ def main():
         output = engine.run(frames, *cmd)
         if engine.chestnut and Device['AMD'].error_state.host.view(fmt='q')[0]:
           raise RuntimeError('AMD runtime error')
-        conn.send((True, output))
+        conn.send((True, slot.send(output) if slot is not None else output))
         if key == op10.SPRINGBOK or (library.is_etcw(key) and engine.guard is not None):
           # Refresh SMU/PPT a frame early in the idle interval. Synchronous
           # checks before and after each graph remain mandatory if overdue.

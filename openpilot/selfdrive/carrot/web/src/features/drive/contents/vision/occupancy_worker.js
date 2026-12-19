@@ -48,7 +48,7 @@ self.onmessage=async({data})=>{
     outputs=await session.run({rgb:input});
     for(const t of Object.values(outputs))if(String(t.dims)!==[1,GRID.bins,GRID.height,GRID.width].join(','))throw Error('output dimensions');
     const result=visibleVoxels(outputs.occupied.data,outputs.visible_free.data,g);
-    self.postMessage({type:'result',id:data.id,...result,durationMs:performance.now()-start},[result.positions.buffer,result.ranges.buffer]);
+    self.postMessage({type:'result',id:data.id,...result,durationMs:performance.now()-start},[result.positions.buffer,result.ranges.buffer,result.points.buffer]);
   }catch{self.postMessage({type:'error',stage:'inference'});}
   finally{data.bitmap.close();input?.dispose();for(const t of Object.values(outputs||{}))t.dispose();}
 };

@@ -20,6 +20,8 @@ def test_workload_idle_expiry_and_headroom(monkeypatch,tmp_path):
   task.completed(t-.5,t)
   assert not task.path.exists()
   work.WATCH.touch()
+  now = work.WATCH.stat().st_mtime
+  monkeypatch.setattr(work, 'time', NS(time=lambda: now+1))
   task.completed(t+1,t+2)
   row=json.loads(task.path.read_text())
   assert row["pid"]==os.getpid() and row["worker_busy"]==50 and row["free_bytes"]==200

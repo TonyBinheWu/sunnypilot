@@ -43,10 +43,10 @@ async function occupancy(geometry,captured) {
   pixels.drawImage(video, x, y, crop.width, crop.height, 0, 0, 224, 126);
   const response = await fetch(base+'infer', {method:'POST', body:pixels.getImageData(0,0,224,126).data});
   const n = GRID.width * GRID.height * GRID.bins;
-  if (!response.ok || Number(response.headers.get('Content-Length')) !== n*8) throw Error('工作站 GPU 推論未就緒');
+  if (!response.ok || Number(response.headers.get('Content-Length')) !== n*8+(geometry.depth?GRID.width*GRID.height*4:0)) throw Error('工作站 GPU 推論未就緒');
   const data = new Float32Array(await response.arrayBuffer());
   if (video.paused || performance.now() - captured >= 900) return;
-  return visibleVoxels(data.subarray(0,n), data.subarray(n), geometry);
+  return visibleVoxels(data.subarray(0,n), data.subarray(n,2*n), geometry, geometry.depth?data.subarray(2*n):null);
 }
 
 async function next(now, metadata) {
@@ -70,13 +70,13 @@ async function next(now, metadata) {
     if (!result || epoch!==generation || video.paused || performance.now()-captured>=900) return;
     const v = config.view, scale = Math.min(1, 1280/Math.max(v.w,v.h));
     const ok = scene.render(Math.round(v.w*scale), Math.round(v.h*scale),
-      {parking, environment:result.positions, environmentRanges:result.ranges}, {night:v.night, view:v});
+      {parking, environment:result.positions, environmentRanges:result.ranges, environmentPoints:result.points}, {night:v.night, view:v});
     if (!ok || scene.snapshot().backend !== 'webgl2') throw Error('工作站缺少 WebGL 2');
     const jpeg = await new Promise(resolve=>scene.canvas.toBlob(resolve,'image/jpeg',.84));
     if (!jpeg || video.paused || epoch!==generation || performance.now()-captured>=900) return;
     const sent = await fetch(base+'publish',{method:'POST',body:jpeg,headers:{
       'X-Parking':v.parking?'1':'0', 'X-Age':String(performance.now()-captured), 'X-Cells':String(result.positions.length/3), 'X-Raised':String(result.raisedCells)}});
-    const detail='體素 '+(result.positions.length/3)+' 格';
+    const detail='體素 '+(result.positions.length/3)+' 格 · 深度 '+(result.points.length/3)+' 點'+(geometry.depth?' · 同幀細化 '+result.refined+' 點':'');
     status.textContent=sent.ok?'GPU 回放中 · '+detail:'略過過期影格';
   } catch (error) {
     status.textContent = error.message;

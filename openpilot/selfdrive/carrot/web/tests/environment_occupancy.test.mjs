@@ -23,6 +23,22 @@ test('only supported first surfaces generate metric cells, never empty rays or t
   assert.equal(sample.visibleEmpty,16);
   assert.throws(()=>visibleVoxels([],free,geometry));
 });
+test('same-exposure depth can refine supported points only, never cells or unknown space',()=>{
+  const n=64*36,occupied=new Float32Array(n*43),free=new Float32Array(n*43).fill(1);
+  const prior=new Float32Array(n).fill(10.5),start=18*64;
+  occupied.fill(.3,n*8+start,n*8+start+64);
+  prior[start]=10.8;prior[start+1]=NaN;prior[start+2]=35;
+  const base=visibleVoxels(occupied,free,geometry),detail=visibleVoxels(occupied,free,geometry,prior);
+  assert.equal(detail.refined,62);assert.equal(detail.points.length,3*64);
+  assert.ok(Math.abs(detail.points[0]-10.8)<1e-5);
+  assert.deepEqual(detail.points.slice(3),base.points.slice(3));
+  assert.deepEqual(detail.positions,base.positions);assert.deepEqual(detail.ranges,base.ranges);
+  prior.fill(5,start+32);
+  assert.deepEqual(visibleVoxels(occupied,free,geometry,prior).points,base.points);
+  prior.fill(NaN,start+30);
+  assert.equal(visibleVoxels(occupied,free,geometry,prior).refined,0);
+  assert.throws(()=>visibleVoxels(occupied,free,geometry,[]));
+});
 test('bounded ambiguous elevated returns draw only a distance interval and never a solid cube',()=>{
   const rays=GRID.width*GRID.height,occupied=new Float32Array(rays*GRID.bins),free=new Float32Array(occupied.length);
   const i=14*64+34;

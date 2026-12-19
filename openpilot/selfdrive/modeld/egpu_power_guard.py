@@ -32,21 +32,43 @@ def power_limit():
   return MAX_PPT_W
 
 
-def latch_trip():
+_FAULT_TAGS = {
+  'low Panda supply voltage': 'Panda voltage',
+  'supply fault': 'supply fault',
+  'voltage outside qualified window': 'bridge voltage',
+  'current unavailable or bridge budget exhausted': 'bridge budget',
+  'late voltage sample': 'late sample',
+  'stale bridge watchdog': 'stale bridge',
+  'supply watchdog missed deadline': 'sample gap',
+  'direct 12V headroom exhausted': 'input reserve',
+  'socket reserve exhausted': 'input reserve',
+  'SMU power or thermal trip': 'SMU limit',
+  'PPT readback mismatch': 'PPT mismatch',
+  'late power check': 'late check',
+}
+
+
+def latch_trip(fault=None):
+  # Match chestnut_watch.c. First writer wins, including a legacy empty latch.
   try:
-    TRIP.touch(mode=0o600, exist_ok=True)
+    fd = os.open(TRIP, os.O_CREAT | os.O_EXCL | os.O_WRONLY | getattr(os, 'O_NOFOLLOW', 0), 0o600)
+    try:
+      reason = _FAULT_TAGS.get(getattr(fault, 'reason', ''), 'guard fault')
+      os.write(fd, f'{os.getpid()}:{reason}'.encode('ascii'))
+    finally:
+      os.close(fd)
   except OSError:
     pass  # A full tmpfs must not prevent worker termination.
 
 
-def trip():
-  # Sticky across worker/manager restarts, never persisted beyond this boot.
-  latch_trip()
+def trip(fault=None):
+  latch_trip(fault)
   os._exit(78)
 
 
 class PowerFault(RuntimeError):
   def __init__(self, reason):
+    self.reason = reason.partition(' (')[0]
     super().__init__(f'Chestnut interlock: {reason}')
 
 
@@ -154,7 +176,7 @@ def check_auxiliary_voltage(sm, model, now_ns):
   """Panda at 2 Hz is a supplemental veto. It cannot clear a bridge fault."""
   if auxiliary_low(sm, now_ns):
     if policy.C4:
-      latch_trip()
+      latch_trip(PowerFault('low Panda supply voltage'))
     model.failed = True
     model.close()
     raise PowerFault('low Panda supply voltage')
@@ -164,7 +186,7 @@ def lat2v_power_ok(sm, now_ns):
   if TRIP.exists():
     return False
   if auxiliary_low(sm, now_ns):
-    latch_trip()
+    latch_trip(PowerFault('low Panda supply voltage'))
     return False
   return True
 
@@ -326,8 +348,8 @@ class BridgeWatchdog:
       while True:
         time.sleep(.020)
         self.poll()
-    except Exception:
-      trip()
+    except Exception as exc:
+      trip(exc)
 
 
 def owner_usb_fd(link):
@@ -406,9 +428,9 @@ class PowerGuard:
   def check(self):
     try:
       self._check()
-    except PowerFault:
+    except PowerFault as exc:
       if self.direct is not None:
-        latch_trip()
+        latch_trip(exc)
       raise
 
   def _check(self):

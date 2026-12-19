@@ -10,20 +10,10 @@ import threading
 import time
 import traceback
 
-_gpu_owner = None
 
-
-def claim_gpu_owner():
-  # Keep the lock for the process lifetime, including teardown/native USB waits.
-  # A modeld restart must not open the device while its old worker is exiting.
-  global _gpu_owner
-  if sys.platform == 'linux':
-    import fcntl
-    _gpu_owner = open('/tmp/carrot-precompiled-gpu.lock', 'a')
-    try:
-      fcntl.flock(_gpu_owner, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except BlockingIOError as exc:
-      raise RuntimeError('previous eGPU worker is still exiting') from exc
+def claim_gpu_owner(backend='sunny'):
+  from openpilot.selfdrive.modeld.compute_coordinator import owner
+  owner.acquire(backend)
 
 
 def watch_parent(parent, progress):
@@ -61,7 +51,7 @@ def main():
   with pkl.open('rb') as f:
     if hashlib.file_digest(f, 'sha256').hexdigest() != manifest['pickle']['sha256']:
       raise ValueError('precompiled PKL checksum mismatch')
-  claim_gpu_owner()
+  claim_gpu_owner('compiled')
   runtime = pkl.parent / ('runtime-' + manifest['runtime']['sha256'][:16])
   sys.path.insert(0, str(runtime))
   os.environ.update(DEV='USB+AMD:LLVM', GMMU='0', JIT_BATCH_SIZE='0')

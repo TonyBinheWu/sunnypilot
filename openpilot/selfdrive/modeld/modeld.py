@@ -139,6 +139,9 @@ class ModelState:
   prev_desire: np.ndarray  # for tracking the rising edge of the pulse
 
   def __init__(self, cam_w: int, cam_h: int, usbgpu: bool, pkl_path=None, *, enable_shadow=True):
+    if usbgpu:
+      from openpilot.selfdrive.modeld.compute_coordinator import owner
+      owner.acquire('comma')
     input_devices = get_tg_input_devices(PROCESS_NAME, usbgpu)
     self.WARP_DEV, self.QUEUE_DEV = input_devices['WARP_DEV'], input_devices['QUEUE_DEV']
     pkl_path = pkl_path or modeld_pkl_path(usbgpu)

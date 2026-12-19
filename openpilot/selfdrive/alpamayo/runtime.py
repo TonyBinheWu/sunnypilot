@@ -531,6 +531,8 @@ def load_adapter(config, *, startup_path=None):
       # Observability must not interrupt the active loader if the diagnostic volume fills up.
       with contextlib.suppress(OSError, RuntimeError):
         atomic_json(startup_path, dict(stage=stage, time_ns=time.monotonic_ns(), **facts))
+  from openpilot.selfdrive.modeld.compute_coordinator import owner
+  owner.acquire('alpamayo')
   record('loading_adapter')
   from openpilot.selfdrive.alpamayo.inputs import prepared_input_assets, supports_prepared_inputs
   if supports_prepared_inputs(Path(settings['checkpoint'])):

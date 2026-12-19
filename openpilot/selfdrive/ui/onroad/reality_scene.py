@@ -371,6 +371,8 @@ class RealityScene:
     self.last_geometry = 0.
     self.geometry_guard = None
     self.objects = self.junction = self.unplaced = self.cells = ()
+    self.surface_points = self.surface_bands = ()
+    self.surface_expiry = 0.
     self.signals = ()
     self.signal_hint = None
     self.hint_until = 0.
@@ -436,13 +438,21 @@ class RealityScene:
       lane_time = car.laneLineInfoMonoTime * 1e-9
       if lane_time > 0 and 0 <= now - lane_time < .35 and abs(sm.logMonoTime["modelV2"] * 1e-9 - lane_time) < .2:
         lane_codes = (None, car.leftLaneLine, car.rightLaneLine, None)
-    if now >= self.next_objects:
+    if now >= self.next_objects or 0 < self.surface_expiry <= now:
       from openpilot.selfdrive.ui.onroad.scene_objects import read_scene, signal_hint
-      from openpilot.selfdrive.ui.onroad.scene_occupancy import read_cells
-      self.objects, self.junction, self.unplaced, self.signals, self.scene_exposure = read_scene(now, include_signals=True, with_stamp=True)
+      from openpilot.selfdrive.ui.onroad.scene_occupancy import read_surface
+      surface = read_surface(now)
+      self.objects, self.junction, self.unplaced, self.signals, self.scene_exposure = read_scene(
+        now, include_signals=True, with_stamp=True, surface=surface)
       self.signal_hint, ttl = signal_hint(sm, now, state.started_frame)
       self.hint_until = now + ttl/1000
-      self.cells = () if close_view else read_cells(now)
+      surface = surface.display(now)
+      self.cells, self.surface_expiry = surface.cells, surface.expires
+      self.surface_points, self.surface_bands = surface.points, surface.bands
+      if getattr(state, 'device_scene_eco', False):
+        self.surface_points = self.surface_bands = ()
+        if close_view:
+          self.cells = ()
       self.paint_packet = read_paint() if close_view and model_ok else (0, ())
       self.next_objects = now + .1
     if now >= self.hint_until:
@@ -469,7 +479,7 @@ class RealityScene:
     detailed = bool(model_ok and car_ok and not model_only and not getattr(state, 'device_scene_eco', False)
                     and getattr(state, 'egpu_label', None) and getattr(getattr(state, 'model_transition', None), 'current', None) == 'usbGpu')
     # Drop expired sources and reflect lamp/view/viewport transitions immediately.
-    guard = (model_only, model_ok, radar_ok, car_ok, lamps, self.objects, class_keys, self.junction, self.cells, self.signals, self.signal_hint, self.ego_art,
+    guard = (model_only, model_ok, radar_ok, car_ok, lamps, self.objects, class_keys, self.junction, self.cells, self.surface_points, self.surface_bands, self.signals, self.signal_hint, self.ego_art,
              self.ego_scale, self.zoom, rect.x, rect.y, rect.width, rect.height, state.started_frame, len(rear), bool(self.corners), lane_codes, self.paint, detailed)
     key = (sm.recv_frame["modelV2"] if model_ok else -1, sm.recv_frame["radarState"] if radar_ok else -1, rear, frame, setback)
     period = 1 / (12 if getattr(state, "device_scene_eco", False) else 20)
@@ -810,8 +820,13 @@ class RealityScene:
       if not isinstance(signal, SignalDirection):
         z, x, *attributes = signal
         actors.append(('signal', z, x, attributes))
-    if not close_view:
-      actors.extend(('occupancy', z, x, up) for z, x, up in self.cells)
+    # Draw bounded ROAD depth samples behind classified actors. Never turn an interval into a solid obstacle.
+    for z, x, up in self.surface_points:
+      r = max(.034, z*.004)
+      face('vehicle', [(x-r, z, up-r), (x+r, z, up-r), (x+r, z, up+r), (x-r, z, up+r)], tint(0x168F98, alpha=165))
+    for a, x, h, b, y, k in self.surface_bands:
+      face('vehicle', [(x-.035, a, h), (x+.035, a, h), (y+.035, b, k), (y-.035, b, k)], tint(0x9C78CA, alpha=145))
+    actors.extend(('occupancy', z, x, up) for z, x, up in self.cells)
     if car_ok:
       actors.append(('ego', ego_z, 0.0, None))
     for kind, z, x, attribute in sorted(actors, key=lambda item: -item[1]):
@@ -819,7 +834,7 @@ class RealityScene:
         draw_signal_head(face, z, x, *attribute, camera_z)
         continue
       if kind == 'occupancy':
-        # Occupied voxel centers and elevations are measured in meters on a 1m grid.
+        # Estimated front surfaces on a one-metre grid.
         top, low = attribute + 0.5, attribute - 0.5
         face('vehicle', [(x - 0.5, z - 0.5, low), (x + 0.5, z - 0.5, low), (x + 0.5, z - 0.5, top), (x - 0.5, z - 0.5, top)], tint(0xCC9D5C, alpha=100))
         face('vehicle', [(x - 0.5, z - 0.5, top), (x + 0.5, z - 0.5, top), (x + 0.5, z + 0.5, top), (x - 0.5, z + 0.5, top)], tint(0xE8BD81, alpha=135))

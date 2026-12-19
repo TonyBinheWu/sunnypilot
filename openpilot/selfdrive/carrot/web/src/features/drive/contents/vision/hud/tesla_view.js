@@ -142,7 +142,7 @@ export function createTeslaView(doc,target) {
   const mapCredit=el(doc,'a',{class:'tesla-map-credit',text:'OSM 道路中心線 · © OpenStreetMap contributors'});
   mapCredit.href='https://www.openstreetmap.org/copyright';mapCredit.target='_blank';mapCredit.rel='noopener noreferrer';
   mapCredit.hidden=true;root.appendChild(mapCredit);
-  const volumeLegend=el(doc,'small',{class:'tesla-volume-legend',text:text('occupancy_legend','青色方格為推估表面，淡紫線為估距範圍。空白含未知區域。')});
+  const volumeLegend=el(doc,'small',{class:'tesla-volume-legend',text:text('occupancy_legend','青色點與方格為推估表面，淡紫線為估距範圍。空白含未知區域。')});
   volumeLegend.hidden=true;
   const predictionLegend=el(doc,'small',{class:'tesla-prediction-legend'});predictionLegend.hidden=true;
   const parkingStatus=el(doc,'div',{class:'tesla-parking-status',attrs:{role:'status'}});
@@ -296,7 +296,7 @@ export function createTeslaView(doc,target) {
       const occ=environment.scene();
       const external=remoteGpu?scene3d.snapshot():null;
       return {objects:describe(perception),road:describe(roadPerception),environment:external?{status:external.status,cells:external.cells,drawn:external.cells,raisedCells:external.raised,backend:external.backend}: {status:occ.status,cells:occ.count,drawn:scene3d.snapshot().environmentCells,
-        raisedCells:occ.status==='ready'?occ.raisedCells??0:0,ranges:scene3d.snapshot().environmentRanges,supportedRays:occ.supportedRays??0,visibleEmptyIntervals:occ.status==='ready'?occ.visibleEmpty:0,
+        raisedCells:occ.status==='ready'?occ.raisedCells??0:0,ranges:scene3d.snapshot().environmentRanges,depthPoints:scene3d.snapshot().environmentPoints,supportedRays:occ.supportedRays??0,visibleEmptyIntervals:occ.status==='ready'?occ.visibleEmpty:0,
         latencyMs:occ.durationMs??null,cellMetres:1,coverage:'front',groundTruth:false}};
     },
     retry(){perception.retry();roadPerception.retry();environment.retry();},
@@ -356,7 +356,7 @@ export function createTeslaView(doc,target) {
     if(scene.environment){
       scene.environmentMotion=surfaceMotion(perceptionScene.motion,now()-occ.capturedAt);
       if(!scene.environmentMotion)scene.environment=null;
-      else scene.environmentRanges=occ.ranges;
+      else {scene.environmentRanges=occ.ranges;scene.environmentPoints=occ.points;}
     }
     if(!bev.frozen)scene.tracks=tracks;
     if(trackDetails.open&&now()-trackReportAt>500){trackReportAt=now();setText(trackText,trackingReport(trackingSnapshot()));}

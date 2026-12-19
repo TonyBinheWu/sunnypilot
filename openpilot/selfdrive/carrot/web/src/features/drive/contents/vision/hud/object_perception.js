@@ -53,6 +53,7 @@ export function createObjectPerception(doc,target,{onChange=()=>{},road=false,oc
       worker.onerror=()=>{if(current===generation)fail('load_error');};
       worker.onmessage=({data})=>{
         if(current!==generation)return;
+        if(data.type==='result'&&(!request||data.id!==request.id))return;
         clearTimeout();
         if(data.type==='ready'){ready=true;publish('waiting');return;}
         if(data.type==='error'){fail(occupancy&&data.stage==='missing'?'missing':data.stage==='load'?'load_error':'inference_error');return;}
@@ -69,11 +70,13 @@ export function createObjectPerception(doc,target,{onChange=()=>{},road=false,oc
         });return;}
         if(occupancy){
           if(!(data.positions instanceof Float32Array)||data.positions.length>64*36*3||data.positions.length%3){fail('inference_error');return;}
+          if(data.points!=null&&(!(data.points instanceof Float32Array)||data.points.length>64*36*3||data.points.length%3||
+              !data.points.every(Number.isFinite))){fail('inference_error');return;}
           if(!(data.ranges instanceof Float32Array)||data.ranges.length>16*9*6||data.ranges.length%6){fail('inference_error');return;}
           if(expiry!==null)target.clearTimeout(expiry);
           expiry=target.setTimeout(()=>{expiry=null;if(current===generation&&state.capturedAt===captured.capturedAt)publish('stale');},
             Math.max(0,ttl-(now()-captured.capturedAt)));
-          publish('ready',{positions:data.positions,ranges:data.ranges,count:data.positions.length/3,raisedCells:data.raisedCells,supportedRays:data.supportedRays,
+          publish('ready',{points:data.points,positions:data.positions,ranges:data.ranges,count:data.positions.length/3,raisedCells:data.raisedCells,supportedRays:data.supportedRays,
             visibleEmpty:data.visibleEmpty,capturedAt:captured.capturedAt,videoTime:captured.videoTime,
             durationMs:data.durationMs,geometry:captured.geometry});
           return;
@@ -144,7 +147,8 @@ export function createObjectPerception(doc,target,{onChange=()=>{},road=false,oc
         if(state.geometry)publish('calibration',{geometryReason:valid?'calibration':'telemetry'});
         // Keep image-only recognition available without projecting it into 3D.
       }
-      if(g&&prior&&(prior.geometry.sensor!==g.sensor||prior.geometry.width!==width||prior.geometry.height!==height)){
+      if(g&&prior&&(prior.geometry.sensor!==g.sensor||prior.geometry.width!==width||prior.geometry.height!==height||
+        (occupancy&&(Math.abs(prior.geometry.heightM-g.heightM)>.025||g.rpy.some((v,i)=>Math.abs(v-prior.geometry.rpy[i])>.004))))){
         stop('calibration');return;
       }
       if(g&&(!prior||prior.at!==at)){
@@ -193,7 +197,7 @@ export function createObjectPerception(doc,target,{onChange=()=>{},road=false,oc
     retry(){failed=false;stop(wasEnabled?'waiting':'off');},
     scene(){
       if(state.capturedAt!==null&&now()-state.capturedAt>=ttl)
-        return {...state,status:'stale',awaitingResult:busy,positions:undefined,ranges:undefined,supportedRays:0,objects:[],imageObjects:[],count:0};
+        return {...state,status:'stale',awaitingResult:busy,positions:undefined,points:undefined,ranges:undefined,supportedRays:0,objects:[],imageObjects:[],count:0};
       return state;
     },
     destroy(){watch(null);stop();},

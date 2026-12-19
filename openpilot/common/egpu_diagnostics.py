@@ -18,7 +18,8 @@ MARKER = '\n===== EGPU DIAGNOSTICS v1 =====\n'
 WATCHDOG_TRIP = Path('/dev/shm/carrot-chestnut-power-trip')
 WATCHDOG_REASONS = ('bus busy', 'bus lock', 'bus unlock', 'USB status', 'supply fault', 'input reserve',
                     'deadline overrun', 'sample gap', 'late sample', 'pre-upload timeout', 'stale before upload',
-                    'watchdog scheduling', 'poll clock', 'upload clock', 'clock failure')
+                    'watchdog scheduling', 'poll clock', 'upload clock', 'clock failure',
+                    'Panda voltage', 'bridge voltage', 'bridge budget', 'stale bridge', 'SMU limit', 'PPT mismatch', 'late check', 'guard fault')
 
 
 def watchdog_reason(worker_pid: int | None = None) -> str | None:
@@ -134,6 +135,8 @@ def collect_report(cache: Path, params: Path, usb_root: Path, repo: Path, update
                               'downloaded_bytes', 'total_bytes', 'updated_at', 'read_error'))}
   if reason := watchdog_reason():
     report['chestnut_trip_this_boot'] = reason
+  elif WATCHDOG_TRIP.exists():
+    report['chestnut_trip_latched'] = True
   state = read_json(cache / 'state.json')
   active = state.get('active')
   report['active_model'] = (select(active, ('model_id', 'sha256', 'filename', 'size'))

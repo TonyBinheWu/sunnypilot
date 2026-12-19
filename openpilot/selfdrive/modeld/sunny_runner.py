@@ -1,4 +1,5 @@
 """An isolated, version-pinned runtime with two shared camera buffers and one in-flight request."""
+from contextlib import nullcontext
 import mmap
 from multiprocessing.connection import Connection
 import os
@@ -36,6 +37,7 @@ def read_responses(connection, responses):
 
 
 class SunnyModelState:
+  output_slot = None
   frame_offset = 0
   copy_bytes = None
   springbok = False
@@ -67,7 +69,14 @@ class SunnyModelState:
       self.size = self.stride * (y_height + uv_height)
     self.dims, self.uv_offset = (width, height), self.stride * y_height
     try:
-      with tempfile.TemporaryFile() as f:
+      from openpilot.selfdrive.modeld.egpu_output_slot import CAPACITY, VERSION, OutputSlot
+      use_slot = self.usbgpu and not os.getenv('SEND_RAW_PRED')
+      with tempfile.TemporaryFile() as f, (tempfile.TemporaryFile() if use_slot else nullcontext()) as results:
+        result_args, descriptors = [], ()
+        if results is not None:
+          results.truncate(CAPACITY)
+          result_args = ['--output-slot', str(results.fileno())]
+          descriptors = (results.fileno(),)
         length = self.frame_offset + self.size * 2
         f.truncate(length)
         self.shared = mmap.mmap(f.fileno(), length)
@@ -75,11 +84,19 @@ class SunnyModelState:
         with a, b:
           self.connection = Connection(a.detach())
           self.process = subprocess.Popen([sys.executable, '-m', 'openpilot.selfdrive.modeld.sunny_worker', self.key,
-                                           str(width), str(height), str(b.fileno()), str(f.fileno()), str(os.getpid()), *parked_args],
-                                          pass_fds=(b.fileno(), f.fileno()))
+                                           str(width), str(height), str(b.fileno()), str(f.fileno()), str(os.getpid()), *result_args, *parked_args],
+                                          pass_fds=(b.fileno(), f.fileno(), *descriptors))
         self.responses = queue.SimpleQueue()
         threading.Thread(target=read_responses, args=(self.connection, self.responses), daemon=True).start()
-        self._accept_layout(self.receive(105), self.stride * (y_height + uv_height))
+        ready = self.receive(105)
+        if type(ready) is tuple and len(ready) == 3 and ready[0] == VERSION:
+          if not result_args:
+            raise ValueError('Unrequested eGPU output slot')
+          _, ready, spec = ready
+          self.output_slot = OutputSlot(results.fileno(), spec, writer=False)
+        self._accept_layout(ready, self.stride * (y_height + uv_height))
+        if self.usbgpu:
+          log_event('sunny_output_transport', model=self.key, protocol=VERSION if self.output_slot else 'connection')
     except BaseException:
       self.close()
       raise
@@ -106,7 +123,7 @@ class SunnyModelState:
       return
     status = self.process.poll()
     # Pipe closure may race waitpid. Never delay fallback to wait for exit.
-    if self.usbgpu and status in (None, 78) and (reason := watchdog_reason(self.process.pid)):
+    if self.usbgpu and status in (None, 0, 78) and (reason := watchdog_reason(self.process.pid)):
       raise RuntimeError(f'Chestnut power watchdog stopped worker ({reason})')
     if status == 78:
       raise RuntimeError('Chestnut power watchdog stopped worker')
@@ -119,7 +136,7 @@ class SunnyModelState:
       self._check_watchdog_exit()
       raise
 
-  def receive(self, timeout):
+  def receive(self, timeout, *, reset_ack=False):
     try:
       ok, result = self.responses.get(timeout=timeout)
     except queue.Empty:
@@ -128,6 +145,11 @@ class SunnyModelState:
       if str(result).startswith('sunnypilot worker response failed:'):
         self._check_watchdog_exit()
       raise RuntimeError(result)
+    if reset_ack:
+      if result is not None:
+        raise RuntimeError('Unexpected reset acknowledgement')
+    elif self.output_slot is not None:
+      return self.output_slot.receive(result)
     return result
 
   def reset(self):
@@ -135,7 +157,7 @@ class SunnyModelState:
       self.receive(max(0., self.drain_deadline - time.monotonic()))
       self.drain_deadline = None
     self._send('reset')
-    self.receive(2)
+    self.receive(2, reset_ack=True)
     if self.sampled_camera or self.key in op10.MODELS:
       self.waiting_for_tw_projection = True
       self.projection_start = None
@@ -205,6 +227,9 @@ class SunnyModelState:
     if self.connection is not None:
       self.connection.close()
       self.connection = None
+    if self.output_slot is not None:
+      self.output_slot.close()
+      self.output_slot = None
     if self.shared is not None:
       self.shared.close()
       self.shared = None

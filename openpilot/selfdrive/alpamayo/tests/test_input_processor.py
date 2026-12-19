@@ -95,6 +95,10 @@ def test_cpu_assets_are_one_shot_per_config_even_for_the_same_path(tmp_path, mon
 
 
 def test_pinned_cpu_inputs_precede_first_gpu_access(tmp_path, monkeypatch):
+  from openpilot.selfdrive.modeld import compute_coordinator as coord
+  monkeypatch.setattr(coord, 'owner', coord.GpuOwner())
+  monkeypatch.setattr(coord, 'OWNER', tmp_path/'owner')
+  monkeypatch.setattr(coord, 'POWER_TRIP', tmp_path/'trip')
   from openpilot.selfdrive.alpamayo import inference, runtime, selected
   from openpilot.selfdrive.alpamayo.selected import runtime as frozen
   events = []

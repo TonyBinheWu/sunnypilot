@@ -70,6 +70,7 @@ async def parked_state(request):
 def make_app(args, inference):
   settings = {**SETTINGS, "vision_parking_assist": args.parking, "vision_presentation": "tesla"}
   relay = GpuSceneRelay()
+  depth = callable(getattr(inference, 'infer_surface', None))
   busy = asyncio.Lock()
   default_view = {"w": 960, "h": 540, "night": True, "yaw": 0., "pitch": 25., "distance": 9., "bottomFraction": 0., "parking": False}
   view = dict(default_view)
@@ -100,7 +101,7 @@ def make_app(args, inference):
     local(request)
     if request.path.endswith("config"):
       return web.json_response({"fx": args.fx, "fy": args.fy, "cx": args.cx, "cy": args.cy, "heightM": args.height_m,
-                                "rpy": args.rpy, "view": view})
+                                "rpy": args.rpy, "view": view, "depth": depth})
     return web.FileResponse(args.video if request.path.endswith("clip") else Path(__file__).with_name("gpu_replay.js"))
 
   async def infer(request):
@@ -110,8 +111,10 @@ def make_app(args, inference):
     if request.content_length != 224 * 126 * 4:
       raise web.HTTPBadRequest()
     async with busy:
-      a, b, _ = await asyncio.to_thread(inference.infer_rgba, await request.read())
-    return web.Response(body=a.astype("<f4", copy=False).tobytes()+b.astype("<f4", copy=False).tobytes())
+      run = inference.infer_surface if depth else inference.infer_rgba
+      *outputs, elapsed = await asyncio.to_thread(run, await request.read())
+    return web.Response(body=b''.join(t.astype("<f4", copy=False).tobytes() for t in outputs),
+                        headers={'X-Compute-Ms': f'{elapsed:.2f}'})
 
   async def publish(request):
     local(request)
@@ -194,6 +197,7 @@ def main():
   p.add_argument("--port", type=int, default=7000)
   p.add_argument("--parking", action="store_true", help="show recorded front-camera observations in the parked overhead view")
   p.add_argument("--adapter", type=int, default=0)
+  p.add_argument("--cuda-depth", type=Path, help="local, pinned Depth Anything V2 Outdoor Small directory (CUDA workstation)")
   args = p.parse_args()
   if bool(args.listen) != bool(args.viewer) or (args.viewer and args.listen == args.viewer):
     p.error("supply distinct --listen and --viewer LAN addresses together")
@@ -202,11 +206,15 @@ def main():
   if not valid_calibration({"fx":args.fx, "fy":args.fy, "cx":args.cx, "cy":args.cy, "heightM":args.height_m, "rpy":args.rpy}):
     p.error("supply the calibrated focal lengths, principal point, height and roll/pitch/yaw")
   with tempfile.TemporaryDirectory() as profile:
-    inference = WorkstationOccupancy(args.model, MODEL_HASH, Path(profile)/"occupancy", args.adapter)
+    if args.cuda_depth:
+      from .gpu_depth import CudaSurface
+      inference = CudaSurface(args.model, MODEL_HASH, args.cuda_depth, args.adapter)
+    else:
+      inference = WorkstationOccupancy(args.model, MODEL_HASH, Path(profile)/"occupancy", args.adapter)
     try:
       web.run_app(make_app(args, inference), host=[v for v in ("127.0.0.1", args.listen) if v], port=args.port, access_log=None)
     finally:
-      if inference.profile is not None:
+      if not args.cuda_depth and inference.profile is not None:
         print("Executed kernels:", inference.verify_profile())
 
 

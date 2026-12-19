@@ -91,7 +91,7 @@ def first_tinygrad_import(monkeypatch, tmp_path):
     "import os\nraise RuntimeError(f\"driver import: {os.environ['DEV']} {os.getenv('AM_POWER_LIMIT')}\")\n")
   monkeypatch.delitem(sys.modules, 'tinygrad', raising=False)
   monkeypatch.setattr(sys, 'path', sys.path.copy())
-  monkeypatch.setattr(precompiled_worker, 'claim_gpu_owner', lambda: None)
+  monkeypatch.setattr(precompiled_worker, 'claim_gpu_owner', lambda backend='sunny': None)
   return runtime
 
 

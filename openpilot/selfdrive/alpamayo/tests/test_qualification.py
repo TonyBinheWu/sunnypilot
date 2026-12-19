@@ -155,6 +155,10 @@ def test_graph_cache_repairs_legacy_marker_and_missing_files_offline(tmp_path, m
 
 @pytest.mark.parametrize('adapter_fails,has_vram', [(False, True), (False, False), (True, False)])
 def test_pinned_adapter_owns_first_gpu_access(tmp_path, monkeypatch, adapter_fails, has_vram):
+  from openpilot.selfdrive.modeld import compute_coordinator as coord
+  monkeypatch.setattr(coord, 'owner', coord.GpuOwner())
+  monkeypatch.setattr(coord, 'OWNER', tmp_path/'owner')
+  monkeypatch.setattr(coord, 'POWER_TRIP', tmp_path/'trip')
   noise = tmp_path/'noise.npy'
   np.save(noise, np.zeros((1, 64, 2), dtype=np.float32))
   config = {'cache': str(tmp_path), 'inference': dict(checkpoint=tmp_path, fp8_cache=tmp_path, prefill_calibration=tmp_path,

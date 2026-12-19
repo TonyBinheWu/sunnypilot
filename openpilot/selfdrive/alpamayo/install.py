@@ -32,7 +32,8 @@ def identity():
   digest = hashlib.sha256()
   repo = HERE.parents[2]
   files = [RELEASE, HERE/'extras.txt', HERE/'subtitle-wheels.txt', HERE/'selected/assets/manifest.json',
-           repo/'openpilot/selfdrive/modeld/modeld.py', repo/'openpilot/cereal/log.capnp',
+           repo/'openpilot/selfdrive/modeld/modeld.py', repo/'openpilot/selfdrive/modeld/compute_coordinator.py',
+           repo/'openpilot/cereal/log.capnp',
            repo/'openpilot/cereal/custom.capnp', repo/'opendbc_repo/opendbc/car/vehicle_model.py']
   for path in sorted(files + list(HERE.glob('*.py')) + list((HERE/'selected').rglob('*.py'))):
     digest.update(hashlib.sha256(path.read_bytes()).digest())
