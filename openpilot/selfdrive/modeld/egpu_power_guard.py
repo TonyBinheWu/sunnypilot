@@ -228,16 +228,18 @@ def configure_springbok_load():
   return _configure_stock_load('Springbok')
 
 
-def configure_etcw_load():
+def configure_etcw_load(*, lat2v3=False):
   """Only ETCW workers use this path. Generic diagnostics still require a confirmed supply."""
-  return _configure_stock_load('ETCW')
+  # lat2v-3 runs the FP32 reference graph before the live warp. Leave
+  # input headroom from the first submit, before the first SMU refresh.
+  return _configure_stock_load('ETCW', ceiling=74 if lat2v3 else Supply.STOCK.value)
 
 
-def _configure_stock_load(model):
+def _configure_stock_load(model, *, ceiling=Supply.STOCK.value):
   if not policy.C4:
     raise PowerFault(f'{model} requires C4 Chestnut')
   direct = preflight(allow_stock=True)
-  cap = min(Supply.STOCK.value, _ppt(direct))
+  cap = min(ceiling, Supply.STOCK.value, _ppt(direct))
   if not cap or 'AM_PERF_LEVEL' in os.environ or os.environ.get('AM_POWER_LIMIT', str(cap)) != str(cap):
     raise PowerFault(f'conflicting {model} power profile')
   os.environ.setdefault('AM_POWER_LIMIT', str(cap))

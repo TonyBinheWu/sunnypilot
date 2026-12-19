@@ -97,9 +97,19 @@ def test_guard_before_driver_and_after_checksum(worker, key, supply, monkeypatch
   monkeypatch.setattr(library, 'runtime', lambda: package.parent)
   monkeypatch.setattr(sys, 'path', sys.path.copy())
   monkeypatch.delitem(sys.modules, 'tinygrad', raising=False)
-  with pytest.raises(RuntimeError, match='PPT 100'):
+  with pytest.raises(RuntimeError, match='PPT 74' if key == library.LAT2V_3 else 'PPT 100'):
     worker.load_engine(key, 1344, 760)
   assert events == ['owner', 'owner']
+
+
+def test_fp32_startup_keeps_stock_supply_and_input_trip(supply):
+  cap, profile = guard.configure_etcw_load(lat2v3=True)
+  assert (cap, profile, os.environ['AM_POWER_LIMIT']) == (74, guard.Supply.STOCK, '74')
+  assert guard.board_budget_uw(profile) == 105_000_000
+  with pytest.raises(guard.PowerFault, match='headroom'):
+    guard.BridgeWatchdog(lambda: (12500, 8000, False), profile, clock=lambda: 1)
+  with pytest.raises(guard.PowerFault, match='PPT readback'):
+    guard.PowerGuard(cap, lambda: (12500, 4000, False), lambda: 100, pytest.fail, direct=profile, clock=lambda: 1)
 
 
 def test_trip_and_thermal_derate(supply):

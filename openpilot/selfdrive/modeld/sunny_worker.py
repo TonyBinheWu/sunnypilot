@@ -26,11 +26,14 @@ def load_lat2v3(model, extend, guard):
   # Reuse the read-only weight allocations for the fused graph.
   shared = {}
   guard.check()
+  from openpilot.selfdrive.modeld.egpu_events import log_event
+  log_event('lat2v3_reference', ppt_w=guard.cap)
   PlainJit(header, blob, verify=True, shared=shared)
   guard.check()
   # _allocate_buffers gives writable scratch unique object keys. Only tuple keys
   # (immutable data and the device mapping flag) can be reused across graphs.
   shared = {key: value for key, value in shared.items() if isinstance(key, tuple)}
+  log_event('lat2v3_reference_passed', ppt_w=guard.cap)
   fused, combined = extend(parts, extras)['run']
   return extras | {'run': PlainJit(fused, combined, shared=shared)}
 
@@ -69,7 +72,7 @@ def load_engine(key, w, h, validate_device=None, *, shared=None):
     claim_gpu_owner()
     if key == library.LAT2V_3 or (library.is_etcw(key) and (device_inference.C4 or device_inference.PHYSICAL)):
       from openpilot.selfdrive.modeld.egpu_power_guard import configure_etcw_load
-      cap, supply = configure_etcw_load()
+      cap, supply = configure_etcw_load(lat2v3=key == library.LAT2V_3)
     else:
       from openpilot.selfdrive.modeld.egpu_power import configure_chestnut_power
       configure_chestnut_power()

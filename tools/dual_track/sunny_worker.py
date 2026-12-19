@@ -28,7 +28,7 @@ def load_engine(key, w, h, validate_device=None):
     from openpilot.selfdrive.modeld.egpu_power_guard import configure_etcw_load, configure_guarded_load
     claim_gpu_owner()
     if library.is_etcw(key) and device_inference.C4:
-      cap, supply = configure_etcw_load()
+      cap, supply = configure_etcw_load(lat2v3=key == library.LAT2V_3)
     else:
       cap, supply = configure_guarded_load(), None
   sys.path.insert(0, str(library.runtime()))
