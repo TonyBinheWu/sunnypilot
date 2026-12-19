@@ -357,6 +357,8 @@ class NativeBridgeWatchdog:
     self.lib = ctypes.CDLL(str(Path(__file__).with_name('libchestnut_watch.so')))
     self.lib.chestnut_start.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_char_p, ctypes.c_char_p] + [ctypes.c_int]*4
     reader = ctypes.PYFUNCTYPE(ctypes.c_int, ctypes.POINTER(ctypes.c_int), ctypes.POINTER(ctypes.c_int))
+    # CDLL releases the GIL while waiting for the native USB monitor.
+    self.before_upload = getattr(self.lib, 'chestnut_before_upload', None)
     self._checked = hasattr(self.lib, 'chestnut_checked_latest')
     self._snapshot = reader(('chestnut_checked_latest' if self._checked else 'chestnut_latest', self.lib))
     self._mv, self._ma = ctypes.c_int(), ctypes.c_int()
@@ -384,6 +386,8 @@ class NativeBridgeWatchdog:
 
 class PowerGuard:
   """A trip is terminal for this worker. Only a new verified startup can re-arm it."""
+  before_upload = None
+
   def __init__(self, cap, sample, read_cap, lower_cap, clock=time.monotonic, *, metrics=None, rating=None, meter=socket_sample, direct=None):
     self.direct = direct
     limit = MAX_PPT_W if direct is None else _ppt(direct)
@@ -529,6 +533,8 @@ def attach(device, cap, *, expected_direct=None):
         raise PowerFault('lost USB bridge')
       monitor = NativeBridgeWatchdog(usb, link, direct) if expected_direct is not None else BridgeWatchdog(sample, direct)
       guard = PowerGuard(cap, monitor.latest, read_cap, lower_cap, metrics=lambda: smu_metrics(smu), direct=direct)
+      if expected_direct is not None:
+        guard.before_upload = monitor.before_upload
       guard.link_mbps = link.speed_mbps
       if expected_direct is None:
         threading.Thread(target=monitor.run, name='chestnut-power', daemon=True).start()

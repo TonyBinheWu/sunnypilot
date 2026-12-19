@@ -323,17 +323,29 @@ def test_native_bridge_watchdog(tmp_path):
   script = """
 import ctypes as c,sys,time,os
 test=sys.argv[1]
+polls=[]
 lib=c.CDLL('./watch.so')
 @c.CFUNCTYPE(c.c_int,c.c_void_p,c.c_uint8,c.c_uint8,c.c_uint16,c.c_uint16,c.POINTER(c.c_ubyte),c.c_uint16,c.c_uint)
 def send(h,r,b,v,i,x,n,t):
  assert (h,r,b,v,i,n,t)==(1,192,192,0,0,8,5)
- if test=='delay':time.sleep(2)
+ polls.append(time.monotonic())
+ if test=='delay' or (test=='blocked' and len(polls)>1):time.sleep(2)
  mv=11800 if test=='volt' else 12500
  ma=8000 if test=='watts' else 2200
  x[0],x[1],x[2],x[3],x[4]=mv,mv>>8,ma,ma>>8,int(test=='fault')
  return 3 if test=='short' else 8
 assert lib.chestnut_start(1,send,b'bus-test',test.encode(),11900,100000000,5,50)==0
+if test in ('ok','blocked'):
+ for _ in range(50):
+  if polls:break
+  time.sleep(.001)
+ for _ in range(5):
+  time.sleep(.004)
+  old=len(polls)
+  assert lib.chestnut_before_upload()==1 and len(polls)>old
+ count=len(polls)
 time.sleep(.12)
+if test=='ok':assert len(polls)>=count+4
 a,b=c.c_int(),c.c_int()
 assert lib.chestnut_latest(c.byref(a),c.byref(b))==1
 assert (a.value,b.value)==(12500,2200)
@@ -342,7 +354,7 @@ assert read(c.byref(a),c.byref(b))==1
 assert (a.value,b.value)==(12500,2200)
 os._exit(0)
 """
-  for case in ('ok', 'delay', 'short', 'volt', 'watts', 'fault'):
+  for case in ('ok', 'delay', 'blocked', 'short', 'volt', 'watts', 'fault'):
     proc = subprocess.run([sys.executable, '-c', script, case], cwd=tmp_path, capture_output=True, timeout=5)
     assert proc.returncode == (0 if case == 'ok' else 78), proc.stderr
     assert (tmp_path/case).exists() == (case != 'ok')

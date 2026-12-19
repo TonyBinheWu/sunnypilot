@@ -4,7 +4,28 @@ import numpy as np
 import pytest
 
 from openpilot.selfdrive.modeld.sunny_runner import SunnyModelState
-from openpilot.selfdrive.modeld.sunny_worker import bind_camera_packet
+from openpilot.selfdrive.modeld.sunny_worker import bind_camera_packet, plane_span
+
+
+@pytest.mark.parametrize('native,chestnut,sampled,want', [
+  (True, False, False, 6), (False, False, False, None), (True, True, True, 6),
+  (True, False, True, 6), (False, True, False, 6)])
+def test_omit_padding_only_for_bounded_consumers(native, chestnut, sampled, want):
+  a = SimpleNamespace(is_native=native, chestnut=chestnut, nv12_info=(2, 2, 1, 10),
+                      warp_frame_size=2 if sampled else 6, frame_copy_size=6)
+  engine = SimpleNamespace(adapter=a, sampler=SimpleNamespace(length=6))
+  assert plane_span(engine, sampled, 10) == want
+  assert plane_span(engine, sampled, 9) is None
+  a.nv12_info = (3, 2, 1, 10)
+  assert plane_span(engine, sampled, 10) is None
+
+
+@pytest.mark.parametrize('count', [-1, 5, 7, 6., True])
+def test_reject_mismatched_plane_count(count):
+  model = object.__new__(SunnyModelState)
+  model.size, model.shared = 10, bytearray(20)
+  with pytest.raises(ValueError, match='layout'):
+    model._accept_layout({'views': [], 'plane_bytes': count}, 6)
 
 
 class Host:

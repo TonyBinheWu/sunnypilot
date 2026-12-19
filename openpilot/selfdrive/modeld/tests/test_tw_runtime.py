@@ -30,6 +30,9 @@ def test_live_sample_matches_replay(size):
     for _ in range(2):
       frames['big_img'] ^= 1
       out = sampler.sample(frames, matrices)
+      compact = sampler.sample({name: raw[:sampler.length] for name, raw in frames.items()}, matrices)
+      for name in out:
+        np.testing.assert_array_equal(compact[name], out[name])
       np.testing.assert_array_equal(np.stack(list(out.values())), expected(*frames.values()))
       assert sum(x.nbytes for x in out.values()) == IMAGE_BYTES
       np.testing.assert_array_equal(sampler.maps[0], stock.indices[0])

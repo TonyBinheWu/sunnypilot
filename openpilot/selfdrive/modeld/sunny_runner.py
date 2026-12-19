@@ -36,6 +36,7 @@ def read_responses(connection, responses):
 
 class SunnyModelState:
   frame_offset = 0
+  copy_bytes = None
   springbok = False
   signal_shadow = None
   sampled_camera = False
@@ -83,7 +84,14 @@ class SunnyModelState:
       raise
 
   def _accept_layout(self, ready, planes):
-    if isinstance(ready, dict):
+    if isinstance(ready, dict) and 'plane_bytes' in ready:
+      count = ready['plane_bytes']
+      if (set(ready) != {'views', 'plane_bytes'} or type(count) is not int or count != planes or self.frame_offset or
+          not 0 < count <= self.size or 2 * self.size > len(self.shared)):
+        raise ValueError('Invalid shared NV12 plane layout')
+      self.copy_bytes = count
+      ready = ready['views']
+    elif isinstance(ready, dict):
       offset = ready['packet_offset']
       if (not self.usbgpu or self.sampled_camera or self.frame_offset or type(offset) is not int or
           not 0 <= offset <= 65536 or offset + 2 * planes > len(self.shared)):
@@ -134,12 +142,15 @@ class SunnyModelState:
           return None  # The worker still owns both shared camera buffers.
         self.drain_deadline = None
         prepare_only = True  # Advance history on the current cameras before publishing.
+      # The non-packed worker may require the original slot spacing even
+      # when its sampler/warp reads only the aligned Y and UV planes.
+      count = self.copy_bytes or self.size
       for i, key in enumerate(self.vision_input_names):
         buf = bufs[key]
         if (buf.width, buf.height) != self.dims or buf.stride != self.stride or buf.uv_offset != self.uv_offset:
           raise ValueError('Unexpected NV12 camera layout')
-        data = np.frombuffer(buf.data, np.uint8, count=self.size)
-        np.frombuffer(self.shared, np.uint8, self.size, self.frame_offset + i * self.size)[:] = data
+        data = np.frombuffer(buf.data, np.uint8, count=count)
+        np.frombuffer(self.shared, np.uint8, count, self.frame_offset + i * self.size)[:] = data
       self.connection.send((transforms, inputs))
       try:
         if started is None:

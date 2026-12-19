@@ -30,7 +30,8 @@ int chestnut_status(void *handle, uint8_t type, uint8_t request, uint16_t value,
 }
 
 static pthread_mutex_t mutex = PTHREAD_MUTEX_INITIALIZER;
-static pthread_cond_t changed;
+static pthread_cond_t changed, wake_monitor, sampled;
+static int early;
 static int64_t stamp, deadline;
 static int voltage, current, lock_fd;
 static void *bridge;
@@ -113,6 +114,8 @@ static const char *poll_bridge(int64_t *elapsed) {
   deadline = start + gap_ms * 1000000LL;
   pthread_cond_signal(&changed);
   stamp = start;
+  early = 0;
+  pthread_cond_broadcast(&sampled);
   voltage = mv;
   current = ma;
   pthread_mutex_unlock(&mutex);
@@ -126,10 +129,40 @@ static void *monitor(void *unused) {
     int64_t elapsed = 0;
     const char *reason = poll_bridge(&elapsed);
     if (reason) stop_worker(reason, elapsed);
-    struct timespec delay = {0, 20000000};
-    nanosleep(&delay, NULL);
+    // A frame may advance the next poll. It can never postpone a poll or
+    // change the independent supervisor's transfer/dead-man deadlines.
+    pthread_mutex_lock(&mutex);
+    int64_t next = stamp + 20000000LL;
+    struct timespec until = {next / 1000000000, next % 1000000000};
+    while (!early) {
+      int rc = pthread_cond_timedwait(&wake_monitor, &mutex, &until);
+      if (rc == ETIMEDOUT) break;
+      if (rc) stop_worker("poll clock", rc);
+    }
+    pthread_mutex_unlock(&mutex);
   }
   return NULL;
+}
+
+// Advance EP0 status ahead of a bulk upload. Only the monitor may touch
+// the bridge. A poll in progress also satisfies the request on completion.
+int chestnut_before_upload(void) {
+  pthread_mutex_lock(&mutex);
+  int64_t now = now_ns(), previous = stamp;
+  if (!previous || now < previous || now - previous >= gap_ms * 1000000LL) stop_worker("stale before upload", 0);
+  if (now - previous >= 2000000LL) {
+    early = 1;
+    pthread_cond_signal(&wake_monitor);
+    int64_t end = now + timeout_ms * 1000000LL;
+    struct timespec until = {end / 1000000000, end % 1000000000};
+    while (stamp == previous) {
+      int rc = pthread_cond_timedwait(&sampled, &mutex, &until);
+      if (rc == ETIMEDOUT && stamp == previous) stop_worker("pre-upload timeout", now_ns() - now);
+      if (rc && rc != ETIMEDOUT) stop_worker("upload clock", rc);
+    }
+  }
+  pthread_mutex_unlock(&mutex);
+  return 1;
 }
 
 int chestnut_latest(int *mv, int *ma) {
@@ -166,6 +199,7 @@ int chestnut_start(void *handle, transfer_fn fn, const char *bus, const char *tr
   gap_ms = gap;
   pthread_condattr_t attr;
   if (pthread_condattr_init(&attr) || pthread_condattr_setclock(&attr, CLOCK_MONOTONIC) ||
+      pthread_cond_init(&wake_monitor, &attr) || pthread_cond_init(&sampled, &attr) ||
       pthread_cond_init(&changed, &attr)) return -1;
   pthread_condattr_destroy(&attr);
   deadline = now_ns() + gap_ms * 1000000LL;

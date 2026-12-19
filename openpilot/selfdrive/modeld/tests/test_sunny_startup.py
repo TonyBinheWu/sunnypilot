@@ -39,6 +39,19 @@ def pair():
     assert not reader.is_alive()
 
 
+def test_two_plane_copy_preserves_slot_spacing(pair):
+  model, peer, _ = pair
+  model._accept_layout({'views': ['nav_map'], 'plane_bytes': 3}, 3)
+  assert model.views == {'nav_map': None}
+  for i in range(2):
+    src = {key: SimpleNamespace(data=bytes([10*i+j])*4, width=2, height=1, stride=2, uv_offset=2)
+           for j, key in enumerate(model.vision_input_names, 1)}
+    peer.send((True, 'ok'))
+    assert model.run(src, {}, {}, False) == 'ok'
+    assert peer.recv() == ({}, {})
+    assert model.shared[:] == bytes([10*i+1])*3 + b'\0' + bytes([10*i+2])*3 + b'\0'
+
+
 def wait_for_reader(model):
   deadline = time.monotonic() + 2
   while model.responses.empty():

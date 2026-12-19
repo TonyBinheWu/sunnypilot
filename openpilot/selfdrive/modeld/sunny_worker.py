@@ -43,6 +43,8 @@ def check_etcw_cadence(engine, frames, transforms, inputs, device, key):
   durations = []
   for _ in range(20):
     start = time.monotonic()
+    if (before_upload := engine.guard.before_upload) is not None:
+      before_upload()
     result = engine.run(frames, transforms, inputs)
     if device.error_state.host.view(fmt='q')[0] or 'action' not in result or result['action'].shape != (1, 2):
       raise RuntimeError(f'{key} startup inference failed')
@@ -183,6 +185,22 @@ def bind_camera_packet(adapter, shared, planes, tensor):
   return head
 
 
+def plane_span(engine, sampled, allocation):
+  # Native split inputs slice warp_frame_size before staging to QCOM.
+  # Legacy QCOM passes the entire Tensor to its warp and must stay full size.
+  adapter = engine.adapter
+  if sampled:
+    span = engine.sampler.length
+  elif getattr(adapter, 'is_native', False):
+    span = adapter.warp_frame_size
+  elif getattr(adapter, 'chestnut', False):
+    span = adapter.frame_copy_size
+  else:
+    return None
+  stride, rows, uv, size = adapter.nv12_info
+  return span if allocation == size and span == stride * (rows + uv) and 0 < span < size else None
+
+
 def main():
   key, w, h, socket_fd, file_fd, parent, *args = sys.argv[1:]
   threading.Thread(target=watch_parent, args=(int(parent),), daemon=True).start()
@@ -226,6 +244,9 @@ def main():
                 ipc_bytes=2 * (stride * (rows + uv_rows) if direct is not None else size))
       if direct is not None:
         frames = {}  # The parent writes both camera planes in place before sending each command.
+    span = plane_span(engine, sampled, size) if direct is None and key not in op10.MODELS else None
+    if span is not None:
+      frames = {name: frame[:span] for name, frame in frames.items()}
     if sampled:
       from openpilot.sunnypilot.modeld_v2.tw_runtime import startup_transforms
       transforms = startup_transforms((int(w), int(h)))
@@ -243,7 +264,13 @@ def main():
       engine.check_cadence(frames, Device['AMD'] if engine.chestnut else None)
     engine.reset()
     views = [k for k in ('nav_map', 'navigation') if k in adapter.numpy_inputs]
-    conn.send((True, views if direct is None else {'views': views, 'packet_offset': direct}))
+    if direct is not None:
+      ready = {'views': views, 'packet_offset': direct}
+    elif span is not None:
+      ready = {'views': views, 'plane_bytes': span}
+    else:
+      ready = views
+    conn.send((True, ready))
     next_report = 0.
     while True:
       cmd = conn.recv()
@@ -252,6 +279,8 @@ def main():
         conn.send((True, None))
       else:
         started = time.monotonic()
+        if (before_upload := getattr(getattr(engine, 'guard', None), 'before_upload', None)) is not None:
+          before_upload()
         output = engine.run(frames, *cmd)
         if engine.chestnut and Device['AMD'].error_state.host.view(fmt='q')[0]:
           raise RuntimeError('AMD runtime error')
