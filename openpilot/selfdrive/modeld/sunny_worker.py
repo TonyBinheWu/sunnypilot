@@ -1,4 +1,5 @@
 """sunnypilot plain artifact worker. Keep the selector's tinygrad out of the primary interpreter."""
+import gc
 import mmap
 from multiprocessing.connection import Connection
 import os
@@ -185,6 +186,23 @@ def bind_camera_packet(adapter, shared, planes, tensor):
   return head
 
 
+class FrameGC:
+  """Keep automatic cyclic collections out of USB snapshots and inference."""
+  def __init__(self):
+    # This process owns exactly one engine until exit. Freeze the persistent
+    # warmed graph, not the temporary buffers left by loading or self-test.
+    gc.collect()
+    gc.freeze()
+    gc.disable()
+    self.remaining = 100
+
+  def after_send(self):
+    self.remaining -= 1
+    if self.remaining == 0:
+      gc.collect()
+      self.remaining = 100
+
+
 def plane_span(engine, sampled, allocation):
   # Native split inputs slice warp_frame_size before staging to QCOM.
   # Legacy QCOM passes the entire Tensor to its warp and must stay full size.
@@ -270,6 +288,10 @@ def main():
       ready = {'views': views, 'plane_bytes': span}
     else:
       ready = views
+    frame_gc = FrameGC()
+    # A competing parent watcher must not hold the GIL for the entire
+    # 5 ms voltage budget. The native supervisor remains independent.
+    sys.setswitchinterval(min(sys.getswitchinterval(), .001))
     conn.send((True, ready))
     next_report = 0.
     while True:
@@ -299,6 +321,8 @@ def main():
             next_report = finished + 5.
             log_event('sunny_sampled_slow', model=key, sampling_ms=round(engine.sample_ms, 2),
                       worker_ms=round((finished-started)*1000, 2))
+        del output, cmd
+        frame_gc.after_send()
   except (EOFError, BrokenPipeError):
     pass
   except Exception as exc:

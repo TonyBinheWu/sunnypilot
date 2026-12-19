@@ -52,6 +52,21 @@ def test_two_plane_copy_preserves_slot_spacing(pair):
     assert model.shared[:] == bytes([10*i+1])*3 + b'\0' + bytes([10*i+2])*3 + b'\0'
 
 
+def test_worker_gc_runs_only_at_frame_boundaries(monkeypatch):
+  from openpilot.selfdrive.modeld import sunny_worker
+  calls = []
+  monkeypatch.setattr(sunny_worker, 'gc', SimpleNamespace(collect=lambda: calls.append('collect'),
+                                                         freeze=lambda: calls.append('freeze'),
+                                                         disable=lambda: calls.append('disable')))
+  schedule = sunny_worker.FrameGC()
+  for _ in range(99):
+    schedule.after_send()
+  assert calls == ['collect', 'freeze', 'disable']
+  for _ in range(101):
+    schedule.after_send()
+  assert calls == ['collect', 'freeze', 'disable', 'collect', 'collect']
+
+
 def wait_for_reader(model):
   deadline = time.monotonic() + 2
   while model.responses.empty():

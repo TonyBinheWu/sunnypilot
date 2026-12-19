@@ -420,8 +420,9 @@ class PowerGuard:
       start = self.clock()
       mv, ma, fault = self.sample()
       power = bridge_power_uw(mv, ma, fault, direct=self.direct)
-      if not 0 <= self.clock() - start <= SAMPLE_TIMEOUT_MS / 1000:
-        raise PowerFault('late voltage sample')
+      sample_elapsed = self.clock() - start
+      if not 0 <= sample_elapsed <= SAMPLE_TIMEOUT_MS / 1000:
+        raise PowerFault(f'late voltage sample ({sample_elapsed*1000:.3f} ms)')
       derate = power >= (DERATE_UW if self.direct is None else board_budget_uw(self.direct) - 10_000_000)
       socket = {}
       reading = None
