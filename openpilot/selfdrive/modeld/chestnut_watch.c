@@ -31,7 +31,8 @@ int chestnut_status(void *handle, uint8_t type, uint8_t request, uint16_t value,
 
 static pthread_mutex_t mutex = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t changed, wake_monitor, sampled;
-static int early;
+static int early, sampling;
+static int64_t upload_poll_until;
 static int64_t stamp, deadline;
 static int voltage, current, lock_fd;
 static void *bridge;
@@ -79,6 +80,7 @@ static void schedule_watch(int priority) {
 static void arm(int64_t until) {
   pthread_mutex_lock(&mutex);
   deadline = until;
+  sampling = 1;
   pthread_cond_signal(&changed);
   pthread_mutex_unlock(&mutex);
 }
@@ -91,7 +93,9 @@ static void *supervise(void *unused) {
   pthread_mutex_lock(&mutex);
   for (;;) {
     int64_t now = now_ns();
-    if (now < 0 || now >= deadline) stop_worker("deadline overrun", now - deadline);
+    if (now < 0 || now >= deadline) {
+      stop_worker(sampling ? "deadline overrun" : "sample gap", now - deadline);
+    }
     struct timespec until = {deadline / 1000000000, deadline % 1000000000};
     int rc = pthread_cond_timedwait(&changed, &mutex, &until);
     if (rc && rc != ETIMEDOUT) stop_worker("clock failure", rc);
@@ -144,6 +148,7 @@ static const char *poll_bridge(int64_t *elapsed) {
   if ((mv < 12000 ? 12000 : mv) * ma >= cutoff_uw) return "input reserve";
   pthread_mutex_lock(&mutex);
   deadline = start + gap_ms * 1000000LL;
+  sampling = 0;
   pthread_cond_signal(&changed);
   stamp = start;
   early = 0;
@@ -164,7 +169,10 @@ static void *monitor(void *unused) {
     // A frame may advance the next poll. It can never postpone a poll or
     // change the independent supervisor's transfer/dead-man deadlines.
     pthread_mutex_lock(&mutex);
-    int64_t next = stamp + 20000000LL;
+    // 20 + 20 ms lined up with ~40 ms AMD readback on a 50 ms frame.
+    // During uploads poll earlier at +16, +32 and +48 ms. Keep the original
+    // idle period, independent supervisor, sample deadline and gap limit.
+    int64_t next = stamp + (stamp < upload_poll_until ? 16000000LL : 20000000LL);
     struct timespec until = {next / 1000000000, next % 1000000000};
     while (!early) {
       int rc = pthread_cond_timedwait(&wake_monitor, &mutex, &until);
@@ -182,6 +190,7 @@ int chestnut_before_upload(void) {
   pthread_mutex_lock(&mutex);
   int64_t now = now_ns(), previous = stamp;
   if (!previous || now < previous || now - previous >= gap_ms * 1000000LL) stop_worker("stale before upload", 0);
+  upload_poll_until = now + 50000000LL;
   if (now - previous >= 2000000LL) {
     early = 1;
     pthread_cond_signal(&wake_monitor);

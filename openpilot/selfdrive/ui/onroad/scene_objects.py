@@ -630,14 +630,15 @@ def main():
   from openpilot.selfdrive.modeld.compute_coordinator import SceneAdmission
   admission = SceneAdmission()
   os.nice(15)
-  cores = os.sched_getaffinity(0) & {0, 1, 2, 3}
+  available_cores = os.sched_getaffinity(0)
+  cores = available_cores & {0, 1, 2, 3}
   if cores:
     os.sched_setaffinity(0, cores)
   cv2.setNumThreads(1)
   device_type = HARDWARE.get_device_type()
   compact = device_type == 'mici'
   budget = SceneCpuBudget(cores or os.sched_getaffinity(0), compact=compact) if device_type in ('tizi', 'mici') else None
-  detector, subtypes, junction, occupancy = create_detector(compact=compact), AsyncBodies(), JunctionView(), SceneOccupancy()
+  detector, subtypes, junction, occupancy = create_detector(compact=compact), AsyncBodies(), JunctionView(), SceneOccupancy(idle_cores=available_cores if compact else ())
   services = ['liveCalibration', 'deviceState', 'roadCameraState', 'wideRoadCameraState',
               'carState', 'livePose', 'gpsLocation', 'gpsLocationExternal']
   watch_model = compact

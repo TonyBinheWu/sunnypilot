@@ -81,6 +81,26 @@ def test_ground_never_supplies_object_depth_or_overrides_conflicting_raised_retu
   assert apply(tuple((a, b+.25, z) for a, b, z in points)) == original
 
 
+def test_c4_limits_idle_pool_to_authorized_cores_and_verifies_scheduler(monkeypatch):
+  calls = []
+  worker = occ.SceneOccupancy(idle_cores={0, 1, 4, 5, 6, 7})
+  assert worker.idle_cores == {0, 1, 4}
+  assert not occ.SceneOccupancy().idle_cores
+  cpu = NS(SCHED_IDLE=5, sched_param=int, sched_setscheduler=lambda *args: calls.append(args),
+           sched_setaffinity=lambda *args: calls.append(args), sched_getscheduler=lambda pid: 5,
+           sched_getaffinity=lambda pid: {0, 1, 4})
+  monkeypatch.setattr(occ, 'os', cpu)
+  occ.idle_depth_worker(worker.idle_cores)
+  assert calls == [(0, 5, 0), (0, worker.idle_cores)]
+  cpu.sched_getscheduler = lambda pid: 0
+  with pytest.raises(RuntimeError):
+    occ.idle_depth_worker(worker.idle_cores)
+  cpu.sched_getscheduler = lambda pid: 5
+  cpu.sched_getaffinity = lambda pid: {6}
+  with pytest.raises(RuntimeError):
+    occ.idle_depth_worker(worker.idle_cores)
+
+
 def test_depth_intervals_and_hard_limits():
   inverse = np.linalg.inv(np.array([[672,1141.5,0],[380,0,1141.5],[1,0,0]]))
   roi = occ.optical_crop(1344, 760, 1141.5)

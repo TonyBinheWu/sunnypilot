@@ -1,6 +1,7 @@
 """Optional native display of fresh elevated surfaces from the existing ROAD occupancy network."""
 import json
 import logging
+import os
 from pathlib import Path
 from threading import Lock
 import time
@@ -68,8 +69,18 @@ def elevated_cells(occupied, visible_free, inverse, height, roi):
   return reconstruct(occupied, visible_free, inverse, height, roi)[0]
 
 
+def idle_depth_worker(cores):
+  # This runs only in the optional worker, before ORT creates its CPU pool.
+  # Never expand the manager's mask or change the detector / driving threads.
+  os.sched_setscheduler(0, os.SCHED_IDLE, os.sched_param(0))
+  os.sched_setaffinity(0, cores)
+  if os.sched_getscheduler(0) != os.SCHED_IDLE or not os.sched_getaffinity(0) <= cores:
+    raise RuntimeError('Idle depth worker scheduling unavailable')
+
+
 class SceneOccupancy:
-  def __init__(self):
+  def __init__(self, *, idle_cores=()):
+    self.idle_cores = frozenset(idle_cores) & {0, 1, 2, 3, 4}
     self.pool = self.job = self.session = None
     self.next_settings = self.next_frame = 0.
     self.enabled = False
@@ -130,11 +141,13 @@ class SceneOccupancy:
     if self.pool is None:
       from concurrent.futures import ThreadPoolExecutor
       self.pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix='scene-occupancy')
-    self.next_frame = stamp + .45
+    self.next_frame = stamp + (1.5 if self.idle_cores else .45)
     self.job = self.pool.submit(self.infer, bgr, inverse, height, roi, stamp, boot_eof, self.generation, frame_id, motion)
 
   def infer(self, bgr, inverse, height, roi, stamp, boot_eof, generation, frame_id=-1, motion=None):
     if self.session is None:
+      if self.idle_cores:
+        idle_depth_worker(self.idle_cores)
       from urllib.request import Request, urlopen
       import onnxruntime as ort
       from openpilot.common.front_occupancy_model import MODEL, verify_model
@@ -145,7 +158,9 @@ class SceneOccupancy:
         if not verify_model(MODEL):
           raise ValueError('Occupancy model integrity')
       options = ort.SessionOptions()
-      options.intra_op_num_threads = 1
+      options.intra_op_num_threads = min(3, len(self.idle_cores)) if self.idle_cores else 1
+      if self.idle_cores:
+        options.add_session_config_entry('session.dynamic_block_base', '4')
       options.inter_op_num_threads = 1
       options.add_session_config_entry('session.intra_op.allow_spinning', '0')
       self.session = ort.InferenceSession(str(MODEL), sess_options=options, providers=['CPUExecutionProvider'])
