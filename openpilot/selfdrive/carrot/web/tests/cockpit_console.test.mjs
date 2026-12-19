@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {consoleGesture} from '../src/features/cockpit/console.js';
+import {consoleGesture,listenConsoleGesture,sheetOffset} from '../src/features/cockpit/console.js';
 import {readAppearance} from '../src/features/cockpit/appearance.js';
 import {resolveVehicleSkin} from '../src/features/cockpit/vehicle.js';
 import {tractionBatteryPercent} from '../src/features/cockpit/panorama.js';
@@ -46,4 +46,35 @@ test('projection layout keeps explicit instrument preferences and handles the AA
     assert.ok(matches(width,height));
   }
   assert.ok(!matches(390,844) && !matches(1024,768) && !matches(700,280));
+});
+
+
+test('sheet tracks moves before release and respects a centered dialog and cancellation',()=>{
+  const events={}, actions=[];
+  const node={dataset:{},addEventListener:(name,fn)=>events[name]=fn};
+  const sheet={dataset:{},ownerDocument:{documentElement:{clientWidth:1204}},
+    getBoundingClientRect:()=>({left:122}),style:{removeProperty(name){delete this[name];}}};
+  listenConsoleGesture(node,'home',action=>actions.push(action),sheet);
+  const event={target:{closest:()=>null},pointerId:1,isPrimary:true,clientX:430,clientY:180,button:0};
+  events.pointerdown(event);
+  events.pointermove({...event,clientX:390});
+  assert.equal(sheet.style.transform,'translate3d(1042px,0,0)');
+  events.pointermove({...event,clientX:270});
+  assert.equal(sheet.style.transform,'translate3d(922px,0,0)');
+  assert.deepEqual(actions,[]);
+  events.pointercancel(event);
+  assert.equal(sheet.style.transform,undefined);
+  assert.equal(sheet.dataset.sliding,undefined);
+  events.pointerup({...event,clientX:270});
+  assert.deepEqual(actions,[]);
+  assert.equal(sheetOffset(-70,90,'home',1204),null);
+  assert.equal(sheetOffset(40,3,'apps',1204),40);
+  assert.equal(sheetOffset(-40,3,'apps',1204),null);
+  assert.equal(sheetOffset(-6,0,'home',1204),null);
+  for(const parkView of ['park','transition']){
+    node.dataset.parkView=parkView;
+    events.pointerdown(event);
+    events.pointermove({...event,clientX:300});
+    assert.equal(sheet.style.transform,undefined);
+  }
 });

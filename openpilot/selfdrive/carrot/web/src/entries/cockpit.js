@@ -551,7 +551,7 @@ function applyAppearance(){
   syncMapTheme();
   document.querySelectorAll('[data-appearance]').forEach(b=>{const selected=b.dataset.appearance===appearance;b.classList.toggle('current',selected);b.setAttribute('aria-pressed',String(selected));});
 }
-const layoutVersion=21;
+const layoutVersion=22;
 function updateScreenInfo(){
   const mode=consoleLayout?.matches?(layoutChoice.value==='single'?'單頁':'雙格'):'精簡';
   $('viewportInfo').textContent='座艙 '+layoutVersion+' · '+mode+' · '+window.innerWidth+' × '+window.innerHeight+' CSS px · '+(window.devicePixelRatio||1).toFixed(2)+' 倍';

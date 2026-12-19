@@ -169,7 +169,7 @@ dialog p:empty, dialog small:empty { display:none }
 #visionSettings summary { cursor:pointer; padding-block:12px; min-height:44px }
 #connectionDetails .primary-action { color:#fff }
 @media(min-width:850px) {
-  .apps-sheet[open] {
+  .apps-sheet:is([open],[data-sliding]) {
     display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:0 16px;
     width:min(960px,94vw); margin:auto; inset:0; height:fit-content; max-height:calc(100% - 28px);
   }

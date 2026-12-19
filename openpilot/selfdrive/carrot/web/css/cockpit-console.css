@@ -97,9 +97,13 @@ body #ccQuick {width:min(880px,96vw);margin:env(safe-area-inset-top) auto auto;p
 #ccQuick .cc-grid button {min-height:92px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:9px;background:var(--cc-bed);font-size:18px;color:inherit;border:1px solid transparent;border-radius:3px}
 #ccQuick .cc-grid [aria-pressed=true] {color:var(--cc-accent);border-color:currentColor}
 #apps {touch-action:pan-y}
+#apps[data-sliding] {position:fixed;inset:0;z-index:200;will-change:transform;animation:none;transition:none}
+#apps[data-sliding]:not([open]) {pointer-events:none}
+@media(max-width:849px){#apps[data-sliding]:not([open]) {display:block}}
+#apps[data-sliding]::backdrop {background:transparent;backdrop-filter:none}
 #ccQuick {touch-action:none}
 @media(min-width:1120px) and (min-height:480px){
-  body #apps[open] {display:grid;grid-template-columns:3fr 2fr 3fr;gap:12px 2vw;align-content:start;position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0 3vw 24px;border-radius:0;border:0;background:var(--cc-bed);color:var(--cc-ink)}
+  body #apps:is([open],[data-sliding]) {display:grid;grid-template-columns:3fr 2fr 3fr;gap:12px 2vw;align-content:start;position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0 3vw 24px;border-radius:0;border:0;background:var(--cc-bed);color:var(--cc-ink)}
   #apps .cockpit-dialog-head {background:var(--cc-bed);grid-column:1/-1}
   #apps .app-section {margin:0;min-width:0}
   #apps .app-section h3 {color:var(--cc-muted);font-size:clamp(15px,1.2vw,24px);margin:1.5vh 0 3vh}
@@ -386,7 +390,7 @@ body[data-console-home=true] #kiaCluster .kia-drive-zoom {bottom:calc(var(--gap)
 body[data-console-home=true] :is(#kiaCluster,#visionInstruments,#panoramaCards,#ccPages),#apps {touch-action:pan-y}
 body[data-console-home=true] #kiaRoad {pointer-events:none}
 @media(prefers-reduced-motion:no-preference){
-  #apps[open] {animation:cc-slide-in .22s ease-out}
+  #apps[open]:not([data-sliding],[data-paged]) {animation:cc-slide-in .12s ease-out}
   @keyframes cc-slide-in {from{transform:translateX(7%);opacity:.4}}
 }
 

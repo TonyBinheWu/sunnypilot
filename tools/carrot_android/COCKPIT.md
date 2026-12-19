@@ -1,8 +1,8 @@
-# Formosa 座艙 0.8.6 操作手冊
+# Formosa 座艙 0.8.7 操作手冊
 
-**[下載 Formosa 座艙 0.8.6 APK](https://github.com/TonyBinheWu/sunnypilot/releases/download/carrot-cockpit-tw-v0.8.6/CarrotCockpit-TW-0.8.6.apk)** · [SHA-256](https://github.com/TonyBinheWu/sunnypilot/releases/download/carrot-cockpit-tw-v0.8.6/SHA256SUMS.txt) · [GitHub 發行頁](https://github.com/TonyBinheWu/sunnypilot/releases/tag/carrot-cockpit-tw-v0.8.6)
+**[下載 Formosa 座艙 0.8.7 APK](https://github.com/TonyBinheWu/sunnypilot/releases/download/carrot-cockpit-tw-v0.8.7/CarrotCockpit-TW-0.8.7.apk)** · [SHA-256](https://github.com/TonyBinheWu/sunnypilot/releases/download/carrot-cockpit-tw-v0.8.7/SHA256SUMS.txt) · [GitHub 發行頁](https://github.com/TonyBinheWu/sunnypilot/releases/tag/carrot-cockpit-tw-v0.8.7)
 
-**0.8.6 更新**　Kia 環車儀表的駐車預覽和行駛畫面都能放大到 180%。調好倍率後，點「＋」旁的鎖頭即可分別記住兩種畫面的倍率。再點一次即可解鎖。從音樂 App 切回座艙時會自動重建車模，縮放鍵也已移開，避免與「視覺設定」重疊。請一併更新並重新啟動 C3X／C4。
+**0.8.7 更新**　從首頁向左拖曳可預覽應用程式，向右拖曳可回到首頁。座艙會在觸碰時要求 Android 立即傳遞移動事件。回到前景時會恢復因切到背景而中斷、尚未找到裝置的搜尋。手動停止與裝置選擇會保留。請一併更新並重新啟動 C3X／C4。
 
 Formosa 座艙是連接 C3X／C4 的繁體中文 Android App。寬螢幕介面參考 Kia ccNC，適合在平板或 Android 車機並排查看駕駛視覺和導航。可與 CarrotAssist 繁中並存，連線與授權各自保存。座艙版不使用麥克風，手機語音指令由 CarrotAssist 提供。
 
@@ -10,22 +10,22 @@ Formosa 座艙是連接 C3X／C4 的繁體中文 Android App。寬螢幕介面�
 
 ## 安裝與連線
 
-1. 將車停妥，更新 [carrot-wip](https://github.com/TonyBinheWu/sunnypilot/tree/carrot-wip) 並重新啟動 C3X／C4。座艙介面從車機的 `/cockpit` 載入，0.8.6 搭配介面 21。車機提供燈光和駐車預覽程式，APK 提供車模，請一併更新。
-2. 在 Android 8.0 以上裝置下載並安裝 `CarrotCockpit-TW-0.8.6.apk`。既有相同簽章的座艙版可直接覆蓋安裝。套件名稱為 `me.shind0.carrotweb.tw.cockpit`，版本代碼 22。
+1. 將車停妥，更新 [carrot-wip](https://github.com/TonyBinheWu/sunnypilot/tree/carrot-wip) 並重新啟動 C3X／C4。座艙介面從車機的 `/cockpit` 載入，0.8.7 搭配介面 22。車機提供燈光和駐車預覽程式，APK 提供車模，請一併更新。
+2. 在 Android 8.0 以上裝置下載並安裝 `CarrotCockpit-TW-0.8.7.apk`。既有相同簽章的座艙版可直接覆蓋安裝。套件名稱為 `me.shind0.carrotweb.tw.cockpit`，版本代碼 23。
 3. 讓 Android 裝置和車機連到同一個 Wi-Fi 或熱點。開啟「Formosa 座艙」，選擇搜尋到的車機，或輸入車機的區域網路 IP。此版本需要本地連線。
 4. 在「顯示設定」選擇「自動分割」。若要查看駐車模型，選擇「Kia 環車儀表」，並在「顯示與字體」確認車型與車色。
 
 ### 核對下載檔
 
-[對應原始碼](https://github.com/TonyBinheWu/sunnypilot/tree/carrot-cockpit-tw-v0.8.6)
+[對應原始碼](https://github.com/TonyBinheWu/sunnypilot/tree/carrot-cockpit-tw-v0.8.7)
 
-在 Windows 的下載資料夾開啟 PowerShell，執行 `Get-FileHash .\CarrotCockpit-TW-0.8.6.apk -Algorithm SHA256`。輸出的雜湊值應與上方 SHA-256 連結中的檢查碼一致，英文字母大小寫可忽略。
+在 Windows 的下載資料夾開啟 PowerShell，執行 `Get-FileHash .\CarrotCockpit-TW-0.8.7.apk -Algorithm SHA256`。輸出的雜湊值應與上方 SHA-256 連結中的檢查碼一致，英文字母大小寫可忽略。
 
 ## 寬螢幕首頁
 
-0.8.6 APK 沿用 0.8.4 的本車與道路物件模型。縮放鎖定、前景恢復與燈光效果由更新後的車機提供。0.8.0 至 0.8.3 APK 內含先前的 Sorento 模型，請覆蓋安裝 0.8.6。瀏覽器會從更新後的車機取得模型。畫面依 Android 實際提供的視窗排版，1920 × 720 是參考尺寸，原車螢幕解析度不一定等於 App 可用尺寸。
+0.8.7 APK 沿用 0.8.4 的本車與道路物件模型。縮放鎖定、前景恢復與燈光效果由更新後的車機提供。0.8.0 至 0.8.3 APK 內含先前的 Sorento 模型，請覆蓋安裝 0.8.7。瀏覽器會從更新後的車機取得模型。畫面依 Android 實際提供的視窗排版，1920 × 720 是參考尺寸，原車螢幕解析度不一定等於 App 可用尺寸。
 
-- 在「顯示設定」選擇「自動分割」。介面 21 的寬螢幕首頁固定為兩格，左側駕駛視覺約占 54%，右側地圖約占 46%。可用視窗至少 900 × 340 CSS 像素且寬高比至少 3 比 2，或至少 740 × 300 且寬高比至少 2 比 1 時使用此配置。其他尺寸沿用精簡操作列。
+- 在「顯示設定」選擇「自動分割」。介面 22 的寬螢幕首頁固定為兩格，左側駕駛視覺約占 54%，右側地圖約占 46%。可用視窗至少 900 × 340 CSS 像素且寬高比至少 3 比 2，或至少 740 × 300 且寬高比至少 2 比 1 時使用此配置。其他尺寸沿用精簡操作列。
 - 點左上選單，或在地圖下方標題或頁碼區左滑，進入應用程式。右滑返回。車況與胎壓、本機音樂都能從選單開啟。點時鐘或從時鐘下拉可開啟快速控制。單頁模式可從「應用程式 → 快速控制」恢復分割。
 - 點駕駛視覺右下角的放大圖示，或點地圖下方標題放大導航。點左上「縮小」或按返回鍵回到雙格。駐車模型的「＋」「−」只調整車身大小。
 - 寬螢幕所有功能頁與座艙對話框都有「首頁」。從單頁按首頁可暫時恢復分割，原啟動偏好不變。應用程式中的「裝置與 App 更新」保留 Android 原生更新入口。瀏覽器不能執行 APK 更新。
@@ -33,7 +33,7 @@ Formosa 座艙是連接 C3X／C4 的繁體中文 Android App。寬螢幕介面�
 
 ### Android 車盒與 AADisplay
 
-介面 21 的寬螢幕在未指定儀表時預設為「Kia 環車儀表」。曾選過「標準駕駛視覺」的使用者可手動切換。自動分割依照視窗尺寸決定欄數。
+介面 22 的寬螢幕在未指定儀表時預設為「Kia 環車儀表」。曾選過「標準駕駛視覺」的使用者可手動切換。自動分割依照視窗尺寸決定欄數。
 
 在支援的 Android 車盒上可直接安裝 APK。透過 AADisplay 投影時，Android Auto 另保留系統列，請以扣除該區後的可用視窗為準。若 AADisplay 設定內有「投影流暢度模式」，可選「原始畫質」再重新連線，減少縮放造成的模糊。原始畫質的繪圖負載較高，輸出尺寸仍由投影端和車機協商。
 
@@ -91,7 +91,7 @@ Sorento 在縮放鍵旁提供「左前門」。點一下切換到俯視角並打
 | 注音能選字，搜尋卻沒結果 | 選字由本機完成。請再檢查連線與[導航服務設定](../../docs/NAVIGATION_MAPBOX_OSM.zh-TW.md)。 |
 | 看不到駐車動畫 | 確認儀表模式、P 檔和車況更新，並檢查「駐車轉場」是否設定為直接切換。門片預覽需 WebGL 2。 |
 
-0.8.2 已在瀏覽器用本機 WebRTC 動態測試影像驗證暫停後點按、全畫面、縮小與退出，並檢查 Sorento 預覽，實體 Android 車機仍待驗證。以下保留歷次版本的功能與測試紀錄，操作以本頁上方的 0.8.6 說明為準。
+0.8.2 已在瀏覽器用本機 WebRTC 動態測試影像驗證暫停後點按、全畫面、縮小與退出，並檢查 Sorento 預覽，實體 Android 車機仍待驗證。以下保留歷次版本的功能與測試紀錄，操作以本頁上方的 0.8.7 說明為準。
 
 ## 0.7.1 座艙顯示設定
 

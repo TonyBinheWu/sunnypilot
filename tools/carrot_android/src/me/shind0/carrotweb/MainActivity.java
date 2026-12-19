@@ -74,6 +74,7 @@ public final class MainActivity extends Activity {
   private volatile int generation;
   private long started;
   private boolean scanning, choosing, foregroundActivity;
+  private boolean resumeDiscovery;
   private volatile String currentAddress;
   private SharedPreferences preferences;
   private AppUpdater updater;
@@ -227,6 +228,7 @@ public final class MainActivity extends Activity {
   private TextView text(String value,int size) { TextView v = new TextView(this); v.setText(value); v.setTextSize(size); v.setTextColor(foreground); return v; }
   private Button button(String label,View.OnClickListener listener) { Button b = new Button(this); b.setText(label); b.setAllCaps(false); b.setTextColor(accent); b.setOnClickListener(listener); return b; }
   private void stopSearch() {
+    resumeDiscovery = false;
     cancelDeviceReconnect();
     resetVisionHost();
     stopPhoneVoice(); resumePhoneVoice = false;
@@ -333,7 +335,7 @@ public final class MainActivity extends Activity {
   private void startSearch() {
     prepareSearchScreen();
     List<Target> targets = targets();
-    if (targets.isEmpty()) { status.setText(UiText.get("검색할 Wi-Fi를 찾지 못했어요. 연결을 확인하거나 주소를 입력해 주세요.", "No Wi-Fi network found. Check the connection or enter an IP address.")); progress.setVisibility(View.GONE); return; }
+    if (targets.isEmpty()) { resumeDiscovery = true; status.setText(UiText.get("검색할 Wi-Fi를 찾지 못했어요. 연결을 확인하거나 주소를 입력해 주세요.", "No Wi-Fi network found. Check the connection or enter an IP address.")); progress.setVisibility(View.GONE); return; }
     started = SystemClock.elapsedRealtime(); scanning = true; final int token = generation;
     workers = Executors.newFixedThreadPool(32); AtomicInteger cursor = new AtomicInteger();
     for (int w=0;w<32;w++) workers.execute(() -> {
@@ -378,7 +380,7 @@ public final class MainActivity extends Activity {
       DiscoveryPolicy.Decision decision = DiscoveryPolicy.decide(elapsed,found.size());
       if (decision == DiscoveryPolicy.Decision.OPEN_ONLY && !choosing) { openDevice(found.values().iterator().next()); return; }
       if (elapsed >= DiscoveryPolicy.LIMIT_MS) {
-        stopSearch(); status.setText(found.isEmpty() ? UiText.get("1분 동안 기기를 찾지 못했어요. 같은 Wi-Fi인지 확인한 뒤 다시 검색해 주세요.", "No device found within one minute. Check that you are on the same Wi-Fi and search again.") : UiText.get("검색을 마쳤어요. 연결할 기기를 선택해 주세요.", "Search complete. Select a device to connect.")); return;
+        stopSearch(); resumeDiscovery = found.isEmpty(); status.setText(found.isEmpty() ? UiText.get("1분 동안 기기를 찾지 못했어요. 같은 Wi-Fi인지 확인한 뒤 다시 검색해 주세요.", "No device found within one minute. Check that you are on the same Wi-Fi and search again.") : UiText.get("검색을 마쳤어요. 연결할 기기를 선택해 주세요.", "Search complete. Select a device to connect.")); return;
       }
       if (found.size() > 1) { choosing = true; status.setText(found.size()+UiText.get("대를 찾았어요. 연결할 기기를 선택해 주세요. · ", " devices found. Select one. · ")+Math.max(0,(60-elapsed/1000))+UiText.get("초 남음", "s remaining")); }
       else if (elapsed < DiscoveryPolicy.QUICK_MS) status.setText(UiText.get("빠른 검색 · ", "Quick search · ")+Math.max(1,(5-elapsed/1000))+UiText.get("초 · 발견 ", "s · Found ")+found.size()+UiText.get("대", ""));
@@ -417,6 +419,7 @@ public final class MainActivity extends Activity {
     for (String ip : DiscoveryPolicy.targets(self,prefix,preferences.getString("last_address",""))) if (!out.containsKey(ip)) out.put(ip,new Target(ip,probe));
   }
   private void manualAddress() {
+    resumeDiscovery = false;
     boolean resumeScanOnCancel = scanning;
     if (scanning) stopSearch();
     EditText input = new EditText(this);
@@ -568,7 +571,7 @@ public final class MainActivity extends Activity {
               view.evaluateJavascript(onDevicePage(CockpitLayout.SCRIPT), null);
             if (UpdatePolicy.cockpit(getPackageName()) && "/cockpit".equals(Uri.parse(url).getPath())) {
               setVisionImmersive(true);
-              view.evaluateJavascript(onDevicePage("window.CarrotCockpit?.layoutVersion >= 21"), value -> {
+              view.evaluateJavascript(onDevicePage("window.CarrotCockpit?.layoutVersion >= 22"), value -> {
                 if ("false".equals(value) && pageReady && foregroundActivity && url.equals(view.getUrl()))
                   android.widget.Toast.makeText(MainActivity.this,"車機仍提供舊座艙版面。請更新 carrot-wip 車機並重新啟動，才能使用新版操作介面。",android.widget.Toast.LENGTH_LONG).show();
               });
@@ -1076,8 +1079,19 @@ public final class MainActivity extends Activity {
       .setNegativeButton(UiText.get("닫기", "Close"),null).setPositiveButton(UiText.get("설정 열기", "Open settings"),(d,w) -> { try { startActivity(new Intent(Settings.ACTION_VOICE_INPUT_SETTINGS)); } catch (Exception e) { notice(UiText.get("휴대폰 설정에서 기본 디지털 어시스턴트를 선택해 주세요.", "Choose the default digital assistant in your phone settings.")); } }).show();
   }
   private void notice(String message) { new AlertDialog.Builder(this).setMessage(message).setPositiveButton(UiText.get("확인", "OK"),null).show(); }
+  @Override public boolean dispatchTouchEvent(android.view.MotionEvent event) {
+    if (event.getActionMasked() == android.view.MotionEvent.ACTION_DOWN && pageReady && web != null
+        && UpdatePolicy.cockpit(getPackageName())) {
+      web.requestUnbufferedDispatch(event);
+    }
+    return super.dispatchTouchEvent(event);
+  }
   @Override protected void onResume() {
     super.onResume(); foregroundActivity = true; if (diagnostics!=null) diagnostics.resume(); if (speechSetup!=null) speechSetup.resume(); if (web!=null) web.onResume(); if (updater!=null) updater.resume();
+    // A reused projection task can return after Android stopped its discovery.
+    // Only restart an interrupted or empty search, never a manual stop or a selection.
+    if (checkAfterBackground && resumeDiscovery && !scanning && !choosing && currentAddress == null
+        && found.isEmpty() && UpdatePolicy.cockpit(getPackageName())) startSearch();
     cockpitLifecycle("resume");
     if(web!=null)web.setKeepScreenOn(pageReady && UpdatePolicy.cockpit(getPackageName()));
     if(pageLoadFailed)showDeviceConnectionFailure();
@@ -1101,7 +1115,7 @@ public final class MainActivity extends Activity {
   @Override protected void onPause() { cancelDeviceReconnect(); if(web!=null)web.setKeepScreenOn(false); cockpitLifecycle("pause"); foregroundActivity = false; if (diagnostics!=null) diagnostics.pause(); resetVisionHost(); if (phoneVoice!=null) phoneVoice.resetSupport(); if (speechSetup!=null) speechSetup.pause(); stopPhoneVoice(); if(welcome!=null)welcome.cancel(); ui.removeCallbacks(tryAutoVoice); cancelVoiceCheck(); super.onPause(); }
   // A visible secondary display can accept a Live View tap after onPause.
   // Suspend again when it actually leaves the screen.
-  @Override protected void onStop() { cockpitLifecycle("pause"); checkAfterBackground=true; if (scanning) { stopSearch(); if (status!=null) status.setText(UiText.get("검색이 중단됐어요. 다시 검색을 눌러 주세요.", "Search paused. Tap Search again.")); } super.onStop(); }
+  @Override protected void onStop() { cockpitLifecycle("pause"); checkAfterBackground=true; if (scanning) { stopSearch(); resumeDiscovery = found.isEmpty() && !choosing; if (status!=null) status.setText(UiText.get("검색이 중단됐어요. 다시 검색을 눌러 주세요.", "Search paused. Tap Search again.")); } super.onStop(); }
   @Override public void onBackPressed() {
     if (visionFullscreen != null) { leaveVisionView(); return; }
     if (UpdatePolicy.cockpit(getPackageName()) && pageReady && web != null && web.getUrl() != null
