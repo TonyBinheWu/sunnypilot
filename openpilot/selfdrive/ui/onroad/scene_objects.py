@@ -369,7 +369,7 @@ class Lens:
     self.tracker = SceneMotion()
     self.flow = CrossingFlow()
 
-  def capture(self, sm, occupancy, *, signal_only=False):
+  def capture(self, sm, occupancy, *, signal_only=False, depth_only=False):
     client = self.client
     if not client.is_connected():
       if time.monotonic() < self.next_connect:
@@ -397,15 +397,17 @@ class Lens:
         and (cs.gearShifter == 'drive' or (cs.standstill and abs(cs.vEgo) < .1))
         and pose.inputsOK and pose.sensorsOK and pose.posenetOK and pose.angularVelocityDevice.valid):
       ego = cs.vEgo, pose.angularVelocityDevice.z
+    if self.name == 'road' and not signal_only:
+      if inverse is None:
+        occupancy.invalidate()
+      elif depth_only or not getattr(occupancy, 'between_detections', False):
+        occupancy.offer(buf, stamp, boot_eof, inverse, calib[-1], focal, resized_bgr, frame_id=frame, motion=ego)
+    if depth_only:
+      return None
     image = resized_bgr(buf, *preview_size(*size))
     source = CameraPixels.capture(buf, frame, boot_eof) if not signal_only and self.subtypes and not self.subtypes.disabled else None
     if buf.frame_id != frame:
       return None
-    if self.name == 'road' and not signal_only:
-      if inverse is None:
-        occupancy.invalidate()
-      else:
-        occupancy.offer(buf, stamp, boot_eof, inverse, calib[-1], focal, resized_bgr, frame_id=frame, motion=ego)
     return LensFrame(self.name, frame, boot_eof, stamp, image, size, inverse, calib, focal, ego, source, standstill=stopped)
 
   def signal_sample(self, frame, sm, occupancy):
@@ -597,6 +599,10 @@ class SceneCpuBudget:
     self.compact = compact
     self.resume_after = 0.
 
+  def spare(self, usage, sample_time, now):
+    return bool(self.cores and max(self.cores) < len(usage) and 0 <= now-sample_time < 1.5
+                and sum(100-usage[c] for c in self.cores) > 50)
+
   def available(self, usage, sample_time, now):
     # hardwared samples CPU at 2 Hz. Check the cores this worker can actually use.
     if not self.cores or max(self.cores) >= len(usage) or not 0 <= now - sample_time < 1.5:
@@ -681,10 +687,21 @@ def main():
       occupancy.admitted = admission.update(time.monotonic(), sm.logMonoTime['modelV2'] * 1e-9, primary)
       if not occupancy.admitted:
         occupancy.invalidate()
+    # A slow detector already has a cooldown. Sample a new ROAD frame in
+    # that quiet interval instead of competing for CPU on the same image.
+    if (compact and occupancy.between_detections and occupancy.enabled and occupancy.admitted
+        and occupancy.job is None and started >= occupancy.next_frame
+        and budget is not None and budget.resume_after > started
+        and sm.valid['deviceState'] and budget.spare(sm['deviceState'].cpuUsagePercent,
+                                                   sm.logMonoTime['deviceState'] * 1e-9, time.monotonic())):
+      lenses[0].capture(sm, occupancy, depth_only=True)
     observations = []
     paired_wide = None
     backends = {}
     for _ in lenses:
+      if (compact and occupancy.between_detections and occupancy.enabled and occupancy.admitted
+          and occupancy.job is not None and not occupancy.job.done() and started < occupancy.yield_until):
+        break
       if budget is not None:
         sm.update(0)
         if preview is not None and preview.pool is not None:
@@ -722,7 +739,10 @@ def main():
       observations.append((frame, tracks, unplaced))
       backends[frame.name] = getattr(detector, 'last_backend', 'unknown')
       if budget is not None:
-        budget.completed(backends[frame.name], inference_start, time.monotonic())
+        finished = time.monotonic()
+        budget.completed(backends[frame.name], inference_start, finished)
+        if compact:
+          occupancy.between_detections = budget.resume_after > finished
       detector_pub.send('sceneDetectorFrame', detector_observation(frame, backends[frame.name], len(tracks)))
       packet = combine(observations)
       packet['detectorBackends'] = {name: backends[name] for name in packet['sources']}

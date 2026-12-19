@@ -87,6 +87,8 @@ class SceneOccupancy:
     self.generation = 0
     self.last_calibration = None
     self.published = False
+    self.yield_until = 0.
+    self.between_detections = False
     self.admitted = True
     self.lock = Lock()
 
@@ -141,7 +143,8 @@ class SceneOccupancy:
     if self.pool is None:
       from concurrent.futures import ThreadPoolExecutor
       self.pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix='scene-occupancy')
-    self.next_frame = stamp + (1.5 if self.idle_cores else .45)
+    self.yield_until = stamp + MAX_AGE if self.between_detections and self.session is not None else 0.
+    self.next_frame = stamp + (2.5 if self.idle_cores else .45)
     self.job = self.pool.submit(self.infer, bgr, inverse, height, roi, stamp, boot_eof, self.generation, frame_id, motion)
 
   def infer(self, bgr, inverse, height, roi, stamp, boot_eof, generation, frame_id=-1, motion=None):
@@ -158,7 +161,7 @@ class SceneOccupancy:
         if not verify_model(MODEL):
           raise ValueError('Occupancy model integrity')
       options = ort.SessionOptions()
-      options.intra_op_num_threads = min(3, len(self.idle_cores)) if self.idle_cores else 1
+      options.intra_op_num_threads = min(4, len(self.idle_cores)) if self.idle_cores else 1
       if self.idle_cores:
         options.add_session_config_entry('session.dynamic_block_base', '4')
       options.inter_op_num_threads = 1

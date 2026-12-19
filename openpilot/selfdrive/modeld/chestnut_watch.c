@@ -33,6 +33,7 @@ static pthread_mutex_t mutex = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t changed, wake_monitor, sampled;
 static int early, sampling;
 static int64_t upload_poll_until;
+static int64_t sample_started, upload_started;
 static int64_t stamp, deadline;
 static int voltage, current, lock_fd;
 static void *bridge;
@@ -59,7 +60,13 @@ static void stop_worker(const char *reason, int64_t elapsed) {
     }
     close(fd);
   }
-  dprintf(2, "Chestnut watchdog: %s (%lld us)\n", reason, (long long)(elapsed / 1000));
+  if (!strcmp(reason, "deadline overrun")) {
+    // Only the supervisor uses this reason and holds mutex.
+    dprintf(2, "Chestnut watchdog: %s (%lld us) poll_start_after_upload_us=%lld\n", reason, (long long)(elapsed / 1000),
+            upload_started ? (long long)((sample_started - upload_started) / 1000) : -1LL);
+  } else {
+    dprintf(2, "Chestnut watchdog: %s (%lld us)\n", reason, (long long)(elapsed / 1000));
+  }
   _exit(78);
 }
 
@@ -81,6 +88,7 @@ static void arm(int64_t until) {
   pthread_mutex_lock(&mutex);
   deadline = until;
   sampling = 1;
+  sample_started = now_ns();
   pthread_cond_signal(&changed);
   pthread_mutex_unlock(&mutex);
 }
@@ -170,7 +178,8 @@ static void *monitor(void *unused) {
     // change the independent supervisor's transfer/dead-man deadlines.
     pthread_mutex_lock(&mutex);
     // 20 + 20 ms lined up with ~40 ms AMD readback on a 50 ms frame.
-    // During uploads poll earlier at +16, +32 and +48 ms. Keep the original
+    // Advance two polls to +16 and +32 ms. Let the next frame request a
+    // fresh sample before upload rather than polling at +48 ms. Keep the
     // idle period, independent supervisor, sample deadline and gap limit.
     int64_t next = stamp + (stamp < upload_poll_until ? 16000000LL : 20000000LL);
     struct timespec until = {next / 1000000000, next % 1000000000};
@@ -190,7 +199,8 @@ int chestnut_before_upload(void) {
   pthread_mutex_lock(&mutex);
   int64_t now = now_ns(), previous = stamp;
   if (!previous || now < previous || now - previous >= gap_ms * 1000000LL) stop_worker("stale before upload", 0);
-  upload_poll_until = now + 50000000LL;
+  upload_started = now;
+  upload_poll_until = now + 25000000LL;
   if (now - previous >= 2000000LL) {
     early = 1;
     pthread_cond_signal(&wake_monitor);
