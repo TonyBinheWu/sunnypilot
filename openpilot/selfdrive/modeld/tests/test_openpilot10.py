@@ -380,6 +380,9 @@ if test=='ok':assert len(polls)>=count+4
 a,b=c.c_int(),c.c_int()
 assert lib.chestnut_latest(c.byref(a),c.byref(b))==1
 assert (a.value,b.value)==(12500,2200)
+peaks=[c.c_int(-1) for _ in range(3)]
+lib.chestnut_peaks(*(c.byref(t) for t in peaks))
+assert all(0<=t.value<5000 for t in peaks),peaks
 read=c.PYFUNCTYPE(c.c_int,c.POINTER(c.c_int),c.POINTER(c.c_int))(('chestnut_checked_latest',lib))
 assert read(c.byref(a),c.byref(b))==1
 assert (a.value,b.value)==(12500,2200)
@@ -399,7 +402,7 @@ os._exit(0)
       if case in expected:
         assert reason == expected[case]
     if case == 'delay':
-      assert b'deadline overrun' in proc.stderr
+      assert b'deadline overrun' in proc.stderr and b'ep0_us=' in proc.stderr and b'returned=0' in proc.stderr
 
 
 def test_springbok_sends_warp_and_rotates_histories(monkeypatch):

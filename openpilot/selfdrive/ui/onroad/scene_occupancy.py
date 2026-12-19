@@ -80,7 +80,10 @@ def idle_depth_worker(cores):
 
 class SceneOccupancy:
   def __init__(self, *, idle_cores=()):
-    self.idle_cores = frozenset(idle_cores) & {0, 1, 2, 3, 4}
+    # On C4 both USB controllers and UFS deliver interrupts to CPU0.
+    # Leave that CPU out of the optional pool whenever there is a choice.
+    allowed = frozenset(idle_cores) & {0, 1, 2, 3, 4}
+    self.idle_cores = (allowed - {0}) or allowed
     self.pool = self.job = self.session = None
     self.next_settings = self.next_frame = 0.
     self.enabled = False

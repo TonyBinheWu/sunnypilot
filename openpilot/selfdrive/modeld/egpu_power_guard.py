@@ -381,6 +381,10 @@ class NativeBridgeWatchdog:
     reader = ctypes.PYFUNCTYPE(ctypes.c_int, ctypes.POINTER(ctypes.c_int), ctypes.POINTER(ctypes.c_int))
     # CDLL releases the GIL while waiting for the native USB monitor.
     self.before_upload = getattr(self.lib, 'chestnut_before_upload', None)
+    self._peaks = getattr(self.lib, 'chestnut_peaks', None)
+    if self._peaks is not None:
+      self._peaks.argtypes = [ctypes.POINTER(ctypes.c_int)] * 3
+      self._peaks.restype = None
     self._checked = hasattr(self.lib, 'chestnut_checked_latest')
     self._snapshot = reader(('chestnut_checked_latest' if self._checked else 'chestnut_latest', self.lib))
     self._mv, self._ma = ctypes.c_int(), ctypes.c_int()
@@ -393,6 +397,13 @@ class NativeBridgeWatchdog:
       if time.monotonic() >= deadline:
         raise PowerFault('watchdog startup timeout')
       time.sleep(.0005)
+
+  def timing_peaks(self):
+    if self._peaks is None:
+      return {}
+    wake, lock, ep0 = ctypes.c_int(), ctypes.c_int(), ctypes.c_int()
+    self._peaks(ctypes.byref(wake), ctypes.byref(lock), ctypes.byref(ep0))
+    return dict(wake_us=wake.value, lock_us=lock.value, ep0_us=ep0.value)
 
   def _read(self):
     status = self._snapshot(*self._args)
@@ -558,6 +569,7 @@ def attach(device, cap, *, expected_direct=None):
       guard = PowerGuard(cap, monitor.latest, read_cap, lower_cap, metrics=lambda: smu_metrics(smu), direct=direct)
       if expected_direct is not None:
         guard.before_upload = monitor.before_upload
+        guard.timing_peaks = getattr(monitor, "timing_peaks", None)
       guard.link_mbps = link.speed_mbps
       if expected_direct is None:
         threading.Thread(target=monitor.run, name='chestnut-power', daemon=True).start()

@@ -48,6 +48,8 @@ class GpuWorkload:
           value = self.guard.last.get(key)
           if type(value) in (int, float):
             row[key] = value
+        if callable(peaks := getattr(self.guard, "timing_peaks", None)):
+          row.update(peaks())
       tmp = self.path.with_suffix(f".{os.getpid()}.tmp")
       tmp.write_text(json.dumps(row))
       tmp.replace(self.path)

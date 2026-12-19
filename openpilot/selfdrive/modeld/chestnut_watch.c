@@ -8,6 +8,7 @@
 #include <fcntl.h>
 #include <pthread.h>
 #include <stdint.h>
+#include <stdatomic.h>
 #include <linux/usbdevice_fs.h>
 #include <sys/ioctl.h>
 #include <stdio.h>
@@ -29,7 +30,10 @@ int chestnut_status(void *handle, uint8_t type, uint8_t request, uint16_t value,
   return ioctl((int)(intptr_t)handle, USBDEVFS_CONTROL, &status);
 }
 
-static pthread_mutex_t mutex = PTHREAD_MUTEX_INITIALIZER;
+static pthread_mutex_t mutex;
+// Timestamps are diagnostics only. The timer must never wait on the USB thread.
+static _Atomic int64_t transfer_start, transfer_end;
+static int64_t wake_peak, lock_peak, ep0_peak;
 static pthread_cond_t changed, wake_monitor, sampled;
 static int early, sampling;
 static int64_t upload_poll_until;
@@ -60,10 +64,14 @@ static void stop_worker(const char *reason, int64_t elapsed) {
     }
     close(fd);
   }
-  if (!strcmp(reason, "deadline overrun")) {
-    // Only the supervisor uses this reason and holds mutex.
-    dprintf(2, "Chestnut watchdog: %s (%lld us) poll_start_after_upload_us=%lld\n", reason, (long long)(elapsed / 1000),
-            upload_started ? (long long)((sample_started - upload_started) / 1000) : -1LL);
+  if (!strcmp(reason, "deadline overrun") || !strcmp(reason, "pre-upload timeout")) {
+    // Both callers hold mutex. -1 means the stage has not yet started.
+    int64_t now = now_ns(), done = transfer_end, begin = transfer_start;
+    dprintf(2, "Chestnut watchdog: %s (%lld us) sampling=%d poll_after_upload_us=%lld lock_us=%lld ep0_us=%lld returned=%d\n",
+            reason, (long long)(elapsed / 1000), sampling,
+            sampling && upload_started ? (long long)((sample_started - upload_started) / 1000) : -1LL,
+            sampling ? (long long)(((begin ? begin : now) - sample_started) / 1000) : -1LL,
+            sampling && begin ? (long long)(((done ? done : now) - begin) / 1000) : -1LL, sampling && done != 0);
   } else {
     dprintf(2, "Chestnut watchdog: %s (%lld us)\n", reason, (long long)(elapsed / 1000));
   }
@@ -84,11 +92,12 @@ static void schedule_watch(int priority) {
       pthread_setschedparam(pthread_self(), SCHED_RR, &param)) stop_worker("watchdog scheduling", 0);
 }
 
-static void arm(int64_t until) {
+static void arm(int64_t start, int64_t until) {
   pthread_mutex_lock(&mutex);
   deadline = until;
   sampling = 1;
-  sample_started = now_ns();
+  sample_started = start;
+  transfer_start = transfer_end = 0;
   pthread_cond_signal(&changed);
   pthread_mutex_unlock(&mutex);
 }
@@ -118,7 +127,7 @@ static const char *poll_bridge(int64_t *elapsed) {
   if (start < 0 || (stamp && start - stamp >= gap_ms * 1000000LL)) return "sample gap";
   int64_t limit = start + timeout_ms * 1000000LL;
   if (stamp && stamp + gap_ms * 1000000LL < limit) limit = stamp + gap_ms * 1000000LL;
-  arm(limit);
+  arm(start, limit);
   // Bulk transfers briefly own the same bus. Allow at most 1 ms of the
   // already armed sample budget for contention. Never spin at RT priority,
   // block in flock, extend the deadline, or reuse the previous measurement.
@@ -142,12 +151,15 @@ static const char *poll_bridge(int64_t *elapsed) {
     if (flock(lock_fd, LOCK_UN)) return "bus unlock";
     return acquired < start || acquired >= limit ? "late sample" : "bus busy";
   }
+  transfer_start = acquired;
   int n = transfer(bridge, 0xc0, 0xc0, 0, 0, data, sizeof(data), timeout_ms);
+  int64_t returned = now_ns();
+  transfer_end = returned;
   if (flock(lock_fd, LOCK_UN)) return "bus unlock";
   int64_t end = now_ns();
   *elapsed = end - start;
   if (n < 5 || n > 8) return "USB status";
-  if (end < acquired || *elapsed >= timeout_ms * 1000000LL) return "late sample";
+  if (returned < acquired || end < returned || *elapsed >= timeout_ms * 1000000LL) return "late sample";
   if (stamp && (start < stamp || end - stamp >= gap_ms * 1000000LL)) return "sample gap";
   if (!access(trip_path, F_OK) || errno != ENOENT) return "latched";
   int mv = data[0] | (data[1] << 8);
@@ -155,6 +167,9 @@ static const char *poll_bridge(int64_t *elapsed) {
   if (data[4] || mv < min_mv || mv > 16000 || ma <= 0) return "supply fault";
   if ((mv < 12000 ? 12000 : mv) * ma >= cutoff_uw) return "input reserve";
   pthread_mutex_lock(&mutex);
+  if (early && start - upload_started > wake_peak) wake_peak = start - upload_started;
+  if (acquired - start > lock_peak) lock_peak = acquired - start;
+  if (returned - acquired > ep0_peak) ep0_peak = returned - acquired;
   deadline = start + gap_ms * 1000000LL;
   sampling = 0;
   pthread_cond_signal(&changed);
@@ -216,6 +231,15 @@ int chestnut_before_upload(void) {
   return 1;
 }
 
+// Lifetime maxima for the owner only. No USB transactions or logging on the timing path.
+void chestnut_peaks(int *wake_us, int *lock_us, int *ep0_us) {
+  pthread_mutex_lock(&mutex);
+  *wake_us = (int)(wake_peak / 1000);
+  *lock_us = (int)(lock_peak / 1000);
+  *ep0_us = (int)(ep0_peak / 1000);
+  pthread_mutex_unlock(&mutex);
+}
+
 int chestnut_latest(int *mv, int *ma) {
   pthread_mutex_lock(&mutex);
   int64_t start = stamp;
@@ -248,6 +272,12 @@ int chestnut_start(void *handle, transfer_fn fn, const char *bus, const char *tr
   cutoff_uw = limit_uw;
   timeout_ms = timeout;
   gap_ms = gap;
+  // A lower-priority snapshot reader or poller must not hold up the
+  // deadline thread or a FIFO model worker behind unrelated work.
+  pthread_mutexattr_t ma;
+  if (pthread_mutexattr_init(&ma) || pthread_mutexattr_setprotocol(&ma, PTHREAD_PRIO_INHERIT) ||
+      pthread_mutex_init(&mutex, &ma)) return -1;
+  pthread_mutexattr_destroy(&ma);
   pthread_condattr_t attr;
   if (pthread_condattr_init(&attr) || pthread_condattr_setclock(&attr, CLOCK_MONOTONIC) ||
       pthread_cond_init(&wake_monitor, &attr) || pthread_cond_init(&sampled, &attr) ||

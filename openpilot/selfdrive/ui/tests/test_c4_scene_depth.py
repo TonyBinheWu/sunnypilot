@@ -84,11 +84,12 @@ def test_ground_never_supplies_object_depth_or_overrides_conflicting_raised_retu
 def test_c4_limits_idle_pool_to_authorized_cores_and_verifies_scheduler(monkeypatch):
   calls = []
   worker = occ.SceneOccupancy(idle_cores={0, 1, 4, 5, 6, 7})
-  assert worker.idle_cores == {0, 1, 4}
+  assert worker.idle_cores == {1, 4}
+  assert occ.SceneOccupancy(idle_cores={0}).idle_cores == {0}
   assert not occ.SceneOccupancy().idle_cores
   cpu = NS(SCHED_IDLE=5, sched_param=int, sched_setscheduler=lambda *args: calls.append(args),
            sched_setaffinity=lambda *args: calls.append(args), sched_getscheduler=lambda pid: 5,
-           sched_getaffinity=lambda pid: {0, 1, 4})
+           sched_getaffinity=lambda pid: {1, 4})
   monkeypatch.setattr(occ, 'os', cpu)
   occ.idle_depth_worker(worker.idle_cores)
   assert calls == [(0, 5, 0), (0, worker.idle_cores)]
