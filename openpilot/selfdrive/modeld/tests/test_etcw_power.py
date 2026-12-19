@@ -102,6 +102,22 @@ def test_guard_before_driver_and_after_checksum(worker, key, supply, monkeypatch
   assert events == ['owner', 'owner']
 
 
+@pytest.mark.parametrize('rates,expected', [([500, 3000], 1000), ([500, 900], 900), ([], None), ([1200], None), ([0], None)])
+def test_lat2v3_only_lowers_graphics_ceiling(rates, expected):
+  smu = SimpleNamespace(smu_mod=SimpleNamespace(PPCLK_GFXCLK=2, PPSMC_MSG_SetSoftMaxByFreq=11),
+                        read_clocks=Mock(return_value={2: rates}), _send_msg=Mock())
+  device = SimpleNamespace(arch='gfx1200', iface=SimpleNamespace(dev_impl=SimpleNamespace(smu=smu)))
+  monitor = SimpleNamespace(check=Mock(), cap=74)
+  if expected is None:
+    with pytest.raises(guard.PowerFault):
+      guard.limit_lat2v3_boost(device, monitor)
+    smu._send_msg.assert_not_called()
+  else:
+    guard.limit_lat2v3_boost(device, monitor)
+    smu._send_msg.assert_called_once_with(11, (2 << 16) | expected, timeout=20)
+    assert monitor.check.call_count == 2
+
+
 def test_fp32_startup_keeps_stock_supply_and_input_trip(supply):
   cap, profile = guard.configure_etcw_load(lat2v3=True)
   assert (cap, profile, os.environ['AM_POWER_LIMIT']) == (74, guard.Supply.STOCK, '74')
