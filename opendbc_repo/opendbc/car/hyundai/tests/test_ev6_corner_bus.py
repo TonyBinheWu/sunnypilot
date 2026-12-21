@@ -16,14 +16,73 @@ class TestEV6CornerBus(unittest.TestCase):
     frames = [(addr, bytes(size), bus) for bus, addresses, size in sources for addr in addresses]
     return self.parser.update([(self.time, frames)])
 
-  def test_prefer_acan_for_simultaneous_complete_scans(self):
-    for _ in range(5):
-      self.scan([(2, self.addresses, 32), (0, self.addresses, 32)])
-    self.assertEqual(self.parser.bus, 0)
+  def test_overlapping_startup_waits_for_one_stable_receiver(self):
+    for source, other in [(2, 0), (0, 2)]:
+      with self.subTest(source=source):
+        self.parser = EV6Corner180Parser([(addr, 33) for addr in self.addresses], (0, 2))
+        for _ in range(40):
+          self.assertFalse(self.scan([(source, self.addresses, 32), (other, self.addresses, 32)]))
+          self.assertFalse(self.parser.selected)
+          self.assertFalse(self.parser.can_valid)
+        # A brief gap in a mirrored stream is insufficient to establish ownership.
+        for _ in range(7):
+          self.scan([(other, self.addresses, 32)])
+        self.assertFalse(self.parser.selected)
+        for _ in range(20):
+          self.scan([(source, self.addresses, 32), (other + 128, self.addresses, 32)])
+        self.assertTrue(self.parser.can_valid)
+        self.assertEqual(self.parser.bus, source)
+
+  def test_temporary_acan_only_then_cam(self):
+    for _ in range(4):
+      self.scan([(0, self.addresses, 32)])
+    self.assertFalse(self.parser.selected)
+    for _ in range(20):
+      self.scan([(2, self.addresses, 32)])
+    self.assertEqual(self.parser.bus, 2)
     self.assertTrue(self.parser.can_valid)
 
-  def test_select_cam_then_preserve_loss_detection(self):
+  def test_staggered_mirrors_in_one_batch_do_not_lock(self):
+    packets = []
+    for i in range(30):
+      for offset, bus in [(0, 0), (8_000_000, 2)]:
+        packets.append((self.time + i * 30_000_000 + offset, [(addr, bytes(32), bus) for addr in self.addresses]))
+    self.assertFalse(self.parser.update(packets))
+    self.assertFalse(self.parser.selected)
+    self.assertFalse(self.parser.dat)
+
+  def test_unique_fingerprint_still_qualifies_in_three_scans(self):
+    self.parser = EV6Corner180Parser([(addr, 33) for addr in self.addresses], (2,))
+    for i in range(3):
+      self.scan([(0, self.addresses, 32), (2, self.addresses, 32)])
+      self.assertEqual(self.parser.can_valid, i == 2)
+    self.assertEqual(self.parser.bus, 2)
+
+  def test_split_scan_waits_for_all_five_decoded_messages(self):
+    self.parser = EV6Corner180Parser([(addr, 33) for addr in self.addresses], (2,))
+    for _ in range(2):
+      self.scan([(2, self.addresses, 32)])
+    self.scan([(2, self.addresses[:-1], 32)])
+    self.scan([(2, [0x184], 32)], period=5_000_000)
+    self.assertTrue(self.parser.selected)
+    self.assertFalse(self.parser.can_valid)
+    self.scan([(2, self.addresses[:-1], 32)], period=25_000_000)
+    self.assertTrue(self.parser.can_valid)
+
+  def test_gap_cannot_finish_previous_settling_window(self):
+    for _ in range(10):
+      self.scan([(0, self.addresses, 32)])
+    self.scan([(0, self.addresses, 32)], period=400_000_000)
     for _ in range(4):
+      self.scan([(0, self.addresses, 32)])
+    self.assertFalse(self.parser.selected)
+    for _ in range(20):
+      self.scan([(2, self.addresses, 32)])
+    self.assertTrue(self.parser.can_valid)
+    self.assertEqual(self.parser.bus, 2)
+
+  def test_select_cam_then_preserve_loss_detection(self):
+    for _ in range(20):
       self.scan([(0, [0x180], 8), (2, self.addresses, 32)])
     self.assertTrue(self.parser.can_valid)
     self.assertEqual(self.parser.bus, 2)
@@ -97,7 +156,7 @@ class TestEV6HarnessRouting(unittest.TestCase):
     parser = self.make_parser(1, [2], extra={0: {0x180: 8}})
     self.assertEqual(set(parser.histories), {2})
 
-  def test_two_complete_buses_keep_original_qualification(self):
+  def test_two_complete_buses_start_unqualified(self):
     parser = self.make_parser(1, [0, 2])
     self.assertEqual(set(parser.histories), {0, 2})
     self.assertFalse(parser.can_valid)

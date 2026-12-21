@@ -8,18 +8,43 @@ from opendbc.car.hyundai import hyundaicanfd, radar_interface
 from opendbc.car.hyundai.values import CAR, HyundaiExtFlags, HyundaiFlags
 
 
-def make_radar(monkeypatch, *, longitudinal=True, camera=False, mode=1):
+def make_radar(monkeypatch, *, longitudinal=True, camera=False, mode=1, corner=False):
   class Settings:
     def get_int(self, key):
-      return {'EnableRadarTracks': mode, 'HyundaiCameraSCC': int(camera)}.get(key, 0)
+      return {'EnableRadarTracks': mode, 'HyundaiCameraSCC': int(camera), 'EnableCornerRadar': 2 if corner else 0}.get(key, 0)
 
   monkeypatch.setattr(radar_interface, 'Params', Settings)
   monkeypatch.setattr(hyundaicanfd, 'Params', Settings)
   cp = structs.CarParams(carFingerprint=str(CAR.KIA_EV6),
     flags=int(HyundaiFlags.CANFD | HyundaiFlags.CANFD_HDA2 | (HyundaiFlags.CAMERA_SCC if camera else 0)),
-    extFlags=int(HyundaiExtFlags.RADAR_GROUP1), radarUnavailable=False,
+    extFlags=int(HyundaiExtFlags.RADAR_GROUP1 | (HyundaiExtFlags.CORNER_RADAR_OBJECTS_180 if corner else 0)), radarUnavailable=False,
     openpilotLongitudinalControl=longitudinal, safetyConfigs=[{}])
   return radar_interface.RadarInterface(cp)
+
+
+def test_ev6_mirrored_startup_then_cam_then_loss(monkeypatch):
+  radar = make_radar(monkeypatch, corner=True)
+  packer = CANPacker('hyundai_canfd_radar_generated')
+  front = [packer.make_can_msg(f'RADAR_TRACK_{addr:x}', 0, {}) for addr in range(0x210, 0x220)]
+  started = time.monotonic_ns()
+  reports = {}
+  for tick in range(300):
+    frames = list(front) if tick % 5 == 0 else []
+    if tick % 3 == 0:
+      buses = (0, 2) if tick < 60 else (2,) if tick < 180 else (0,)
+      frames.extend((addr, bytes(32), bus) for bus in buses for addr in range(0x180, 0x185))
+    result = radar.update([(started + tick * 10_000_000, frames)])
+    if result is not None:
+      reports[tick] = result
+
+  assert list(reports) == list(range(0, 300, 5))
+  assert radar.rcp_corner_objects_180.bus == 2
+  for tick, result in reports.items():
+    if tick < 60 or tick >= 250:
+      assert result.errors.canError and not result.cornerScanMonoTime
+    elif 110 <= tick < 180:
+      assert not result.errors.canError
+      assert result.cornerScanMonoTime == started + (tick - tick % 3) * 10_000_000
 
 
 @pytest.mark.parametrize('mode', [1, 2, 3])

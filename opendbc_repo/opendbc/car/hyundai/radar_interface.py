@@ -248,10 +248,40 @@ class EV6Corner180Parser(CANParser):
     super().__init__(CORNER_OBJECT_180_DBC, messages, buses[0])
     self.histories = {bus: {} for bus in buses}
     self.selected = False
+    self._sole_bus = None
+    self._sole_since = 0
+    # With an ambiguous fingerprint, allow a full CAN watchdog interval for
+    # mirrored startup traffic to separate. A unique fingerprint needs no delay.
+    self._settle_ns = max(s.timeout_threshold for s in self.message_states.values()) if len(buses) > 1 else 0
 
   @property
   def can_valid(self):
-    return self.selected and super().can_valid
+    return self.selected and len(self.dat) == CORNER_OBJECT_180_MSG_COUNT and super().can_valid
+
+  def _qualify(self, timestamp, matching):
+    for addr, _, src in matching:
+      history = self.histories[src]
+      previous, count = history.get(addr, (0, 0))
+      if previous != timestamp:
+        # 33 Hz nominal. Reject bursts, replays and stale partial scans.
+        history[addr] = (timestamp, count + 1 if 15_000_000 <= timestamp - previous <= 55_000_000 else 1)
+
+    # Count even a newly arriving complete family as competition. Never use
+    # iteration order to decide which side of the harness owns the frames.
+    active = [bus for bus, history in self.histories.items()
+              if len(history) == CORNER_OBJECT_180_MSG_COUNT and
+              all(0 <= timestamp - last <= 55_000_000 for last, _ in history.values())]
+    if len(active) != 1 or any(count < 3 for _, count in self.histories[active[0]].values()):
+      self._sole_bus = None
+      return
+
+    bus = active[0]
+    if bus != self._sole_bus:
+      self._sole_bus, self._sole_since = bus, timestamp
+    if timestamp - self._sole_since >= self._settle_ns and any(src == bus for _, _, src in matching):
+      self.bus = bus
+      self.selected = True
+      carlog.info("EV6 corner 0x180 qualified RX bus %d, startup candidates %s", bus, tuple(self.histories))
 
   def update(self, strings, sendcan=False):
     if strings and not isinstance(strings[0], (list, tuple)):
@@ -261,19 +291,7 @@ class EV6Corner180Parser(CANParser):
       matching = [(addr, data, src) for addr, data, src in frames
                   if addr in self.message_states and len(data) == 32 and src in self.histories]
       if not self.selected:
-        for addr, _, src in matching:
-          history = self.histories[src]
-          previous, count = history.get(addr, (0, 0))
-          if previous != timestamp:
-            # 33 Hz nominal. Reject bursts, replays and stale partial scans.
-            history[addr] = (timestamp, count + 1 if 15_000_000 <= timestamp - previous <= 55_000_000 else 1)
-        for bus, history in self.histories.items():
-          if len(history) == CORNER_OBJECT_180_MSG_COUNT and all(
-              count >= 3 and 0 <= timestamp - last <= 55_000_000 for last, count in history.values()):
-            self.bus = bus
-            self.selected = True
-            carlog.info("EV6 corner 0x180 qualified RX bus %d, startup candidates %s", bus, tuple(self.histories))
-            break
+        self._qualify(timestamp, matching)
       if self.selected:
         batches.append((timestamp, matching))
     return super().update(batches, sendcan) if batches else set()
