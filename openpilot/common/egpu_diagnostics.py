@@ -18,7 +18,7 @@ MARKER = '\n===== EGPU DIAGNOSTICS v1 =====\n'
 WATCHDOG_TRIP = Path('/dev/shm/carrot-chestnut-power-trip')
 WATCHDOG_REASONS = ('bus busy', 'bus lock', 'bus unlock', 'USB status', 'supply fault', 'input reserve',
                     'deadline overrun', 'sample gap', 'late sample', 'late snapshot', 'pre-upload timeout', 'stale before upload',
-                    'watchdog scheduling', 'poll clock', 'upload clock', 'clock failure',
+                    'watchdog scheduling', 'latched', 'latch watch', 'poll clock', 'upload clock', 'clock failure',
                     'Panda voltage', 'bridge voltage', 'bridge budget', 'stale bridge', 'SMU limit', 'PPT mismatch', 'late check', 'guard fault')
 
 

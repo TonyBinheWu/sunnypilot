@@ -333,6 +333,22 @@ def test_native_bridge_watchdog(tmp_path):
 #include <sys/file.h>
 #include <unistd.h>
 #include <pthread.h>
+#include <sys/stat.h>
+#include <sys/inotify.h>
+int __real_lstat(const char *path, struct stat *buf);
+int __wrap_lstat(const char *path, struct stat *buf) {
+  if (gettid() != getpid() && !strcmp(getenv("COLLISION"), "lookup_pause")) usleep(40000);
+  return __real_lstat(path, buf);
+}
+ssize_t __real_read(int fd, void *buf, size_t len);
+ssize_t __wrap_read(int fd, void *buf, size_t len) {
+  if (!strcmp(getenv("COLLISION"), "overflow")) {
+    struct inotify_event val = {.wd = -1, .mask = IN_Q_OVERFLOW};
+    memcpy(buf, &val, sizeof(val));
+    return sizeof(val);
+  }
+  return __real_read(fd, buf, len);
+}
 int __real_pthread_cond_timedwait(pthread_cond_t *, pthread_mutex_t *, const struct timespec *);
 int __wrap_pthread_cond_timedwait(pthread_cond_t *c, pthread_mutex_t *m, const struct timespec *ts) {
   int rc = __real_pthread_cond_timedwait(c, m, ts);
@@ -360,7 +376,7 @@ int __wrap_flock(int fd, int op) {
 }
 """)
   subprocess.run(['cc', '-shared', '-fPIC', '-Wall', '-Wextra', '-Werror', '-pthread', str(source),
-                  'collision.c', '-Wl,--wrap=flock', '-Wl,--wrap=pthread_cond_timedwait', '-o', 'watch.so'],
+                  'collision.c', '-Wl,--wrap=lstat', '-Wl,--wrap=read', '-Wl,--wrap=flock', '-Wl,--wrap=pthread_cond_timedwait', '-o', 'watch.so'],
                  check=True, cwd=tmp_path)
   # Real native monitor, fake transfer, private lock and latch per subprocess.
   script = """
@@ -379,7 +395,14 @@ def send(h,r,b,v,i,x,n,t):
  ma=8000 if test=='watts' else 2200
  x[0],x[1],x[2],x[3],x[4]=mv,mv>>8,ma,ma>>8,int(test=='fault')
  return 3 if test=='short' else 8
-assert lib.chestnut_start(1,send,b'bus-test',test.encode(),11900,100000000,5,50)==0
+if test=='existing':open(test,'wb').close()
+rc=lib.chestnut_start(1,send,b'bus-test',os.path.abspath(test).encode(),11900,100000000,5,50)
+if test=='existing':os._exit(0 if rc==-1 and not polls else 99)
+assert rc==0
+if test in ('transient','noise'):
+ open('unrelated','wb').close()
+ os.replace('unrelated',test if test=='transient' else test+'.other')
+ os.unlink(test if test=='transient' else test+'.other')
 if test in ('ok','blocked','brief','interrupted','dangling','late_waiter'):
  for _ in range(50):
   if polls:break
@@ -409,9 +432,12 @@ assert read(c.byref(a),c.byref(b))==1
 assert (a.value,b.value)==(12500,2200)
 os._exit(0)
 """
-  healthy = ('ok', 'brief', 'interrupted')
-  for case in (*healthy, 'held', 'badfd', 'delay', 'blocked', 'short', 'volt', 'watts', 'fault', 'dangling', 'unlock_pause', 'late_waiter'):
+  healthy = ('ok', 'brief', 'interrupted', 'lookup_pause', 'noise')
+  for case in (*healthy, 'transient', 'existing', 'overflow', 'held', 'badfd', 'delay', 'blocked', 'short', 'volt', 'watts', 'fault', 'dangling', 'unlock_pause', 'late_waiter'):
     proc = subprocess.run([sys.executable, '-c', script, case], cwd=tmp_path, capture_output=True, timeout=5)
+    if case == 'existing':
+      assert proc.returncode == 0 and (tmp_path/case).read_bytes() == b''
+      continue
     assert proc.returncode == (0 if case in healthy else 78), (case, proc.stderr)
     if case == 'late_waiter':
       assert b'pre-upload timeout' in proc.stderr and b'phase=waiter' in proc.stderr and b'wake_after_publish_us=' in proc.stderr
@@ -425,7 +451,7 @@ os._exit(0)
       from openpilot.common.egpu_diagnostics import WATCHDOG_REASONS
       pid, reason = (tmp_path/case).read_text().split(':')
       assert int(pid) > 0 and reason in WATCHDOG_REASONS
-      expected = {'held': 'bus busy', 'badfd': 'bus lock', 'volt': 'supply fault', 'fault': 'supply fault',
+      expected = {'transient': 'latched', 'overflow': 'latch watch', 'held': 'bus busy', 'badfd': 'bus lock', 'volt': 'supply fault', 'fault': 'supply fault',
                   'watts': 'input reserve', 'short': 'USB status', 'delay': 'deadline overrun'}
       if case in expected:
         assert reason == expected[case]

@@ -15,6 +15,8 @@
 #include <string.h>
 #include <sys/file.h>
 #include <sys/stat.h>
+#include <sys/inotify.h>
+#include <stdlib.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -69,6 +71,56 @@ static int64_t now_ns(void) { return read_ns(CLOCK_MONOTONIC); }
 static int latch_clear(void) {
   struct stat info;
   return trip_path && lstat(trip_path, &info) == -1 && errno == ENOENT;
+}
+
+// A negative lookup in /dev/shm may sleep behind unrelated directory writers.
+// Arm the directory watch BEFORE checking absence, so a concurrent creation
+// cannot fall between setup and the first sample. Only the sampler drains it.
+// The model caller still checks the actual path on every checked snapshot.
+static int events_fd, watch_id;
+static const char *trip_name;
+
+static int watch_latch(void) {
+  char *parent = strdup(trip_path);
+  if (!parent) return -1;
+  char *slash = strrchr(parent, '/');
+  trip_name = slash ? trip_path + (slash - parent) + 1 : trip_path;
+  if (slash) *slash = 0;
+  events_fd = inotify_init1(IN_NONBLOCK | IN_CLOEXEC);
+  if (events_fd >= 0) {
+    watch_id = inotify_add_watch(events_fd, !slash ? "." : slash == parent ? "/" : parent,
+                                 IN_ONLYDIR | IN_DONT_FOLLOW | IN_CREATE | IN_MOVED_TO | IN_MOVED_FROM |
+                                 IN_DELETE | IN_ATTRIB | IN_MOVE_SELF | IN_DELETE_SELF);
+  }
+  free(parent);
+  if (events_fd < 0) return -1;
+  if (watch_id < 0 || !*trip_name || !latch_clear()) {
+    close(events_fd);
+    return -1;
+  }
+  return 0;
+}
+
+static const char *check_events(void) {
+  _Alignas(struct inotify_event) char buf[4096];
+  for (int batch = 0; batch < 4; ++batch) {
+    ssize_t n = read(events_fd, buf, sizeof(buf));
+    if (n < 0 && errno == EAGAIN) return NULL;
+    if (n <= 0) return "latch watch";
+    for (size_t pos = 0; pos < (size_t)n;) {
+      size_t left = (size_t)n - pos;
+      if (left < sizeof(struct inotify_event)) return "latch watch";
+      const struct inotify_event *ev = (const struct inotify_event *)(buf + pos);
+      // Self events, unmount, watch loss, overflow and malformed records
+      // cannot establish absence. Even a transient trip is terminal.
+      if (ev->wd != watch_id || ev->mask & (IN_IGNORED | IN_UNMOUNT | IN_Q_OVERFLOW | IN_MOVE_SELF | IN_DELETE_SELF) ||
+          !ev->len || ev->len > left - sizeof(*ev) || ev->len % _Alignof(struct inotify_event) ||
+          !memchr(ev->name, 0, ev->len)) return "latch watch";
+      if (!strcmp(ev->name, trip_name)) return "latched";
+      pos += sizeof(*ev) + ev->len;
+    }
+  }
+  return "latch watch";  // backlog, never assume the unread tail is safe
 }
 
 static void stop_worker(const char *reason, int64_t elapsed) {
@@ -200,7 +252,8 @@ static const char *poll_bridge(int64_t *elapsed) {
   if (n < 5 || n > 8) return "USB status";
   if (returned < acquired || end < returned || *elapsed >= timeout_ms * 1000000LL) return "late sample";
   if (stamp && (start < stamp || end - stamp >= gap_ms * 1000000LL)) return "sample gap";
-  if (!latch_clear()) return "latched";
+  const char *event = check_events();
+  if (event) return event;
   int64_t lookup = now_ns();
   checked = lookup;
   int mv = data[0] | (data[1] << 8);
@@ -332,7 +385,7 @@ int chestnut_start(void *handle, transfer_fn fn, const char *bus, const char *tr
   bridge = handle;
   transfer = fn;
   trip_path = strdup(trip);
-  if (!trip_path) return -1;
+  if (!trip_path || watch_latch()) return -1;
   min_mv = minimum_mv;
   cutoff_uw = limit_uw;
   timeout_ms = timeout;
