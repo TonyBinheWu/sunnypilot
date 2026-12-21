@@ -14,7 +14,8 @@ function readOptions(target) {
     cameraTone: saved?.cameraTone === 'bright' ? 'bright' : 'original',
     instruments: typeof saved?.instruments === 'string' && Object.hasOwn(instruments, saved.instruments) ? saved.instruments : 'scifi',
     lead: saved?.lead !== false,
-    yolo: saved?.yolo === true,
+    // Subscribe to already-produced boxes, but keep CPU inference opt-in.
+    yolo: saved?.yolo !== false,
     path: typeof saved?.path === 'string' && Object.hasOwn(paths, saved.path) ? saved.path :
       target.CarrotWebSettingsState?.vision_rainbow_lane === true ? 'rainbow' : 'default',
   };
@@ -32,6 +33,49 @@ export function createLiveOptions(doc, target, button, applyInstruments) {
   const yolo = button(null, () => change('yolo', !prefs.yolo), panel);
   const status = el(doc, 'small');
   panel.appendChild(status);
+  const detectionKey='vision_object_detection';
+  const detection=button(null,async()=>{
+    if(detection.disabled||!prefs?.yolo||target.CarrotCockpitLiveOptions!==prefs)return;
+    const enable=target.CarrotWebSettingsState?.[detectionKey]!==true;
+    saving=true;
+    syncDetection();
+    try{
+      await target.setWebSettingByKey(detectionKey,enable);
+      if(target.CarrotWebSettingsState?.[detectionKey]!==enable)throw Error();
+      setText(feedback,'');
+    }catch{setText(feedback,'辨識設定未確認，請檢查連線後重試。');}
+    finally{
+      saving=false;
+      syncDetection();
+      if(target.CarrotCockpitLiveOptions===prefs)stream.update(prefs.yolo);
+    }
+  },panel);
+  const feedback=el(doc,'small',{attrs:{role:'status'}});
+  const roadStatus=el(doc,'small',{class:'clive-road-status'});
+  const hint=el(doc,'small',{text:'本機辨識與視覺設定共用，會增加裝置負載。'});
+  panel.append(hint,feedback,roadStatus);
+  let saving=false;
+  function syncDetection(){
+    const enabled=target.CarrotWebSettingsState?.[detectionKey]===true;
+    detection.hidden=hint.hidden=!prefs.yolo;
+    detection.disabled=saving||typeof target.setWebSettingByKey!=='function';
+    detection.setAttribute('aria-pressed',String(enabled));
+    setText(detection,saving?'儲存中…':'本機物件辨識　'+(enabled?'開':'關'));
+    if(!panel.hidden){
+      const overlay=target.CarrotOverlayState;
+      const runtime=target.CarrotDeviceRuntimeState;
+      const lanes=target.CarrotLiveRuntimeState?.runtime?.params?.ShowLaneInfo;
+      const road=target.CarrotVisionState?.controlState!=='live'?'等待即時影像':
+        runtime?.isOffroad===true&&runtime?.isOnroad!==true?'停車模式不顯示行車路徑':
+        lanes!=null&&Number(lanes)<0?'車機已關閉路徑及車道線':
+        !target.CarrotVisionStageTransform?.projectionReady&&
+          (!overlay?.roadCameraState?.sensor||overlay.roadCameraState.sensor==='unknown')?'等待前鏡頭資料':
+        !target.CarrotVisionStageTransform?.projectionReady?'等待鏡頭校正':
+        !overlay?.modelV2?.position?.x?.length?'等待道路模型':
+        lanes!=null&&Number(lanes)===0?'道路投影就緒 · 車機已關閉車道線':'道路投影就緒';
+      setText(roadStatus,road);
+    }
+  }
   function group(key, title, className, values) {
     const row = el(doc, 'div', {class:className, attrs:{role:'group','aria-label':title}});
     panel.append(el(doc, 'strong', {text:title}), row);
@@ -50,6 +94,7 @@ export function createLiveOptions(doc, target, button, applyInstruments) {
   let prefs;
   function show(open) {
     panel.hidden = !open;
+    if(open)syncDetection();
     toggle.setAttribute('aria-expanded', String(open));
   }
   function change(key, value) {
@@ -67,7 +112,8 @@ export function createLiveOptions(doc, target, button, applyInstruments) {
     for (const [key, id, item] of buttons) item.setAttribute('aria-pressed', String(id === prefs[key]));
     doc.body.dataset.liveCameraTone = prefs.cameraTone;
     applyInstruments(prefs.instruments);
-    if (!prefs.yolo) setText(status, '使用車機 YOLO，僅顯示同步的前鏡頭物件');
+    syncDetection();
+    if (!prefs.yolo) setText(status, '周遭物件框已關閉');
     stream.update(prefs.yolo);
   }
   function update(active) {
@@ -86,7 +132,7 @@ export function createLiveOptions(doc, target, button, applyInstruments) {
     if (target.CarrotCockpitLiveOptions !== prefs) {
       target.CarrotCockpitLiveOptions = prefs;
       paint();
-    } else stream.update(prefs.yolo);
+    } else {if(!panel.hidden)syncDetection();stream.update(prefs.yolo);}
   }
   update(false);
   return {panel, update, close:() => show(false)};
@@ -99,6 +145,8 @@ export const LIVE_OPTIONS_CSS = `
 .clive-options strong{display:block;line-height:44px;font-size:16px}
 .clive-options small{display:block;margin-top:8px;color:#b5cbd5;font-size:12px;line-height:1.4}
 .clive-options button{min-height:44px;padding:6px 2px;border-radius:7px;cursor:pointer;touch-action:manipulation;color:#eef5ff;background:#ffffff0e;border:1px solid #ffffff30;font:600 14px system-ui}
+.clive-options small:empty,.clive-options small[hidden],.clive-options button[hidden]{display:none}
+.clive-options button:disabled{opacity:.65}
 .clive-options button[aria-pressed=true]{color:#8affea;background:#153f3c;border-color:#58deca}
 .clive-options>button:first-child{float:right;width:64px}
 .clive-options>button:not(:first-child){width:100%;margin-top:6px}

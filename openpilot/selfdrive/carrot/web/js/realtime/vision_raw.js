@@ -236,10 +236,14 @@ function compactDesiredServices() {
   // blinking and impossible clock-age jumps.
   if (recordedReplayActive()) return [];
   // In the embedded local scene the parent feeds its decoded compact batch
-  // into applyCompactFrames. Only independently requested pose/tracks need a
-  // second subscription. Regular pages, camera mode and replay keep their owners.
+  // into applyCompactFrames. The split Live View still needs the camera
+  // profile, frame clock and planner inputs absent from the dashboard batch.
   if (Array.isArray(window.CarrotCockpitSharedServices)) {
     const extra = [];
+    if (window.document?.body?.dataset?.cockpitLive === "true" &&
+        COMPACT_OVERLAY_REQUESTED && shouldRunCarrotVisionRealtime()) {
+      extra.push(...RAW_OVERLAY_SERVICES);
+    }
     if (isCarrotDriveDataRequested("tracks")) extra.push(...RAW_TRACK_SERVICES);
     if (isCarrotDriveDataRequested("ar")) extra.push(...RAW_AR_SERVICES);
     return extra.filter(service => !window.CarrotCockpitSharedServices.includes(service));

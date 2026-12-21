@@ -1,3 +1,5 @@
+import {createObjectPerception} from './hud/object_perception.js';
+
 // Coordinates are normalized edges on the uncropped ROAD image. The device
 // publishes sparse observations, so never reuse them across camera sessions.
 const names = {car:'汽車', bus:'巴士', truck:'貨車', person:'行人', motorcycle:'機車', bicycle:'自行車', 'traffic light':'交通號誌'};
@@ -28,9 +30,28 @@ export function matchRoadSample(rows,frame,now,width,height) {
   return null;
 }
 
+// A phone can classify a presented image without a device YOLO producer.
+// Only draw in image space. Never promote these boxes to tracks or distances.
+function localSample(result,frame,time){
+  const delta=frame?.metadata?.mediaTime-result.videoTime;
+  const age=time-result.capturedAt;
+  if(result.status!=='ready'||!(age>=0&&age<150&&delta>=0&&delta<=.105))return null;
+  const boxes=[];
+  for(const {kind,box:[x,y,w,h]} of result.imageObjects){
+    if(!Object.hasOwn(names,kind))continue;
+    boxes.push([kind,...[x,y,x+w,y+h].map(n=>Math.min(10000,Math.round(n*10000)))]);
+  }
+  return {boxes,until:result.capturedAt+150,local:true};
+}
+
 export function createLiveYolo(doc,target,report) {
   let feed=null,layer=null,observer=null,frame=null,painted=null,expiry=null,unsubscribe=null;
-  let rows=[],lastSample=-Infinity;
+  let rows=[],lastSample=-Infinity,local=null,localRow=null,localRevision=null;
+  function releaseLocal(){
+    const detector=local;
+    local=null;localRow=null;localRevision=null;
+    detector?.destroy();
+  }
   const now=()=>target.performance.now();
   const live=()=>!doc.hidden && doc.body.dataset.cockpitLive==='true' &&
     target.CarrotVisionState?.controlState==='live' && !target.CarrotVisionReplay?.isActive?.() &&
@@ -42,6 +63,7 @@ export function createLiveYolo(doc,target,report) {
   }
   function stop(){
     clear();
+    releaseLocal();
     unsubscribe?.();unsubscribe=null;
     feed?.close();feed=null;
     observer?.disconnect();observer=null;
@@ -54,16 +76,23 @@ export function createLiveYolo(doc,target,report) {
       if(enabled)report('等待即時影像');
       return;
     }
+    if(target.CarrotWebSettingsState?.vision_object_detection!==true && local){
+      releaseLocal();
+      if(painted?.local)clear();
+    }
     if(feed)return;
     const canvas=doc.getElementById?.('carrotOverlayCanvas');
     const video=doc.getElementById?.('carrotRoadVideo');
-    if(!canvas || !video || !target.EventSource || !target.DriveVisionPresentedFrames?.subscribe){
+    if(!canvas || !video || !target.DriveVisionPresentedFrames?.subscribe){
       report('目前無法接收車機框線');return;
     }
     report('等待車機 YOLO 資料');
     let source;
     try { source=new target.EventSource('/api/cockpit/live-yolo'); }
-    catch { report('目前無法接收車機框線');return; }
+    catch { source={close(){}}; } // Local-only WebViews may lack EventSource.
+    let lastMatch=now();
+    let stream=video.srcObject,width=video.videoWidth,height=video.videoHeight;
+    const localEnabled=()=>target.CarrotWebSettingsState?.vision_object_detection===true;
     feed=source;
     layer=doc.createElement('div');
     layer.className='carrot-stage__canvas clive-yolo';
@@ -84,13 +113,28 @@ export function createLiveYolo(doc,target,report) {
       if(feed!==source)return;
       if(!live()){stop();report('等待即時影像');return;}
       const time=now();
-      const row=matchRoadSample(rows,frame,time,video.videoWidth,video.videoHeight);
+      let row=matchRoadSample(rows,frame,time,video.videoWidth,video.videoHeight);
+      if(row){lastMatch=time;releaseLocal();}
+      if(!row&&local&&localEnabled()&&video.srcObject===stream&&!video.paused&&
+          video.videoWidth===width&&video.videoHeight===height){
+        const result=local.scene();
+        const sample=localSample(result,frame,time);
+        if(sample){
+          if(result!==localRevision){localRevision=result;localRow=sample;}
+          row=localRow;
+        }else{
+          clear();
+          report(({loading:'本機模型載入中',slow:'本機辨識超時',unsupported:'裝置不支援本機辨識',
+            load_error:'本機模型載入失敗',inference_error:'本機辨識失敗'})[result.status]||'等待本機同步影格');
+          return;
+        }
+      }
       if(!row){
         clear();
-        report(time-lastSample>1800?'等待車機 YOLO 資料':'等待同步影格');
+        report(time-lastSample<=1800?'等待同步影格':localEnabled()?'等待車機 YOLO 資料':'等待車機 YOLO 資料 · 無輸出可啟用本機辨識');
         return;
       }
-      report(row.boxes.length?'已同步 · '+row.boxes.length+' 個物件':'已同步 · 無物件');
+      report((row.local?'本機辨識':'車機已同步')+' · '+(row.boxes.length?row.boxes.length+' 個物件':'無物件'));
       if(painted===row)return;
       clear();
       painted=row;
@@ -113,10 +157,23 @@ export function createLiveYolo(doc,target,report) {
       if(feed!==source)return;
       if(detail.source!=='live'){stop();return;}
       if(detail.reason==='late-rtp-mapping'&&!frame)return;
-      if(detail.reason!=='late-rtp-mapping' && Number.isFinite(detail.frameId) && Number.isFinite(frame?.frameId) &&
-        detail.frameId<frame.frameId)rows=[];
-      frame={...detail,at:detail.reason==='late-rtp-mapping'?frame.at:now()};
+      const late=detail.reason==='late-rtp-mapping';
+      if(stream!==video.srcObject||video.videoWidth!==width||video.videoHeight!==height||(!late&&((Number.isFinite(detail.frameId)&&Number.isFinite(frame?.frameId)&&
+        detail.frameId<frame.frameId)||detail.metadata?.mediaTime<frame?.metadata?.mediaTime))){
+        rows=[];frame=null;clear();releaseLocal();
+        stream=video.srcObject;width=video.videoWidth;height=video.videoHeight;
+        if(late)return;
+      }
+      frame=late?{...frame,...detail}:{...detail,at:now()};
       draw();
+      if(feed!==source||late)return;
+      if(!localEnabled()||video.paused){releaseLocal();return;}
+      if(now()-lastMatch>1800&&Number.isFinite(frame.metadata?.mediaTime)){
+        local??=createObjectPerception(doc,target,{imageOnly:true,onChange(){
+          if(local?.scene().status==='ready')draw();
+        }});
+        local.update({liveFrame:{at:frame.at,time:frame.metadata.mediaTime}});
+      }
     });
     source.onmessage=event=>{
       if(feed!==source)return;
@@ -133,8 +190,8 @@ export function createLiveYolo(doc,target,report) {
     };
     source.onerror=()=>{
       if(feed!==source)return;
-      clear();rows=[];lastSample=-Infinity;
-      report('等待車機重新連線');
+      rows=[];lastSample=-Infinity;
+      if(!local){clear();report('等待車機重新連線');}
     };
   }
   return {update,stop};

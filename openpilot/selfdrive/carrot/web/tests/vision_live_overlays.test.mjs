@@ -114,3 +114,76 @@ test('YOLO follows late RTP mappings, canvas crop, stalled frames and session te
   source.onmessage({data:JSON.stringify(sample)});
   assert.equal(layer,null);
 });
+
+test('Live View only uses local inference with consent and fresh presented frames, then yields to the device', async () => {
+  let layer,present,source,worker,time=0,stopped=0,started=0;
+  const video={readyState:4,currentTime:0,srcObject:{},videoWidth:1280,videoHeight:800};
+  const canvas={style:{},after(node){layer=node;}};
+  const doc={body:{dataset:{cockpitLive:'true'}},getElementById:id=>id==='carrotOverlayCanvas'?canvas:video,
+    createElement:()=>({style:{},setAttribute:noop,replaceChildren(...nodes){this.boxes=nodes;},remove(){layer=null;}})};
+  const target={
+    performance:{now:()=>time},CarrotVisionState:{controlState:'live'},CarrotWebSettingsState:{vision_object_detection:false},
+    EventSource:class{constructor(){source=this;} close(){}},
+    MutationObserver:class{observe(){} disconnect(){}},
+    DriveVisionPresentedFrames:{subscribe(fn){present=fn;return ()=>{present=null;};}},
+    WebAssembly,OffscreenCanvas:class{},CarrotAssetUrl:{resolve:()=>'/worker.js'},
+    setTimeout:()=>1,clearTimeout:noop,
+    createImageBitmap:async(video,...args)=>({width:args.at(-1).resizeWidth,height:args.at(-1).resizeHeight}),
+    Worker:class{
+      constructor(){started++;worker=this;}
+      postMessage(msg){this.message=msg;}
+      terminate(){stopped++;}
+    },
+  };
+  const stream=createLiveYolo(doc,target,noop);
+  const frame=t=>{
+    time=t;video.currentTime=t/1000;
+    present({source:'live',imageMapping:'rtp',frameId:t/50,metadata:{mediaTime:video.currentTime}});
+  };
+  const result=id=>({data:{type:'result',id,detections:[{categories:[{categoryName:'car',score:.9}],
+    boundingBox:{originX:64,originY:40,width:320,height:200}}]}});
+  stream.update(true);
+  frame(2000);
+  assert.equal(started,0);
+  target.CarrotWebSettingsState.vision_object_detection=true;
+  frame(2050);
+  assert.equal(worker.message.type,'init');
+  worker.onmessage({data:{type:'ready'}});
+  frame(2100);await Promise.resolve();
+  assert.equal(worker.message.type,'frame');
+  time+=30;
+  worker.onmessage(result(worker.message.id));
+  assert.equal(layer.style.display,'block');
+  assert.deepEqual(layer.boxes[0].style,{left:'10%',top:'10%',width:'50%',height:'50%'});
+  frame(2250);
+  assert.equal(layer.style.display,'none');
+  for(const [t,left,width] of [[2400,'5.6%','28.01%'],[2700,'49.59%','28%']]){
+    frame(t);await Promise.resolve();
+    const message=result(worker.message.id);
+    message.data.detections[0].boundingBox={originX:64,originY:57,width:320,height:285};
+    // Ignore cut-off objects at the inner crop boundary.
+    message.data.detections.push({...message.data.detections[0],
+      boundingBox:{originX:t===2400?576:0,originY:10,width:64,height:76}},
+      {...message.data.detections[0],boundingBox:{originX:100,originY:450,width:400,height:115}});
+    worker.onmessage(message);
+    assert.equal(layer.boxes.length,1);
+    assert.deepEqual(layer.boxes[0].style,{left,top:'7.99%',width,height:'39.93%'});
+  }
+  frame(3000);await Promise.resolve();
+  time+=200;
+  worker.onmessage(result(worker.message.id));
+  assert.equal(layer.style.display,'none');
+  frame(3300);await Promise.resolve();
+  source.onmessage({data:JSON.stringify({lens:'road',frame:66,eof:1e9,size:[640,400],boxes:[],ttl:450})});
+  assert.equal(stopped,1);
+  worker.onmessage(result(worker.message.id));
+  assert.equal(layer.style.display,'none');
+  frame(5500);
+  assert.equal(started,2);
+  target.CarrotWebSettingsState.vision_object_detection=false;
+  stream.update(true);
+  assert.equal(stopped,2);
+  stream.stop();
+  assert.equal(layer,null);
+  assert.equal(present,null);
+});

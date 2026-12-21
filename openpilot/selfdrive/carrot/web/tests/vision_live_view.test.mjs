@@ -182,7 +182,7 @@ test('cockpit display choices persist locally and are scoped to live presentatio
   const toggle = find(view.root,'clive-options-toggle'), panel = find(view.root,'clive-options');
   click(toggle);
   assert.equal(panel.hidden,false);
-  assert.deepEqual(target.CarrotCockpitLiveOptions,{lead:true,yolo:false,path:'default',instruments:'scifi',cameraTone:'original'});
+  assert.deepEqual(target.CarrotCockpitLiveOptions,{lead:true,yolo:true,path:'default',instruments:'scifi',cameraTone:'original'});
   const tones = find(panel,'clive-camera-tones');
   assert.equal(doc.body.dataset.liveCameraTone,'original');
   click(tones.children[1]);
@@ -198,6 +198,13 @@ test('cockpit display choices persist locally and are scoped to live presentatio
     assert.deepEqual(styles.children.filter(b=>b.attrs['aria-pressed']==='true'),[selected]);
   }
   click(panel.children[2]);
+  click(panel.children[3]);
+  assert.equal(target.CarrotCockpitLiveOptions.yolo,false);
+  const savedOff=createLiveView(doc,target,{});
+  savedOff.setActive(true);
+  assert.equal(target.CarrotCockpitLiveOptions.yolo,false);
+  savedOff.setActive(false);
+  view.render();
   click(panel.children[3]);
   click(find(panel,'clive-paths').children[2]);
   assert.deepEqual(target.CarrotCockpitLiveOptions,{lead:false,yolo:true,path:'gravel',instruments:'c3x',cameraTone:'bright'});
@@ -229,5 +236,53 @@ test('cockpit display choices persist locally and are scoped to live presentatio
   assert.equal(reopened.root.attrs['data-instruments'],'c3x');
   reopened.setActive(false);
   assert.equal(doc.body.dataset.liveCameraTone,undefined);
+  assert.equal(target.CarrotCockpitLiveOptions,undefined);
+});
+
+test('Live View confirms the shared detector preference and ignores late saves after leaving', async () => {
+  const doc={body:{dataset:{cockpitLive:'true'}},createElement:()=>new Node()};
+  let save;
+  const target={CarrotWebSettingsState:{vision_object_detection:false},
+    setWebSettingByKey(key,value){
+      assert.equal(key,'vision_object_detection');
+      return new Promise(resolve=>{save=confirm=>{
+        if(confirm)this.CarrotWebSettingsState[key]=value;
+        resolve();
+      };});
+    }};
+  const click=node=>node.listeners.click({stopPropagation(){}});
+  const view=createLiveView(doc,target,{});
+  view.setActive(true);
+  view.toggleTools();
+  click(find(view.root,'clive-options-toggle'));
+  const panel=find(view.root,'clive-options');
+  const road=find(panel,'clive-road-status');
+  target.CarrotVisionState={controlState:'live'};
+  view.render();
+  assert.equal(road.textContent,'等待前鏡頭資料');
+  target.CarrotOverlayState={roadCameraState:{sensor:'os04c10'},modelV2:{position:{x:[1,2]}}};
+  view.render();
+  assert.equal(road.textContent,'等待鏡頭校正');
+  target.CarrotVisionStageTransform={projectionReady:true};
+  view.render();
+  assert.equal(road.textContent,'道路投影就緒');
+  target.CarrotLiveRuntimeState={runtime:{params:{ShowLaneInfo:0}}};
+  view.render();
+  assert.match(road.textContent,/已關閉車道線/);
+  const detection=panel.children.find(b=>b.textContent.startsWith('本機物件辨識'));
+  const feedback=panel.children.find(b=>b.attrs.role==='status');
+  assert.equal(detection.attrs['aria-pressed'],'false');
+  let pending=click(detection);
+  assert.equal(detection.disabled,true);
+  save(false);await pending;
+  assert.match(feedback.textContent,/未確認/);
+  assert.equal(detection.attrs['aria-pressed'],'false');
+  pending=click(detection);
+  save(true);await pending;
+  assert.equal(detection.attrs['aria-pressed'],'true');
+  assert.equal(feedback.textContent,'');
+  pending=click(detection);
+  view.setActive(false);
+  save(true);await pending;
   assert.equal(target.CarrotCockpitLiveOptions,undefined);
 });

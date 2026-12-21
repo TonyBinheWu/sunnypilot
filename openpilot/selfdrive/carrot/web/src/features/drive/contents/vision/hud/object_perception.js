@@ -5,10 +5,33 @@ import {createSignalHistory} from '../signal_history.js';
 import {OCCUPANCY_TTL_MS} from '../occupancy_grid.js';
 
 export const DETECTION_TTL_MS=1200;
-export function createObjectPerception(doc,target,{onChange=()=>{},road=false,occupancy=false}={}) {
-  const ttl=occupancy?OCCUPANCY_TTL_MS:DETECTION_TTL_MS;
+
+// Rotate a full view and two overlapping crops through the same single-flight
+// worker. Small vehicles can disappear when the entire road is downsampled.
+function liveRegion(video,index){
+  const {videoWidth:sourceW,videoHeight:sourceH}=video;
+  const w=Math.round(sourceW*.56),h=Math.round(sourceH*.80);
+  return index%3===0?null:{x:index%3===1?0:sourceW-w,w,h,sourceW,sourceH};
+}
+
+function liveImageObjects(detections,{width,height,region}){
+  const objects=unpositionedTargets(detections,null,width,height);
+  if(!region)return objects;
+  const {x:left,w,h,sourceW,sourceH}=region;
+  // Reject detections against artificial edges, including boxes whose
+  // regressed edge stops just short of the crop (e.g. the vehicle hood).
+  const margin=.025;
+  return objects.filter(({box:[x,y,bw,bh]})=>
+    (left?x>margin:x+bw<1-margin)&&y+bh<1-margin
+  ).map(({box:[x,y,bw,bh],...object})=>({
+    ...object,box:[(left+x*w)/sourceW,y*h/sourceH,bw*w/sourceW,bh*h/sourceH],
+  }));
+}
+
+export function createObjectPerception(doc,target,{onChange=()=>{},road=false,occupancy=false,imageOnly=false}={}) {
+  const ttl=imageOnly?150:occupancy?OCCUPANCY_TTL_MS:DETECTION_TTL_MS;
   const setting=occupancy?'vision_environment_occupancy':road?'vision_road_detection':'vision_object_detection';
-  let expiry=null;
+  let expiry=null,sampleIndex=0;
   const profiles=[];
   const signalHistory=createSignalHistory();
   let worker=null,generation=0,ready=false,busy=false,failed=false,wasEnabled=false,warmed=false,lastAttempt=-Infinity;
@@ -27,7 +50,7 @@ export function createObjectPerception(doc,target,{onChange=()=>{},road=false,oc
     for(const event of ['seeking','emptied','ended'])watchedVideo?.removeEventListener?.(event,timelineChanged);
     if(frameCallback!=null)watchedVideo?.cancelVideoFrameCallback?.(frameCallback);
     watchedVideo=video;presented=lastPresented=null;frameCallback=null;
-    if(video)observeFrame(video);
+    if(video&&!imageOnly)observeFrame(video);
     for(const event of ['seeking','emptied','ended'])watchedVideo?.addEventListener?.(event,timelineChanged);
   }
   const contribute=sceneContributor(target,road?'road':'efficientdet');
@@ -35,7 +58,7 @@ export function createObjectPerception(doc,target,{onChange=()=>{},road=false,oc
   const clearTimeout=()=>{if(timeout!==null)target.clearTimeout(timeout);timeout=null;};
   const publish=(status,extra={})=>{state={status,objects:[],imageObjects:[],count:0,capturedAt:null,...extra,revision:++revision};onChange();};
   function stop(status='off'){
-    profiles.length=0;signalHistory.clear();
+    sampleIndex=0;profiles.length=0;signalHistory.clear();
     if(expiry!==null){target.clearTimeout(expiry);expiry=null;}
     generation++;worker?.terminate();worker=null;ready=false;busy=false;warmed=false;request=null;clearTimeout();
     lastDecoded=null;lastTime=null;lastSource=null;lastReplay=null;lastAttempt=-Infinity;interval=250;
@@ -68,6 +91,13 @@ export function createObjectPerception(doc,target,{onChange=()=>{},road=false,oc
         if(now()-captured.capturedAt>=ttl){publish('slow',{
           durationMs:data.durationMs,delegate:data.delegate||null,geometryReason:captured.geometryReason,
         });return;}
+        if(imageOnly){
+          // Live View uses this frame's 2D observations only. Do not run
+          // ground projection, tracking, signal history or research uploads.
+          const imageObjects=liveImageObjects(data.detections,captured);
+          publish('ready',{imageObjects,capturedAt:captured.capturedAt,videoTime:captured.videoTime});
+          return;
+        }
         if(occupancy){
           if(!(data.positions instanceof Float32Array)||data.positions.length>64*36*3||data.positions.length%3){fail('inference_error');return;}
           if(data.points!=null&&(!(data.points instanceof Float32Array)||data.points.length>64*36*3||data.points.length%3||
@@ -109,7 +139,7 @@ export function createObjectPerception(doc,target,{onChange=()=>{},road=false,oc
       worker.postMessage({type:'init'});publish('loading');
     }catch{fail('load_error');}
   }
-  function update({active=true,frozen=false}={}){
+  function update({active=true,frozen=false,liveFrame=null}={}){
     const enabled=target.CarrotWebSettingsState?.[setting]===true;
     if(!enabled){watch(null);failed=false;wasEnabled=false;stop();return;}
     if(!wasEnabled){failed=false;wasEnabled=true;}
@@ -127,7 +157,10 @@ export function createObjectPerception(doc,target,{onChange=()=>{},road=false,oc
     const source=video.srcObject||video.currentSrc||video.src;
     if(worker&&(source!==lastSource||lastReplay!==replay||lastTime!==null&&video.currentTime<lastTime))stop('waiting');
     if(!worker){lastSource=source;lastReplay=replay;start();return;}
-    if(!replay){
+    if(imageOnly){
+      if(replay||!liveFrame||!Number.isFinite(liveFrame.time)||now()-liveFrame.at>=150)return;
+      presented=liveFrame;
+    }else if(!replay){
       const raw=target.CarrotOverlayState,stamps=target.CarrotStateReceivedAtMonotonic||{};
       const at=Math.max(stamps.liveCalibration,stamps.roadCameraState);
       const valid=['liveCalibration','roadCameraState'].every(k=>Number.isFinite(stamps[k])&&now()>=stamps[k]&&now()-stamps[k]<2000);
@@ -165,26 +198,32 @@ export function createObjectPerception(doc,target,{onChange=()=>{},road=false,oc
     lastDecoded=decoded;lastPresented=presented;
     const current=generation,capturedAt=newPresented?presented.at:now(),videoTime=newPresented?presented.time:video.currentTime;
     lastAttempt=now();lastTime=video.currentTime;busy=true;
-    const width=Math.min(640,video.videoWidth),height=Math.round(video.videoHeight*width/video.videoWidth);
+    const region=imageOnly?liveRegion(video,sampleIndex++):null;
+    const sourceWidth=region?.w??video.videoWidth,sourceHeight=region?.h??video.videoHeight;
+    const width=Math.min(640,sourceWidth),height=Math.round(sourceHeight*width/sourceWidth);
     const raw=target.CarrotOverlayState||{},stamps=target.CarrotStateReceivedAtMonotonic||{};
     // A replay source is historical by design. Live calibration/profile must be fresh.
     const fresh=key=>replay||Number.isFinite(stamps[key])&&capturedAt-stamps[key]>=0&&capturedAt-stamps[key]<2000;
     // Video presentation and telemetry arrive independently. Use the most
     // recent valid profile that was already known when this frame was shown.
-    const geometry=replay?cameraGeometry(raw,width,height):
+    const geometry=imageOnly?null:replay?cameraGeometry(raw,width,height):
       profiles.slice().reverse().find(p=>p.at<=capturedAt&&capturedAt-p.oldest<2000)?.geometry;
     if(occupancy&&!geometry){busy=false;if(state.status!=='calibration')publish('calibration');return;}
     const geometryReason=geometry?null:!fresh('liveCalibration')||!fresh('roadCameraState')?'telemetry'
       :!['calibrated',1].includes(raw.liveCalibration?.calStatus)?'calibration'
       :!Number.isFinite(raw.liveCalibration?.height?.[0])||raw.liveCalibration.height[0]<.5||raw.liveCalibration.height[0]>3?'height'
       :!['os04c10','ar0231','ox03c10'].includes(String(raw.roadCameraState?.sensor||'').toLowerCase())?'sensor':'profile';
-    request={identity:captureIdentity(target,replay),id:revision+1,capturedAt,geometry,geometryReason,videoTime,width,height};
+    request={region,identity:imageOnly?null:captureIdentity(target,replay),id:revision+1,capturedAt,geometry,geometryReason,videoTime,width,height};
     // First use can initialize kernels after createFromOptions resolves.
     // Let that one warm-up finish; the original capture TTL STILL rejects its
     // old result. Subsequent frames retain the bounded inference deadline.
     timeout=target.setTimeout(()=>fail('inference_error'),warmed?4000:20000);
     let capture;
-    try{capture=target.createImageBitmap(video,{resizeWidth:width,resizeHeight:height,resizeQuality:'low'});}
+    const options={resizeWidth:width,resizeHeight:height,resizeQuality:'low'};
+    try{
+      capture=region?target.createImageBitmap(video,region.x,0,region.w,region.h,options)
+        :target.createImageBitmap(video,options);
+    }
     catch{fail('unsupported');return;}
     Promise.resolve(capture).then(bitmap=>{
       if(current!==generation){bitmap.close();return;}
