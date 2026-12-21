@@ -29,8 +29,8 @@ def test_install_separate_device_artifacts(key, monkeypatch, tmp_path):
   library.prepare_catalog_model(big, key, lambda: True)
   assert files[0] is True and len(files) == 4
   for url, digest, dest in files[1:3]:
-    assert url == packages.PREFIX[False] + dest.name
-    assert not dest.name.startswith('big_') and packages.WARPS[dest.name][0] == digest
+    assert url == packages.PREFIX[big] + dest.name
+    assert dest.name.startswith('big_') == big and packages.WARPS[dest.name][0] == digest
     assert dest.parent != library.warp_directory()
   assert files[-1][2] == library.model_file(key)
   assert library.requires_camera_pair(key) and not library.requires_camera_pair(library.ETCW)
@@ -127,11 +127,16 @@ def test_official_artifacts(key):
     start += width
   assert slices['hidden_state'] == slice(start, start + (16384 if big else 512))
   for width, height in [(1344, 760), (1928, 1208)]:
-    name = f'driving_warp_{width}x{height}_tinygrad.pkl'
-    warp = verified_metadata(root / f'warp{width}.pkl', *packages.WARPS[name])
+    prefix = 'big_' if big else ''
+    name = f'{prefix}driving_warp_{width}x{height}_tinygrad.pkl'
+    warp = verified_metadata(root / f'{prefix}warp{width}.pkl', *packages.WARPS[name])
     stride, y, uv, _ = get_nv12_info(width, height)
     frame_size = stride * (y + uv)
     _, count = op.check_specs(jit, warp, big, frame_size)
+    wrong = '' if big else 'big_'
+    other = verified_metadata(root / f'{wrong}warp{width}.pkl', *packages.WARPS[f'{wrong}driving_warp_{width}x{height}_tinygrad.pkl'])
+    with pytest.raises(ValueError):
+      op.check_specs(jit, other, big, frame_size)
     assert slices['pad'] == slice(count - 2, count)
     for wrong_device, size in [(not big, frame_size), (big, frame_size + 1)]:
       with pytest.raises(ValueError):
@@ -320,12 +325,20 @@ def test_native_bridge_watchdog(tmp_path):
   # Force a collision on the second sample. Release the real competing lock
   # immediately after the first failed probe, or keep it for the whole test.
   (tmp_path/'collision.c').write_text("""
+#define _GNU_SOURCE
 #include <errno.h>
 #include <fcntl.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/file.h>
 #include <unistd.h>
+#include <pthread.h>
+int __real_pthread_cond_timedwait(pthread_cond_t *, pthread_mutex_t *, const struct timespec *);
+int __wrap_pthread_cond_timedwait(pthread_cond_t *c, pthread_mutex_t *m, const struct timespec *ts) {
+  int rc = __real_pthread_cond_timedwait(c, m, ts);
+  if (rc == 0 && gettid() == getpid() && !strcmp(getenv("COLLISION"), "late_waiter")) usleep(10000);
+  return rc;
+}
 int __real_flock(int fd, int op);
 int __wrap_flock(int fd, int op) {
   static int probes;
@@ -342,11 +355,12 @@ int __wrap_flock(int fd, int op) {
       return -1;
     }
   }
+  if (op == LOCK_UN && !strcmp(getenv("COLLISION"), "unlock_pause")) usleep(40000);
   return __real_flock(fd, op);
 }
 """)
   subprocess.run(['cc', '-shared', '-fPIC', '-Wall', '-Wextra', '-Werror', '-pthread', str(source),
-                  'collision.c', '-Wl,--wrap=flock', '-o', 'watch.so'],
+                  'collision.c', '-Wl,--wrap=flock', '-Wl,--wrap=pthread_cond_timedwait', '-o', 'watch.so'],
                  check=True, cwd=tmp_path)
   # Real native monitor, fake transfer, private lock and latch per subprocess.
   script = """
@@ -366,7 +380,7 @@ def send(h,r,b,v,i,x,n,t):
  x[0],x[1],x[2],x[3],x[4]=mv,mv>>8,ma,ma>>8,int(test=='fault')
  return 3 if test=='short' else 8
 assert lib.chestnut_start(1,send,b'bus-test',test.encode(),11900,100000000,5,50)==0
-if test in ('ok','blocked','brief','interrupted'):
+if test in ('ok','blocked','brief','interrupted','dangling','late_waiter'):
  for _ in range(50):
   if polls:break
   time.sleep(.001)
@@ -377,21 +391,35 @@ if test in ('ok','blocked','brief','interrupted'):
  count=len(polls)
 time.sleep(.12)
 if test=='ok':assert len(polls)>=count+4
+if test=='dangling':
+ os.symlink('missing-marker-target',test)
+ time.sleep(.2)
+ os._exit(99)
 a,b=c.c_int(),c.c_int()
 assert lib.chestnut_latest(c.byref(a),c.byref(b))==1
 assert (a.value,b.value)==(12500,2200)
 peaks=[c.c_int(-1) for _ in range(3)]
 lib.chestnut_peaks(*(c.byref(t) for t in peaks))
 assert all(0<=t.value<5000 for t in peaks),peaks
+post=[c.c_int(-1) for _ in range(3)]
+lib.chestnut_post_peaks(*(c.byref(t) for t in post))
+assert all(0<=t.value<5000 for t in post),post
 read=c.PYFUNCTYPE(c.c_int,c.POINTER(c.c_int),c.POINTER(c.c_int))(('chestnut_checked_latest',lib))
 assert read(c.byref(a),c.byref(b))==1
 assert (a.value,b.value)==(12500,2200)
 os._exit(0)
 """
   healthy = ('ok', 'brief', 'interrupted')
-  for case in (*healthy, 'held', 'badfd', 'delay', 'blocked', 'short', 'volt', 'watts', 'fault'):
+  for case in (*healthy, 'held', 'badfd', 'delay', 'blocked', 'short', 'volt', 'watts', 'fault', 'dangling', 'unlock_pause', 'late_waiter'):
     proc = subprocess.run([sys.executable, '-c', script, case], cwd=tmp_path, capture_output=True, timeout=5)
     assert proc.returncode == (0 if case in healthy else 78), (case, proc.stderr)
+    if case == 'late_waiter':
+      assert b'pre-upload timeout' in proc.stderr and b'phase=waiter' in proc.stderr and b'wake_after_publish_us=' in proc.stderr
+    if case == 'unlock_pause':
+      assert b'returned=1 unlocked=0' in proc.stderr and b'unlock_us=' in proc.stderr and b'cpu_us=' in proc.stderr
+    if case == 'dangling':
+      assert (tmp_path/case).is_symlink() and b'latched' in proc.stderr
+      continue
     assert (tmp_path/case).exists() == (case not in healthy)
     if case not in healthy:
       from openpilot.common.egpu_diagnostics import WATCHDOG_REASONS
@@ -405,7 +433,7 @@ os._exit(0)
       assert b'deadline overrun' in proc.stderr and b'ep0_us=' in proc.stderr and b'returned=0' in proc.stderr
 
 
-def test_springbok_sends_warp_and_rotates_histories(monkeypatch):
+def test_springbok_warps_on_amd_and_rotates_histories(monkeypatch):
   import sys
   from types import SimpleNamespace
   from unittest.mock import Mock
@@ -414,22 +442,23 @@ def test_springbok_sends_warp_and_rotates_histories(monkeypatch):
   monkeypatch.setitem(sys.modules, 'tinygrad', SimpleNamespace(Device={'AMD': device}))
   e = object.__new__(op.Engine)
   e.chestnut, e.direct, e.guard = True, True, Mock()
+  e.guard.before_upload.return_value = 1
   e.host = np.zeros(packages.HOST_HEADER, np.uint8)
   e.numpy_inputs = dict(tfm=np.ndarray((2, 3, 3), np.float32, buffer=e.host),
                         desire=np.ndarray(8, np.float32, buffer=e.host, offset=128),
                         traffic_convention=np.ndarray((1, 2), np.float32, buffer=e.host, offset=256),
                         action_t=np.ndarray((1, 2), np.float32, buffer=e.host, offset=384))
-  e.image = np.zeros(packages.HOST_HEADER + 393216, np.uint8)
   e.previous = np.zeros(8, np.float32)
-  e.inputs, e.upload, e.model, e.send = {}, Mock(), Mock(), Mock()
+  e.inputs, e.upload, e.model = {}, Mock(), Mock()
   e.count, e.parser = 18452, op.Parser()
   e.read_buffer, e.read = None, Mock()
   e.read.return_value.numpy.return_value = np.zeros((1, e.count), np.float32)
   e.fixed_warp = Mock()
-  e.new_img = SimpleNamespace(dtype=np.uint8)
+  e.new_img, e.warp_buffer, e.image_dtype = None, None, np.uint8
+  e.fixed_warp.return_value.device = 'AMD'
   e.fixed_warp.return_value.shape = (2, 6, 128, 256)
   e.fixed_warp.return_value.dtype = np.uint8
-  e.fixed_warp.return_value._buffer.return_value.as_memoryview.return_value = bytes([71])*393216
+
   a, b = Mock(), Mock()
   e.history, e.outputs = {'q': a}, {'next_q': b}
   calls = []
@@ -446,9 +475,20 @@ def test_springbok_sends_warp_and_rotates_histories(monkeypatch):
   for _ in range(3):
     e.run({}, matrices, context)
   assert calls == [(a, b), (b, a), (a, b)]
-  assert e.send.call_count == 3 and e.guard.check.call_count == 7
-  np.testing.assert_array_equal(e.image[:512], e.host)
-  assert np.all(e.image[512:] == 71)
+  assert e.upload.call_count == e.fixed_warp.call_count == 3 and e.guard.check.call_count == 6
+  e.fixed_warp.return_value._buffer.return_value.as_memoryview.assert_not_called()
   e.reset()
   e.run({}, matrices, context)
-  assert calls[-1] == (b, a) and device.synchronize.call_count == 2
+  assert calls[-1] == (b, a) and device.synchronize.call_count == 1
+  e.fixed_warp.return_value._buffer.return_value = object()
+  with pytest.raises(ValueError, match='Changed AMD'):
+    e.run({}, matrices, context)
+  e.fixed_warp.return_value.device = 'QCOM'
+  with pytest.raises(ValueError, match='Unexpected AMD'):
+    e.run({}, matrices, context)
+  assert len(calls) == 4
+  assert e.guard.before_upload.call_count == e.upload.call_count == 6
+  e.guard.before_upload.return_value = 0
+  with pytest.raises(RuntimeError, match='rejected camera upload'):
+    e.run({}, matrices, context)
+  assert e.upload.call_count == 6

@@ -314,7 +314,8 @@ def main():
         conn.send((True, None))
       else:
         started = time.monotonic()
-        if (before_upload := getattr(getattr(engine, 'guard', None), 'before_upload', None)) is not None:
+        # Springbok checks on the actual NV12 upload, including warmup.
+        if key != op10.SPRINGBOK and (before_upload := getattr(getattr(engine, 'guard', None), 'before_upload', None)) is not None:
           before_upload()
         output = engine.run(frames, *cmd)
         if engine.chestnut and Device['AMD'].error_state.host.view(fmt='q')[0]:

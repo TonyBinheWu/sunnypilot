@@ -15,6 +15,7 @@ import numpy as np
 
 from openpilot.common import sunny_models as catalog, openpilot10_models as op10
 from openpilot.common.egpu_diagnostics import watchdog_reason
+from openpilot.selfdrive.modeld.compute_coordinator import FRAME_SECONDS
 from openpilot.selfdrive.modeld.egpu_events import log_event
 from openpilot.system.camerad.cameras.nv12_info import get_nv12_info
 
@@ -197,10 +198,12 @@ class SunnyModelState:
         if started is None:
           result = self.receive(INFERENCE_TIMEOUT)
         else:
-          deadline = started + .035
+          # Full-frame NV12 upload and AMD warp share one model interval,
+          # including IPC and readback. There is no grace frame for Springbok.
+          deadline = started + FRAME_SECONDS
           result = self.receive(max(0., deadline - time.monotonic()))
-          if time.monotonic() > deadline:
-            raise TimeoutError('Springbok frame exceeded 35 ms')
+          if time.monotonic() >= deadline:
+            raise TimeoutError('Springbok frame exceeded one model interval')
       except TimeoutError:
         if not self.startup_grace_available:
           raise

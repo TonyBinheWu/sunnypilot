@@ -26,7 +26,7 @@ def check_specs(jit, warp, big, frame_size):
   outputs = {'next_'+k: v for k, v in state.items()}
   outputs['outputs'] = ((1, sum(HEADS.values())+features+2), 'float32', dev)
   if (jit['input_specs'] != inputs or jit['output_specs'] != outputs or
-      warp['input_specs'] != {'input_frame': ((2, frame_size), '|u1', 'QCOM'), 'M_inv': ((2, 3, 3), '<f4', 'QCOM')}):
+      warp['input_specs'] != {'input_frame': ((2, frame_size), '|u1', dev), 'M_inv': ((2, 3, 3), '<f4', dev)}):
     raise ValueError('Incompatible openpilot 1.0 model or frame layout')
   return state, outputs['outputs'][0][-1]
 
@@ -48,7 +48,7 @@ def decode(parser, raw, count):
 def load(key, width, height, validate_device, shared):
   entry = packages.MODELS[key]
   big = entry['big']
-  name = f'driving_warp_{width}x{height}_tinygrad.pkl'
+  name = f"{'big_' if big else ''}driving_warp_{width}x{height}_tinygrad.pkl"
   root = library.directory()
   model, warp = library.model_file(key), packages.warp_dir(root) / name
   if name not in packages.WARPS or library.digest(model) != entry['sha256'] or library.digest(warp) != packages.WARPS[name][0]:
@@ -75,7 +75,7 @@ def load(key, width, height, validate_device, shared):
   from examples.openpilot import helpers
   if not Path(helpers.__file__).resolve().is_relative_to(runtime.resolve()):
     raise RuntimeError('Wrong openpilot model loader')
-  with tinygrad.Context(DEV='QCOM'), warp.open('rb') as f:
+  with warp.open('rb') as f:
     camera = pickle.load(f)
   engine = Engine(helpers.load_pickle(model, out_of_band=True), camera, width, height, big, shared, guard)
   if guard is not None:
@@ -106,22 +106,21 @@ class Engine:
   _road_key, _wide_key = 'img', 'big_img'
 
   def __init__(self, jit, warp, width, height, big, shared, guard):
-    from tinygrad import Context, Tensor, dtypes
+    from tinygrad import Tensor, dtypes
     from tinygrad.codegen.compile import lower_and_compile
     from tinygrad.uop.ops import UOp
 
     stride, y, uv, _ = get_nv12_info(width, height)
     frame_size = stride * (y + uv)
     state, self.count = check_specs(jit, warp, big, frame_size)
-    if big and guard is None:
+    if big and not callable(getattr(guard, 'before_upload', None)):
       raise RuntimeError('Springbok requires a power monitor')
     self.chestnut, self.adapter, self.guard = big, self, guard
     self.parser = Parser()
     self.previous = np.zeros(8, np.float32)
     self.model, self.warp = jit['run'], warp['run']
     self.model.captured._linear = lower_and_compile(self.model.captured._linear)
-    with Context(DEV='QCOM'):
-      self.warp.captured._linear = lower_and_compile(self.warp.captured._linear)
+    self.warp.captured._linear = lower_and_compile(self.warp.captured._linear)
 
     def allocate(spec):
       shape, dtype, device = spec
@@ -138,36 +137,43 @@ class Engine:
     self.direct = shared is not None
     self.host = np.frombuffer(shared, np.uint8) if self.direct else np.zeros(length, np.uint8)
     self.frames = self.host[packages.HOST_HEADER:].reshape(2, frame_size)
-    # Both backends run the verified camera warp on the C4. Keep the
-    # 3.2 MB NV12 pair local and send only a packed 384 KiB image + header.
-    with Context(DEV='QCOM'):
-      self.camera = Tensor(np.zeros_like(self.host), device='QCOM').realize()
-      mapped = self.camera._buffer()._host_mv()
+    # Match comma 1.0: a single host packet holds the four aligned inputs
+    # and both NV12 planes. Springbok never stages an intermediate on QCOM.
+    if big:
+      self.device = Tensor(self.host, device='NPY').to('AMD')
+      self.upload = compile_copy(self.device)
+      self._upload_packet()
+    else:
+      self.device = Tensor(np.zeros_like(self.host), device='QCOM').realize()
+      mapped = self.device._buffer()._host_mv()
       if mapped is None:
-        raise ValueError('Camera warp requires host-visible QCOM input')
+        raise ValueError('Scarab requires host-visible QCOM input')
       self.upload = partial(np.copyto, np.frombuffer(mapped, np.uint8), self.host)
 
     def view(tensor, offset, shape, dtype):
       buf = tensor._buffer().view(int(np.prod(shape))*dtype.itemsize, offset).ensure_allocated()
       return Tensor(UOp.from_buffer(buf, dtype)).reshape(shape)
 
-    self.device = self.camera
-    if big:
-      self.image = np.zeros(packages.HOST_HEADER + 2*6*128*256, np.uint8)
-      self.device = Tensor(self.image, device='NPY').to('AMD')
-      self.send = compile_copy(self.device)
-      self.send()
-      self.new_img = view(self.device, packages.HOST_HEADER, (2, 6, 128, 256), dtypes.uint8)
     self.numpy_inputs, self.inputs = {}, {}
     self.numpy_inputs['tfm'] = np.ndarray((2, 3, 3), dtype=np.float32, buffer=self.host)
     for i, (name, shape) in enumerate([('desire', (8,)), ('traffic_convention', (1, 2)), ('action_t', (1, 2))], 1):
       self.numpy_inputs[name] = np.ndarray(shape, dtype=np.float32, buffer=self.host, offset=128*i)
       self.inputs[name] = view(self.device, 128*i, shape, dtypes.float32)
-    with Context(DEV='QCOM'):
-      self.fixed_warp = bind_static(self.warp, M_inv=view(self.camera, 0, (2, 3, 3), dtypes.float32),
-                                    input_frame=view(self.camera, packages.HOST_HEADER, self.frames.shape, dtypes.uint8))
+    self.fixed_warp = bind_static(self.warp, M_inv=view(self.device, 0, (2, 3, 3), dtypes.float32),
+                                  input_frame=view(self.device, packages.HOST_HEADER, self.frames.shape, dtypes.uint8))
+    self.image_dtype = dtypes.uint8
+    self.new_img = self.warp_buffer = None
     self.steps = [None, None]
     self.phase = 0
+
+  def _upload_packet(self):
+    if self.chestnut:
+      # This must follow the possibly slow SMU/PPT readback. Never carry an
+      # upload approval across Python preprocessing or a previous camera pair.
+      self.guard.check()
+      if self.guard.before_upload() != 1:
+        raise RuntimeError('Chestnut rejected camera upload')
+    self.upload()
 
   def reset(self):
     self.steps = [None, None]
@@ -176,7 +182,7 @@ class Engine:
     self.previous.fill(0)
     for tensor in self.history.values():
       tensor.assign(0).realize()
-    if self.chestnut:
+    if self.chestnut and self.new_img is not None:
       # Rebind both history directions after reset, outside the live frame.
       # Device synchronization also drains all pending history zero fills.
       from tinygrad import Device
@@ -199,17 +205,16 @@ class Engine:
       self.numpy_inputs[name][:] = inputs[name]
     if not np.isfinite(self.host[:packages.HOST_HEADER].view(np.float32)).all() or not np.isfinite(desire).all():
       raise ValueError('Non-finite driving input')
-    if self.guard is not None:
-      self.guard.check()
-    self.upload()
+    self._upload_packet()
     warped = self.fixed_warp()
-    if self.read_buffer is None:
-      if warped.shape != (2, 6, 128, 256) or warped.dtype != self.new_img.dtype:
-        raise ValueError('Unexpected QCOM warp output')
-      self.image[:packages.HOST_HEADER] = self.host[:packages.HOST_HEADER]
-      self.image[packages.HOST_HEADER:] = np.frombuffer(warped._buffer().as_memoryview(), np.uint8)
-      self.send()
-      warped = self.new_img
+    if self.chestnut:
+      if warped.shape != (2, 6, 128, 256) or warped.dtype != self.image_dtype or warped.device != 'AMD':
+        raise ValueError('Unexpected AMD warp output')
+      # Bound dispatches must always consume this frame's actual destination.
+      buffer = warped._buffer()
+      if self.warp_buffer is not None and self.warp_buffer is not buffer:
+        raise ValueError('Changed AMD warp output buffer')
+      self.new_img, self.warp_buffer = warped, buffer
     if self.steps[self.phase] is None:
       self.steps[self.phase] = bind_static(self.model, new_img=warped, output_buffers=self.outputs, **self.inputs, **self.history)
     self.steps[self.phase]()

@@ -14,6 +14,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <sys/file.h>
+#include <sys/stat.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -32,26 +33,49 @@ int chestnut_status(void *handle, uint8_t type, uint8_t request, uint16_t value,
 
 static pthread_mutex_t mutex;
 // Timestamps are diagnostics only. The timer must never wait on the USB thread.
-static _Atomic int64_t transfer_start, transfer_end;
-static int64_t wake_peak, lock_peak, ep0_peak;
+static _Atomic int64_t transfer_start, transfer_end, unlocked, checked;
+static _Atomic int64_t wake_peak, lock_peak, ep0_peak, unlock_peak, latch_peak, commit_peak;
+static _Atomic int64_t sample_cpu;
+static clockid_t sampler_clock;
+// Only the monitor writes this snapshot, after all electrical and timing checks.
+// Readers never take the deadline mutex or wait for an in-progress transfer.
+static _Atomic uint64_t sequence;
+static struct {
+  _Atomic int64_t stamp;
+  _Atomic int mv, ma;
+} published[2];
 static pthread_cond_t changed, wake_monitor, sampled;
 static int early, sampling;
 static int64_t upload_poll_until;
-static int64_t sample_started, upload_started;
+static int64_t sample_started, upload_started, upload_commit;
 static int64_t stamp, deadline;
-static int voltage, current, lock_fd;
+static int lock_fd;
 static void *bridge;
 static transfer_fn transfer;
 static int min_mv, cutoff_uw, timeout_ms, gap_ms;
 static const char *trip_path;
 
-static int64_t now_ns(void) {
+static int64_t read_ns(clockid_t clock) {
   struct timespec ts;
-  if (clock_gettime(CLOCK_MONOTONIC, &ts) != 0) return -1;
+  if (clock_gettime(clock, &ts) != 0) return -1;
   return (int64_t)ts.tv_sec * 1000000000 + ts.tv_nsec;
 }
 
+static int64_t now_ns(void) { return read_ns(CLOCK_MONOTONIC); }
+
+// access() can allocate temporary credentials on Linux. Keep the lookup
+// on the original absolute path, without following even dangling symlinks.
+// Only an absent entry is acceptable. The worker never removes the marker.
+static int latch_clear(void) {
+  struct stat info;
+  return trip_path && lstat(trip_path, &info) == -1 && errno == ENOENT;
+}
+
 static void stop_worker(const char *reason, int64_t elapsed) {
+  // Save timing before latch creation and logging can add filesystem delays.
+  int snapshot = !strcmp(reason, "deadline overrun") || !strcmp(reason, "pre-upload timeout");
+  int64_t now = now_ns(), done = transfer_end, begin = transfer_start, release = unlocked, lookup = checked;
+  int64_t cpu_start = sample_cpu, cpu_end = snapshot && sampling && cpu_start > 0 ? read_ns(sampler_clock) : -1;
   // Latch first, never overwrite an earlier trip. The parent may see EOF
   // before waitpid reports the exit status. Bind the evidence to this worker.
   int fd = open(trip_path, O_CREAT | O_EXCL | O_WRONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK, 0600);
@@ -64,14 +88,26 @@ static void stop_worker(const char *reason, int64_t elapsed) {
     }
     close(fd);
   }
-  if (!strcmp(reason, "deadline overrun") || !strcmp(reason, "pre-upload timeout")) {
-    // Both callers hold mutex. -1 means the stage has not yet started.
-    int64_t now = now_ns(), done = transfer_end, begin = transfer_start;
-    dprintf(2, "Chestnut watchdog: %s (%lld us) sampling=%d poll_after_upload_us=%lld lock_us=%lld ep0_us=%lld returned=%d\n",
+  if (!strcmp(reason, "pre-upload timeout")) {
+    // The upload waiter holds mutex here. Preserve the first publication even if the
+    // waiter was descheduled through another periodic poll. No additional USB reads.
+    dprintf(2, "Chestnut upload: phase=%s published_us=%lld wake_after_publish_us=%lld\n",
+            upload_commit ? "waiter" : sampling ? "sampling" : "not-started",
+            upload_commit ? (long long)((upload_commit - upload_started) / 1000) : -1LL,
+            upload_commit ? (long long)((now - upload_commit) / 1000) : -1LL);
+  }
+  if (snapshot) {
+    // These callers hold mutex. -1 means the stage has not yet started.
+    dprintf(2, "Chestnut watchdog: %s (%lld us) sampling=%d poll_after_upload_us=%lld lock_us=%lld ep0_us=%lld returned=%d unlocked=%d checked=%d unlock_us=%lld latch_us=%lld commit_us=%lld cpu_us=%lld\n",
             reason, (long long)(elapsed / 1000), sampling,
             sampling && upload_started ? (long long)((sample_started - upload_started) / 1000) : -1LL,
             sampling ? (long long)(((begin ? begin : now) - sample_started) / 1000) : -1LL,
-            sampling && begin ? (long long)(((done ? done : now) - begin) / 1000) : -1LL, sampling && done != 0);
+            sampling && begin ? (long long)(((done ? done : now) - begin) / 1000) : -1LL, sampling && done != 0,
+            sampling && release != 0, sampling && lookup != 0,
+            sampling && done ? (long long)(((release ? release : now) - done) / 1000) : -1LL,
+            sampling && release ? (long long)(((lookup ? lookup : now) - release) / 1000) : -1LL,
+            sampling && lookup ? (long long)((now - lookup) / 1000) : -1LL,
+            cpu_start > 0 && cpu_end >= cpu_start ? (long long)((cpu_end - cpu_start) / 1000) : -1LL);
   } else {
     dprintf(2, "Chestnut watchdog: %s (%lld us)\n", reason, (long long)(elapsed / 1000));
   }
@@ -87,6 +123,7 @@ static void schedule_watch(int priority) {
   CPU_ZERO(&cores);
   CPU_SET(1, &cores);
   CPU_SET(2, &cores);
+  CPU_SET(3, &cores);
   struct sched_param param = {.sched_priority = priority};
   if (pthread_setaffinity_np(pthread_self(), sizeof(cores), &cores) ||
       pthread_setschedparam(pthread_self(), SCHED_RR, &param)) stop_worker("watchdog scheduling", 0);
@@ -97,7 +134,8 @@ static void arm(int64_t start, int64_t until) {
   deadline = until;
   sampling = 1;
   sample_started = start;
-  transfer_start = transfer_end = 0;
+  sample_cpu = read_ns(CLOCK_THREAD_CPUTIME_ID);
+  transfer_start = transfer_end = unlocked = checked = 0;
   pthread_cond_signal(&changed);
   pthread_mutex_unlock(&mutex);
 }
@@ -157,16 +195,26 @@ static const char *poll_bridge(int64_t *elapsed) {
   transfer_end = returned;
   if (flock(lock_fd, LOCK_UN)) return "bus unlock";
   int64_t end = now_ns();
+  unlocked = end;
   *elapsed = end - start;
   if (n < 5 || n > 8) return "USB status";
   if (returned < acquired || end < returned || *elapsed >= timeout_ms * 1000000LL) return "late sample";
   if (stamp && (start < stamp || end - stamp >= gap_ms * 1000000LL)) return "sample gap";
-  if (!access(trip_path, F_OK) || errno != ENOENT) return "latched";
+  if (!latch_clear()) return "latched";
+  int64_t lookup = now_ns();
+  checked = lookup;
   int mv = data[0] | (data[1] << 8);
   int ma = (int16_t)(data[2] | (data[3] << 8));
   if (data[4] || mv < min_mv || mv > 16000 || ma <= 0) return "supply fault";
   if ((mv < 12000 ? 12000 : mv) * ma >= cutoff_uw) return "input reserve";
   pthread_mutex_lock(&mutex);
+  // Include unlock, latch lookup and lock reacquisition in the deadline,
+  // even when both watchdog threads wake late.
+  int64_t commit = now_ns();
+  if (lookup < end || commit < lookup || commit >= limit) stop_worker("deadline overrun", commit - limit);
+  if (end - returned > unlock_peak) unlock_peak = end - returned;
+  if (lookup - end > latch_peak) latch_peak = lookup - end;
+  if (commit - lookup > commit_peak) commit_peak = commit - lookup;
   if (early && start - upload_started > wake_peak) wake_peak = start - upload_started;
   if (acquired - start > lock_peak) lock_peak = acquired - start;
   if (returned - acquired > ep0_peak) ep0_peak = returned - acquired;
@@ -174,10 +222,14 @@ static const char *poll_bridge(int64_t *elapsed) {
   sampling = 0;
   pthread_cond_signal(&changed);
   stamp = start;
+  if (early) upload_commit = commit;
   early = 0;
   pthread_cond_broadcast(&sampled);
-  voltage = mv;
-  current = ma;
+  uint64_t next = sequence + 1;
+  published[next & 1].stamp = start;
+  published[next & 1].mv = mv;
+  published[next & 1].ma = ma;
+  sequence = next;
   pthread_mutex_unlock(&mutex);
   return NULL;
 }
@@ -185,6 +237,7 @@ static const char *poll_bridge(int64_t *elapsed) {
 static void *monitor(void *unused) {
   (void)unused;
   schedule_watch(8);
+  if (pthread_getcpuclockid(pthread_self(), &sampler_clock)) stop_worker("clock failure", 0);
   for (;;) {
     int64_t elapsed = 0;
     const char *reason = poll_bridge(&elapsed);
@@ -215,6 +268,7 @@ int chestnut_before_upload(void) {
   int64_t now = now_ns(), previous = stamp;
   if (!previous || now < previous || now - previous >= gap_ms * 1000000LL) stop_worker("stale before upload", 0);
   upload_started = now;
+  upload_commit = 0;
   upload_poll_until = now + 25000000LL;
   if (now - previous >= 2000000LL) {
     early = 1;
@@ -226,6 +280,8 @@ int chestnut_before_upload(void) {
       if (rc == ETIMEDOUT && stamp == previous) stop_worker("pre-upload timeout", now_ns() - now);
       if (rc && rc != ETIMEDOUT) stop_worker("upload clock", rc);
     }
+    int64_t ready = now_ns();
+    if (ready < now || ready >= end) stop_worker("pre-upload timeout", ready - now);
   }
   pthread_mutex_unlock(&mutex);
   return 1;
@@ -233,28 +289,37 @@ int chestnut_before_upload(void) {
 
 // Lifetime maxima for the owner only. No USB transactions or logging on the timing path.
 void chestnut_peaks(int *wake_us, int *lock_us, int *ep0_us) {
-  pthread_mutex_lock(&mutex);
   *wake_us = (int)(wake_peak / 1000);
   *lock_us = (int)(lock_peak / 1000);
   *ep0_us = (int)(ep0_peak / 1000);
-  pthread_mutex_unlock(&mutex);
+}
+
+void chestnut_post_peaks(int *unlock_us, int *latch_us, int *commit_us) {
+  *unlock_us = (int)(unlock_peak / 1000);
+  *latch_us = (int)(latch_peak / 1000);
+  *commit_us = (int)(commit_peak / 1000);
 }
 
 int chestnut_latest(int *mv, int *ma) {
-  pthread_mutex_lock(&mutex);
-  int64_t start = stamp;
-  *mv = voltage;
-  *ma = current;
-  pthread_mutex_unlock(&mutex);
-  int64_t now = now_ns();
-  return !start ? 0 : (now >= start && now - start < gap_ms * 1000000LL ? 1 : -1);
+  // The writer can be preempted. Never spin on it from a higher-priority model thread.
+  for (int i = 0; i < 3; ++i) {
+    uint64_t before = sequence;
+    int64_t start = published[before & 1].stamp;
+    int v = published[before & 1].mv, a = published[before & 1].ma;
+    if (before != sequence) continue;
+    int64_t now = now_ns();
+    *mv = v;
+    *ma = a;
+    return !start ? 0 : (now >= start && now - start < gap_ms * 1000000LL ? 1 : -1);
+  }
+  return -1;
 }
 
 // The host reads a cached sample, never the USB bus. Keep both the latch
 // lookup and the age check inside the same bounded native call. Fail closed
 // on any filesystem error other than an absent trip marker.
 int chestnut_checked_latest(int *mv, int *ma) {
-  if (!trip_path || !access(trip_path, F_OK) || errno != ENOENT) return -1;
+  if (!latch_clear()) return -1;
   return chestnut_latest(mv, ma);
 }
 

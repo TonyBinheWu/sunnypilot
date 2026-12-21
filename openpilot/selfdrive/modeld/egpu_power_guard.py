@@ -38,6 +38,7 @@ _FAULT_TAGS = {
   'voltage outside qualified window': 'bridge voltage',
   'current unavailable or bridge budget exhausted': 'bridge budget',
   'late voltage sample': 'late sample',
+  'late snapshot check': 'late snapshot',
   'stale bridge watchdog': 'stale bridge',
   'supply watchdog missed deadline': 'sample gap',
   'direct 12V headroom exhausted': 'input reserve',
@@ -385,6 +386,10 @@ class NativeBridgeWatchdog:
     if self._peaks is not None:
       self._peaks.argtypes = [ctypes.POINTER(ctypes.c_int)] * 3
       self._peaks.restype = None
+    self._post_peaks = getattr(self.lib, 'chestnut_post_peaks', None)
+    if self._post_peaks is not None:
+      self._post_peaks.argtypes = [ctypes.POINTER(ctypes.c_int)] * 3
+      self._post_peaks.restype = None
     self._checked = hasattr(self.lib, 'chestnut_checked_latest')
     self._snapshot = reader(('chestnut_checked_latest' if self._checked else 'chestnut_latest', self.lib))
     self._mv, self._ma = ctypes.c_int(), ctypes.c_int()
@@ -403,7 +408,12 @@ class NativeBridgeWatchdog:
       return {}
     wake, lock, ep0 = ctypes.c_int(), ctypes.c_int(), ctypes.c_int()
     self._peaks(ctypes.byref(wake), ctypes.byref(lock), ctypes.byref(ep0))
-    return dict(wake_us=wake.value, lock_us=lock.value, ep0_us=ep0.value)
+    peaks = dict(wake_us=wake.value, lock_us=lock.value, ep0_us=ep0.value)
+    if self._post_peaks is not None:
+      unlock, latch, commit = ctypes.c_int(), ctypes.c_int(), ctypes.c_int()
+      self._post_peaks(ctypes.byref(unlock), ctypes.byref(latch), ctypes.byref(commit))
+      peaks.update(unlock_us=unlock.value, latch_us=latch.value, commit_us=commit.value)
+    return peaks
 
   def _read(self):
     status = self._snapshot(*self._args)
@@ -421,13 +431,16 @@ class PowerGuard:
   """A trip is terminal for this worker. Only a new verified startup can re-arm it."""
   before_upload = None
 
-  def __init__(self, cap, sample, read_cap, lower_cap, clock=time.monotonic, *, metrics=None, rating=None, meter=socket_sample, direct=None):
+  def __init__(self, cap, sample, read_cap, lower_cap, clock=time.monotonic, *,
+               metrics=None, rating=None, meter=socket_sample, direct=None, snapshot=False):
     self.direct = direct
     limit = MAX_PPT_W if direct is None else _ppt(direct)
     if type(cap) is not int or not 0 < cap <= limit:
       raise PowerFault('invalid PPT request')
     self.cap = cap
     self.sample, self.read_cap, self.lower_cap, self.clock = sample, read_cap, lower_cap, clock
+    # Only distinguish the source for diagnostics. Both paths keep the same deadline.
+    self.timeout_reason = 'late snapshot check' if snapshot else 'late voltage sample'
     self.metrics, self.rating, self.meter = metrics, rating, meter
     self.last_meter = None
     self.measured = {}
@@ -455,7 +468,7 @@ class PowerGuard:
       power = bridge_power_uw(mv, ma, fault, direct=self.direct)
       sample_elapsed = self.clock() - start
       if not 0 <= sample_elapsed <= SAMPLE_TIMEOUT_MS / 1000:
-        raise PowerFault(f'late voltage sample ({sample_elapsed*1000:.3f} ms)')
+        raise PowerFault(f'{self.timeout_reason} ({sample_elapsed*1000:.3f} ms)')
       derate = power >= (DERATE_UW if self.direct is None else board_budget_uw(self.direct) - 10_000_000)
       socket = {}
       reading = None
@@ -566,7 +579,7 @@ def attach(device, cap, *, expected_direct=None):
       if not link or link.speed_mbps < 5000:
         raise PowerFault('lost USB bridge')
       monitor = NativeBridgeWatchdog(usb, link, direct) if expected_direct is not None else BridgeWatchdog(sample, direct)
-      guard = PowerGuard(cap, monitor.latest, read_cap, lower_cap, metrics=lambda: smu_metrics(smu), direct=direct)
+      guard = PowerGuard(cap, monitor.latest, read_cap, lower_cap, metrics=lambda: smu_metrics(smu), direct=direct, snapshot=True)
       if expected_direct is not None:
         guard.before_upload = monitor.before_upload
         guard.timing_peaks = getattr(monitor, "timing_peaks", None)
