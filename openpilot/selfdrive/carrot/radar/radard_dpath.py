@@ -7,6 +7,7 @@ import time
 from typing import Any
 
 from openpilot.cereal import car, log, messaging
+from openpilot.common.device_inference import C4
 from openpilot.common.params import Params
 from openpilot.common.realtime import Priority, config_realtime_process
 from openpilot.common.runtime_diagnostics import RuntimeDiagnostics
@@ -168,7 +169,13 @@ class DPathRadarD:
 
 
 def main() -> None:
-  config_realtime_process(5, Priority.CTRL_LOW)
+  # C4 card can occupy most of core 5. Run fusion on core 4 below
+  # radarcan and plannerd, so neither waits behind a long fusion cycle.
+  # Keep original model timestamps and all planner freshness checks.
+  if C4:
+    config_realtime_process(4, Priority.CTRL_LOW - 1)
+  else:
+    config_realtime_process(5, Priority.CTRL_LOW)
 
   cloudlog.info("dPath radard is waiting for CarParams")
   CP = messaging.log_from_bytes(

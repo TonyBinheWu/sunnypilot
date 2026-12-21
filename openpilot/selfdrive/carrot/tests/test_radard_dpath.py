@@ -96,7 +96,7 @@ def _load_polling_functions():
     car=car, time=time, HyundaiExtFlags=HyundaiExtFlags,
     effective_radar_track_mode=effective_radar_track_mode,
     RuntimeDiagnostics=RuntimeDiagnostics, MOTION_BACKEND='test',
-    Priority=SimpleNamespace(CTRL_LOW=0), config_realtime_process=None,
+    C4=False, Priority=SimpleNamespace(CTRL_LOW=51), config_realtime_process=None,
     Params=None, DPathRadarD=None,
     messaging=SimpleNamespace(SubMaster=None, PubMaster=None, log_from_bytes=None),
     cloudlog=SimpleNamespace(info=lambda *args: None, event=lambda *args, **kwargs: None),
@@ -187,7 +187,8 @@ def _run_main(monkeypatch, cp, mode, script):
     made["radar"] = _SpyRadar(CP)
     return made["radar"]
 
-  monkeypatch.setattr(radard_dpath, "config_realtime_process", lambda *a, **k: None)
+  scheduling = []
+  monkeypatch.setattr(radard_dpath, "config_realtime_process", lambda *args: scheduling.append(args))
   monkeypatch.setattr(radard_dpath.messaging, "SubMaster", make_sm)
   monkeypatch.setattr(radard_dpath.messaging, "PubMaster", lambda services: object())
   monkeypatch.setattr(radard_dpath.messaging, "log_from_bytes", lambda *a, **k: cp)
@@ -198,7 +199,19 @@ def _run_main(monkeypatch, cp, mode, script):
   )
   with pytest.raises(_FakeSubMaster.Stop):
     radard_dpath.main()
+  assert scheduling == ([(4, 50)] if radard_dpath.C4 else [(5, 51)])
   return made["sm"], made["radar"]
+
+
+@pytest.mark.parametrize("c4", (True, False))
+def test_radar_placement_preserves_model_trigger(monkeypatch, c4):
+  monkeypatch.setattr(radard_dpath, "C4", c4)
+  sm, radar = _run_main(monkeypatch, _cp(), 1, [
+    {"modelV2": False, "liveTracks": True}, {"modelV2": True, "liveTracks": False},
+    {"modelV2": True, "liveTracks": True},
+  ])
+  assert sm.poll == ["modelV2", "liveTracks"]
+  assert radar.updates == radar.publishes == 2
 
 
 @pytest.mark.parametrize("mode", (1, 2, 3))

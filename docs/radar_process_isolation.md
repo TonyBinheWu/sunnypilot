@@ -2,6 +2,18 @@
 
 ## Current CPU placement
 
+The C4 candidate moves dPath fusion to core 4 at FIFO50, below radarcan
+and plannerd at FIFO51. This keeps fusion off the busy core used by card.
+The selected priority lets both existing tasks preempt fusion. Other devices
+keep the September placement. The input poll set, update trigger, source
+timestamps, planner 150 ms bound and invalidation paths are unchanged.
+
+Check per-thread run queue wait, radarState publication age, CAN backlog,
+planner deadlines and invalid-plan events together under real load before
+deployment. CPU placement alone cannot guarantee message freshness.
+
+## Previous placement
+
 The September 22 grouping keeps radarcan/planner on core4 FIFO51,
 radard on core5 FIFO51 and card on core5 FIFO53. The subsequent balancing
 follow-up moves controlsd/selfdrived to core6 FIFO53 with camera/IRQ;
