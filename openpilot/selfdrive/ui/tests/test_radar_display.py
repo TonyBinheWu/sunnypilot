@@ -58,6 +58,12 @@ def test_legacy_provider_without_display_support_keeps_original_groups():
   assert select(sm) is None
 
 
+def test_kia_sector_overlay_keeps_front_lead_groups():
+  contacts = [{"trackId": i, "radarSource": "frontRadar", "measured": True} for i in range(DISPLAY_MAX_POINTS)]
+  contacts.append({"trackId": 2000, "radarSource": "corner430", "measured": True, "dRel": -2., "yRel": 3.})
+  assert select(DisplaySM(event_for_display(points=contacts))) is None
+
+
 def test_missing_service_keeps_legacy_compatibility():
   assert select({}) is None
 

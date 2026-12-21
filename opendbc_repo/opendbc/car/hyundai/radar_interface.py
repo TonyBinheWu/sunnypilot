@@ -16,10 +16,11 @@ from opendbc.car import Bus, structs
 from opendbc.car.carlog import carlog
 from opendbc.car.interfaces import RadarInterfaceBase
 from opendbc.car.radar_lead_filter import RadarLeadFilter
-from opendbc.car.hyundai.values import CAR, DBC, HyundaiFlags, HyundaiExtFlags
+from opendbc.car.hyundai.values import CAR, DBC, HyundaiFlags, HyundaiExtFlags, kia_hda2
 from openpilot.common.params import Params
 from opendbc.car.hyundai.hyundaicanfd import CanBus
 from opendbc.car.hyundai.radar_group3 import Group3Object, Group3TrackIds
+from opendbc.car.hyundai.rear_scan import RearScanTracker
 
 SCC_TID = 0
 RADAR_START_ADDR = 0x500
@@ -684,6 +685,10 @@ class RadarInterface(RadarInterfaceBase):
     # confirmed objects. Promoting them can create false side tracks and unsafe
     # lead selection, so retain the decoder for offline analysis only.
     self.corner_object_430_tracks = False
+    self.rear_scan = None
+    if kia_hda2(CP) and not CP.passive and self.params.get_int("EnableCornerRadar") > 0:
+      buses = CanBus(CP)
+      self.rear_scan = RearScanTracker(buses.ACAN, buses.ECAN)
     self.updated_tracks = set()
     self.updated_scc = set()
     self.updated_corner_objects = set()
@@ -862,6 +867,13 @@ class RadarInterface(RadarInterfaceBase):
           objects, scan_ns, self.v_ego, self.bosch.tracker.group_manager.states)
       objects = self.bosch.publication_view(objects, self._bosch_now_ns)
       bosch_append_points(ret, objects, self.v_ego, self._bosch_now_ns, alias, a_lead_by_pid)
+    # The optional display layer must never drive publication cadence, feed
+    # MyTrack/lead selection or contribute to radar validity.
+    rear_scan = getattr(self, 'rear_scan', None)
+    if rear_scan is not None:
+      rear_scan.update(can_packets)
+      if ret is not None:
+        rear_scan.publish(ret, v_ego)
     return ret
 
   def update(self, can_strings):

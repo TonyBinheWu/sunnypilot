@@ -1119,6 +1119,11 @@ def bosch_mrrevo14f_bus(candidate, flags: int, fingerprint: dict, buses) -> int 
 HDA2_CLUSTER_CARS = frozenset({CAR.KIA_EV6, CAR.HYUNDAI_IONIQ_5, CAR.HYUNDAI_IONIQ_5_PE, CAR.HYUNDAI_IONIQ_5_N, CAR.HYUNDAI_IONIQ_6})
 
 
+def kia_hda2(CP) -> bool:
+  return bool(CP.flags & HyundaiFlags.CANFD and CP.flags & HyundaiFlags.CANFD_HDA2
+              and getattr(CP, "carFingerprint", "").startswith("KIA_"))
+
+
 def has_hda2_cluster(CP) -> bool:
   # The EV9 ADAS ECU still owns the display with factory SCC. Only use
   # the template-backed ADAS display when the existing longitudinal port owns it.

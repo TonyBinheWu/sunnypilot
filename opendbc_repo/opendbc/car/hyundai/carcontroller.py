@@ -20,7 +20,7 @@ from opendbc.car.hyundai.hyundaicanfd import CanBus
 from opendbc.car.hyundai.values import HyundaiFlags, Buttons, CarControllerParams, CAR, CAN_GEARS, HyundaiExtFlags, uses_ev6_adas_torque
 from opendbc.car.interfaces import CarControllerBase
 from opendbc.car.vehicle_model import VehicleModel
-from opendbc.car.hyundai.values import cruise_speed_source, get_pedal_interceptor_params, has_hda2_cluster
+from opendbc.car.hyundai.values import cruise_speed_source, get_pedal_interceptor_params, has_hda2_cluster, kia_hda2
 from opendbc.car.pedal_interceptor import PedalInterceptor
 from openpilot.common.filter_simple import MyMovingAverage
 
@@ -252,6 +252,7 @@ class CarController(CarControllerBase):
     self.apply_torque_last = 0
     self.car_fingerprint = CP.carFingerprint
     self.hda2_cluster_display = has_hda2_cluster(CP) and CP.openpilotLongitudinalControl
+    self.kia_scan_display = kia_hda2(CP) and CP.openpilotLongitudinalControl
     self.ev6_adas_display = self.hda2_cluster_display and self.car_fingerprint == CAR.KIA_EV6
     self.cluster_corners = EV6ClusterCorners() if self.hda2_cluster_display else None
     self.ev6_mode0_display = bool(self.ev6_adas_display and not CP.flags & HyundaiFlags.CAMERA_SCC and self.CAN.ECAN == self.CAN.offset + 1)
@@ -785,7 +786,8 @@ class CarController(CarControllerBase):
           ))
           if hda2:
             can_sends.extend(hyundaicanfd.create_adrv_messages(self.CP, self.packer, self.CAN, self.frame,
-                                                              CS.cp if self.hda2_cluster_display and CS.out.canValid else None, now_nanos=now_nanos,
+                                                              CS.cp if (self.hda2_cluster_display or self.kia_scan_display) and CS.out.canValid else None,
+                                                              now_nanos=now_nanos,
                                                               corners=corners, changing=changing if self.ev6_mode0_display else 0,
                                                               lane_camera=hyundaicanfd.ev6_lane_camera(CS, CC, changing, now_nanos),
                                                               scene_slots=getattr(CS, "cluster_scene_slots", None),

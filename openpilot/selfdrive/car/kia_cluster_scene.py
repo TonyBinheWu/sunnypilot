@@ -4,13 +4,14 @@ from itertools import chain, islice
 from math import isfinite
 
 from opendbc.car.hyundai.cluster_radar import fresh_corner_scan, healthy_radar
-from opendbc.car.hyundai.values import CAR, HyundaiFlags, has_hda2_cluster
+from opendbc.car.hyundai.rear_scan import SCAN_IDS, is_rear_scan
+from opendbc.car.hyundai.values import HyundaiFlags
 from openpilot.common.params import UnknownKeyName
 from openpilot.selfdrive.ui.driving_intent import corner_observations
 
 
 def enabled(cp, params):
-  has_display_route = cp.flags & HyundaiFlags.CAMERA_SCC or (cp.carFingerprint == CAR.KIA_EV6 and has_hda2_cluster(cp))
+  has_display_route = cp.flags & (HyundaiFlags.CAMERA_SCC | HyundaiFlags.CANFD_HDA2)
   if (cp.passive or not cp.openpilotLongitudinalControl or cp.brand != 'hyundai' or not cp.carFingerprint.startswith('KIA_')
       or not cp.flags & HyundaiFlags.CANFD or not has_display_route):
     return False
@@ -87,6 +88,7 @@ def scene_slots(scene, tracks, model, radar, now, boot_now=None, *, adrv_only=Fa
   if model is not None and not _fresh(model.timestampEof, now, 250_000_000):
     model = None
   candidates = []
+  scans = {}
   if scene is not None and scene.valid and _fresh(scene.logMonoTime, now, 650_000_000):
     observations = scene.drivingSceneObjects
     if boot_now is None or _fresh(observations.exposureBootNanos, boot_now, 650_000_000):
@@ -104,7 +106,15 @@ def scene_slots(scene, tracks, model, radar, now, boot_now=None, *, adrv_only=Fa
     data = tracks.liveTracks
     legacy = not data.hasCornerScanClock and not data.cornerScanMonoTime
     sources = ('corner235', 'corner180', 'corner430') if legacy or fresh_corner_scan(tracks, now) else ('corner430',)
-    points, _ = corner_observations(tracks.liveTracks, now * 1e-9, sources=sources)
+    if data.hasDisplayData and healthy_radar(data.errors):
+      for p in data.displayPoints:
+        if not is_rear_scan(p):
+          continue
+        if (p.measured and _fresh(tracks.logMonoTime, now, 150_000_000) and .3 <= abs(p.dRel) <= 15
+            and 1.4 <= abs(p.yRel) <= 6.31 and (p.yRel > 0) == (p.trackId == SCAN_IDS[0])):
+          side = ('L' if p.yRel > 0 else 'R') + ('F' if p.dRel > 0 else 'R')
+          scans[side] = abs(p.dRel), min(6.3, abs(p.yRel)), 'scan'
+    points, _ = corner_observations(data, now * 1e-9, sources=sources, include_scans=False)
     candidates.extend((d, y, 'box', True) for d, y in points)
   if radar is not None and _fresh(radar.mdMonoTime, now, 250_000_000) and healthy_radar(radar.radarErrors):
     for p in chain((radar.leadOne, radar.leadTwo), islice(radar.leadsCenter, 24), islice(radar.leadsLeft, 24), islice(radar.leadsRight, 24)):
@@ -128,4 +138,8 @@ def scene_slots(scene, tracks, model, radar, now, boot_now=None, *, adrv_only=Fa
     slots[side] = (abs(d), lateral, kind)
     if kind != 'box':
       classified_positions[side] = d, y
+  for side, scan in scans.items():
+    # Native objects win ties. A distant object must not hide a passing car.
+    if side not in slots or (slots[side][2] == 'box' and slots[side][0] - scan[0] > 5):
+      slots[side] = scan
   return slots

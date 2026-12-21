@@ -17,7 +17,7 @@ from opendbc.car.hyundai.steering_touch import HyundaiSteeringTouch
 from opendbc.car.hyundai.rear_gap import set_display_rear_slots, tbt_bsd_inputs
 from opendbc.car.hyundai.lane_line_time import lane_line_time
 from opendbc.car.hyundai.vehicle_gps import VehicleGPS, register_vehicle_gps
-from opendbc.car.hyundai.values import has_hda2_cluster, HyundaiFlags, CAR, DBC, Buttons, CarControllerParams, HyundaiExtFlags, \
+from opendbc.car.hyundai.values import has_hda2_cluster, kia_hda2, HyundaiFlags, CAR, DBC, Buttons, CarControllerParams, HyundaiExtFlags, \
                                        EV_MODE_ACTIVE_VALUES, EV_MODE_STATUS_ADDR, EV_MODE_STATUS_DLC, EV_MODE_STATUS_MSG, \
                                        EV_MODE_STATUS_SIGNAL
 from opendbc.car.interfaces import CarStateBase
@@ -1710,6 +1710,10 @@ class CarState(CarStateBase):
       pt_parser._add_message("CCNC_0x162", math.nan, ignore_counter=True)
       if CP.carFingerprint == CAR.KIA_EV6 and CP.openpilotLongitudinalControl:
         pt_parser._add_message("SCC_CONTROL", math.nan)
+    elif kia_hda2(CP) and CP.openpilotLongitudinalControl and not CP.flags & HyundaiFlags.CAMERA_SCC:
+      # Observe occupied slots only. Don't enable other EV6-specific cluster features.
+      pt_parser._add_message("ADRV_0x1ea", math.nan, ignore_counter=True)
+      pt_parser._add_message("CCNC_0x162", math.nan, ignore_counter=True)
     if CP.extFlags & HyundaiExtFlags.EV_MODE_STATUS_230:
       # Display-only while the signal is fleet-validated: checksum and freshness
       # gate the value without making a counter/alive fault disable controls.

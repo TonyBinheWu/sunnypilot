@@ -76,6 +76,26 @@ def test_distant_positions_follow_observed_curved_lanes():
   assert not scene_slots(msg, None, model, None, NOW+250_000_000)
 
 
+def test_rear_scan_expires_without_refresh_and_yields_to_near_corner():
+  event = log.Event.new_message(logMonoTime=NOW, valid=True)
+  data = event.init('liveTracks')
+  data.hasDisplayData = True
+  data.displayPoints = [dict(radarSource='corner430', trackId=2000, dRel=-3., yRel=3., measured=True),
+                        dict(radarSource='corner430', trackId=2001, dRel=2., yRel=-3., measured=True)]
+  assert scene_slots(None, event, None, None, NOW) == {'LR': (3., 3., 'scan'), 'RF': (2., 3., 'scan')}
+  assert not scene_slots(None, event, None, None, NOW + 150_000_000)
+  data.errors.canError = True
+  assert not scene_slots(None, event, None, None, NOW)
+  data.errors.canError = False
+  data.displayPoints[1].yRel = 3
+  assert set(scene_slots(None, event, None, None, NOW)) == {'LR'}
+  data.displayPoints[1].radarSource = 'corner235'
+  data.displayPoints[1].dRel = -8
+  assert scene_slots(None, event, None, None, NOW)['LR'] == (8., 3., 'box')
+  data.displayPoints[1].dRel = -9
+  assert scene_slots(None, event, None, None, NOW)['LR'] == (3., 3., 'scan')
+
+
 def test_default_kia_scope():
   params = SimpleNamespace(get=lambda key, return_default: key == "KiaClusterSceneObjects" and return_default)
   flags = HyundaiFlags.CANFD | HyundaiFlags.CAMERA_SCC

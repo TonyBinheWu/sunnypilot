@@ -1,0 +1,193 @@
+"""Kia HDA2 display-only sector tracking, based on andy741217/opendbc f42dd7b
+and carrotpilot 9eddcaa (radartrack). No scan contact enters RadarData.points.
+"""
+import binascii
+import math
+import struct
+from collections import deque
+
+from opendbc.car import structs
+
+MS = 1_000_000
+SCAN_AGE = 150 * MS
+# Same dedicated display IDs as radartrack. corner430 is its wire-compatible
+# display tag. We never decode the unrelated 0x430 bins as vehicle objects.
+SCAN_IDS = (2000, 2001)
+OFFSETS = (3, 8, 12, 16, 20, 24, 28)
+SECTORS = {base + group: (side, group) for side, base in enumerate((0x270, 0x288)) for group in range(7)}
+
+
+def is_rear_scan(point):
+  return str(point.radarSource) == "corner430" and point.trackId in SCAN_IDS
+
+
+def _valid(address, data, size):
+  if len(data) != size:
+    return False
+  crc = binascii.crc_hqx(address.to_bytes(2, 'little'), binascii.crc_hqx(data[2:], 0))
+  return int.from_bytes(data[:2], 'little') == (crc ^ (0x819d if size == 24 else 0x9f5b))
+
+
+def _pairs(group):
+  # radartrack uses the first 49 of 56 sectors. Byte 7 isn't a return.
+  hits = {}
+  for index, data in group.items():
+    for i, offset in enumerate(OFFSETS):
+      raw, code, flags = struct.unpack_from('<HBB', data, offset)
+      if flags == 2 and code != 13 and 100 <= raw <= 1000:
+        hits[7 * index + i] = raw
+  return [(raw, j) for j, raw in hits.items()
+          if any(k in hits and abs(hits[k] - raw) <= 75 for k in (j - 1, j + 1))]
+
+
+def _project(raw, sector):
+  # Provisional scan origin and icon-centre offset from ev6_research.
+  # Positive x is forward. Lateral sign is applied only at publication.
+  centre = sector + .5 - 20
+  r = raw * .01
+  if centre < 0:
+    x, y = centre * .5, r
+  else:
+    angle = math.radians(centre * 2.5)
+    x, y = r * math.sin(angle), r * math.cos(angle)
+  return (x + .5 if x > .2 else min(x, -.2) - .5), y
+
+
+class _Side:
+  def __init__(self):
+    self.group = {}
+    self.counter = None
+    self.first = 0
+    self.run = deque(maxlen=3)
+    self.confirmed = self.progress = 0
+    self.x = self.y = self.v = 0.
+    self.front = False
+    self.crossing = 0
+
+  def observe(self, t, index, data, bcw):
+    if data[2] != self.counter:
+      self.counter, self.first = data[2], t
+      self.group.clear()
+    if t - self.first > 25 * MS or index in self.group:
+      return
+    self.group[index] = data
+    if len(self.group) != 7:
+      return
+
+    pairs = _pairs(self.group)
+    if self.run:
+      last, old, sector = self.run[-1]
+      age = t - last
+      if age < 20 * MS:
+        return
+      if age >= SCAN_AGE or (len(self.run) < 3 and age > 85 * MS):
+        self.run.clear()
+      else:
+        pairs = [(v, j) for v, j in pairs if abs(v - old) <= 100 and -3 <= j - sector <= 7]
+    if not self.run:
+      self.confirmed = self.progress = self.crossing = 0
+      self.front = False
+      pairs = [(v, j) for v, j in pairs if v <= 630 and j <= 24]
+    if not pairs:
+      return
+    raw, slot = min(pairs)
+    x, y = _project(raw, slot)
+    if not 1.4 <= y <= 9:
+      return
+    if self.run:
+      dt = (t - self.run[-1][0]) * 1e-9
+      predicted = self.x + self.v * dt
+      error = max(-1., min(1., x - predicted))
+      self.x = predicted + .6 * error
+      self.v = max(-15., min(15., self.v + .2 * error / dt))
+      self.y += .5 * (y - self.y)
+    else:
+      self.x, self.y, self.v = x, y, 0.
+    self.run.append((t, raw, slot))
+    # Require two physical observations across the boundary before swapping slots.
+    crossed = (x < -1.1 and self.x < 0) if self.front else (x > 1.1 and self.x > 0)
+    self.crossing = self.crossing + 1 if crossed else 0
+    if self.crossing >= 2:
+      self.front = not self.front
+      self.crossing = 0
+    if len(self.run) < 3 or t - self.run[0][0] < 60 * MS:
+      return
+    if bcw and 0 <= t - bcw < SCAN_AGE:
+      self.confirmed = bcw
+      self.progress, self.anchor = t, (raw, slot)
+    elif self.confirmed:
+      v, j = self.anchor
+      if t - self.progress >= 450 * MS or t - self.confirmed >= 1200 * MS:
+        self.confirmed = 0
+      elif abs(raw - v) >= 25 or slot >= j + 2:
+        self.progress, self.anchor = t, (raw, slot)
+
+  def point(self, now, side, speed):
+    if not self.confirmed or not 0 <= now - self.confirmed < 1200 * MS or now - self.progress >= 450 * MS:
+      return None
+    age = now - self.run[-1][0]
+    if not 0 <= age < SCAN_AGE:
+      return None
+    x = self.x + self.v * min(age, 50 * MS) * 1e-9
+    x = max(x, .3) if self.front else min(x, -.3)
+    y = min(self.y + .5, 6.3)
+    return structs.RadarData.RadarPoint(trackId=SCAN_IDS[side], radarSource='corner430', measured=True,
+                                        dRel=x, yRel=-y if side else y, vRel=self.v, vLead=speed + self.v,
+                                        aRel=math.nan, yvRel=math.nan)
+
+
+class RearScanTracker:
+  def __init__(self, acan, ecan):
+    self.acan, self.ecan = acan, ecan
+    self.clear()
+
+  def clear(self):
+    self.sides = [_Side(), _Side()]
+    self.bcw = [0, 0]
+    self.last = self.bcw_time = 0
+    self.bcw_counter = None
+
+  def update(self, packets):
+    if not packets:
+      self.clear()
+      return
+    for t, frames in packets:
+      if t < self.last or t - self.last >= SCAN_AGE or (self.bcw_time and t - self.bcw_time >= SCAN_AGE):
+        self.clear()
+      self.last = t
+      for address, data, bus in frames:
+        if bus == self.ecan and address == 0x1ba:
+          if not _valid(address, data, 24):
+            self.clear()
+            self.last = t
+          elif data[2] != self.bcw_counter:
+            self.bcw_counter, self.bcw_time = data[2], t
+            for i, flag in enumerate((data[3] >> 6, data[4] & 3)):
+              self.bcw[i] = t if flag in (1, 2) else 0
+              if flag == 3:
+                self.sides[i] = _Side()
+        elif bus == self.acan and address in SECTORS:
+          side, index = SECTORS[address]
+          if _valid(address, data, 32):
+            self.sides[side].observe(t, index, data, self.bcw[side])
+          else:
+            self.sides[side] = _Side()
+
+  def publish(self, result, speed):
+    if any(result.errors.to_dict().values()):
+      self.clear()
+      return
+    if not self.bcw_time:
+      return
+    scans = [p for i, side in enumerate(self.sides) if (p := side.point(self.last, i, speed)) is not None]
+    if not scans:
+      return
+    points = []
+    for p in result.displayPoints if result.hasDisplayData else result.points:
+      # Keep distinct vehicles, prefer a native object at the same location.
+      if p.measured and str(p.radarSource) in ('corner180', 'corner235'):
+        scans = [s for s in scans if not (p.dRel >= 1 and abs(p.dRel - s.dRel) < 2 and abs(p.yRel - s.yRel) < 1.2)]
+      points.append(p)
+    if scans:
+      result.displayPoints = points + scans
+      result.hasDisplayData = True

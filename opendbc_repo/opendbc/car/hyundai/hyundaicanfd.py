@@ -5,7 +5,7 @@ from opendbc.car.hyundai.scalar import clip_float
 from opendbc.car import CanBusBase, DT_CTRL
 from opendbc.car.carlog import carlog
 from opendbc.car.crc import CRC16_XMODEM
-from opendbc.car.hyundai.values import CAR, HyundaiFlags, HyundaiExtFlags, has_hda2_cluster
+from opendbc.car.hyundai.values import CAR, HyundaiFlags, HyundaiExtFlags, has_hda2_cluster, kia_hda2
 from opendbc.car.hyundai.stopping import MOVING_SPEED, STOP_LOWER_BAND
 from opendbc.car.hyundai.stop_object import apply_signal_stop_object
 from opendbc.car.hyundai.cluster_radar import healthy_radar
@@ -910,11 +910,11 @@ def _ev6_indicator_fallback_allowed(parser, name, now):
   return last["HDA_MODE2"] in (0, 1, 2, 3) and not last["AUTOLANECHANGE_MSG"]
 
 
-_CCNC_SCENE_TYPES = {"box": 1, "car": 3, "van": 3, "bus": 1, "truck": 5, "person": 7, "bicycle": 9, "motorcycle": 11}
+_CCNC_SCENE_TYPES = {"box": 1, "scan": 1, "car": 3, "van": 3, "bus": 1, "truck": 5, "person": 7, "bicycle": 9, "motorcycle": 11}
 
 
-def _fill_cluster_scene(values, stock, slots, *, ccnc, other_stock=None):
-  if not stock or not slots:
+def _fill_cluster_scene(values, stock, slots, *, ccnc, other_stock=None, generated=False):
+  if (not stock and not generated) or not slots:
     return
   for side, (distance, lateral, kind) in slots.items():
     detect = f"{side}_DETECT"
@@ -929,12 +929,12 @@ def _fill_cluster_scene(values, stock, slots, *, ccnc, other_stock=None):
     y_key = f"{side}_LATERAL" if side == "FF" else f"{side}_DETECT_LATERAL"
     if values.get(detect):
       if abs(values[d_key] - distance) < 2 and abs(values[y_key] - lateral) < 1.2:
-        if ccnc and values[detect] in (1, 2) and kind != "box":
+        if ccnc and values[detect] in (1, 2) and kind not in ("box", "scan"):
           values[detect] = _CCNC_SCENE_TYPES[kind] + int(values[detect] == 2)
         continue
       # Keep the selected centre lead and highlighted objects. Only a nearer
       # neighbour can replace a neutral, host-derived side marker in a free OEM slot.
-      if side == "FF" or values[detect] != 1 or distance + 2 >= values[d_key]:
+      if side == "FF" or values[detect] != 1 or distance + (5 if kind == "scan" else 2) >= values[d_key]:
         continue
     values.update({detect: _CCNC_SCENE_TYPES[kind] if ccnc else 1, d_key: distance, y_key: lateral})
 
@@ -951,6 +951,10 @@ def _ev6_three_lane_message(packer, bus, parser, now, corners, *, hold=None, cam
     corners.fill(edits, now, stock=stock)
   if scene_slots and stock:
     _fill_cluster_scene(edits, stock, scene_slots, ccnc=False, other_stock=_fresh_cluster_rx(parser, "CCNC_0x162", 0x162, now))
+  elif scene_slots and not camera and _ev6_indicator_fallback_allowed(parser, name, now):
+    # EV6 ADAS can already own the 1EA frame without a camera template.
+    _fill_cluster_scene(edits, {}, _scan_slots(scene_slots), ccnc=False, generated=True,
+                        other_stock=_fresh_cluster_rx(parser, "CCNC_0x162", 0x162, now))
   # These two fields command physical lamps. Keep their existing owner on
   # camera wiring, and keep both released on the ADAS-generated frame.
   edits.update(LEFT_BLINK_HOLD=int(hold == 3), RIGHT_BLINK_HOLD=int(hold == 4))
@@ -1079,6 +1083,10 @@ def _add_ev6_vision_neighbor(values, model, now_nanos, *, center=False):
       values[f"{side}_DETECT_LATERAL"] = abs(y)
 
 
+def _scan_slots(slots):
+  return {key: value for key, value in (slots or {}).items() if key in ("LR", "RR", "LF", "RF") and value[2] == "scan"}
+
+
 def create_adrv_messages(CP, packer, CAN, frame, corner_parser=None, *, now_nanos=0, corners=None, changing=0, centering_state=None, scene_slots=None,
                          lane_camera=None):
   # messages needed to car happy after disabling
@@ -1101,12 +1109,19 @@ def create_adrv_messages(CP, packer, CAN, frame, corner_parser=None, *, now_nano
         #'DATA26': 1,  #1
         #'DATA32': 5,  #5
       }
+      if getattr(CP, "carFingerprint", None) != CAR.KIA_EV6:
+        # Other ADAS routes must stay unchanged without confirmed sector tracks.
+        scene_slots = _scan_slots(scene_slots) if kia_hda2(CP) else None
       if has_hda2_cluster(CP) and (CP.carFingerprint == CAR.KIA_EV6 or _fresh_cluster_rx(corner_parser, "ADRV_0x1ea", 0x1ea, now_nanos)):
         curve = (_cluster_curve_fields(centering_state.steeringAngleDeg)
                  if centering_state is not None and _centering_display_active(centering_state, True) else None)
         ret.extend(_ev6_three_lane_message(packer, CAN.ECAN, corner_parser, now_nanos, corners, changing=changing, lane_curve=curve,
                                            scene_slots=scene_slots, lane_camera=lane_camera))
       else:
+        if scene_slots and kia_hda2(CP):
+          stock = _fresh_cluster_rx(corner_parser, "ADRV_0x1ea", 0x1ea, now_nanos)
+          _fill_cluster_scene(values, stock, scene_slots, ccnc=False,
+                              other_stock=_fresh_cluster_rx(corner_parser, "CCNC_0x162", 0x162, now_nanos))
         ret.append(packer.make_can_msg("ADRV_0x1ea", CAN.ECAN, values))
 
       values = {

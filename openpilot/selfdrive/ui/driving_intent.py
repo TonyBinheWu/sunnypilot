@@ -3,6 +3,7 @@
 from math import isfinite
 from struct import pack, unpack
 
+from opendbc.car.hyundai.rear_scan import is_rear_scan
 from openpilot.common.forced_offroad import fresh
 from openpilot.common.lane_change_notice import TITLES, direction_name, notice_state
 from openpilot.selfdrive.car.cruise import V_CRUISE_MAX, V_CRUISE_UNSET
@@ -113,7 +114,7 @@ def _speed_reason(plan, car, control):
 CLIPPED_CORNER_MAX_M = unpack('f', pack('f', .2))[0]  # dRel is published as Float32.
 
 
-def corner_observations(data, now, *, sources=('corner235', 'corner180', 'corner430')):
+def corner_observations(data, now, *, sources=('corner235', 'corner180', 'corner430'), include_scans=True):
   """Return positioned tracks and the sides observed without a longitudinal range."""
   if data is None or any(getattr(data.errors, name) for name in ('canError', 'wrongConfig', 'radarFault', 'radarUnavailableTemporary')):
     return (), (False, False)
@@ -121,7 +122,7 @@ def corner_observations(data, now, *, sources=('corner235', 'corner180', 'corner
   left = right = False
   for point in data.displayPoints if data.hasDisplayData else data.points:
     source = str(point.radarSource)
-    if not point.measured or source not in sources:
+    if not point.measured or source not in sources or (not include_scans and is_rear_scan(point)):
       continue
     if source != 'corner430' and data.cornerScanMonoTime and not 0 <= now - data.cornerScanMonoTime / 1e9 < .5:
       continue

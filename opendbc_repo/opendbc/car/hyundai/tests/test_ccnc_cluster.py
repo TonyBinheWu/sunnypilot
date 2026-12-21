@@ -353,6 +353,23 @@ def test_kia_positioned_objects_wire(sorento_cluster):
   assert f.send(scene={}, animation={})[0x162]["LF_DETECT"] == 0
 
 
+def test_sorento_sector_track_fills_only_free_slots(sorento_cluster):
+  f = sorento_cluster
+  f.cp.flags |= HyundaiFlags.CANFD | HyundaiFlags.CANFD_HDA2
+  f.state.cluster_scene_slots = {"LR": (4.2, 2.9, "scan"), "RR": (6., 3., "scan")}
+  frames = f.send(scene={"RR_DETECT": 2, "RR_DETECT_DISTANCE": 9.}, animation={}, corners=1)
+  for addr in (0x162, 0x1ea):
+    assert frames[addr]["LR_DETECT"] == 1
+    assert frames[addr]["LR_DETECT_DISTANCE"] == 42
+    assert frames[addr]["LR_DETECT_LATERAL"] == 29
+  assert frames[0x162]["RR_DETECT_DISTANCE"] == 90
+  assert frames[0x1ea]["RR_DETECT"] == 0
+  f.state.cluster_scene_slots = {"LF": (2.1, 3., "scan")}
+  frames = f.send(scene={}, animation={}, corners=1)
+  for addr in (0x162, 0x1ea):
+    assert frames[addr]["LR_DETECT"] == 0 and frames[addr]["LF_DETECT"] == 1
+
+
 def test_kia_nearer_object_replaces_only_a_host_side_box():
   values = {"RF_DETECT": 1, "RF_DETECT_DISTANCE": 24., "RF_DETECT_LATERAL": 3.}
   slots = {"RF": (6., 2.5, "motorcycle")}
