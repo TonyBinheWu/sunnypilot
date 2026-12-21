@@ -535,3 +535,43 @@ def test_springbok_warps_on_amd_and_rotates_histories(monkeypatch):
   with pytest.raises(RuntimeError, match='rejected camera upload'):
     e.run({}, matrices, context)
   assert e.upload.call_count == 6
+
+
+def test_springbok_refreshes_power_while_loading_standby(monkeypatch):
+  from types import SimpleNamespace
+  from unittest.mock import Mock
+  ticks = iter([1., 1.93, 2.85])
+  monkeypatch.setattr(sunny_worker, 'time', SimpleNamespace(monotonic=lambda: next(ticks)))
+  conn = Mock()
+  conn.poll.side_effect = [False, False, True]
+  guard = Mock(check_at=2.)
+  deadlines = iter([2.93, 3.85])
+
+  def refresh():
+    assert guard.check_at is None
+    guard.check_at = next(deadlines)
+
+  guard.check.side_effect = refresh
+  sunny_worker.wait_for_springbok_input(conn, guard)
+  assert guard.check.call_count == 2 and guard.check_at == 3.85
+  assert [c.args[0] for c in conn.poll.call_args_list] == pytest.approx([.92, .92, .92])
+  conn.recv.assert_not_called()
+  guard.before_upload.assert_not_called()
+
+
+def test_springbok_pending_input_or_fault_during_standby(monkeypatch):
+  from types import SimpleNamespace
+  from unittest.mock import Mock
+  monkeypatch.setattr(sunny_worker, 'time', SimpleNamespace(monotonic=lambda: 3.))
+  conn, guard = Mock(), Mock(check_at=2.)
+  conn.poll.return_value = True
+  sunny_worker.wait_for_springbok_input(conn, guard)
+  conn.poll.assert_called_once_with(0.)
+  guard.check.assert_not_called()
+  assert guard.check_at == 2.
+  conn.poll.return_value = False
+  guard.check.side_effect = RuntimeError('power fault')
+  with pytest.raises(RuntimeError, match='power fault'):
+    sunny_worker.wait_for_springbok_input(conn, guard)
+  conn.recv.assert_not_called()
+  guard.before_upload.assert_not_called()
