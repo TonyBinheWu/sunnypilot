@@ -49,3 +49,72 @@ def test_link_retry_stops_then_preserves_internal_fallback(monkeypatch, tmp_path
   else:
     assert namespace['usbgpu_model'] is None and len(queued) == 1
     assert namespace['load_reason'] == ('pcie' if message.startswith('PCIe') else 'usb_bridge')
+
+
+@pytest.mark.parametrize('broken', [None, 'load', 'warm', 'external', 'both', 'stock'])
+def test_springbok_prepares_local_fallbacks_before_owner(broken):
+  import threading
+  import time
+  from unittest.mock import Mock
+  source = Path(__file__).parents[1] / 'modeld.py'
+  text = source.read_text(encoding='utf8')
+  start = text.index('  def prepare_selected_internal(')
+  end = text.index('  # Keep the existing eGPU selection', start)
+  # Execute the real setup, including the loader thread and fallback selection.
+  body = 'def setup():\n' + text[start:end] + '  return model, small_model, stock_standby\n'
+  order, flags = [], {}
+  scarab, springbok = sunny_models.op10.SCARAB, sunny_models.op10.SPRINGBOK
+
+  def load(w, h, key):
+    order.append(('load', key))
+    if (key == scarab and broken in ('load', 'both')) or (key == springbok and broken in ('external', 'both')):
+      raise RuntimeError('test: model unavailable')
+    return SimpleNamespace(key=key, close=lambda: order.append(('close', key)))
+
+  def warm(model, camera):
+    order.append(('warm', model.key))
+    if (model.key == scarab and broken == 'warm') or (model.key == 'cd210' and broken == 'stock'):
+      raise RuntimeError('standby warmup failed')
+
+  config = SimpleNamespace(op10=sunny_models.op10, mark_load=Mock(), failure_code=sunny_models.failure_code,
+                           requires_camera_pair=lambda key: True)
+  scope = dict(USBGPU=True, sunny_big=springbok, sunny_small=scarab, sunny_models=config, SunnyModelState=load,
+               ModelState=lambda w, h, big, enable_shadow: load(w, h, 'cd210'), warm_internal_model_from_camera=warm,
+               time=time, threading=threading, cloudlog=Mock(), params=SimpleNamespace(put_bool=flags.__setitem__),
+               vipc_client_main=SimpleNamespace(width=1344, height=760), main_wide_camera=False, use_extra_client=True,
+               USBGPU_MODEL_LOAD_TIMEOUT=2, USBGPU_INIT_ATTEMPTS=1, usbgpu_pcie_not_ready=usbgpu_pcie_not_ready,
+               st=time.monotonic(), queue_usbgpu_error_tmux=Mock())
+  exec(compile(body, str(source), 'exec'), scope)
+  if broken == 'stock':
+    with pytest.raises(RuntimeError, match='warmup failed'):
+      scope['setup']()
+    assert ('load', springbok) not in order
+    return
+  model, small, stock = scope['setup']()
+  assert stock.key == 'cd210'
+  assert small.key == ('cd210' if broken in ('load', 'warm', 'both') else scarab)
+  assert order[-1] == ('load', springbok)
+  assert ('warm', stock.key) in order and ('warm', small.key) in order
+  assert order.count(('load', scarab)) == order.count(('load', springbok)) == 1
+  if broken == 'warm':
+    assert ('close', scarab) in order
+  if broken in ('external', 'both'):
+    assert model is small and flags == {'UsbGpuStartupFailed': True, 'UsbGpuActive': False}
+  else:
+    assert model.key == springbok and flags == {'UsbGpuActive': True}
+
+
+@pytest.mark.parametrize('previous,count,current,prepare,error', [
+  (0, 0, 480, True, False), (480, 1, 483, True, True), (480, 0, 483, True, True), (480, 2, 481, False, False),
+])
+def test_first_vipc_baseline_is_not_a_runtime_camera_drop(previous, count, current, prepare, error):
+  from textwrap import dedent
+  from unittest.mock import Mock
+  text = (Path(__file__).parents[1] / 'modeld.py').read_text(encoding='utf8')
+  body = text[text.index('    # tracked dropped frames'):text.index('    bufs = {name: buf_extra')]
+  scope = dict(last_vipc_frame_id=previous, run_count=count, meta_main=SimpleNamespace(frame_id=current),
+               frame_dropped_filter=SimpleNamespace(update=float), cloudlog=Mock())
+  exec(dedent(body), scope)
+  assert scope['prepare_only'] is prepare
+  assert scope['cloudlog'].error.called is error
+  assert scope['cloudlog'].info.called is (prepare and not error)

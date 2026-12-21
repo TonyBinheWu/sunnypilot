@@ -4,6 +4,7 @@ import mmap
 from multiprocessing.connection import Connection
 import os
 import queue
+import re
 import socket
 import subprocess
 import sys
@@ -119,13 +120,18 @@ class SunnyModelState:
       ready = ready['views']
     self.views = dict.fromkeys(ready)
 
-  def _check_watchdog_exit(self):
+  def _check_watchdog_exit(self, response=None):
     if self.process is None:
       return
     status = self.process.poll()
     # Pipe closure may race waitpid. Never delay fallback to wait for exit.
     if self.usbgpu and status in (None, 0, 78) and (reason := watchdog_reason(self.process.pid)):
-      raise RuntimeError(f'Chestnut power watchdog stopped worker ({reason})')
+      detail = ''
+      if reason == 'late check' and isinstance(response, str) and len(response) < 200:
+        timing = re.fullmatch(r'Chestnut interlock: late power check \((total_us=\d+ sample_us=\d+ smu_us=\d+ derate_us=\d+ ppt_us=\d+)\)', response)
+        if timing:
+          detail = ' ' + timing[1]
+      raise RuntimeError(f'Chestnut power watchdog stopped worker ({reason}){detail}')
     if status == 78:
       raise RuntimeError('Chestnut power watchdog stopped worker')
 
@@ -144,7 +150,7 @@ class SunnyModelState:
       raise TimeoutError('sunnypilot model response timed out') from None
     if not ok:
       if str(result).startswith(('sunnypilot worker response failed:', 'Chestnut interlock:')):
-        self._check_watchdog_exit()
+        self._check_watchdog_exit(result)
       raise RuntimeError(result)
     if reset_ack:
       if result is not None:

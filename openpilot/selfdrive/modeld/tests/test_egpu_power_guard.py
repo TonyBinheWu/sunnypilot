@@ -378,3 +378,17 @@ def test_late_snapshot_latches_before_diagnostics(tmp_path, monkeypatch, diagnos
   assert calls == ([] if diagnostic == 'missing' else [marker.read_bytes()])
   if diagnostic == 'available':
     assert b'before_us=20 events_us=5930 read_us=10 after_us=40' in logs[0]
+
+
+def test_late_check_preserves_first_latch_and_reports_stage_times(tmp_path, monkeypatch):
+  marker = tmp_path / 'trip'
+  monkeypatch.setattr(guard, 'TRIP', marker)
+  clock = iter((1., 1.001, 1.036))
+  stages = iter((0, 25000000, 26000000, 35000000))
+  monkeypatch.setattr(guard.time, 'monotonic_ns', lambda: next(stages))
+  with pytest.raises(guard.PowerFault, match='total_us=36000 sample_us=1000 smu_us=25000 derate_us=0 ppt_us=9000'):
+    guard.PowerGuard(100, lambda: (12500, 2200, False), lambda: 100, pytest.fail, clock=lambda: next(clock),
+                     direct=guard.Supply.STOCK, snapshot=True, metrics=lambda: (60, 55, 72))
+  assert marker.read_bytes().endswith(b':late check')
+  guard.latch_trip(guard.PowerFault('supply fault'))
+  assert marker.read_bytes().endswith(b':late check')

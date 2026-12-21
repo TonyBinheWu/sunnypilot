@@ -394,8 +394,8 @@ def send(h,r,b,v,i,x,n,t):
  polls.append(time.monotonic())
  if test in ('held','badfd') and len(polls)>1:os._exit(99)
  if test=='delay' or (test=='blocked' and len(polls)>1):time.sleep(2)
- mv=11800 if test=='volt' else 12500
- ma=8000 if test=='watts' else 2200
+ mv=11800 if test=='volt' else 16001 if test=='high' else 12500
+ ma=8000 if test=='watts' else 0 if test=='current' else 2200
  x[0],x[1],x[2],x[3],x[4]=mv,mv>>8,ma,ma>>8,int(test=='fault')
  return 3 if test=='short' else 8
 if test=='existing':open(test,'wb').close()
@@ -449,7 +449,7 @@ os._exit(0)
 """
   healthy = ('ok', 'brief', 'interrupted', 'lookup_pause', 'noise', 'reader_pause')
   for case in (*healthy, 'transient', 'existing', 'overflow', 'reader_transient', 'reader_error', 'reader_overflow',
-               'held', 'badfd', 'delay', 'blocked', 'short', 'volt', 'watts', 'fault', 'dangling', 'unlock_pause', 'late_waiter'):
+               'held', 'badfd', 'delay', 'blocked', 'short', 'volt', 'high', 'current', 'watts', 'fault', 'dangling', 'unlock_pause', 'late_waiter'):
     proc = subprocess.run([sys.executable, '-c', script, case], cwd=tmp_path, capture_output=True, timeout=5)
     if case == 'existing':
       assert proc.returncode == 0 and (tmp_path/case).read_bytes() == b''
@@ -468,7 +468,8 @@ os._exit(0)
       pid, reason = (tmp_path/case).read_text().split(':')
       assert int(pid) > 0 and reason in WATCHDOG_REASONS
       expected = {'transient': 'latched', 'reader_transient': 'latched', 'reader_error': 'latch watch',
-                  'reader_overflow': 'latch watch', 'overflow': 'latch watch', 'held': 'bus busy', 'badfd': 'bus lock', 'volt': 'supply fault', 'fault': 'supply fault',
+                  'reader_overflow': 'latch watch', 'overflow': 'latch watch', 'held': 'bus busy', 'badfd': 'bus lock', 'fault': 'supply fault',
+                  'volt': 'bridge voltage', 'high': 'bridge voltage', 'current': 'bridge current',
                   'watts': 'input reserve', 'short': 'USB status', 'delay': 'deadline overrun'}
       if case in expected:
         assert reason == expected[case]

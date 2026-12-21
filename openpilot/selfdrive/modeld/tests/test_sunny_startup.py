@@ -250,3 +250,20 @@ def test_springbok_budget_includes_ipc_and_first_frame(pair, monkeypatch, elapse
     assert model.shared is None and model.drain_deadline is None
   else:
     assert frame(1) == 'fresh'
+
+
+@pytest.mark.parametrize('suffix', ['', ' private', 'x' * 200])
+def test_power_timing_passes_only_numeric_stages(pair, monkeypatch, suffix):
+  model, peer, _ = pair
+  model.usbgpu = True
+  model.process = SimpleNamespace(pid=172, poll=lambda: None)
+  monkeypatch.setattr(runner, 'watchdog_reason', lambda pid: 'late check' if pid == 172 else None)
+  detail = 'total_us=36000 sample_us=50 smu_us=20000 derate_us=0 ppt_us=15000'
+  peer.send((False, f'Chestnut interlock: late power check ({detail}{suffix})'))
+  try:
+    with pytest.raises(RuntimeError) as failure:
+      model.receive(1)
+    assert str(failure.value) == 'Chestnut power watchdog stopped worker (late check)' + ('' if suffix else ' ' + detail)
+    assert runner.catalog.failure_code(failure.value) == 'watchdog_late_check'
+  finally:
+    model.process = None

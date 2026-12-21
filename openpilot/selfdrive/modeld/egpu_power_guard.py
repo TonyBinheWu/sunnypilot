@@ -506,8 +506,11 @@ class PowerGuard:
         measured = reading.microwatts
         derate |= measured >= self.rating * 700_000 - 5_000_000
         socket = {'socket_uw': measured, 'socket_rating_w': self.rating}
+      smu_ns = derate_ns = ppt_ns = 0
       if self.metrics is not None and (self.check_at is None or start >= self.check_at):
+        stage = time.monotonic_ns()
         hotspot, memory, average = self.metrics()
+        smu_ns = time.monotonic_ns() - stage
         # Provisional bench thresholds, not manufacturer thermal limits.
         if (not all(type(v) is int for v in (hotspot, memory, average)) or
             not 0 < hotspot < 90 or not 0 < memory < 90 or not 0 <= average <= self.cap):
@@ -515,16 +518,23 @@ class PowerGuard:
         derate |= max(hotspot, memory) >= 85
         self.measured = {'hotspot_c': hotspot, 'memory_c': memory, 'smu_avg_w': average}
       if derate and self.cap > DERATED_W:
+        stage = time.monotonic_ns()
         self.lower_cap(DERATED_W)
+        derate_ns = time.monotonic_ns() - stage
         self.cap, self.check_at = DERATED_W, None
       if self.check_at is None or start >= self.check_at:
+        stage = time.monotonic_ns()
         value = self.read_cap()
+        ppt_ns = time.monotonic_ns() - stage
         if type(value) is not int or value != self.cap:
           raise PowerFault('PPT readback mismatch')
         self.check_at = start + 1.
       finished = self.clock()
       if not 0 <= finished - start <= .035:
-        raise PowerFault('late power check')
+        # Format only on failure. The elapsed check still includes the entire
+        # interval, including scheduling, metering and all stage boundaries.
+        raise PowerFault(f'late power check (total_us={round((finished-start)*1e6)} sample_us={round(sample_elapsed*1e6)} '
+                         f'smu_us={smu_ns//1000} derate_us={derate_ns//1000} ppt_us={ppt_ns//1000})')
       if reading is not None:
         reading.validate(round(finished*1e9), self.rating, self.last_meter)
         self.last_meter = reading

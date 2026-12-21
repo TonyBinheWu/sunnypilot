@@ -346,6 +346,29 @@ def main(demo=False):
   cloudlog.warning("loading model")
   from openpilot.common import internal_models
   from openpilot.selfdrive.modeld.internal_model_warmup import prepare_c4_stock_standby, warm_internal_model_from_camera
+
+  def prepare_selected_internal(*, warm_selected=False):
+    small_model = None
+    stock_standby = ModelState(vipc_client_main.width, vipc_client_main.height, False, enable_shadow=False)
+    try:
+      if sunny_models.requires_camera_pair(sunny_small) and (main_wide_camera or not use_extra_client):
+        raise ValueError("Selected model requires separate road and wide cameras")
+      small_model = SunnyModelState(vipc_client_main.width, vipc_client_main.height, sunny_small)
+      warm_internal_model_from_camera(stock_standby, vipc_client_main)
+      if warm_selected:
+        warm_internal_model_from_camera(small_model, vipc_client_main)
+      sunny_models.mark_load(False, None)
+    except Exception:
+      cloudlog.exception('Selected sunnypilot model unavailable, using CD210')
+      sunny_models.mark_load(False, sunny_small)
+      if small_model is not None:
+        small_model.close()
+      small_model = stock_standby
+      if warm_selected:
+        warm_internal_model_from_camera(stock_standby, vipc_client_main)
+    return small_model, stock_standby
+
+  stock_standby = None
   prepared_standby = None
   model = None
   usbgpu_model_loaded = False
@@ -383,6 +406,13 @@ def main(demo=False):
           queue_usbgpu_error_tmux(params, "model load failed")
           return
 
+    # Finish both local fallbacks before opening Chestnut. Loading Scarab
+    # after the external warmup leaves the AMD worker idle for seconds and
+    # puts overdue SMU/PPT reads on the first live NV12 upload.
+    if sunny_big == sunny_models.op10.SPRINGBOK and sunny_small == sunny_models.op10.SCARAB:
+      prepared_standby, stock_standby = prepare_selected_internal(warm_selected=True)
+      cloudlog.warning("Springbok internal standby ready at %.3fs", time.monotonic() - st)
+
     loader = threading.Thread(target=load_usbgpu_model, name="usbgpu-model-loader", daemon=True)
     deadline = time.monotonic() + USBGPU_MODEL_LOAD_TIMEOUT
     loader.start()
@@ -419,24 +449,11 @@ def main(demo=False):
   # A standby model must not spawn a separate experimental ONNX observer that
   # receives no live samples. Keep standby inference/warmup and fallback intact;
   # optional comparison remains available when internal inference starts active.
-  stock_standby = None
   small_model = prepared_standby
   if small_model is None:
     choice = internal_models.active()
     if sunny_small:
-      stock_standby = ModelState(vipc_client_main.width, vipc_client_main.height, False, enable_shadow=False)
-      try:
-        if sunny_models.requires_camera_pair(sunny_small) and (main_wide_camera or not use_extra_client):
-          raise ValueError("Selected model requires separate road and wide cameras")
-        small_model = SunnyModelState(vipc_client_main.width, vipc_client_main.height, sunny_small)
-        warm_internal_model_from_camera(stock_standby, vipc_client_main)
-        sunny_models.mark_load(False, None)
-      except Exception:
-        cloudlog.exception('Selected sunnypilot model unavailable, using CD210')
-        sunny_models.mark_load(False, sunny_small)
-        if small_model is not None:
-          small_model.close()
-        small_model = stock_standby
+      small_model, stock_standby = prepare_selected_internal()
     elif choice != 'cd210':
       try:
         small_model = ModelState(vipc_client_main.width, vipc_client_main.height, False, internal_models.artifact(choice, '.pkl'),
@@ -450,7 +467,7 @@ def main(demo=False):
           cloudlog.exception('Unable to save internal model fallback status')
     if small_model is None:
       small_model = ModelState(vipc_client_main.width, vipc_client_main.height, False, enable_shadow=not usbgpu_model_loaded)
-  elif not usbgpu_model_loaded:
+  elif not usbgpu_model_loaded and not sunny_small:
     small_model.enable_signal_shadow()
   if usbgpu_model_loaded and prepared_standby is None:
     warm_internal_model_from_camera(small_model, vipc_client_main)
@@ -616,7 +633,9 @@ def main(demo=False):
 
     frame_drop_ratio = frames_dropped / (1 + frames_dropped)
     prepare_only = vipc_dropped_frames > 0
-    if prepare_only:
+    if prepare_only and run_count == 1 and last_vipc_frame_id == 0:
+      cloudlog.info("Initial camera frame %d, priming model history", meta_main.frame_id)
+    elif prepare_only:
       cloudlog.error(f"camera dropped {vipc_dropped_frames} frames; advancing model history")
 
     bufs = {name: buf_extra if 'big' in name else buf_main for name in model.vision_input_names}

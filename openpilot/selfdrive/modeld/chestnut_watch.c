@@ -259,7 +259,9 @@ static const char *poll_bridge(int64_t *elapsed) {
   checked = lookup;
   int mv = data[0] | (data[1] << 8);
   int ma = (int16_t)(data[2] | (data[3] << 8));
-  if (data[4] || mv < min_mv || mv > 16000 || ma <= 0) return "supply fault";
+  if (data[4]) return "supply fault";
+  if (mv < min_mv || mv > 16000) return "bridge voltage";
+  if (ma <= 0) return "bridge current";
   if ((mv < 12000 ? 12000 : mv) * ma >= cutoff_uw) return "input reserve";
   pthread_mutex_lock(&mutex);
   // Include unlock, latch lookup and lock reacquisition in the deadline,
