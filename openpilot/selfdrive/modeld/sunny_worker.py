@@ -219,20 +219,6 @@ def plane_span(engine, sampled, allocation):
   return span if allocation == size and span == stride * (rows + uv) and 0 < span < size else None
 
 
-def wait_for_springbok_input(conn, guard):
-  """Refresh SMU and PPT while modeld prepares the internal standby.
-
-  This is a single-owner wait. Never consume a request or authorize an
-  upload here. If input wins the race the graph still checks its own guard.
-  """
-  while True:
-    remaining = guard.check_at - time.monotonic() - .080
-    if conn.poll(max(0., remaining)):
-      return
-    guard.check_at = None
-    guard.check()
-
-
 def main():
   key, w, h, socket_fd, file_fd, parent, *args = sys.argv[1:]
   threading.Thread(target=watch_parent, args=(int(parent),), daemon=True).start()
@@ -320,8 +306,6 @@ def main():
     # 5 ms voltage budget. The native supervisor remains independent.
     sys.setswitchinterval(min(sys.getswitchinterval(), .001))
     conn.send((True, ready))
-    if key == op10.SPRINGBOK:
-      wait_for_springbok_input(conn, engine.guard)
     next_report = 0.
     while True:
       cmd = conn.recv()
