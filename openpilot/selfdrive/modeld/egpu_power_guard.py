@@ -415,6 +415,15 @@ class NativeBridgeWatchdog:
       peaks.update(unlock_us=unlock.value, latch_us=latch.value, commit_us=commit.value)
     return peaks
 
+  def snapshot_times(self):
+    if (timing := getattr(self.lib, 'chestnut_snapshot_times', None)) is None:
+      return None
+    times = [ctypes.c_int64() for _ in range(3)]
+    timing.argtypes = [ctypes.POINTER(ctypes.c_int64)] * 3
+    timing.restype = None
+    timing(*(ctypes.byref(t) for t in times))
+    return tuple(t.value for t in times)
+
   def _read(self):
     status = self._snapshot(*self._args)
     return (self._mv.value, self._ma.value, False) if status == 1 else None
@@ -432,7 +441,7 @@ class PowerGuard:
   before_upload = None
 
   def __init__(self, cap, sample, read_cap, lower_cap, clock=time.monotonic, *,
-               metrics=None, rating=None, meter=socket_sample, direct=None, snapshot=False):
+               metrics=None, rating=None, meter=socket_sample, direct=None, snapshot=False, snapshot_times=None):
     self.direct = direct
     limit = MAX_PPT_W if direct is None else _ppt(direct)
     if type(cap) is not int or not 0 < cap <= limit:
@@ -445,6 +454,7 @@ class PowerGuard:
     self.last_meter = None
     self.measured = {}
     self.tripped = False
+    self.snapshot_times = snapshot_times
     self.check_at = None
     self.last = None
     self.check()
@@ -455,6 +465,19 @@ class PowerGuard:
     except PowerFault as exc:
       if self.direct is not None:
         latch_trip(exc)
+        if exc.reason == 'late snapshot check':
+          # After latching only. Never retry, acquire a second USB handle or
+          # let an unavailable diagnostic replace the original fault.
+          try:
+            detail = ''
+            if self.snapshot_times is not None and (ticks := self.snapshot_times()) is not None:
+              entry, events, done = ticks
+              start, end = (round(t * 1e9) for t in self._late_window)
+              detail = (f' before_us={(entry - start) // 1000} events_us={(events - entry) // 1000}'
+                        f' read_us={(done - events) // 1000} after_us={(end - done) // 1000}')
+            os.write(2, f'Chestnut snapshot: {exc}{detail}\n'.encode('ascii'))
+          except Exception:
+            pass
       raise
 
   def _check(self):
@@ -466,8 +489,11 @@ class PowerGuard:
       start = self.clock()
       mv, ma, fault = self.sample()
       power = bridge_power_uw(mv, ma, fault, direct=self.direct)
-      sample_elapsed = self.clock() - start
+      sampled = self.clock()
+      sample_elapsed = sampled - start
       if not 0 <= sample_elapsed <= SAMPLE_TIMEOUT_MS / 1000:
+        if self.snapshot_times is not None:
+          self._late_window = start, sampled
         raise PowerFault(f'{self.timeout_reason} ({sample_elapsed*1000:.3f} ms)')
       derate = power >= (DERATE_UW if self.direct is None else board_budget_uw(self.direct) - 10_000_000)
       socket = {}
@@ -579,7 +605,8 @@ def attach(device, cap, *, expected_direct=None):
       if not link or link.speed_mbps < 5000:
         raise PowerFault('lost USB bridge')
       monitor = NativeBridgeWatchdog(usb, link, direct) if expected_direct is not None else BridgeWatchdog(sample, direct)
-      guard = PowerGuard(cap, monitor.latest, read_cap, lower_cap, metrics=lambda: smu_metrics(smu), direct=direct, snapshot=True)
+      guard = PowerGuard(cap, monitor.latest, read_cap, lower_cap, metrics=lambda: smu_metrics(smu),
+                         direct=direct, snapshot=True, snapshot_times=getattr(monitor, 'snapshot_times', None))
       if expected_direct is not None:
         guard.before_upload = monitor.before_upload
         guard.timing_peaks = getattr(monitor, "timing_peaks", None)

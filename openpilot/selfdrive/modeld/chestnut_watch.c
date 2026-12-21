@@ -75,36 +75,37 @@ static int latch_clear(void) {
 
 // A negative lookup in /dev/shm may sleep behind unrelated directory writers.
 // Arm the directory watch BEFORE checking absence, so a concurrent creation
-// cannot fall between setup and the first sample. Only the sampler drains it.
-// The model caller still checks the actual path on every checked snapshot.
-static int events_fd, watch_id;
+// cannot fall between setup and the first sample. Each thread gets its own
+// queue. Neither can consume a trip that the other has not yet observed.
+struct latch_watch { int fd, id; };
+static struct latch_watch sampler_watch, reader_watch;
 static const char *trip_name;
 
-static int watch_latch(void) {
+static int watch_latch(struct latch_watch *watch) {
   char *parent = strdup(trip_path);
   if (!parent) return -1;
   char *slash = strrchr(parent, '/');
   trip_name = slash ? trip_path + (slash - parent) + 1 : trip_path;
   if (slash) *slash = 0;
-  events_fd = inotify_init1(IN_NONBLOCK | IN_CLOEXEC);
-  if (events_fd >= 0) {
-    watch_id = inotify_add_watch(events_fd, !slash ? "." : slash == parent ? "/" : parent,
+  watch->fd = inotify_init1(IN_NONBLOCK | IN_CLOEXEC);
+  if (watch->fd >= 0) {
+    watch->id = inotify_add_watch(watch->fd, !slash ? "." : slash == parent ? "/" : parent,
                                  IN_ONLYDIR | IN_DONT_FOLLOW | IN_CREATE | IN_MOVED_TO | IN_MOVED_FROM |
                                  IN_DELETE | IN_ATTRIB | IN_MOVE_SELF | IN_DELETE_SELF);
   }
   free(parent);
-  if (events_fd < 0) return -1;
-  if (watch_id < 0 || !*trip_name || !latch_clear()) {
-    close(events_fd);
+  if (watch->fd < 0) return -1;
+  if (watch->id < 0 || !*trip_name || !latch_clear()) {
+    close(watch->fd);
     return -1;
   }
   return 0;
 }
 
-static const char *check_events(void) {
+static const char *check_events(const struct latch_watch *watch, int batches) {
   _Alignas(struct inotify_event) char buf[4096];
-  for (int batch = 0; batch < 4; ++batch) {
-    ssize_t n = read(events_fd, buf, sizeof(buf));
+  for (int batch = 0; batch < batches; ++batch) {
+    ssize_t n = read(watch->fd, buf, sizeof(buf));
     if (n < 0 && errno == EAGAIN) return NULL;
     if (n <= 0) return "latch watch";
     for (size_t pos = 0; pos < (size_t)n;) {
@@ -113,7 +114,7 @@ static const char *check_events(void) {
       const struct inotify_event *ev = (const struct inotify_event *)(buf + pos);
       // Self events, unmount, watch loss, overflow and malformed records
       // cannot establish absence. Even a transient trip is terminal.
-      if (ev->wd != watch_id || ev->mask & (IN_IGNORED | IN_UNMOUNT | IN_Q_OVERFLOW | IN_MOVE_SELF | IN_DELETE_SELF) ||
+      if (ev->wd != watch->id || ev->mask & (IN_IGNORED | IN_UNMOUNT | IN_Q_OVERFLOW | IN_MOVE_SELF | IN_DELETE_SELF) ||
           !ev->len || ev->len > left - sizeof(*ev) || ev->len % _Alignof(struct inotify_event) ||
           !memchr(ev->name, 0, ev->len)) return "latch watch";
       if (!strcmp(ev->name, trip_name)) return "latched";
@@ -252,7 +253,7 @@ static const char *poll_bridge(int64_t *elapsed) {
   if (n < 5 || n > 8) return "USB status";
   if (returned < acquired || end < returned || *elapsed >= timeout_ms * 1000000LL) return "late sample";
   if (stamp && (start < stamp || end - stamp >= gap_ms * 1000000LL)) return "sample gap";
-  const char *event = check_events();
+  const char *event = check_events(&sampler_watch, 4);
   if (event) return event;
   int64_t lookup = now_ns();
   checked = lookup;
@@ -368,12 +369,28 @@ int chestnut_latest(int *mv, int *ma) {
   return -1;
 }
 
-// The host reads a cached sample, never the USB bus. Keep both the latch
-// lookup and the age check inside the same bounded native call. Fail closed
-// on any filesystem error other than an absent trip marker.
+// Single model caller, independent of the sampler. Keep the event check and
+// freshness test together. Permit a bounded burst of unrelated tmpfs events
+// after loading weights, still inside the caller's original 5 ms deadline.
+static _Atomic int64_t snapshot_enter, snapshot_events, snapshot_done;
+
 int chestnut_checked_latest(int *mv, int *ma) {
-  if (!latch_clear()) return -1;
-  return chestnut_latest(mv, ma);
+  if (!trip_path || reader_watch.id <= 0) return -1;
+  snapshot_enter = now_ns();
+  const char *event = check_events(&reader_watch, 64);
+  if (event) stop_worker(event, 0);
+  snapshot_events = now_ns();
+  int status = chestnut_latest(mv, ma);
+  snapshot_done = now_ns();
+  if (snapshot_enter < 0 || snapshot_events < snapshot_enter || snapshot_done < snapshot_events) return -1;
+  return status;
+}
+
+// Read only after a rejected snapshot. All values are CLOCK_MONOTONIC ns.
+void chestnut_snapshot_times(int64_t *enter, int64_t *events, int64_t *done) {
+  *enter = snapshot_enter;
+  *events = snapshot_events;
+  *done = snapshot_done;
 }
 
 int chestnut_start(void *handle, transfer_fn fn, const char *bus, const char *trip,
@@ -385,7 +402,11 @@ int chestnut_start(void *handle, transfer_fn fn, const char *bus, const char *tr
   bridge = handle;
   transfer = fn;
   trip_path = strdup(trip);
-  if (!trip_path || watch_latch()) return -1;
+  if (!trip_path || watch_latch(&sampler_watch)) return -1;
+  if (watch_latch(&reader_watch)) {
+    close(sampler_watch.fd);
+    return -1;
+  }
   min_mv = minimum_mv;
   cutoff_uw = limit_uw;
   timeout_ms = timeout;

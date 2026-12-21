@@ -338,11 +338,14 @@ def test_native_bridge_watchdog(tmp_path):
 int __real_lstat(const char *path, struct stat *buf);
 int __wrap_lstat(const char *path, struct stat *buf) {
   if (gettid() != getpid() && !strcmp(getenv("COLLISION"), "lookup_pause")) usleep(40000);
+  if (gettid() == getpid() && !strcmp(getenv("COLLISION"), "reader_pause_armed")) usleep(40000);
   return __real_lstat(path, buf);
 }
 ssize_t __real_read(int fd, void *buf, size_t len);
 ssize_t __wrap_read(int fd, void *buf, size_t len) {
-  if (!strcmp(getenv("COLLISION"), "overflow")) {
+  if (gettid() == getpid() && !strcmp(getenv("COLLISION"), "reader_error")) { errno = EIO; return -1; }
+  if (!strcmp(getenv("COLLISION"), "overflow") ||
+      (gettid() == getpid() && !strcmp(getenv("COLLISION"), "reader_overflow"))) {
     struct inotify_event val = {.wd = -1, .mask = IN_Q_OVERFLOW};
     memcpy(buf, &val, sizeof(val));
     return sizeof(val);
@@ -428,12 +431,25 @@ post=[c.c_int(-1) for _ in range(3)]
 lib.chestnut_post_peaks(*(c.byref(t) for t in post))
 assert all(0<=t.value<5000 for t in post),post
 read=c.PYFUNCTYPE(c.c_int,c.POINTER(c.c_int),c.POINTER(c.c_int))(('chestnut_checked_latest',lib))
+if test=='reader_pause':os.environ['COLLISION']='reader_pause_armed'
+if test=='reader_transient':
+ open('staged','wb').close()
+ os.replace('staged',test)
+ os.unlink(test)
+before=time.monotonic_ns()
 assert read(c.byref(a),c.byref(b))==1
+after=time.monotonic_ns()
+if test=='reader_pause':assert 0<=after-before<5000000
+ticks=[c.c_int64() for _ in range(3)]
+lib.chestnut_snapshot_times(*(c.byref(t) for t in ticks))
+enter,events,done=[t.value for t in ticks]
+assert before<=enter<=events<=done<=after
 assert (a.value,b.value)==(12500,2200)
 os._exit(0)
 """
-  healthy = ('ok', 'brief', 'interrupted', 'lookup_pause', 'noise')
-  for case in (*healthy, 'transient', 'existing', 'overflow', 'held', 'badfd', 'delay', 'blocked', 'short', 'volt', 'watts', 'fault', 'dangling', 'unlock_pause', 'late_waiter'):
+  healthy = ('ok', 'brief', 'interrupted', 'lookup_pause', 'noise', 'reader_pause')
+  for case in (*healthy, 'transient', 'existing', 'overflow', 'reader_transient', 'reader_error', 'reader_overflow',
+               'held', 'badfd', 'delay', 'blocked', 'short', 'volt', 'watts', 'fault', 'dangling', 'unlock_pause', 'late_waiter'):
     proc = subprocess.run([sys.executable, '-c', script, case], cwd=tmp_path, capture_output=True, timeout=5)
     if case == 'existing':
       assert proc.returncode == 0 and (tmp_path/case).read_bytes() == b''
@@ -451,7 +467,8 @@ os._exit(0)
       from openpilot.common.egpu_diagnostics import WATCHDOG_REASONS
       pid, reason = (tmp_path/case).read_text().split(':')
       assert int(pid) > 0 and reason in WATCHDOG_REASONS
-      expected = {'transient': 'latched', 'overflow': 'latch watch', 'held': 'bus busy', 'badfd': 'bus lock', 'volt': 'supply fault', 'fault': 'supply fault',
+      expected = {'transient': 'latched', 'reader_transient': 'latched', 'reader_error': 'latch watch',
+                  'reader_overflow': 'latch watch', 'overflow': 'latch watch', 'held': 'bus busy', 'badfd': 'bus lock', 'volt': 'supply fault', 'fault': 'supply fault',
                   'watts': 'input reserve', 'short': 'USB status', 'delay': 'deadline overrun'}
       if case in expected:
         assert reason == expected[case]
