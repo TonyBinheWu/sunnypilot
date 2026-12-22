@@ -8,8 +8,12 @@ from opendbc.car.hyundai import hyundaicanfd, radar_interface
 from opendbc.car.hyundai.values import CAR, HyundaiExtFlags, HyundaiFlags
 
 
-def make_radar(monkeypatch, *, longitudinal=True, camera=False, mode=1, corner=False):
+def make_radar(monkeypatch, *, longitudinal=True, camera=False, mode=1, corner=False, scene=None):
   class Settings:
+    def get(self, key, return_default=False):
+      assert key == 'KiaClusterSceneObjects'
+      return return_default if scene is None else scene
+
     def get_int(self, key):
       return {'EnableRadarTracks': mode, 'HyundaiCameraSCC': int(camera), 'EnableCornerRadar': 2 if corner else 0}.get(key, 0)
 

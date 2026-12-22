@@ -72,6 +72,8 @@ Select inversion only after confirming a left/right mismatch between video and r
 <a id="corner-radar"></a>
 ## Corner radar
 
+On Kia CAN-FD HDA II, **Show nearby objects on the Kia cluster** is on by default. Even with `EnableCornerRadar=0`, it automatically listens for supported corner radar signals for display only. Rear returns require same-side blind-spot confirmation. The cluster needs a compatible display path managed by openpilot. Stock SCC retains its own output. To opt out, switch off nearby objects before the next drive. Existing control settings are preserved.
+
 | `EnableCornerRadar` | Meaning |
 |---:|---|
 | `0` | Disabled |

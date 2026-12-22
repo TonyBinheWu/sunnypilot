@@ -3,9 +3,9 @@ from bisect import bisect_right
 from itertools import chain, islice
 from math import isfinite
 
-from opendbc.car.hyundai.cluster_radar import fresh_corner_scan, healthy_radar
+from opendbc.car.hyundai.cluster_radar import DisplayCornerReceiver, fresh_corner_scan, healthy_radar
 from opendbc.car.hyundai.rear_scan import SCAN_IDS, is_rear_scan
-from opendbc.car.hyundai.values import HyundaiFlags
+from opendbc.car.hyundai.values import CAR, HyundaiExtFlags, HyundaiFlags, kia_hda2
 from openpilot.common.params import UnknownKeyName
 from openpilot.selfdrive.ui.driving_intent import corner_observations
 
@@ -19,6 +19,24 @@ def enabled(cp, params):
     return params.get('KiaClusterSceneObjects', return_default=True)
   except UnknownKeyName:
     return False
+
+
+def auto_receivers(cp, can):
+  """Only called for an enabled Kia scene with manual corner processing off."""
+  if not kia_hda2(cp):
+    return
+  # Fingerprint identifies the layout. The receiver still requires complete
+  # CRC-checked scans with progressing counters and consistent observations.
+  if cp.extFlags & HyundaiExtFlags.CORNER_RADAR_OBJECTS_180:
+    buses = (can.ACAN,)
+    if cp.carFingerprint == CAR.KIA_EV6:
+      if cp.extFlags & HyundaiExtFlags.CORNER_180_CAM:
+        buses = (can.CAM,)
+      elif not cp.extFlags & HyundaiExtFlags.CORNER_180_ACAN:
+        buses = (can.ACAN, can.CAM)
+    yield DisplayCornerReceiver(buses)
+  if cp.extFlags & HyundaiExtFlags.CORNER_RADAR_OBJECTS_235:
+    yield DisplayCornerReceiver((can.ACAN,), family=0x235)
 
 
 def _fresh(stamp, now, ttl):
@@ -102,11 +120,16 @@ def _fuse_corners(scans, points):
   return remaining
 
 
-def scene_slots(scene, tracks, model, radar, now, boot_now=None, *, adrv_only=False):
+def scene_slots(scene, tracks, model, radar, now, boot_now=None, *, adrv_only=False, receivers=()):
   if model is not None and not _fresh(model.timestampEof, now, 250_000_000):
     model = None
   candidates = []
   scans = {}
+  points = []
+  for receiver in receivers:
+    corners = receiver.corners
+    if corners.stamp and corners.stamp <= now <= corners.expires:
+      points.extend((d, -y if side == 'LF' else y) for side, (d, y) in corners.neighbors.items())
   if scene is not None and scene.valid and _fresh(scene.logMonoTime, now, 650_000_000):
     observations = scene.drivingSceneObjects
     if boot_now is None or _fresh(observations.exposureBootNanos, boot_now, 650_000_000):
@@ -132,10 +155,11 @@ def scene_slots(scene, tracks, model, radar, now, boot_now=None, *, adrv_only=Fa
             and 1.4 <= abs(p.yRel) <= 6.31 and (p.yRel > 0) == (p.trackId == SCAN_IDS[0])):
           side = 'L' if p.yRel > 0 else 'R'
           scans[side] = p.dRel, max(-6.3, min(6.3, -p.yRel))
-    points, _ = corner_observations(data, now * 1e-9, sources=sources, include_scans=False)
-    if scans:
-      points = _fuse_corners(scans, points)
-    candidates.extend((d, y, 'box', True) for d, y in points)
+    native, _ = corner_observations(data, now * 1e-9, sources=sources, include_scans=False)
+    points.extend(native)
+  if scans:
+    points = _fuse_corners(scans, points)
+  candidates.extend((d, y, 'box', True) for d, y in points)
   if radar is not None and _fresh(radar.mdMonoTime, now, 250_000_000) and healthy_radar(radar.radarErrors):
     for p in chain((radar.leadOne, radar.leadTwo), islice(radar.leadsCenter, 24), islice(radar.leadsLeft, 24), islice(radar.leadsRight, 24)):
       if p.status and (p.dRel >= 1 or (p.dRel < 0 and p.radar)):

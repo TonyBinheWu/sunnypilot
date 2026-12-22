@@ -174,9 +174,13 @@ def test_handoff_expires_and_fault_clears():
 
 
 @pytest.mark.parametrize("camera", [False, True])
-def test_display_only_after_regular_radar_publication(monkeypatch, camera):
-  radar = make_radar(monkeypatch, corner=True, camera=camera)
+@pytest.mark.parametrize("corner,scene", [(True, False), (False, None), (False, True)])
+def test_display_only_after_regular_radar_publication(monkeypatch, camera, corner, scene):
+  radar = make_radar(monkeypatch, corner=corner, camera=camera, scene=scene)
   assert radar.rear_scan.ev6
+  if not corner:
+    assert not radar.corner_objects_available
+    assert radar.rcp_corner_objects_180 is radar.rcp_corner_objects is None
   acan, ecan = int(camera), int(not camera)
   assert (radar.rear_scan.acan, radar.rear_scan.ecan) == (acan, ecan)
   baseline = dict(trackId=5, dRel=22., yRel=.1, vRel=-1., radarSource='frontRadar', measured=True)
@@ -192,7 +196,7 @@ def test_display_only_after_regular_radar_publication(monkeypatch, camera):
   assert not radar.pts and not radar.tracks
   monkeypatch.setattr(radar, 'update', lambda _: None)
   assert radar.update_carrot(10., 0., 1.15, [cycle(3, acan=acan, ecan=ecan)]) is None
-  assert make_radar(monkeypatch, corner=False).rear_scan is None
+  assert make_radar(monkeypatch, corner=False, scene=False).rear_scan is None
 
 
 @pytest.mark.parametrize('car', [CAR.KIA_EV6, CAR.KIA_EV6_PE, CAR.KIA_EV9, CAR.KIA_SORENTO_2024, CAR.KIA_CARNIVAL_4TH_GEN])

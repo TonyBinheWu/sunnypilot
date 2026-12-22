@@ -1,14 +1,62 @@
 from types import SimpleNamespace
 
 import pytest
-from opendbc.car.hyundai.values import CAR, HyundaiFlags
+from opendbc.can import CANPacker
+from opendbc.car.hyundai.hyundaicanfd import hkg_can_fd_checksum
+from opendbc.car.hyundai.values import CAR, HyundaiExtFlags, HyundaiFlags
 from openpilot.cereal import log
-from openpilot.selfdrive.car.kia_cluster_scene import enabled, scene_slots
+from openpilot.selfdrive.car.kia_cluster_scene import auto_receivers, enabled, scene_slots
 from openpilot.selfdrive.ui.onroad.scene_objects import cluster_observations
 
 
 NOW = 3_000_000_000
 BOOT = 8_000_000_000
+
+
+@pytest.mark.parametrize('platform', [CAR.KIA_EV6, CAR.KIA_EV6_PE, CAR.KIA_SORENTO_2024, CAR.KIA_EV9, CAR.KIA_CARNIVAL_4TH_GEN])
+@pytest.mark.parametrize('family,flag', [(0x180, HyundaiExtFlags.CORNER_RADAR_OBJECTS_180), (0x235, HyundaiExtFlags.CORNER_RADAR_OBJECTS_235)])
+def test_auto_corner_display_requires_valid_scans(platform, family, flag):
+  cp = SimpleNamespace(carFingerprint=platform, flags=HyundaiFlags.CANFD | HyundaiFlags.CANFD_HDA2, extFlags=flag)
+  bus = SimpleNamespace(ACAN=4, ECAN=5, CAM=6)
+  receiver, = auto_receivers(cp, bus)
+  packer = CANPacker(f'hyundai_canfd_corner_radar_{family:x}_generated')
+  model = log.ModelDataV2.new_message(timestampEof=NOW)
+  model.laneLineProbs = [.95]*4
+  model.laneLines = [dict(x=[0., 50.], y=[y, y]) for y in (-5.4, -1.8, 1.8, 5.4)]
+  car = SimpleNamespace(vEgo=10., canValid=True, canTimeout=False)
+  prefix = 'SLOT1_' if family == 0x180 else 'OBJ_'
+  target = dict(QUAL_LEVEL=35, AGE=16, OBJECT_ID=1, REL_POS_X=12., REL_POS_Y=3.5, REL_VEL_X=1.)
+  for i in range(4):
+    t = NOW + i*30_000_000
+    frames = []
+    for addr in range(family, family + (5 if family == 0x180 else 20)):
+      fields = {prefix+k: v for k, v in target.items()} if addr == family else {}
+      _, data, _ = packer.make_can_msg(addr, bus.ACAN, fields)
+      wire = bytearray(data)
+      wire[2] = i
+      wire[:2] = hkg_can_fd_checksum(addr, None, wire).to_bytes(2, 'little')
+      if i == 1 and addr == family:
+        wire[0] ^= 1
+      frames.append((addr, bytes(wire), bus.ACAN))
+    receiver.update([(t, frames)], model, car, t)
+    slots = scene_slots(None, None, model, None, t, receivers=(receiver,), adrv_only=True)
+    assert set(slots) == ({'LF'} if i == 3 else set())
+  assert slots['LF'][:2] == pytest.approx((12., 3.5), abs=.1)
+  assert not scene_slots(None, None, model, None, t+150_000_001, receivers=(receiver,))
+
+
+def test_auto_corner_platform_and_bus_selection():
+  cp = SimpleNamespace(carFingerprint=CAR.KIA_EV6, flags=HyundaiFlags.CANFD | HyundaiFlags.CANFD_HDA2, extFlags=0)
+  bus = SimpleNamespace(ACAN=1, ECAN=0, CAM=2)
+  assert not tuple(auto_receivers(cp, bus))
+  for source, expected in [(0, {1, 2}), (HyundaiExtFlags.CORNER_180_CAM, {2}), (HyundaiExtFlags.CORNER_180_ACAN, {1})]:
+    cp.extFlags = HyundaiExtFlags.CORNER_RADAR_OBJECTS_180 | source
+    receiver, = auto_receivers(cp, bus)
+    assert set(receiver.pending) == expected
+  cp.carFingerprint = CAR.HYUNDAI_IONIQ_5
+  assert not tuple(auto_receivers(cp, bus))
+  cp.carFingerprint, cp.flags = CAR.KIA_EV6, HyundaiFlags.CANFD
+  assert not tuple(auto_receivers(cp, bus))
 
 
 def camera(objects, **extra):

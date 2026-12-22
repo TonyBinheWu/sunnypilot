@@ -153,8 +153,14 @@ class Car:
     self.cluster_corner_sock = None
     self.scene_sock = None
     self.scene_event = self.scene_tracks = None
+    self.auto_corners = ()
     if kia_cluster_scene.enabled(self.CP, self.params):
       self.scene_sock = messaging.sub_sock('drivingSceneObjects', conflate=True)
+      if self.params.get_int("EnableCornerRadar") == 0:
+        try:
+          self.auto_corners = tuple(kia_cluster_scene.auto_receivers(self.CP, self.CI.CC.CAN))
+        except (OSError, KeyError) as exc:
+          cloudlog.warning(f"Kia display corner radar DBC unavailable: {exc}")
     self.ev6_cluster_display = not self.CP.passive and getattr(self.CI.CC, 'hda2_cluster_display', False)
     self.sorento_nav = None
     if (not self.CP.passive and self.CP.carFingerprint == HYUNDAI.KIA_SORENTO_2024
@@ -293,9 +299,13 @@ class Car:
 
     self.sm.update(0)
     sm_done_ns = time.monotonic_ns()
-    if self.raw_display_corners is not None:
+    if self.raw_display_corners is not None or self.auto_corners:
       model = self.sm['modelV2'] if self.sm.valid['modelV2'] and self.sm.alive['modelV2'] else None
-      self.raw_display_corners.update(can_list, model, CS, can_list[-1][0] if REPLAY and can_list else sm_done_ns)
+      stamp = can_list[-1][0] if REPLAY and can_list else sm_done_ns
+      if self.raw_display_corners is not None:
+        self.raw_display_corners.update(can_list, model, CS, stamp)
+      for receiver in self.auto_corners:
+        receiver.update(can_list, model, CS, stamp)
     if self.CP.brand == "tesla":
       signal_now = can_list[-1][0] if REPLAY and can_list else time.clock_gettime_ns(getattr(time, "CLOCK_BOOTTIME", time.CLOCK_MONOTONIC))
       self.tesla_signals.observe_driver(CS, signal_now)
@@ -489,7 +499,7 @@ class Car:
           self.CI.CS.cluster_scene_slots = (kia_cluster_scene.scene_slots(
             self.scene_event, self.scene_tracks, model_v2, radar_state, now_nanos,
             None if REPLAY else time.clock_gettime_ns(getattr(time, 'CLOCK_BOOTTIME', time.CLOCK_MONOTONIC)),
-            adrv_only=not (self.CP.flags & HyundaiFlags.CAMERA_SCC),
+            adrv_only=not (self.CP.flags & HyundaiFlags.CAMERA_SCC), receivers=self.auto_corners,
           ) if CS.canValid and not CS.canTimeout else {})
       native_cancelled = CS.cruiseCancelState and (CC.leftBlinker or CC.rightBlinker or CC.assistantLaneSignalId)
       if native_cancelled or (CC.assistantLaneSignalId and not (CC.latActive and model_v2 is not None and

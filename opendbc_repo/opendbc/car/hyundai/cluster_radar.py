@@ -102,14 +102,16 @@ class EV6ClusterCorners:
           values[f"{side}_DETECT_LATERAL"] = lateral
 
 
-class EV6DisplayCorner180:
+class DisplayCornerReceiver:
   """Read complete physical corner scans independently of the front radar publication clock."""
 
-  def __init__(self, buses, live):
+  def __init__(self, buses, live=None, *, family=0x180):
     from opendbc.can.dbc import DBC
-    signals = DBC("hyundai_canfd_corner_radar_180_generated").addr_to_msg[0x180].sigs
-    self.slots = [tuple(signals[f"SLOT{slot}_{field}"] for field in ("QUAL_LEVEL", "AGE", "OBJECT_ID", "REL_POS_X", "REL_POS_Y", "REL_VEL_X"))
-                  for slot in (1, 2)]
+    count, prefixes = {0x180: (5, ("SLOT1_", "SLOT2_")), 0x235: (20, ("OBJ_",))}[family]
+    self.addresses = range(family, family + count)
+    signals = DBC(f"hyundai_canfd_corner_radar_{family:x}_generated").addr_to_msg[family].sigs
+    self.slots = [tuple(signals[prefix+field] for field in ("QUAL_LEVEL", "AGE", "OBJECT_ID", "REL_POS_X", "REL_POS_Y", "REL_VEL_X"))
+                  for prefix in prefixes]
     self.pending = {bus: {} for bus in buses}
     self.bus = None
     self.counter = None
@@ -132,14 +134,15 @@ class EV6DisplayCorner180:
 
   def fill(self, values, now, *, stock=None):
     self.corners.fill(values, now, stock=stock)
-    self.live.fill(values, now, stock=stock)
+    if self.live is not None:
+      self.live.fill(values, now, stock=stock)
 
   def update(self, can_packets, model, car, now):
     for stamp, frames in can_packets:
       if stamp <= self.last_scan or not 0 <= now - stamp <= 100_000_000:
         continue
       for address, data, bus in frames:
-        if bus not in self.pending or not 0x180 <= address <= 0x184 or len(data) != 32:
+        if bus not in self.pending or address not in self.addresses or len(data) != 32:
           continue
         if bus != self.bus and self.bus is not None and stamp - self.last_scan <= 100_000_000:
           continue
@@ -149,7 +152,7 @@ class EV6DisplayCorner180:
           group.clear()
           continue
         group[address] = (stamp, data)
-        if len(group) != 5:
+        if len(group) != len(self.addresses):
           continue
         counter = data[2]
         if not all(payload[2] == counter and 0 <= stamp - t <= 20_000_000 for t, payload in group.values()):
@@ -162,3 +165,6 @@ class EV6DisplayCorner180:
         self.bus, self.counter, self.last_scan = bus, counter, stamp
         self.corners.observe(stamp, model, now, self._points(group, bus, car.vEgo), car.canValid and not car.canTimeout)
         group.clear()
+
+
+EV6DisplayCorner180 = DisplayCornerReceiver
