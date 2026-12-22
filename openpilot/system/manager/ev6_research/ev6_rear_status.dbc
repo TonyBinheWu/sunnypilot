@@ -1,0 +1,25 @@
+VERSION "EV6 rear status monitor - Carrot opendbc 4c383ff"
+
+NS_ :
+
+BS_:
+
+BU_: XXX MONITOR
+
+BO_ 442 BLINDSPOTS_REAR_CORNERS: 24 XXX
+ SG_ INDICATOR_LEFT_TWO : 31|2@0+ (1,0) [0|3] "" MONITOR
+ SG_ INDICATOR_RIGHT_TWO : 32|2@1+ (1,0) [0|3] "" MONITOR
+
+BO_ 490 ADRV_0x1ea: 32 XXX
+ SG_ LR_DETECT_DISTANCE : 139|8@1+ (0.1,0) [0|25.5] "m" MONITOR
+ SG_ LR_DETECT_LATERAL : 152|6@1+ (0.1,0) [0|6.3] "m" MONITOR
+ SG_ LR_DETECT : 162|3@0+ (1,0) [0|7] "" MONITOR
+ SG_ RR_DETECT_DISTANCE : 163|8@1+ (0.1,0) [0|25.5] "m" MONITOR
+ SG_ RR_DETECT_LATERAL : 172|6@1+ (0.1,0) [0|6.3] "m" MONITOR
+ SG_ RR_DETECT : 186|3@0+ (1,0) [0|7] "" MONITOR
+
+CM_ "Read-only subset. No counters or checksums. Physical limits reflect field widths. Lateral unit follows the Carrot display helper.";
+CM_ BO_ 442 "Use bus 0. Only values 1 and 2 qualify a simultaneous range observation.";
+CM_ BO_ 490 "Compare bus 2 receive and source 128 transmit echo separately. Neither proves rendering.";
+VAL_ 490 LR_DETECT 0 "none" 1 "gray" 2 "white" 3 "white" 4 "hide";
+VAL_ 490 RR_DETECT 0 "none" 1 "gray" 2 "white" 3 "white" 4 "hide";

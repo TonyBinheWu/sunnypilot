@@ -1,0 +1,15 @@
+VERSION "EV6 241 and 279 estimated first slot projection only"
+
+NS_ :
+
+BS_:
+
+BU_: UNKNOWN_EV6 MONITOR
+
+BO_ 624 TEST_270_FROM_241: 32 UNKNOWN_EV6
+ SG_ X_EST : 64|11@1+ (0.1,0) [0|204.7] "m" MONITOR
+ SG_ Y_EST : 75|12@1- (0.05,0) [-102.4|102.35] "m" MONITOR
+
+BO_ 648 TEST_288_FROM_279: 32 UNKNOWN_EV6
+ SG_ X_EST : 64|11@1+ (0.1,0) [0|204.7] "m" MONITOR
+ SG_ Y_EST : 75|12@1- (0.05,0) [-102.4|102.35] "m" MONITOR

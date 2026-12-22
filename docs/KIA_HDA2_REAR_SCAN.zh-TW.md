@@ -1,5 +1,10 @@
 # Kia HDA II 後角雷達與儀表鄰車
 
+## 研究工具與行車版本
+
+- [radartrack 的 EV6 研究目錄](https://github.com/andy741217/carrotpilot/tree/ba18aed9c92d94bb64b27aebef77bc796fe4b18b/openpilot/system/manager/ev6_research) 完整保存在 `openpilot/system/manager/ev6_research/`，包含解碼、幾何、追蹤、交接和原始 DBC。`tools/ev6/` 提供離線匯出、分析及上游鳥瞰圖幾何的測試。
+- 行車版由 `opendbc_repo/opendbc/car/hyundai/radar_interface.py` 接收雷達資料，C4 畫面讀取 `liveTracks.displayPoints`，原廠儀表透過既有相容的 `0x1EA` 顯示鄰車。研究目錄的同名 `radar_interface.py` 保存原作者實驗用的匯流排配置和演算法，僅供離線重播與分析。紀錄中的 CAN 匯流排號碼依線束而異。
+
 ## 使用條件
 
 - 已辨識為 Kia CAN-FD HDA II 的非被動配置會自動接收支援的角雷達訊號。只需顯示時，「開啟角雷達」可維持 0。更新不改寫 0、1、2 的選擇，也不自動開啟切入或換道控制。

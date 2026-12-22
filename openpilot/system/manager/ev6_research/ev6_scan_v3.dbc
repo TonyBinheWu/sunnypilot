@@ -1,0 +1,505 @@
+VERSION "EV6 experimental scan V3 - Carrot opendbc 4c383ff"
+
+NS_ :
+
+BS_:
+
+BU_: XXX MONITOR
+
+BO_ 442 BLINDSPOTS_REAR_CORNERS: 24 XXX
+ SG_ INDICATOR_LEFT_TWO : 31|2@0+ (1,0) [0|3] "" MONITOR
+ SG_ INDICATOR_RIGHT_TWO : 32|2@1+ (1,0) [0|3] "" MONITOR
+
+BO_ 490 ADRV_0x1ea: 32 XXX
+ SG_ LR_DETECT_DISTANCE : 139|8@1+ (0.1,0) [0|25.5] "m" MONITOR
+ SG_ LR_DETECT_LATERAL : 152|6@1+ (0.1,0) [0|6.3] "m" MONITOR
+ SG_ LR_DETECT : 162|3@0+ (1,0) [0|7] "" MONITOR
+ SG_ RR_DETECT_DISTANCE : 163|8@1+ (0.1,0) [0|25.5] "m" MONITOR
+ SG_ RR_DETECT_LATERAL : 172|6@1+ (0.1,0) [0|6.3] "m" MONITOR
+ SG_ RR_DETECT : 186|3@0+ (1,0) [0|7] "" MONITOR
+
+BO_ 624 EXP_SCAN_L_270: 32 XXX
+ SG_ Y_MAG_EST_00 : 24|16@1+ (0.01,0) [0|655.35] "m" MONITOR
+ SG_ CODE_00 : 40|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ FLAG_00 : 48|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ Y_MAG_EST_01 : 64|16@1+ (0.01,0) [0|655.35] "m" MONITOR
+ SG_ CODE_01 : 80|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ FLAG_01 : 88|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ Y_MAG_EST_02 : 96|16@1+ (0.01,0) [0|655.35] "m" MONITOR
+ SG_ CODE_02 : 112|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ FLAG_02 : 120|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ Y_MAG_EST_03 : 128|16@1+ (0.01,0) [0|655.35] "m" MONITOR
+ SG_ CODE_03 : 144|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ FLAG_03 : 152|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ Y_MAG_EST_04 : 160|16@1+ (0.01,0) [0|655.35] "m" MONITOR
+ SG_ CODE_04 : 176|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ FLAG_04 : 184|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ Y_MAG_EST_05 : 192|16@1+ (0.01,0) [0|655.35] "m" MONITOR
+ SG_ CODE_05 : 208|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ FLAG_05 : 216|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ Y_MAG_EST_06 : 224|16@1+ (0.01,0) [0|655.35] "m" MONITOR
+ SG_ CODE_06 : 240|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ FLAG_06 : 248|8@1+ (1,0) [0|255] "" MONITOR
+
+BO_ 625 EXP_SCAN_L_271: 32 XXX
+ SG_ Y_MAG_EST_07 : 24|16@1+ (0.01,0) [0|655.35] "m" MONITOR
+ SG_ CODE_07 : 40|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ FLAG_07 : 48|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ Y_MAG_EST_08 : 64|16@1+ (0.01,0) [0|655.35] "m" MONITOR
+ SG_ CODE_08 : 80|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ FLAG_08 : 88|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ Y_MAG_EST_09 : 96|16@1+ (0.01,0) [0|655.35] "m" MONITOR
+ SG_ CODE_09 : 112|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ FLAG_09 : 120|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ Y_MAG_EST_10 : 128|16@1+ (0.01,0) [0|655.35] "m" MONITOR
+ SG_ CODE_10 : 144|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ FLAG_10 : 152|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ Y_MAG_EST_11 : 160|16@1+ (0.01,0) [0|655.35] "m" MONITOR
+ SG_ CODE_11 : 176|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ FLAG_11 : 184|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ Y_MAG_EST_12 : 192|16@1+ (0.01,0) [0|655.35] "m" MONITOR
+ SG_ CODE_12 : 208|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ FLAG_12 : 216|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ Y_MAG_EST_13 : 224|16@1+ (0.01,0) [0|655.35] "m" MONITOR
+ SG_ CODE_13 : 240|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ FLAG_13 : 248|8@1+ (1,0) [0|255] "" MONITOR
+
+BO_ 626 EXP_SCAN_L_272: 32 XXX
+ SG_ Y_MAG_EST_14 : 24|16@1+ (0.01,0) [0|655.35] "m" MONITOR
+ SG_ CODE_14 : 40|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ FLAG_14 : 48|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ Y_MAG_EST_15 : 64|16@1+ (0.01,0) [0|655.35] "m" MONITOR
+ SG_ CODE_15 : 80|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ FLAG_15 : 88|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ Y_MAG_EST_16 : 96|16@1+ (0.01,0) [0|655.35] "m" MONITOR
+ SG_ CODE_16 : 112|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ FLAG_16 : 120|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ Y_MAG_EST_17 : 128|16@1+ (0.01,0) [0|655.35] "m" MONITOR
+ SG_ CODE_17 : 144|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ FLAG_17 : 152|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ Y_MAG_EST_18 : 160|16@1+ (0.01,0) [0|655.35] "m" MONITOR
+ SG_ CODE_18 : 176|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ FLAG_18 : 184|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ Y_MAG_EST_19 : 192|16@1+ (0.01,0) [0|655.35] "m" MONITOR
+ SG_ CODE_19 : 208|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ FLAG_19 : 216|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ RANGE_EST_20 : 224|16@1+ (0.01,0) [0|655.35] "m" MONITOR
+ SG_ CODE_20 : 240|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ FLAG_20 : 248|8@1+ (1,0) [0|255] "" MONITOR
+
+BO_ 627 EXP_SCAN_L_273: 32 XXX
+ SG_ RANGE_EST_21 : 24|16@1+ (0.01,0) [0|655.35] "m" MONITOR
+ SG_ CODE_21 : 40|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ FLAG_21 : 48|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ RANGE_EST_22 : 64|16@1+ (0.01,0) [0|655.35] "m" MONITOR
+ SG_ CODE_22 : 80|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ FLAG_22 : 88|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ RANGE_EST_23 : 96|16@1+ (0.01,0) [0|655.35] "m" MONITOR
+ SG_ CODE_23 : 112|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ FLAG_23 : 120|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ RANGE_EST_24 : 128|16@1+ (0.01,0) [0|655.35] "m" MONITOR
+ SG_ CODE_24 : 144|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ FLAG_24 : 152|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ RANGE_EST_25 : 160|16@1+ (0.01,0) [0|655.35] "m" MONITOR
+ SG_ CODE_25 : 176|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ FLAG_25 : 184|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ RANGE_EST_26 : 192|16@1+ (0.01,0) [0|655.35] "m" MONITOR
+ SG_ CODE_26 : 208|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ FLAG_26 : 216|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ RANGE_EST_27 : 224|16@1+ (0.01,0) [0|655.35] "m" MONITOR
+ SG_ CODE_27 : 240|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ FLAG_27 : 248|8@1+ (1,0) [0|255] "" MONITOR
+
+BO_ 628 EXP_SCAN_L_274: 32 XXX
+ SG_ RANGE_EST_28 : 24|16@1+ (0.01,0) [0|655.35] "m" MONITOR
+ SG_ CODE_28 : 40|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ FLAG_28 : 48|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ RANGE_EST_29 : 64|16@1+ (0.01,0) [0|655.35] "m" MONITOR
+ SG_ CODE_29 : 80|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ FLAG_29 : 88|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ RANGE_EST_30 : 96|16@1+ (0.01,0) [0|655.35] "m" MONITOR
+ SG_ CODE_30 : 112|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ FLAG_30 : 120|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ RANGE_EST_31 : 128|16@1+ (0.01,0) [0|655.35] "m" MONITOR
+ SG_ CODE_31 : 144|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ FLAG_31 : 152|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ RANGE_EST_32 : 160|16@1+ (0.01,0) [0|655.35] "m" MONITOR
+ SG_ CODE_32 : 176|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ FLAG_32 : 184|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ RANGE_EST_33 : 192|16@1+ (0.01,0) [0|655.35] "m" MONITOR
+ SG_ CODE_33 : 208|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ FLAG_33 : 216|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ RANGE_EST_34 : 224|16@1+ (0.01,0) [0|655.35] "m" MONITOR
+ SG_ CODE_34 : 240|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ FLAG_34 : 248|8@1+ (1,0) [0|255] "" MONITOR
+
+BO_ 629 EXP_SCAN_L_275: 32 XXX
+ SG_ RANGE_EST_35 : 24|16@1+ (0.01,0) [0|655.35] "m" MONITOR
+ SG_ CODE_35 : 40|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ FLAG_35 : 48|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ RANGE_EST_36 : 64|16@1+ (0.01,0) [0|655.35] "m" MONITOR
+ SG_ CODE_36 : 80|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ FLAG_36 : 88|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ RANGE_EST_37 : 96|16@1+ (0.01,0) [0|655.35] "m" MONITOR
+ SG_ CODE_37 : 112|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ FLAG_37 : 120|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ RANGE_EST_38 : 128|16@1+ (0.01,0) [0|655.35] "m" MONITOR
+ SG_ CODE_38 : 144|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ FLAG_38 : 152|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ RANGE_EST_39 : 160|16@1+ (0.01,0) [0|655.35] "m" MONITOR
+ SG_ CODE_39 : 176|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ FLAG_39 : 184|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ RANGE_EST_40 : 192|16@1+ (0.01,0) [0|655.35] "m" MONITOR
+ SG_ CODE_40 : 208|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ FLAG_40 : 216|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ RANGE_EST_41 : 224|16@1+ (0.01,0) [0|655.35] "m" MONITOR
+ SG_ CODE_41 : 240|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ FLAG_41 : 248|8@1+ (1,0) [0|255] "" MONITOR
+
+BO_ 630 EXP_SCAN_L_276: 32 XXX
+ SG_ RANGE_EST_42 : 24|16@1+ (0.01,0) [0|655.35] "m" MONITOR
+ SG_ CODE_42 : 40|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ FLAG_42 : 48|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ RANGE_EST_43 : 64|16@1+ (0.01,0) [0|655.35] "m" MONITOR
+ SG_ CODE_43 : 80|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ FLAG_43 : 88|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ RANGE_EST_44 : 96|16@1+ (0.01,0) [0|655.35] "m" MONITOR
+ SG_ CODE_44 : 112|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ FLAG_44 : 120|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ RANGE_EST_45 : 128|16@1+ (0.01,0) [0|655.35] "m" MONITOR
+ SG_ CODE_45 : 144|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ FLAG_45 : 152|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ RANGE_EST_46 : 160|16@1+ (0.01,0) [0|655.35] "m" MONITOR
+ SG_ CODE_46 : 176|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ FLAG_46 : 184|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ RANGE_EST_47 : 192|16@1+ (0.01,0) [0|655.35] "m" MONITOR
+ SG_ CODE_47 : 208|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ FLAG_47 : 216|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ RANGE_EST_48 : 224|16@1+ (0.01,0) [0|655.35] "m" MONITOR
+ SG_ CODE_48 : 240|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ FLAG_48 : 248|8@1+ (1,0) [0|255] "" MONITOR
+
+BO_ 631 EXP_SCAN_L_277: 32 XXX
+ SG_ RANGE_EST_49 : 24|16@1+ (0.01,0) [0|655.35] "m" MONITOR
+ SG_ CODE_49 : 40|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ FLAG_49 : 48|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ RANGE_EST_50 : 64|16@1+ (0.01,0) [0|655.35] "m" MONITOR
+ SG_ CODE_50 : 80|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ FLAG_50 : 88|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ RANGE_EST_51 : 96|16@1+ (0.01,0) [0|655.35] "m" MONITOR
+ SG_ CODE_51 : 112|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ FLAG_51 : 120|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ RANGE_EST_52 : 128|16@1+ (0.01,0) [0|655.35] "m" MONITOR
+ SG_ CODE_52 : 144|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ FLAG_52 : 152|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ RANGE_EST_53 : 160|16@1+ (0.01,0) [0|655.35] "m" MONITOR
+ SG_ CODE_53 : 176|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ FLAG_53 : 184|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ RANGE_EST_54 : 192|16@1+ (0.01,0) [0|655.35] "m" MONITOR
+ SG_ CODE_54 : 208|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ FLAG_54 : 216|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ RANGE_EST_55 : 224|16@1+ (0.01,0) [0|655.35] "m" MONITOR
+ SG_ CODE_55 : 240|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ FLAG_55 : 248|8@1+ (1,0) [0|255] "" MONITOR
+
+BO_ 648 EXP_SCAN_R_288: 32 XXX
+ SG_ Y_MAG_EST_00 : 24|16@1+ (0.01,0) [0|655.35] "m" MONITOR
+ SG_ CODE_00 : 40|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ FLAG_00 : 48|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ Y_MAG_EST_01 : 64|16@1+ (0.01,0) [0|655.35] "m" MONITOR
+ SG_ CODE_01 : 80|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ FLAG_01 : 88|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ Y_MAG_EST_02 : 96|16@1+ (0.01,0) [0|655.35] "m" MONITOR
+ SG_ CODE_02 : 112|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ FLAG_02 : 120|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ Y_MAG_EST_03 : 128|16@1+ (0.01,0) [0|655.35] "m" MONITOR
+ SG_ CODE_03 : 144|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ FLAG_03 : 152|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ Y_MAG_EST_04 : 160|16@1+ (0.01,0) [0|655.35] "m" MONITOR
+ SG_ CODE_04 : 176|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ FLAG_04 : 184|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ Y_MAG_EST_05 : 192|16@1+ (0.01,0) [0|655.35] "m" MONITOR
+ SG_ CODE_05 : 208|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ FLAG_05 : 216|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ Y_MAG_EST_06 : 224|16@1+ (0.01,0) [0|655.35] "m" MONITOR
+ SG_ CODE_06 : 240|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ FLAG_06 : 248|8@1+ (1,0) [0|255] "" MONITOR
+
+BO_ 649 EXP_SCAN_R_289: 32 XXX
+ SG_ Y_MAG_EST_07 : 24|16@1+ (0.01,0) [0|655.35] "m" MONITOR
+ SG_ CODE_07 : 40|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ FLAG_07 : 48|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ Y_MAG_EST_08 : 64|16@1+ (0.01,0) [0|655.35] "m" MONITOR
+ SG_ CODE_08 : 80|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ FLAG_08 : 88|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ Y_MAG_EST_09 : 96|16@1+ (0.01,0) [0|655.35] "m" MONITOR
+ SG_ CODE_09 : 112|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ FLAG_09 : 120|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ Y_MAG_EST_10 : 128|16@1+ (0.01,0) [0|655.35] "m" MONITOR
+ SG_ CODE_10 : 144|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ FLAG_10 : 152|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ Y_MAG_EST_11 : 160|16@1+ (0.01,0) [0|655.35] "m" MONITOR
+ SG_ CODE_11 : 176|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ FLAG_11 : 184|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ Y_MAG_EST_12 : 192|16@1+ (0.01,0) [0|655.35] "m" MONITOR
+ SG_ CODE_12 : 208|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ FLAG_12 : 216|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ Y_MAG_EST_13 : 224|16@1+ (0.01,0) [0|655.35] "m" MONITOR
+ SG_ CODE_13 : 240|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ FLAG_13 : 248|8@1+ (1,0) [0|255] "" MONITOR
+
+BO_ 650 EXP_SCAN_R_28A: 32 XXX
+ SG_ Y_MAG_EST_14 : 24|16@1+ (0.01,0) [0|655.35] "m" MONITOR
+ SG_ CODE_14 : 40|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ FLAG_14 : 48|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ Y_MAG_EST_15 : 64|16@1+ (0.01,0) [0|655.35] "m" MONITOR
+ SG_ CODE_15 : 80|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ FLAG_15 : 88|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ Y_MAG_EST_16 : 96|16@1+ (0.01,0) [0|655.35] "m" MONITOR
+ SG_ CODE_16 : 112|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ FLAG_16 : 120|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ Y_MAG_EST_17 : 128|16@1+ (0.01,0) [0|655.35] "m" MONITOR
+ SG_ CODE_17 : 144|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ FLAG_17 : 152|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ Y_MAG_EST_18 : 160|16@1+ (0.01,0) [0|655.35] "m" MONITOR
+ SG_ CODE_18 : 176|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ FLAG_18 : 184|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ Y_MAG_EST_19 : 192|16@1+ (0.01,0) [0|655.35] "m" MONITOR
+ SG_ CODE_19 : 208|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ FLAG_19 : 216|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ RANGE_EST_20 : 224|16@1+ (0.01,0) [0|655.35] "m" MONITOR
+ SG_ CODE_20 : 240|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ FLAG_20 : 248|8@1+ (1,0) [0|255] "" MONITOR
+
+BO_ 651 EXP_SCAN_R_28B: 32 XXX
+ SG_ RANGE_EST_21 : 24|16@1+ (0.01,0) [0|655.35] "m" MONITOR
+ SG_ CODE_21 : 40|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ FLAG_21 : 48|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ RANGE_EST_22 : 64|16@1+ (0.01,0) [0|655.35] "m" MONITOR
+ SG_ CODE_22 : 80|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ FLAG_22 : 88|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ RANGE_EST_23 : 96|16@1+ (0.01,0) [0|655.35] "m" MONITOR
+ SG_ CODE_23 : 112|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ FLAG_23 : 120|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ RANGE_EST_24 : 128|16@1+ (0.01,0) [0|655.35] "m" MONITOR
+ SG_ CODE_24 : 144|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ FLAG_24 : 152|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ RANGE_EST_25 : 160|16@1+ (0.01,0) [0|655.35] "m" MONITOR
+ SG_ CODE_25 : 176|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ FLAG_25 : 184|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ RANGE_EST_26 : 192|16@1+ (0.01,0) [0|655.35] "m" MONITOR
+ SG_ CODE_26 : 208|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ FLAG_26 : 216|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ RANGE_EST_27 : 224|16@1+ (0.01,0) [0|655.35] "m" MONITOR
+ SG_ CODE_27 : 240|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ FLAG_27 : 248|8@1+ (1,0) [0|255] "" MONITOR
+
+BO_ 652 EXP_SCAN_R_28C: 32 XXX
+ SG_ RANGE_EST_28 : 24|16@1+ (0.01,0) [0|655.35] "m" MONITOR
+ SG_ CODE_28 : 40|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ FLAG_28 : 48|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ RANGE_EST_29 : 64|16@1+ (0.01,0) [0|655.35] "m" MONITOR
+ SG_ CODE_29 : 80|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ FLAG_29 : 88|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ RANGE_EST_30 : 96|16@1+ (0.01,0) [0|655.35] "m" MONITOR
+ SG_ CODE_30 : 112|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ FLAG_30 : 120|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ RANGE_EST_31 : 128|16@1+ (0.01,0) [0|655.35] "m" MONITOR
+ SG_ CODE_31 : 144|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ FLAG_31 : 152|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ RANGE_EST_32 : 160|16@1+ (0.01,0) [0|655.35] "m" MONITOR
+ SG_ CODE_32 : 176|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ FLAG_32 : 184|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ RANGE_EST_33 : 192|16@1+ (0.01,0) [0|655.35] "m" MONITOR
+ SG_ CODE_33 : 208|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ FLAG_33 : 216|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ RANGE_EST_34 : 224|16@1+ (0.01,0) [0|655.35] "m" MONITOR
+ SG_ CODE_34 : 240|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ FLAG_34 : 248|8@1+ (1,0) [0|255] "" MONITOR
+
+BO_ 653 EXP_SCAN_R_28D: 32 XXX
+ SG_ RANGE_EST_35 : 24|16@1+ (0.01,0) [0|655.35] "m" MONITOR
+ SG_ CODE_35 : 40|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ FLAG_35 : 48|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ RANGE_EST_36 : 64|16@1+ (0.01,0) [0|655.35] "m" MONITOR
+ SG_ CODE_36 : 80|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ FLAG_36 : 88|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ RANGE_EST_37 : 96|16@1+ (0.01,0) [0|655.35] "m" MONITOR
+ SG_ CODE_37 : 112|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ FLAG_37 : 120|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ RANGE_EST_38 : 128|16@1+ (0.01,0) [0|655.35] "m" MONITOR
+ SG_ CODE_38 : 144|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ FLAG_38 : 152|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ RANGE_EST_39 : 160|16@1+ (0.01,0) [0|655.35] "m" MONITOR
+ SG_ CODE_39 : 176|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ FLAG_39 : 184|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ RANGE_EST_40 : 192|16@1+ (0.01,0) [0|655.35] "m" MONITOR
+ SG_ CODE_40 : 208|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ FLAG_40 : 216|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ RANGE_EST_41 : 224|16@1+ (0.01,0) [0|655.35] "m" MONITOR
+ SG_ CODE_41 : 240|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ FLAG_41 : 248|8@1+ (1,0) [0|255] "" MONITOR
+
+BO_ 654 EXP_SCAN_R_28E: 32 XXX
+ SG_ RANGE_EST_42 : 24|16@1+ (0.01,0) [0|655.35] "m" MONITOR
+ SG_ CODE_42 : 40|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ FLAG_42 : 48|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ RANGE_EST_43 : 64|16@1+ (0.01,0) [0|655.35] "m" MONITOR
+ SG_ CODE_43 : 80|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ FLAG_43 : 88|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ RANGE_EST_44 : 96|16@1+ (0.01,0) [0|655.35] "m" MONITOR
+ SG_ CODE_44 : 112|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ FLAG_44 : 120|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ RANGE_EST_45 : 128|16@1+ (0.01,0) [0|655.35] "m" MONITOR
+ SG_ CODE_45 : 144|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ FLAG_45 : 152|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ RANGE_EST_46 : 160|16@1+ (0.01,0) [0|655.35] "m" MONITOR
+ SG_ CODE_46 : 176|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ FLAG_46 : 184|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ RANGE_EST_47 : 192|16@1+ (0.01,0) [0|655.35] "m" MONITOR
+ SG_ CODE_47 : 208|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ FLAG_47 : 216|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ RANGE_EST_48 : 224|16@1+ (0.01,0) [0|655.35] "m" MONITOR
+ SG_ CODE_48 : 240|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ FLAG_48 : 248|8@1+ (1,0) [0|255] "" MONITOR
+
+BO_ 655 EXP_SCAN_R_28F: 32 XXX
+ SG_ RANGE_EST_49 : 24|16@1+ (0.01,0) [0|655.35] "m" MONITOR
+ SG_ CODE_49 : 40|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ FLAG_49 : 48|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ RANGE_EST_50 : 64|16@1+ (0.01,0) [0|655.35] "m" MONITOR
+ SG_ CODE_50 : 80|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ FLAG_50 : 88|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ RANGE_EST_51 : 96|16@1+ (0.01,0) [0|655.35] "m" MONITOR
+ SG_ CODE_51 : 112|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ FLAG_51 : 120|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ RANGE_EST_52 : 128|16@1+ (0.01,0) [0|655.35] "m" MONITOR
+ SG_ CODE_52 : 144|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ FLAG_52 : 152|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ RANGE_EST_53 : 160|16@1+ (0.01,0) [0|655.35] "m" MONITOR
+ SG_ CODE_53 : 176|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ FLAG_53 : 184|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ RANGE_EST_54 : 192|16@1+ (0.01,0) [0|655.35] "m" MONITOR
+ SG_ CODE_54 : 208|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ FLAG_54 : 216|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ RANGE_EST_55 : 224|16@1+ (0.01,0) [0|655.35] "m" MONITOR
+ SG_ CODE_55 : 240|8@1+ (1,0) [0|255] "" MONITOR
+ SG_ FLAG_55 : 248|8@1+ (1,0) [0|255] "" MONITOR
+
+CM_ "Read-only subset. No counters or checksums. Physical limits reflect field widths. Lateral unit follows the Carrot display helper.";
+CM_ BO_ 442 "Use bus 0. Only values 1 and 2 qualify a simultaneous range observation.";
+CM_ BO_ 490 "Compare bus 2 receive and source 128 transmit echo separately. Neither proves rendering.";
+VAL_ 490 LR_DETECT 0 "none" 1 "gray" 2 "white" 3 "white" 4 "hide";
+VAL_ 490 RR_DETECT 0 "none" 1 "gray" 2 "white" 3 "white" 4 "hide";
+CM_ SG_ 624 Y_MAG_EST_00 "Side strip X=-9.75 m, lateral magnitude. Estimated scan frame. Skip raw 0, raw >=8000 or CODE 13.";
+CM_ SG_ 624 Y_MAG_EST_01 "Side strip X=-9.25 m, lateral magnitude. Estimated scan frame. Skip raw 0, raw >=8000 or CODE 13.";
+CM_ SG_ 624 Y_MAG_EST_02 "Side strip X=-8.75 m, lateral magnitude. Estimated scan frame. Skip raw 0, raw >=8000 or CODE 13.";
+CM_ SG_ 624 Y_MAG_EST_03 "Side strip X=-8.25 m, lateral magnitude. Estimated scan frame. Skip raw 0, raw >=8000 or CODE 13.";
+CM_ SG_ 624 Y_MAG_EST_04 "Side strip X=-7.75 m, lateral magnitude. Estimated scan frame. Skip raw 0, raw >=8000 or CODE 13.";
+CM_ SG_ 624 Y_MAG_EST_05 "Side strip X=-7.25 m, lateral magnitude. Estimated scan frame. Skip raw 0, raw >=8000 or CODE 13.";
+CM_ SG_ 624 Y_MAG_EST_06 "Side strip X=-6.75 m, lateral magnitude. Estimated scan frame. Skip raw 0, raw >=8000 or CODE 13.";
+CM_ SG_ 625 Y_MAG_EST_07 "Side strip X=-6.25 m, lateral magnitude. Estimated scan frame. Skip raw 0, raw >=8000 or CODE 13.";
+CM_ SG_ 625 Y_MAG_EST_08 "Side strip X=-5.75 m, lateral magnitude. Estimated scan frame. Skip raw 0, raw >=8000 or CODE 13.";
+CM_ SG_ 625 Y_MAG_EST_09 "Side strip X=-5.25 m, lateral magnitude. Estimated scan frame. Skip raw 0, raw >=8000 or CODE 13.";
+CM_ SG_ 625 Y_MAG_EST_10 "Side strip X=-4.75 m, lateral magnitude. Estimated scan frame. Skip raw 0, raw >=8000 or CODE 13.";
+CM_ SG_ 625 Y_MAG_EST_11 "Side strip X=-4.25 m, lateral magnitude. Estimated scan frame. Skip raw 0, raw >=8000 or CODE 13.";
+CM_ SG_ 625 Y_MAG_EST_12 "Side strip X=-3.75 m, lateral magnitude. Estimated scan frame. Skip raw 0, raw >=8000 or CODE 13.";
+CM_ SG_ 625 Y_MAG_EST_13 "Side strip X=-3.25 m, lateral magnitude. Estimated scan frame. Skip raw 0, raw >=8000 or CODE 13.";
+CM_ SG_ 626 Y_MAG_EST_14 "Side strip X=-2.75 m, lateral magnitude. Estimated scan frame. Skip raw 0, raw >=8000 or CODE 13.";
+CM_ SG_ 626 Y_MAG_EST_15 "Side strip X=-2.25 m, lateral magnitude. Estimated scan frame. Skip raw 0, raw >=8000 or CODE 13.";
+CM_ SG_ 626 Y_MAG_EST_16 "Side strip X=-1.75 m, lateral magnitude. Estimated scan frame. Skip raw 0, raw >=8000 or CODE 13.";
+CM_ SG_ 626 Y_MAG_EST_17 "Side strip X=-1.25 m, lateral magnitude. Estimated scan frame. Skip raw 0, raw >=8000 or CODE 13.";
+CM_ SG_ 626 Y_MAG_EST_18 "Side strip X=-0.75 m, lateral magnitude. Estimated scan frame. Skip raw 0, raw >=8000 or CODE 13.";
+CM_ SG_ 626 Y_MAG_EST_19 "Side strip X=-0.25 m, lateral magnitude. Estimated scan frame. Skip raw 0, raw >=8000 or CODE 13.";
+CM_ SG_ 626 RANGE_EST_20 "Fan 1.25 deg from lateral toward forward, radial range. Estimated scan frame. Skip raw 0, raw >=8000 or CODE 13.";
+CM_ SG_ 627 RANGE_EST_21 "Fan 3.75 deg from lateral toward forward, radial range. Estimated scan frame. Skip raw 0, raw >=8000 or CODE 13.";
+CM_ SG_ 627 RANGE_EST_22 "Fan 6.25 deg from lateral toward forward, radial range. Estimated scan frame. Skip raw 0, raw >=8000 or CODE 13.";
+CM_ SG_ 627 RANGE_EST_23 "Fan 8.75 deg from lateral toward forward, radial range. Estimated scan frame. Skip raw 0, raw >=8000 or CODE 13.";
+CM_ SG_ 627 RANGE_EST_24 "Fan 11.25 deg from lateral toward forward, radial range. Estimated scan frame. Skip raw 0, raw >=8000 or CODE 13.";
+CM_ SG_ 627 RANGE_EST_25 "Fan 13.75 deg from lateral toward forward, radial range. Estimated scan frame. Skip raw 0, raw >=8000 or CODE 13.";
+CM_ SG_ 627 RANGE_EST_26 "Fan 16.25 deg from lateral toward forward, radial range. Estimated scan frame. Skip raw 0, raw >=8000 or CODE 13.";
+CM_ SG_ 627 RANGE_EST_27 "Fan 18.75 deg from lateral toward forward, radial range. Estimated scan frame. Skip raw 0, raw >=8000 or CODE 13.";
+CM_ SG_ 628 RANGE_EST_28 "Fan 21.25 deg from lateral toward forward, radial range. Estimated scan frame. Skip raw 0, raw >=8000 or CODE 13.";
+CM_ SG_ 628 RANGE_EST_29 "Fan 23.75 deg from lateral toward forward, radial range. Estimated scan frame. Skip raw 0, raw >=8000 or CODE 13.";
+CM_ SG_ 628 RANGE_EST_30 "Fan 26.25 deg from lateral toward forward, radial range. Estimated scan frame. Skip raw 0, raw >=8000 or CODE 13.";
+CM_ SG_ 628 RANGE_EST_31 "Fan 28.75 deg from lateral toward forward, radial range. Estimated scan frame. Skip raw 0, raw >=8000 or CODE 13.";
+CM_ SG_ 628 RANGE_EST_32 "Fan 31.25 deg from lateral toward forward, radial range. Estimated scan frame. Skip raw 0, raw >=8000 or CODE 13.";
+CM_ SG_ 628 RANGE_EST_33 "Fan 33.75 deg from lateral toward forward, radial range. Estimated scan frame. Skip raw 0, raw >=8000 or CODE 13.";
+CM_ SG_ 628 RANGE_EST_34 "Fan 36.25 deg from lateral toward forward, radial range. Estimated scan frame. Skip raw 0, raw >=8000 or CODE 13.";
+CM_ SG_ 629 RANGE_EST_35 "Fan 38.75 deg from lateral toward forward, radial range. Estimated scan frame. Skip raw 0, raw >=8000 or CODE 13.";
+CM_ SG_ 629 RANGE_EST_36 "Fan 41.25 deg from lateral toward forward, radial range. Estimated scan frame. Skip raw 0, raw >=8000 or CODE 13.";
+CM_ SG_ 629 RANGE_EST_37 "Fan 43.75 deg from lateral toward forward, radial range. Estimated scan frame. Skip raw 0, raw >=8000 or CODE 13.";
+CM_ SG_ 629 RANGE_EST_38 "Fan 46.25 deg from lateral toward forward, radial range. Estimated scan frame. Skip raw 0, raw >=8000 or CODE 13.";
+CM_ SG_ 629 RANGE_EST_39 "Fan 48.75 deg from lateral toward forward, radial range. Estimated scan frame. Skip raw 0, raw >=8000 or CODE 13.";
+CM_ SG_ 629 RANGE_EST_40 "Fan 51.25 deg from lateral toward forward, radial range. Estimated scan frame. Skip raw 0, raw >=8000 or CODE 13.";
+CM_ SG_ 629 RANGE_EST_41 "Fan 53.75 deg from lateral toward forward, radial range. Estimated scan frame. Skip raw 0, raw >=8000 or CODE 13.";
+CM_ SG_ 630 RANGE_EST_42 "Fan 56.25 deg from lateral toward forward, radial range. Estimated scan frame. Skip raw 0, raw >=8000 or CODE 13.";
+CM_ SG_ 630 RANGE_EST_43 "Fan 58.75 deg from lateral toward forward, radial range. Estimated scan frame. Skip raw 0, raw >=8000 or CODE 13.";
+CM_ SG_ 630 RANGE_EST_44 "Fan 61.25 deg from lateral toward forward, radial range. Estimated scan frame. Skip raw 0, raw >=8000 or CODE 13.";
+CM_ SG_ 630 RANGE_EST_45 "Fan 63.75 deg from lateral toward forward, radial range. Estimated scan frame. Skip raw 0, raw >=8000 or CODE 13.";
+CM_ SG_ 630 RANGE_EST_46 "Fan 66.25 deg from lateral toward forward, radial range. Estimated scan frame. Skip raw 0, raw >=8000 or CODE 13.";
+CM_ SG_ 630 RANGE_EST_47 "Fan 68.75 deg from lateral toward forward, radial range. Estimated scan frame. Skip raw 0, raw >=8000 or CODE 13.";
+CM_ SG_ 630 RANGE_EST_48 "Fan 71.25 deg from lateral toward forward, radial range. Estimated scan frame. Skip raw 0, raw >=8000 or CODE 13.";
+CM_ SG_ 631 RANGE_EST_49 "Fan 73.75 deg from lateral toward forward, radial range. Estimated scan frame. Skip raw 0, raw >=8000 or CODE 13.";
+CM_ SG_ 631 RANGE_EST_50 "Fan 76.25 deg from lateral toward forward, radial range. Estimated scan frame. Skip raw 0, raw >=8000 or CODE 13.";
+CM_ SG_ 631 RANGE_EST_51 "Fan 78.75 deg from lateral toward forward, radial range. Estimated scan frame. Skip raw 0, raw >=8000 or CODE 13.";
+CM_ SG_ 631 RANGE_EST_52 "Fan 81.25 deg from lateral toward forward, radial range. Estimated scan frame. Skip raw 0, raw >=8000 or CODE 13.";
+CM_ SG_ 631 RANGE_EST_53 "Fan 83.75 deg from lateral toward forward, radial range. Estimated scan frame. Skip raw 0, raw >=8000 or CODE 13.";
+CM_ SG_ 631 RANGE_EST_54 "Fan 86.25 deg from lateral toward forward, radial range. Estimated scan frame. Skip raw 0, raw >=8000 or CODE 13.";
+CM_ SG_ 631 RANGE_EST_55 "Fan 88.75 deg from lateral toward forward, radial range. Estimated scan frame. Skip raw 0, raw >=8000 or CODE 13.";
+CM_ SG_ 648 Y_MAG_EST_00 "Side strip X=-9.75 m, lateral magnitude. Estimated scan frame. Skip raw 0, raw >=8000 or CODE 13.";
+CM_ SG_ 648 Y_MAG_EST_01 "Side strip X=-9.25 m, lateral magnitude. Estimated scan frame. Skip raw 0, raw >=8000 or CODE 13.";
+CM_ SG_ 648 Y_MAG_EST_02 "Side strip X=-8.75 m, lateral magnitude. Estimated scan frame. Skip raw 0, raw >=8000 or CODE 13.";
+CM_ SG_ 648 Y_MAG_EST_03 "Side strip X=-8.25 m, lateral magnitude. Estimated scan frame. Skip raw 0, raw >=8000 or CODE 13.";
+CM_ SG_ 648 Y_MAG_EST_04 "Side strip X=-7.75 m, lateral magnitude. Estimated scan frame. Skip raw 0, raw >=8000 or CODE 13.";
+CM_ SG_ 648 Y_MAG_EST_05 "Side strip X=-7.25 m, lateral magnitude. Estimated scan frame. Skip raw 0, raw >=8000 or CODE 13.";
+CM_ SG_ 648 Y_MAG_EST_06 "Side strip X=-6.75 m, lateral magnitude. Estimated scan frame. Skip raw 0, raw >=8000 or CODE 13.";
+CM_ SG_ 649 Y_MAG_EST_07 "Side strip X=-6.25 m, lateral magnitude. Estimated scan frame. Skip raw 0, raw >=8000 or CODE 13.";
+CM_ SG_ 649 Y_MAG_EST_08 "Side strip X=-5.75 m, lateral magnitude. Estimated scan frame. Skip raw 0, raw >=8000 or CODE 13.";
+CM_ SG_ 649 Y_MAG_EST_09 "Side strip X=-5.25 m, lateral magnitude. Estimated scan frame. Skip raw 0, raw >=8000 or CODE 13.";
+CM_ SG_ 649 Y_MAG_EST_10 "Side strip X=-4.75 m, lateral magnitude. Estimated scan frame. Skip raw 0, raw >=8000 or CODE 13.";
+CM_ SG_ 649 Y_MAG_EST_11 "Side strip X=-4.25 m, lateral magnitude. Estimated scan frame. Skip raw 0, raw >=8000 or CODE 13.";
+CM_ SG_ 649 Y_MAG_EST_12 "Side strip X=-3.75 m, lateral magnitude. Estimated scan frame. Skip raw 0, raw >=8000 or CODE 13.";
+CM_ SG_ 649 Y_MAG_EST_13 "Side strip X=-3.25 m, lateral magnitude. Estimated scan frame. Skip raw 0, raw >=8000 or CODE 13.";
+CM_ SG_ 650 Y_MAG_EST_14 "Side strip X=-2.75 m, lateral magnitude. Estimated scan frame. Skip raw 0, raw >=8000 or CODE 13.";
+CM_ SG_ 650 Y_MAG_EST_15 "Side strip X=-2.25 m, lateral magnitude. Estimated scan frame. Skip raw 0, raw >=8000 or CODE 13.";
+CM_ SG_ 650 Y_MAG_EST_16 "Side strip X=-1.75 m, lateral magnitude. Estimated scan frame. Skip raw 0, raw >=8000 or CODE 13.";
+CM_ SG_ 650 Y_MAG_EST_17 "Side strip X=-1.25 m, lateral magnitude. Estimated scan frame. Skip raw 0, raw >=8000 or CODE 13.";
+CM_ SG_ 650 Y_MAG_EST_18 "Side strip X=-0.75 m, lateral magnitude. Estimated scan frame. Skip raw 0, raw >=8000 or CODE 13.";
+CM_ SG_ 650 Y_MAG_EST_19 "Side strip X=-0.25 m, lateral magnitude. Estimated scan frame. Skip raw 0, raw >=8000 or CODE 13.";
+CM_ SG_ 650 RANGE_EST_20 "Fan 1.25 deg from lateral toward forward, radial range. Estimated scan frame. Skip raw 0, raw >=8000 or CODE 13.";
+CM_ SG_ 651 RANGE_EST_21 "Fan 3.75 deg from lateral toward forward, radial range. Estimated scan frame. Skip raw 0, raw >=8000 or CODE 13.";
+CM_ SG_ 651 RANGE_EST_22 "Fan 6.25 deg from lateral toward forward, radial range. Estimated scan frame. Skip raw 0, raw >=8000 or CODE 13.";
+CM_ SG_ 651 RANGE_EST_23 "Fan 8.75 deg from lateral toward forward, radial range. Estimated scan frame. Skip raw 0, raw >=8000 or CODE 13.";
+CM_ SG_ 651 RANGE_EST_24 "Fan 11.25 deg from lateral toward forward, radial range. Estimated scan frame. Skip raw 0, raw >=8000 or CODE 13.";
+CM_ SG_ 651 RANGE_EST_25 "Fan 13.75 deg from lateral toward forward, radial range. Estimated scan frame. Skip raw 0, raw >=8000 or CODE 13.";
+CM_ SG_ 651 RANGE_EST_26 "Fan 16.25 deg from lateral toward forward, radial range. Estimated scan frame. Skip raw 0, raw >=8000 or CODE 13.";
+CM_ SG_ 651 RANGE_EST_27 "Fan 18.75 deg from lateral toward forward, radial range. Estimated scan frame. Skip raw 0, raw >=8000 or CODE 13.";
+CM_ SG_ 652 RANGE_EST_28 "Fan 21.25 deg from lateral toward forward, radial range. Estimated scan frame. Skip raw 0, raw >=8000 or CODE 13.";
+CM_ SG_ 652 RANGE_EST_29 "Fan 23.75 deg from lateral toward forward, radial range. Estimated scan frame. Skip raw 0, raw >=8000 or CODE 13.";
+CM_ SG_ 652 RANGE_EST_30 "Fan 26.25 deg from lateral toward forward, radial range. Estimated scan frame. Skip raw 0, raw >=8000 or CODE 13.";
+CM_ SG_ 652 RANGE_EST_31 "Fan 28.75 deg from lateral toward forward, radial range. Estimated scan frame. Skip raw 0, raw >=8000 or CODE 13.";
+CM_ SG_ 652 RANGE_EST_32 "Fan 31.25 deg from lateral toward forward, radial range. Estimated scan frame. Skip raw 0, raw >=8000 or CODE 13.";
+CM_ SG_ 652 RANGE_EST_33 "Fan 33.75 deg from lateral toward forward, radial range. Estimated scan frame. Skip raw 0, raw >=8000 or CODE 13.";
+CM_ SG_ 652 RANGE_EST_34 "Fan 36.25 deg from lateral toward forward, radial range. Estimated scan frame. Skip raw 0, raw >=8000 or CODE 13.";
+CM_ SG_ 653 RANGE_EST_35 "Fan 38.75 deg from lateral toward forward, radial range. Estimated scan frame. Skip raw 0, raw >=8000 or CODE 13.";
+CM_ SG_ 653 RANGE_EST_36 "Fan 41.25 deg from lateral toward forward, radial range. Estimated scan frame. Skip raw 0, raw >=8000 or CODE 13.";
+CM_ SG_ 653 RANGE_EST_37 "Fan 43.75 deg from lateral toward forward, radial range. Estimated scan frame. Skip raw 0, raw >=8000 or CODE 13.";
+CM_ SG_ 653 RANGE_EST_38 "Fan 46.25 deg from lateral toward forward, radial range. Estimated scan frame. Skip raw 0, raw >=8000 or CODE 13.";
+CM_ SG_ 653 RANGE_EST_39 "Fan 48.75 deg from lateral toward forward, radial range. Estimated scan frame. Skip raw 0, raw >=8000 or CODE 13.";
+CM_ SG_ 653 RANGE_EST_40 "Fan 51.25 deg from lateral toward forward, radial range. Estimated scan frame. Skip raw 0, raw >=8000 or CODE 13.";
+CM_ SG_ 653 RANGE_EST_41 "Fan 53.75 deg from lateral toward forward, radial range. Estimated scan frame. Skip raw 0, raw >=8000 or CODE 13.";
+CM_ SG_ 654 RANGE_EST_42 "Fan 56.25 deg from lateral toward forward, radial range. Estimated scan frame. Skip raw 0, raw >=8000 or CODE 13.";
+CM_ SG_ 654 RANGE_EST_43 "Fan 58.75 deg from lateral toward forward, radial range. Estimated scan frame. Skip raw 0, raw >=8000 or CODE 13.";
+CM_ SG_ 654 RANGE_EST_44 "Fan 61.25 deg from lateral toward forward, radial range. Estimated scan frame. Skip raw 0, raw >=8000 or CODE 13.";
+CM_ SG_ 654 RANGE_EST_45 "Fan 63.75 deg from lateral toward forward, radial range. Estimated scan frame. Skip raw 0, raw >=8000 or CODE 13.";
+CM_ SG_ 654 RANGE_EST_46 "Fan 66.25 deg from lateral toward forward, radial range. Estimated scan frame. Skip raw 0, raw >=8000 or CODE 13.";
+CM_ SG_ 654 RANGE_EST_47 "Fan 68.75 deg from lateral toward forward, radial range. Estimated scan frame. Skip raw 0, raw >=8000 or CODE 13.";
+CM_ SG_ 654 RANGE_EST_48 "Fan 71.25 deg from lateral toward forward, radial range. Estimated scan frame. Skip raw 0, raw >=8000 or CODE 13.";
+CM_ SG_ 655 RANGE_EST_49 "Fan 73.75 deg from lateral toward forward, radial range. Estimated scan frame. Skip raw 0, raw >=8000 or CODE 13.";
+CM_ SG_ 655 RANGE_EST_50 "Fan 76.25 deg from lateral toward forward, radial range. Estimated scan frame. Skip raw 0, raw >=8000 or CODE 13.";
+CM_ SG_ 655 RANGE_EST_51 "Fan 78.75 deg from lateral toward forward, radial range. Estimated scan frame. Skip raw 0, raw >=8000 or CODE 13.";
+CM_ SG_ 655 RANGE_EST_52 "Fan 81.25 deg from lateral toward forward, radial range. Estimated scan frame. Skip raw 0, raw >=8000 or CODE 13.";
+CM_ SG_ 655 RANGE_EST_53 "Fan 83.75 deg from lateral toward forward, radial range. Estimated scan frame. Skip raw 0, raw >=8000 or CODE 13.";
+CM_ SG_ 655 RANGE_EST_54 "Fan 86.25 deg from lateral toward forward, radial range. Estimated scan frame. Skip raw 0, raw >=8000 or CODE 13.";
+CM_ SG_ 655 RANGE_EST_55 "Fan 88.75 deg from lateral toward forward, radial range. Estimated scan frame. Skip raw 0, raw >=8000 or CODE 13.";
