@@ -42,6 +42,62 @@ def points(tracker, batch, **kwargs):
   return list(ret.displayPoints)
 
 
+def object_frame(counter, identity, x, y, vx, *, address=0x279, bus=0):
+  value = counter % 256 << 16 | identity << 24
+  for number, start, width in ((x, 64, 12), (y, 76, 11), (vx, 87, 11)):
+    value |= (round(number * 10) & ((1 << width) - 1)) << start
+  return frame(address, bytearray(value.to_bytes(24, 'little')), bus)
+
+
+@pytest.mark.parametrize("acan,ecan", [(0, 1), (1, 0), (4, 5)])
+def test_ev6_rear_object_list_prefers_measured_position_and_keeps_control_points(acan, ecan):
+  tracker = RearScanTracker(acan, ecan, ev6=True)
+  t, batch = cycle(0, acan=acan, ecan=ecan)
+  batch.extend([object_frame(0, 12, -18.3, 3.2, 2.5, bus=acan),
+                object_frame(0, 18, -22.8, -3.4, .1, address=0x27a, bus=acan)])
+  tracker.update([(t, batch)])
+  ret = structs.RadarData(points=[dict(trackId=32, dRel=18., measured=True)])
+  tracker.publish(ret, 12.)
+  assert [p.trackId for p in ret.points] == [32]
+  _, left, right = ret.displayPoints
+  assert (left.trackId, right.trackId) == (2000, 2001)
+  assert (left.dRel, left.yRel, left.vRel, right.dRel, right.yRel, right.vRel) == pytest.approx((-18.3, 3.2, 2.5, -22.8, -3.4, .1))
+
+
+@pytest.mark.parametrize("fault", ["other_side", "wrong_bus", "crc", "wrong_length", "no_bcw", "other_car", "ambiguous", "non_ev6", "static_list"])
+def test_ev6_rear_object_list_does_not_show_unconfirmed_contacts(fault):
+  tracker = RearScanTracker(0, 1, ev6=fault != 'non_ev6')
+  for i in range(5):
+    t, batch = cycle(i, sides=(), bcw={'no_bcw': 0, 'other_side': 1, 'ambiguous': 192}.get(fault, 64))
+    if fault == 'other_car' and i > 0:
+      _, batch = cycle(i, sides=(), bcw=0)
+    address, data, bus = object_frame(i, 12 if i == 0 else 13, -18.3, 3.2, 2.5,
+                                      address=0x280 if fault == 'static_list' else 0x279, bus=2 if fault == 'wrong_bus' else 0)
+    if fault == 'crc':
+      data = bytes([data[0] ^ 1]) + data[1:]
+    if fault == 'wrong_length':
+      data = data[:-1]
+    ps = points(tracker, (t, batch+[(address, data, bus)]))
+    assert bool(ps) == (fault == 'other_car' and i == 0)
+
+
+def test_ev6_rear_object_list_locks_identity_and_expires():
+  tracker = RearScanTracker(0, 1, ev6=True)
+  for i in range(8):
+    t, batch = cycle(i, sides=())
+    batch.append(object_frame(i, 12, -9, 3, 2))
+    if i >= 1:
+      batch.append(object_frame(i, 13, -5, 3, 2, address=0x27a))
+    assert points(tracker, (t, batch))[0].dRel == pytest.approx(-9 if i < 5 else -5)
+  # Object 12 cannot take over when BCW has dropped, even with the same ID
+  # as the original contact. A counter stuck on object 13 eventually expires.
+  for i in range(8, 13):
+    t, batch = cycle(i, sides=(), bcw=0)
+    batch.extend([object_frame(i, 12, -9, 3, 2), object_frame(7, 13, -5, 3, 2, address=0x27a)])
+    ps = points(tracker, (t, batch))
+    assert [p.dRel for p in ps] == ([-5.] if i < 11 else [])
+
+
 @pytest.mark.parametrize("acan,ecan", [(0, 1), (1, 0), (4, 5)])
 def test_scan_pair_crosses_frame_boundary_and_moves_to_front(acan, ecan):
   tracker = RearScanTracker(acan, ecan)

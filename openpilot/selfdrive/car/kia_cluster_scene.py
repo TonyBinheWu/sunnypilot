@@ -4,7 +4,7 @@ from itertools import chain, islice
 from math import isfinite
 
 from opendbc.car.hyundai.cluster_radar import DisplayCornerReceiver, fresh_corner_scan, healthy_radar
-from opendbc.car.hyundai.rear_scan import SCAN_IDS, is_rear_scan
+from opendbc.car.hyundai.rear_scan import REAR_DISPLAY_LIMIT, SCAN_IDS, is_rear_scan
 from opendbc.car.hyundai.values import CAR, HyundaiExtFlags, HyundaiFlags, kia_hda2
 from openpilot.common.params import UnknownKeyName
 from openpilot.selfdrive.ui.driving_intent import corner_observations
@@ -120,7 +120,7 @@ def _fuse_corners(scans, points):
   return remaining
 
 
-def scene_slots(scene, tracks, model, radar, now, boot_now=None, *, adrv_only=False, receivers=()):
+def scene_slots(scene, tracks, model, radar, now, boot_now=None, *, adrv_only=False, receivers=(), ev6=False):
   if model is not None and not _fresh(model.timestampEof, now, 250_000_000):
     model = None
   candidates = []
@@ -151,10 +151,10 @@ def scene_slots(scene, tracks, model, radar, now, boot_now=None, *, adrv_only=Fa
       for p in data.displayPoints:
         if not is_rear_scan(p):
           continue
-        if (p.measured and _fresh(tracks.logMonoTime, now, 150_000_000) and .3 <= abs(p.dRel) <= 15
+        if (p.measured and _fresh(tracks.logMonoTime, now, 150_000_000) and -25. <= p.dRel <= 15. and abs(p.dRel) >= .3
             and 1.4 <= abs(p.yRel) <= 6.31 and (p.yRel > 0) == (p.trackId == SCAN_IDS[0])):
           side = 'L' if p.yRel > 0 else 'R'
-          scans[side] = p.dRel, max(-6.3, min(6.3, -p.yRel))
+          scans[side] = max(-REAR_DISPLAY_LIMIT, p.dRel), max(-6.3, min(6.3, -p.yRel))
     native, _ = corner_observations(data, now * 1e-9, sources=sources, include_scans=False)
     points.extend(native)
   if scans:
@@ -168,6 +168,7 @@ def scene_slots(scene, tracks, model, radar, now, boot_now=None, *, adrv_only=Fa
     candidates.extend((p.x[0] - 1.52, p.y[0], 'box', False) for p in model.leadsV3 if p.prob > .5 and len(p.x) and len(p.y) and p.x[0] >= 1.62)
   lines = _boundaries(model) if candidates else ()
   slots = {}
+  radar_slots = set()
   classified_positions = {}
   scan_classes = {}
   for d, y, kind, measured_side in candidates:
@@ -191,6 +192,10 @@ def scene_slots(scene, tracks, model, radar, now, boot_now=None, *, adrv_only=Fa
     if old is not None and abs(d) >= old[0]:
       continue
     slots[side] = (abs(d), lateral, kind)
+    if measured_side:
+      radar_slots.add(side)
+    else:
+      radar_slots.discard(side)
     if kind != 'box':
       classified_positions[side] = d, y
   for flank, (x, y) in scans.items():
@@ -202,4 +207,11 @@ def scene_slots(scene, tracks, model, radar, now, boot_now=None, *, adrv_only=Fa
     # one displace a confirmed sector track and then leave the slot empty.
     if (adrv_only and x < 0) or side not in slots or slots[side][0] - abs(x) > (0 if flank in scan_classes else 5):
       slots[side] = abs(x), abs(y), kind
+      radar_slots.add(side)
+  if ev6:
+    # Match radartrack's icon placement. Apply after fusion and only to
+    # side display fields, so the original measurement remains available.
+    for side in radar_slots - {'FF'}:
+      distance, lateral, kind = slots[side]
+      slots[side] = distance, max(1.4, lateral - 1.), kind
   return slots

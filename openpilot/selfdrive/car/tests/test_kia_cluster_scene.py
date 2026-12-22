@@ -63,6 +63,22 @@ def camera(objects, **extra):
   return cluster_observations(dict(eof=NOW, bootEof=BOOT, objects=objects, **extra), NOW/1e9, BOOT/1e9)
 
 
+def test_ev6_measured_rear_range_and_icon_offset():
+  tracks = log.Event.new_message(logMonoTime=NOW, valid=True)
+  radar = tracks.init('liveTracks')
+  radar.hasDisplayData = True
+  radar.displayPoints = [
+    dict(radarSource='corner430', trackId=2000, measured=True, dRel=-25., yRel=2.1),
+    dict(radarSource='corner430', trackId=2001, measured=True, dRel=-19., yRel=-4.1),
+  ]
+  scene = camera([("car", 6., -3., None)])
+  slots = scene_slots(scene, tracks, None, None, NOW, BOOT, adrv_only=True, ev6=True)
+  assert slots['LR'] == (24.8, 1.4, 'scan')
+  assert slots['RR'][:2] == pytest.approx((19., 3.1))
+  assert slots['LF'] == (4.48, 3., 'car')
+  assert tracks.liveTracks.displayPoints[0].dRel == -25.
+
+
 def test_camera_scene_to_cluster_positions_and_expiry():
   msg = camera([("motorcycle", 5.52, -3., None), ("truck", 6.52, -3.2, None), ("person", 4.52, .4, None),
                 ("car", 4.02, 3., None)], unplaced={"car": 5})
