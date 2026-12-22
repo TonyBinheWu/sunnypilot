@@ -84,6 +84,24 @@ def _slot(d, y, lines, measured_side=False):
   return None
 
 
+def _fuse_corners(scans, points):
+  """Associate one native corner per scan, in display coordinates (right positive)."""
+  # Adapted from andy741217/carrotpilot radartrack 9eddcaa, SideLaneTracker.
+  # Only blend fresh, located observations. Never synthesize a BCW-only range.
+  remaining = list(points)
+  for side, (x, y) in scans.items():
+    near = [(d, r) for d, r in remaining if r*y > 0 and 1.4 <= abs(r) <= 6.3 and .3 <= abs(d) <= 15
+            and abs(d-x) <= (4 if d*x > 0 else 2) and abs(r-y) <= 2.5]
+    if near:
+      d, r = min(near, key=lambda p: (p[0]-x)**2 + (p[1]-y)**2)
+      remaining.remove((d, r))
+      # Native object centres carry more weight than projected sector returns.
+      # Keep the tracker's debounced quadrant until the crossing is confirmed.
+      blended = (d + .6*x) / 1.6
+      scans[side] = (max(.3, blended) if x > 0 else min(-.3, blended)), (r + .6*y) / 1.6
+  return remaining
+
+
 def scene_slots(scene, tracks, model, radar, now, boot_now=None, *, adrv_only=False):
   if model is not None and not _fresh(model.timestampEof, now, 250_000_000):
     model = None
@@ -112,9 +130,11 @@ def scene_slots(scene, tracks, model, radar, now, boot_now=None, *, adrv_only=Fa
           continue
         if (p.measured and _fresh(tracks.logMonoTime, now, 150_000_000) and .3 <= abs(p.dRel) <= 15
             and 1.4 <= abs(p.yRel) <= 6.31 and (p.yRel > 0) == (p.trackId == SCAN_IDS[0])):
-          side = ('L' if p.yRel > 0 else 'R') + ('F' if p.dRel > 0 else 'R')
-          scans[side] = abs(p.dRel), min(6.3, abs(p.yRel)), 'scan'
+          side = 'L' if p.yRel > 0 else 'R'
+          scans[side] = p.dRel, max(-6.3, min(6.3, -p.yRel))
     points, _ = corner_observations(data, now * 1e-9, sources=sources, include_scans=False)
+    if scans:
+      points = _fuse_corners(scans, points)
     candidates.extend((d, y, 'box', True) for d, y in points)
   if radar is not None and _fresh(radar.mdMonoTime, now, 250_000_000) and healthy_radar(radar.radarErrors):
     for p in chain((radar.leadOne, radar.leadTwo), islice(radar.leadsCenter, 24), islice(radar.leadsLeft, 24), islice(radar.leadsRight, 24)):
@@ -125,6 +145,7 @@ def scene_slots(scene, tracks, model, radar, now, boot_now=None, *, adrv_only=Fa
   lines = _boundaries(model) if candidates else ()
   slots = {}
   classified_positions = {}
+  scan_classes = {}
   for d, y, kind, measured_side in candidates:
     if kind == 'box' and any(abs(d-x) < 2 and abs(y-r) < 1.2 for x, r in classified_positions.values()):
       continue
@@ -132,14 +153,27 @@ def scene_slots(scene, tracks, model, radar, now, boot_now=None, *, adrv_only=Fa
     if location is None:
       continue
     side, lateral = location
+    # Match in signed metres before allocating slots. A vehicle alongside can
+    # already be visible ahead while its scan is still in the rear quadrant.
+    if side[0] in scans:
+      x, r = scans[side[0]]
+      if abs(d-x) < 2 and abs(y-r) < 1.2:
+        if kind != 'box':
+          score = (d-x)**2 + (y-r)**2
+          if side[0] not in scan_classes or score < scan_classes[side[0]][0]:
+            scan_classes[side[0]] = score, kind
+        continue
     old = slots.get(side)
     if old is not None and abs(d) >= old[0]:
       continue
     slots[side] = (abs(d), lateral, kind)
     if kind != 'box':
       classified_positions[side] = d, y
-  for side, scan in scans.items():
-    # Native objects win ties. A distant object must not hide a passing car.
-    if side not in slots or (slots[side][2] == 'box' and slots[side][0] - scan[0] > 5):
-      slots[side] = scan
+  for flank, (x, y) in scans.items():
+    side = flank + ('F' if x > 0 else 'R')
+    kind = scan_classes[flank][1] if flank in scan_classes and not adrv_only else 'scan'
+    # A camera-confirmed neighbour competes by range. Keep radartrack's
+    # five-metre advantage requirement for unclassified sector returns.
+    if side not in slots or slots[side][0] - abs(x) > (0 if flank in scan_classes else 5):
+      slots[side] = abs(x), abs(y), kind
   return slots

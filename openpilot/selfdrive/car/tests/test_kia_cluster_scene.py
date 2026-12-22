@@ -96,6 +96,75 @@ def test_rear_scan_expires_without_refresh_and_yields_to_near_corner():
   assert scene_slots(None, event, None, None, NOW)['LR'] == (3., 3., 'scan')
 
 
+def test_scan_and_camera_keep_distinct_neighbors_and_merge_at_the_crossing():
+  tracks = log.Event.new_message(logMonoTime=NOW, valid=True)
+  data = tracks.init('liveTracks')
+  data.hasDisplayData = True
+  data.displayPoints = [dict(radarSource='corner430', trackId=2000, dRel=-4., yRel=3., measured=True),
+                        dict(radarSource='corner430', trackId=2001, dRel=-5., yRel=-3., measured=True)]
+  msg = camera([('truck', 2.52, -3.2, None), ('car', 6.52, 3., None)])
+  slots = scene_slots(msg, tracks, None, None, NOW, BOOT)
+  assert {k: v[2] for k, v in slots.items()} == {'LF': 'truck', 'LR': 'scan', 'RF': 'car', 'RR': 'scan'}
+  data.displayPoints[0].dRel = -.5
+  slots = scene_slots(msg, tracks, None, None, NOW, BOOT)
+  assert 'LF' not in slots and slots['LR'] == (.5, 3., 'truck')
+  assert scene_slots(msg, tracks, None, None, NOW, BOOT, adrv_only=True)['LR'] == (.5, 3., 'scan')
+  data.displayPoints[0].dRel = 1.5
+  slots = scene_slots(msg, tracks, None, None, NOW, BOOT)
+  assert 'LR' not in slots and slots['LF'] == (1.5, 3., 'truck')
+  assert set(scene_slots(msg, tracks, None, None, NOW + 150_000_000, BOOT)) == {'LF', 'RF'}
+
+
+def test_scan_pairs_nearest_fresh_corner_and_uses_camera_class():
+  tracks = log.Event.new_message(logMonoTime=NOW, valid=True)
+  data = tracks.init('liveTracks')
+  data.hasDisplayData = data.hasCornerScanClock = True
+  data.cornerScanMonoTime = NOW
+  data.displayPoints = [dict(radarSource='corner430', trackId=2000, dRel=2., yRel=3., measured=True),
+                        dict(radarSource='corner180', trackId=1100, dRel=6., yRel=3., measured=True),
+                        dict(radarSource='corner235', trackId=1200, dRel=4.4, yRel=3.8, measured=True)]
+  msg = camera([('truck', 5.52, -3.5, None), ('car', 4.52, 3., None)])
+  slots = scene_slots(msg, tracks, None, None, NOW, BOOT)
+  assert slots['LF'][:2] == pytest.approx((3.5, 3.5))
+  assert slots['LF'][2] == 'truck' and slots['RF'][2] == 'car'
+  data.cornerScanMonoTime = NOW - 150_000_001
+  assert scene_slots(None, tracks, None, None, NOW, BOOT) == {'LF': (2., 3., 'scan')}
+
+
+def test_model_lead_and_rear_scan_do_not_duplicate_or_hide_separate_front_neighbor():
+  tracks = log.Event.new_message(logMonoTime=NOW, valid=True)
+  data = tracks.init('liveTracks')
+  data.hasDisplayData = True
+  data.displayPoints = [dict(radarSource='corner430', trackId=2001, dRel=-.5, yRel=-3., measured=True)]
+  model = log.ModelDataV2.new_message(timestampEof=NOW)
+  model.leadsV3 = [dict(prob=.95, x=[2.52], y=[3.]), dict(prob=.95, x=[7.02], y=[3.])]
+  slots = scene_slots(None, tracks, model, None, NOW, adrv_only=True)
+  assert slots['RR'] == (.5, 3., 'scan') and slots['RF'][0] == pytest.approx(5.5)
+
+
+def test_same_frame_camera_and_scan_on_ev6_adrv():
+  from opendbc.can import CANPacker, CANParser
+  from opendbc.car.hyundai.hyundaicanfd import _ev6_three_lane_message
+
+  tracks = log.Event.new_message(logMonoTime=NOW, valid=True)
+  data = tracks.init('liveTracks')
+  data.hasDisplayData = True
+  data.displayPoints = [dict(radarSource='corner430', trackId=2000, dRel=-4., yRel=3., measured=True),
+                        dict(radarSource='corner430', trackId=2001, dRel=-5., yRel=-3., measured=True)]
+  model = log.ModelDataV2.new_message(timestampEof=NOW)
+  model.leadsV3 = [dict(prob=.95, x=[7.02], y=[3.])]
+  msg = camera([('truck', 5.52, -3., None)])
+  slots = scene_slots(msg, tracks, model, None, NOW, BOOT, adrv_only=True)
+  packer = CANPacker('hyundai_canfd_generated')
+  parser = CANParser('hyundai_canfd_generated', [('ADRV_0x1ea', 20)], 1)
+  frames = _ev6_three_lane_message(packer, 1, parser, NOW, None, scene_slots=slots)
+  assert parser.update([NOW, frames]) == {0x1ea}
+  decoded = parser.vl['ADRV_0x1ea']
+  for side, distance in zip(('LF', 'RF', 'LR', 'RR'), (4., 5.5, 4., 5.), strict=True):
+    assert decoded[side+'_DETECT'] == 1
+    assert decoded[side+'_DETECT_DISTANCE'] == pytest.approx(distance)
+
+
 def test_default_kia_scope():
   params = SimpleNamespace(get=lambda key, return_default: key == "KiaClusterSceneObjects" and return_default)
   flags = HyundaiFlags.CANFD | HyundaiFlags.CAMERA_SCC

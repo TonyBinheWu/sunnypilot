@@ -182,10 +182,12 @@ class RearScanTracker:
     scans = [p for i, side in enumerate(self.sides) if (p := side.point(self.last, i, speed)) is not None]
     if not scans:
       return
+    stamp = result.cornerScanMonoTime
+    native_fresh = (not result.hasCornerScanClock and not stamp) or (stamp > 0 and 0 <= self.last - stamp <= SCAN_AGE)
     points = []
     for p in result.displayPoints if result.hasDisplayData else result.points:
-      # Keep distinct vehicles, prefer a native object at the same location.
-      if p.measured and str(p.radarSource) in ('corner180', 'corner235'):
+      # An old object republished on the front radar clock cannot mask a new scan.
+      if native_fresh and p.measured and str(p.radarSource) in ('corner180', 'corner235'):
         scans = [s for s in scans if not (p.dRel >= 1 and abs(p.dRel - s.dRel) < 2 and abs(p.yRel - s.yRel) < 1.2)]
       points.append(p)
     if scans:

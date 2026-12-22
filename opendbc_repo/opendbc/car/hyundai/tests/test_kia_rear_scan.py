@@ -94,6 +94,21 @@ def test_empty_input_and_stale_bcw_require_a_new_track():
   assert not points(tracker, cycle(9))
 
 
+@pytest.mark.parametrize('age', [0, 151 * MS, None])
+def test_stale_native_corner_does_not_mask_fresh_sector_scan(age):
+  tracker = RearScanTracker(0, 1)
+  for i in range(24):
+    ps = points(tracker, cycle(i, slot=6+i, sides=(0,)))
+  assert ps[0].dRel > 1
+  native = dict(radarSource='corner180', trackId=1100, dRel=ps[0].dRel, yRel=ps[0].yRel, measured=True)
+  result = structs.RadarData(points=[native], hasCornerScanClock=True, cornerScanMonoTime=0 if age is None else tracker.last-age)
+  tracker.publish(result, 12.)
+  assert [p.trackId for p in result.points] == [1100]
+  assert result.hasDisplayData == (age != 0)
+  if age != 0:
+    assert [p.trackId for p in result.displayPoints] == [1100, 2000]
+
+
 def test_handoff_expires_and_fault_clears():
   tracker = RearScanTracker(0, 1)
   for i in range(3):
@@ -154,6 +169,20 @@ def test_adas_existing_frame_only(car):
       assert get_raw_value(raw, sig) == get_raw_value(before, sig), field
   assert get_raw_value(raw, pack.dbc.addr_to_msg[0x1ea].sigs['LR_DETECT_DISTANCE']) == 52
   assert int.from_bytes(raw[:2], 'little') == hkg.hkg_can_fd_checksum(0x1ea, None, raw)
+  mixed = {'LF': (8., 3., 'truck'), 'RF': (9., 3., 'box'), 'LR': (5., 3., 'scan'), 'RR': (6., 3., 'scan')}
+  frames = send(mixed)
+  assert [(a, b) for a, _, b in frames] == [(a, b) for a, _, b in base]
+  assert not any(a in (0x27, 0x28) or 0x270 <= a <= 0x277 or 0x288 <= a <= 0x28f for a, _, _ in frames)
+  raw, = [d for a, d, _ in frames if a == 0x1ea]
+  sigs = pack.dbc.addr_to_msg[0x1ea].sigs
+  assert [get_raw_value(raw, sigs[s+'_DETECT']) for s in ('LF', 'RF', 'LR')] == [1, 1, 1]
+  for key in ('RR_DETECT', 'RR_DETECT_DISTANCE', 'RR_DETECT_LATERAL'):
+    assert get_raw_value(raw, sigs[key]) == get_raw_value(before, sigs[key])
+  assert [get_raw_value(raw, sigs[s+'_DETECT_DISTANCE']) for s in ('LF', 'RF', 'LR')] == [80, 90, 50]
+  if car == CAR.KIA_EV6:
+    parser = CANParser('hyundai_canfd_generated', [('ADRV_0x1ea', 20)], 1)
+    raw, = [d for a, d, _ in send(mixed) if a == 0x1ea]
+    assert [get_raw_value(raw, sigs[s+'_DETECT']) for s in mixed] == [1, 1, 1, 1]
   cp.flags = HyundaiFlags.CANFD
   assert not kia_hda2(cp)
   cp.flags |= HyundaiFlags.CANFD_HDA2

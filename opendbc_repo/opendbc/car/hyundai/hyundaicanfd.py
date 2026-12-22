@@ -920,6 +920,13 @@ def _fill_cluster_scene(values, stock, slots, *, ccnc, other_stock=None, generat
     detect = f"{side}_DETECT"
     if stock.get(detect) or (other_stock and other_stock.get(detect)):
       continue
+    if side != "FF" and distance < 2:
+      # At the front/rear handoff the camera or the other display frame
+      # may already show this neighbour on the opposite side of x=0.
+      opposite = side[0] + ("R" if side[1] == "F" else "F") + "_DETECT"
+      if any(src and src.get(opposite) and 0 < src.get(opposite+"_DISTANCE", 0) < 2-distance
+             and abs(src.get(opposite+"_LATERAL", 0)-lateral) < 1.2 for src in (stock, other_stock, values)):
+        continue
     if side == "FF" and (not ccnc or stock.get("FF_DETECT_ALT")):
       continue
     # ADRV can show a neutral neighbour icon, but has no two-wheeler or pedestrian symbols.
@@ -953,7 +960,7 @@ def _ev6_three_lane_message(packer, bus, parser, now, corners, *, hold=None, cam
     _fill_cluster_scene(edits, stock, scene_slots, ccnc=False, other_stock=_fresh_cluster_rx(parser, "CCNC_0x162", 0x162, now))
   elif scene_slots and not camera and _ev6_indicator_fallback_allowed(parser, name, now):
     # EV6 ADAS can already own the 1EA frame without a camera template.
-    _fill_cluster_scene(edits, {}, _scan_slots(scene_slots), ccnc=False, generated=True,
+    _fill_cluster_scene(edits, {}, _adrv_neighbors(scene_slots), ccnc=False, generated=True,
                         other_stock=_fresh_cluster_rx(parser, "CCNC_0x162", 0x162, now))
   # These two fields command physical lamps. Keep their existing owner on
   # camera wiring, and keep both released on the ADAS-generated frame.
@@ -1083,8 +1090,11 @@ def _add_ev6_vision_neighbor(values, model, now_nanos, *, center=False):
       values[f"{side}_DETECT_LATERAL"] = abs(y)
 
 
-def _scan_slots(slots):
-  return {key: value for key, value in (slots or {}).items() if key in ("LR", "RR", "LF", "RF") and value[2] == "scan"}
+def _adrv_neighbors(slots):
+  # The forward camera may fill either front slot. Behind the camera,
+  # keep the existing requirement for a confirmed rear sector track.
+  return {key: value for key, value in (slots or {}).items()
+          if key in ("LF", "RF") or (key in ("LR", "RR") and value[2] == "scan")}
 
 
 def create_adrv_messages(CP, packer, CAN, frame, corner_parser=None, *, now_nanos=0, corners=None, changing=0, centering_state=None, scene_slots=None,
@@ -1110,8 +1120,7 @@ def create_adrv_messages(CP, packer, CAN, frame, corner_parser=None, *, now_nano
         #'DATA32': 5,  #5
       }
       if getattr(CP, "carFingerprint", None) != CAR.KIA_EV6:
-        # Other ADAS routes must stay unchanged without confirmed sector tracks.
-        scene_slots = _scan_slots(scene_slots) if kia_hda2(CP) else None
+        scene_slots = _adrv_neighbors(scene_slots) if kia_hda2(CP) else None
       if has_hda2_cluster(CP) and (CP.carFingerprint == CAR.KIA_EV6 or _fresh_cluster_rx(corner_parser, "ADRV_0x1ea", 0x1ea, now_nanos)):
         curve = (_cluster_curve_fields(centering_state.steeringAngleDeg)
                  if centering_state is not None and _centering_display_active(centering_state, True) else None)
