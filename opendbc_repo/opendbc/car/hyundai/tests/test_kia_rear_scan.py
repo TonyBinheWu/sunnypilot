@@ -125,6 +125,37 @@ def test_ev6_stopped_stale_or_inconsistent_objects_never_confirm(counter_fault):
     assert not points(tracker, (t, batch + [(addr, data, bus)]), speed=0.)
 
 
+@pytest.mark.parametrize("platform", [CAR.KIA_EV6_PE, CAR.KIA_EV9, CAR.KIA_SORENTO_2024])
+@pytest.mark.parametrize("camera", [False, True])
+@pytest.mark.parametrize("case", ["complete", "partial", "mixed_counter", "wrong_bus", "bad_crc"])
+def test_hda2_adapts_to_verified_object_list(monkeypatch, platform, camera, case):
+  radar = make_radar(monkeypatch, platform=platform, camera=camera)
+  tracker = radar.rear_scan
+  assert tracker.object_list and not tracker.ev6 and not radar.corner_objects_available
+  acan, ecan = int(camera), int(not camera)
+  assert (tracker.acan, tracker.ecan) == (acan, ecan)
+  for i in range(10):
+    t, batch = cycle(i, sides=(), bcw=0, ecan=ecan)
+    for j, address in enumerate(range(0x279, 0x27f if case == "partial" else 0x280)):
+      x, y = (-8., 3.1) if j == 0 else ((-6., -3.8) if j == 1 else (0., 0.))
+      addr, data, bus = object_frame(i + int(case == "mixed_counter" and j == 6), j, x, y, .2,
+                                    address=address, bus=ecan if case == "wrong_bus" else acan)
+      if case == "bad_crc" and j == 6:
+        data = bytes([data[0] ^ 1]) + data[1:]
+      batch.append((addr, data, bus))
+    tracker.update([(t, batch)])
+    result = structs.RadarData()
+    tracker.publish(result, 0.)
+    assert not result.points
+    assert [p.trackId for p in result.displayPoints] == ([2000, 2001] if case == "complete" and i >= 6 else [])
+
+
+def test_rear_object_adaptation_scope(monkeypatch):
+  assert make_radar(monkeypatch, platform=CAR.KIA_EV9, hda2=False).rear_scan is None
+  assert make_radar(monkeypatch, platform=CAR.HYUNDAI_IONIQ_5).rear_scan is None
+  assert not make_radar(monkeypatch, platform=CAR.KIA_CARNIVAL_4TH_GEN).rear_scan.object_list
+
+
 @pytest.mark.parametrize("acan,ecan", [(0, 1), (1, 0), (4, 5)])
 def test_scan_pair_crosses_frame_boundary_and_moves_to_front(acan, ecan):
   tracker = RearScanTracker(acan, ecan)

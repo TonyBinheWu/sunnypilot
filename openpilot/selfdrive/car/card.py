@@ -22,7 +22,7 @@ from opendbc.car.fw_versions import ObdCallback
 from opendbc.car.car_helpers import get_car
 from opendbc.car.hyundai.cluster_indicators import executing_indicators, sorento_road_limit_kph
 from opendbc.car.hyundai.cluster_radar import EV6DisplayCorner180
-from opendbc.car.hyundai.values import CAR as HYUNDAI, HyundaiFlags
+from opendbc.car.hyundai.values import CAR as HYUNDAI, HyundaiFlags, kia_hda2_rear_objects
 from opendbc.car.interfaces import CarInterfaceBase
 from openpilot.selfdrive.pandad import can_capnp_to_list, can_list_to_can_capnp
 from openpilot.selfdrive.car.alternative_experience import get_alternative_experience
@@ -500,7 +500,7 @@ class Car:
             self.scene_event, self.scene_tracks, model_v2, radar_state, now_nanos,
             None if REPLAY else time.clock_gettime_ns(getattr(time, 'CLOCK_BOOTTIME', time.CLOCK_MONOTONIC)),
             adrv_only=not (self.CP.flags & HyundaiFlags.CAMERA_SCC), receivers=self.auto_corners,
-            ev6=self.CP.carFingerprint == HYUNDAI.KIA_EV6,
+            side_icon_spacing=kia_hda2_rear_objects(self.CP),
           ) if CS.canValid and not CS.canTimeout else {})
       native_cancelled = CS.cruiseCancelState and (CC.leftBlinker or CC.rightBlinker or CC.assistantLaneSignalId)
       if native_cancelled or (CC.assistantLaneSignalId and not (CC.latActive and model_v2 is not None and

@@ -1124,6 +1124,10 @@ def kia_hda2(CP) -> bool:
               and getattr(CP, "carFingerprint", "").startswith("KIA_"))
 
 
+def kia_hda2_rear_objects(CP) -> bool:
+  return kia_hda2(CP) and CP.carFingerprint in (CAR.KIA_EV6, CAR.KIA_EV6_PE, CAR.KIA_EV9, CAR.KIA_SORENTO_2024)
+
+
 def has_hda2_cluster(CP) -> bool:
   # The EV9 ADAS ECU still owns the display with factory SCC. Only use
   # the template-backed ADAS display when the existing longitudinal port owns it.

@@ -16,7 +16,7 @@ from opendbc.car import Bus, structs
 from opendbc.car.carlog import carlog
 from opendbc.car.interfaces import RadarInterfaceBase
 from opendbc.car.radar_lead_filter import RadarLeadFilter
-from opendbc.car.hyundai.values import CAR, DBC, HyundaiFlags, HyundaiExtFlags, kia_hda2
+from opendbc.car.hyundai.values import CAR, DBC, HyundaiFlags, HyundaiExtFlags, kia_hda2, kia_hda2_rear_objects
 from openpilot.common.params import Params, UnknownKeyName
 from opendbc.car.hyundai.hyundaicanfd import CanBus
 from opendbc.car.hyundai.radar_group3 import Group3Object, Group3TrackIds
@@ -695,7 +695,8 @@ class RadarInterface(RadarInterfaceBase):
         auto_display = False
       if auto_display or self.params.get_int("EnableCornerRadar") > 0:
         buses = CanBus(CP)
-        self.rear_scan = RearScanTracker(buses.ACAN, buses.ECAN, ev6=CP.carFingerprint == CAR.KIA_EV6)
+        self.rear_scan = RearScanTracker(buses.ACAN, buses.ECAN, ev6=CP.carFingerprint == CAR.KIA_EV6,
+                                         object_list=kia_hda2_rear_objects(CP))
     self.updated_tracks = set()
     self.updated_scc = set()
     self.updated_corner_objects = set()

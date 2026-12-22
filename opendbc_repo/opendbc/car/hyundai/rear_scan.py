@@ -208,9 +208,10 @@ class _Side:
 
 
 class RearScanTracker:
-  def __init__(self, acan, ecan, *, ev6=False):
+  def __init__(self, acan, ecan, *, ev6=False, object_list=False):
     self.acan, self.ecan = acan, ecan
     self.ev6 = ev6
+    self.object_list = object_list or ev6
     self.clear()
 
   def clear(self):
@@ -220,7 +221,24 @@ class RearScanTracker:
     self.last = self.bcw_time = 0
     self.bcw_counter = None
     self.objects = {}
+    self.object_scan = ()
     self.selected_objects = [None, None]
+
+  def _update_objects(self, address, data, stamp):
+    if not _valid(address, data, 24):
+      self.objects.pop(address, None)
+      self.object_scan = ()
+      return
+    previous = self.objects.get(address)
+    if previous is not None and previous[1] == data[2]:
+      return
+    self.objects[address] = stamp, data[2], _decode_object(data, stamp)
+    if not self.ev6 and len(self.objects) == len(EV6_OBJECT_ADDRS):
+      group = tuple(self.objects.values())
+      if all(counter == data[2] and 0 <= stamp - ts <= 25 * MS for ts, counter, _ in group):
+        # Only accept the EV6 layout on another platform after seeing the
+        # complete 24-byte list on its actual ACAN connection.
+        self.object_scan = group
 
   def update(self, packets):
     if not packets:
@@ -251,18 +269,14 @@ class RearScanTracker:
             self.sides[side].observe(t, index, data, self.bcw[side], self.ev6)
           else:
             self.sides[side] = _Side()
-        elif self.ev6 and bus == self.acan and address in EV6_OBJECT_ADDRS:
-          if not _valid(address, data, 24):
-            self.objects.pop(address, None)
-          else:
-            previous = self.objects.get(address)
-            if previous is None or previous[1] != data[2]:
-              self.objects[address] = t, data[2], _decode_object(data, t)
+        elif self.object_list and bus == self.acan and address in EV6_OBJECT_ADDRS:
+          self._update_objects(address, data, t)
 
   def _object_point(self, side, speed):
     now = self.last
     sign = -1 if side else 1
-    rows = [obj for stamp, _, obj in self.objects.values()
+    packets = self.objects.values() if self.ev6 else self.object_scan
+    rows = [obj for stamp, _, obj in packets
             if obj is not None and 0 <= now - stamp < OBJECT_AGE
             and -25. <= obj.x <= -.3 and 1.5 <= sign * obj.y <= 5.0 and obj.vx >= -3.0]
     held = self.selected_objects[side]
@@ -314,7 +328,7 @@ class RearScanTracker:
       return
     scans = []
     for i, side in enumerate(self.sides):
-      obj = self._object_point(i, speed) if self.ev6 else None
+      obj = self._object_point(i, speed) if self.object_list else None
       point = obj if obj is not None else side.point(self.last, i, speed)
       if point is not None:
         scans.append(point)

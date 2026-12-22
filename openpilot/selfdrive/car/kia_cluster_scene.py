@@ -120,7 +120,7 @@ def _fuse_corners(scans, points):
   return remaining
 
 
-def scene_slots(scene, tracks, model, radar, now, boot_now=None, *, adrv_only=False, receivers=(), ev6=False):
+def scene_slots(scene, tracks, model, radar, now, boot_now=None, *, adrv_only=False, receivers=(), side_icon_spacing=False):
   if model is not None and not _fresh(model.timestampEof, now, 250_000_000):
     model = None
   candidates = []
@@ -208,7 +208,7 @@ def scene_slots(scene, tracks, model, radar, now, boot_now=None, *, adrv_only=Fa
     if (adrv_only and x < 0) or side not in slots or slots[side][0] - abs(x) > (0 if flank in scan_classes else 5):
       slots[side] = abs(x), abs(y), kind
       radar_slots.add(side)
-  if ev6:
+  if side_icon_spacing:
     # Match radartrack's icon placement. Apply after fusion and only to
     # side display fields, so the original measurement remains available.
     for side in radar_slots - {'FF'}:

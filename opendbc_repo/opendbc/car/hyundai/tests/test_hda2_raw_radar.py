@@ -8,7 +8,7 @@ from opendbc.car.hyundai import hyundaicanfd, radar_interface
 from opendbc.car.hyundai.values import CAR, HyundaiExtFlags, HyundaiFlags
 
 
-def make_radar(monkeypatch, *, longitudinal=True, camera=False, mode=1, corner=False, scene=None):
+def make_radar(monkeypatch, *, longitudinal=True, camera=False, mode=1, corner=False, scene=None, platform=CAR.KIA_EV6, hda2=True):
   class Settings:
     def get(self, key, return_default=False):
       assert key == 'KiaClusterSceneObjects'
@@ -19,8 +19,8 @@ def make_radar(monkeypatch, *, longitudinal=True, camera=False, mode=1, corner=F
 
   monkeypatch.setattr(radar_interface, 'Params', Settings)
   monkeypatch.setattr(hyundaicanfd, 'Params', Settings)
-  cp = structs.CarParams(carFingerprint=str(CAR.KIA_EV6),
-    flags=int(HyundaiFlags.CANFD | HyundaiFlags.CANFD_HDA2 | (HyundaiFlags.CAMERA_SCC if camera else 0)),
+  cp = structs.CarParams(carFingerprint=str(platform),
+    flags=int(HyundaiFlags.CANFD | (HyundaiFlags.CANFD_HDA2 if hda2 else 0) | (HyundaiFlags.CAMERA_SCC if camera else 0)),
     extFlags=int(HyundaiExtFlags.RADAR_GROUP1 | (HyundaiExtFlags.CORNER_RADAR_OBJECTS_180 if corner else 0)), radarUnavailable=False,
     openpilotLongitudinalControl=longitudinal, safetyConfigs=[{}])
   return radar_interface.RadarInterface(cp)
