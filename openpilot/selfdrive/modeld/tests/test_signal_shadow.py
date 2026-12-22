@@ -110,10 +110,12 @@ def test_standby_preserves_internal_model_without_spawning_comparison(external_r
   def model_state(*args, **kwargs):
     calls.append((args, kwargs))
     return 'internal'
+  factory = next(n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef) and n.name == 'prepare_device_model')
   scope = {'ModelState': model_state, 'vipc_client_main': SimpleNamespace(width=1344, height=760),
+           'internal_models': SimpleNamespace(active=lambda: 'cd210'),
            'model': object() if external_ready else None, 'USBGPU': external_requested,
            'usbgpu_model_loaded': external_ready}
-  exec(compile(ast.fix_missing_locations(ast.Module(body=[statement], type_ignores=[])), '<standby>', 'exec'), scope)
+  exec(compile(ast.fix_missing_locations(ast.Module(body=[factory, statement], type_ignores=[])), '<standby>', 'exec'), scope)
   assert scope['small_model'] == 'internal'
   assert calls == [((1344, 760, False), {'enable_shadow': not external_ready})]
 

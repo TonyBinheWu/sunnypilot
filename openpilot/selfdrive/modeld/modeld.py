@@ -347,6 +347,9 @@ def main(demo=False):
   from openpilot.common import internal_models
   from openpilot.selfdrive.modeld.internal_model_warmup import prepare_c4_stock_standby, warm_internal_model_from_camera
 
+  def read_car_params():
+    return get_demo_car_params() if demo else messaging.log_from_bytes(params.get("CarParams", block=True), car.CarParams)
+
   def prepare_selected_internal(*, warm_selected=False):
     small_model = None
     stock_standby = ModelState(vipc_client_main.width, vipc_client_main.height, False, enable_shadow=False)
@@ -368,6 +371,23 @@ def main(demo=False):
         warm_internal_model_from_camera(stock_standby, vipc_client_main)
     return small_model, stock_standby
 
+  def prepare_device_model(*, enable_shadow):
+    choice = internal_models.active()
+    if choice != 'cd210':
+      try:
+        selected = ModelState(vipc_client_main.width, vipc_client_main.height, False, internal_models.artifact(choice, '.pkl'),
+                              enable_shadow=False)
+        selected.key = choice
+        return selected
+      except Exception:
+        cloudlog.exception("Unable to load selected internal model; falling back to CD210")
+        try:
+          internal_models.record('cd210', True)
+        except OSError:
+          cloudlog.exception('Unable to save internal model fallback status')
+    return ModelState(vipc_client_main.width, vipc_client_main.height, False, enable_shadow=enable_shadow)
+
+  CP = None
   stock_standby = None
   prepared_standby = None
   model = None
@@ -406,12 +426,16 @@ def main(demo=False):
           queue_usbgpu_error_tmux(params, "model load failed")
           return
 
-    # Finish both local fallbacks before opening Chestnut. Loading Scarab
-    # after the external warmup leaves the AMD worker idle for seconds and
-    # puts overdue SMU/PPT reads on the first live NV12 upload.
-    if sunny_big == sunny_models.op10.SPRINGBOK and sunny_small == sunny_models.op10.SCARAB:
-      prepared_standby, stock_standby = prepare_selected_internal(warm_selected=True)
-      cloudlog.warning("Springbok internal standby ready at %.3fs", time.monotonic() - st)
+    # Both guarded workers have periodic SMU/PPT reads. Do not leave the
+    # warmed owner idle waiting for fallback compilation or fingerprinting.
+    if sunny_big == sunny_models.op10.SPRINGBOK or sunny_models.is_etcw(sunny_big):
+      if sunny_small:
+        prepared_standby, stock_standby = prepare_selected_internal(warm_selected=True)
+      else:
+        prepared_standby = prepare_device_model(enable_shadow=False)
+        warm_internal_model_from_camera(prepared_standby, vipc_client_main)
+      CP = read_car_params()
+      cloudlog.warning("Chestnut standby %s and CarParams ready at %.3fs", prepared_standby.key, time.monotonic() - st)
 
     loader = threading.Thread(target=load_usbgpu_model, name="usbgpu-model-loader", daemon=True)
     deadline = time.monotonic() + USBGPU_MODEL_LOAD_TIMEOUT
@@ -451,23 +475,11 @@ def main(demo=False):
   # optional comparison remains available when internal inference starts active.
   small_model = prepared_standby
   if small_model is None:
-    choice = internal_models.active()
     if sunny_small:
       small_model, stock_standby = prepare_selected_internal()
-    elif choice != 'cd210':
-      try:
-        small_model = ModelState(vipc_client_main.width, vipc_client_main.height, False, internal_models.artifact(choice, '.pkl'),
-                                 enable_shadow=False)
-        small_model.key = choice
-      except Exception:
-        cloudlog.exception("Unable to load selected internal model; falling back to CD210")
-        try:
-          internal_models.record('cd210', True)
-        except OSError:
-          cloudlog.exception('Unable to save internal model fallback status')
-    if small_model is None:
-      small_model = ModelState(vipc_client_main.width, vipc_client_main.height, False, enable_shadow=not usbgpu_model_loaded)
-  elif not usbgpu_model_loaded and not sunny_small:
+    else:
+      small_model = prepare_device_model(enable_shadow=not usbgpu_model_loaded)
+  elif not usbgpu_model_loaded and not sunny_small and small_model.key == 'cd210':
     small_model.enable_signal_shadow()
   if usbgpu_model_loaded and prepared_standby is None:
     warm_internal_model_from_camera(small_model, vipc_client_main)
@@ -525,10 +537,8 @@ def main(demo=False):
   meta_extra = FrameMeta()
 
 
-  if demo:
-    CP = get_demo_car_params()
-  else:
-    CP = messaging.log_from_bytes(params.get("CarParams", block=True), car.CarParams)
+  if CP is None:
+    CP = read_car_params()
   cloudlog.info("modeld got CarParams: %s", CP.brand)
 
   # TODO this needs more thought, use .2s extra for now to estimate other delays
@@ -674,7 +684,8 @@ def main(demo=False):
         run_count, last_vipc_frame_id = 0, meta_main.frame_id
         continue
       if isinstance(model, SunnyModelState) and sunny_big:
-        sunny_models.mark_load(True, sunny_big, stage="inference", reason=sunny_models.failure_code(exc))
+        sunny_models.mark_load(True, sunny_big, stage="inference", reason=sunny_models.failure_code(exc),
+                               before_first_output=usbgpu_startup_pending, inference_elapsed_ms=round((time.monotonic() - inference_started) * 1000))
       if not params.get_bool("UsbGpuActive") or small_model is None:
         raise
       cloudlog.exception("eGPU model failed, falling back to internal GPU")

@@ -51,25 +51,37 @@ def test_link_retry_stops_then_preserves_internal_fallback(monkeypatch, tmp_path
     assert namespace['load_reason'] == ('pcie' if message.startswith('PCIe') else 'usb_bridge')
 
 
-@pytest.mark.parametrize('broken', [None, 'load', 'warm', 'external', 'both', 'stock'])
-def test_springbok_prepares_local_fallbacks_before_owner(broken):
+@pytest.mark.parametrize('external,local,broken', [
+  *((sunny_models.op10.SPRINGBOK, sunny_models.op10.SCARAB, case) for case in (None, 'load', 'warm', 'external', 'both', 'stock')),
+  (sunny_models.op10.SPRINGBOK, None, None),
+  (sunny_models.op10.SPRINGBOK, None, 'external'),
+  (sunny_models.op10.SPRINGBOK, 'custom', None),
+  (sunny_models.op10.SPRINGBOK, 'custom', 'external'),
+  (sunny_models.ETCW_CHOICE, None, None),
+  (sunny_models.ETCW_TW, None, None),
+  (sunny_models.ETCW_FOVEATED, None, None),
+  (sunny_models.LAT2V_3, None, None),
+  (sunny_models.ETCW_DUAL, sunny_models.op10.SCARAB, None),
+  (sunny_models.ETCW, None, 'stock'),
+])
+def test_chestnut_prepares_local_fallbacks_before_owner(external, local, broken):
   import threading
   import time
   from unittest.mock import Mock
   source = Path(__file__).parents[1] / 'modeld.py'
   text = source.read_text(encoding='utf8')
-  start = text.index('  def prepare_selected_internal(')
+  start = text.index('  def read_car_params(')
   end = text.index('  # Keep the existing eGPU selection', start)
   # Execute the real setup, including the loader thread and fallback selection.
   body = 'def setup():\n' + text[start:end] + '  return model, small_model, stock_standby\n'
   order, flags = [], {}
-  scarab, springbok = sunny_models.op10.SCARAB, sunny_models.op10.SPRINGBOK
+  scarab = sunny_models.op10.SCARAB
 
   def load(w, h, key):
     order.append(('load', key))
-    if (key == scarab and broken in ('load', 'both')) or (key == springbok and broken in ('external', 'both')):
+    if (key == scarab and broken in ('load', 'both')) or (key == external and broken in ('external', 'both')):
       raise RuntimeError('test: model unavailable')
-    return SimpleNamespace(key=key, close=lambda: order.append(('close', key)))
+    return SimpleNamespace(key=key, close=lambda: order.append(('close', key)), enable_signal_shadow=lambda: order.append(('shadow', key)))
 
   def warm(model, camera):
     order.append(('warm', model.key))
@@ -78,9 +90,17 @@ def test_springbok_prepares_local_fallbacks_before_owner(broken):
 
   config = SimpleNamespace(op10=sunny_models.op10, mark_load=Mock(), failure_code=sunny_models.failure_code,
                            requires_camera_pair=lambda key: True)
-  scope = dict(USBGPU=True, sunny_big=springbok, sunny_small=scarab, sunny_models=config, SunnyModelState=load,
-               ModelState=lambda w, h, big, enable_shadow: load(w, h, 'cd210'), warm_internal_model_from_camera=warm,
-               time=time, threading=threading, cloudlog=Mock(), params=SimpleNamespace(put_bool=flags.__setitem__),
+  config.is_etcw = sunny_models.is_etcw
+  def read(key, *, block):
+    assert key == 'CarParams' and block
+    order.append(('ready', key))
+    return b'car'
+
+  scope = dict(USBGPU=True, sunny_big=external, sunny_small=scarab if local == scarab else None, sunny_models=config, SunnyModelState=load,
+               internal_models=SimpleNamespace(active=lambda: 'custom' if local == 'custom' else 'cd210', artifact=lambda *a: 'custom'),
+               ModelState=lambda w, h, big, path='cd210', *, enable_shadow: load(w, h, path), warm_internal_model_from_camera=warm,
+               demo=False, car=SimpleNamespace(CarParams=object), messaging=SimpleNamespace(log_from_bytes=lambda raw, schema: raw),
+               time=time, threading=threading, cloudlog=Mock(), params=SimpleNamespace(put_bool=flags.__setitem__, get=read),
                vipc_client_main=SimpleNamespace(width=1344, height=760), main_wide_camera=False, use_extra_client=True,
                USBGPU_MODEL_LOAD_TIMEOUT=2, USBGPU_INIT_ATTEMPTS=1, usbgpu_pcie_not_ready=usbgpu_pcie_not_ready,
                st=time.monotonic(), queue_usbgpu_error_tmux=Mock())
@@ -88,20 +108,25 @@ def test_springbok_prepares_local_fallbacks_before_owner(broken):
   if broken == 'stock':
     with pytest.raises(RuntimeError, match='warmup failed'):
       scope['setup']()
-    assert ('load', springbok) not in order
+    assert ('load', external) not in order
     return
   model, small, stock = scope['setup']()
-  assert stock.key == 'cd210'
-  assert small.key == ('cd210' if broken in ('load', 'warm', 'both') else scarab)
-  assert order[-1] == ('load', springbok)
-  assert ('warm', stock.key) in order and ('warm', small.key) in order
-  assert order.count(('load', scarab)) == order.count(('load', springbok)) == 1
+  if local == scarab:
+    assert stock.key == 'cd210' and ('warm', stock.key) in order
+    assert order.count(('load', scarab)) == 1
+  assert small.key == ('cd210' if broken in ('load', 'warm', 'both') else local or 'cd210')
+  assert order.count(('load', external)) == 1
+  assert order.count(('ready', 'CarParams')) == 1
+  assert order.index(('warm', small.key)) < order.index(('load', external))
+  assert order.index(('ready', 'CarParams')) < order.index(('load', external))
   if broken == 'warm':
     assert ('close', scarab) in order
   if broken in ('external', 'both'):
     assert model is small and flags == {'UsbGpuStartupFailed': True, 'UsbGpuActive': False}
+    assert (('shadow', 'cd210') in order) == (local is None)
   else:
-    assert model.key == springbok and flags == {'UsbGpuActive': True}
+    assert model.key == external and flags == {'UsbGpuActive': True}
+    assert order[-1] == ('load', external)
 
 
 @pytest.mark.parametrize('previous,count,current,prepare,error', [

@@ -101,7 +101,7 @@ def test_sunny_diagnostics_bound_to_this_boot_and_selection(feature, tmp_path, m
   sunny.save('big', sunny.LAT2V_3)
   sunny.freeze_boot()
   sunny.model_file(sunny.LAT2V_3).touch()
-  sunny.mark_load(True, sunny.LAT2V_3, stage=stage, reason=sunny.failure_code(exc))
+  sunny.mark_load(True, sunny.LAT2V_3, stage=stage, reason=sunny.failure_code(exc), before_first_output=True, inference_elapsed_ms=54)
   sunny.mark_load(False, None)
   assert sunny.failure_info(sunny.ETCW) == {}
   card = payload(feature)
@@ -116,6 +116,14 @@ def test_sunny_diagnostics_bound_to_this_boot_and_selection(feature, tmp_path, m
   request = SimpleNamespace(query={'sha256': card['sha256']}, app={models.PUBLISHED_MODEL: SimpleNamespace(read=lambda _: None)})
   report = json.loads(asyncio.run(feature.api_diagnostics(request)).text)
   assert report['model_id'] == sunny.LAT2V_3 and report['failure']['failure_reason'] == reason
+  if stage == 'inference':
+    assert report['failure']['before_first_output'] is True and report['failure']['inference_elapsed_ms'] == 54
+    sunny.mark_load(True, sunny.LAT2V_3, stage=stage, reason=reason, before_first_output=False, inference_elapsed_ms=75)
+    assert sunny.failure_info(sunny.LAT2V_3)['before_first_output'] is False
+    sunny.mark_load(True, sunny.LAT2V_3, stage=stage, reason=reason, before_first_output='private_path', inference_elapsed_ms=150000)
+    assert sunny.failure_info(sunny.LAT2V_3) == {'failure_stage': stage, 'failure_reason': reason}
+  else:
+    assert 'inference_elapsed_ms' not in report['failure'] and 'before_first_output' not in report['failure']
   assert 'private_path' not in json.dumps(report)
   monkeypatch.setattr(sunny.library, 'boot_id', lambda: 'next')
   assert sunny.failure_info(sunny.LAT2V_3) == {}

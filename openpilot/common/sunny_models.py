@@ -577,17 +577,24 @@ def failure_code(error):
   return next((code for code, patterns in _FAILURE_CODES.items() if any(p in message for p in patterns)), 'unknown')
 
 
+def _inference_timing(pending, elapsed_ms):
+  if type(pending) is bool and type(elapsed_ms) is int and 0 <= elapsed_ms <= 120_000:
+    return {'before_first_output': pending, 'inference_elapsed_ms': elapsed_ms}
+  return {}
+
+
 def failure_info(key):
   state = library.read_json(directory() / 'load-status.json')
   if not key or state.get('boot') != library.boot_id() or state.get('True') != key:
     return {}
   stage, code = state.get('failure_stage'), state.get('failure_reason')
   if stage in ('load', 'inference') and code in (*_FAILURE_CODES, 'unknown'):
-    return dict(failure_stage=stage, failure_reason=code)
+    timing = _inference_timing(state.get('before_first_output'), state.get('inference_elapsed_ms')) if stage == 'inference' else {}
+    return dict(failure_stage=stage, failure_reason=code, **timing)
   return {}
 
 
-def mark_load(big, failed, *, stage=None, reason=None):
+def mark_load(big, failed, *, stage=None, reason=None, before_first_output=None, inference_elapsed_ms=None):
   try:
     with library.library_lock():
       path = directory() / 'load-status.json'
@@ -597,8 +604,12 @@ def mark_load(big, failed, *, stage=None, reason=None):
       if big:
         state.pop('failure_stage', None)
         state.pop('failure_reason', None)
+        state.pop('before_first_output', None)
+        state.pop('inference_elapsed_ms', None)
         if failed and stage in ('load', 'inference') and reason in (*_FAILURE_CODES, 'unknown'):
           state.update(failure_stage=stage, failure_reason=reason)
+          if stage == 'inference':
+            state.update(_inference_timing(before_first_output, inference_elapsed_ms))
       if big and failed in ALPAMAYO_MODELS:
         state['lat2v_failure_ns'] = time.time_ns()
       library.atomic_json(path, {**state, str(big): failed})
