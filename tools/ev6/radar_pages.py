@@ -9,29 +9,17 @@ from openpilot.system.manager.ev6_research.decoder import CORNERS, SideEntry, de
 
 
 class RadarPages:
+  """Only the normal research view remains."""
   def __init__(self):
     self.selected = 0
     self.reverse = False
-    self.until = 0.0
     self.automatic = False
-    self.can_zoom = False
 
   def update(self, gear, speed, now):
-    self.can_zoom = math.isfinite(speed) and abs(speed) <= 10 / 3.6 and gear in ("drive", "reverse")
-    if not self.can_zoom:
-      self.until = 0.0
-      self.selected = 0
-    elif self.reverse and gear == "drive":
-      self.until = now + 5.0
-    if gear == "reverse":
-      self.selected = 0
-    self.reverse = self.can_zoom and gear == "reverse"
-    self.automatic = self.can_zoom and (self.reverse or now < self.until)
-    return 1 if self.automatic else self.selected
+    return 0
 
   def move(self, step):
-    if self.can_zoom and not self.automatic:
-      self.selected = (self.selected + step) % 2
+    pass
 
 
 def radar_rows(radar):

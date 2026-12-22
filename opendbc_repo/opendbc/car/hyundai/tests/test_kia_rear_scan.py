@@ -35,10 +35,10 @@ def cycle(i, slot=9, *, raw=240, sides=(0, 1), bcw=0x41, acan=0, ecan=1, lone=Fa
   return START + i * 50 * MS, frames
 
 
-def points(tracker, batch, **kwargs):
+def points(tracker, batch, *, speed=12., **kwargs):
   tracker.update([batch])
   ret = structs.RadarData(**kwargs)
-  tracker.publish(ret, 12.)
+  tracker.publish(ret, speed)
   return list(ret.displayPoints)
 
 
@@ -96,6 +96,33 @@ def test_ev6_rear_object_list_locks_identity_and_expires():
     batch.extend([object_frame(i, 12, -9, 3, 2), object_frame(7, 13, -5, 3, 2, address=0x27a)])
     ps = points(tracker, (t, batch))
     assert [p.dRel for p in ps] == ([-5.] if i < 11 else [])
+
+
+@pytest.mark.parametrize("speed,bcw,expected", [(0., 0, True), (1.99, 0, True), (-1.99, 0, True),
+                                               (2., 0, False), (-2., 0, False), (0., 192, False)])
+def test_ev6_stopped_objects_need_300_ms_of_measurements(speed, bcw, expected):
+  tracker = RearScanTracker(0, 1, ev6=True)
+  for i in range(10):
+    t, batch = cycle(i, sides=(), bcw=bcw)
+    batch.append(object_frame(i, 12, -8., 3.2, .2))
+    assert bool(points(tracker, (t, batch), speed=speed)) == (expected and i >= 6)
+  t, batch = cycle(10, sides=(), bcw=0)
+  batch.append(object_frame(10, 12, -8., 3.2, .2))
+  assert not points(tracker, (t, batch), speed=2.)
+
+
+@pytest.mark.parametrize("counter_fault", ["stuck", "reused_id", "crc", "missing_bcw"])
+def test_ev6_stopped_stale_or_inconsistent_objects_never_confirm(counter_fault):
+  tracker = RearScanTracker(0, 1, ev6=True)
+  for i in range(12):
+    t, batch = cycle(i, sides=(), bcw=0)
+    if counter_fault == "missing_bcw":
+      batch = []
+    addr, data, bus = object_frame(0 if counter_fault == "stuck" else i, 12,
+                                  -20. if counter_fault == "reused_id" and i % 2 else -8., 3.2, .2)
+    if counter_fault == "crc":
+      data = bytes([data[0] ^ 1]) + data[1:]
+    assert not points(tracker, (t, batch + [(addr, data, bus)]), speed=0.)
 
 
 @pytest.mark.parametrize("acan,ecan", [(0, 1), (1, 0), (4, 5)])

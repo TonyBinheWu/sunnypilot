@@ -73,8 +73,8 @@ def test_ev6_measured_rear_range_and_icon_offset():
   ]
   scene = camera([("car", 6., -3., None)])
   slots = scene_slots(scene, tracks, None, None, NOW, BOOT, adrv_only=True, ev6=True)
-  assert slots['LR'] == (24.8, 1.4, 'scan')
-  assert slots['RR'][:2] == pytest.approx((19., 3.1))
+  assert slots['LR'] == (24.8, 2.7, 'scan')
+  assert slots['RR'][:2] == pytest.approx((19., 3.6))
   assert slots['LF'] == (4.48, 3., 'car')
   assert tracks.liveTracks.displayPoints[0].dRel == -25.
 

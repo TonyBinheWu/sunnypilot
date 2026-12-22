@@ -21,6 +21,8 @@ SECTORS = {base + group: (side, group) for side, base in enumerate((0x270, 0x288
 EV6_OBJECT_ADDRS = range(0x279, 0x280)
 OBJECT_AGE = 200 * MS
 OBJECT_HOLD = 1000 * MS
+STOPPED_CONFIRM = 300 * MS
+STOPPED_SPEED = 2.0  # m/s
 REAR_DISPLAY_LIMIT = 24.8  # ADRV rear raw codes 249 and 250 do not locate an object.
 
 
@@ -41,9 +43,10 @@ class RearObject:
   x: float
   y: float
   vx: float
+  stamp: int
 
 
-def _decode_object(data):
+def _decode_object(data, stamp):
   value = int.from_bytes(data, 'little')
   if (value >> 64) & 0x7ff == 0x7ff and (value >> 75) & 0x1fff == 0:
     return None
@@ -53,7 +56,7 @@ def _decode_object(data):
     raw = (value >> start) & ((sign << 1) - 1)
     return ((raw ^ sign) - sign) * .1
 
-  return RearObject((value >> 24) & 0x3f, signed(64, 12), signed(76, 11), signed(87, 11))
+  return RearObject((value >> 24) & 0x3f, signed(64, 12), signed(76, 11), signed(87, 11), stamp)
 
 
 @dataclass
@@ -62,6 +65,7 @@ class ObjectSelection:
   confirmed: int
   challenger: RearObject | None = None
   challenge_since: int = 0
+  stopped_since: int = 0
 
 
 def _same_object(a, b):
@@ -212,6 +216,7 @@ class RearScanTracker:
   def clear(self):
     self.sides = [_Side(), _Side()]
     self.bcw = [0, 0]
+    self.bcw_flags = (None, None)
     self.last = self.bcw_time = 0
     self.bcw_counter = None
     self.objects = {}
@@ -232,7 +237,8 @@ class RearScanTracker:
             self.last = t
           elif data[2] != self.bcw_counter:
             self.bcw_counter, self.bcw_time = data[2], t
-            for i, flag in enumerate((data[3] >> 6, data[4] & 3)):
+            self.bcw_flags = (data[3] >> 6, data[4] & 3)
+            for i, flag in enumerate(self.bcw_flags):
               self.bcw[i] = t if flag in (1, 2) else 0
               if flag == 3:
                 self.sides[i] = _Side()
@@ -251,7 +257,7 @@ class RearScanTracker:
           else:
             previous = self.objects.get(address)
             if previous is None or previous[1] != data[2]:
-              self.objects[address] = t, data[2], _decode_object(data)
+              self.objects[address] = t, data[2], _decode_object(data, t)
 
   def _object_point(self, side, speed):
     now = self.last
@@ -264,20 +270,36 @@ class RearScanTracker:
     same = min(matching, key=lambda obj: abs(obj.x - held.target.x), default=None)
     bcw = self.bcw[side]
     confirmed_now = bcw and 0 <= now - bcw < SCAN_AGE
-    if not rows or (not confirmed_now and (same is None or now - held.confirmed >= OBJECT_HOLD)):
+    if not rows:
       self.selected_objects[side] = None
       return None
 
     best = max(rows, key=lambda obj: obj.x)
-    selection = ObjectSelection(best, bcw)
-    if same is not None:
-      selection = ObjectSelection(same, bcw if confirmed_now else held.confirmed)
-      if confirmed_now and best.x - same.x > 2.0:
-        since = held.challenge_since if held.challenger is not None and _same_object(best, held.challenger) else now
-        if now - since >= 200 * MS:
-          selection.target = best
-        else:
-          selection.challenger, selection.challenge_since = best, since
+    confirmed_recently = same is not None and 0 < held.confirmed <= now < held.confirmed + OBJECT_HOLD
+    if (not confirmed_now and abs(speed) < STOPPED_SPEED and self.bcw_flags[side] == 0
+        and 0 <= now - self.bcw_time < SCAN_AGE):
+      # Only advance confirmation with new object measurements. A cached
+      # position or a slot ID reused after a gap cannot establish a track.
+      continuous = same is not None and 0 <= same.stamp - held.target.stamp < OBJECT_AGE
+      target = same if continuous else best
+      since = held.stopped_since if continuous and held.stopped_since else target.stamp
+      selection = ObjectSelection(target, held.confirmed if continuous else 0, stopped_since=since)
+      self.selected_objects[side] = selection
+      if not (continuous and confirmed_recently) and target.stamp - since < STOPPED_CONFIRM:
+        return None
+    elif confirmed_now or confirmed_recently:
+      selection = ObjectSelection(best, bcw)
+      if same is not None:
+        selection = ObjectSelection(same, bcw if confirmed_now else held.confirmed)
+        if confirmed_now and best.x - same.x > 2.0:
+          since = held.challenge_since if held.challenger is not None and _same_object(best, held.challenger) else now
+          if now - since >= 200 * MS:
+            selection.target = best
+          else:
+            selection.challenger, selection.challenge_since = best, since
+    else:
+      self.selected_objects[side] = None
+      return None
     self.selected_objects[side] = selection
     obj = selection.target
     return structs.RadarData.RadarPoint(trackId=SCAN_IDS[side], radarSource='corner430', measured=True,

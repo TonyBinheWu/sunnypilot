@@ -213,5 +213,5 @@ def scene_slots(scene, tracks, model, radar, now, boot_now=None, *, adrv_only=Fa
     # side display fields, so the original measurement remains available.
     for side in radar_slots - {'FF'}:
       distance, lateral, kind = slots[side]
-      slots[side] = distance, max(1.4, lateral - 1.), kind
+      slots[side] = distance, max(2.7, lateral - .5), kind
   return slots
