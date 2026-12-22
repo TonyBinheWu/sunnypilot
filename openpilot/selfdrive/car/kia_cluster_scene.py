@@ -174,6 +174,8 @@ def scene_slots(scene, tracks, model, radar, now, boot_now=None, *, adrv_only=Fa
     kind = scan_classes[flank][1] if flank in scan_classes and not adrv_only else 'scan'
     # A camera-confirmed neighbour competes by range. Keep radartrack's
     # five-metre advantage requirement for unclassified sector returns.
-    if side not in slots or slots[side][0] - abs(x) > (0 if flank in scan_classes else 5):
+    # ADRV can filter out generic rear boxes at packing time. Don't let
+    # one displace a confirmed sector track and then leave the slot empty.
+    if (adrv_only and x < 0) or side not in slots or slots[side][0] - abs(x) > (0 if flank in scan_classes else 5):
       slots[side] = abs(x), abs(y), kind
   return slots

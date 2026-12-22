@@ -28,7 +28,7 @@ def _valid(address, data, size):
   return int.from_bytes(data[:2], 'little') == (crc ^ (0x819d if size == 24 else 0x9f5b))
 
 
-def _pairs(group):
+def _returns(group):
   # radartrack uses the first 49 of 56 sectors. Byte 7 isn't a return.
   hits = {}
   for index, data in group.items():
@@ -36,6 +36,10 @@ def _pairs(group):
       raw, code, flags = struct.unpack_from('<HBB', data, offset)
       if flags == 2 and code != 13 and 100 <= raw <= 1000:
         hits[7 * index + i] = raw
+  return hits
+
+
+def _pairs(hits):
   return [(raw, j) for j, raw in hits.items()
           if any(k in hits and abs(hits[k] - raw) <= 75 for k in (j - 1, j + 1))]
 
@@ -63,8 +67,18 @@ class _Side:
     self.x = self.y = self.v = 0.
     self.front = False
     self.crossing = 0
+    self.last_pair = 0
 
-  def observe(self, t, index, data, bcw):
+  def confirm_cycle(self, t):
+    # ECAN and ACAN arrive independently. Pair a trailing blind-spot
+    # indication with this cycle only, never refresh an old measurement.
+    if len(self.run) == 3 and not self.confirmed:
+      last, raw, slot = self.run[-1]
+      if 0 <= t - last <= 25 * MS and last - self.run[0][0] >= 60 * MS and last == self.last_pair:
+        self.confirmed = t
+        self.progress, self.anchor = last, (raw, slot)
+
+  def observe(self, t, index, data, bcw, ev6):
     if data[2] != self.counter:
       self.counter, self.first = data[2], t
       self.group.clear()
@@ -74,7 +88,9 @@ class _Side:
     if len(self.group) != 7:
       return
 
-    pairs = _pairs(self.group)
+    hits = _returns(self.group)
+    pairs = _pairs(hits)
+    single = False
     if self.run:
       last, old, sector = self.run[-1]
       age = t - last
@@ -84,6 +100,14 @@ class _Side:
         self.run.clear()
       else:
         pairs = [(v, j) for v, j in pairs if abs(v - old) <= 100 and -3 <= j - sector <= 7]
+        # A return can briefly occupy just one sector as the neighbour passes.
+        # Only follow an established rear track with fresh BCW and an
+        # unambiguous range close to its previous sector. Never seed from it.
+        if (ev6 and not pairs and self.confirmed and not self.front and bcw and 0 <= t - bcw < SCAN_AGE
+            and t - self.last_pair <= 110 * MS and age <= 85 * MS):
+          nearby = [(v, j) for j, v in hits.items() if j < 20 and abs(j-sector) <= 1 and abs(v-old) <= 25]
+          if len(nearby) == 1:
+            pairs, single = nearby, True
     if not self.run:
       self.confirmed = self.progress = self.crossing = 0
       self.front = False
@@ -104,6 +128,8 @@ class _Side:
     else:
       self.x, self.y, self.v = x, y, 0.
     self.run.append((t, raw, slot))
+    if not single:
+      self.last_pair = t
     # Require two physical observations across the boundary before swapping slots.
     crossed = (x < -1.1 and self.x < 0) if self.front else (x > 1.1 and self.x > 0)
     self.crossing = self.crossing + 1 if crossed else 0
@@ -137,8 +163,9 @@ class _Side:
 
 
 class RearScanTracker:
-  def __init__(self, acan, ecan):
+  def __init__(self, acan, ecan, *, ev6=False):
     self.acan, self.ecan = acan, ecan
+    self.ev6 = ev6
     self.clear()
 
   def clear(self):
@@ -166,10 +193,12 @@ class RearScanTracker:
               self.bcw[i] = t if flag in (1, 2) else 0
               if flag == 3:
                 self.sides[i] = _Side()
+              elif self.ev6 and self.bcw[i]:
+                self.sides[i].confirm_cycle(t)
         elif bus == self.acan and address in SECTORS:
           side, index = SECTORS[address]
           if _valid(address, data, 32):
-            self.sides[side].observe(t, index, data, self.bcw[side])
+            self.sides[side].observe(t, index, data, self.bcw[side], self.ev6)
           else:
             self.sides[side] = _Side()
 
@@ -187,8 +216,14 @@ class RearScanTracker:
     points = []
     for p in result.displayPoints if result.hasDisplayData else result.points:
       # An old object republished on the front radar clock cannot mask a new scan.
-      if native_fresh and p.measured and str(p.radarSource) in ('corner180', 'corner235'):
-        scans = [s for s in scans if not (p.dRel >= 1 and abs(p.dRel - s.dRel) < 2 and abs(p.yRel - s.yRel) < 1.2)]
+      if native_fresh and p.measured and p.dRel >= 1 and str(p.radarSource) in ('corner180', 'corner235'):
+        match = next((s for s in scans if abs(p.dRel - s.dRel) < 2 and abs(p.yRel - s.yRel) < 1.2), None)
+        if match is not None:
+          # At x=0 retain one display point in the confirmed quadrant.
+          # Never remove the native object from the control point list.
+          if self.ev6 and match.dRel < 0:
+            continue
+          scans.remove(match)
       points.append(p)
     if scans:
       result.displayPoints = points + scans

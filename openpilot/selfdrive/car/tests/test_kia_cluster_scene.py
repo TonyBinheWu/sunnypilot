@@ -165,6 +165,44 @@ def test_same_frame_camera_and_scan_on_ev6_adrv():
     assert decoded[side+'_DETECT_DISTANCE'] == pytest.approx(distance)
 
 
+@pytest.mark.parametrize('camera_wiring', [False, True])
+def test_ev6_both_rear_slots_with_distinct_right_front_and_no_cruise(camera_wiring):
+  from opendbc.can import CANPacker, CANParser
+  from opendbc.car.hyundai.hyundaicanfd import _ev6_three_lane_message
+  from opendbc.car.hyundai.rear_scan import RearScanTracker
+  from opendbc.car.hyundai.tests.test_kia_rear_scan import cycle
+
+  acan, ecan = int(camera_wiring), int(not camera_wiring)
+  tracker = RearScanTracker(acan, ecan, ev6=True)
+  for i in range(3):
+    _, batch = cycle(i, acan=acan, ecan=ecan)
+    tracker.update([(NOW - (2-i)*50_000_000, batch)])
+  tracks = log.Event.new_message(logMonoTime=NOW, valid=True)
+  tracker.publish(tracks.init('liveTracks'), 10.)
+  assert not tracks.liveTracks.points
+  msg = camera([('car', 6.52, 3., None)])
+  radar = log.RadarState.new_message(mdMonoTime=NOW)
+  if not camera_wiring:
+    # The generated ADRV frame rejects generic rear boxes. They must not
+    # displace the confirmed left and right measurements before packing.
+    radar.leadsLeft = [dict(status=True, radar=True, dRel=-9., yRel=3.)]
+    radar.leadsRight = [dict(status=True, radar=True, dRel=-9., yRel=-3.)]
+  slots = scene_slots(msg, tracks, None, radar, NOW, BOOT, adrv_only=not camera_wiring)
+  packer = CANPacker('hyundai_canfd_generated')
+  name = 'ADRV_0x1ea'
+  parser = CANParser('hyundai_canfd_generated', [(name, 20)], 2 if camera_wiring else ecan)
+  if camera_wiring:
+    parser.update([NOW, [packer.make_can_msg(name, 2, {})]])
+  frames = _ev6_three_lane_message(packer, ecan, parser, NOW, None, camera=camera_wiring, scene_slots=slots)
+  output = CANParser('hyundai_canfd_generated', [(name, 20)], ecan)
+  assert output.update([NOW, frames]) == {0x1ea}
+  fields = output.vl[name]
+  assert [fields[s+'_DETECT'] for s in ('LF', 'LR', 'RF', 'RR')] == [0, 1, 1, 1]
+  assert fields['LR_DETECT_DISTANCE'] == fields['RR_DETECT_DISTANCE'] == pytest.approx(5.8, abs=.11)
+  assert fields['RF_DETECT_DISTANCE'] == pytest.approx(5.)
+  assert not fields['LEFT_BLINK_HOLD'] and not fields['RIGHT_BLINK_HOLD']
+
+
 def test_default_kia_scope():
   params = SimpleNamespace(get=lambda key, return_default: key == "KiaClusterSceneObjects" and return_default)
   flags = HyundaiFlags.CANFD | HyundaiFlags.CAMERA_SCC

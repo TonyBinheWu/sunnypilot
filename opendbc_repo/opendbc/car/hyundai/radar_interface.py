@@ -688,7 +688,7 @@ class RadarInterface(RadarInterfaceBase):
     self.rear_scan = None
     if kia_hda2(CP) and not CP.passive and self.params.get_int("EnableCornerRadar") > 0:
       buses = CanBus(CP)
-      self.rear_scan = RearScanTracker(buses.ACAN, buses.ECAN)
+      self.rear_scan = RearScanTracker(buses.ACAN, buses.ECAN, ev6=CP.carFingerprint == CAR.KIA_EV6)
     self.updated_tracks = set()
     self.updated_scc = set()
     self.updated_corner_objects = set()

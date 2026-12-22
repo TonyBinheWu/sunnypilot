@@ -79,6 +79,32 @@ def test_do_not_promote_unconfirmed_or_invalid_scans(case):
     assert not points(tracker, (t, batch))
 
 
+@pytest.mark.parametrize('side,flag', [(0, 64), (1, 1)])
+@pytest.mark.parametrize('delay,expected', [(0, True), (25, True), (26, False)])
+def test_ev6_bcw_trailing_complete_scan(side, flag, delay, expected):
+  tracker = RearScanTracker(0, 1, ev6=True)
+  for i in range(3):
+    t, batch = cycle(i, bcw=flag)
+    assert not points(tracker, (t, batch[1:]))
+  ps = points(tracker, (t + delay*MS, batch[:1]))
+  assert [p.trackId for p in ps] == ([2000 + side] if expected else [])
+
+
+@pytest.mark.parametrize('case', ['same', 'range', 'sector', 'no_bcw', 'other_side', 'invalid', 'legacy'])
+def test_ev6_single_return_can_only_bridge_a_confirmed_rear_track(case):
+  tracker = RearScanTracker(0, 1, ev6=case != 'legacy')
+  for i in range(3):
+    ps = points(tracker, cycle(i))
+  assert len(ps) == 2
+  for i in range(3, 6):
+    ps = points(tracker, cycle(i, lone=True, slot=11 if case == 'sector' else 9, raw=266 if case == 'range' else 240,
+                               code=13 if case == 'invalid' else 1, bcw={'no_bcw': 0, 'other_side': 1}.get(case, 65)))
+  assert [p.trackId for p in ps] == {'same': [2000, 2001], 'other_side': [2001]}.get(case, [])
+  assert not points(tracker, cycle(7, lone=True))
+  for i in range(8, 14):
+    assert not points(tracker, cycle(i, lone=True))
+
+
 def test_empty_input_and_stale_bcw_require_a_new_track():
   tracker = RearScanTracker(0, 1)
   for i in range(3):
@@ -109,6 +135,28 @@ def test_stale_native_corner_does_not_mask_fresh_sector_scan(age):
     assert [p.trackId for p in result.displayPoints] == [1100, 2000]
 
 
+@pytest.mark.parametrize('side', [0, 1])
+def test_ev6_native_front_cannot_end_rear_slot_early(side):
+  tracker = RearScanTracker(0, 1, ev6=True)
+  for i in range(3):
+    ps = points(tracker, cycle(i, slot=19, sides=(side,)))
+  assert -.99 < ps[0].dRel < 0.
+  native = dict(radarSource='corner180', trackId=1100, dRel=1., yRel=ps[0].yRel, measured=True)
+  result = structs.RadarData(points=[native], hasCornerScanClock=True, cornerScanMonoTime=tracker.last)
+  tracker.publish(result, 10.)
+  assert [p.trackId for p in result.points] == [1100]
+  assert [p.trackId for p in result.displayPoints] == [2000+side]
+  for i in range(3, 16):
+    ps = points(tracker, cycle(i, slot=i+17, sides=(side,)))
+  assert ps[0].dRel > 1.
+  result.points[0].dRel = ps[0].dRel
+  result.points[0].yRel = ps[0].yRel
+  result.cornerScanMonoTime = tracker.last
+  result.hasDisplayData = False
+  tracker.publish(result, 10.)
+  assert not result.hasDisplayData
+
+
 def test_handoff_expires_and_fault_clears():
   tracker = RearScanTracker(0, 1)
   for i in range(3):
@@ -128,6 +176,7 @@ def test_handoff_expires_and_fault_clears():
 @pytest.mark.parametrize("camera", [False, True])
 def test_display_only_after_regular_radar_publication(monkeypatch, camera):
   radar = make_radar(monkeypatch, corner=True, camera=camera)
+  assert radar.rear_scan.ev6
   acan, ecan = int(camera), int(not camera)
   assert (radar.rear_scan.acan, radar.rear_scan.ecan) == (acan, ecan)
   baseline = dict(trackId=5, dRel=22., yRel=.1, vRel=-1., radarSource='frontRadar', measured=True)
