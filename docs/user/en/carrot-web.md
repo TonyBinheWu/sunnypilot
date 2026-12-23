@@ -161,6 +161,9 @@ shown as **eGPU WAIT**, not as an error. The internal model drives meanwhile. On
 selected model is prepared in the background and takes over when the car is stopped or you steer. Models that cannot be
 prepared in the background load in P with driving assistance off. No extra ignition cycle is needed.
 
+While the car is on, the eGPU status card also names the cause when the eGPU is not in use: **eGPU not detected**, **eGPU USB
+connection too slow**, or **Waiting for eGPU power** when it is found without a stable 12V supply.
+
 Jetson runtimes with automatic power setup select the board's installed NVIDIA
 `MAXN_SUPER` profile at startup and configure its clocks. Power-mode selection
 is automatic. A missing-profile or firmware-clock-limit message on the status

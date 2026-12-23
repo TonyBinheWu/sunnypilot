@@ -244,6 +244,19 @@ def published_status(payload, runtime):
   return runtime
 
 
+def connection_state(payload, params, runtime):
+  """While driving, say why the selected eGPU is not in use: not found, USB 2.0 only, or found without stable power."""
+  from openpilot.system.hardware.usbgpu import get_usbgpu_devices
+  if (payload.get('active') or payload.get('state') not in ('installed', 'compiled', 'waiting_power') or params is None or
+      not _params_bool(params, 'IsOnroad') or sunny_models.internal_primary(True) or (runtime or {}).get('source') == 'jetlink'):
+    return
+  devices = get_usbgpu_devices()  # sysfs only: never competes with the GPU worker for the bridge
+  if not devices:
+    payload['state'] = 'not_detected'
+  elif max(device.speed_mbps for device in devices) < 5000:
+    payload['state'] = 'slow_usb'
+
+
 async def api_status(request: web.Request) -> web.Response:
   from openpilot.selfdrive.modeld.model_library import status
   library, selector = await asyncio.gather(asyncio.to_thread(status),
@@ -251,6 +264,7 @@ async def api_status(request: web.Request) -> web.Response:
   selector['job'] = request.app[driving_models.PREPARATION].job
   payload = await asyncio.to_thread(build_status_payload)
   selector['runtime'] = published_status(payload, request.app[driving_models.PUBLISHED_MODEL].read(selector['offroad']))
+  await asyncio.to_thread(connection_state, payload, driving_models.device_params(), selector['runtime'])
   if payload.get('model_catalog') in ('sunnypilot', 'comma.ai') and payload.get('error_code') == 'model_missing':
     selector['missing_large_model'] = selector['boot']['large']
   return web.json_response({**payload, 'jetlink': jetlink_diagnostics(),

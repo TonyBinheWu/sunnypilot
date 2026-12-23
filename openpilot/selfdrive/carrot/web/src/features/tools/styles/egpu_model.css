@@ -18,6 +18,11 @@
   display: none;
 }
 
+/* .btn sets its own display, which would show buttons that do not apply. */
+.egpu-model-card [hidden] {
+  display: none !important;
+}
+
 .egpu-model-card::after {
   content: "";
   position: absolute;
