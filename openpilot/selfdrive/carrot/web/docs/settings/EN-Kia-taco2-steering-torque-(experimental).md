@@ -13,10 +13,10 @@
 
 `KiaTaco2Torque`
 
-Off by default. Restart while parked. For supported torque racks: CAN-FD Hyundai, Kia and Genesis, and classic CAN Kia. The CAN-FD limit is 384 up to 25 km/h and 330 from 40 km/h, with a smooth change in between. Classic CAN uses vehicle-specific limits. Steering may be stronger even at highway speeds. Existing safety checks remain active. No on-car validation yet.
+Off by default. Restart while parked. For classic CAN Kia cars with torque steering, with vehicle-specific limits. CAN-FD cars use HKG speed-based steering torque instead. Existing safety checks remain active. No on-car validation yet.
 
 <!-- CARROT:AUTO:BEGIN KiaTaco2Torque -->
-<!-- CARROT:AUTO:SOURCE facts="137b7cc82fd391b282244f0f5cd6aa269629ce369449d9b975d18948a6dbf0d7" semantic="84dbfec3f7e0b453bb7e6385f1736141433e0e3476457d7c080361424eb48b49" review="needs_review" -->
+<!-- CARROT:AUTO:SOURCE facts="05072854fb54276b81eeb6d33d514b231b0c8ba89c1278407423049eaddfbcf2" semantic="4de4bc724f45c527af1b27bb6c6050eb1a812bc250f14196ab69fb128a57406d" review="needs_review" -->
 <!-- CARROT:SECTION:BEGIN OVERVIEW -->
 - **Type:** Toggle
 - **Default:** `0`

@@ -128,7 +128,7 @@ class LatControlTorque(LatControl):
     if servo_mode != ev6_angle_servo.OFF:
       tables = hkg_servo.tables(CP, self.params)
       self.angle_servo = ev6_angle_servo.AngleServo(DT_CTRL, tables=tables)
-      self.live_stiffness = ev6_servo_learning.live_stiffness(self.params, hkg_servo.name(CP), tables=tables)
+      self.live_stiffness = ev6_servo_learning.live_stiffness(self.params, hkg_servo.name(CP), hkg_servo.bands(CP, self.params), tables=tables)
     self.angle_servo_frames = 0
     if self.angle_servo is not None:
       self.angle_servo_speeds = ev6_angle_servo.blend_speeds(servo_mode)

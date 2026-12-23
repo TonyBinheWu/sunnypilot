@@ -51,18 +51,27 @@ def mode(CP, params):
   return value if measured(CP) or value == servo.OFF else servo.TO_85
 
 
+def bands(CP, params):
+  """Whether the speed bands set the CAN limit."""
+  return params is not None and kia_taco2.enabled(CP, params)
+
+
 def tables(CP, params=None):
   """params: the settings that change the CAN limit, None for the car's own limit."""
+  tune = kia_taco2.saved_tune(params) if bands(CP, params) else None
   if measured(CP):
-    return servo.EV6_TABLES
-  resistance, stiffness = _factors(CP)
-  nominal = CarControllerParams(CP).STEER_MAX
-  bands = params is not None and kia_taco2.supported(CP) and params.get_bool("KiaTaco2Torque")
+    if tune is None or tune.maximum == kia_taco2.DEFAULT_TUNE.maximum:
+      return servo.EV6_TABLES
+    resistance = stiffness = 1.
+    nominal = EV6_NOMINAL_MAX
+  else:
+    resistance, stiffness = _factors(CP)
+    nominal = CarControllerParams(CP).STEER_MAX
   custom = params.get_int("CustomSteerMax") if params is not None else 0
 
   def limit(speed):
-    if bands:
-      maximum = kia_taco2.profile(CP, speed).maximum
+    if tune is not None:
+      maximum = kia_taco2.profile(CP, speed, tune).maximum
       return min(maximum, custom) if custom > 0 else maximum
     return custom if custom > 0 else nominal
 

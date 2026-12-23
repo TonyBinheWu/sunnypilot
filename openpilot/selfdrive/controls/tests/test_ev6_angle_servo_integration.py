@@ -12,7 +12,7 @@ EV6_ADAS_FLAGS = HyundaiFlags.CANFD | HyundaiFlags.CANFD_HDA2
 
 def fixture(monkeypatch, *, enabled=True, live=None, speed=12., platform=CAR.KIA_EV6, flags=EV6_CAMERA_SERVO_FLAGS):
   monkeypatch.setattr(ev6_angle_servo, 'read_mode', lambda params: ev6_angle_servo.TO_125 if enabled else ev6_angle_servo.OFF)
-  monkeypatch.setattr(ev6_servo_learning, 'live_stiffness', lambda params, name='', **kwargs: live)
+  monkeypatch.setattr(ev6_servo_learning, 'live_stiffness', lambda params, name='', bands=None, **kwargs: live)
   monkeypatch.setattr(ev6_highway_damping, 'enabled', lambda: False)
   lac, cs, vm, params, cc, settings = make_controller(monkeypatch, False, platform, flags=flags)
   cs.vEgo = speed
@@ -68,11 +68,18 @@ def test_tables_follow_the_car_and_its_can_limit():
   # The same car with another badge needs the torque of the EV6, whatever the share of the CAN limit it is sent as
   twin = car_params(CAR.KIA_SORENTO_2024, wheelbase=CAR.KIA_EV6.config.specs.wheelbase, steerRatio=CAR.KIA_EV6.config.specs.steerRatio)
   twin.lateralTuning.torque.latAccelFactor = 3.2
-  assert hkg_servo.tables(twin, Store(KiaTaco2Torque=True)).stiffness == pytest.approx(ev6_angle_servo.STIFFNESS)
+  assert hkg_servo.tables(twin, Store(SteerSpeedBands=True)).stiffness == pytest.approx(ev6_angle_servo.STIFFNESS)
   plain = hkg_servo.tables(twin, Store())
   assert plain.stiffness[0] == pytest.approx(ev6_angle_servo.STIFFNESS[0] * 384 / 270)
   assert plain.stiffness[-1] == pytest.approx(ev6_angle_servo.STIFFNESS[-1] * 330 / 270)
   assert plain.roll[-1] == pytest.approx(2 * 330 / 270) and plain.gain[-1] == pytest.approx(330 / 270)
+
+  # A lower limit set for a speed needs a larger share of it, on the EV6 as well
+  import json
+  from opendbc.car.hyundai import kia_taco2
+  half = Store(SteerSpeedBands=True, SteerSpeedBandValues=json.dumps(kia_taco2.DEFAULT_TUNE._asdict() | {'maximum': [192] * 6}))
+  assert hkg_servo.tables(ev6, half).stiffness[0] == pytest.approx(2 * ev6_angle_servo.STIFFNESS[0])
+  assert hkg_servo.tables(ev6, half).gain[0] == pytest.approx(2)
 
   # Less grip per torque: every table grows with it
   twin.lateralTuning.torque.latAccelFactor = 2.5

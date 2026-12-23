@@ -60,10 +60,10 @@ def usable(params):
   return not params.get(CUSTOM_LIMIT_PARAM)
 
 
-def state_file(params, name=""):
-  """name: of the car, see hkg_servo.name"""
+def state_file(params, name="", bands=None):
+  """name: of the car, see hkg_servo.name. bands: whether the speed bands set its torque scale, None: the classic CAN switch"""
   path = STATE_FILE.replace(".json", f"_{name}.json") if name else STATE_FILE
-  return path.replace(".json", "_taco2.json") if params.get(SCALE_PARAM) else path
+  return path.replace(".json", "_taco2.json") if (params.get(SCALE_PARAM) if bands is None else bands) else path
 
 
 def _filters(window=SMOOTH, order=3, dt=0.01):
@@ -277,7 +277,7 @@ class LiveStiffness:
     return self.table
 
 
-def live_stiffness(params=None, name="", **paths):
+def live_stiffness(params=None, name="", bands=None, **paths):
   """None: steer with the original table."""
   try:
     if params is None:
@@ -285,6 +285,6 @@ def live_stiffness(params=None, name="", **paths):
       params = Params()
     if params.get(PARAM) != APPLY or not usable(params):
       return None
-    return LiveStiffness(**({"state_path": state_file(params, name)} | paths))
+    return LiveStiffness(**({"state_path": state_file(params, name, bands)} | paths))
   except Exception:
     return None

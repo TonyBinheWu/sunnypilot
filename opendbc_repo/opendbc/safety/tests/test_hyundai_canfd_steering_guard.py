@@ -7,6 +7,9 @@ from opendbc.safety.tests.common import CANPackerPanda
 from opendbc.safety.tests.libsafety import libsafety_py
 
 
+FASTEST = '{"maximum": [384, 384, 384, 384, 384, 384], "up": [4, 4, 4, 4, 4, 2], "down": [10, 10, 10, 10, 10, 10]}'
+
+
 class Guard:
   def __init__(self, param=0):
     self.s = libsafety_py.libsafety
@@ -183,7 +186,8 @@ def test_ev6_adas_speed_transition_emits_admissible_steering(monkeypatch, sign):
 
 @pytest.mark.parametrize('sign', [-1, 1])
 @pytest.mark.parametrize('model', ['KIA_EV6', 'KIA_SORENTO_2024', 'GENESIS_GV80'])
-def test_speed_bands_stay_within_panda_limits(monkeypatch, model, sign):
+@pytest.mark.parametrize('values', [None, FASTEST])
+def test_speed_bands_stay_within_panda_limits(monkeypatch, model, sign, values):
   """The optional 384 to 330 bands on the camera harness, through a speed sweep and a driver takeover."""
   from opendbc.car import structs
   from opendbc.car.hyundai.tests.test_low_speed_steer_reserve import torque_fixture
@@ -196,7 +200,7 @@ def test_speed_bands_stay_within_panda_limits(monkeypatch, model, sign):
                          wheelbase=car.config.specs.wheelbase, steerRatio=car.config.specs.steerRatio)
   cp.lateralTuning.init('torque')
   controller, cs, cc, settings = torque_fixture(monkeypatch, enabled=False, cp=cp)
-  settings.update(KiaTaco2Torque=1)
+  settings.update(SteerSpeedBands=1, SteerSpeedBandValues=values)
   cc.actuators.torque = sign
   guard = Guard(int(F.CANFD_LKA_STEERING | F.LONG | F.CAMERA_SCC))
   trace = []
@@ -204,6 +208,8 @@ def test_speed_bands_stay_within_panda_limits(monkeypatch, model, sign):
     # 5 m/s, then up to 13 m/s and back down
     speed = 5. + 8. * max(0., 1 - abs(frame - 650) / 350)
     cs.out.vEgoRaw = cs.out.vEgo = speed
+    cs.out.wheelSpeeds = {k: speed for k in ('fl', 'fr', 'rl', 'rr')}
+    cc.actuators.torque = sign * (-1 if 450 <= frame < 600 or 800 <= frame < 900 else 1)  # reversals too
     cs.out.steeringPressed = frame >= 1050
     cs.out.steeringTorque = -sign * 1000 if cs.out.steeringPressed else 0
     guard.now += 10000
@@ -214,7 +220,8 @@ def test_speed_bands_stay_within_panda_limits(monkeypatch, model, sign):
     packet, = [libsafety_py.make_CANPacket(addr, bus, data) for addr, data, bus in messages if (addr, bus) == (0x12a, 0)]
     assert guard.s.safety_tx_hook(packet), (frame, speed)
     trace.append(sign * output.torqueOutputCan)
-  assert trace[250] == 384 and trace[650] == 330 and trace[1040] == 384 and trace[-1] == 0
+  assert trace[250] == 384 and max(trace[950:1050]) > 250 and min(trace) < -200 and trace[-1] == 0
+  assert (trace[60] > 180) == (values is not None)
 
 
 def test_redundant_output_histories_and_89_2_request_cuts_are_independent():
@@ -430,8 +437,8 @@ def test_sorento_sustained_turn_request_interval(monkeypatch, camera_period_us, 
 
 @pytest.mark.parametrize("sign", [-1, 1])
 @pytest.mark.parametrize("camera_period_us", [10050, 10200])
-@pytest.mark.parametrize("taco2", [False, True])
-def test_sorento_changing_torque_under_camera_clock_drift(monkeypatch, sign, camera_period_us, taco2):
+@pytest.mark.parametrize("taco2,speed,values", [(False, 40, None), (True, 40, None), (True, 20, None), (True, 20, FASTEST)])
+def test_sorento_changing_torque_under_camera_clock_drift(monkeypatch, sign, camera_period_us, taco2, speed, values):
   from opendbc.car.hyundai.tests.test_steering_handover_controller import setup_controller, step
   from opendbc.car.hyundai.values import CAR, HyundaiFlags
 
@@ -439,11 +446,12 @@ def test_sorento_changing_torque_under_camera_clock_drift(monkeypatch, sign, cam
   cp = CarParams(brand="hyundai", carFingerprint=model, flags=int(HyundaiFlags.CANFD | HyundaiFlags.CAMERA_SCC),
                  steerControlType="torque", wheelbase=model.config.specs.wheelbase, steerRatio=model.config.specs.steerRatio)
   controller, cs, cc, settings = setup_controller(monkeypatch, angle=False, cp_override=cp)
-  settings['KiaTaco2Torque'] = int(taco2)
+  settings.update(SteerSpeedBands=int(taco2), SteerSpeedBandValues=values)
+  cs.out.wheelSpeeds = {k: speed / 3.6 for k in ('fl', 'fr', 'rl', 'rr')}
   cs.out.steeringPressed = False
   cs.out.steeringTorque = 0
   cs.out.steeringAngleDeg = sign * 30
-  cs.out.vEgo = cs.out.vEgoRaw = 40 / 3.6
+  cs.out.vEgo = cs.out.vEgoRaw = speed / 3.6
   guard = Guard(int(F.CAMERA_SCC))
   guard.s.set_controls_allowed(True)
   next_camera = guard.now + 3500
@@ -465,14 +473,14 @@ def test_sorento_changing_torque_under_camera_clock_drift(monkeypatch, sign, cam
       received += 1
     guard.now = next_host
     guard.s.set_timer(next_host)
-    guard.sensors(40)
+    guard.sensors(speed)
     _, messages = step(controller, cs, cc, camera_frames=received)
     for addr, data, bus in messages:
       if addr == 0x12A:
         assert guard.s.safety_tx_hook(libsafety_py.make_CANPacket(addr, bus, data))
   assert controller.kia_taco2 == taco2
   assert max(physical) - min(physical) > 150
-  assert all(b - a <= 2 for a, b in zip(physical, physical[1:]))
+  assert all(b - a <= (4 if values else 2) for a, b in zip(physical, physical[1:]))
 
 
 def controller_stream(monkeypatch, camera, sign, *, fingerprint=None, phase1=None, taco2=False):
@@ -480,7 +488,7 @@ def controller_stream(monkeypatch, camera, sign, *, fingerprint=None, phase1=Non
   from opendbc.car.hyundai.tests.test_steering_handover_controller import step
   from opendbc.car.hyundai.values import HyundaiFlags
   controller,cs,cc,settings=torque_fixture(monkeypatch, enabled=phase1 is None)
-  settings['KiaTaco2Torque'] = int(taco2)
+  settings['SteerSpeedBands'] = int(taco2)
   if fingerprint is not None:
     controller.CP.brand = 'hyundai'
     controller.CP.carFingerprint = fingerprint

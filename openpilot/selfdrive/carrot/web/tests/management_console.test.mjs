@@ -19,7 +19,7 @@ test("only the steering settings of this car are listed", () => {
     [["assist", ["KiaTurnInAssist"]], ["fine", ["SteerActuatorDelay"]]]);
   assert.deepEqual([stepValue(300, 1, [0, 300]), stepValue(1, -1, [1, 30]), stepValue(5, 1, [0, 300]), stepValue(undefined, 1, [1, 30])], [300, 1, 6, 2]);
   for (const key of ["servo", "torque", "assist", "fine"]) assert.ok(CONSOLE_TEXT["steer_" + key] && CONSOLE_TEXT["steerHelp_" + key], key);
-  for (const key of ["Ev6AngleServo", "Ev6ServoLearning", "KiaTaco2Torque", "CustomSteerMax", "LowSpeedSteerReserve", "HkgPhase1Assist", "KiaTurnInAssist",
+  for (const key of ["Ev6AngleServo", "Ev6ServoLearning", "SteerSpeedBands", "band_maximum", "band_up", "band_down", "KiaTaco2Torque", "CustomSteerMax", "LowSpeedSteerReserve", "HkgPhase1Assist", "KiaTurnInAssist",
     "SteerActuatorDelay", "LatSmoothSec", "CustomSR", "CustomSteerDeltaUp", "CustomSteerDeltaDown", "Ev6AngleServo_1", "Ev6AngleServo_2",
     "Ev6ServoLearning_1", "Ev6ServoLearning_2", "servoBlocked_demand", "servoBlocked_custom"]) assert.ok(CONSOLE_TEXT[key], key);
 });

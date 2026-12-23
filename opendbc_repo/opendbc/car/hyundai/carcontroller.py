@@ -228,6 +228,9 @@ class CarController(CarControllerBase):
     self.ev6_adas_torque = uses_ev6_adas_torque(CP)
     self.kia_taco2 = False
     self.kia_taco2_cap = 0
+    self.band_tune = kia_taco2.DEFAULT_TUNE
+    self.panda_rise = kia_taco2.PandaRise()
+    self.manual_delta_up = self.manual_delta_up_lc = 0
     self.ioniq5_camera_torque = (CP.carFingerprint == CAR.HYUNDAI_IONIQ_5 and CP.steerControlType == "torque"
                                  and bool(CP.flags & HyundaiFlags.CANFD_HDA2) and bool(CP.flags & HyundaiFlags.CAMERA_SCC)
                                  and not bool(CP.flags & HyundaiFlags.ANGLE_CONTROL))
@@ -331,11 +334,10 @@ class CarController(CarControllerBase):
 
     if self.frame == 0:
       # Latch at controller startup. Never change the torque mapping mid-manoeuvre.
-      try:
-        self.kia_taco2 = kia_taco2.supported(self.CP) and Params().get_bool("KiaTaco2Torque")
-      except UnknownKeyName:
-        # A cached native Params build may predate the opt-in key.
-        self.kia_taco2 = False
+      self.kia_taco2 = kia_taco2.enabled(self.CP, Params())
+      self.band_tune = kia_taco2.saved_tune(Params())
+      if self.ev6_adas_torque and not self.kia_taco2:
+        self.default_steer_max = self.params.STEER_MAX = kia_taco2.FACTORY.maximum
 
     if ((self.ev6_adas_torque or self.kia_taco2) and CC.latActive and
         (not CS.out.canValid or CS.out.canTimeout or CS.out.steerFaultTemporary or CS.out.steerFaultPermanent or
@@ -374,6 +376,7 @@ class CarController(CarControllerBase):
       steerDeltaDown = params.get_int("CustomSteerDeltaDown")
       steerDeltaUpLC = params.get_int("CustomSteerDeltaUpLC")
       steerDeltaDownLC = params.get_int("CustomSteerDeltaDownLC")
+      self.manual_delta_up, self.manual_delta_up_lc = steerDeltaUp, steerDeltaUpLC
       # Demand-follow mode always uses factory mapping/slew, including highway.
       # Keep the stored manual settings untouched for when this mode is disabled.
       if self.reserve_enabled and not self.ev6_adas_torque:
@@ -439,7 +442,9 @@ class CarController(CarControllerBase):
 
     # steering torque
     base = self.params.STEER_MAX
-    band = kia_taco2.profile(self.CP, CS.out.vEgoRaw) if self.kia_taco2 or self.ev6_adas_torque else None
+    band = (kia_taco2.profile(self.CP, CS.out.vEgoRaw, self.band_tune) if self.kia_taco2 else
+            kia_taco2.FACTORY if self.ev6_adas_torque else None)
+    panda_rise = self.panda_rise.update(CS.out)
     if self.ev6_adas_torque:
       base = min(base, band.maximum)
     torque_scale = base
@@ -474,14 +479,19 @@ class CarController(CarControllerBase):
       # on a speed crossing. Keep the local withdrawal rate for takeover.
       # Without the reserve the band itself is the ceiling, as in the reference.
       reserve_max = min(reserve_max, torque_scale) if self.reserve_enabled else torque_scale
-      if self.reserve_enabled:
+      if self.reserve_enabled and not self.ev6_adas_torque:
         # The reserve's own qualification, taper and platform overrides
         # already restrict these rates. The band can only narrow them.
         self.params.STEER_DELTA_UP = min(self.params.STEER_DELTA_UP, band.up)
         self.params.STEER_DELTA_DOWN = min(self.params.STEER_DELTA_DOWN, band.down)
       else:
-        self.params.STEER_DELTA_UP = min(self.params.STEER_DELTA_UP, band.up, self.steerDeltaUpOrg)
-        self.params.STEER_DELTA_DOWN = min(band.down, self.steerDeltaDownOrg)
+        if self.CP.flags & HyundaiFlags.CANFD:
+          manual = (self.manual_delta_up_lc or self.manual_delta_up) if hud_control.modelDesire in [3,4] else self.manual_delta_up
+          self.params.STEER_DELTA_UP = min(manual if manual > 0 else band.up, band.up, panda_rise)
+          self.params.STEER_DELTA_DOWN = band.down  # Panda only limits how slowly torque may be given up
+        else:
+          self.params.STEER_DELTA_UP = min(self.params.STEER_DELTA_UP, band.up, self.steerDeltaUpOrg)
+          self.params.STEER_DELTA_DOWN = min(band.down, self.steerDeltaDownOrg)
     if self.ioniq5_camera_torque:
       # The camera LFA path must stay within the base Panda envelope even
       # when a saved manual tune or low-speed reserve requests more torque.

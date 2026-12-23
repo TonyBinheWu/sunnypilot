@@ -13,10 +13,10 @@
 
 `KiaTaco2Torque`
 
-기본 꺼짐. 주차 후 재시작하면 지원되는 토크 조향 차량(CAN-FD 현대·기아·제네시스, 일반 CAN 기아)에 적용됩니다. CAN-FD 토크 상한은 25 km/h까지 384, 40 km/h부터 330이며 그 사이는 부드럽게 바뀌고 고속에서도 조향이 강해질 수 있습니다. 일반 CAN은 차종별 한계를 적용합니다. 실차 검증 전입니다.
+기본 꺼짐. 주차 후 재시작하면 일반 CAN 토크 조향 기아 차량에 차종별 한계를 적용합니다. CAN-FD 차량은 HKG 속도 구간 조향 토크를 사용합니다. 실차 검증 전입니다.
 
 <!-- CARROT:AUTO:BEGIN KiaTaco2Torque -->
-<!-- CARROT:AUTO:SOURCE facts="2e2f9ad85cebf5211d9329b1f6a4976fdd324003c95dbb2db99451ca3bb874ca" semantic="84dbfec3f7e0b453bb7e6385f1736141433e0e3476457d7c080361424eb48b49" review="needs_review" -->
+<!-- CARROT:AUTO:SOURCE facts="fd4db8cb25c872d87d37447683e965c9d42cee064ff566c5d72fc126ad2978ff" semantic="4de4bc724f45c527af1b27bb6c6050eb1a812bc250f14196ab69fb128a57406d" review="needs_review" -->
 <!-- CARROT:SECTION:BEGIN OVERVIEW -->
 - **종류:** 토글
 - **기본값:** `0`

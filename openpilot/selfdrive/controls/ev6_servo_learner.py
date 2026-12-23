@@ -176,15 +176,15 @@ def from_logs(root, newest=200, tables=servo.EV6_TABLES, geometry=1.0):
 
 
 def car_tables(params):
-  """(name, tables, geometry) of the car, those of the EV6 if there is none yet"""
+  """(name, bands, tables, geometry) of the car, those of the EV6 if there is none yet"""
   from openpilot.cereal import car
   from openpilot.selfdrive.controls.lib import hkg_servo
   raw = params.get("CarParams") or params.get("CarParamsPersistent")
   if raw:
     with car.CarParams.from_bytes(raw) as CP:
       if hkg_servo.supported(CP):
-        return hkg_servo.name(CP), hkg_servo.tables(CP, params), hkg_servo.geometry_ratio(CP)
-  return "", servo.EV6_TABLES, 1.0
+        return hkg_servo.name(CP), hkg_servo.bands(CP, params), hkg_servo.tables(CP, params), hkg_servo.geometry_ratio(CP)
+  return "", None, servo.EV6_TABLES, 1.0
 
 
 def main():
@@ -194,8 +194,8 @@ def main():
   args, _ = parser.parse_known_args()
   from openpilot.common.params import Params
   params = Params()
-  name, tables, geometry = car_tables(params)
-  path = learning.state_file(params, name)
+  name, bands, tables, geometry = car_tables(params)
+  path = learning.state_file(params, name, bands)
   if args.status:
     print(details(learning.load_state(path, tables)))
     return

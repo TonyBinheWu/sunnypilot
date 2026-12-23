@@ -1,6 +1,6 @@
 {
-  "catalogCommit": "822deafcd74b91dbed6e4e277bcc01e17ec5da2f",
-  "contentHash": "1c6d02a94ef42f392c83c877f129af35d5bbc8814e6d21bbf1a8f9a6a237af12",
+  "catalogCommit": "b59cede16ce6542c0d97d3089e70b69f69c26a47",
+  "contentHash": "18a7591800d0a9c8984b9eb437a4de1862492d7fea2ab7792bf8d0e8de64a988",
   "generatedAt": "2026-11-12T00:00:00Z",
   "locales": [
     "ko",
@@ -297,6 +297,10 @@
       "bytes": 1606,
       "hash": "26cb2384ab285e3da463602c4c5bb47a710cdb27f5e4666d5ff7c4e068ec1f42"
     },
+    "EN-HKG-speed-based-steering-torque.md": {
+      "bytes": 1571,
+      "hash": "02a15e3d8303e562a25446ba5f15f8d2d1891ae93a62b335ad8d5f2343945c9c"
+    },
     "EN-HYUNDAI-LDWS-ONLY-CAR(0).md": {
       "bytes": 1928,
       "hash": "d7f70381ebf28222a98b28dc470ceb54eb10ac3fdcfcfc448fe9c97e562e4829"
@@ -318,8 +322,8 @@
       "hash": "32b78dd37bd50fde64611695d4472bfed8781ce104695435ab150554855292c7"
     },
     "EN-Kia-taco2-steering-torque-(experimental).md": {
-      "bytes": 1543,
-      "hash": "fcf5efaab3baa32ed2a883b4c756065b21df7384529218e7fdbf0b783bfd49f5"
+      "bytes": 1411,
+      "hash": "a4dc8ea5fe68a8d8b00d835e5968a0a9933db45ceebb5c95cf32c7f8f83263f9"
     },
     "EN-LATMPC.AccelCost(120).md": {
       "bytes": 2169,
@@ -781,6 +785,10 @@
       "bytes": 1931,
       "hash": "7684d7e561765a8e0e23f7302b5773b3bb317779ce1aab5343fd64efd85be489"
     },
+    "KO-HKG-속도-구간-조향-토크.md": {
+      "bytes": 1650,
+      "hash": "7597ec3235609ef7750f1e0d4a78911af7763fe846765d73884dc07fa82a6532"
+    },
     "KO-HYUNDAI-LDWS-ONLY-CAR(0).md": {
       "bytes": 2007,
       "hash": "c6701acbd4e35b683d0107c516a8eb9f5712b457dad6d6dec6ebd9b84ebcdb81"
@@ -946,8 +954,8 @@
       "hash": "5a7c70016a6b6b0f51fc63244b8db21004f9be54c9f8c810a4165fa2f843721c"
     },
     "KO-기아-taco2-조향-토크-(실험).md": {
-      "bytes": 1577,
-      "hash": "6bf0053bc1dcc77dadf1fb9886f6cc9a1e75757c9c11517086cd002908cec3fa"
+      "bytes": 1406,
+      "hash": "b45c5e1861bf04d58ce2c785c5fcdff56bda3112f5660b2288c2a07471f6fde0"
     },
     "KO-기아-계기판에-주변-물체-표시.md": {
       "bytes": 1861,
@@ -1402,8 +1410,8 @@
       "hash": "cf252cd5e267e23e89b3ed9a3beb8339cca6e3f5708b9d9e9da208a15c8d423f"
     },
     "Settings-Catalog.md": {
-      "bytes": 115258,
-      "hash": "5c37d876fb9e3673bf57a21aaae2bfeaa31a197aa3098be9435e05e4c18f26d3"
+      "bytes": 115893,
+      "hash": "0c69d0756a485d810499c98a18d20488fe55c233ec387419437ab197d5700b85"
     },
     "ZH-ATC-自动转向控制.md": {
       "bytes": 2106,
@@ -1460,6 +1468,10 @@
     "ZH-External-HUD-Panel-Layout(0).md": {
       "bytes": 1506,
       "hash": "ba44a82c931978b58d26248f43b5afc45b14232ca23d46dbb592473cb587282f"
+    },
+    "ZH-HKG-分段转向扭矩.md": {
+      "bytes": 1519,
+      "hash": "7376628c6f478aefeb70c8ac403ba6e916ac6571a9884122b2fa3c998ffbe01e"
     },
     "ZH-LFA-按钮模式(0).md": {
       "bytes": 1191,
@@ -1553,9 +1565,13 @@
       "bytes": 1509,
       "hash": "0dc53b2c849a21bffe6f03989bd147390590e864d39a3253cc056700b8fe251f"
     },
+    "ZH-TW-HKG-分段轉向扭力.md": {
+      "bytes": 1519,
+      "hash": "5db317dec891d16adfb19355807477e82386bd377fc57b9d72fb65c574884d51"
+    },
     "ZH-TW-Kia-taco2-轉向扭力(實驗).md": {
-      "bytes": 1513,
-      "hash": "89f869f343aeaf3ea5d37553bb4bfc076294927929a56114a243e2b1d53811c3"
+      "bytes": 1378,
+      "hash": "bbf10717a8ac0cf644a7663c0a22e9ef2b0de6a16d429bf9857ce0e0e7592876"
     },
     "ZH-TW-Kia-低速入彎跟隨.md": {
       "bytes": 1397,
@@ -2686,8 +2702,8 @@
       "hash": "7397f2459c04d83fd3a76b1b900928db239dd71938ded4ba1456c283cf3fe082"
     },
     "ZH-起亚-taco2-转向扭矩(实验).md": {
-      "bytes": 1510,
-      "hash": "ab8d4d77e602e2803070174f90f9922c59b3c0d266cfecd0c7a5a90291bb1eea"
+      "bytes": 1376,
+      "hash": "ad8b43a23a197d496eb75261152a851603df40d6fbd8c1fc64b54e1457ced9e6"
     },
     "ZH-起亚低速入弯跟随.md": {
       "bytes": 1400,
@@ -2800,7 +2816,7 @@
   },
   "review": {
     "current": 30,
-    "needs_review": 144
+    "needs_review": 145
   },
   "schemaVersion": 1,
   "settings": {
@@ -5351,31 +5367,31 @@
       "locales": {
         "en": {
           "anchor": "KiaTaco2Torque",
-          "factsHash": "137b7cc82fd391b282244f0f5cd6aa269629ce369449d9b975d18948a6dbf0d7",
+          "factsHash": "05072854fb54276b81eeb6d33d514b231b0c8ba89c1278407423049eaddfbcf2",
           "page": "EN-Kia-taco2-steering-torque-(experimental).md",
           "reviewStatus": "needs_review"
         },
         "ko": {
           "anchor": "KiaTaco2Torque",
-          "factsHash": "2e2f9ad85cebf5211d9329b1f6a4976fdd324003c95dbb2db99451ca3bb874ca",
+          "factsHash": "fd4db8cb25c872d87d37447683e965c9d42cee064ff566c5d72fc126ad2978ff",
           "page": "KO-기아-taco2-조향-토크-(실험).md",
           "reviewStatus": "needs_review"
         },
         "zh": {
           "anchor": "KiaTaco2Torque",
-          "factsHash": "402feabf0cd18e3c664847be38364d4aa80218a9b0cdc109ffcf4cff013bcda1",
+          "factsHash": "7831016c0388ebc60b313c9a76f04aeeecf16d4128fea3ae4f4feadb8a28f4ea",
           "page": "ZH-起亚-taco2-转向扭矩(实验).md",
           "reviewStatus": "needs_review"
         },
         "zh-tw": {
           "anchor": "KiaTaco2Torque",
-          "factsHash": "ba5b9660d8e8a462b547b54ad31ac34401b626e1db386251c2d4ff8ee94e3d23",
+          "factsHash": "ee390e00f76f8d3f6e66cece6fb88cbfffc4f6c3bfe43590f339aa04e4bf81be",
           "page": "ZH-TW-Kia-taco2-轉向扭力(實驗).md",
           "reviewStatus": "needs_review"
         }
       },
       "reviewStatus": "needs_review",
-      "semanticHash": "84dbfec3f7e0b453bb7e6385f1736141433e0e3476457d7c080361424eb48b49"
+      "semanticHash": "4de4bc724f45c527af1b27bb6c6050eb1a812bc250f14196ab69fb128a57406d"
     },
     "KiaTurnInAssist": {
       "group": "STEER_FEEL",
@@ -7639,6 +7655,37 @@
       },
       "reviewStatus": "needs_review",
       "semanticHash": "3dcdc5b26050ba384382fe8733f365d2de9ff1bc73e56b23703f73b6dce4381b"
+    },
+    "SteerSpeedBands": {
+      "group": "STEER_TORQUE_LIMIT",
+      "locales": {
+        "en": {
+          "anchor": "SteerSpeedBands",
+          "factsHash": "5bccd4895e54922e6bafa3c06419b5071d59b63807bccd29c28dda26c5a0d7bd",
+          "page": "EN-HKG-speed-based-steering-torque.md",
+          "reviewStatus": "needs_review"
+        },
+        "ko": {
+          "anchor": "SteerSpeedBands",
+          "factsHash": "f652ef907b54129c4dd5947ec1d001715750cddf64805eee2cefda16a7fadce6",
+          "page": "KO-HKG-속도-구간-조향-토크.md",
+          "reviewStatus": "needs_review"
+        },
+        "zh": {
+          "anchor": "SteerSpeedBands",
+          "factsHash": "31262b19c934d601242e7cc89a09b225438714db936788b1f38df7a05a76a379",
+          "page": "ZH-HKG-分段转向扭矩.md",
+          "reviewStatus": "needs_review"
+        },
+        "zh-tw": {
+          "anchor": "SteerSpeedBands",
+          "factsHash": "f04357e98646836383dc005b7b7b323e5b5720ca195defb876a1f947fd2f336d",
+          "page": "ZH-TW-HKG-分段轉向扭力.md",
+          "reviewStatus": "needs_review"
+        }
+      },
+      "reviewStatus": "needs_review",
+      "semanticHash": "946562e73df82803c24cc24399254e9095a1470a9f0917fbd687d5c262fffd41"
     },
     "SunnyAutoLongitudinal": {
       "group": "DAILY_DRIVING",

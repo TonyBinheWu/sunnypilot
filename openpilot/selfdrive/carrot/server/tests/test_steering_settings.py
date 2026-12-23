@@ -46,8 +46,8 @@ def test_ev6_gets_the_servo_with_its_learning_status():
 def test_other_torque_steered_hkg_is_held_to_85():
   params = saved(CAR.KIA_SORENTO_2024)
   assert steering.summary(params)['choices']['Ev6AngleServo'] == [0, 1]
-  assert write(params, {'Ev6AngleServo': 1, 'KiaTaco2Torque': 1})
-  assert params.values['Ev6AngleServo'] == 1 and params.values['KiaTaco2Torque'] is True
+  assert write(params, {'Ev6AngleServo': 1, 'SteerSpeedBands': 1})
+  assert params.values['Ev6AngleServo'] == 1 and params.values['SteerSpeedBands'] is True
   with pytest.raises(SetupError, match='invalid_selection'):
     write(params, {'Ev6AngleServo': 2})
 
@@ -61,11 +61,11 @@ def test_other_brands_have_no_steering_settings(params):
 
 def test_angle_steered_cars_do_not_get_torque_settings():
   names = steering.describe(saved(flags=ADAS | HyundaiFlags.ANGLE_CONTROL, control='angle'))[0]
-  assert not {'Ev6AngleServo', 'Ev6ServoLearning', 'KiaTaco2Torque', 'CustomSteerMax', 'CustomSteerDeltaUp'} & set(names)
+  assert not {'Ev6AngleServo', 'Ev6ServoLearning', 'SteerSpeedBands', 'CustomSteerMax', 'CustomSteerDeltaUp'} & set(names)
   assert 'SteerActuatorDelay' in names
 
 
-@pytest.mark.parametrize('body', [{'CustomSteerMax': 500}, {'LatSmoothSec': 0}, {'Ev6ServoLearningReset': 0}, {'KiaTaco2Torque': True}, {'NNFF': 1}])
+@pytest.mark.parametrize('body', [{'CustomSteerMax': 500}, {'LatSmoothSec': 0}, {'Ev6ServoLearningReset': 0}, {'SteerSpeedBands': True}, {'NNFF': 1}])
 def test_values_outside_the_list_are_refused(body):
   with pytest.raises(SetupError, match='invalid_selection'):
     write(saved(), body)
@@ -85,3 +85,38 @@ def test_ranges_match_the_full_settings_page():
   catalog = {p['name']: p for p in json.loads((root / 'carrot_settings.json').read_text(encoding='utf-8'))['params']}
   for key, values in steering.NUMBERS.items():
     assert (values[0], values[-1]) == (catalog[key]['min'], catalog[key]['max']), key
+
+
+def bands(params, values, guard=lambda: None):
+  return steering.change_bands(params, {'values': values}, guard, lambda *row: None)
+
+
+class BandParams(Params):
+  def put(self, key, value):
+    self.values[key] = value
+
+
+def test_speed_bands_are_saved_whole_and_can_be_reset():
+  params = BandParams(CarParamsPersistent=saved().values['CarParamsPersistent'])
+  shown = steering.summary(params)['bands']
+  assert shown['speeds'] == [25, 28, 32, 35, 38, 40] and shown['values'] == shown['defaults']
+  values = {name: list(row) for name, row in shown['values'].items()}
+  values['maximum'][2] = 340
+  assert bands(params, values) and not bands(params, values)
+  assert steering.summary(params)['bands']['values']['maximum'][2] == 340
+  for bad in ({}, values | {'maximum': [500] * 6}, values | {'up': [2] * 5}, {**values, 'other': 1}, [], values | {'down': [True] * 6}):
+    with pytest.raises(SetupError, match='invalid_selection'):
+      bands(params, bad)
+  assert bands(params, None) and steering.summary(params)['bands']['values'] == shown['defaults']
+
+
+def test_speed_bands_are_for_canfd_torque_only_and_parked():
+  def refuse():
+    raise SetupError('park_required')
+  params = BandParams(CarParamsPersistent=saved().values['CarParamsPersistent'])
+  values = steering.summary(params)['bands']['values'] | {'down': (3,) * 6}
+  with pytest.raises(SetupError, match='park_required'):
+    bands(params, {name: list(row) for name, row in values.items()}, refuse)
+  for other in (saved(brand='toyota'), saved(flags=ADAS | HyundaiFlags.ANGLE_CONTROL, control='angle')):
+    with pytest.raises(SetupError, match='invalid_selection'):
+      bands(other, None)

@@ -42,7 +42,7 @@ const confirm = (message, title, confirmLabel) => window.appConfirm(message, { t
 export function installConsole(page, { navigate, toggleTheme }) {
   const media = window.matchMedia(WIDE);
   const state = { section: null, size: "small", query: "", vehicle: undefined, values: {}, library: undefined, models: null,
-    maps: undefined, country: null, steering: undefined, draft: {}, git: undefined, resources: null, checks: undefined, updating: null, busy: false };
+    maps: undefined, country: null, steering: undefined, draft: {}, bandDraft: null, bandRow: 0, git: undefined, resources: null, checks: undefined, updating: null, busy: false };
   const signatures = new Map();
   let active = false, generation = 0, controller = null, timer = null, lastVehicle = 0;
 
@@ -232,7 +232,7 @@ export function installConsole(page, { navigate, toggleTheme }) {
     const steering = state.steering, locked = !parked() || state.busy;
     if (!steering) return steering === null ? [] : [note(t("loading"))];
     if (!steering.supported) return state.vehicle?.brand ? [note(t("steeringHkg"))] : [];
-    const option = (name, id) => /^(KiaTaco2|LowSpeed|HkgPhase1|KiaTurnIn)/.test(name) || (id === 0 && name !== "CustomSteerMax") ? t(id ? "on" : "off")
+    const option = (name, id) => /^(SteerSpeed|KiaTaco2|LowSpeed|HkgPhase1|KiaTurnIn)/.test(name) || (id === 0 && name !== "CustomSteerMax") ? t(id ? "on" : "off")
       : name === "CustomSteerMax" && id ? String(id) : t(name + "_" + id);
     const row = name => {
       const current = steering.values[name], range = steering.ranges[name];
@@ -254,19 +254,54 @@ export function installConsole(page, { navigate, toggleTheme }) {
         ...(group === "servo" ? [steering.blocked && steering.values.Ev6AngleServo > 0 && note(t("servoBlocked_" + steering.blocked), "warn"),
           h("div", { class: "tc-row" }, h("span", {}, t("learnStatus"), h("small", {}, steering.learning || t("learnNone")))),
           h("div", { class: "tc-row" }, h("span", {}, t("learnReset"), h("small", {}, t("learnResetHelp"))), action(t("learnReset"), () => void resetLearning(), { disabled: locked }))] : []),
+        ...(group === "torque" && steering.bands && steering.values.SteerSpeedBands ? bandEditor(steering.bands, locked) : []),
         note(t("steerHelp_" + group))))];
+  }
+  function bandEditor(bands, locked) {
+    const values = state.bandDraft || bands.values, row = state.bandRow, last = bands.speeds.length - 1;
+    const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+    const speed = (value, i) => i === 0 ? t("bandFirst", { speed: value }) : i === last ? t("bandLast", { speed: value }) : String(value);
+    const stepper = (name, size) => {
+      const value = values[name][row], range = bands.ranges[name][row];
+      const step = (label, glyph, by) => h("button", { class: "tc-step", "aria-label": t("band_" + name) + " " + t(label), disabled: locked || stepValue(value, by, range) === value,
+        onclick: () => {
+          const next = structuredClone(values);
+          next[name][row] = stepValue(value, by, range);
+          state.bandDraft = same(next, bands.values) ? null : next;
+          render(true);
+        } }, glyph);
+      return h("div", { class: "tc-row" }, h("span", {}, t("band_" + name), h("small", {}, range.join("–"))), h("div", { class: "tc-stepper" }, step("less", "−", -size), h("output", {}, String(value)), step("more", "+", size)));
+    };
+    return [h("div", { class: "tc-setting" }, h("span", {}, t("bandTune"), h("small", {}, t("bandUnit"))),
+      segments(t("bandTune"), bands.speeds.map((value, i) => [i, speed(value, i)]), row, i => { state.bandRow = i; render(true); })),
+      stepper("maximum", 2), stepper("up", 1), stepper("down", 1),
+      h("div", { class: "tc-row" }, h("span", {}, state.bandDraft && t("bandDraft")),
+        !same(values, bands.defaults) && action(t("bandDefaults"), () => { state.bandDraft = same(bands.values, bands.defaults) ? null : structuredClone(bands.defaults); render(true); }, { disabled: locked }),
+        state.bandDraft && action(t("apply"), () => void saveBands(bands), { primary: true, disabled: locked })),
+      note(t("bandHelp"))];
   }
 
   /* ---- actions ---- */
   const parkedReason = error => ({ rollback_incomplete: "rollbackFailed", park_required: "needOff", moving: "needOff", controls_active: "needOff" }[error.message] || "saveFailed");
-  const writeSteering = body => guarded(async () => {
-    try {
-      await request("/api/vehicle/steering", { body });
-      for (const name of Object.keys(body)) delete state.draft[name];
-      toast(t("saved"), "success");
-    } catch (error) { toast(t(parkedReason(error)), "error"); }
-    await load.advanced();
-  });
+  async function saveBands(bands) {
+    if (!await confirm(t("confirmBands"), t("SteerSpeedBands"))) return;
+    const values = JSON.stringify(state.bandDraft) === JSON.stringify(bands.defaults) ? null : state.bandDraft;
+    if (await writeSteering({ values }, "/bands")) state.bandDraft = null;
+    render(true);
+  }
+  const writeSteering = async (body, path = "") => {
+    let written = false;
+    await guarded(async () => {
+      try {
+        await request("/api/vehicle/steering" + path, { body });
+        written = true;
+        for (const name of Object.keys(body)) delete state.draft[name];
+        toast(t("saved"), "success");
+      } catch (error) { toast(t(parkedReason(error)), "error"); }
+      await load.advanced();
+    });
+    return written;
+  };
   async function saveSteering(name, value, label) {
     if (await confirm(t("confirmSteering", { name: t(name), value: label }), t(name))) await writeSteering({ [name]: value });
   }
@@ -453,7 +488,7 @@ export function installConsole(page, { navigate, toggleTheme }) {
     if (!section) return;
     title.textContent = t(section);
     const inputs = { car: [v, state.values], model: [v?.offroad, state.library?.selector && { ...state.library.selector, runtime: null }, state.models?.length, state.library === null],
-      maps: [state.maps, state.country, window.getWebSettingByKey?.("vision_osm_world")], software: [v, state.values, state.git, state.updating], diagnostics: [state.resources, state.checks], advanced: [v?.offroad, v?.brand, state.steering, state.draft] }[section];
+      maps: [state.maps, state.country, window.getWebSettingByKey?.("vision_osm_world")], software: [v, state.values, state.git, state.updating], diagnostics: [state.resources, state.checks], advanced: [v?.offroad, v?.brand, state.steering, state.draft, state.bandDraft, state.bandRow] }[section];
     if (!changed("pane", [section, state.busy, document.documentElement.lang, window.LANG, inputs]) && !force) return;
     // Polling must not take the focus, search text or scroll position away.
     const focus = body.contains(document.activeElement) ? [...body.querySelectorAll("button,a,input,summary")].indexOf(document.activeElement) : -1;

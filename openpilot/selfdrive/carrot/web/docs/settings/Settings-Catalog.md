@@ -160,6 +160,7 @@ Generated from `openpilot/selfdrive/carrot_settings.json`.
 ###### 조향 제한
 
 - [\_CustomSteerMax(0)](https://github.com/ajouatom/openpilot/wiki/KO-_CustomSteerMax%280%29) — `CustomSteerMax`
+- [HKG 속도 구간 조향 토크](https://github.com/ajouatom/openpilot/wiki/KO-HKG-%EC%86%8D%EB%8F%84-%EA%B5%AC%EA%B0%84-%EC%A1%B0%ED%96%A5-%ED%86%A0%ED%81%AC) — `SteerSpeedBands`
 - [기아 taco2 조향 토크 (실험)](https://github.com/ajouatom/openpilot/wiki/KO-%EA%B8%B0%EC%95%84-taco2-%EC%A1%B0%ED%96%A5-%ED%86%A0%ED%81%AC-%28%EC%8B%A4%ED%97%98%29) — `KiaTaco2Torque`
 - [저속 요구 추종·응답 기록](https://github.com/ajouatom/openpilot/wiki/KO-%EC%A0%80%EC%86%8D-%EC%9A%94%EA%B5%AC-%EC%B6%94%EC%A2%85%C2%B7%EC%9D%91%EB%8B%B5-%EA%B8%B0%EB%A1%9D) — `LowSpeedSteerReserve`
 - [\_CustomSteerDeltaUp(0)](https://github.com/ajouatom/openpilot/wiki/KO-_CustomSteerDeltaUp%280%29) — `CustomSteerDeltaUp`
@@ -459,6 +460,7 @@ Per-setting pages generated from the current settings catalog.
 ###### Steering Limits
 
 - [\_CustomSteerMax(0)](https://github.com/ajouatom/openpilot/wiki/EN-_CustomSteerMax%280%29) — `CustomSteerMax`
+- [HKG speed-based steering torque](https://github.com/ajouatom/openpilot/wiki/EN-HKG-speed-based-steering-torque) — `SteerSpeedBands`
 - [Kia taco2 steering torque (experimental)](https://github.com/ajouatom/openpilot/wiki/EN-Kia-taco2-steering-torque-%28experimental%29) — `KiaTaco2Torque`
 - [Low-speed demand follow and response records](https://github.com/ajouatom/openpilot/wiki/EN-Low-speed-demand-follow-and-response-records) — `LowSpeedSteerReserve`
 - [\_CustomSteerDeltaUp(0)](https://github.com/ajouatom/openpilot/wiki/EN-_CustomSteerDeltaUp%280%29) — `CustomSteerDeltaUp`
@@ -758,6 +760,7 @@ Per-setting pages generated from the current settings catalog.
 ###### 转向限制
 
 - [自定义最大转向力矩(0)](https://github.com/ajouatom/openpilot/wiki/ZH-%E8%87%AA%E5%AE%9A%E4%B9%89%E6%9C%80%E5%A4%A7%E8%BD%AC%E5%90%91%E5%8A%9B%E7%9F%A9%280%29) — `CustomSteerMax`
+- [HKG 分段转向扭矩](https://github.com/ajouatom/openpilot/wiki/ZH-HKG-%E5%88%86%E6%AE%B5%E8%BD%AC%E5%90%91%E6%89%AD%E7%9F%A9) — `SteerSpeedBands`
 - [起亚 taco2 转向扭矩（实验）](https://github.com/ajouatom/openpilot/wiki/ZH-%E8%B5%B7%E4%BA%9A-taco2-%E8%BD%AC%E5%90%91%E6%89%AD%E7%9F%A9%28%E5%AE%9E%E9%AA%8C%29) — `KiaTaco2Torque`
 - [低速需求跟随与反应记录](https://github.com/ajouatom/openpilot/wiki/ZH-%E4%BD%8E%E9%80%9F%E9%9C%80%E6%B1%82%E8%B7%9F%E9%9A%8F%E4%B8%8E%E5%8F%8D%E5%BA%94%E8%AE%B0%E5%BD%95) — `LowSpeedSteerReserve`
 - [自定义转向增大斜率(0)](https://github.com/ajouatom/openpilot/wiki/ZH-%E8%87%AA%E5%AE%9A%E4%B9%89%E8%BD%AC%E5%90%91%E5%A2%9E%E5%A4%A7%E6%96%9C%E7%8E%87%280%29) — `CustomSteerDeltaUp`
@@ -1057,6 +1060,7 @@ Per-setting pages generated from the current settings catalog.
 ###### 轉向限制
 
 - [自定義最大轉向力矩(0)](https://github.com/ajouatom/openpilot/wiki/ZH-TW-%E8%87%AA%E5%AE%9A%E7%BE%A9%E6%9C%80%E5%A4%A7%E8%BD%89%E5%90%91%E5%8A%9B%E7%9F%A9%280%29) — `CustomSteerMax`
+- [HKG 分段轉向扭力](https://github.com/ajouatom/openpilot/wiki/ZH-TW-HKG-%E5%88%86%E6%AE%B5%E8%BD%89%E5%90%91%E6%89%AD%E5%8A%9B) — `SteerSpeedBands`
 - [Kia taco2 轉向扭力（實驗）](https://github.com/ajouatom/openpilot/wiki/ZH-TW-Kia-taco2-%E8%BD%89%E5%90%91%E6%89%AD%E5%8A%9B%28%E5%AF%A6%E9%A9%97%29) — `KiaTaco2Torque`
 - [低速需求跟隨與反應記錄](https://github.com/ajouatom/openpilot/wiki/ZH-TW-%E4%BD%8E%E9%80%9F%E9%9C%80%E6%B1%82%E8%B7%9F%E9%9A%A8%E8%88%87%E5%8F%8D%E6%87%89%E8%A8%98%E9%8C%84) — `LowSpeedSteerReserve`
 - [自定義轉向增大斜率(0)](https://github.com/ajouatom/openpilot/wiki/ZH-TW-%E8%87%AA%E5%AE%9A%E7%BE%A9%E8%BD%89%E5%90%91%E5%A2%9E%E5%A4%A7%E6%96%9C%E7%8E%87%280%29) — `CustomSteerDeltaUp`

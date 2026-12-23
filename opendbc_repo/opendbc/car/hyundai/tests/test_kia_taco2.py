@@ -15,7 +15,9 @@ def test_setting_is_opt_in():
   catalog = json.loads((root / 'selfdrive/carrot_settings.json').read_text(encoding='utf-8'))
   setting, = [p for p in catalog['params'] if p['name'] == 'KiaTaco2Torque']
   assert setting['default'] == 0 and setting['control'] == 'toggle' and setting['risk'] == 'high'
-  assert json.dumps(catalog['menu']).count('KiaTaco2Torque') == 1
+  assert json.dumps(catalog['menu']).count('KiaTaco2Torque') == json.dumps(catalog['menu']).count('SteerSpeedBands') == 1
+  bands, = [p for p in catalog['params'] if p['name'] == 'SteerSpeedBands']
+  assert bands['default'] == 1 and '{"SteerSpeedBands", {PERSISTENT, BOOL, "1"}}' in (root / 'common/params_keys.h').read_text(encoding='utf-8')
   assert '{"KiaTaco2Torque", {PERSISTENT, BOOL, "0"}}' in (root / 'common/params_keys.h').read_text(encoding='utf-8')
 
 
@@ -35,7 +37,7 @@ def test_registered_platform(model):
     low = kia_taco2.profile(cp, 10.999)
     high = kia_taco2.profile(cp, 11.)
     if cp.flags & HyundaiFlags.CANFD:
-      assert low == (330, 10, 10) and high == (330, 2, 3)
+      assert low == (330, 2, 10) and high == (330, 2, 3)
       assert [kia_taco2.profile(cp, v).maximum for v in (0., 7., 8., 9., 10.)] == [384, 384, 370, 357, 343]
     else:
       assert low == high
@@ -60,7 +62,7 @@ def test_reject_invalid(field, value):
 def camera(monkeypatch, model, reserve=False):
   cp = params(model, HyundaiFlags.CANFD_HDA2 | HyundaiFlags.CAMERA_SCC)
   controller, cs, cc, settings = torque_fixture(monkeypatch, enabled=reserve, cp=cp)
-  settings['KiaTaco2Torque'] = 1
+  settings['SteerSpeedBands'] = 1
   return controller, cs, cc, settings
 
 
@@ -78,7 +80,7 @@ def test_canfd_scale_slew_and_ceiling(monkeypatch, model, sign, reserve):
     return sign * out.torqueOutputCan
 
   assert [command() for _ in range(100)] == [min(192, 2*i) for i in range(1, 101)]
-  settings['KiaTaco2Torque'] = 0  # no live switch
+  settings['SteerSpeedBands'] = 0  # no live switch
   cs.out.vEgoRaw = 11.
   assert [command() for _ in range(10)] == [max(165, 192-3*i) for i in range(1, 11)]
   cs.out.vEgoRaw = 7.
@@ -109,7 +111,7 @@ def test_old_params_build_preserves_camera_mapping(monkeypatch):
   get_bool = params.get_bool
 
   def old_get_bool(key):
-    if key == "KiaTaco2Torque":
+    if key == "SteerSpeedBands":
       raise carcontroller.UnknownKeyName(key)
     return get_bool(key)
 
@@ -130,3 +132,47 @@ def test_adas_keeps_request_cut_and_rise(monkeypatch):
     assert out.torqueOutputCan == min(2*(i+1), 384)
     requests.append(bool(data[6] & 0x10))
   assert requests == ([True]*89 + [False]*2)*2 + [True]*18
+
+
+def tune(**rows):
+  return json.dumps(kia_taco2.DEFAULT_TUNE._asdict() | rows)
+
+
+def test_saved_values_are_used_per_speed_and_odd_ones_are_not():
+  cp = params(CAR.KIA_EV6)
+  assert kia_taco2.parse(tune()) == kia_taco2.DEFAULT_TUNE
+  custom = kia_taco2.parse(tune(maximum=[300, 290, 280, 270, 260, 200], up=[4, 3, 2, 1, 1, 1], down=[9, 8, 7, 6, 5, 4]))
+  assert kia_taco2.profile(cp, 0., custom) == (300, 4, 9)
+  assert kia_taco2.profile(cp, (28 + 32) / 2 / 3.6, custom) == (285, 3, 8)
+  assert kia_taco2.profile(cp, 30., custom) == (200, 1, 4)
+  for bad in (None, '', '{', '[]', tune(maximum=[385] * 6), tune(maximum=[384] * 5), tune(up=[2, 2, 2, 2, 2, 3]), tune(down=[2] * 6), tune(up=[True] * 6)):
+    assert kia_taco2.parse(bad) == kia_taco2.DEFAULT_TUNE
+
+
+@pytest.mark.parametrize('sign', [-1, 1])
+def test_switch_and_values_reach_the_ev6_on_the_adas_ecu(monkeypatch, sign):
+  def last(**changes):
+    ctrl, cs, cc, settings = ev6_adas_controller(monkeypatch)
+    settings.update(changes)
+    cs.out.vEgoRaw, cc.actuators.torque = 5., sign
+    trace = [sign * step(ctrl, cs, cc)[0].torqueOutputCan for _ in range(220)]
+    cc.actuators.torque = 0.
+    return trace[0], trace[-1], trace[-1] - sign * step(ctrl, cs, cc)[0].torqueOutputCan
+  assert last(SteerSpeedBands=0) == (2, 270, 3)
+  assert last() == (2, 384, 10)
+  assert last(SteerSpeedBandValues=tune(maximum=[300] * 6, up=[1] * 6, down=[5] * 6)) == (1, 220, 5)
+  assert last(CustomSteerMax=200) == (2, 200, 10)
+
+
+def test_fast_rise_needs_a_calm_wheel_at_low_speed():
+  rise = kia_taco2.PandaRise()
+  cs = structs.CarState(steeringTorque=20., wheelSpeeds={k: 5. for k in ('fl', 'fr', 'rl', 'rr')})
+  assert [rise.update(cs) for _ in range(20)] == [2] * 19 + [4]
+  for speed, expected in ((34 / 3.6, 3), (39.5 / 3.6, 2), (0.2, 2)):
+    cs.wheelSpeeds = {k: speed for k in ('fl', 'fr', 'rl', 'rr')}
+    assert rise.update(cs) == expected
+  cs.wheelSpeeds = {k: 5. for k in ('fl', 'fr', 'rl', 'rr')}
+  cs.steeringTorque = 180.
+  assert rise.update(cs) == 2
+  cs.steeringTorque = 0.
+  assert rise.update(cs) == 2

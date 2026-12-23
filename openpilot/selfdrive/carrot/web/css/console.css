@@ -104,6 +104,7 @@
 .tc-segment[aria-checked=true] { background: var(--tc-raised); color: var(--tc-text) !important; box-shadow: 0 1px 3px rgb(0 0 0 / .18); }
 .tc .tc-group { margin: 10px 4px 0; font-size: 18px; font-weight: 600; }
 .tc-setting { display: grid; gap: 8px; padding: 10px 0 12px; }
+.tc-setting small { display: block; font-size: 14px; color: var(--tc-muted); }
 .tc-setting + .tc-setting, .tc-row + .tc-setting, .tc-setting + .tc-row { border-top: 1px solid var(--tc-line); }
 .tc-stepper { flex: none; display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 6px; }
 .tc-stepper output { min-width: 44px; text-align: center; font-weight: 500; font-variant-numeric: tabular-nums; }

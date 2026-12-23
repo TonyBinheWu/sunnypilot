@@ -104,6 +104,7 @@ def ev6_adas_controller(monkeypatch, enabled=False):
   cp.lateralTuning.init('torque')
   controller, cs, cc, settings = torque_fixture(monkeypatch, enabled=enabled, cp=cp)
   cs.cam_0x362 = cs.cam_0x2a4 = None
+  settings['SteerSpeedBands'] = 1
   return controller, cs, cc, settings
 
 
@@ -143,7 +144,7 @@ def test_ev6_adas_speed_boundary_and_driver_withdrawal(monkeypatch, sign, reserv
   assert [command() for _ in range(27)] == list(range(332, 385, 2))
   cs.out.steeringPressed = True
   cs.out.steeringTorque = -1000 * sign
-  assert [command() for _ in range(130)] == [max(0, 384 - 3 * n) for n in range(1, 131)]
+  assert [command() for _ in range(130)] == [max(0, 384 - 10 * n) for n in range(1, 131)]
   cs.out.steeringPressed, cs.out.steeringTorque = False, 0
   settings['CustomSteerMax'] = 150
   assert [command() for _ in range(200)][-1] == 150
