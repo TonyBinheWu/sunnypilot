@@ -13,6 +13,7 @@ import {describeSignal,signalBadge} from './signal_badge.js';
 import {visionPresentation,cockpitTelemetryStale} from '../../../../cockpit/presentation.js';
 import {createSpeedZoom,sceneSpeedKph} from '../../../../cockpit/speed_zoom.js';
 import {createViewOrbit,orbitCamera} from '../../../../cockpit/view_orbit.js';
+import {createRearFraming} from '../../../../cockpit/rear_framing.js';
 import {cockpitTraffic} from '../../../../cockpit/traffic.js';
 import {vehicleLamps} from '../../../../cockpit/vehicle_lamps.js';
 import {bevProjection} from "./bev_annotations.js";
@@ -151,6 +152,7 @@ export function createTeslaView(doc,target) {
   let imageSignature=null;
   const perceptionScene=createPerceptionScene(target),meter=createRenderMeter();
   const speedZoom=createSpeedZoom();
+  const rearFraming=createRearFraming();
   const orbit=createViewOrbit(cockpitFrame ? 20 : 25);
   const parkingView=createParkingView();
   const vehicleParking=vehicleParkingSource(target);
@@ -489,7 +491,7 @@ export function createTeslaView(doc,target) {
       const bottomFraction=Math.min(.40,Math.max(inset,obstruction)/Math.max(1,vh));
       const signature=`${JSON.stringify(scene.signals)}:${occ.revision}:${occ.status}:${tracks.length?Math.floor(now()/40):0}:${w}:${h}:${skin.id}:${skin.paint}:${night}:${stamp}:${rs}:${!!scene.model}:${!!scene.radar}:${map.revision}:${scene.vision?.revision}:${scene.road?.revision}:${vision.status}:${road.status}:${settings.vision_rainbow_lane}:${isBev}:${bev.range}:${settings.vision_bev_grid}:${settings.vision_bev_details}:${bev.revision}:${zoomEnabled?zoom.progress.toFixed(3):'manual'}:${orbit.pose.yaw}:${orbit.pose.pitch}:${orbit.zoom}:${lamps.brake}:${lamps.left}:${lamps.right}:${lamps.frontLeft}:${lamps.frontRight}:${lamps.lowBeam}:${lamps.highBeam}:${lamps.tail}:${displayData.measuredRoadWheelDeg}:${parking.overhead}:${parking.vertical}:${bottomFraction}:${parking.yaw}:${paint.revision}:${vehicleFrame?.frame}:${lot.status}:${attitude?.roll}:${attitude?.pitch}`;
       mapCredit.hidden=isBev||!scene.model||!scene.mapLines?.length||parking.overhead||parking.spin;
-      const rearPoints=tracks.filter(o=>o.rearRadar);
+      const rearPoints=rearFraming(tracks,now());
       const drivingCamera=orbitCamera({...zoom.camera,skinScale:skin.scale},orbit.pose,orbit.zoom);
       if(rearPoints.length)Object.assign(drivingCamera,{rearPoints,roadOverview:true});
       const cameraView=parking.spin?{...drivingCamera,yaw:parking.yaw,pitch:28,distance:9,bottomFraction}:parking.overhead?{...drivingCamera,...PARKING_VIEW,pitch:parking.vertical?82:PARKING_VIEW.pitch,parkingPoints:scene.parking.flatMap(s=>s.corners),bottomFraction}:drivingCamera;

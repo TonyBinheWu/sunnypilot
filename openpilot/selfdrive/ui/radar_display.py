@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from math import isfinite
 import time
 
-from opendbc.car.hyundai.rear_scan import is_rear_scan
+from opendbc.car.hyundai.rear_scan import is_rear_display
 
 
 DISPLAY_MAX_AGE_S = 0.2
@@ -71,7 +71,7 @@ def select_radar_display_points(sm, show_radar_info, *, now=None, started_frame=
   try:
     # Kia appends its sector estimates to a display-only copy. Keep the
     # normal front lead groups, even when the copy exceeds the ARS limit.
-    if data.displayPoints and is_rear_scan(data.displayPoints[-1]):
+    if data.displayPoints and is_rear_display(data.displayPoints[-1]):
       return None
     if any(data.errors.to_dict().values()) or len(data.displayPoints) > DISPLAY_MAX_POINTS:
       return ()

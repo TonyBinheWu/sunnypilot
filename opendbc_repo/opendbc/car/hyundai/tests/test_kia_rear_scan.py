@@ -8,7 +8,7 @@ from opendbc.can import CANPacker, CANParser
 from opendbc.can.parser import get_raw_value
 from opendbc.car import structs
 from opendbc.car.hyundai import hyundaicanfd as hkg
-from opendbc.car.hyundai.rear_scan import MS, OFFSETS, RearScanTracker
+from opendbc.car.hyundai.rear_scan import MS, OFFSETS, RearScanTracker, is_rear_scan, is_surround
 from opendbc.car.hyundai.tests.test_hda2_raw_radar import make_radar
 from opendbc.car.hyundai.values import CAR, HyundaiFlags, kia_hda2
 
@@ -35,11 +35,16 @@ def cycle(i, slot=9, *, raw=240, sides=(0, 1), bcw=0x41, acan=0, ecan=1, lone=Fa
   return START + i * 50 * MS, frames
 
 
-def points(tracker, batch, *, speed=12., **kwargs):
+def display_points(tracker, batch, *, speed=12., **kwargs):
   tracker.update([batch])
   ret = structs.RadarData(**kwargs)
   tracker.publish(ret, speed)
   return list(ret.displayPoints)
+
+
+def points(tracker, batch, **kwargs):
+  # The two side slots shared with the factory cluster. Vehicles behind are checked separately below.
+  return [p for p in display_points(tracker, batch, **kwargs) if not is_surround(p)]
 
 
 def object_frame(counter, identity, x, y, vx, *, address=0x279, bus=0):
@@ -355,3 +360,82 @@ def test_adas_existing_frame_only(car):
   cp.flags |= HyundaiFlags.CANFD_HDA2
   cp.carFingerprint = CAR.HYUNDAI_IONIQ_5
   assert not kia_hda2(cp)
+
+
+def surround(tracker, i, *objects, speed=20., bus=0, ts=None, **kwargs):
+  """One cycle of the object list without any blind-spot message."""
+  frames = [object_frame(i, *(objects[j] if j < len(objects) else (0, 0., 0., 0.)), address=0x279 + j, bus=bus) for j in range(15)]
+  for j in range(len(objects), 15):  # empty slots
+    frames[j] = frame(0x279 + j, bytearray((i % 256 << 16 | 0x7ff << 64).to_bytes(24, 'little')), bus)
+  ret = display_points(tracker, (START + (i if ts is None else ts) * 50 * MS, frames), speed=speed, **kwargs)
+  return {p.trackId: p for p in ret if is_surround(p)}
+
+
+@pytest.mark.parametrize('ev6', [True, False])
+def test_every_vehicle_behind_is_shown_without_a_blind_spot_warning(ev6):
+  tracker = RearScanTracker(0, 1, ev6=ev6, object_list=True)
+  for i in range(5):
+    shown = surround(tracker, i, (4, -9., -.3, 1.), (4, -21., 3.1, 0.), (7, -14., -3.6, -2.), (8, 12., 0., 0.), (9, -45., 0., 0.))
+  assert len(shown) == 3 and min(shown) >= 2100
+  assert sorted((round(p.dRel, 1), round(p.yRel, 1)) for p in shown.values()) == [(-21., 3.4), (-14., -3.3), (-9., 0.)]
+  assert all(p.measured and not is_rear_scan(p) for p in shown.values())
+
+
+def test_vehicles_behind_never_reach_the_control_points():
+  tracker = RearScanTracker(0, 1, ev6=True)
+  tracker.update([(START, [object_frame(0, 4, -9., 0., 1.)])])
+  result = structs.RadarData(points=[dict(trackId=32, dRel=18., measured=True)])
+  tracker.publish(result, 20.)
+  assert [p.trackId for p in result.points] == [32]
+  assert [p.trackId for p in result.displayPoints] == [32, 2100]
+
+
+def test_only_vehicles_are_shown_and_waiting_ones_stay():
+  tracker = RearScanTracker(0, 1, ev6=True)
+  rail, car, oncoming = (3, -8., 5., -20.), (4, -9., 0., 0.), (5, -12., 6., -40.)
+  number, = surround(tracker, 0, rail, car, oncoming)
+  for i in range(1, 100):
+    assert list(surround(tracker, i, (3, -8., 5., 0.), car, speed=0.)) == [number]
+  fresh = RearScanTracker(0, 1, ev6=True)
+  assert not surround(fresh, 0, car, speed=0.)  # standing since the start: cannot be told from a wall
+
+
+def test_reused_radar_ids_are_different_vehicles():
+  tracker = RearScanTracker(0, 1, ev6=True)
+  first = {round(p.dRel): n for n, p in surround(tracker, 0, (5, -10., 3., 2.), (5, -28., -3., 0.)).items()}
+  second = {round(p.dRel): n for n, p in surround(tracker, 1, (5, -28., -3., 0.), (5, -9.9, 3., 2.)).items()}
+  assert first == second and len(set(first.values())) == 2
+  assert not set(surround(tracker, 2, (5, -18., 0., 0.))) & set(first.values())
+
+
+def test_vehicles_behind_end_with_their_data():
+  tracker = RearScanTracker(0, 1, ev6=True)
+  car = (4, -9., 0., 1.)
+  assert surround(tracker, 0, car)
+  assert not surround(tracker, 1, car, errors={'canError': True})
+  assert surround(tracker, 2, car)
+  tracker.update([])
+  result = structs.RadarData()
+  tracker.publish(result, 20.)
+  assert not result.hasDisplayData
+  a, data, bus = object_frame(3, *car)
+  for bad in ((a, data[:-1] + bytes([data[-1] ^ 1]), bus), (a, data, 1), (a, data[:8], bus)):
+    assert not display_points(tracker, (START + 200 * MS, [bad]))
+    tracker.clear()
+
+
+def test_unconfirmed_layout_is_not_used_on_other_cars():
+  tracker = RearScanTracker(0, 1, object_list=True)
+  for i in range(4):
+    assert not display_points(tracker, (START + i * 50 * MS, [object_frame(i, 4, -9., 0., 1., address=0x280)]))
+  tracker = RearScanTracker(0, 1)  # platform without the object list
+  assert not surround(tracker, 0, (4, -9., 0., 1.))
+
+
+def test_side_target_and_the_same_object_behind_are_one_vehicle():
+  tracker = RearScanTracker(0, 1, ev6=True)
+  t, batch = cycle(0)
+  batch.extend([object_frame(0, 12, -8.3, 3.2, 2.5), object_frame(0, 18, -12.8, 0., .1, address=0x27a)])
+  shown = display_points(tracker, (t, batch), speed=20.)
+  assert [is_surround(p) for p in shown] == [False, True]
+  assert shown[1].dRel == pytest.approx(-12.8)

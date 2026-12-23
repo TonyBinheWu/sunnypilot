@@ -308,3 +308,13 @@ def test_ev6_adrv_keeps_all_four_corner_targets_when_camera_sees_riders():
                    'LR': (8., 3., 'box'), 'RR': (9., 3., 'box')}
   assert not scene_slots(msg, None, None, None, NOW, BOOT, adrv_only=True)
   assert scene_slots(msg, tracks, None, None, NOW, BOOT)['LF'][2] == 'motorcycle'
+
+
+def test_vehicles_directly_behind_are_not_sent_to_the_factory_cluster():
+  from opendbc.car import structs
+  from openpilot.selfdrive.ui.driving_intent import corner_observations
+  data = structs.RadarData(hasDisplayData=True, displayPoints=[
+    structs.RadarData.RadarPoint(radarSource='corner430', trackId=2100, dRel=-9., yRel=.2, measured=True),
+    structs.RadarData.RadarPoint(radarSource='corner430', trackId=2101, dRel=-7., yRel=3.4, measured=True)])
+  assert len(corner_observations(data, NOW * 1e-9)[0]) == 2
+  assert corner_observations(data, NOW * 1e-9, include_scans=False)[0] == ()

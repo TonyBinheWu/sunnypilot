@@ -137,8 +137,11 @@ def rear_points(car, radar, corners=()):
   return tuple(points)
 
 
+REAR_FRAMING = 10  # m. A distant follower is drawn when in view, without moving the camera back for it.
+
+
 def rear_setback(rear):
-  return max((max(10, abs(x) * 2) - z for z, x in rear), default=0)
+  return max((max(10, abs(x) * 2) - z for z, x in rear if z >= -REAR_FRAMING), default=0)
 
 
 class ChaseFraming:

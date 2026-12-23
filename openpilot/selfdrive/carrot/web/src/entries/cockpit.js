@@ -14,6 +14,7 @@ import {cockpitPerceptionReport,modelPerceptionSource} from '../features/cockpit
 import {installCockpitDialogHeaders,closeEmbeddedDialog} from '../features/cockpit/interactions.js';
 import {nightAppearance,readAppearance,setCockpitTextScale,tireLabels} from '../features/cockpit/appearance.js';
 import {createKiaRenderer} from '../features/cockpit/kia_cluster.js';
+import {createRearFraming} from '../features/cockpit/rear_framing.js';
 import {signalIndicators} from '../features/drive/contents/vision/hud/traffic_signal.js';
 import {createLaneChangePath} from '../features/drive/contents/vision/lane_change_path.js';
 import {cockpitTraffic} from '../features/cockpit/traffic.js';
@@ -36,6 +37,7 @@ const accessories=createCockpitAccessories(document);
 let paused=false;
 const sceneActivity=createCockpitSceneActivity();
 const kiaRenderer=createKiaRenderer(document);
+const rearFraming=createRearFraming();
 // Let the selected model and essential page bootstrap go first.
 window.addEventListener('load',()=>{void preloadShowroom();},{once:true});
 let preview3d=null,previewOwner=null;
@@ -896,7 +898,7 @@ function render(){
   }}
   preview.signals=signalIndicators(intent);
   preview.displayPath=previewPath(camera?null:preview.model);
-  const rearPoints=preview.tracks.filter(o=>o.rearRadar);
+  const rearPoints=rearFraming(preview.tracks,at);
   const previewCamera=camera||(rearPoints.length?{roadOverview:true,rearPoints}:null);
   const rendered=!!preview3d?.render(w,h,preview,{night,view:previewCamera,skin,lamps});
   c.hidden=rendered;

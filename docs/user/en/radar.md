@@ -74,6 +74,8 @@ Select inversion only after confirming a left/right mismatch between video and r
 
 On Kia CAN-FD HDA II, **Show nearby objects on the Kia cluster** is on by default. Even with `EnableCornerRadar=0`, it automatically listens for supported corner radar signals for display only. Rear returns require same-side blind-spot confirmation. The cluster needs a compatible display path managed by openpilot. Stock SCC retains its own output. To opt out, switch off nearby objects before the next drive. Existing control settings are preserved.
 
+On the EV6, EV6 facelift, EV9 and Sorento 2024 with HDA II, the dynamic 3D view also shows every moving vehicle up to 26 m behind, including directly behind, without a blind-spot warning. It comes from the corner radars' object list and is display only: following, steering, lane changes and the factory cluster do not use it. A vehicle that has not moved since startup is not shown. An empty view does not mean the area behind is clear.
+
 | `EnableCornerRadar` | Meaning |
 |---:|---|
 | `0` | Disabled |

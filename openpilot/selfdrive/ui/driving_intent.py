@@ -3,7 +3,7 @@
 from math import isfinite
 from struct import pack, unpack
 
-from opendbc.car.hyundai.rear_scan import is_rear_scan
+from opendbc.car.hyundai.rear_scan import is_rear_display
 from openpilot.common.forced_offroad import fresh
 from openpilot.common.lane_change_notice import TITLES, direction_name, notice_state
 from openpilot.selfdrive.car.cruise import V_CRUISE_MAX, V_CRUISE_UNSET
@@ -122,7 +122,7 @@ def corner_observations(data, now, *, sources=('corner235', 'corner180', 'corner
   left = right = False
   for point in data.displayPoints if data.hasDisplayData else data.points:
     source = str(point.radarSource)
-    if not point.measured or source not in sources or (not include_scans and is_rear_scan(point)):
+    if not point.measured or source not in sources or (not include_scans and is_rear_display(point)):
       continue
     if source != 'corner430' and data.cornerScanMonoTime and not 0 <= now - data.cornerScanMonoTime / 1e9 < .5:
       continue

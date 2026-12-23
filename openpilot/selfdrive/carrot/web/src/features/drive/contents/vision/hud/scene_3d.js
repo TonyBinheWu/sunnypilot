@@ -312,7 +312,9 @@ export function createDrivingScene3D(doc,target,{onChange=()=>{},scenery=null,lo
       if(mapShown)palette=outdoors;
       mapRendered=mapPainted=mapNow;mapGap=quality==='low'?50:33;
       // At speed look further down on the road, the way a navigation view does. Standing still keeps the normal view.
-      const raise=mapShown?clamp(surroundings.speed/9,0,1):0;
+      // A vehicle behind already opens the view.
+      const behind=(view?.rearPoints||[]).reduce((n,o)=>Math.max(n,-o.x),0);
+      const raise=mapShown?clamp(surroundings.speed/9,0,1)*(1-clamp(behind/9,0,1)):0;
       mapRaise+=(raise-mapRaise)*(1-Math.exp(-clamp((mapNow-mapRaiseAt)/1000,0,.3)/.9));mapRaiseAt=mapNow;
       if(mapRaise>.002&&!view?.parking&&!view?.parkOrbit)view={...view,pitch:(finite(view?.pitch)?view.pitch:25)+9*mapRaise,distance:(finite(view?.distance)?view.distance:9)*(1+.55*mapRaise)};
       credit.update(mapShown);

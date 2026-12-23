@@ -23,11 +23,27 @@ OBJECT_AGE = 200 * MS
 OBJECT_HOLD = 1000 * MS
 STOPPED_CONFIRM = 300 * MS
 STOPPED_SPEED = 2.0  # m/s
+# Every vehicle behind, from all slots of the same list (andy741217 angle-servo 4dcf38c50).
+# These IDs are for scenes only. The factory cluster keeps its two side slots above.
+SURROUND_ADDRS = range(0x279, 0x288)
+SURROUND_FIRST_ID, SURROUND_LAST_ID = 2100, 9999
+SURROUND_X = (-30., -1.)      # m from the front bumper to the centre of the object
+SURROUND_Y = 13.
+SURROUND_Y_OFFSET = .3        # puts followers at 0 and both adjacent lanes at the same distance
+SURROUND_MOVING = 1.5         # m/s over ground. Guard rails and signs never reach it.
 REAR_DISPLAY_LIMIT = 24.8  # ADRV rear raw codes 249 and 250 do not locate an object.
 
 
 def is_rear_scan(point):
   return str(point.radarSource) == "corner430" and point.trackId in SCAN_IDS
+
+
+def is_surround(point):
+  return str(point.radarSource) == "corner430" and SURROUND_FIRST_ID <= point.trackId <= SURROUND_LAST_ID
+
+
+def is_rear_display(point):
+  return is_rear_scan(point) or is_surround(point)
 
 
 def _valid(address, data, size):
@@ -207,6 +223,62 @@ class _Side:
                                         aRel=math.nan, yvRel=math.nan)
 
 
+@dataclass
+class SurroundTrack:
+  target: RearObject
+  vehicle: bool
+
+
+class SurroundTracker:
+  """Vehicles directly behind and in the lanes beside them. Display only."""
+  def __init__(self):
+    self.slots = {}
+    self.tracks = {}
+    self.next_id = SURROUND_FIRST_ID
+
+  def observe(self, address, data, stamp):
+    if _valid(address, data, 24):
+      previous = self.slots.get(address)
+      if previous is None or previous[0] != data[2]:
+        self.slots[address] = data[2], _decode_object(data, stamp)
+    else:
+      self.slots.pop(address, None)
+
+  def _number(self):
+    number = self.next_id
+    while number in self.tracks:
+      number = SURROUND_FIRST_ID if number >= SURROUND_LAST_ID else number + 1
+    self.next_id = SURROUND_FIRST_ID if number >= SURROUND_LAST_ID else number + 1
+    return number
+
+  def update(self, now, speed):
+    """{track id: object}. The radar reuses its own IDs, also within one cycle."""
+    objects = [obj for _, obj in self.slots.values() if obj is not None and 0 <= now - obj.stamp < OBJECT_AGE
+               and SURROUND_X[0] < obj.x < SURROUND_X[1] and abs(obj.y) < SURROUND_Y]
+    old = {number: track for number, track in self.tracks.items() if 0 <= now - track.target.stamp < 2 * OBJECT_AGE}
+    self.tracks = old
+    tracks = {}
+    for obj in objects:
+      best = None
+      for number, track in old.items():
+        last = track.target
+        miss = math.hypot(last.x + last.vx * (obj.stamp - last.stamp) * 1e-9 - obj.x, last.y - obj.y)
+        if last.identity == obj.identity and number not in tracks and miss < 2. and (best is None or miss < best[0]):
+          best = miss, number
+      number = self._number() if best is None else best[1]
+      # A car that was seen moving stays one while everybody waits at a red light.
+      tracks[number] = SurroundTrack(obj, abs(speed + obj.vx) > SURROUND_MOVING or (best is not None and old[number].vehicle))
+    self.tracks = tracks
+    # Oncoming traffic that has already passed is not coming from behind.
+    shown = sorted(((n, t.target) for n, t in tracks.items() if t.vehicle and speed + t.target.vx > -SURROUND_MOVING),
+                   key=lambda item: -item[1].x)
+    result = {}
+    for number, obj in shown:
+      if not any(abs(obj.x - other.x) < 3. and abs(obj.y - other.y) < 1.2 for other in result.values()):
+        result[number] = obj
+    return result
+
+
 class RearScanTracker:
   def __init__(self, acan, ecan, *, ev6=False, object_list=False):
     self.acan, self.ecan = acan, ecan
@@ -215,6 +287,7 @@ class RearScanTracker:
     self.clear()
 
   def clear(self):
+    self.surround = SurroundTracker()
     self.sides = [_Side(), _Side()]
     self.bcw = [0, 0]
     self.bcw_flags = (None, None)
@@ -269,8 +342,10 @@ class RearScanTracker:
             self.sides[side].observe(t, index, data, self.bcw[side], self.ev6)
           else:
             self.sides[side] = _Side()
-        elif self.object_list and bus == self.acan and address in EV6_OBJECT_ADDRS:
-          self._update_objects(address, data, t)
+        elif self.object_list and bus == self.acan and address in SURROUND_ADDRS:
+          self.surround.observe(address, data, t)
+          if address in EV6_OBJECT_ADDRS:
+            self._update_objects(address, data, t)
 
   def _object_point(self, side, speed):
     now = self.last
@@ -320,19 +395,33 @@ class RearScanTracker:
                                         dRel=obj.x, yRel=obj.y, vRel=obj.vx, vLead=speed + obj.vx,
                                         aRel=math.nan, yvRel=math.nan)
 
+  def _surround_points(self, speed, scans):
+    if not self.object_list:
+      return []
+    objects = self.surround.update(self.last, speed)
+    if not self.ev6 and not (self.object_scan and all(0 <= self.last - stamp < OBJECT_AGE for stamp, _, _ in self.object_scan)):
+      return []  # the layout has not been confirmed on this car
+    points = []
+    for number, obj in objects.items():
+      y = obj.y + SURROUND_Y_OFFSET
+      if not any(abs(obj.x - p.dRel) < 2.5 and abs(y - p.yRel) < 1.5 for p in scans):
+        points.append(structs.RadarData.RadarPoint(trackId=number, radarSource='corner430', measured=True,
+                                                   dRel=obj.x, yRel=y, vRel=obj.vx, vLead=speed + obj.vx,
+                                                   aRel=math.nan, yvRel=math.nan))
+    return points
+
   def publish(self, result, speed):
     if any(result.errors.to_dict().values()):
       self.clear()
       return
-    if not self.bcw_time:
-      return
     scans = []
-    for i, side in enumerate(self.sides):
+    for i, side in enumerate(self.sides if self.bcw_time else ()):
       obj = self._object_point(i, speed) if self.object_list else None
       point = obj if obj is not None else side.point(self.last, i, speed)
       if point is not None:
         scans.append(point)
-    if not scans:
+    behind = self._surround_points(speed, scans)
+    if not scans and not behind:
       return
     stamp = result.cornerScanMonoTime
     native_fresh = (not result.hasCornerScanClock and not stamp) or (stamp > 0 and 0 <= self.last - stamp <= SCAN_AGE)
@@ -348,6 +437,6 @@ class RearScanTracker:
             continue
           scans.remove(match)
       points.append(p)
-    if scans:
-      result.displayPoints = points + scans
+    if scans or behind:
+      result.displayPoints = points + scans + behind
       result.hasDisplayData = True

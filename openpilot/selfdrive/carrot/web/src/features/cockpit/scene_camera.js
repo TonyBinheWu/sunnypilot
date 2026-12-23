@@ -15,7 +15,9 @@ export function sceneCamera(width,height,view={}){
  const magnification=orbit&&finite(view.parkZoom)?clamp(view.parkZoom,.65,1.8):1;
  // At high magnification keep the front wheel above the Live View button.
  const lift=.025*Math.max(0,magnification-1);
- const pivot=[0,0,.78*scale[2]],anchor=framed ? .72-(.26+lift)*orbit : view?.parking===true ? .62 : clamp((finite(view?.anchorY)?view.anchorY:.80)-.20,.56,.65);
+ // Vehicles behind need room below the car: move it up and look down more steeply, instead of far away.
+ const depth0=(view?.rearPoints||[]).reduce((n,o)=>o.rearRadar&&o.x<0&&o.x>=-26?Math.max(n,-o.x):n,0),open=overview?clamp(depth0/9,0,1)*(1-orbit):0;
+ const pivot=[0,0,.78*scale[2]],anchor=framed ? .72-.18*open-(.26+lift)*orbit : view?.parking===true ? .62 : clamp((finite(view?.anchorY)?view.anchorY:.80)-.20,.56,.65);
  // Preserve space for both touch columns on narrow split screens.
  // A full-width panel can use more of its height than a split pane.
  const parkedZoom=Math.min(1.42,Math.max(1,aspect)*.98,1.30+Math.max(0,aspect-1.65)*.28);
@@ -25,7 +27,7 @@ export function sceneCamera(width,height,view={}){
  // Frame the vanishing point at one third of the usable height. A portrait
  // screen needs a higher camera elevation for the same composition.
  const referencePitch=(Math.atan(.36*tan)+centreAngle)*180/Math.PI;
- const drivingPitch=clamp(framed&&requestedPitch<80?referencePitch+requestedPitch-25:requestedPitch,12,view?.parking===true?82:60)*Math.PI/180;
+ const drivingPitch=clamp(framed&&requestedPitch<80?referencePitch+requestedPitch-25+20*open:requestedPitch,12,view?.parking===true?82:60)*Math.PI/180;
  const parkPitch=finite(view?.parkPitch)?clamp(view.parkPitch,16,71):16;
  const pitch=orbit?((1-orbit)*Math.asin((start.position[2]-start.pivot[2])/start.range)+orbit*parkPitch*Math.PI/180):drivingPitch;
  const theta=pitch-centreAngle;
@@ -35,9 +37,6 @@ export function sceneCamera(width,height,view={}){
  let range=clamp(finite(view?.distance)?view.distance:9,5,26)*(overview?1.38:framed?1:.80),position;
  // Correct the off-axis depth of the pivot as the screen rotates.
  if(framed)range*=Math.max(1,scale[0],.85*scale[2])/Math.cos(centreAngle);
- if(view?.rearPoints)for(const o of view.rearPoints){
-   if(o.rearRadar&&o.x<0&&o.x>=-26)range=Math.max(range,10-o.x);
- }
  if(orbit){
    const parkedRange=8.35*Math.max(scale[0],scale[1],scale[2]*.78);
    // Interpolate inverse distance so apparent vehicle size grows smoothly
@@ -49,7 +48,7 @@ export function sceneCamera(width,height,view={}){
  const envelope=[];
  for(const x of [-extents[0],extents[0]])for(const y of [-extents[1],extents[1]])for(const z of [0,extents[2]])envelope.push([x,y,z]);
  if(view?.parking===true)for(const p of (view.parkingPoints||[]).slice(0,48))if(Array.isArray(p)&&p.length===2&&p.every(finite)&&p[0]>=1&&p[0]<=18&&Math.abs(p[1])<=8)envelope.push([p[0],-p[1],.065]);
- if(!orbit)for(const o of view?.rearPoints||[])if(o.rearRadar)envelope.push([o.x-2,-o.y,0],[o.x+2,-o.y,1.6]);
+ if(!orbit)for(const o of view?.rearPoints||[])if(o.rearRadar)envelope.push([o.x-1.5,-o.y,0],[o.x+2,-o.y,1.6]);
  // Establish the normal rear-aware composition first. A manual dolly then
  // follows the same car pivot. Fit the ego body, never move a measured object.
  const manual=overview&&!orbit&&finite(view.driveZoom)?clamp(view.driveZoom,.6,1.8):1;
@@ -64,10 +63,12 @@ export function sceneCamera(width,height,view={}){
   }
   return true;
  }
- for(let attempt=0;attempt<40;attempt++){
+ // Small steps, so that the view opens smoothly while a vehicle behind is framed.
+ const step=open?1.01:1.09,attempts=open?360:40;
+ for(let attempt=0;attempt<attempts;attempt++){
   place(range);
-  if(fits(envelope)||attempt===39)break;
-  range*=1.09;
+  if(fits(envelope)||attempt===attempts-1)break;
+  range*=step;
  }
  if(manual!==1){
   const home=range;

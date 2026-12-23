@@ -1,6 +1,7 @@
 import {createParkInteraction} from './park_interaction.js';
 import {createParkedTransition,bindParkedPanel} from './parked_view.js';
 import {sceneCamera,sceneProjection} from './scene_camera.js';
+import {createRearFraming} from './rear_framing.js';
 import {drivingSurface} from './showroom.js';
 import {createLaneChangePath} from '../drive/contents/vision/lane_change_path.js';
 import {pathChevrons,roadColors} from '../drive/contents/vision/hud/road_scene_style.js';
@@ -119,6 +120,7 @@ export function createKiaRenderer(doc){
   const displayPath=createLaneChangePath();
   const root=doc.getElementById('kiaCluster'),flat=doc.getElementById('kiaRoad');
   const win=doc.defaultView,transition=createParkedTransition();
+  const rearFraming=createRearFraming();
   const interaction=createParkInteraction(root,()=>win.performance.now(),schedule);
   const panel=bindParkedPanel(doc,root,interaction);
   const reduced=win.matchMedia?.('(prefers-reduced-motion: reduce)');
@@ -157,7 +159,7 @@ export function createKiaRenderer(doc){
     panel(step,skin,car);
     const scale=Math.min(Math.max(win.devicePixelRatio||1,1.25),1.75,1920/root.clientWidth,1080/root.clientHeight);
     const w=Math.round(root.clientWidth*scale),h=Math.round(root.clientHeight*scale);
-    const view={distance:7.2,pitch:25,driveZoom:interaction.driveZoom,rearPoints:traffic.filter(t=>t.rearRadar)};
+    const view={distance:7.2,pitch:25,driveZoom:interaction.driveZoom,rearPoints:rearFraming(traffic,time)};
     // Account for Live View in both the split and expanded layouts. A short
     // display can lose almost a third of the scene to this bottom button.
     const live=doc.getElementById('ccLive');
