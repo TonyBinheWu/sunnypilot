@@ -15,6 +15,8 @@ from ..config import CARROT_DATA_DIR
 
 LIMIT = 1024**3
 RESERVE = 512 * 1024**2
+AUTO_FIRST, AUTO_RETRY = 90, 6 * 3600  # seconds
+AUTO_COUNTRIES = {'Asia/Taipei': 'taiwan', 'Asia/Seoul': 'south-korea'}
 
 
 def inspect_package(path):
@@ -32,6 +34,9 @@ def inspect_package(path):
     if not sample or sample[0][:2] != b"\x1f\x8b":
       raise ValueError("missing vector tiles")
     return {'bounds': bounds, 'minZoom': min_zoom, 'maxZoom': max_zoom}
+
+
+AUTO_TASK = web.AppKey('offline_map_install', asyncio.Task)
 
 
 class OfflineMap:
@@ -86,7 +91,7 @@ class OfflineMap:
         else:
           await self.activate(country, target, info)
           return
-      url = f'https://download.geofabrik.de/{COUNTRIES[country]}/{country}-shortbread-1.0.mbtiles'
+      url = f'https://download.geofabrik.de/{COUNTRIES[country]}/{country}/{country}-shortbread-1.0.mbtiles'
       async with session.get(url, timeout=aiohttp.ClientTimeout(total=1800, sock_read=45)) as response:
         response.raise_for_status()
         self.total = response.content_length or 0
@@ -114,10 +119,39 @@ class OfflineMap:
       info = await asyncio.to_thread(installed_info, self.partial)
       self.partial.replace(target)
       await self.activate(country, target, info)
+    except aiohttp.ClientResponseError:
+      self.stage = 'unavailable'  # the map server refuses or has moved the package
     except (OSError, ValueError, KeyError, sqlite3.Error, TimeoutError, aiohttp.ClientError):
       self.stage = 'failed'
     finally:
       self.partial.unlink(missing_ok=True)
+
+
+def automatic_country(params):
+  """The country to install without being asked, only parked and on an unmetered network."""
+  if params is None:
+    return None
+  try:
+    if not params.get_bool('IsOffroad') or params.get('NetworkMetered') is not False:
+      return None
+    return AUTO_COUNTRIES.get(params.get('TimezoneName'))
+  except Exception:
+    return None
+
+
+async def keep_installed(store, app, first=AUTO_FIRST, retry=AUTO_RETRY):
+  """Maps are offline by default: fetch the country map once, and try again later while the server has none."""
+  wait = first
+  while True:
+    await asyncio.sleep(wait)
+    if await store.metadata() is None and store.stage != 'invalid':
+      country = await asyncio.to_thread(automatic_country, app.get('params'))
+      if country is None:
+        wait = first
+        continue
+      store.start(app['http'], country)
+      await asyncio.wait([store.task])
+    wait = retry
 
 
 def installed_info(path):
@@ -161,12 +195,21 @@ def register(app, directory=None):
       return web.Response(status=204, headers=headers)
     return web.Response(body=data, content_type='application/vnd.mapbox-vector-tile', headers={**headers, 'Content-Encoding': 'gzip'})
 
-  async def stop(_):
+  async def begin(app):
+    app[AUTO_TASK] = asyncio.create_task(keep_installed(store, app))
+
+  async def stop(app):
+    if task := app.get(AUTO_TASK):
+      task.cancel()
+      with contextlib.suppress(asyncio.CancelledError):
+        await task
     if store.task and not store.task.done():
       store.task.cancel()
       with contextlib.suppress(asyncio.CancelledError):
         await store.task
 
+  if directory is None:
+    app.on_startup.append(begin)
   app.on_cleanup.append(stop)
   app.router.add_get('/api/navigation/offline', status)
   app.router.add_post('/api/navigation/offline', install)

@@ -29,7 +29,7 @@ function start({tr,onChange}){
       }
       const mib=n=>(n/1048576).toFixed(0)+' MiB';
       const installed=info?name(info.country||'taiwan')+' · '+mib(info.bytes)+' · '+new Date(info.installedAt).toLocaleDateString():'';
-      const messages={invalid:tr('지도 파일 손상. 다시 다운로드하세요.','Map file damaged. Download again.'),space:tr('저장 공간이 부족합니다.','Insufficient storage.'),failed:tr('다운로드 실패. 다시 시도하세요.','Download failed. Try again.'),verifying:tr('지도 확인 중','Verifying the map…')};
+      const messages={invalid:tr('지도 파일 손상. 다시 다운로드하세요.','Map file damaged. Download again.'),unavailable:tr('지도 서버에서 받을 수 없습니다. 나중에 자동으로 다시 시도합니다.','The map server refuses the download. It is tried again later.'),space:tr('저장 공간이 부족합니다.','Insufficient storage.'),failed:tr('다운로드 실패. 다시 시도하세요.','Download failed. Try again.'),verifying:tr('지도 확인 중','Verifying the map…')};
       label.textContent=[s.stage==='downloading'?tr('다운로드 중','Downloading…')+' '+mib(s.received)+(s.total?' / '+mib(s.total):''):messages[s.stage],installed].filter(Boolean).join(' · ')||tr('국가를 선택하세요.','Select a country to store its map on the device.');
       button.textContent=tr('지도 다운로드 또는 선택','Download or select map');
       const key=info?.version||'';if(key!==lastKey){lastKey=key;onChange();}

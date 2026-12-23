@@ -79,7 +79,6 @@ def test_map_producer_revokes_route_on_failed_frame_then_recovers(monkeypatch, f
   module('openpilot.common.runtime_diagnostics', RuntimeDiagnostics=lambda *a, **k: NS(record=lambda **kw: None))
   module('openpilot.common.swaglog', cloudlog=NS(event=lambda *a, **k: None, warning=lambda *a: None))
   module('openpilot.selfdrive.navigation.tiles', RemoteTiles=lambda: NS())
-  module('openpilot.selfdrive.navigation.mapbox_tiles', MapboxTiles=lambda _: NS(close=lambda: None))
   def position(_):
     if phase['frame'] == 1 and failure in ('position', 'tunnel'):
       return None

@@ -21,7 +21,7 @@
   $("clear").textContent = tr("현재 내비게이션 종료", "End current navigation");
   $("note").textContent = tr("키 등록 후 목적지를 검색하고 선택하세요. 선택한 위치는 현재 주행 세션에만 사용되며, 주행이 끝나거나 장치가 재시작되면 지워집니다. 경로 지도는 주행 화면이 켜져 있고 현재 위치와 안내 경로가 있을 때 표시됩니다. 외부 내비 안내가 우선이며, 연결이 끝나면 현재 주행의 Mapbox 목적지를 사용합니다.", "After saving your Public key, search for and select a destination. The selected place is used only for the current drive and is cleared when the drive ends or the device restarts. The route map needs the driving screen, a current position and route guidance. External navigation takes priority; the current drive's Mapbox destination resumes after it disconnects.");
   $('mapConfigTitle').textContent=tr('지도와 검색 소스','Map sources and search');
-  $('mapSourceNote').textContent=tr('표시 지도는 OpenStreetMap, 검색과 경로 및 모델 지도는 기존 Mapbox를 사용합니다.','The display uses OpenStreetMap. Search, routes and model maps retain the existing Mapbox pipeline.');
+  $('mapSourceNote').textContent=tr('모든 지도는 OpenStreetMap입니다. 설치된 오프라인 지도를 먼저 사용합니다. 검색과 경로는 Mapbox를 사용합니다.','All maps use OpenStreetMap and prefer the installed offline map. Search and routes use Mapbox.');
   const osm=globalThis.CarrotNavigationOsm?.start({tr,isVisible:mapVisible});
   async function api(path, options) {
     let response, value;

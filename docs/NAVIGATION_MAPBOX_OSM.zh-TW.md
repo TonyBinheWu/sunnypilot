@@ -1,6 +1,6 @@
 # Mapbox 與 OpenStreetMap 導航
 
-網頁、CarrotAssist APK 與 Formosa 座艙的觀看地圖使用 **OpenStreetMap（OSM）**；搜尋、路徑規劃及模型圖資保留既有 Mapbox 流程。最愛只儲存名稱與輸入的地址文字，要導航時才一般查詢；停用永久地理編碼。
+網頁、CarrotAssist APK、Formosa 座艙和車機的地圖都使用 **OpenStreetMap（OSM）**，並優先使用已安裝的離線地圖；搜尋與路徑規劃使用 Mapbox。最愛只儲存名稱與輸入的地址文字，要導航時才一般查詢；停用永久地理編碼。
 
 | 功能 | 來源與處理方式 |
 | --- | --- |
@@ -8,10 +8,10 @@
 | 導航前搜尋位置 | Mapbox 一般（Temporary）Geocoding，明確送出後才查詢 |
 | 路徑規劃、轉彎指引 | 原有 Mapbox 導航，保留外部導航優先順序 |
 | 網頁、APK 觀看地圖 | OSM 底圖，疊上車機目前的同一份 navRoute、位置與有效轉彎指引 |
-| 車機模型圖資／原生地圖 | 保留 mapsd 的 Mapbox／OpenStreetMap·Protomaps 流程 |
+| 車機模型圖資／原生地圖 | 已安裝的離線 OSM；尚未安裝時使用線上 OpenStreetMap·Protomaps。不再使用 Mapbox 圖磚 |
 | 導航模型圖資 | 沿用既有 mapsd 流程，不另算第二條路線 |
 
-「OpenMap」在此指 OpenStreetMap。模型端有 Mapbox 公開金鑰時仍用 Mapbox 圖磚，未設定時保留原託管 PMTiles 來源；不將瀏覽器的 OSM 畫面送入模型。觀看端以 Leaflet 顯示 OSM 圖磚，只讀取 tmpfs 的路線副本，不另算第二條路線，也不使用 Nominatim 搜尋。
+「OpenMap」在此指 OpenStreetMap。離線地圖預設自動安裝：停車、使用非計量網路，且時區為台北或首爾時下載該國圖資一次。伺服器無法提供時約每 6 小時再試。也可在導航頁手動下載或選擇其他國家。2026-12-23 查詢時，Geofabrik 對官網列出的這些檔案回應 403，恢復前先使用線上 OSM。不將瀏覽器的 OSM 畫面送入模型。觀看端以 Leaflet 顯示 OSM 圖磚，只讀取 tmpfs 的路線副本，不另算第二條路線，也不使用 Nominatim 搜尋。
 
 ## 使用方式
 
@@ -34,7 +34,7 @@
 
 ## 費用與限制
 
-觀看端使用 OSM 公共標準圖磚，保留可見署名、正常瀏覽器快取及 Referer，只載入正在觀看的範圍，不提供預載或離線下載。OSM 公共服務沒有可用性保證；大量用戶部署需改用合適的 OSM 服務商或自架服務，不能當作無限免費商用 CDN。依 [OSM 圖磚使用政策](https://operations.osmfoundation.org/policies/tiles/)。搜尋及模型仍使用 Mapbox，因此不是所有導航服務都免計費。
+觀看端使用 OSM 公共標準圖磚，保留可見署名、正常瀏覽器快取及 Referer，只載入正在觀看的範圍。離線圖資由 Geofabrik 的國家套件提供，不從公共圖磚預載。OSM 公共服務沒有可用性保證；大量用戶部署需改用合適的 OSM 服務商或自架服務，不能當作無限免費商用 CDN。依 [OSM 圖磚使用政策](https://operations.osmfoundation.org/policies/tiles/)。搜尋及路徑規劃仍使用 Mapbox，因此不是所有導航服務都免計費。
 
 已移除永久查詢入口，後端也會拒絕 permanent=true，避免舊頁面誤用。一般查詢仍保留頻率限制、逾時及錯誤提示，輸入每個字不會自動查詢。
 

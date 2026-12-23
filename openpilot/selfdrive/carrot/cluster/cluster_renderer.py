@@ -1892,7 +1892,7 @@ class ClusterUiRenderer:
             rl.draw_texture_pro(self._nav_model_texture, rl.Rectangle(0, 0, 256, 256),
                                 rl.Rectangle(center_x - size / 2, 20, size, size),
                                 rl.Vector2(0, 0), 0, rl.WHITE)
-            self._draw_text("Mapbox / Protomaps | (c) OpenStreetMap", center_x,
+            self._draw_text("Protomaps | (c) OpenStreetMap", center_x,
                             DESIGN_HEIGHT - 40, 14, (180, 180, 180), "center")
         else:
             self._draw_text("NAV MAP: waiting for route / GPS / tiles", center_x,
