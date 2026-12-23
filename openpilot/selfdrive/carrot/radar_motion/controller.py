@@ -17,6 +17,7 @@ from openpilot.selfdrive.carrot.radar_motion.lead_selection import (
   cutin_can_compete_with_primary,
   lead_duplicates_primary,
 )
+from openpilot.selfdrive.carrot.radar_motion.near_lead_hold import NearLeadHold
 from openpilot.selfdrive.carrot.radar_motion.predictor import (
   RadarMotionPredictor,
   _scoped_motion_points,
@@ -566,6 +567,7 @@ class DPathRadarController:
     self._vision_transition_radar: tuple[float, RadarPointSnapshot] | None = None
     self._vision_transition_previous: tuple[float, dict[str, Any]] | None = None
     self._vision_transition_since_s = 0.0
+    self.near_lead_hold = NearLeadHold()
 
   def _confirm_vision_transition(
     self,
@@ -1022,6 +1024,7 @@ class DPathRadarController:
       self._vision_transition_radar = None
       self._vision_transition_previous = None
       self._vision_transition_since_s = 0.0
+      self.near_lead_hold.reset()
       return DPathRadarOutput(
         None, None, None, None, (), (), (), (), (), (), None,
       )
@@ -1103,6 +1106,10 @@ class DPathRadarController:
         vision, path, v_ego, model_v_ego=_model_ego_speed(model, v_ego),
       )
     primary_match = self._confirm_vision_transition(primary_match, vision_candidate, points, path, time_s)
+    if self.enable_radar_tracks > 0:
+      primary_match = self.near_lead_hold.update(time_s, v_ego, primary_match, vision_candidate, points, path)
+    else:
+      self.near_lead_hold.reset()
     lead_one = vision_candidate
     if primary_match is not None:
       lead_one = self._lead_from_radar_point(

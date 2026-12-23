@@ -100,7 +100,7 @@ class FormosaPlanner(SunnyCruisePlanner):
     cs, model = sm['carState'], sm['modelV2']
     sd, controls = sm['selfdriveState'], sm['controlsState']
     near_stop = near_stop_prediction(cs, model, self.CP.vEgoStopping)
-    was_valid = self.camera_input_valid
+    was_valid, previous_target = self.camera_input_valid, self.output_a_target
     if not self.accept_inputs(sm, ACCEL_MAX, near_stop):
       return
     if (model.position.t[-1] <= 0. or any(len(lead.a) != len(ModelConstants.LEAD_T_IDXS) or not np.isfinite(lead.a).all()
@@ -133,7 +133,7 @@ class FormosaPlanner(SunnyCruisePlanner):
     self.t_follow = get_T_FOLLOW(personality)
     self.mpc.set_weights(not (reset or cs.standstill), personality)
     self.mpc.set_cur_state(self.v_desired_filter.x, self.output_a_target)
-    self.mpc.update(self.leads, personality=personality, model=model)
+    self.mpc.update(self.leads, personality=personality, model=model if self.motion_usable else None)
     if self.mpc.solution_status or not all(np.isfinite(s).all() for s in (self.mpc.v_solution, self.mpc.a_solution, self.mpc.j_solution)):
       self.invalidate()
       return
@@ -165,5 +165,7 @@ class FormosaPlanner(SunnyCruisePlanner):
     if target > upper and not self.allow_throttle:
       self.speed_reason = 'modelCoast'
     self.output_a_target = float(np.clip(target, ACCEL_MIN, upper))
+    if not self.keep_braking(sm, previous_target, was_valid):
+      return
     self.guard_target(cs, controls, active, near_stop, self.leads.leadCutInRisk.status, v_cruise, ceiling_reason)
     self.v_desired_filter.x += self.dt * (self.output_a_target + previous) / 2.

@@ -47,14 +47,27 @@ def near_stop_prediction(cs, model, stopping_speed):
           and all(abs(v) <= speed_limit for v in model.velocity.x))
 
 
-def valid_observations(model, *, near_stop=False):
-  if len(model.leadsV3) < 2 or not DynamicExperimentalControl.valid_trajectory(model, min_endpoint=-STOP_POSITION_TOLERANCE if near_stop else 0.):
+def valid_observations(model, *, near_stop=False, min_endpoint=None):
+  if min_endpoint is None:
+    min_endpoint = -STOP_POSITION_TOLERANCE if near_stop else 0.
+  if len(model.leadsV3) < 2 or not DynamicExperimentalControl.valid_trajectory(model, min_endpoint=min_endpoint):
     return False
   for i in range(2):
     obs = model.leadsV3[i]
     if not (0. <= obs.prob <= 1. and all(len(v) and math.isfinite(v[0]) for v in (obs.x, obs.y, obs.v, obs.a))):
       return False
   return all(np.isfinite(series).all() for series in (model.position.x, model.position.t, model.velocity.x, model.orientationRate.z))
+
+
+BRAKE_HOLD_TIME = 1.        # s an existing brake request is kept after the prediction becomes unusable
+UNUSABLE_MOTION_TIME = 2.   # s before the plan is given up, unless a lead still requires braking
+
+
+def backward_prediction(model):
+  """A complete, finite model output whose only defect is driving backwards.
+
+  Sudden braking ahead can produce this for a few frames. It is no reason to release the brakes."""
+  return valid_observations(model, min_endpoint=-math.inf)
 
 
 def valid_fused_leads(radar, stamp):
@@ -76,8 +89,11 @@ class SunnyCruisePlanner(LongitudinalPlanner):
     self.prev_upper = ACCEL_MAX
     self.last_eof = 0
     self.camera_input_valid = False
+    self.unusable_since = None  # model time at which the predicted motion became unusable
+    self.motion_usable = True
 
   def invalidate(self):
+    self.unusable_since = None
     if self.camera_input_valid:
       self.mpc.reset()
     self.camera_input_valid = False
@@ -98,12 +114,15 @@ class SunnyCruisePlanner(LongitudinalPlanner):
             and all(abs(stamp - sm.logMonoTime[k]) <= 150_000_000 for k in ('carState', 'controlsState'))):
       self.invalidate()
       return False
+    usable = valid_observations(model, near_stop=near_stop)
     continuous = ((not self.previous_model_stamp or 0 < stamp - self.previous_model_stamp <= 150_000_000)
                   and eof > self.last_eof)
     self.previous_model_stamp, self.last_eof = max(stamp, self.previous_model_stamp), max(eof, self.last_eof)
     if not (continuous
             and sm.all_checks(['modelV2', 'carState', 'controlsState', 'selfdriveState', 'liveParameters'])
-            and cs.canValid and not cs.canTimeout and upper is not None and valid_observations(model, near_stop=near_stop)
+            and cs.canValid and not cs.canTimeout and upper is not None
+            # Only a plan that is already running continues. After giving up, a usable prediction has to return.
+            and (usable or self.camera_input_valid and backward_prediction(model))
             and all(map(math.isfinite, (v_ego, cs.aEgo, sm['liveParameters'].roll, model.action.desiredAcceleration,
                                         model.action.desiredCurvature))) and len(gas) > 1 and 0. <= gas[1] <= 1.):
       self.invalidate()
@@ -116,6 +135,11 @@ class SunnyCruisePlanner(LongitudinalPlanner):
         return False
       self.leads = sm['radarState']
 
+    self.motion_usable = usable
+    if usable:
+      self.unusable_since = None
+    elif self.unusable_since is None:
+      self.unusable_since = stamp
     self.camera_input_valid = True
     self.ceiling_available = math.isfinite(cs.vCruise) and 0. < cs.vCruise < V_CRUISE_UNSET
     self.cruise_target = min(cs.vCruise, V_CRUISE_MAX) if self.ceiling_available else 0.
@@ -128,7 +152,7 @@ class SunnyCruisePlanner(LongitudinalPlanner):
     gas = model.meta.disengagePredictions.gasPressProbs
     steer_angle = cs.steeringAngleDeg - sm['liveParameters'].angleOffsetDeg
     upper = acc_comfort_limit(self.CP, v_ego, steer_angle)
-    was_valid = self.camera_input_valid
+    was_valid, previous_target = self.camera_input_valid, self.output_a_target
     near_stop = near_stop_prediction(cs, model, self.CP.vEgoStopping)
     if not self.accept_inputs(sm, upper, near_stop):
       return
@@ -218,7 +242,27 @@ class SunnyCruisePlanner(LongitudinalPlanner):
     if target > self.prev_upper:
       self.speed_reason = 'accComfort' if self.allow_throttle else 'modelCoast'
     self.output_a_target = float(np.clip(target, ACCEL_MIN, self.prev_upper))
+    if not self.keep_braking(sm, previous_target, was_valid):
+      return
     self.guard_target(cs, controls, active, near_stop, cut_in, v_cruise, ceiling_reason)
+
+  def keep_braking(self, sm, previous, was_valid):
+    """Without a usable predicted motion: never accelerate, never release the brakes, follow the leads.
+
+    False when the plan has to be given up, which asks the driver to take over like any invalid input."""
+    if self.motion_usable:
+      return True
+    active = self.CP.openpilotLongitudinalControl and sm['selfdriveState'].enabled and self.ceiling_available
+    elapsed = (sm.logMonoTime['modelV2'] - self.unusable_since) * 1e-9
+    leads = self.plan_source in (LongitudinalPlanSource.lead0, LongitudinalPlanSource.lead1)
+    lead_braking = leads and not self.vision_only and self.output_a_target < -.5
+    if not active or elapsed > UNUSABLE_MOTION_TIME and not lead_braking:
+      self.invalidate()
+      return False
+    limit = previous if was_valid and elapsed <= BRAKE_HOLD_TIME else 0.
+    self.allow_throttle = False
+    self.output_a_target = min(self.output_a_target, limit, 0.)
+    return True
 
   def guard_target(self, cs, controls, active, near_stop, cut_in, v_cruise, ceiling_reason):
     v_ego = cs.vEgo
