@@ -1,0 +1,417 @@
+// Simplified home: vehicle status, five sections and a dock. One column on phones, two on tablets, three on wide screens.
+import { resolveVehicleSkin } from "../cockpit/vehicle.js";
+import { diagnosticText } from "../tools/diagnostics/messages.js";
+import { consoleText as t } from "./console_text.js";
+import { createVehicleView, homeVehicle } from "./vehicle_view.js";
+import { attentionChecks, harnessChoices, modelRows, modelSummary, resourceValues, updateState } from "./console_model.js";
+
+const SECTIONS = [["car", "car-front"], ["model", "boxes"], ["software", "cloud-download"], ["diagnostics", "heart-pulse"], ["advanced", "sliders"]];
+const NAMES = new Set(SECTIONS.map(([name]) => name));
+const WIDE = "(min-width: 700px), (min-width: 560px) and (max-height: 480px)";
+const INTERVAL = { model: 2000, diagnostics: 5000 };
+
+function h(tag, props = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [key, value] of Object.entries(props)) {
+    if (key === "class") node.className = value;
+    else if (key.startsWith("on")) node.addEventListener(key.slice(2), value);
+    else if (key in node && typeof value !== "string") node[key] = value;
+    else if (value != null) node.setAttribute(key, value);
+  }
+  if (tag === "button" && !props.type) node.type = "button";
+  node.append(...children.filter(child => child != null && child !== false));
+  return node;
+}
+const icon = name => h("i", { class: "manager-icon manager-icon-" + name, "aria-hidden": "true" });
+
+async function request(path, { signal, body } = {}) {
+  const response = await fetch(path, {
+    cache: "no-store", credentials: "same-origin", signal,
+    ...(body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {}),
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok || data.ok === false) throw Object.assign(new Error(data.error || String(response.status)), { payload: data });
+  return data;
+}
+const quiet = (path, signal) => request(path, { signal }).catch(() => null);
+const toast = (message, tone) => window.showAppToast?.(message, tone ? { tone } : {});
+const confirm = (message, title, confirmLabel) => window.appConfirm(message, { title, confirmLabel });
+
+export function installConsole(page, { navigate, toggleTheme }) {
+  const media = window.matchMedia(WIDE);
+  const state = { section: null, size: "small", query: "", vehicle: undefined, values: {}, library: undefined, models: null,
+    git: undefined, resources: null, checks: undefined, updating: null, busy: false };
+  const signatures = new Map();
+  let active = false, generation = 0, controller = null, timer = null, lastVehicle = 0;
+
+  const canvas = h("canvas", { role: "img", tabindex: "0" });
+  const credit = h("small", { class: "tc-car__credit" });
+  const vehicleView = createVehicleView(canvas, credit);
+  const carName = h("h1", { class: "tc-car__name" });
+  const carState = h("p", { class: "tc-car__state", role: "status" });
+  const themeButton = h("button", { class: "tc-round", onclick: () => { toggleTheme(); refresh(); } });
+  const rail = h("nav", { class: "tc-rail" });
+  const title = h("h2", { class: "tc-pane__title", tabindex: "-1" });
+  const back = h("button", { class: "tc-back", onclick: goBack });
+  const body = h("div", { class: "tc-pane__body" });
+  const dock = h("nav", { class: "tc-dock" });
+  const root = h("div", { class: "tc" },
+    h("section", { class: "tc-car" }, themeButton, canvas, carName, carState, credit), rail,
+    h("section", { class: "tc-pane" }, h("header", { class: "tc-pane__head" }, back, title), body), dock);
+  const buttons = new Map(SECTIONS.map(([name, glyph]) => {
+    const label = h("span");
+    const button = h("button", { class: "tc-rail__item", onclick: () => open(name) }, icon(glyph), label, h("b", { class: "tc-dot", hidden: true }));
+    button.label = label;
+    rail.append(button);
+    return [name, button];
+  }));
+  const dockItems = [["controls", "sliders", null], ["view", "display", "deviceVision"], ["map", "map", "/navigation"], ["trips", "clock-history", "logs"]]
+    .map(([name, glyph, target]) => {
+      const label = h("span");
+      const props = { class: "tc-dock__item" };
+      const item = target?.startsWith("/") ? h("a", { ...props, href: target }, icon(glyph), label)
+        : h("button", { ...props, onclick: () => target ? navigate(target) : close() }, icon(glyph), label);
+      if (!target) item.setAttribute("aria-current", "page");
+      dock.append(item);
+      return [name, label];
+    });
+  page.replaceChildren(root);
+  page.setAttribute("aria-label", "CarrotPilot");
+  page.removeAttribute("aria-labelledby");
+
+  /* ---- building blocks ---- */
+  const card = (...children) => h("div", { class: "tc-card" }, ...children);
+  const fact = (name, value, tone) => h("div", { class: "tc-row" }, h("span", {}, name), h("strong", { class: "tc-value", ...(tone ? { "data-tone": tone } : {}) }, value));
+  const note = (text, tone) => h("p", { class: "tc-note", ...(tone ? { "data-tone": tone, role: "status" } : {}) }, text);
+  const action = (label, onclick, { primary = false, disabled = false } = {}) =>
+    h("button", { class: "tc-button" + (primary ? " tc-button--primary" : ""), disabled, onclick }, label);
+  const link = (name, help, target) => {
+    const content = [h("span", {}, name, help && h("small", {}, help)), h("b", { class: "tc-chevron", "aria-hidden": "true" })];
+    return target.startsWith("/") ? h("a", { class: "tc-row tc-row--link", href: target }, ...content)
+      : h("button", { class: "tc-row tc-row--link", onclick: () => navigate(target) }, ...content);
+  };
+  function segments(name, options, value, onchange, disabled) {
+    const group = h("div", { class: "tc-segments", role: "radiogroup", "aria-label": name });
+    const items = options.map(([id, label]) => h("button", { class: "tc-segment", role: "radio", disabled, "aria-checked": String(id === value),
+      tabindex: id === value || (value == null && id === options[0][0]) ? "0" : "-1", onclick: () => id !== value && onchange(id, label) }, label));
+    // Arrow keys only move focus. Enter or Space selects, because a choice can need confirmation.
+    group.addEventListener("keydown", event => {
+      const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key];
+      if (!step) return;
+      event.preventDefault();
+      items[(items.indexOf(document.activeElement) + step + items.length) % items.length].focus();
+    });
+    group.append(...items);
+    return group;
+  }
+  const progress = (text, percent) => h("div", { class: "tc-progress", role: "status" }, h("span", {}, text + (percent == null ? "" : " · " + percent + "%")),
+    h("div", { class: "tc-bar" + (percent == null ? " tc-bar--busy" : "") }, h("i", { style: percent == null ? "" : `width:${percent}%` })));
+  const parked = () => state.vehicle?.offroad === true;
+  const parkedNote = () => state.vehicle === null ? note(t("offline"), "warn") : state.vehicle && !parked() ? note(t("needOff"), "warn") : null;
+
+  /* ---- sections ---- */
+  const draw = {
+    car() {
+      const v = state.vehicle;
+      if (!v) return [note(t(v === null ? "offline" : "loading"))];
+      const known = Boolean(v.brand);
+      const choose = (key, name) => (value, label) => void saveHarness(key, value, t(name), label);
+      const picker = window.openCarPickerFlow && h("button", { class: "tc-button", onclick: () => window.openCarPickerFlow() }, t("change"));
+      return [
+        parkedNote(),
+        card(h("div", { class: "tc-row" }, h("span", {}, t("vehicle"), h("small", {}, identity() || t("noCar"))), picker),
+          known && fact(t("features"), t(v.brand === "hyundai" ? "full" : "basic")),
+          known && v.brand === "hyundai" && fact(t("platform"), v.canfd ? (v.hda2 ? "HDA2" : "HDA1") : t("classic")),
+          known && fact(t("longitudinal"), v.longitudinal === "openpilot" ? "openpilot" : t("stock")),
+          fact(t("harness"), t("harness_" + v.harness), { ok: "good", mismatch: "bad" }[v.harness])),
+        ...(known && !v.canfd ? [] : [
+          card(h("h3", {}, t("connector")), segments(t("connector"), [2, 0, 1].map(id => [id, t("hda_" + id)]), v.settings.CanfdHDA2,
+            choose("CanfdHDA2", "connector"), !parked() || state.busy), note(t("connectorHelp"))),
+          card(h("h3", {}, t("scc")), segments(t("scc"), harnessChoices(v.settings.HyundaiCameraSCC).map(id => [id, t("scc_" + id)]), v.settings.HyundaiCameraSCC,
+            choose("HyundaiCameraSCC", "scc"), !parked() || state.busy), note(t("sccHelp"))),
+        ]),
+      ];
+    },
+    model() {
+      const selector = state.library?.selector;
+      const details = card(link(t("modelDetails"), null, "models"));
+      if (!selector || !state.models) return [note(t(state.library === null || state.models === undefined ? "offline" : "loading")), details];
+      const info = modelSummary(selector, state.models);
+      const locked = !selector.offroad || info.preparing || state.busy;
+      const list = h("div", { class: "tc-card tc-models", role: "radiogroup", "aria-label": t(state.size) });
+      function fill() {
+        const rows = modelRows(state.models, selector, state.size, state.query);
+        list.replaceChildren(...(rows.length ? rows.map(row => h("button", { class: "tc-row tc-model", role: "radio", "aria-checked": String(row.selected),
+          disabled: locked || row.disabled, onclick: () => !row.selected && void saveModel(state.size, row.id, row.name) },
+          h("span", {}, row.name, h("small", {}, row.source)), h("b", { class: "tc-check", "aria-hidden": "true" }))) : [note(t("noModel"))]));
+      }
+      const search = h("input", { class: "tc-search", type: "search", placeholder: t("findModel"), "aria-label": t("findModel"),
+        oninput: () => { state.query = search.value; fill(); } });
+      search.value = state.query;
+      fill();
+      return [
+        !selector.offroad && note(t("needOff"), "warn"),
+        card(fact(t("current"), info.current), info.pending && fact(t("next"), info.next),
+          info.preparing && progress(t("preparing") + " · " + info.job, info.percent),
+          info.failed && note(info.detail || t("modelFailed"), "bad"),
+          info.pending && !info.preparing && h("div", { class: "tc-row" }, h("span", {}, t("modelSaved")), restartButton())),
+        card(h("h3", {}, t("primary")), segments(t("primary"), ["internal", "auto"].map(id => [id, t("primary_" + id)]), selector.next.primary,
+          (id, label) => void saveModel("primary", id, label), locked)),
+        segments(t("size"), ["small", "large"].map(id => [id, t(id)]), state.size, id => { state.size = id; state.query = ""; render(true); }),
+        search, list, details,
+      ];
+    },
+    software() {
+      const update = updateState(state.git);
+      const values = state.values;
+      const device = { tici: "C3", tizi: "C3X", mici: "C4" }[values.DeviceType] || values.DeviceType || "—";
+      const job = state.updating;
+      return [
+        parkedNote(),
+        card(h("div", { class: "tc-row" }, h("strong", { class: "tc-headline" }, state.git === undefined ? t("loading") : t(update.key, { count: update.count })),
+          job?.active ? null : update.count ? action(t("install"), installUpdate, { primary: true, disabled: !parked() || state.busy })
+            : action(t("check"), () => void checkUpdate(), { disabled: state.busy })),
+          job?.active && progress(t("updating"), job.percent),
+          job?.message && note(job.message, job.failed ? "bad" : "good")),
+        card(h("div", { class: "tc-row" }, h("span", {}, t("restart"), h("small", {}, t("restartHelp"))), restartButton())),
+        card(fact(t("device"), device), fact(t("branch"), values.GitBranch || "—"),
+          fact(t("version"), [values.Version, String(values.GitCommit || "").slice(0, 9)].filter(Boolean).join(" · ") || "—"),
+          fact(t("released"), /\d{4}-\d{2}-\d{2}/.exec(values.GitCommitDate || "")?.[0] || "—")),
+      ];
+    },
+    diagnostics() {
+      const cells = resourceValues(state.resources);
+      const problems = state.checks && attentionChecks(state.checks);
+      return [
+        h("div", { class: "tc-metrics" }, ...Object.entries(cells).map(([name, value]) => h("div", { class: "tc-card" }, h("span", {}, t(name)), h("strong", {}, value)))),
+        card(h("strong", { class: "tc-headline", ...(problems ? { "data-tone": problems.length ? "warn" : "good" } : {}) },
+          state.checks === undefined ? t("loading") : state.checks === null ? t("offline") : problems.length ? t("attention", { count: problems.length }) : t("healthy")),
+          ...(problems || []).map(check => h("details", { class: "tc-check-item" }, h("summary", {}, diagnosticText(check.code)), note(diagnosticText(check.code + "_help"))))),
+        window.CarrotSelfDiagnostics?.open && card(h("button", { class: "tc-row tc-row--link", onclick: () => void window.CarrotSelfDiagnostics.open() },
+          h("span", {}, t("fullCheck")), h("b", { class: "tc-chevron", "aria-hidden": "true" }))),
+        card(link(t("trips"), null, "logs")),
+      ];
+    },
+    advanced: () => [
+      note(t("advancedHelp"), "warn"),
+      card(h("a", { class: "tc-row tc-row--link", href: "/download/params_backup.json", download: "" }, h("span", {}, t("backup")), h("b", { class: "tc-chevron", "aria-hidden": "true" }))),
+      card(link(t("allSettings"), t("allSettingsHelp"), "setting"), link(t("tools"), t("toolsHelp"), "tools")),
+      card(link(t("remote"), null, "/remote-screen.html"), link(t("tasks"), null, "/task-manager.html"), link(t("terminal"), null, "terminal")),
+    ],
+  };
+
+  /* ---- actions ---- */
+  async function guarded(work) {
+    if (state.busy) return;
+    state.busy = true;
+    render();
+    try { await work(); }
+    finally { state.busy = false; render(); }
+  }
+  async function saveHarness(key, value, name, label) {
+    if (!await confirm(t("confirmHarness", { name, value: label }), name)) return;
+    await guarded(async () => {
+      try {
+        await request("/api/vehicle/harness", { body: { [key]: value } });
+        toast(t("saved"), "success");
+      } catch (error) {
+        const reason = { rollback_incomplete: "rollbackFailed", park_required: "needOff", moving: "needOff", controls_active: "needOff" }[error.message] || "saveFailed";
+        toast(t(reason), "error");
+      }
+      await loadVehicle();
+    });
+  }
+  async function saveModel(field, value, name) {
+    if (!await confirm(t("confirmModel", { name }), t("model"))) return;
+    await guarded(async () => {
+      try { await request("/api/driving-models/selection", { body: { field, value } }); }
+      catch (error) { toast(error.payload?.error || t("modelFailed"), "error"); }
+      await load.model();
+    });
+  }
+  async function checkUpdate(force = true) {
+    state.updating = null;
+    await guarded(async () => { state.git = await quiet("/api/tools/git_status" + (force ? "?force=1" : "")); });
+  }
+  async function installUpdate() {
+    if (!parked() || !await confirm(t("confirmUpdate"), t("install"), t("install"))) return;
+    await guarded(async () => {
+      state.updating = { active: true };
+      render();
+      try {
+        const { job_id: id } = await request("/api/tools/start", { body: { action: "git_pull" } });
+        let job, misses = 0;
+        do {
+          await new Promise(resolve => setTimeout(resolve, 700));
+          try { job = await request("/api/tools/job?id=" + encodeURIComponent(id)); misses = 0; }
+          // A finished but failed job also answers ok:false. Only a lost connection is retried.
+          catch (error) { if (error.payload?.done) job = error.payload; else if (++misses > 20) throw error; }
+          state.updating = { active: true, percent: job?.progress > 0 ? Math.min(100, Math.round(job.progress)) : null };
+          render();
+        } while (!job?.done);
+        const result = job.result || job;
+        if (result.ok === false) throw new Error(result.error || job.error || "");
+        state.updating = { message: t("updated") };
+      } catch (error) {
+        state.updating = { failed: true, message: [t("updateFailed"), error.message].filter(Boolean).join("：") };
+      }
+      state.git = await quiet("/api/tools/git_status?force=1");
+    });
+  }
+  const restartButton = () => action(t("restart"), async () => {
+    if (!parked() || !await confirm(t("confirmRestart"), t("restart"), t("restart"))) return;
+    await guarded(async () => {
+      try { await request("/api/reboot", { body: {} }); toast(t("restarting")); }
+      catch (error) { toast(error.message, "error"); }
+    });
+  }, { disabled: !parked() || state.busy });
+
+  /* ---- data, only while the page is visible ---- */
+  async function loadVehicle() {
+    const version = generation, signal = controller?.signal;
+    const [vehicle, params] = await Promise.all([quiet("/api/vehicle/summary", signal),
+      quiet("/api/params_bulk?names=CarName,CarSelected3,GitBranch,GitCommit,GitCommitDate,Version,DeviceType", signal)]);
+    if (version !== generation) return;
+    state.vehicle = vehicle;
+    if (params?.values) state.values = params.values;
+    lastVehicle = Date.now();
+  }
+  const load = {
+    async model() {
+      const version = generation, signal = controller?.signal;
+      const [status, catalog] = await Promise.all([quiet("/api/egpu/model", signal), state.models ? null : quiet("/api/driving-models/catalog", signal)]);
+      if (version !== generation) return;
+      state.library = status?.library ?? null;
+      if (!state.models) state.models = catalog?.models?.length ? catalog.models : undefined;
+    },
+    async software() {
+      const version = generation;
+      if (state.git) return;
+      const git = await quiet("/api/tools/git_status", controller?.signal);
+      if (version === generation) state.git = git;
+    },
+    async diagnostics() {
+      const version = generation, signal = controller?.signal;
+      const [resources, report] = await Promise.all([quiet("/api/tools/resources", signal), quiet("/api/device/diagnostics", signal)]);
+      if (version !== generation) return;
+      state.resources = resources;
+      state.checks = Array.isArray(report?.checks) ? report.checks : null;
+    },
+  };
+  async function tick() {
+    clearTimeout(timer);
+    if (!active) return;
+    const version = generation, section = shown();
+    const deadline = setTimeout(() => controller?.abort(), 8000);
+    await Promise.all([Date.now() - lastVehicle > 4500 ? loadVehicle() : null, load[section]?.()]);
+    clearTimeout(deadline);
+    if (version !== generation || !active) return;
+    if (controller.signal.aborted) controller = new AbortController();
+    render();
+    timer = setTimeout(tick, INTERVAL[section] || 5000);
+  }
+  function restart() {
+    generation++;
+    controller?.abort();
+    controller = new AbortController();
+    void tick();
+  }
+
+  /* ---- rendering ---- */
+  const shown = () => state.section || (media.matches ? "car" : null);
+  const identity = () => String(resolveVehicleSkin(state.values).identity || "").replaceAll("_", " ");
+  function paintCar() {
+    vehicleView.update(homeVehicle(state.values, window.getWebSettingByKey, key => {
+      try { return localStorage.getItem(key); } catch { return null; }
+    }));
+  }
+  function changed(name, value) {
+    const signature = JSON.stringify(value);
+    if (signatures.get(name) === signature) return false;
+    signatures.set(name, signature);
+    return true;
+  }
+  function render(force = false) {
+    const section = shown(), v = state.vehicle;
+    root.dataset.section = state.section || "";
+    for (const [name, button] of buttons) {
+      if (name === section) button.setAttribute("aria-current", "true"); else button.removeAttribute("aria-current");
+    }
+    buttons.get("car").lastChild.hidden = v?.harness !== "mismatch";
+    buttons.get("software").lastChild.hidden = !updateState(state.git).count;
+    paintCar();
+    canvas.setAttribute("aria-label", t("vehicleModel"));
+    carName.textContent = identity() || t("noCar");
+    carState.textContent = v === undefined ? t("loading") : v === null ? t("offline") : t(v.offroad ? "parked" : "driving");
+    carState.dataset.tone = v ? (v.offroad ? "" : "good") : "";
+    if (!section) return;
+    title.textContent = t(section);
+    const inputs = { car: [v, state.values], model: [v?.offroad, state.library?.selector && { ...state.library.selector, runtime: null }, state.models?.length, state.library === null],
+      software: [v, state.values, state.git, state.updating], diagnostics: [state.resources, state.checks] }[section];
+    if (!changed("pane", [section, state.busy, document.documentElement.lang, window.LANG, inputs]) && !force) return;
+    // Polling must not take the focus, search text or scroll position away.
+    const focus = body.contains(document.activeElement) ? [...body.querySelectorAll("button,a,input,summary")].indexOf(document.activeElement) : -1;
+    const list = body.querySelector(".tc-models")?.scrollTop, opened = [...body.querySelectorAll("details")].map(item => item.open);
+    body.replaceChildren(...draw[section]().filter(Boolean));
+    body.querySelectorAll("details").forEach((item, i) => { item.open = Boolean(opened[i]); });
+    if (list && body.querySelector(".tc-models")) body.querySelector(".tc-models").scrollTop = list;
+    if (focus >= 0) body.querySelectorAll("button,a,input,summary")[focus]?.focus({ preventScroll: true });
+  }
+  function refresh() {
+    for (const [name, button] of buttons) button.label.textContent = t(name);
+    for (const [name, label] of dockItems) label.textContent = t(name);
+    rail.setAttribute("aria-label", t("controls"));
+    back.setAttribute("aria-label", t("back"));
+    themeButton.replaceChildren(icon(document.documentElement.dataset.managerTheme === "dark" ? "sun" : "moon"));
+    themeButton.setAttribute("aria-label", t("theme"));
+    render(true);
+  }
+
+  /* ---- navigation: a phone section is a history entry, so the browser's Back returns to the list ---- */
+  function show(section, focus = false) {
+    state.section = NAMES.has(section) ? section : null;
+    signatures.delete("pane");
+    page.querySelector(".tc-pane").scrollTop = 0;
+    render(true);
+    if (focus && !media.matches) (state.section ? title : rail.firstChild).focus({ preventScroll: true });
+    if (active) restart();
+  }
+  function open(section) {
+    if (section === shown()) return;
+    const entry = { page: "overview", consoleSection: section };
+    if (media.matches || state.section) history.replaceState({ ...entry, consolePushed: history.state?.consolePushed }, "");
+    else history.pushState({ ...entry, consolePushed: true }, "");
+    show(section, true);
+  }
+  function close() {
+    if (state.section && !media.matches) goBack();
+    else page.querySelector(".tc-pane").scrollTop = 0;
+  }
+  function goBack() {
+    if (history.state?.consolePushed) history.back();
+    else { history.replaceState({ page: "overview" }, ""); show(null, true); }
+  }
+  window.addEventListener("popstate", event => {
+    if (event.state?.page !== "overview") return;
+    // The page controller restores the page first and rewrites its entry.
+    setTimeout(() => {
+      history.replaceState(event.state, "");
+      show(event.state.consoleSection || null, true);
+    });
+  });
+
+  function sync() {
+    const visible = !document.hidden && document.documentElement.dataset.page === "overview";
+    if (visible === active) return;
+    active = visible;
+    if (visible) { lastVehicle = 0; refresh(); restart(); }
+    else { generation++; clearTimeout(timer); controller?.abort(); }
+  }
+  media.addEventListener("change", () => { signatures.delete("pane"); render(true); if (active) restart(); });
+  document.addEventListener("visibilitychange", sync);
+  window.addEventListener("carrot:pagechange", sync);
+  window.addEventListener("pageshow", sync);
+  refresh();
+  sync();
+  return { refresh, open };
+}

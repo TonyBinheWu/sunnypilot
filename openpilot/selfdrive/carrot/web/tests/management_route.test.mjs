@@ -17,12 +17,11 @@ function route({ hash = "", search = "", ua = "", nested = false, remote = false
   return window.CarrotManagementRoute;
 }
 
-test("management overview honors explicit start pages and the last native page", () => {
+test("the simplified home opens first unless a start page was chosen", () => {
   assert.equal(route().startPage(), "overview");
   assert.equal(route({ blockedStorage: true }).startPage(), "overview");
   assert.equal(route({ setting: "tools" }).startPage(), undefined);
-  assert.equal(route({ saved: { carrot_web_last_page: "carrot" } }).startPage(), undefined);
-  assert.equal(route({ saved: { carrot_web_last_page: "tools", carrot_manager_last_overview: "true" } }).startPage(), "overview");
+  assert.equal(route({ saved: { carrot_web_last_page: "setting" } }).startPage(), "overview");
 });
 
 test("each shareable management destination restores the same native page", () => {

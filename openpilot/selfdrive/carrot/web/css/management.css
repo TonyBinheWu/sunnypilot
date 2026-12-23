@@ -122,14 +122,14 @@
 
 .carrot-manager {
   --manager-scheme:light;
-  --manager-bg:#f6f7f8;
+  --manager-bg:#f4f4f5;
   --manager-paper:#fff;
-  --manager-line:#dce1e5;
-  --manager-text:#202930;
-  --manager-muted:#53636d;
-  --manager-accent:#ad411a;
-  --manager-soft:#fff0e8;
-  --manager-hover:#f2f5f6;
+  --manager-line:#dfe0e3;
+  --manager-text:#171a20;
+  --manager-muted:#5a5d63;
+  --manager-accent:#2f5bd0;
+  --manager-soft:#e9eefb;
+  --manager-hover:#eeeff1;
   --manager-on-accent:#fff;
   --manager-outline:#78848d;
   --manager-info:#225d86;
@@ -140,15 +140,15 @@
 
 .carrot-manager[data-manager-theme=dark] {
   --manager-scheme:dark;
-  --manager-bg:#15191d;
-  --manager-paper:#20262b;
-  --manager-line:#3b444d;
-  --manager-text:#f3f5f6;
+  --manager-bg:#0b0c0e;
+  --manager-paper:#17181b;
+  --manager-line:#33363c;
+  --manager-text:#f4f5f6;
   --manager-muted:#bec9d0;
-  --manager-accent:#ff9b72;
-  --manager-soft:#3d2c26;
-  --manager-hover:#30373e;
-  --manager-on-accent:#301308;
+  --manager-accent:#7da2ff;
+  --manager-soft:#1f2a45;
+  --manager-hover:#26282c;
+  --manager-on-accent:#0b1a3d;
   --manager-outline:#87959e;
   --manager-info:#8bd5f8;
   --manager-success:#91d9a8;
@@ -589,9 +589,9 @@
 }
 
 .manager-actions > :first-child {
-  color: white;
-  background: #ac411b;
-  border-color: #ac411b;
+  color: var(--manager-on-accent);
+  background: var(--manager-accent);
+  border-color: var(--manager-accent);
 }
 
 .manager-facts {
@@ -737,7 +737,7 @@
     font: 750 21px system-ui;
   }
   .manager-brand i {
-    background: #c74a1b;
+    background: #2f5bd0;
     color: white;
     border-radius: 9px;
     padding: 7px;

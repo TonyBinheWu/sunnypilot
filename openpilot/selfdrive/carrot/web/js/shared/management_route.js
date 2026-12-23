@@ -11,11 +11,8 @@
     const direct = pages.get(location.hash.slice(1));
     if (direct) return direct;
     const setting = window.__CARROT_BOOTSTRAP__?.webSettings?.start_page || "last";
-    if (setting !== "last") return undefined;
-    try {
-      if (!localStorage.getItem("carrot_web_last_page") || localStorage.getItem("carrot_manager_last_overview") === "true") return "overview";
-    } catch { return "overview"; }
-    return undefined;
+    // Without a chosen start page or a direct link, always open the simplified home.
+    return setting === "last" ? "overview" : undefined;
   }
   window.CarrotManagementRoute = Object.freeze({
     startPage,
