@@ -68,7 +68,8 @@ export function vehicleRows(info) {
   const { last, total } = info.distance;
   return {
     vehicle: [["lowVoltage", Number.isFinite(info.voltage) ? info.voltage.toFixed(1) + " V" : "—", Number.isFinite(info.voltage) && info.voltage < 11.8 ? "bad" : null],
-      ...energy.map(name => [name, Number.isFinite(info.level) ? info.level + "%" : null, null])],
+      ...energy.map(name => [name, Number.isFinite(info.level) ? info.level + "%" : null, null,
+        ...(info.level_at_start ? [Number.isFinite(info.level) ? "levelAtStart" : "levelNoAnswer"] : [])])],
     last: { name: info.distance.driving ? "thisTrip" : "lastTrip", value: distance(last.driven), assisted: distance(last.assisted) },
     total: [["assistedTotal", distance(total.assisted)], ["assistedBoth", distance(total.both)],
       ["assistedLong", distance(total.longitudinal)], ["assistedLat", distance(total.lateral)]],

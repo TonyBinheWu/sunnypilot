@@ -7,6 +7,7 @@ from pathlib import Path
 import threading
 import time
 
+from openpilot.selfdrive.car import battery_level
 from openpilot.selfdrive.carrot.bluetooth.model import atomic_json, read_json
 
 KINDS = ('both', 'longitudinal', 'lateral')
@@ -122,6 +123,7 @@ class DistanceLog:
 class VehicleInfo:
   def __init__(self, path):
     self.log = DistanceLog(path)
+    self.battery_path = Path(path).with_name(battery_level.PATH.name)
     self.lock = threading.Lock()
     self.stop = threading.Event()
     self.thread = None
@@ -198,5 +200,8 @@ class VehicleInfo:
     with self.lock:
       live = time.monotonic() - self.volts_at < LIVE_AGE
       level = self.log.level if self.identity and self.identity == self.log.car else None
-      return {'powertrain': self.kind, 'voltage': round(self.volts, 1) if live else None,
+      # Asked once at the start of the car, so it is not a live value.
+      asked, at_start = battery_level.saved(self.identity, self.battery_path) if level is None and self.kind == 'electric' else (False, None)
+      level = at_start if asked else level
+      return {'powertrain': self.kind, 'voltage': round(self.volts, 1) if live else None, 'level_at_start': asked,
               'level': round(level * 100) if level is not None else None, 'distance': self.log.snapshot()}

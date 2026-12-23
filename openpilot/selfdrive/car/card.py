@@ -25,6 +25,7 @@ from opendbc.car.hyundai.cluster_radar import EV6DisplayCorner180
 from opendbc.car.hyundai.values import CAR as HYUNDAI, HyundaiFlags, kia_hda2_rear_objects
 from opendbc.car.interfaces import CarInterfaceBase
 from openpilot.selfdrive.pandad import can_capnp_to_list, can_list_to_can_capnp
+from openpilot.selfdrive.car import battery_level
 from openpilot.selfdrive.car.alternative_experience import get_alternative_experience
 from openpilot.selfdrive.car.card_diagnostics import should_log_card_diagnostics
 from openpilot.selfdrive.car.cruise import VCruiseCarrot, VCruiseHelper
@@ -132,6 +133,7 @@ class Car:
       self.CI = get_car(*self.can_callbacks, obd_callback(self.params), alpha_long_allowed, is_release, num_pandas, cached_params,
                         auto_long=self.params.get_bool("SunnyAutoLongitudinal"))
       self.CP = self.CI.CP
+      battery_level.read_at_start(self.CP, self.params, *self.can_callbacks)
 
       # continue onto next fingerprinting step in pandad
       self.params.put_bool("FirmwareQueryDone", True)

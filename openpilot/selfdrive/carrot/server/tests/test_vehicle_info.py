@@ -1,3 +1,4 @@
+import json
 from types import SimpleNamespace as NS
 
 import pytest
@@ -98,3 +99,14 @@ def test_powertrain(name, flag, kind):
   assert vi.powertrain(NS(brand='hyundai', flags=int(CAR[name].config.flags) | (HyundaiFlags[flag] if flag else 0), transmissionType='automatic')) == kind
   assert vi.powertrain(NS(brand='toyota', flags=0, transmissionType='automatic')) == 'fuel'
   assert vi.powertrain(NS(brand='gm', flags=0, transmissionType='direct')) == 'electric'
+
+
+def test_charge_read_at_the_start_is_marked(tmp_path):
+  info = vi.VehicleInfo(tmp_path / 'd.json')
+  info.kind, info.identity = 'electric', 'KIA_EV6'
+  assert info.snapshot()['level'] is None and not info.snapshot()['level_at_start']
+  for level, shown in ((.6, 60), (None, None)):
+    info.battery_path.write_text(json.dumps({'car': 'KIA_EV6', 'level': level}))
+    assert info.snapshot()['level'] == shown and info.snapshot()['level_at_start']
+  info.identity = 'KIA_EV9'
+  assert not info.snapshot()['level_at_start']

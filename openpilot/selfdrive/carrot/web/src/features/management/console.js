@@ -214,7 +214,7 @@ export function installConsole(page, { navigate, toggleTheme }) {
       const problems = state.checks && attentionChecks(state.checks);
       const info = state.info && vehicleRows(state.info);
       return [
-        info && card(h("h3", {}, t("vehicleInfo")), ...info.vehicle.map(([name, value, tone]) => fact(t(name), value ?? t("levelMissing"), tone))),
+        info && card(h("h3", {}, t("vehicleInfo")), ...info.vehicle.map(([name, value, tone, source]) => fact(t(name), value === null ? t(source || "levelMissing") : source ? t(source, { level: value }) : value, tone))),
         info && card(h("h3", {}, t("distances")), h("div", { class: "tc-row" }, h("span", {}, t(info.last.name), h("small", {}, t("tripAssisted", { distance: info.last.assisted }))),
           h("strong", { class: "tc-value" }, info.last.value)), ...info.total.map(([name, value]) => fact(t(name), value)), note(t("distanceHelp"))),
         h("div", { class: "tc-metrics" }, ...Object.entries(cells).map(([name, value]) => h("div", { class: "tc-card" }, h("span", {}, t(name)), h("strong", {}, value)))),

@@ -70,6 +70,8 @@ test("the vehicle card fits the car and never guesses a level", () => {
   const distance = { driving: false, last: { driven: 12.34, assisted: 10 }, total: { assisted: 60, both: 40, longitudinal: 5, lateral: 15 } };
   const info = extra => vehicleRows({ powertrain: "electric", voltage: 12.4, level: null, metric: true, distance, ...extra });
   assert.deepEqual(info().vehicle, [["lowVoltage", "12.4 V", null], ["highVoltage", null, null]]);
+  assert.deepEqual(info({ level: 60, level_at_start: true }).vehicle[1], ["highVoltage", "60%", null, "levelAtStart"]);
+  assert.deepEqual(info({ level_at_start: true }).vehicle[1], ["highVoltage", null, null, "levelNoAnswer"]);
   assert.deepEqual(info({ powertrain: "fuel", level: 55, voltage: 11.5 }).vehicle, [["lowVoltage", "11.5 V", "bad"], ["fuelLevel", "55%", null]]);
   assert.deepEqual(info({ powertrain: "unknown", voltage: null }).vehicle, [["lowVoltage", "—", null]]);
   assert.deepEqual(info().last, { name: "lastTrip", value: "12.3 km", assisted: "10.0 km" });

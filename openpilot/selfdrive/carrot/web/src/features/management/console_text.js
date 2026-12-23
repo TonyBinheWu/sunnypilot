@@ -127,6 +127,8 @@ const TEXT = {
   lowVoltage: ["小電瓶（12V）", "小电瓶（12V）", "12 V battery", "12V 배터리"],
   highVoltage: ["高壓電池", "高压电池", "Traction battery", "고전압 배터리"],
   fuelLevel: ["油量", "油量", "Fuel", "연료"],
+  levelAtStart: ["{level}（發動時）", "{level}（启动时）", "{level} at start", "{level} (시동 시)"],
+  levelNoAnswer: ["這次發動沒有讀到", "这次启动没有读到", "No answer at the last start", "이번 시동에서 읽지 못함"],
   levelMissing: ["此車款尚無法讀取", "此车型尚无法读取", "Not readable on this car yet", "이 차량은 아직 읽을 수 없음"],
   distances: ["行駛里程", "行驶里程", "Distance", "주행 거리"],
   lastTrip: ["上次行駛", "上次行驶", "Last trip", "지난 주행"],
