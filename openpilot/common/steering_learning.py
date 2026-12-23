@@ -103,14 +103,15 @@ class LearningReader:
     return empty
 
   def servo_snapshot(self):
-    """The EV6 angle servo's setting and its learner's own status line, for that car only."""
+    """The angle servo's setting and its learner's own status line, for cars that can use it."""
     try:
       from openpilot.cereal import car
       raw = self._get('CarParams') or self._get('CarParamsPersistent')
       if not raw:
         return None
       with car.CarParams.from_bytes(raw) as cp:
-        if cp.carFingerprint != 'KIA_EV6':
+        from openpilot.selfdrive.controls.lib import hkg_servo
+        if not hkg_servo.supported(cp):
           return None
       mode, learning, text = (self._get(key) for key in ('Ev6AngleServo', 'Ev6ServoLearning', 'Ev6ServoLearningStatus'))
       if any(type(value) is not int or value not in (0, 1, 2) for value in (mode, learning)):

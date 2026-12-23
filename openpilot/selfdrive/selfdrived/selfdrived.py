@@ -171,7 +171,7 @@ class SelfdriveD:
 
     # some comma three with NVMe experience NVMe dropouts mid-drive that
     # cause loggerd to crash on write, so ignore it only on that platform
-    self.ignored_processes = {'ev6_servo_learner'}  # not needed to drive
+    self.ignored_processes = {'ev6_servo_learner', 'sceneworldd'}  # not needed to drive
     if HARDWARE.get_device_type() == 'tici' and os.path.exists('/dev/nvme0'):
       self.ignored_processes.add('loggerd')
 

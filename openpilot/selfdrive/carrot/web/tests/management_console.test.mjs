@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { attentionChecks, harnessChoices, modelRows, modelSummary, resourceValues, updateState } from "../src/features/management/console_model.js";
+import { attentionChecks, harnessChoices, modelRows, modelSummary, resourceValues, steeringGroups, stepValue, updateState } from "../src/features/management/console_model.js";
 import { CONSOLE_TEXT, consoleText } from "../src/features/management/console_text.js";
 
 const models = [{ id: "a", name: "Alpha", size: "small", source: "sunnypilot" }, { id: "b", name: "Beta", size: "small", source: "carrot-wip" },
@@ -11,6 +11,17 @@ const choice = { small: "a", large: "lat2v", primary: "internal" };
 test("legacy cruise sync stays visible only where it is already used", () => {
   assert.deepEqual(harnessChoices(0), [0, 1, 3]);
   assert.deepEqual(harnessChoices(2), [0, 1, 2, 3]);
+});
+
+test("only the steering settings of this car are listed", () => {
+  assert.deepEqual(steeringGroups(null), []);
+  assert.deepEqual(steeringGroups({ choices: { KiaTurnInAssist: [0, 1] }, ranges: { SteerActuatorDelay: [0, 300] } }),
+    [["assist", ["KiaTurnInAssist"]], ["fine", ["SteerActuatorDelay"]]]);
+  assert.deepEqual([stepValue(300, 1, [0, 300]), stepValue(1, -1, [1, 30]), stepValue(5, 1, [0, 300]), stepValue(undefined, 1, [1, 30])], [300, 1, 6, 2]);
+  for (const key of ["servo", "torque", "assist", "fine"]) assert.ok(CONSOLE_TEXT["steer_" + key] && CONSOLE_TEXT["steerHelp_" + key], key);
+  for (const key of ["Ev6AngleServo", "Ev6ServoLearning", "KiaTaco2Torque", "CustomSteerMax", "LowSpeedSteerReserve", "HkgPhase1Assist", "KiaTurnInAssist",
+    "SteerActuatorDelay", "LatSmoothSec", "CustomSR", "CustomSteerDeltaUp", "CustomSteerDeltaDown", "Ev6AngleServo_1", "Ev6AngleServo_2",
+    "Ev6ServoLearning_1", "Ev6ServoLearning_2", "servoBlocked_demand", "servoBlocked_custom"]) assert.ok(CONSOLE_TEXT[key], key);
 });
 
 test("model status separates this boot, the next boot and preparation", () => {

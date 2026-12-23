@@ -13,10 +13,10 @@
 
 `KiaTaco2Torque`
 
-默认关闭，停车重启后生效。仅限支持扭矩转向的起亚车型。CAN-FD 以 39.6 km/h 分段换算扭矩，高速转向也可能增强。传统 CAN 按车型设限。保留原有安全检查。尚未实车验证。
+默认关闭，停车重启后生效。适用于支持的扭矩转向车型：CAN-FD 现代、起亚、捷尼赛思，以及传统 CAN 起亚。CAN-FD 上限在 25 km/h 以下为 384，40 km/h 以上为 330，中间平顺变化，高速转向也可能增强。传统 CAN 按车型设限。保留原有安全检查。尚未实车验证。
 
 <!-- CARROT:AUTO:BEGIN KiaTaco2Torque -->
-<!-- CARROT:AUTO:SOURCE facts="efb0fc4f6758a0cbeb737018c2042b4fc86d76a5b51cb931f58c531d83d56660" semantic="2f001544ca3343139cecc02c92ffcac816107c8dd3ea4b8d3729eed3fbab76bf" review="needs_review" -->
+<!-- CARROT:AUTO:SOURCE facts="402feabf0cd18e3c664847be38364d4aa80218a9b0cdc109ffcf4cff013bcda1" semantic="84dbfec3f7e0b453bb7e6385f1736141433e0e3476457d7c080361424eb48b49" review="needs_review" -->
 <!-- CARROT:SECTION:BEGIN OVERVIEW -->
 - **类型:** 开关
 - **默认值:** `0`

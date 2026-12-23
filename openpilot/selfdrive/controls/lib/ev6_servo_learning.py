@@ -1,4 +1,4 @@
-"""What the EV6 angle servo learns from its own drives: how much torque holds the steering in a curve, per speed range.
+"""What the angle servo learns from its own drives: how much torque holds the steering in a curve, per speed range.
 
 Only the stiffness table is scaled. It is feedforward, so a wrong value costs accuracy in curves and is corrected by the
 feedback, but it cannot make the servo loop unstable. The change is limited to a quarter and fades in at 1 % per second.
@@ -60,8 +60,10 @@ def usable(params):
   return not params.get(CUSTOM_LIMIT_PARAM)
 
 
-def state_file(params):
-  return STATE_FILE.replace(".json", "_taco2.json") if params.get(SCALE_PARAM) else STATE_FILE
+def state_file(params, name=""):
+  """name: of the car, see hkg_servo.name"""
+  path = STATE_FILE.replace(".json", f"_{name}.json") if name else STATE_FILE
+  return path.replace(".json", "_taco2.json") if params.get(SCALE_PARAM) else path
 
 
 def _filters(window=SMOOTH, order=3, dt=0.01):
@@ -77,12 +79,14 @@ def smooth(x, derivative=0):
   return np.convolve(np.pad(x, SMOOTH // 2, mode="edge"), FILTERS[derivative], mode="valid")
 
 
-def signature():
+def signature(tables=servo.EV6_TABLES):
   """Learned scales belong to these tables only."""
-  return [VERSION, servo.SPEEDS, servo.STIFFNESS, servo.VISCOUS, servo.FRICTION, servo.ROLL]
+  if tables is servo.EV6_TABLES:
+    return [VERSION, servo.SPEEDS, servo.STIFFNESS, servo.VISCOUS, servo.FRICTION, servo.ROLL]
+  return [VERSION, servo.SPEEDS] + [[round(float(v), 6) for v in row] for row in tables[:4]]
 
 
-def chunk(pieces, band):
+def chunk(pieces, band, tables=servo.EV6_TABLES):
   """Sums of one minute. pieces: arrays with columns v, angle, torque, driver torque, roll, wanted angle on a 100 Hz grid."""
   a, b, yy, frames = np.zeros((SIZE, SIZE)), np.zeros(SIZE), 0.0, 0
   miss, miss_frames = 0.0, 0
@@ -94,8 +98,8 @@ def chunk(pieces, band):
     def table(values, v=v):
       return np.interp(v, servo.SPEEDS, values)
 
-    x = np.column_stack([table(servo.STIFFNESS) * angle, table(servo.FRICTION) * np.tanh(rate / 1.5), table(servo.VISCOUS) * rate,
-                         servo.ROLL * s[:, 4], smooth(s[:, 3]) / 100, np.ones(len(s))])
+    x = np.column_stack([table(tables.stiffness) * angle, table(tables.friction) * np.tanh(rate / 1.5), table(tables.viscous) * rate,
+                         table(tables.roll) * s[:, 4], smooth(s[:, 3]) / 100, np.ones(len(s))])
     use = (v >= band.low) & (v < band.high) & (np.abs(angle) > band.min_angle) & (np.abs(angle) < MAX_ANGLE)
     miss += float(((s[:, 5] - s[:, 1])[use] ** 2).sum())
     miss_frames += int(use.sum())
@@ -150,33 +154,33 @@ def estimate(chunks):
   return scale, None
 
 
-def new_state():
-  return {"signature": signature(), "bands": [{"chunks": [], "scale": 1.0} for _ in BANDS]}
+def new_state(tables=servo.EV6_TABLES):
+  return {"signature": signature(tables), "bands": [{"chunks": [], "scale": 1.0} for _ in BANDS]}
 
 
-def valid(state):
+def valid(state, tables=servo.EV6_TABLES):
   try:
-    return (state["signature"] == signature() and len(state["bands"]) == len(BANDS) and
+    return (state["signature"] == signature(tables) and len(state["bands"]) == len(BANDS) and
             all(isinstance(b["scale"], float) and abs(b["scale"] - 1) <= LIMIT + 1e-9 for b in state["bands"]))
   except (KeyError, TypeError):
     return False
 
 
-def load_state(path=None):
+def load_state(path=None, tables=servo.EV6_TABLES):
   try:
     with open(path or STATE_FILE) as f:
       state = json.load(f)
-    if valid(state):
+    if valid(state, tables):
       return state
   except (OSError, ValueError):
     pass
-  return new_state()
+  return new_state(tables)
 
 
-def add_minute(state, pieces, mode):
+def add_minute(state, pieces, mode, tables=servo.EV6_TABLES):
   """Take in about a minute of driving. mode: the servo setting it was driven with. True if there was a curve in it."""
   for band, store in zip(BANDS, state["bands"], strict=True):
-    c = chunk(pieces, band)
+    c = chunk(pieces, band, tables)
     if c is not None:
       store["chunks"].append(c | {"mode": mode})
       while len(store["chunks"]) > MAX_CHUNKS or sum(x["seconds"] for x in store["chunks"][1:]) > KEEP_SECONDS:
@@ -221,17 +225,17 @@ def status(state):
   return " | ".join(parts)
 
 
-def live_text(state):
-  return json.dumps({"signature": signature(), "scales": node_scales(state)})
+def live_text(state, tables=servo.EV6_TABLES):
+  return json.dumps({"signature": signature(tables), "scales": node_scales(state)})
 
 
-def read_scales(path):
+def read_scales(path, tables=servo.EV6_TABLES):
   """Scales from LIVE_FILE, None if there is anything odd about it."""
   try:
     with open(path) as f:
       data = json.load(f)
     scales = data["scales"]
-    if data["signature"] == signature() and len(scales) == len(servo.SPEEDS) and all(abs(float(s) - 1) <= LIMIT + 1e-9 for s in scales):
+    if data["signature"] == signature(tables) and len(scales) == len(servo.SPEEDS) and all(abs(float(s) - 1) <= LIMIT + 1e-9 for s in scales):
       return [float(s) for s in scales]
   except (OSError, ValueError, KeyError, TypeError):
     pass
@@ -240,16 +244,17 @@ def read_scales(path):
 
 class LiveStiffness:
   """The servo's stiffness table. Starts with what earlier drives have shown and follows the learner while driving."""
-  def __init__(self, state_path=None, live_path=None):
+  def __init__(self, state_path=None, live_path=None, tables=servo.EV6_TABLES):
+    self.tables = tables
     self.live_path = live_path or LIVE_FILE
-    self.scales = node_scales(load_state(state_path))
+    self.scales = node_scales(load_state(state_path, tables))
     self.wanted = self.scales
     self.stamp = self._stamp()  # what is there already is from before this drive
     self.frame = 0
     self.table = self._table()
 
   def _table(self):
-    return [k * s for k, s in zip(servo.STIFFNESS, self.scales, strict=True)]
+    return [k * s for k, s in zip(self.tables.stiffness, self.scales, strict=True)]
 
   def _stamp(self):
     try:
@@ -265,14 +270,14 @@ class LiveStiffness:
       stamp = self._stamp()
       if stamp != self.stamp:
         self.stamp = stamp
-        self.wanted = read_scales(self.live_path) or self.wanted
+        self.wanted = read_scales(self.live_path, self.tables) or self.wanted
       if self.scales != self.wanted:
         self.scales = [s + min(max(w - s, -FADE), FADE) for s, w in zip(self.scales, self.wanted, strict=True)]
         self.table = self._table()
     return self.table
 
 
-def live_stiffness(params=None, **paths):
+def live_stiffness(params=None, name="", **paths):
   """None: steer with the original table."""
   try:
     if params is None:
@@ -280,6 +285,6 @@ def live_stiffness(params=None, **paths):
       params = Params()
     if params.get(PARAM) != APPLY or not usable(params):
       return None
-    return LiveStiffness(**({"state_path": state_file(params)} | paths))
+    return LiveStiffness(**({"state_path": state_file(params, name)} | paths))
   except Exception:
     return None

@@ -1,0 +1,97 @@
+"""Steering settings of Hyundai, Kia and Genesis cars for the advanced section of the web home. Changed only while parked."""
+import asyncio
+
+from aiohttp import web
+
+from .intro.reconfigure import SetupError
+from .vehicle import apply_change, change
+
+BOOLS = frozenset({'KiaTaco2Torque', 'LowSpeedSteerReserve', 'HkgPhase1Assist', 'KiaTurnInAssist', 'Ev6ServoLearningReset'})
+TORQUE_LIMITS = (0, 270, 330, 384, 409)
+NUMBERS = {'CustomSteerDeltaUp': range(51), 'CustomSteerDeltaDown': range(0, 51), 'SteerActuatorDelay': range(0, 301),
+           'LatSmoothSec': range(1, 31), 'CustomSR': range(301)}
+
+
+def choices(CP):
+  """The settings that do something in this car, with the values they accept. Empty for other brands."""
+  if CP.brand != 'hyundai' or CP.dashcamOnly or CP.notCar:
+    return {}
+  from opendbc.car.hyundai import kia_taco2
+  from opendbc.car.hyundai.low_speed_steer_reserve import supports_reserve
+  from opendbc.car.hyundai.phase1 import KIA_TURN_PLATFORMS, supports_phase1
+  from openpilot.selfdrive.controls.lib import hkg_servo
+  torque = str(CP.steerControlType) == 'torque'
+  result = {}
+  if hkg_servo.supported(CP):
+    result |= {'Ev6AngleServo': (0, 1, 2) if hkg_servo.measured(CP) else (0, 1), 'Ev6ServoLearning': (0, 1, 2), 'Ev6ServoLearningReset': (1,)}
+  if kia_taco2.supported(CP):
+    result['KiaTaco2Torque'] = (0, 1)
+  if supports_reserve(CP):
+    result['LowSpeedSteerReserve'] = (0, 1)
+  if supports_phase1(CP):
+    result['HkgPhase1Assist'] = (0, 1)
+  if CP.carFingerprint in KIA_TURN_PLATFORMS and CP.minSteerSpeed < 30 / 3.6:
+    result['KiaTurnInAssist'] = (0, 1)
+  if torque:
+    result['CustomSteerMax'] = TORQUE_LIMITS
+  return result | {key: value for key, value in NUMBERS.items() if torque or not key.startswith('CustomSteerDelta')}
+
+
+def describe(params):
+  """(accepted values per setting, why the servo cannot act or None)"""
+  raw = params.get('CarParamsPersistent')
+  if not raw:
+    return {}, None
+  from openpilot.cereal import car
+  from opendbc.car.hyundai.low_speed_steer_reserve import supports_reserve
+  from opendbc.car.hyundai.values import uses_ev6_adas_torque
+  with car.CarParams.from_bytes(raw) as CP:
+    accepted = choices(CP)
+    follows_demand = supports_reserve(CP) and not uses_ev6_adas_torque(CP)
+  blocked = None
+  if params.get_int('LateralTorqueCustom') > 0:
+    blocked = 'custom'
+  elif follows_demand and (params.get_bool('LowSpeedSteerReserve') or ('HkgPhase1Assist' in accepted and params.get_bool('HkgPhase1Assist'))):
+    blocked = 'demand'
+  return accepted, blocked
+
+
+def summary(params):
+  accepted, blocked = describe(params)
+  if not accepted:
+    return {'supported': False}
+  text = params.get('Ev6ServoLearningStatus') if 'Ev6ServoLearning' in accepted else None
+  return {
+    'supported': True, 'blocked': blocked,
+    'choices': {key: list(value) for key, value in accepted.items() if key not in NUMBERS and key != 'Ev6ServoLearningReset'},
+    'ranges': {key: [value[0], value[-1]] for key, value in accepted.items() if key in NUMBERS},
+    'values': {key: int(params.get_bool(key)) if key in BOOLS else params.get_int(key) for key in accepted},
+    'learning': text[:300] if isinstance(text, str) else '',
+  }
+
+
+async def api_summary(_request):
+  from ..services import params
+  if not params.HAS_PARAMS or params.Params is None:
+    return web.json_response({'ok': False, 'error': 'params_unavailable'}, status=503)
+  try:
+    value = await asyncio.to_thread(lambda: summary(params.Params()))
+  except Exception:
+    return web.json_response({'ok': False, 'error': 'vehicle_unavailable'}, status=503)
+  return web.json_response({'ok': True, **value}, headers={'Cache-Control': 'no-store'})
+
+
+def change_steering(params, body, guard, record):
+  accepted, _ = describe(params)
+  if not accepted:
+    raise SetupError('invalid_selection')
+  return change(params, body, guard, record, accepted, BOOLS)
+
+
+async def api_change(request):
+  return await apply_change(request, change_steering)
+
+
+def register(app: web.Application) -> None:
+  app.router.add_get('/api/vehicle/steering', api_summary)
+  app.router.add_post('/api/vehicle/steering', api_change)

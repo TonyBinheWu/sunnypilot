@@ -29,13 +29,14 @@ def params(model, extra=0):
 @pytest.mark.parametrize('model', list(CAR))
 def test_registered_platform(model):
   cp = params(model)
-  expected = model.name.startswith('KIA_') and not cp.flags & (HyundaiFlags.ANGLE_CONTROL | HyundaiFlags.ALT_LIMITS_2)
+  expected = bool(model.name.startswith('KIA_') or cp.flags & HyundaiFlags.CANFD) and not cp.flags & (HyundaiFlags.ANGLE_CONTROL | HyundaiFlags.ALT_LIMITS_2)
   assert kia_taco2.supported(cp) == expected
   if expected:
     low = kia_taco2.profile(cp, 10.999)
     high = kia_taco2.profile(cp, 11.)
     if cp.flags & HyundaiFlags.CANFD:
-      assert low == (384, 10, 10) and high == (330, 2, 3)
+      assert low == (330, 10, 10) and high == (330, 2, 3)
+      assert [kia_taco2.profile(cp, v).maximum for v in (0., 7., 8., 9., 10.)] == [384, 384, 370, 357, 343]
     else:
       assert low == high
       if model in (CAR.KIA_FORTE, CAR.KIA_NIRO_PHEV, CAR.KIA_OPTIMA_H, CAR.KIA_OPTIMA_H_G4_FL, CAR.KIA_SORENTO):
@@ -82,7 +83,7 @@ def test_canfd_scale_slew_and_ceiling(monkeypatch, model, sign, reserve):
   assert [command() for _ in range(10)] == [max(165, 192-3*i) for i in range(1, 11)]
   cs.out.vEgoRaw = 7.
   cc.actuators.torque = sign * 1.5
-  assert [command() for _ in range(150)][-1] == (384 if reserve else 270)
+  assert [command() for _ in range(150)][-1] == 384
   cs.out.steeringPressed, cs.out.steeringTorque = True, -1000 * sign
   assert [command() for _ in range(130)][-1] == 0
   cc.latActive = False

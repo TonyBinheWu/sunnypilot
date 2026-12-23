@@ -13,10 +13,10 @@
 
 `Ev6AngleServo`
 
-기본 꺼짐. 시동을 끄고 변경하면 다음 시동부터 적용됩니다. CAN-FD HDA II, 카메라 SCC, 토크 조향 EV6에만 작용합니다. 먼저 85 km/h까지를 권장합니다. 설정 속도 이상에서는 기존 토크 제어가 이어받습니다. 저속 요구 추종 또는 사용자 조향 토크를 켜면 작동하지 않습니다. 85 km/h 이상은 시뮬레이션 위주이며 실차 검증 전입니다.
+기본 꺼짐. 시동을 끄고 변경하면 다음 시동부터 적용됩니다. 토크 조향 현대·기아·제네시스에 작용합니다. 토크 표는 EV6에서 측정했으며 다른 차량은 토크 값, 축거, 조향비로 환산하고 85 km/h까지만 사용합니다. 먼저 85 km/h까지를 권장합니다. 설정 속도 이상에서는 기존 토크 제어가 이어받습니다. 저속 요구 추종 또는 사용자 조향 토크를 켜면 작동하지 않습니다. 85 km/h 이상은 시뮬레이션 위주이며 실차 검증 전입니다.
 
 <!-- CARROT:AUTO:BEGIN Ev6AngleServo -->
-<!-- CARROT:AUTO:SOURCE facts="bb7237393ca768da9ac3de59a4112c46a7f323fea698dd8908bdeabe889d5f70" semantic="b21fe9eccbb169a7090e49ff7a16e364f03db90ad363b5f673c456acd34fceda" review="needs_review" -->
+<!-- CARROT:AUTO:SOURCE facts="59a904bf534c98607e1e92457d6e1626366eb0fa352021c435178af4c28d1096" semantic="a2d6709d044e3aacb335d848b72d628aafa6c2d589d192f21503a5f1ff16476d" review="needs_review" -->
 <!-- CARROT:SECTION:BEGIN OVERVIEW -->
 - **종류:** 선택
 - **기본값:** 끄기 (`0`)

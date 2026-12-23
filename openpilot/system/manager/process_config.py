@@ -123,6 +123,16 @@ def driving_scene_objects(started: bool, params: Params, CP: car.CarParams) -> b
   # give lat2v the host RAM during initial loading; the ordinary 3D view still renders.
   if params.get_bool("UsbGpuLoading") and lat2v_enabled(started, params, CP):
     return False
+  return scene_shown(params, device_type)
+
+
+def scene_world(started: bool, params: Params, CP: car.CarParams) -> bool:
+  """The map under the device's 3D scene."""
+  device_type = HARDWARE.get_device_type()
+  return started and device_type in ('tizi', 'mici') and scene_shown(params, device_type)
+
+
+def scene_shown(params: Params, device_type: str) -> bool:
   view = params.get("DrivingSceneView", return_default=True)
   if view in (0, 2):
     return True
@@ -136,8 +146,10 @@ def driving_scene_objects(started: bool, params: Params, CP: car.CarParams) -> b
 def ev6_servo_learning(started: bool, params: Params, CP: car.CarParams) -> bool:
   try:
     # With the car off only for a moment, to start over.
-    return not PC and CP.carFingerprint == "KIA_EV6" and (
-      params.get_bool("Ev6ServoLearningReset") or (started and params.get_int("Ev6ServoLearning") > 0))
+    if PC or CP.brand != "hyundai" or not (params.get_bool("Ev6ServoLearningReset") or (started and params.get_int("Ev6ServoLearning") > 0)):
+      return False
+    from openpilot.selfdrive.controls.lib import hkg_servo
+    return hkg_servo.supported(CP)
   except UnknownKeyName:  # native parameter registry from before the setting existed
     return False
 
@@ -233,6 +245,7 @@ procs = [
   PythonProcess("navd", "openpilot.selfdrive.navd.navd", only_onroad),
   PythonProcess("sceneobjectd", "openpilot.selfdrive.ui.onroad.scene_objects",
                 driving_scene_objects, enabled=TICI, spawn=True),
+  PythonProcess("sceneworldd", "openpilot.selfdrive.navigation.sceneworldd", scene_world, enabled=TICI),
   PythonProcess("mapsd", "openpilot.selfdrive.navigation.mapsd", only_onroad),
   PythonProcess("pandad", "openpilot.selfdrive.pandad.pandad", always_run),
   PythonProcess("paramsd", "openpilot.selfdrive.locationd.paramsd", only_onroad),

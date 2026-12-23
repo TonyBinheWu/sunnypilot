@@ -6,6 +6,15 @@ export function harnessChoices(current) {
   return current === 2 ? [0, 1, 2, 3] : [0, 1, 3];
 }
 
+/** Steering settings in the order they are shown. Only what this car can use is listed. */
+export function steeringGroups(steering) {
+  const has = names => names.filter(name => steering?.choices?.[name] || steering?.ranges?.[name]);
+  return [["servo", has(["Ev6AngleServo", "Ev6ServoLearning"])], ["torque", has(["KiaTaco2Torque", "CustomSteerMax"])],
+    ["assist", has(["LowSpeedSteerReserve", "HkgPhase1Assist", "KiaTurnInAssist"])],
+    ["fine", has(["SteerActuatorDelay", "LatSmoothSec", "CustomSR", "CustomSteerDeltaUp", "CustomSteerDeltaDown"])]].filter(([, names]) => names.length);
+}
+export const stepValue = (value, step, [low, high]) => Math.max(low, Math.min(high, Math.round((Number.isFinite(value) ? value : low) + step)));
+
 export function modelSummary(selector, models) {
   const name = id => models.find(model => model.id === id)?.name || id || "—";
   const used = choice => choice.primary === "internal" ? name(choice.small) : [name(choice.large), name(choice.small)].join(" / ");

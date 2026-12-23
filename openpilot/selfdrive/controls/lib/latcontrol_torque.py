@@ -13,10 +13,10 @@ from openpilot.selfdrive.controls.lib.drive_helpers import CONTROL_N
 from opendbc.car.interfaces import LatControlInputs
 from opendbc.car.hyundai.low_speed_steer_reserve import LowSpeedSteerReserve, supports_reserve
 from opendbc.car.hyundai.phase1 import supports_phase1
-from opendbc.car.hyundai.values import CAR, CarControllerParams, HyundaiFlags, uses_ev6_adas_torque
+from opendbc.car.hyundai.values import CarControllerParams, uses_ev6_adas_torque
 from opendbc.car.vehicle_model import ACCELERATION_DUE_TO_GRAVITY
 from openpilot.selfdrive.controls.lib.latcontrol import LatControl
-from openpilot.selfdrive.controls.lib import ev6_angle_servo, ev6_highway_damping, ev6_servo_learning
+from openpilot.selfdrive.controls.lib import ev6_angle_servo, ev6_highway_damping, ev6_servo_learning, hkg_servo
 from openpilot.common.pid import PIDController
 
 from openpilot.common.params import Params
@@ -37,7 +37,6 @@ LOW_SPEED_Y = [15, 13, 10, 5]
 LOW_SPEED_Y_NN = [12, 3, 1, 0]
 
 LAT_PLAN_MIN_IDX = 5
-EV6_CAMERA_SERVO_FLAGS = HyundaiFlags.CANFD | HyundaiFlags.CANFD_HDA2 | HyundaiFlags.CAMERA_SCC
 
 def get_predicted_lateral_jerk(lat_accels, t_diffs):
   # compute finite difference between subsequent model_data.acceleration.y values
@@ -124,18 +123,18 @@ class LatControlTorque(LatControl):
     self.latAccelFactor_default = self.torque_params.latAccelFactor
     self.latAccelOffset_default = self.torque_params.latAccelOffset
     self.friction_default = self.torque_params.friction
-    servo_compatible = (CP.carFingerprint == CAR.KIA_EV6 and not CP.passive and str(CP.steerControlType) == 'torque'
-                        and CP.flags & EV6_CAMERA_SERVO_FLAGS == EV6_CAMERA_SERVO_FLAGS
-                        and not CP.flags & HyundaiFlags.ANGLE_CONTROL)
-    servo_mode = ev6_angle_servo.read_mode(self.params) if servo_compatible else ev6_angle_servo.OFF
-    self.angle_servo = ev6_angle_servo.AngleServo(DT_CTRL) if servo_mode != ev6_angle_servo.OFF else None
-    self.live_stiffness = ev6_servo_learning.live_stiffness(self.params) if self.angle_servo is not None else None
+    servo_mode = hkg_servo.mode(CP, self.params)
+    self.angle_servo = self.live_stiffness = None
+    if servo_mode != ev6_angle_servo.OFF:
+      tables = hkg_servo.tables(CP, self.params)
+      self.angle_servo = ev6_angle_servo.AngleServo(DT_CTRL, tables=tables)
+      self.live_stiffness = ev6_servo_learning.live_stiffness(self.params, hkg_servo.name(CP), tables=tables)
     self.angle_servo_frames = 0
     if self.angle_servo is not None:
       self.angle_servo_speeds = ev6_angle_servo.blend_speeds(servo_mode)
       # modeld evaluates the action at the actuator delay plus 200 ms.
       self.angle_servo_delay = max(1, round((CP.steerActuatorDelay + .2) / DT_CTRL) + 1)
-      self.angle_servo_damping = ev6_highway_damping.HighwayDamping(DT_CTRL) if ev6_highway_damping.enabled() else None
+      self.angle_servo_damping = ev6_highway_damping.HighwayDamping(DT_CTRL) if hkg_servo.measured(CP) and ev6_highway_damping.enabled() else None
 
     # Twilsonco's Lateral Neural Network Feedforward
     self.use_nnff = CI.use_nnff

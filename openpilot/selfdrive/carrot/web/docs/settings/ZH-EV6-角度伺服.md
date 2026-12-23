@@ -13,10 +13,10 @@
 
 `Ev6AngleServo`
 
-默认关闭。熄火后更改，下次启动生效。仅对具备 CAN-FD HDA II、摄像头 SCC 和扭矩转向的 EV6 有效。建议先用到 85。高于设定车速时由原扭矩控制接手。开启低速需求跟随或自定义转向力矩时不工作。85 km/h 以上以模拟调校为主，尚未实车验证。
+默认关闭。熄火后更改，下次启动生效。适用于扭矩转向的现代、起亚、捷尼赛思。力度表测量自 EV6，其他车款按扭矩参数、轴距与转向比换算，且只用到 85 km/h。建议先用到 85。高于设定车速时由原扭矩控制接手。开启低速需求跟随或自定义转向力矩时不工作。85 km/h 以上以模拟调校为主，尚未实车验证。
 
 <!-- CARROT:AUTO:BEGIN Ev6AngleServo -->
-<!-- CARROT:AUTO:SOURCE facts="589c09ebffb5e825567c5a38d3ed05ac08882460774c696fef06607f5dcba2f9" semantic="b21fe9eccbb169a7090e49ff7a16e364f03db90ad363b5f673c456acd34fceda" review="needs_review" -->
+<!-- CARROT:AUTO:SOURCE facts="8cb8fa88ad6e3349f9e799b767657de8fe31decf2c4af7408bfbe2e39452733c" semantic="a2d6709d044e3aacb335d848b72d628aafa6c2d589d192f21503a5f1ff16476d" review="needs_review" -->
 <!-- CARROT:SECTION:BEGIN OVERVIEW -->
 - **类型:** 选择
 - **默认值:** 关闭 (`0`)

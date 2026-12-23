@@ -118,7 +118,7 @@ def test_manager_starts_actual_dynamic_3d_mode(started, view, loading, lat2v, ex
   source = Path(__file__).parents[3]/'system/manager/process_config.py'
   tree = ast.parse(source.read_text(encoding='utf-8'))
   tree.body = [ast.ImportFrom(module='__future__', names=[ast.alias(name='annotations')], level=0),
-               next(n for n in tree.body if getattr(n,'name','')=='driving_scene_objects')]
+               *(n for n in tree.body if getattr(n,'name','') in ('driving_scene_objects', 'scene_shown'))]
   ns = {'lat2v_enabled': lambda *_: lat2v, 'HARDWARE': NS(get_device_type=lambda: device)}
   exec(compile(ast.fix_missing_locations(tree), str(source), 'exec'), ns)
   assert ns['driving_scene_objects'](started, NS(get=lambda key, return_default: view, get_bool=lambda key: loading), None) is (expected and device in ('tizi', 'mici'))

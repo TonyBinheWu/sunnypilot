@@ -3,7 +3,7 @@ import { resolveVehicleSkin } from "../cockpit/vehicle.js";
 import { diagnosticText } from "../tools/diagnostics/messages.js";
 import { consoleText as t } from "./console_text.js";
 import { createVehicleView, homeVehicle } from "./vehicle_view.js";
-import { attentionChecks, harnessChoices, modelRows, modelSummary, resourceValues, updateState } from "./console_model.js";
+import { attentionChecks, harnessChoices, modelRows, modelSummary, resourceValues, steeringGroups, stepValue, updateState } from "./console_model.js";
 
 const SECTIONS = [["car", "car-front"], ["model", "boxes"], ["maps", "signpost-split"], ["software", "cloud-download"], ["diagnostics", "heart-pulse"], ["advanced", "sliders"]];
 const REGIONS = { taiwan: "TW", "south-korea": "KR", andorra: "AD", luxembourg: "LU" };
@@ -42,7 +42,7 @@ const confirm = (message, title, confirmLabel) => window.appConfirm(message, { t
 export function installConsole(page, { navigate, toggleTheme }) {
   const media = window.matchMedia(WIDE);
   const state = { section: null, size: "small", query: "", vehicle: undefined, values: {}, library: undefined, models: null,
-    maps: undefined, country: null, git: undefined, resources: null, checks: undefined, updating: null, busy: false };
+    maps: undefined, country: null, steering: undefined, draft: {}, git: undefined, resources: null, checks: undefined, updating: null, busy: false };
   const signatures = new Map();
   let active = false, generation = 0, controller = null, timer = null, lastVehicle = 0;
 
@@ -221,13 +221,58 @@ export function installConsole(page, { navigate, toggleTheme }) {
     },
     advanced: () => [
       note(t("advancedHelp"), "warn"),
+      ...steeringCards(),
       card(h("a", { class: "tc-row tc-row--link", href: "/download/params_backup.json", download: "" }, h("span", {}, t("backup")), h("b", { class: "tc-chevron", "aria-hidden": "true" }))),
       card(link(t("allSettings"), t("allSettingsHelp"), "setting"), link(t("tools"), t("toolsHelp"), "tools")),
       card(link(t("remote"), null, "/remote-screen.html"), link(t("tasks"), null, "/task-manager.html"), link(t("terminal"), null, "terminal")),
     ],
   };
 
+  function steeringCards() {
+    const steering = state.steering, locked = !parked() || state.busy;
+    if (!steering) return steering === null ? [] : [note(t("loading"))];
+    if (!steering.supported) return state.vehicle?.brand ? [note(t("steeringHkg"))] : [];
+    const option = (name, id) => /^(KiaTaco2|LowSpeed|HkgPhase1|KiaTurnIn)/.test(name) || (id === 0 && name !== "CustomSteerMax") ? t(id ? "on" : "off")
+      : name === "CustomSteerMax" && id ? String(id) : t(name + "_" + id);
+    const row = name => {
+      const current = steering.values[name], range = steering.ranges[name];
+      if (!range) {
+        const ids = steering.choices[name];
+        // A value from the full settings page that is not offered here is shown, not lost.
+        const all = ids.includes(current) ? ids : [...ids, current];
+        return h("div", { class: "tc-setting" }, h("span", {}, t(name)),
+          segments(t(name), all.map(id => [id, ids.includes(id) ? option(name, id) : String(id)]), current, (id, label) => void saveSteering(name, id, label), locked));
+      }
+      const value = state.draft[name] ?? current;
+      const step = (label, glyph, by) => h("button", { class: "tc-step", "aria-label": t(name) + " " + t(label), disabled: locked || stepValue(value, by, range) === value,
+        onclick: () => { state.draft[name] = stepValue(value, by, range); render(true); } }, glyph);
+      return h("div", { class: "tc-row" }, h("span", {}, t(name)), h("div", { class: "tc-stepper" }, step("less", "−", -1), h("output", {}, String(value)), step("more", "+", 1),
+        value !== current && action(t("apply"), () => void saveSteering(name, value, String(value)), { primary: true, disabled: locked })));
+    };
+    return [h("h3", { class: "tc-group" }, t("steering")), note(t("steeringNext"), locked && !state.busy ? "warn" : undefined),
+      ...steeringGroups(steering).map(([group, names]) => card(h("h3", {}, t("steer_" + group)), ...names.map(row),
+        ...(group === "servo" ? [steering.blocked && steering.values.Ev6AngleServo > 0 && note(t("servoBlocked_" + steering.blocked), "warn"),
+          h("div", { class: "tc-row" }, h("span", {}, t("learnStatus"), h("small", {}, steering.learning || t("learnNone")))),
+          h("div", { class: "tc-row" }, h("span", {}, t("learnReset"), h("small", {}, t("learnResetHelp"))), action(t("learnReset"), () => void resetLearning(), { disabled: locked }))] : []),
+        note(t("steerHelp_" + group))))];
+  }
+
   /* ---- actions ---- */
+  const parkedReason = error => ({ rollback_incomplete: "rollbackFailed", park_required: "needOff", moving: "needOff", controls_active: "needOff" }[error.message] || "saveFailed");
+  const writeSteering = body => guarded(async () => {
+    try {
+      await request("/api/vehicle/steering", { body });
+      for (const name of Object.keys(body)) delete state.draft[name];
+      toast(t("saved"), "success");
+    } catch (error) { toast(t(parkedReason(error)), "error"); }
+    await load.advanced();
+  });
+  async function saveSteering(name, value, label) {
+    if (await confirm(t("confirmSteering", { name: t(name), value: label }), t(name))) await writeSteering({ [name]: value });
+  }
+  async function resetLearning() {
+    if (await confirm(t("confirmLearnReset"), t("learnReset"))) await writeSteering({ Ev6ServoLearningReset: 1 });
+  }
   async function guarded(work) {
     if (state.busy) return;
     state.busy = true;
@@ -242,8 +287,7 @@ export function installConsole(page, { navigate, toggleTheme }) {
         await request("/api/vehicle/harness", { body: { [key]: value } });
         toast(t("saved"), "success");
       } catch (error) {
-        const reason = { rollback_incomplete: "rollbackFailed", park_required: "needOff", moving: "needOff", controls_active: "needOff" }[error.message] || "saveFailed";
-        toast(t(reason), "error");
+        toast(t(parkedReason(error)), "error");
       }
       await loadVehicle();
     });
@@ -331,6 +375,10 @@ export function installConsole(page, { navigate, toggleTheme }) {
     lastVehicle = Date.now();
   }
   const load = {
+    async advanced() {
+      const steering = await quiet("/api/vehicle/steering", controller?.signal);
+      state.steering = steering;
+    },
     async model() {
       const version = generation, signal = controller?.signal;
       const [status, catalog] = await Promise.all([quiet("/api/egpu/model", signal), state.models ? null : quiet("/api/driving-models/catalog", signal)]);
@@ -405,7 +453,7 @@ export function installConsole(page, { navigate, toggleTheme }) {
     if (!section) return;
     title.textContent = t(section);
     const inputs = { car: [v, state.values], model: [v?.offroad, state.library?.selector && { ...state.library.selector, runtime: null }, state.models?.length, state.library === null],
-      maps: [state.maps, state.country, window.getWebSettingByKey?.("vision_osm_world")], software: [v, state.values, state.git, state.updating], diagnostics: [state.resources, state.checks] }[section];
+      maps: [state.maps, state.country, window.getWebSettingByKey?.("vision_osm_world")], software: [v, state.values, state.git, state.updating], diagnostics: [state.resources, state.checks], advanced: [v?.offroad, v?.brand, state.steering, state.draft] }[section];
     if (!changed("pane", [section, state.busy, document.documentElement.lang, window.LANG, inputs]) && !force) return;
     // Polling must not take the focus, search text or scroll position away.
     const focus = body.contains(document.activeElement) ? [...body.querySelectorAll("button,a,input,summary")].indexOf(document.activeElement) : -1;

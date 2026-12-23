@@ -13,10 +13,10 @@
 
 `KiaTaco2Torque`
 
-預設關閉，停車重新啟動後生效。僅限支援扭力轉向的 Kia 車型。CAN-FD 以 39.6 km/h 分段換算扭力，高速轉向也可能增強。傳統 CAN 依車型設限。保留原有安全檢查。尚未實車驗證。
+預設關閉，停車重新啟動後生效。適用於支援的扭力轉向車型：CAN-FD 現代、起亞、捷尼賽思，以及傳統 CAN 起亞。CAN-FD 上限在 25 km/h 以下為 384，40 km/h 以上為 330，中間平順變化，高速轉向也可能增強。傳統 CAN 依車型設限。保留原有安全檢查。尚未實車驗證。
 
 <!-- CARROT:AUTO:BEGIN KiaTaco2Torque -->
-<!-- CARROT:AUTO:SOURCE facts="b01389fe01fe0e07760a46782c0d52e4c5da22989845ad8c2ddd29156f5c6551" semantic="2f001544ca3343139cecc02c92ffcac816107c8dd3ea4b8d3729eed3fbab76bf" review="needs_review" -->
+<!-- CARROT:AUTO:SOURCE facts="ba5b9660d8e8a462b547b54ad31ac34401b626e1db386251c2d4ff8ee94e3d23" semantic="84dbfec3f7e0b453bb7e6385f1736141433e0e3476457d7c080361424eb48b49" review="needs_review" -->
 <!-- CARROT:SECTION:BEGIN OVERVIEW -->
 - **型別:** 開關
 - **預設值:** `0`

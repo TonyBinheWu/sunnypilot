@@ -1,6 +1,6 @@
 {
-  "catalogCommit": "08cee77603ef2ed5422d28b702a5437a37fb3a19",
-  "contentHash": "29eb392546673b62ccb69ae772c402534e78c3f3cca3ef13a4ea4be501c920f2",
+  "catalogCommit": "822deafcd74b91dbed6e4e277bcc01e17ec5da2f",
+  "contentHash": "1c6d02a94ef42f392c83c877f129af35d5bbc8814e6d21bbf1a8f9a6a237af12",
   "generatedAt": "2026-11-12T00:00:00Z",
   "locales": [
     "ko",
@@ -214,8 +214,8 @@
       "hash": "686ff62d2d2a224293e639798adb54ab02d7f13fc0d51475bd79beaa61a452af"
     },
     "EN-EV6-angle-servo.md": {
-      "bytes": 1543,
-      "hash": "5aade4fa93aa0b6c2e0a8314169c60e09bd013f1bdc5d55210e3d181342c5f74"
+      "bytes": 1677,
+      "hash": "8f7be44392af9fc24ada566434dcbccc1fb9faed8411767dc9792717c4eed52c"
     },
     "EN-EV6-servo-learning.md": {
       "bytes": 1521,
@@ -318,8 +318,8 @@
       "hash": "32b78dd37bd50fde64611695d4472bfed8781ce104695435ab150554855292c7"
     },
     "EN-Kia-taco2-steering-torque-(experimental).md": {
-      "bytes": 1434,
-      "hash": "ba64d26f52866c1e87224b36e6df18209bc455d2f46d11d44884cb4a52070713"
+      "bytes": 1543,
+      "hash": "fcf5efaab3baa32ed2a883b4c756065b21df7384529218e7fdbf0b783bfd49f5"
     },
     "EN-LATMPC.AccelCost(120).md": {
       "bytes": 2169,
@@ -774,8 +774,8 @@
       "hash": "3670b63c4adc555f556d09cc444d7bbfa1ec0f7e81fffdd3b5ab3630ef9259d0"
     },
     "KO-EV6-조향각-서보.md": {
-      "bytes": 1658,
-      "hash": "a83edf150b4b22d7fbdede622b53f60571c2b9a4b30a1a50408111be2b51a615"
+      "bytes": 1787,
+      "hash": "bf640b46d1d754a1f9104f3e566db9d6a93910e0e113c32ac5e05d9479cd7b65"
     },
     "KO-HDP-사용(CCNC).md": {
       "bytes": 1931,
@@ -946,8 +946,8 @@
       "hash": "5a7c70016a6b6b0f51fc63244b8db21004f9be54c9f8c810a4165fa2f843721c"
     },
     "KO-기아-taco2-조향-토크-(실험).md": {
-      "bytes": 1494,
-      "hash": "f95dc957c4cadd177b9c079bb1a714e3ac9aba635a77e3f1a3a9723df14d81b2"
+      "bytes": 1577,
+      "hash": "6bf0053bc1dcc77dadf1fb9886f6cc9a1e75757c9c11517086cd002908cec3fa"
     },
     "KO-기아-계기판에-주변-물체-표시.md": {
       "bytes": 1861,
@@ -1446,8 +1446,8 @@
       "hash": "0d0426735a27ca1deacec4cc861a438268f7041caac96840d7a4d2df5917cf1d"
     },
     "ZH-EV6-角度伺服.md": {
-      "bytes": 1513,
-      "hash": "0faf14d994722537d03be1022cfa3ef849826d376826c97ad9c384acb833cef1"
+      "bytes": 1600,
+      "hash": "7f43589427cab1a843541a130ae6a4263c72bbdbb48c190512b0b49d7c1cf32d"
     },
     "ZH-External-HUD-Camera-View-Mode(0).md": {
       "bytes": 1490,
@@ -1538,8 +1538,8 @@
       "hash": "0d9f37abf114dfbca31dfb0b2825123d203cb2ed36334aa21b12572ff7c09d2c"
     },
     "ZH-TW-EV6-角度伺服.md": {
-      "bytes": 1531,
-      "hash": "48646ee3c586e9f88242f26c814cfba010f864d9b1d6768c1cfc7d47f6b65fe0"
+      "bytes": 1618,
+      "hash": "e3a218b150234a797d6ff1af2f7177eb73b6af813a0b86401186f2918e50c720"
     },
     "ZH-TW-External-HUD-Camera-View-Mode(0).md": {
       "bytes": 1889,
@@ -1554,8 +1554,8 @@
       "hash": "0dc53b2c849a21bffe6f03989bd147390590e864d39a3253cc056700b8fe251f"
     },
     "ZH-TW-Kia-taco2-轉向扭力(實驗).md": {
-      "bytes": 1405,
-      "hash": "36ed044c0869b42bbef1ba751735e6b057310f62731e18ed07ee7b49aac91da3"
+      "bytes": 1513,
+      "hash": "89f869f343aeaf3ea5d37553bb4bfc076294927929a56114a243e2b1d53811c3"
     },
     "ZH-TW-Kia-低速入彎跟隨.md": {
       "bytes": 1397,
@@ -2686,8 +2686,8 @@
       "hash": "7397f2459c04d83fd3a76b1b900928db239dd71938ded4ba1456c283cf3fe082"
     },
     "ZH-起亚-taco2-转向扭矩(实验).md": {
-      "bytes": 1403,
-      "hash": "06f7b87b7da6262ae090633b8c5fad4defda4403516a27c8ddff2c48eeec92c7"
+      "bytes": 1510,
+      "hash": "ab8d4d77e602e2803070174f90f9922c59b3c0d266cfecd0c7a5a90291bb1eea"
     },
     "ZH-起亚低速入弯跟随.md": {
       "bytes": 1400,
@@ -4917,31 +4917,31 @@
       "locales": {
         "en": {
           "anchor": "Ev6AngleServo",
-          "factsHash": "3e24851a5b79b091e2abe2ee16e7cdc649668e4091f9bcea45fd29b612aa7d40",
+          "factsHash": "fe4bc292923b26424d41fdc35b8a3e8e1b8caa5b3bc55b9d3a2f08c22889b986",
           "page": "EN-EV6-angle-servo.md",
           "reviewStatus": "needs_review"
         },
         "ko": {
           "anchor": "Ev6AngleServo",
-          "factsHash": "bb7237393ca768da9ac3de59a4112c46a7f323fea698dd8908bdeabe889d5f70",
+          "factsHash": "59a904bf534c98607e1e92457d6e1626366eb0fa352021c435178af4c28d1096",
           "page": "KO-EV6-조향각-서보.md",
           "reviewStatus": "needs_review"
         },
         "zh": {
           "anchor": "Ev6AngleServo",
-          "factsHash": "589c09ebffb5e825567c5a38d3ed05ac08882460774c696fef06607f5dcba2f9",
+          "factsHash": "8cb8fa88ad6e3349f9e799b767657de8fe31decf2c4af7408bfbe2e39452733c",
           "page": "ZH-EV6-角度伺服.md",
           "reviewStatus": "needs_review"
         },
         "zh-tw": {
           "anchor": "Ev6AngleServo",
-          "factsHash": "ee1ffd0e591d71ce17e599c2c8afed8d4b72523fa687d3d01e706544b91f229e",
+          "factsHash": "085a8fad59630b6b0b666fe8d8060fc74b449d3d5a6b5a87cf3ae31fcc75f3c4",
           "page": "ZH-TW-EV6-角度伺服.md",
           "reviewStatus": "needs_review"
         }
       },
       "reviewStatus": "needs_review",
-      "semanticHash": "b21fe9eccbb169a7090e49ff7a16e364f03db90ad363b5f673c456acd34fceda"
+      "semanticHash": "a2d6709d044e3aacb335d848b72d628aafa6c2d589d192f21503a5f1ff16476d"
     },
     "Ev6ServoLearning": {
       "group": "STEER_FEEL",
@@ -5351,31 +5351,31 @@
       "locales": {
         "en": {
           "anchor": "KiaTaco2Torque",
-          "factsHash": "b9ed16fd25d9bc3fa8e7338c9c82b6bc7e101937005b9c586a6c03e694961464",
+          "factsHash": "137b7cc82fd391b282244f0f5cd6aa269629ce369449d9b975d18948a6dbf0d7",
           "page": "EN-Kia-taco2-steering-torque-(experimental).md",
           "reviewStatus": "needs_review"
         },
         "ko": {
           "anchor": "KiaTaco2Torque",
-          "factsHash": "52caafacd544dcaac6a14e097218839b12d398019b904b5c3160b765f23ef55a",
+          "factsHash": "2e2f9ad85cebf5211d9329b1f6a4976fdd324003c95dbb2db99451ca3bb874ca",
           "page": "KO-기아-taco2-조향-토크-(실험).md",
           "reviewStatus": "needs_review"
         },
         "zh": {
           "anchor": "KiaTaco2Torque",
-          "factsHash": "efb0fc4f6758a0cbeb737018c2042b4fc86d76a5b51cb931f58c531d83d56660",
+          "factsHash": "402feabf0cd18e3c664847be38364d4aa80218a9b0cdc109ffcf4cff013bcda1",
           "page": "ZH-起亚-taco2-转向扭矩(实验).md",
           "reviewStatus": "needs_review"
         },
         "zh-tw": {
           "anchor": "KiaTaco2Torque",
-          "factsHash": "b01389fe01fe0e07760a46782c0d52e4c5da22989845ad8c2ddd29156f5c6551",
+          "factsHash": "ba5b9660d8e8a462b547b54ad31ac34401b626e1db386251c2d4ff8ee94e3d23",
           "page": "ZH-TW-Kia-taco2-轉向扭力(實驗).md",
           "reviewStatus": "needs_review"
         }
       },
       "reviewStatus": "needs_review",
-      "semanticHash": "2f001544ca3343139cecc02c92ffcac816107c8dd3ea4b8d3729eed3fbab76bf"
+      "semanticHash": "84dbfec3f7e0b453bb7e6385f1736141433e0e3476457d7c080361424eb48b49"
     },
     "KiaTurnInAssist": {
       "group": "STEER_FEEL",

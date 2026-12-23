@@ -11,7 +11,8 @@ def make_controller(monkeypatch, enabled, fingerprint="", phase1=False, flags=Hy
   settings = {'LowSpeedSteerReserve': enabled, 'CustomSteerMax': 0, 'HkgPhase1Assist': phase1}
   monkeypatch.setattr(latcontrol_torque, 'Params', lambda: NS(
     get_bool=lambda k: bool(settings.get(k, 0)), get_int=lambda k: settings.get(k, 0)))
-  cp = structs.CarParams(carFingerprint=fingerprint, brand='hyundai', flags=int(flags), steerControlType='torque', steerLimitTimer=.4)
+  cp = structs.CarParams(carFingerprint=fingerprint, brand='hyundai', flags=int(flags), steerControlType='torque', steerLimitTimer=.4,
+                         wheelbase=2.9, steerRatio=16.)
   cp.lateralTuning.init('torque')
   cp.lateralTuning.torque = dict(kp=1, ki=0, kf=1, useSteeringAngle=True, latAccelFactor=3.2)
   # Controlled geometry/torque mapping isolates the real controller/PID clipping.

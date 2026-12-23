@@ -134,7 +134,7 @@ def test_sample_uses_the_car_speed_and_rejects_a_wide_fix():
     logMonoTime = {'gpsLocation': 5}
 
   sm = Messages(gpsLocation=gps, carState=SimpleNamespace(vEgo=10.), livePose=SimpleNamespace(angularVelocityDevice=SimpleNamespace(z=.1)))
-  sample = scene_map.PoseReader._sample(sm, Heading(), lambda _: 'gpsLocation', lambda _: 90.)
+  sample = scene_map.sample(sm, Heading(), lambda _: 'gpsLocation', lambda _: 90.)
   assert sample['speed'] == 10. and sample['heading'] == pytest.approx(math.pi / 2, abs=1e-4) and sample['yawRate'] == .1
   gps.horizontalAccuracy = 40.
-  assert scene_map.PoseReader._sample(sm, Heading(), lambda _: 'gpsLocation', lambda _: 90.) is None
+  assert scene_map.sample(sm, Heading(), lambda _: 'gpsLocation', lambda _: 90.) is None

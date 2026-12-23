@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Learns the EV6 angle servo's stiffness table from the messages of the running drive. See lib/ev6_servo_learning.py.
+"""Learns the angle servo's stiffness table from the messages of the running drive. See lib/ev6_servo_learning.py.
 
 Status:           cd /data/openpilot && PYTHONPATH=. python3 openpilot/selfdrive/controls/ev6_servo_learner.py --status
 Start over:       the same with --reset
@@ -14,7 +14,7 @@ from pathlib import Path
 
 import numpy as np
 
-from openpilot.selfdrive.controls.lib import ev6_servo_learning as learning
+from openpilot.selfdrive.controls.lib import ev6_angle_servo as servo, ev6_servo_learning as learning
 
 SERVICES = ("carControl", "carState", "carOutput", "liveParameters", "controlsState")
 PERIOD = 0.1          # s between looks at the queues
@@ -25,7 +25,8 @@ TARGET_LEAD = 0.31    # s, the wanted angle is meant for this much later
 
 class Collector:
   """Turns messages in the order of their time into rows for the learning."""
-  def __init__(self):
+  def __init__(self, geometry=1.0):
+    self.geometry = geometry  # hkg_servo.geometry_ratio
     self.car = self.control = self.params = None
     self.torque = self.last = 0.0
     self.rows = []
@@ -55,10 +56,10 @@ class Collector:
   def take(self):
     """Hands-off steering on an even 100 Hz grid, see learning.chunk."""
     rows, self.rows = self.rows, []
-    return pieces(np.array(rows, dtype=float))
+    return pieces(np.array(rows, dtype=float), self.geometry)
 
 
-def pieces(data):
+def pieces(data, geometry=1.0):
   if len(data) < 100:
     return []
   good = (data[:, 8] > 0) & np.isfinite(data).all(axis=1) & (np.diff(data[:, 0], prepend=data[0, 0]) < 0.05)
@@ -73,7 +74,7 @@ def pieces(data):
     lead = int(TARGET_LEAD * 100)
     earlier = np.r_[np.full(lead, wanted[0]), wanted[:-lead]]
     # the curvature signals share a sign, the angle has the other one
-    degrees = -2534 * (1 + 0.00085 * v ** 2)
+    degrees = -2534 * geometry * (1 + 0.00085 * v ** 2)
     result.append(np.column_stack([v, angle, torque, driver, roll, angle + (earlier - actual) * degrees]))
   return result
 
@@ -86,25 +87,26 @@ def write(path, text):
   os.replace(temporary, path)
 
 
-def start_over(params, state_path=None, live_path=None):
+def start_over(params, state_path=None, live_path=None, tables=servo.EV6_TABLES):
   """Forgets what was learned. The last state stays next to it as .old."""
   state_path, live_path = state_path or learning.STATE_FILE, live_path or learning.LIVE_FILE
   if os.path.exists(state_path):
     os.replace(state_path, f"{state_path}.old")
-  state = learning.new_state()
+  state = learning.new_state(tables)
   write(state_path, json.dumps(state))
   if os.path.exists(live_path):
-    write(live_path, learning.live_text(state))
+    write(live_path, learning.live_text(state, tables))
   params.put(learning.STATUS_PARAM, "已清除，重新學習 | " + learning.status(state))
   params.put_bool(learning.RESET_PARAM, False)
 
 
 class Learner:
-  def __init__(self, mode, put_status, state_path=None, live_path=None, usable=lambda: True):
+  def __init__(self, mode, put_status, state_path=None, live_path=None, usable=lambda: True, tables=servo.EV6_TABLES, geometry=1.0):
     self.state_path, self.live_path = state_path or learning.STATE_FILE, live_path or learning.LIVE_FILE
-    self.state = learning.load_state(self.state_path)
+    self.tables, self.geometry = tables, geometry
+    self.state = learning.load_state(self.state_path, tables)
     self.mode, self.put_status, self.usable = mode, put_status, usable
-    self.collector = Collector()
+    self.collector = Collector(geometry)
 
   def minute(self):
     """True if the table changed."""
@@ -112,12 +114,12 @@ class Learner:
     if not self.usable():
       self.put_status("已暫停：自訂最大轉向扭力時不學習")
       return False
-    if not learning.add_minute(self.state, driven, self.mode):
+    if not learning.add_minute(self.state, driven, self.mode, self.tables):
       return False
     changed = learning.step(self.state)
     write(self.state_path, json.dumps(self.state))
     if changed:
-      write(self.live_path, learning.live_text(self.state))
+      write(self.live_path, learning.live_text(self.state, self.tables))
     self.put_status(learning.status(self.state))
     return changed
 
@@ -151,26 +153,38 @@ def log_events(path):
   yield from log.Event.read_multiple_bytes(data)
 
 
-def from_logs(root, newest=200):
+def from_logs(root, newest=200, tables=servo.EV6_TABLES, geometry=1.0):
   """A new state from the drives on the device."""
-  state = learning.new_state()
+  state = learning.new_state(tables)
   folders = sorted((p for p in Path(root).iterdir() if p.is_dir()), key=lambda p: p.stat().st_mtime)[-newest:]
   for i, folder in enumerate(folders):
     full = next((p for n in ("rlog.zst", "rlog") if (p := folder / n).is_file()), None)
-    collector, mode = Collector(), None
+    collector, mode = Collector(geometry), None
     try:
       for e in log_events(full) if full else ():
         if e.which() == "initData":
           mode = next((int(x.value or b"0") for x in e.initData.params.entries if x.key == "Ev6AngleServo"), None)
         elif e.which() in SERVICES:
           collector.feed(e)
-      learning.add_minute(state, collector.take(), mode)
+      learning.add_minute(state, collector.take(), mode, tables)
     except Exception:  # cut off by a power loss, or a log of another version
       pass
     if i % 10 == 9:
       print(f"... {i + 1}/{len(folders)}  {learning.status(state)}", flush=True)
   learning.step(state)
   return state
+
+
+def car_tables(params):
+  """(name, tables, geometry) of the car, those of the EV6 if there is none yet"""
+  from openpilot.cereal import car
+  from openpilot.selfdrive.controls.lib import hkg_servo
+  raw = params.get("CarParams") or params.get("CarParamsPersistent")
+  if raw:
+    with car.CarParams.from_bytes(raw) as CP:
+      if hkg_servo.supported(CP):
+        return hkg_servo.name(CP), hkg_servo.tables(CP, params), hkg_servo.geometry_ratio(CP)
+  return "", servo.EV6_TABLES, 1.0
 
 
 def main():
@@ -180,34 +194,35 @@ def main():
   args, _ = parser.parse_known_args()
   from openpilot.common.params import Params
   params = Params()
-  path = learning.state_file(params)
+  name, tables, geometry = car_tables(params)
+  path = learning.state_file(params, name)
   if args.status:
-    print(details(learning.load_state(path)))
+    print(details(learning.load_state(path, tables)))
     return
 
   if args.reset or args.from_logs:
     if not params.get_bool("IsOffroad"):
       sys.exit("請先熄火再執行")
     if args.reset:
-      start_over(params, path)
+      start_over(params, path, tables=tables)
     else:
       from openpilot.system.hardware.hw import Paths
-      state = from_logs(Paths.log_root())
+      state = from_logs(Paths.log_root(), tables=tables, geometry=geometry)
       write(path, json.dumps(state))
       params.put(learning.STATUS_PARAM, learning.status(state))
-    print(details(learning.load_state(path)))
+    print(details(learning.load_state(path, tables)))
     return
 
   from openpilot.cereal import messaging
   from openpilot.common.swaglog import cloudlog
   if params.get_bool(learning.RESET_PARAM):
-    start_over(params, path)
+    start_over(params, path, tables=tables)
     cloudlog.event("ev6_servo_learner reset")
   # goes on as usual, the manager ends it if this was all there was to do
 
   os.nice(10)
   learner = Learner(params.get("Ev6AngleServo"), lambda text: params.put(learning.STATUS_PARAM, text), path,
-                    usable=lambda: learning.usable(params))
+                    usable=lambda: learning.usable(params), tables=tables, geometry=geometry)
   socks = [messaging.sub_sock(s) for s in SERVICES]
   while True:
     time.sleep(PERIOD)
@@ -217,7 +232,7 @@ def main():
         cloudlog.event("ev6_servo_learner", scales=[b["scale"] for b in learner.state["bands"]])
     except Exception:  # learning is optional
       cloudlog.exception("ev6_servo_learner")
-      learner.collector = Collector()
+      learner.collector = Collector(geometry)
 
 
 if __name__ == "__main__":

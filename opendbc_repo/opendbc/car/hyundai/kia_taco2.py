@@ -1,4 +1,8 @@
-"""Kia torque profiles based on commaai/openpilot a8c957e9, bounded by local limits."""
+"""HKG torque profiles based on commaai/openpilot a8c957e9, bounded by local limits.
+
+CAN-FD follows andy741217/carrotpilot angle-servo: 384 at low speed, 330 from 11 m/s on, with a smooth change between 7 and
+11 m/s. Its driver allowance (350) and ramps (10 up, 10 down) exceed what our Panda accepts, so those stay as they are.
+"""
 from typing import NamedTuple
 
 from opendbc.car.hyundai.values import CAR, HyundaiFlags
@@ -12,6 +16,7 @@ class TorqueBand(NamedTuple):
 
 FD_LOW = TorqueBand(384, 10, 10)
 FD_HIGH = TorqueBand(330, 2, 3)
+TAPER_START, TAPER_END = 7., 11.  # m/s
 CLASSIC_SMALL = TorqueBand(255, 3, 7)
 CLASSIC_ALT = TorqueBand(270, 2, 3)
 CLASSIC_DEFAULT = TorqueBand(384, 3, 7)
@@ -29,8 +34,22 @@ KIA_TORQUE = frozenset({
 })
 
 
+# Hyundai and Genesis: CAN-FD only. Their classic CAN limits differ per car and stay with CarControllerParams.
+HKG_TORQUE = KIA_TORQUE | {c for c in CAR if not c.name.startswith('KIA_') and c.config.flags & HyundaiFlags.CANFD
+                           and not c.config.flags & HyundaiFlags.ANGLE_CONTROL}
+
+
+def canfd_maximum(speed: float) -> int:
+  fraction = min(max((speed - TAPER_START) / (TAPER_END - TAPER_START), 0.), 1.)
+  return int(FD_LOW.maximum - (FD_LOW.maximum - FD_HIGH.maximum) * fraction)
+
+
 def supported(cp) -> bool:
-  if (cp.brand != 'hyundai' or cp.carFingerprint not in KIA_TORQUE or cp.steerControlType != 'torque'
+  if cp.brand != 'hyundai' or cp.carFingerprint not in HKG_TORQUE:
+    return False
+  if (cp.carFingerprint == CAR.HYUNDAI_IONIQ_5 and cp.flags & HyundaiFlags.CANFD_HDA2 and cp.flags & HyundaiFlags.CAMERA_SCC):
+    return False  # the controller holds its camera LFA path to the base limit
+  if (cp.steerControlType != 'torque'
       or cp.flags & (HyundaiFlags.ANGLE_CONTROL | HyundaiFlags.ALT_LIMITS_2) or cp.passive or cp.dashcamOnly or cp.notCar):
     return False
   return bool(cp.flags & HyundaiFlags.CANFD) == bool(CAR(cp.carFingerprint).config.flags & HyundaiFlags.CANFD)
@@ -38,7 +57,7 @@ def supported(cp) -> bool:
 
 def profile(cp, raw_speed: float) -> TorqueBand:
   if cp.flags & HyundaiFlags.CANFD:
-    return FD_LOW if 0 <= raw_speed < 11. else FD_HIGH
+    return FD_LOW._replace(maximum=canfd_maximum(raw_speed)) if 0 <= raw_speed < TAPER_END else FD_HIGH
   if cp.carFingerprint in (CAR.KIA_FORTE, CAR.KIA_NIRO_PHEV, CAR.KIA_OPTIMA_H, CAR.KIA_OPTIMA_H_G4_FL, CAR.KIA_SORENTO):
     return CLASSIC_SMALL
   return CLASSIC_ALT if cp.flags & HyundaiFlags.ALT_LIMITS else CLASSIC_DEFAULT

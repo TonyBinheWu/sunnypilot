@@ -14,6 +14,7 @@ from openpilot.selfdrive.ui.onroad.lane_change_path import LaneChangePath
 from openpilot.selfdrive.ui.onroad.scene_radar_classes import RadarClasses
 from openpilot.selfdrive.ui.onroad.scene_road_paint import WHITE, YELLOW, LaneChangeMarkings, changing_lanes, current_paint, lane_change_paint, read_paint
 from openpilot.selfdrive.ui.onroad.scene_signals import SignalDirection
+from openpilot.selfdrive.ui.onroad.scene_world import WorldView
 from openpilot.selfdrive.ui.scc_lead_monitor import ACCELERATING, LOST, MISMATCH, SccLeadMonitor
 from openpilot.selfdrive.ui.road_markings import lane_dash_segments
 
@@ -422,6 +423,8 @@ class RealityScene:
     self.opening = None
     self.next_style_check = 0
     self.settings_stamp = None
+    self.world = WorldView()
+    self.show_world = True
     self.ego_scale = (1, 1, 1)
     try:
       self.vehicle_scales = json.loads((Path(WEB_DIR) / "src/features/cockpit/vehicle_scales.json").read_bytes())
@@ -438,6 +441,7 @@ class RealityScene:
       if stamp != self.settings_stamp:
         settings = json.loads(path.read_bytes())
         self.ego_scale = self.vehicle_scales.get(settings.get("vision_vehicle_model"), (1, 1, 1))
+        self.show_world = settings.get("vision_osm_world") is not False
         self.settings_stamp = stamp
     except (OSError, ValueError, AttributeError, TypeError):
       self.ego_scale = (1, 1, 1)
@@ -526,6 +530,12 @@ class RealityScene:
       self.key = key
       self.geometry_guard, self.last_geometry = guard, now
     night = self.style["scene_style"] == 1
+    eco = getattr(state, "device_scene_eco", False)
+    if self.show_world and not model_only:
+      self.world.update(now, self.world_camera(rect, self.rendered_setback), sm["modelV2"] if model_ok else None,
+                        night=night, buildings=not eco, period=period)
+    elif self.world.runs:
+      self.world.reset()
     rl.draw_rectangle_gradient_v(
       int(rect.x),
       int(rect.y),
@@ -534,6 +544,7 @@ class RealityScene:
       tint(0x0B1B30 if night else 0xDEEFF5),
       tint(0x294359 if night else 0x758C9F),
     )
+    self.world.draw()
     for item in self.faces:
       if isinstance(item, VehicleStamp):
         rl.draw_texture_pro(self.vehicle_texture, item.source, item.destination, rl.Vector2(0, 0), 0, item.color)
@@ -541,6 +552,9 @@ class RealityScene:
         vertices, color = item
         draw = rl.draw_triangle_strip if isinstance(item, RoadStrip) else rl.draw_triangle_fan
         draw(rl.ffi.addressof(vertices, 0), len(vertices), color)
+    if self.world.runs:
+      rl.draw_text_ex(self.font or rl.get_font_default(), "© OpenStreetMap", rl.Vector2(int(rect.x + 4), int(rect.y + rect.height - 13)), 10, 0,
+                      tint(0xFFFFFF if night else 0x18232F, alpha=120))
     if getattr(state, "device_scene_dim", False):
       rl.draw_rectangle_rec(rect, tint(0x0B1815, alpha=66))
     if not close_view and (model_only or self.objects or self.unplaced):
@@ -627,6 +641,17 @@ class RealityScene:
     camera_height = half + (4. - half)/self.zoom
     limit = (450*(.97-self.style['vehicle_y']/100)-118)*depth/(740*self.zoom)
     return 1.3-depth/self.zoom, min(camera_height, limit)
+
+  def world_camera(self, rect, setback):
+    """The projection of geometry()'s lane layer for arrays of (x, z, height)."""
+    camera_z, camera_height = self.chase_camera(rect, setback)
+    left, top = self.style['lane_x'] / 100, self.style['lane_y'] / 100
+
+    def to_screen(points):
+      scale = 740 / (points[..., 1] - camera_z)
+      return np.stack((rect.x + rect.width * ((435 + points[..., 0] * scale) / 1000 + left),
+                       rect.y + rect.height * ((118 + (camera_height - points[..., 2]) * scale) / 450 + top)), axis=-1)
+    return camera_z + 1.0, camera_z, to_screen
 
   def geometry(self, rect, model, radar, car_ok=False, lamps=(False, False, False), rear=(), objects=(), model_only=False, *, setback=None,
                lane_codes=(), detailed=False):

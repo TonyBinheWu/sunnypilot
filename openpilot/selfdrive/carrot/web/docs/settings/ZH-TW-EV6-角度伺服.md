@@ -13,10 +13,10 @@
 
 `Ev6AngleServo`
 
-預設關閉。熄火後變更，下次發動生效。僅對具備 CAN-FD HDA II、鏡頭 SCC 和扭力轉向的 EV6 有作用。建議先用「到 85」。高於設定車速時由原本的扭力控制接手。開啟低速需求跟隨或自定義轉向力矩時不會運作。85 km/h 以上以模擬調校為主，尚未實車驗證。
+預設關閉。熄火後變更，下次發動生效。適用於扭力轉向的現代、起亞、捷尼賽思。力道表量測自 EV6，其他車款依扭力參數、軸距與轉向比換算，且只用到 85 km/h。建議先用「到 85」。高於設定車速時由原本的扭力控制接手。開啟低速需求跟隨或自定義轉向力矩時不會運作。85 km/h 以上以模擬調校為主，尚未實車驗證。
 
 <!-- CARROT:AUTO:BEGIN Ev6AngleServo -->
-<!-- CARROT:AUTO:SOURCE facts="ee1ffd0e591d71ce17e599c2c8afed8d4b72523fa687d3d01e706544b91f229e" semantic="b21fe9eccbb169a7090e49ff7a16e364f03db90ad363b5f673c456acd34fceda" review="needs_review" -->
+<!-- CARROT:AUTO:SOURCE facts="085a8fad59630b6b0b666fe8d8060fc74b449d3d5a6b5a87cf3ae31fcc75f3c4" semantic="a2d6709d044e3aacb335d848b72d628aafa6c2d589d192f21503a5f1ff16476d" review="needs_review" -->
 <!-- CARROT:SECTION:BEGIN OVERVIEW -->
 - **型別:** 選擇
 - **預設值:** 關閉 (`0`)

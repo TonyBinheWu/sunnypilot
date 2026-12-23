@@ -132,14 +132,14 @@ def test_ev6_adas_speed_boundary_and_driver_withdrawal(monkeypatch, sign, reserv
   controller, cs, cc, settings = ev6_adas_controller(monkeypatch, reserve)
   settings.update(HkgPhase1Assist=int(phase1), CustomSteerMax=30000, CustomSteerDeltaDown=1)
   cc.actuators.torque = sign * 1.5
-  cs.out.vEgoRaw = 10.999
+  cs.out.vEgoRaw = 6.9
   def command():
     output, _ = step(controller, cs, cc)
     return sign * output.torqueOutputCan
   assert [command() for _ in range(195)] == [min(2 * n, 384) for n in range(1, 196)]
   cs.out.vEgoRaw = 11.0
   assert [command() for _ in range(20)] == [max(330, 384 - 3 * n) for n in range(1, 21)]
-  cs.out.vEgoRaw = 10.999
+  cs.out.vEgoRaw = 6.9
   assert [command() for _ in range(27)] == list(range(332, 385, 2))
   cs.out.steeringPressed = True
   cs.out.steeringTorque = -1000 * sign

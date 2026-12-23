@@ -9,6 +9,7 @@ It is off by default, the param Ev6AngleServo (Carrot Web, Steering Feel) turns 
 import functools
 import math
 import os
+from typing import NamedTuple
 
 import numpy as np
 
@@ -25,6 +26,18 @@ STIFFNESS = [0.0026, 0.0051, 0.0061, 0.0152, 0.0170, 0.0193, 0.0211, 0.0263, 0.0
 VISCOUS = [0.0025, 0.0039, 0.0040, 0.0069, 0.0066, 0.0060, 0.0040, 0.0040, 0.0040, 0.0040]     # torque per degree/s
 FRICTION = [0.025, 0.039, 0.049, 0.047, 0.0405, 0.035, 0.040, 0.045, 0.050, 0.055]           # torque
 ROLL = 2.0                                                                     # torque per rad
+
+
+class Tables(NamedTuple):
+  """One value per entry of SPEEDS. Other cars get theirs from hkg_servo.py."""
+  stiffness: list
+  viscous: list
+  friction: list
+  roll: list
+  gain: list      # of the feedback
+
+
+EV6_TABLES = Tables(STIFFNESS, VISCOUS, FRICTION, [ROLL] * len(SPEEDS), [1.0] * len(SPEEDS))
 
 KP, KD, KI = 0.036, 0.0008, 0.02   # torque per degree, per degree/s, per degree*s
 GAIN_SPEEDS, GAIN = [4.0, 8.0, 14.0, 19.0, 23.0, 28.0], [0.7, 1.0, 1.3, 1.15, 0.95, 1.05]  # above 1.2 it hunts at speed if the EPS is slow
@@ -111,9 +124,10 @@ def history_weights(delay, dt):
 
 class AngleServo:
   """Angles in degrees without the sensor offset, torque in -1..1, both left positive."""
-  def __init__(self, dt=0.01, stiffness=None):
+  def __init__(self, dt=0.01, stiffness=None, tables=EV6_TABLES):
     self.dt = dt
-    self.stiffness = STIFFNESS if stiffness is None else stiffness  # may be learned, see ev6_servo_learning.py
+    self.tables = tables
+    self.stiffness = tables.stiffness if stiffness is None else stiffness  # may be learned, see ev6_servo_learning.py
     self.targets = np.zeros(2 * BUFFER)  # written twice, so the last BUFFER are always in one piece
     self.position = 0
     self.alpha = dt / (dt + 1 / (2 * math.pi * RATE_CUTOFF_HZ))
@@ -143,9 +157,10 @@ class AngleServo:
     self.previous = angle
     error = setpoint - angle
 
-    gain = interp(speed, GAIN_SPEEDS, GAIN)
-    friction = FRICTION_SCALE * interp(speed, SPEEDS, FRICTION) * math.tanh((lead_rate + FRICTION_ERROR * error) / FRICTION_RATE)
-    feedforward = interp(speed, SPEEDS, self.stiffness) * lead + interp(speed, SPEEDS, VISCOUS) * lead_rate + ROLL * roll + friction
+    gain = interp(speed, GAIN_SPEEDS, GAIN) * interp(speed, SPEEDS, self.tables.gain)
+    friction = FRICTION_SCALE * interp(speed, SPEEDS, self.tables.friction) * math.tanh((lead_rate + FRICTION_ERROR * error) / FRICTION_RATE)
+    feedforward = interp(speed, SPEEDS, self.stiffness) * lead + interp(speed, SPEEDS, self.tables.viscous) * lead_rate + \
+      interp(speed, SPEEDS, self.tables.roll) * roll + friction
     feedback = gain * (KP * error + KD * (setpoint_rate - self.rate))
     if not freeze and abs(feedforward + feedback + self.integral) < 1.0:
       self.integral = clip(self.integral + gain * KI * error * self.dt, -INTEGRAL_LIMIT, INTEGRAL_LIMIT)

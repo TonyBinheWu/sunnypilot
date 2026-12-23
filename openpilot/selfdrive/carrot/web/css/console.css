@@ -102,6 +102,13 @@
 .tc-segments { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 3px; padding: 3px; border-radius: 10px; background: var(--tc-fill); }
 .tc-segment { min-height: 44px; padding: 6px 8px; border-radius: 8px; text-align: center !important; font-size: 15px !important; font-weight: 500 !important; line-height: 1.25 !important; color: var(--tc-muted) !important; }
 .tc-segment[aria-checked=true] { background: var(--tc-raised); color: var(--tc-text) !important; box-shadow: 0 1px 3px rgb(0 0 0 / .18); }
+.tc .tc-group { margin: 10px 4px 0; font-size: 18px; font-weight: 600; }
+.tc-setting { display: grid; gap: 8px; padding: 10px 0 12px; }
+.tc-setting + .tc-setting, .tc-row + .tc-setting, .tc-setting + .tc-row { border-top: 1px solid var(--tc-line); }
+.tc-stepper { flex: none; display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 6px; }
+.tc-stepper output { min-width: 44px; text-align: center; font-weight: 500; font-variant-numeric: tabular-nums; }
+.tc-step { width: 44px; min-height: 44px; border-radius: 8px; text-align: center !important; font-size: 20px !important; background: var(--tc-fill) !important; }
+.tc-step:disabled { opacity: .4; }
 .tc-search { width: 100%; min-height: 48px; padding: 0 16px; border: 1px solid transparent; border-radius: 10px; background: var(--tc-fill); }
 .tc-search::placeholder { color: var(--tc-muted); opacity: 1; }
 .tc-check { flex: none; width: 24px; height: 24px; border: 2px solid var(--tc-muted); border-radius: 50%; }

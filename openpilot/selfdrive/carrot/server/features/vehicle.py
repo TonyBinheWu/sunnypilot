@@ -41,14 +41,20 @@ def summary(params):
           'settings': {key: params.get_int(key) for key in CHOICES}}
 
 
-def change(params, body, guard, record):
-  """Write both harness settings together. A partial change is undone."""
-  if not isinstance(body, dict) or not body or not set(body) <= set(CHOICES) or \
-     any(type(value) is not int or value not in CHOICES[key] for key, value in body.items()):
+def change(params, body, guard, record, choices=CHOICES, bools=frozenset()):
+  """Write all settings of one request together. A partial change is undone."""
+  def read(key):
+    return int(params.get_bool(key)) if key in bools else params.get_int(key)
+
+  def write(key, value):
+    params.put_bool(key, bool(value)) if key in bools else params.put_int(key, value)
+
+  if not isinstance(body, dict) or not body or not set(body) <= set(choices) or \
+     any(type(value) is not int or value not in choices[key] for key, value in body.items()):
     raise SetupError('invalid_selection')
   with LOCK:
     guard()
-    before = {key: params.get_int(key) for key in body}
+    before = {key: read(key) for key in body}
     written = []
     try:
       for key, value in body.items():
@@ -56,15 +62,15 @@ def change(params, body, guard, record):
           continue
         guard()
         written.append(key)
-        params.put_int(key, value)
-        if params.get_int(key) != value:
+        write(key, value)
+        if read(key) != value:
           raise SetupError('write_failed')
     except Exception as exc:
       failed = []
       for key in reversed(written):
         try:
-          params.put_int(key, before[key])
-          if params.get_int(key) != before[key]:
+          write(key, before[key])
+          if read(key) != before[key]:
             failed.append(key)
         except Exception:
           failed.append(key)
@@ -86,6 +92,11 @@ async def api_summary(_request):
 
 
 async def api_harness(request):
+  return await apply_change(request, change)
+
+
+async def apply_change(request, write):
+  """A same-origin JSON body, written only while parked."""
   from ..services import params
   from ..services.param_changes import append_param_change
   origin = request.headers.get('Origin')
@@ -101,7 +112,7 @@ async def api_harness(request):
     if not params.HAS_PARAMS or params.Params is None:
       raise SetupError('params_unavailable')
     changed = await asyncio.to_thread(
-      change, params.Params(), body, lambda: _reconfigure_guard(request.app, offroad_only=True),
+      write, params.Params(), body, lambda: _reconfigure_guard(request.app, offroad_only=True),
       lambda key, before, after: append_param_change(key, before, after, source='web_ui', engaged=False))
     return web.json_response({'ok': True, 'changed': changed})
   except SetupError as exc:

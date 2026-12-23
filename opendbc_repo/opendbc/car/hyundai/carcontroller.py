@@ -472,7 +472,8 @@ class CarController(CarControllerBase):
       # A speed band limits the already authorized demand. Never stack a
       # reserve on top, relax driver override, or hard-clip the last command
       # on a speed crossing. Keep the local withdrawal rate for takeover.
-      reserve_max = min(reserve_max, torque_scale)
+      # Without the reserve the band itself is the ceiling, as in the reference.
+      reserve_max = min(reserve_max, torque_scale) if self.reserve_enabled else torque_scale
       if self.reserve_enabled:
         # The reserve's own qualification, taper and platform overrides
         # already restrict these rates. The band can only narrow them.
