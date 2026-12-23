@@ -41,6 +41,8 @@ def controller(full=True, lite=False, source=SOURCE):
         'DT_CTRL': .01, 'CONTROL_N': 17, 'ACCELERATION_DUE_TO_GRAVITY': 9.81,
         'Params': lambda: NS(get_int=lambda key: 0, get_float=lambda key: 0.),
         'LatControlInputs': lambda *args: args, 'supports_phase1': lambda cp: False, 'supports_reserve': lambda cp: False,
+        'uses_ev6_adas_torque': lambda cp: False, 'hkg_servo': NS(mode=lambda cp, params: 0),
+        'ev6_angle_servo': NS(OFF=0),
         'LowSpeedSteerReserve': NS}
   definitions(LIB/'latcontrol.py', ns)
   definitions(source, ns)
