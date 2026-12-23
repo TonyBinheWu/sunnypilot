@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { attentionChecks, harnessChoices, modelRows, modelSummary, resourceValues, steeringGroups, stepValue, updateState } from "../src/features/management/console_model.js";
+import { attentionChecks, harnessChoices, modelRows, modelSummary, powerChoices, powerLabel, resourceValues, steeringGroups, stepValue, updateState } from "../src/features/management/console_model.js";
 import { CONSOLE_TEXT, consoleText } from "../src/features/management/console_text.js";
 
 const models = [{ id: "a", name: "Alpha", size: "small", source: "sunnypilot" }, { id: "b", name: "Beta", size: "small", source: "carrot-wip" },
@@ -22,6 +22,16 @@ test("only the steering settings of this car are listed", () => {
   for (const key of ["Ev6AngleServo", "Ev6ServoLearning", "SteerSpeedBands", "band_maximum", "band_up", "band_down", "KiaTaco2Torque", "CustomSteerMax", "LowSpeedSteerReserve", "HkgPhase1Assist", "KiaTurnInAssist",
     "SteerActuatorDelay", "LatSmoothSec", "CustomSR", "CustomSteerDeltaUp", "CustomSteerDeltaDown", "Ev6AngleServo_1", "Ev6AngleServo_2",
     "Ev6ServoLearning_1", "Ev6ServoLearning_2", "servoBlocked_demand", "servoBlocked_custom"]) assert.ok(CONSOLE_TEXT[key], key);
+});
+
+test("the power-off time matches the menu on the device and keeps another saved value", () => {
+  const menu = readFileSync(new URL("../../../ui/widgets/auto_power_off.py", import.meta.url), "utf8");
+  assert.deepEqual(powerChoices(60), /PRESETS = \(([\d, ]+)\)/.exec(menu)[1].split(",").map(Number));
+  assert.deepEqual(powerChoices(90).slice(4, 6), [60, 90]);
+  assert.deepEqual(powerChoices(null).length, 8);
+  assert.equal(powerLabel(0)[0], "powerNow");
+  assert.deepEqual([powerLabel(90), powerLabel(180)], [["minutes", { count: 90 }], ["hours", { count: 3 }]]);
+  for (const minutes of powerChoices(90)) assert.ok(powerLabel(minutes)[0] in CONSOLE_TEXT);
 });
 
 test("model status separates this boot, the next boot and preparation", () => {

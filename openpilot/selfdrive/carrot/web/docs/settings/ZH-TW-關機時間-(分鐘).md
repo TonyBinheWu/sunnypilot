@@ -13,10 +13,10 @@
 
 `MaxTimeOffroadMin`
 
-發動機熄火且經過指定時間後，comma 裝置將關機。
+發動機熄火且經過指定時間後，comma 裝置將關機。0：熄火約 30 秒後直接關機。
 
 <!-- CARROT:AUTO:BEGIN MaxTimeOffroadMin -->
-<!-- CARROT:AUTO:SOURCE facts="67f833e12db20d236ffb71821086d33f81447c78274cf713cc0d9b372a9d4d5c" semantic="3c6bd1ba89c52b9eb29c02d193878767c4a527a2cd122355fc4d67ca6d8eeaa8" review="needs_review" -->
+<!-- CARROT:AUTO:SOURCE facts="2571537fd6fd2b6edd0e29d904cef3a19f44688b0da8094a917463d3d8030830" semantic="baeb101c2d2f649aec2b02881b95a7e5fd959fb9048a53309e33281db60eec05" review="needs_review" -->
 <!-- CARROT:SECTION:BEGIN OVERVIEW -->
 - **型別:** 數值
 - **預設值:** `60min`

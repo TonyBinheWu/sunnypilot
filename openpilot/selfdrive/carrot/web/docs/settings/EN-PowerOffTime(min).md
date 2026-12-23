@@ -13,10 +13,10 @@
 
 `MaxTimeOffroadMin`
 
-When the engine is turned off and the specified time elapses, the comma device will shut down.
+When the engine is turned off and the specified time elapses, the comma device will shut down. 0: about 30 seconds after the car is turned off.
 
 <!-- CARROT:AUTO:BEGIN MaxTimeOffroadMin -->
-<!-- CARROT:AUTO:SOURCE facts="445fe36a942e40231de6da1e1ea554f9e630b3c98593a05d17f644d2f1b15cd8" semantic="3c6bd1ba89c52b9eb29c02d193878767c4a527a2cd122355fc4d67ca6d8eeaa8" review="current" -->
+<!-- CARROT:AUTO:SOURCE facts="292d94cbdee307daf62d054388b3760922ee0874c14973059ecf090e40e36e99" semantic="baeb101c2d2f649aec2b02881b95a7e5fd959fb9048a53309e33281db60eec05" review="needs_review" -->
 <!-- CARROT:SECTION:BEGIN OVERVIEW -->
 - **Type:** Number
 - **Default:** `60min`

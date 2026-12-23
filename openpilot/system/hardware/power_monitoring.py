@@ -17,6 +17,7 @@ MAX_TIME_OFFROAD_S = 30*3600
 MIN_ON_TIME_S = 3600
 DELAY_SHUTDOWN_TIME_S = 300 # Wait at least DELAY_SHUTDOWN_TIME_S seconds after offroad_time to shutdown.
 VOLTAGE_SHUTDOWN_MIN_OFFROAD_TIME_S = 60
+IMMEDIATE_SHUTDOWN_TIME_S = 30 # MaxTimeOffroadMin 0. Long enough to turn the car off and on again.
 
 class PowerMonitoring:
   def __init__(self):
@@ -114,14 +115,17 @@ class PowerMonitoring:
     offroad_time = (now - offroad_timestamp)
     low_voltage_shutdown = (self.car_voltage_mV < (VBATT_PAUSE_CHARGING * 1e3) and
                             offroad_time > VOLTAGE_SHUTDOWN_MIN_OFFROAD_TIME_S)
-    MAX_TIME_OFFROAD_S = Params().get_int("MaxTimeOffroadMin") * 60
+    # A missing value means the default, never 0
+    minutes = self.params.get("MaxTimeOffroadMin", return_default=True)
+    MAX_TIME_OFFROAD_S = (60 if minutes is None else minutes) * 60
+    immediate = MAX_TIME_OFFROAD_S <= 0
     should_shutdown |= offroad_time > MAX_TIME_OFFROAD_S
     should_shutdown |= low_voltage_shutdown
     should_shutdown |= (self.car_battery_capacity_uWh <= 0)
     should_shutdown &= not ignition
     should_shutdown &= (not self.params.get_bool("DisablePowerDown"))
     should_shutdown &= in_car
-    should_shutdown &= offroad_time > DELAY_SHUTDOWN_TIME_S
+    should_shutdown &= offroad_time > (IMMEDIATE_SHUTDOWN_TIME_S if immediate else DELAY_SHUTDOWN_TIME_S)
     should_shutdown |= self.params.get_bool("ForcePowerDown")
     should_shutdown &= started_seen or (now > MIN_ON_TIME_S)
     return should_shutdown

@@ -3,6 +3,7 @@ import time
 import datetime
 from openpilot.common.time_helpers import system_time_valid
 from openpilot.selfdrive.ui.ui_state import ui_state
+from openpilot.selfdrive.ui.widgets.auto_power_off import auto_power_off_item
 from openpilot.system.ui.lib.application import gui_app
 from openpilot.system.ui.lib.multilang import tr, trn
 from openpilot.system.ui.widgets import Widget, DialogResult
@@ -77,6 +78,7 @@ class SoftwareLayout(Widget):
       self._install_btn,
       self._branch_btn,
       button_item(lambda: tr("Uninstall"), lambda: tr("UNINSTALL"), callback=self._on_uninstall),
+      auto_power_off_item(ui_state.params),
     ], line_separator=True, spacing=0)
     if power_buttons is not None:
       self._scroller.add_widget(power_buttons)

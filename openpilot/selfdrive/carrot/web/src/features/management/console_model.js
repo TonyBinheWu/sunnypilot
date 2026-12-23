@@ -13,6 +13,12 @@ export function steeringGroups(steering) {
     ["assist", has(["LowSpeedSteerReserve", "HkgPhase1Assist", "KiaTurnInAssist"])],
     ["fine", has(["SteerActuatorDelay", "LatSmoothSec", "CustomSR", "CustomSteerDeltaUp", "CustomSteerDeltaDown"])]].filter(([, names]) => names.length);
 }
+/** Minutes the device stays on after the car is off, like the menu on the device. 0 is right after. */
+export function powerChoices(current) {
+  const presets = [0, 5, 10, 30, 60, 180, 600, 1440];
+  return Number.isFinite(current) && !presets.includes(current) ? [...presets, current].sort((a, b) => a - b) : presets;
+}
+export const powerLabel = minutes => minutes <= 0 ? ["powerNow"] : minutes % 60 ? ["minutes", { count: minutes }] : ["hours", { count: minutes / 60 }];
 export const stepValue = (value, step, [low, high]) => Math.max(low, Math.min(high, Math.round((Number.isFinite(value) ? value : low) + step)));
 
 export function modelSummary(selector, models) {

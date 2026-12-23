@@ -21,6 +21,7 @@ from openpilot.selfdrive.ui.ui_state import device, ui_state
 from openpilot.selfdrive.ui.mici.layouts.settings.navigation import SettingsDetail, add_section_navigation, info_fields
 from openpilot.system.ui.widgets.html_render import HtmlModal, HtmlRenderer
 from openpilot.system.athena.registration import UNREGISTERED_DONGLE_ID
+from openpilot.selfdrive.ui.widgets.auto_power_off import auto_power_off_big_button
 from openpilot.selfdrive.ui.widgets.forced_offroad import offroad_big_toggle
 from openpilot.selfdrive.ui.widgets.steering_learning import learning_big_button
 
@@ -335,7 +336,8 @@ class DeviceLayoutMici(NavScroller):
     self.camera_panel = NavScroller()
     self.camera_panel._scroller.add_widgets([driver_cam_btn, reset_calibration_btn])
     self.software_panel = NavScroller()
-    self.software_panel._scroller.add_widgets([UpdateOpenpilotBigButton(), reboot_btn, self._power_off_btn, uninstall_openpilot_btn])
+    self.software_panel._scroller.add_widgets([UpdateOpenpilotBigButton(), auto_power_off_big_button(ui_state.params), reboot_btn,
+                                               self._power_off_btn, uninstall_openpilot_btn])
     self._scroller.add_widgets([
       DeviceInfoLayoutMici(),
       offroad_big_toggle(),

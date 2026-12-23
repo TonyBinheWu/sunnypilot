@@ -100,6 +100,7 @@
 .tc-button--primary { background: var(--tc-accent) !important; color: var(--tc-on-accent) !important; }
 
 .tc-segments { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 3px; padding: 3px; border-radius: 10px; background: var(--tc-fill); }
+.tc-segments--grid { grid-auto-flow: row; grid-template-columns: repeat(4, 1fr); }
 .tc-segment { min-height: 44px; padding: 6px 8px; border-radius: 8px; text-align: center !important; font-size: 15px !important; font-weight: 500 !important; line-height: 1.25 !important; color: var(--tc-muted) !important; }
 .tc-segment[aria-checked=true] { background: var(--tc-raised); color: var(--tc-text) !important; box-shadow: 0 1px 3px rgb(0 0 0 / .18); }
 .tc .tc-group { margin: 10px 4px 0; font-size: 18px; font-weight: 600; }

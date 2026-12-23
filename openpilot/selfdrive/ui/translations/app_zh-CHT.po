@@ -3238,3 +3238,24 @@ msgstr "下載失敗 · 重試"
 
 msgid "Park to test"
 msgstr "停車後測試"
+
+msgid "Auto power off"
+msgstr "自動關機"
+
+msgid "auto power off"
+msgstr "自動關機"
+
+msgid "When car is off"
+msgstr "熄火後直接關機"
+
+msgid "{} h"
+msgstr "{} 小時"
+
+msgid "{} min"
+msgstr "{} 分鐘"
+
+msgid "How long the device stays on after the car is turned off. Updates and uploads need this time. A low car battery turns it off earlier."
+msgstr "熄火後裝置保持開機的時間。更新與上傳都在這段時間進行；車輛電瓶電力過低時會提早關機。"
+
+msgid "Evaluation only · Parked replay required"
+msgstr "僅供評估 · 需先停車回放測試"

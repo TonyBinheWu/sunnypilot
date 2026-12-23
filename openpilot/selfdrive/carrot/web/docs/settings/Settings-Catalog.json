@@ -1,6 +1,6 @@
 {
-  "catalogCommit": "b59cede16ce6542c0d97d3089e70b69f69c26a47",
-  "contentHash": "18a7591800d0a9c8984b9eb437a4de1862492d7fea2ab7792bf8d0e8de64a988",
+  "catalogCommit": "10126d3589ceeaeac3423a4bb5eed36a27a346d6",
+  "contentHash": "07ee00d2b443641395bfd63cd4d8114058a4157db500bb5497eeaf5ff73b81ca",
   "generatedAt": "2026-11-12T00:00:00Z",
   "locales": [
     "ko",
@@ -502,8 +502,8 @@
       "hash": "cf4e58b41ee329c73eb0a4b45393bedb30da05ea493b1afcdc7e9be97b15b53f"
     },
     "EN-PowerOffTime(min).md": {
-      "bytes": 1842,
-      "hash": "21afff923fbe90ff557bcd8bfc177952584d83d9653e92a632c16db84743c000"
+      "bytes": 1896,
+      "hash": "8345849dc2e4e25c4214809ce09df977595082866a84de573a5160e257ff7dbc"
     },
     "EN-Radar-Left-Right-Inversion.md": {
       "bytes": 2282,
@@ -1190,8 +1190,8 @@
       "hash": "8a58c57d7d11ce78439c6709a513badb22f1a241ec0ed478f27f0b8ae90174fd"
     },
     "KO-자동전원OFF(분).md": {
-      "bytes": 1924,
-      "hash": "8e838c785b64ddf2b8e09bad3e48467fd4e079e5149ebe80788df5188678cc82"
+      "bytes": 1984,
+      "hash": "ff2902d6e2112f436e584912a8640c8d39ed8017ac172c528f8774cd7aa1c513"
     },
     "KO-자동조향일시중지각도(300).md": {
       "bytes": 2388,
@@ -2130,8 +2130,8 @@
       "hash": "683e23d9f51048f95d386abe0164b9b39fafd5e32cfdc11b5127c716a131a43a"
     },
     "ZH-TW-關機時間-(分鐘).md": {
-      "bytes": 1706,
-      "hash": "afdf2a6b3fe01b2d03ac28b047a99501b69afbc790de539e6c010a3bce3f5587"
+      "bytes": 1744,
+      "hash": "e5c0f1026e55dc1801c39b5b76deb1026ebece256729f6433dde93af70a34e94"
     },
     "ZH-TW-雷達左右反轉.md": {
       "bytes": 2106,
@@ -2250,8 +2250,8 @@
       "hash": "bfc6f92e9f041f913a54ffdb1ea7522733e3f9025b3558627679b240d40811df"
     },
     "ZH-关机时间-(分钟).md": {
-      "bytes": 1270,
-      "hash": "281c5ab3c2285a01489fe261ccc3806ecb5c18ea5b2a1af99ed6f1b0ac750f41"
+      "bytes": 1308,
+      "hash": "067d5f8dcd432d9bbd0a43855516a43d2dbb982377ce87d50e8d630d20ca86d0"
     },
     "ZH-前摄像头限速牌上限(实验).md": {
       "bytes": 1374,
@@ -6266,31 +6266,31 @@
       "locales": {
         "en": {
           "anchor": "MaxTimeOffroadMin",
-          "factsHash": "445fe36a942e40231de6da1e1ea554f9e630b3c98593a05d17f644d2f1b15cd8",
+          "factsHash": "292d94cbdee307daf62d054388b3760922ee0874c14973059ecf090e40e36e99",
           "page": "EN-PowerOffTime(min).md",
-          "reviewStatus": "current"
+          "reviewStatus": "needs_review"
         },
         "ko": {
           "anchor": "MaxTimeOffroadMin",
-          "factsHash": "73ad2d34f944d0a65d5d88e2affc8a01b1e4e31e419af52ab3d19dddb33ead62",
+          "factsHash": "8a41a61092f440f2704e8b0140037b973c4a0e635cbc3106d03556d46fd38af2",
           "page": "KO-자동전원OFF(분).md",
-          "reviewStatus": "current"
+          "reviewStatus": "needs_review"
         },
         "zh": {
           "anchor": "MaxTimeOffroadMin",
-          "factsHash": "bc6d05ca01cd1a471ee02082f11b037b0ad01a5e7e4c2ca9a43f8d5d170b7b54",
+          "factsHash": "67bda1fe50ead171caa9e262a63431e7e3a35f14df2e21c7c3ae99332071a2e1",
           "page": "ZH-关机时间-(分钟).md",
           "reviewStatus": "needs_review"
         },
         "zh-tw": {
           "anchor": "MaxTimeOffroadMin",
-          "factsHash": "67f833e12db20d236ffb71821086d33f81447c78274cf713cc0d9b372a9d4d5c",
+          "factsHash": "2571537fd6fd2b6edd0e29d904cef3a19f44688b0da8094a917463d3d8030830",
           "page": "ZH-TW-關機時間-(分鐘).md",
           "reviewStatus": "needs_review"
         }
       },
       "reviewStatus": "needs_review",
-      "semanticHash": "3c6bd1ba89c52b9eb29c02d193878767c4a527a2cd122355fc4d67ca6d8eeaa8"
+      "semanticHash": "baeb101c2d2f649aec2b02881b95a7e5fd959fb9048a53309e33281db60eec05"
     },
     "ModelDesireIndicator": {
       "group": "STEER_LANECHANGE",

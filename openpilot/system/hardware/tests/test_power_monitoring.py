@@ -2,7 +2,8 @@ import pytest
 
 from openpilot.common.params import Params
 from openpilot.system.hardware.power_monitoring import PowerMonitoring, CAR_BATTERY_CAPACITY_uWh, \
-                                                CAR_CHARGING_RATE_W, VBATT_PAUSE_CHARGING, DELAY_SHUTDOWN_TIME_S
+                                                CAR_CHARGING_RATE_W, VBATT_PAUSE_CHARGING, DELAY_SHUTDOWN_TIME_S, \
+                                                IMMEDIATE_SHUTDOWN_TIME_S
 
 # Create fake time
 ssb = 0.
@@ -178,6 +179,22 @@ class TestPowerMonitoring:
       if i % 10 == 0:
         assert not pm.should_shutdown(ignition, False, ssb, False)
     assert not pm.should_shutdown(ignition, False, ssb, False)
+
+  # 0 turns the device off soon after a drive, but never right after booting with the car off
+  def test_immediate_shutdown(self, mocker):
+    self.params.put("MaxTimeOffroadMin", 0)
+    try:
+      pm = PowerMonitoring()
+      pm.car_battery_capacity_uWh = CAR_BATTERY_CAPACITY_uWh
+      start = ssb
+      while ssb < start + IMMEDIATE_SHUTDOWN_TIME_S:
+        assert not pm.should_shutdown(False, True, start, True)
+      assert pm.should_shutdown(False, True, start, True)
+      assert not pm.should_shutdown(True, True, start, True)
+      pm_patch(mocker, "MIN_ON_TIME_S", ssb + 1000, constant=True)
+      assert not pm.should_shutdown(False, True, start, False)
+    finally:
+      self.params.remove("MaxTimeOffroadMin")
 
   def test_delay_shutdown_time(self):
     pm = PowerMonitoring()

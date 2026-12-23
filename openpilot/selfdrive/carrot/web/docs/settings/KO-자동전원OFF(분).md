@@ -13,10 +13,10 @@
 
 `MaxTimeOffroadMin`
 
-시동이 꺼지고 해당 시간이 경과하면 콤마가 꺼집니다.
+시동이 꺼지고 해당 시간이 경과하면 콤마가 꺼집니다. 0: 시동을 끄면 약 30초 후 바로 꺼집니다.
 
 <!-- CARROT:AUTO:BEGIN MaxTimeOffroadMin -->
-<!-- CARROT:AUTO:SOURCE facts="73ad2d34f944d0a65d5d88e2affc8a01b1e4e31e419af52ab3d19dddb33ead62" semantic="3c6bd1ba89c52b9eb29c02d193878767c4a527a2cd122355fc4d67ca6d8eeaa8" review="current" -->
+<!-- CARROT:AUTO:SOURCE facts="8a41a61092f440f2704e8b0140037b973c4a0e635cbc3106d03556d46fd38af2" semantic="baeb101c2d2f649aec2b02881b95a7e5fd959fb9048a53309e33281db60eec05" review="needs_review" -->
 <!-- CARROT:SECTION:BEGIN OVERVIEW -->
 - **종류:** 숫자
 - **기본값:** `60min`

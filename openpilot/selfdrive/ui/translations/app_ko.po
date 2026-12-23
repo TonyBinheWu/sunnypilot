@@ -2258,3 +2258,21 @@ msgstr "정품 12V 직결 케이블"
 
 msgid "12V label (W) or 0 to disable"
 msgstr "12V 소켓 정격(W) 또는 0(끄기)"
+
+msgid "Auto power off"
+msgstr "자동 전원 끄기"
+
+msgid "auto power off"
+msgstr "자동 전원 끄기"
+
+msgid "When car is off"
+msgstr "시동 끄면 바로"
+
+msgid "{} h"
+msgstr "{}시간"
+
+msgid "{} min"
+msgstr "{}분"
+
+msgid "How long the device stays on after the car is turned off. Updates and uploads need this time. A low car battery turns it off earlier."
+msgstr "시동을 끈 뒤 장치가 켜져 있는 시간입니다. 업데이트와 업로드는 이 시간에 진행됩니다. 차량 배터리가 부족하면 더 일찍 꺼집니다."

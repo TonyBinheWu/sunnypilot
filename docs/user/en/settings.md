@@ -508,6 +508,8 @@ The 12 system settings cover recording, power, network, maps, sound, and softwar
 | Sound | `SoundLanguageSetting`, `SoundLanguageVolume`, `SoundVolumeAdjust`, `SoundVolumeAdjustEngage` | Prompt language and navigation, general and engagement volume |
 | Software | `SoftwareMenu` | Carrot Web software-menu availability |
 
+`MaxTimeOffroadMin` is also on the device under **Software & power > Auto power off**, next to **Power Off**. 0 turns the device off about 30 seconds after the car is off; values of 1 to 5 minutes all wait 5 minutes. A device started without a drive stays on for its first hour. A low car battery turns it off earlier.
+
 Check storage use for recording and network use, heat, and privacy before enabling live streaming.
 
 `SoundVolumeAdjust` changes general sound volume. DM's first audible warning has a 70% minimum output gain; its final warning always uses 100%, regardless of volume settings or ambient-noise attenuation. The preceding visual-only notice remains silent. See [driver monitoring](driver-monitoring.md) for details.

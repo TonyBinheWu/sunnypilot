@@ -3,7 +3,7 @@ import { resolveVehicleSkin } from "../cockpit/vehicle.js";
 import { diagnosticText } from "../tools/diagnostics/messages.js";
 import { consoleText as t } from "./console_text.js";
 import { createVehicleView, homeVehicle } from "./vehicle_view.js";
-import { attentionChecks, harnessChoices, modelRows, modelSummary, resourceValues, steeringGroups, stepValue, updateState } from "./console_model.js";
+import { attentionChecks, harnessChoices, modelRows, modelSummary, powerChoices, powerLabel, resourceValues, steeringGroups, stepValue, updateState } from "./console_model.js";
 
 const SECTIONS = [["car", "car-front"], ["model", "boxes"], ["maps", "signpost-split"], ["software", "cloud-download"], ["diagnostics", "heart-pulse"], ["advanced", "sliders"]];
 const REGIONS = { taiwan: "TW", "south-korea": "KR", andorra: "AD", luxembourg: "LU" };
@@ -92,8 +92,8 @@ export function installConsole(page, { navigate, toggleTheme }) {
     return target.startsWith("/") ? h("a", { class: "tc-row tc-row--link", href: target }, ...content)
       : h("button", { class: "tc-row tc-row--link", onclick: () => navigate(target) }, ...content);
   };
-  function segments(name, options, value, onchange, disabled) {
-    const group = h("div", { class: "tc-segments", role: "radiogroup", "aria-label": name });
+  function segments(name, options, value, onchange, disabled, grid = false) {
+    const group = h("div", { class: "tc-segments" + (grid ? " tc-segments--grid" : ""), role: "radiogroup", "aria-label": name });
     const items = options.map(([id, label]) => h("button", { class: "tc-segment", role: "radio", disabled, "aria-checked": String(id === value),
       tabindex: id === value || (value == null && id === options[0][0]) ? "0" : "-1", onclick: () => id !== value && onchange(id, label) }, label));
     // Arrow keys only move focus. Enter or Space selects, because a choice can need confirmation.
@@ -200,7 +200,10 @@ export function installConsole(page, { navigate, toggleTheme }) {
             : action(t("check"), () => void checkUpdate(), { disabled: state.busy })),
           job?.active && progress(t("updating"), job.percent),
           job?.message && note(job.message, job.failed ? "bad" : "good")),
-        card(h("div", { class: "tc-row" }, h("span", {}, t("restart"), h("small", {}, t("restartHelp"))), restartButton())),
+        card(h("div", { class: "tc-row" }, h("span", {}, t("restart"), h("small", {}, t("restartHelp"))), restartButton()),
+          h("div", { class: "tc-row" }, h("span", {}, t("powerOff"), h("small", {}, t("powerOffHelp"))), powerButton())),
+        card(h("h3", {}, t("autoPower")), segments(t("autoPower"), powerChoices(powerTime()).map(id => [id, t(...powerLabel(id))]), powerTime(),
+          id => void savePower(id), !state.vehicle || powerTime() == null || state.busy, true), note(t("autoPowerHelp"))),
         card(fact(t("device"), device), fact(t("branch"), values.GitBranch || "—"),
           fact(t("version"), [values.Version, String(values.GitCommit || "").slice(0, 9)].filter(Boolean).join(" · ") || "—"),
           fact(t("released"), /\d{4}-\d{2}-\d{2}/.exec(values.GitCommitDate || "")?.[0] || "—")),
@@ -391,6 +394,22 @@ export function installConsole(page, { navigate, toggleTheme }) {
       state.git = await quiet("/api/tools/git_status?force=1");
     });
   }
+  const powerTime = () => state.values.MaxTimeOffroadMin == null ? null : Number(state.values.MaxTimeOffroadMin);
+  async function savePower(minutes) {
+    if (!minutes && !await confirm(t("confirmPowerNow"), t("autoPower"))) return;
+    await guarded(async () => {
+      try { await request("/api/param_set", { body: { name: "MaxTimeOffroadMin", value: minutes } }); toast(t("powerSaved")); }
+      catch { toast(t("saveFailed"), "error"); }
+      await loadVehicle();
+    });
+  }
+  const powerButton = () => action(t("powerOff"), async () => {
+    if (!parked() || !await confirm(t("confirmPowerOff"), t("powerOff"), t("powerOff"))) return;
+    await guarded(async () => {
+      try { await request("/api/poweroff", { body: {} }); toast(t("poweringOff")); }
+      catch (error) { toast(error.message, "error"); }
+    });
+  }, { disabled: !parked() || state.busy });
   const restartButton = () => action(t("restart"), async () => {
     if (!parked() || !await confirm(t("confirmRestart"), t("restart"), t("restart"))) return;
     await guarded(async () => {
@@ -403,7 +422,7 @@ export function installConsole(page, { navigate, toggleTheme }) {
   async function loadVehicle() {
     const version = generation, signal = controller?.signal;
     const [vehicle, params] = await Promise.all([quiet("/api/vehicle/summary", signal),
-      quiet("/api/params_bulk?names=CarName,CarSelected3,GitBranch,GitCommit,GitCommitDate,Version,DeviceType", signal)]);
+      quiet("/api/params_bulk?names=CarName,CarSelected3,GitBranch,GitCommit,GitCommitDate,Version,DeviceType,MaxTimeOffroadMin", signal)]);
     if (version !== generation) return;
     state.vehicle = vehicle;
     if (params?.values) state.values = params.values;
