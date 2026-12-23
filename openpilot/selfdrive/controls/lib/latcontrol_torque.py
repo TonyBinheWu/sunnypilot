@@ -16,7 +16,7 @@ from opendbc.car.hyundai.phase1 import supports_phase1
 from opendbc.car.hyundai.values import CAR, CarControllerParams, HyundaiFlags, uses_ev6_adas_torque
 from opendbc.car.vehicle_model import ACCELERATION_DUE_TO_GRAVITY
 from openpilot.selfdrive.controls.lib.latcontrol import LatControl
-from openpilot.selfdrive.controls.lib import ev6_angle_servo, ev6_highway_damping
+from openpilot.selfdrive.controls.lib import ev6_angle_servo, ev6_highway_damping, ev6_servo_learning
 from openpilot.common.pid import PIDController
 
 from openpilot.common.params import Params
@@ -127,10 +127,12 @@ class LatControlTorque(LatControl):
     servo_compatible = (CP.carFingerprint == CAR.KIA_EV6 and not CP.passive and str(CP.steerControlType) == 'torque'
                         and CP.flags & EV6_CAMERA_SERVO_FLAGS == EV6_CAMERA_SERVO_FLAGS
                         and not CP.flags & HyundaiFlags.ANGLE_CONTROL)
-    self.angle_servo = ev6_angle_servo.AngleServo(DT_CTRL) if servo_compatible and ev6_angle_servo.enabled() else None
+    servo_mode = ev6_angle_servo.read_mode(self.params) if servo_compatible else ev6_angle_servo.OFF
+    self.angle_servo = ev6_angle_servo.AngleServo(DT_CTRL) if servo_mode != ev6_angle_servo.OFF else None
+    self.live_stiffness = ev6_servo_learning.live_stiffness(self.params) if self.angle_servo is not None else None
     self.angle_servo_frames = 0
     if self.angle_servo is not None:
-      self.angle_servo_speeds = ev6_angle_servo.blend_speeds()
+      self.angle_servo_speeds = ev6_angle_servo.blend_speeds(servo_mode)
       # modeld evaluates the action at the actuator delay plus 200 ms.
       self.angle_servo_delay = max(1, round((CP.steerActuatorDelay + .2) / DT_CTRL) + 1)
       self.angle_servo_damping = ev6_highway_damping.HighwayDamping(DT_CTRL) if ev6_highway_damping.enabled() else None
@@ -226,6 +228,8 @@ class LatControlTorque(LatControl):
 
   def update(self, active, CS, VM, params, steer_limited_by_controls, desired_curvature, CC, curvature_limited, model_data=None):
     self.frame += 1
+    if self.angle_servo is not None and self.live_stiffness is not None:
+      self.angle_servo.stiffness = self.live_stiffness.update()
     if self.frame == 1 or self.frame % 50 == 0:
       self.reserve_enabled = self.reserve_supported and (
         self.params.get_bool("LowSpeedSteerReserve") or (self.phase1_supported and self.params.get_bool("HkgPhase1Assist")))

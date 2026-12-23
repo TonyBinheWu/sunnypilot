@@ -428,6 +428,10 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"HkgPhase1Assist", {PERSISTENT, BOOL, "0"}},
     {"KiaTurnInAssist", {PERSISTENT, BOOL, "0"}},
     {"KiaTaco2Torque", {PERSISTENT, BOOL, "0"}},
+    {"Ev6AngleServo", {PERSISTENT, INT, "0"}},  // 0 off, 1 up to 85 km/h, 2 up to 125 km/h
+    {"Ev6ServoLearning", {PERSISTENT, INT, "0"}},  // 0 off, 1 learn only, 2 learn and apply
+    {"Ev6ServoLearningReset", {PERSISTENT, BOOL, "0"}},
+    {"Ev6ServoLearningStatus", {PERSISTENT, STRING}},
     {"LowSpeedSteerObservations", {PERSISTENT | DONT_LOG, STRING}},
     {"LowSpeedSteerStatus", {CLEAR_ON_MANAGER_START | DONT_LOG, STRING}},
     {"CustomSteerDeltaUp", {PERSISTENT, INT, "0"}},

@@ -35,3 +35,11 @@ test('passive low-speed records display actual units and expire with the same li
   assert.equal(expired.lowSpeed.source,'stale');assert.equal(snapshot.lowSpeed.source,'live');
   assert.match(learningHtml(expired,true),/Data expired/);
 });
+
+test('servo learning is shown only for the car that has it and stays escaped',()=>{
+  assert.ok(!learningHtml({}).includes('EV6 angle servo learning'));
+  const snapshot={servo:{mode:1,learning:2,text:'<b>+5%</b>'}};
+  const html=learningHtml(snapshot);
+  assert.match(html,/Up to 85 km\/h/);assert.match(html,/Learn and apply/);assert.match(html,/&lt;b&gt;\+5%/);
+  assert.deepEqual(expireSnapshot(snapshot).servo,snapshot.servo);
+});

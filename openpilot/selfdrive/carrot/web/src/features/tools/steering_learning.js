@@ -9,6 +9,8 @@ const FALLBACK = {
   samples: 'Collected samples', custom: 'Custom tuning is active; learned values do not override it.',
   help: 'Progress measures data coverage, not driving time. Similar straight-road samples may not advance it. This view does not reset or change tuning.',
   connection: 'Connection interrupted; showing previous data.',
+  servo: 'EV6 angle servo learning', servoMode: 'Angle servo', servoLearning: 'Learning', servoStatus: 'Status',
+  servo_0: 'Off', servo_1: 'Up to 85 km/h', servo_2: 'Up to 125 km/h', servoLearning_0: 'Off', servoLearning_1: 'Learn only', servoLearning_2: 'Learn and apply',
   lowSpeed: 'Low-speed demand follow · observed response',
   lowHelp: 'Hyundai/Kia CAN-FD torque control only. Command units are not Nm; up/down is CAN units per 10 ms. Observed peaks are not hardware limits and never increase control limits. No physical limit probing.',
   requested: 'Requested / sent torque command', angle: 'Target / measured steering angle', angleRate: 'Measured steering angle rate',
@@ -27,10 +29,10 @@ const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;',
 const number = (value, digits=0) => typeof value === 'number' && Number.isFinite(value) ? value.toFixed(digits) : '—';
 
 export function expireSnapshot(snapshot) {
-  return Object.fromEntries(['delay','torque','lowSpeed'].map(key => {
+  return Object.fromEntries([...(snapshot?.servo ? [['servo',snapshot.servo]] : []), ...['delay','torque','lowSpeed'].map(key => {
     const state = snapshot?.[key] || {source:'unavailable',status:'unavailable',progress:null};
     return [key,{...state,source:state.source==='live' ? 'stale' : state.source}];
-  }));
+  })]);
 }
 
 export function learningHtml(snapshot, disconnected=false) {
@@ -53,6 +55,12 @@ export function learningHtml(snapshot, disconnected=false) {
       parts.push('</dl>');
     }
     parts.push('</section>');
+  }
+  const servo=snapshot?.servo;
+  if (servo) {
+    const row=(label,value)=>`<div class="steering-learning__row"><dt>${esc(text(label))}</dt><dd>${esc(value)}</dd></div>`;
+    parts.push(`<section class="steering-learning__section"><h3>${esc(text('servo'))}</h3><dl>`,row('servoMode',text(`servo_${servo.mode}`)),
+      row('servoLearning',text(`servoLearning_${servo.learning}`)),row('servoStatus',servo.text||'—'),'</dl></section>');
   }
   const low=snapshot?.lowSpeed || {source:'unavailable'};
   const row=(label,value)=>`<div class="steering-learning__row"><dt>${esc(text(label))}</dt><dd>${esc(value)}</dd></div>`;

@@ -191,6 +191,9 @@
               "params": [
                 "HkgPhase1Assist",
                 "KiaTurnInAssist",
+                "Ev6AngleServo",
+                "Ev6ServoLearning",
+                "Ev6ServoLearningReset",
                 "LowSpeedRadarGuard",
                 "SteerActuatorDelay",
                 "CenterToFrontRatio",
@@ -960,6 +963,122 @@
       "tgroup": "轉向",
       "ttitle": "Kia 低速入彎跟隨",
       "tdescr": "預設關閉。支援的 Kia 車型在時速高於 5 且低於 30 公里、模型連續預測同向轉彎時，縮短曲率濾波延遲。車道線規劃、直接輸出、lat2v 或低於車輛最低轉向速度時不生效。不改轉向上限或縱向控制。尚未實車驗證。",
+      "control": "toggle",
+      "risk": "high",
+      "brands": [
+        "hyundai"
+      ]
+    },
+    {
+      "group": "조향",
+      "name": "Ev6AngleServo",
+      "title": "EV6 조향각 서보",
+      "descr": "기본 꺼짐. 시동을 끄고 변경하면 다음 시동부터 적용됩니다. CAN-FD HDA II, 카메라 SCC, 토크 조향 EV6에만 작용합니다. 먼저 85 km/h까지를 권장합니다. 설정 속도 이상에서는 기존 토크 제어가 이어받습니다. 저속 요구 추종 또는 사용자 조향 토크를 켜면 작동하지 않습니다. 85 km/h 이상은 시뮬레이션 위주이며 실차 검증 전입니다.",
+      "egroup": "LAT",
+      "etitle": "EV6 angle servo",
+      "edescr": "Off by default. Change with the ignition off; applies at the next start. Only for the EV6 with CAN-FD HDA II, camera SCC and torque steering. Start with up to 85 km/h. Above the chosen speed the original torque controller takes over. Low-speed demand follow or custom steering torque keep it inactive. Above 85 km/h it is tuned mostly in simulation. Not road validated.",
+      "cgroup": "转向",
+      "ctitle": "EV6 角度伺服",
+      "cdescr": "默认关闭。熄火后更改，下次启动生效。仅对具备 CAN-FD HDA II、摄像头 SCC 和扭矩转向的 EV6 有效。建议先用到 85。高于设定车速时由原扭矩控制接手。开启低速需求跟随或自定义转向力矩时不工作。85 km/h 以上以模拟调校为主，尚未实车验证。",
+      "min": 0,
+      "max": 2,
+      "default": 0,
+      "unit": 1,
+      "tgroup": "轉向",
+      "ttitle": "EV6 角度伺服",
+      "tdescr": "預設關閉。熄火後變更，下次發動生效。僅對具備 CAN-FD HDA II、鏡頭 SCC 和扭力轉向的 EV6 有作用。建議先用「到 85」。高於設定車速時由原本的扭力控制接手。開啟低速需求跟隨或自定義轉向力矩時不會運作。85 km/h 以上以模擬調校為主，尚未實車驗證。",
+      "control": "select",
+      "risk": "high",
+      "brands": [
+        "hyundai"
+      ],
+      "options": {
+        "ko": [
+          "끄기",
+          "85 km/h까지",
+          "125 km/h까지"
+        ],
+        "en": [
+          "Off",
+          "Up to 85 km/h",
+          "Up to 125 km/h"
+        ],
+        "zh": [
+          "关闭",
+          "到 85 km/h",
+          "到 125 km/h"
+        ],
+        "zh-tw": [
+          "關閉",
+          "到 85 km/h",
+          "到 125 km/h"
+        ]
+      }
+    },
+    {
+      "group": "조향",
+      "name": "Ev6ServoLearning",
+      "title": "EV6 서보 자동 학습",
+      "descr": "기본 꺼짐. 88 km/h 이하 커브에서 필요한 조향 힘을 저속, 중속, 고속으로 나누어 학습합니다. 구간마다 커브 40초 이상과 일관된 자료가 있어야 하며, 적용 시 초당 1%씩 최대 25%까지만 바꿉니다. 사용자 최대 조향 토크를 설정하면 멈춥니다. 진행 상황은 조향 학습 진행에서 확인합니다. 실차 검증 전입니다.",
+      "egroup": "LAT",
+      "etitle": "EV6 servo learning",
+      "edescr": "Off by default. Learns the torque needed in curves below 88 km/h for low, medium and high speed. Each range needs 40 seconds of consistent curves. Applying changes at most 25%, by 1% per second. Paused while a custom maximum steering torque is set. See Steering learning progress for the status. Not road validated.",
+      "cgroup": "转向",
+      "ctitle": "EV6 伺服自动学习",
+      "cdescr": "默认关闭。学习 88 km/h 以下过弯所需力度，分低、中、高速。每段需累计 40 秒且结果一致的弯道资料，套用时每秒最多改 1%，总共最多 25%。设置自定义最大转向力矩时暂停。进度请看转向学习进度。尚未实车验证。",
+      "min": 0,
+      "max": 2,
+      "default": 0,
+      "unit": 1,
+      "tgroup": "轉向",
+      "ttitle": "EV6 伺服自動學習",
+      "tdescr": "預設關閉。學習 88 km/h 以下過彎需要的力道，分低、中、高速。每段需累積 40 秒且結果一致的彎道資料，套用時每秒最多改 1%，總共最多 25%。設定自定義最大轉向力矩時暫停。進度請看「轉向學習進度」。尚未實車驗證。",
+      "control": "select",
+      "risk": "high",
+      "brands": [
+        "hyundai"
+      ],
+      "options": {
+        "ko": [
+          "끄기",
+          "학습만",
+          "학습 후 적용"
+        ],
+        "en": [
+          "Off",
+          "Learn only",
+          "Learn and apply"
+        ],
+        "zh": [
+          "关闭",
+          "只学习",
+          "自动套用"
+        ],
+        "zh-tw": [
+          "關閉",
+          "只學習",
+          "自動套用"
+        ]
+      }
+    },
+    {
+      "group": "조향",
+      "name": "Ev6ServoLearningReset",
+      "title": "EV6 서보 학습 초기화",
+      "descr": "시동을 끄고 켜면 학습 내용을 지우고 자동으로 꺼집니다. 원래 조향 힘부터 다시 학습합니다. 타이어를 바꾼 뒤 사용하십시오.",
+      "egroup": "LAT",
+      "etitle": "Reset EV6 servo learning",
+      "edescr": "Turn on with the ignition off. It erases what was learned, switches itself off and learning starts over from the original torque. Use it after changing tires.",
+      "cgroup": "转向",
+      "ctitle": "清除 EV6 伺服学习",
+      "cdescr": "熄火时打开，清除已学习的数据后自动关闭，再从原本的力度重新学习。更换轮胎后使用。",
+      "min": 0,
+      "max": 1,
+      "default": 0,
+      "unit": 1,
+      "tgroup": "轉向",
+      "ttitle": "清除 EV6 伺服學習",
+      "tdescr": "熄火時打開，清除學到的資料後自動關閉，再從原本的力道重新學習。更換輪胎後使用。",
       "control": "toggle",
       "risk": "high",
       "brands": [

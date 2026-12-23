@@ -13,10 +13,10 @@
 
 `KiaClusterSceneObjects`
 
-将摄像头与雷达已定位的物体显示在兼容仪表的空位。下次点火时生效。
+将摄像头与雷达已定位的物体显示在兼容仪表的空位。HDA II 自动检测角雷达信号用于显示。下次点火时生效。
 
 <!-- CARROT:AUTO:BEGIN KiaClusterSceneObjects -->
-<!-- CARROT:AUTO:SOURCE facts="aaa3f69a2272486e0d522021d776966e0bfa7080e2f99ab3ee7f3d3cd97fe260" semantic="b11b2d7a9e4b1d1a8c8cc226ade4763a22651b1e2e2e760c14c067f985d4f22c" review="current" -->
+<!-- CARROT:AUTO:SOURCE facts="cea62eb61666ba50e2c04f3713bd0b9337c5b83009f5ece1be19300ef2f62f04" semantic="25d44ec4ea33ec8880b4b418ddb854d0059ab2dbc8cdbe0e5bcbaa57e0f51b22" review="needs_review" -->
 <!-- CARROT:SECTION:BEGIN OVERVIEW -->
 - **类型:** 开关
 - **默认值:** `1`

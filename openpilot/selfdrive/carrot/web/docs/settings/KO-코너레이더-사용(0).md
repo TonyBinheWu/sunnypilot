@@ -13,10 +13,10 @@
 
 `EnableCornerRadar`
 
-1:코너레이더활성화,2:끼어드는 차량 검출
+1:코너레이더활성화,2:끼어드는 차량 검출. 기아 HDA II 계기판 표시만 필요하면 0으로 두고 주변 물체 표시를 켜세요.
 
 <!-- CARROT:AUTO:BEGIN EnableCornerRadar -->
-<!-- CARROT:AUTO:SOURCE facts="6bb2b2249dddeeed0116b111f5781ae72f0e67b55f4afdfae950a73aa92db16a" semantic="f3344cc43f62d863ecb64a7db5ee5dc1890061598ea1a111001723780943390c" review="current" -->
+<!-- CARROT:AUTO:SOURCE facts="fbce52422fab1af5c52e42e958888602d707b0f4024216ed893ab554d9e1d082" semantic="c4c461957c0a073c434bd9542fc050ee7d185f8263be02f94b8068faa033db12" review="needs_review" -->
 <!-- CARROT:SECTION:BEGIN OVERVIEW -->
 - **종류:** 구간 선택
 - **기본값:** `0`

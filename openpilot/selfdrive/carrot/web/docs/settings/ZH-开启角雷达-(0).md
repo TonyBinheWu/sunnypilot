@@ -13,10 +13,10 @@
 
 `EnableCornerRadar`
 
-1: 开启角雷达, 2: CCNC 车辆的切入检测
+1 开启角雷达，2 增加切入检测。起亚 HDA II 只需仪表显示时可保持 0，开启「在起亚原厂仪表显示周围物体」即可。
 
 <!-- CARROT:AUTO:BEGIN EnableCornerRadar -->
-<!-- CARROT:AUTO:SOURCE facts="4e0a01f35c9c9604da0eb04f87f4176525f446f3491c66c12d94935f0509c79c" semantic="f3344cc43f62d863ecb64a7db5ee5dc1890061598ea1a111001723780943390c" review="needs_review" -->
+<!-- CARROT:AUTO:SOURCE facts="694518eb40809ecf819f4b56e0b8374a24a5dfb33a5f60d13aadda258b11ea3d" semantic="c4c461957c0a073c434bd9542fc050ee7d185f8263be02f94b8068faa033db12" review="needs_review" -->
 <!-- CARROT:SECTION:BEGIN OVERVIEW -->
 - **类型:** 分段选择
 - **默认值:** `0`

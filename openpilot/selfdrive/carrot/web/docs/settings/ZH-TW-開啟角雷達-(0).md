@@ -13,10 +13,10 @@
 
 `EnableCornerRadar`
 
-1: 開啟角雷達, 2: CCNC 車輛的切入檢測
+1 開啟角雷達，2 增加切入偵測。Kia HDA II 只需儀表顯示時可維持 0，開啟「在 Kia 原廠儀表顯示周遭物件」即可。
 
 <!-- CARROT:AUTO:BEGIN EnableCornerRadar -->
-<!-- CARROT:AUTO:SOURCE facts="cdcf3e11de560b6dabaa94b1d3f1511f0a64c7ecad74df97981d6f9ac4076b2c" semantic="f3344cc43f62d863ecb64a7db5ee5dc1890061598ea1a111001723780943390c" review="needs_review" -->
+<!-- CARROT:AUTO:SOURCE facts="1135bd6a7c60a309c667b848ee5d8efb94825d9d9250608cf907a34e694f1672" semantic="c4c461957c0a073c434bd9542fc050ee7d185f8263be02f94b8068faa033db12" review="needs_review" -->
 <!-- CARROT:SECTION:BEGIN OVERVIEW -->
 - **型別:** 分段選擇
 - **預設值:** `0`

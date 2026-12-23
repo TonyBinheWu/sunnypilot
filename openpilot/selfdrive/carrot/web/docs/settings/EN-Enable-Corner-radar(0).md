@@ -13,10 +13,10 @@
 
 `EnableCornerRadar`
 
-1:Enable Corner radar, 2: Cutin Detection for CCNC car
+1 enables corner tracks. 2 adds cut-in detection on supported cars. For display alone on Kia HDA II, leave this at 0 and enable nearby objects on the Kia cluster.
 
 <!-- CARROT:AUTO:BEGIN EnableCornerRadar -->
-<!-- CARROT:AUTO:SOURCE facts="11ad710bcf1654461da63ae08a41114801a167ed7047b47714dc127528afea7a" semantic="f3344cc43f62d863ecb64a7db5ee5dc1890061598ea1a111001723780943390c" review="current" -->
+<!-- CARROT:AUTO:SOURCE facts="4a6fead27414f7725301420f0e1b91ccf65718b4a15214fcea301763dd5d7a39" semantic="c4c461957c0a073c434bd9542fc050ee7d185f8263be02f94b8068faa033db12" review="needs_review" -->
 <!-- CARROT:SECTION:BEGIN OVERVIEW -->
 - **Type:** Segmented choice
 - **Default:** `0`

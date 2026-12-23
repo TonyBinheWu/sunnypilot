@@ -103,6 +103,9 @@ Generated from `openpilot/selfdrive/carrot_settings.json`.
 - [저속 근접 레이더 보조](https://github.com/ajouatom/openpilot/wiki/KO-%EC%A0%80%EC%86%8D-%EA%B7%BC%EC%A0%91-%EB%A0%88%EC%9D%B4%EB%8D%94-%EB%B3%B4%EC%A1%B0) — `LowSpeedRadarGuard`
 - [현대·기아 4차종 조향·커브 보조](https://github.com/ajouatom/openpilot/wiki/KO-%ED%98%84%EB%8C%80%C2%B7%EA%B8%B0%EC%95%84-4%EC%B0%A8%EC%A2%85-%EC%A1%B0%ED%96%A5%C2%B7%EC%BB%A4%EB%B8%8C-%EB%B3%B4%EC%A1%B0) — `HkgPhase1Assist`
 - [기아 저속 회전 응답](https://github.com/ajouatom/openpilot/wiki/KO-%EA%B8%B0%EC%95%84-%EC%A0%80%EC%86%8D-%ED%9A%8C%EC%A0%84-%EC%9D%91%EB%8B%B5) — `KiaTurnInAssist`
+- [EV6 조향각 서보](https://github.com/ajouatom/openpilot/wiki/KO-EV6-%EC%A1%B0%ED%96%A5%EA%B0%81-%EC%84%9C%EB%B3%B4) — `Ev6AngleServo`
+- [EV6 서보 자동 학습](https://github.com/ajouatom/openpilot/wiki/KO-EV6-%EC%84%9C%EB%B3%B4-%EC%9E%90%EB%8F%99-%ED%95%99%EC%8A%B5) — `Ev6ServoLearning`
+- [EV6 서보 학습 초기화](https://github.com/ajouatom/openpilot/wiki/KO-EV6-%EC%84%9C%EB%B3%B4-%ED%95%99%EC%8A%B5-%EC%B4%88%EA%B8%B0%ED%99%94) — `Ev6ServoLearningReset`
 - [SteerActuatorDelay(30)](https://github.com/ajouatom/openpilot/wiki/KO-SteerActuatorDelay%2830%29) — `SteerActuatorDelay`
 - [무게중심 비율](https://github.com/ajouatom/openpilot/wiki/KO-%EB%AC%B4%EA%B2%8C%EC%A4%91%EC%8B%AC-%EB%B9%84%EC%9C%A8) — `CenterToFrontRatio`
 - [LatSmoothSec(13)x0.01](https://github.com/ajouatom/openpilot/wiki/KO-LatSmoothSec%2813%29x0.01) — `LatSmoothSec`
@@ -157,6 +160,7 @@ Generated from `openpilot/selfdrive/carrot_settings.json`.
 ###### 조향 제한
 
 - [\_CustomSteerMax(0)](https://github.com/ajouatom/openpilot/wiki/KO-_CustomSteerMax%280%29) — `CustomSteerMax`
+- [기아 taco2 조향 토크 (실험)](https://github.com/ajouatom/openpilot/wiki/KO-%EA%B8%B0%EC%95%84-taco2-%EC%A1%B0%ED%96%A5-%ED%86%A0%ED%81%AC-%28%EC%8B%A4%ED%97%98%29) — `KiaTaco2Torque`
 - [저속 요구 추종·응답 기록](https://github.com/ajouatom/openpilot/wiki/KO-%EC%A0%80%EC%86%8D-%EC%9A%94%EA%B5%AC-%EC%B6%94%EC%A2%85%C2%B7%EC%9D%91%EB%8B%B5-%EA%B8%B0%EB%A1%9D) — `LowSpeedSteerReserve`
 - [\_CustomSteerDeltaUp(0)](https://github.com/ajouatom/openpilot/wiki/KO-_CustomSteerDeltaUp%280%29) — `CustomSteerDeltaUp`
 - [\_CustomSteerDeltaDown(0)](https://github.com/ajouatom/openpilot/wiki/KO-_CustomSteerDeltaDown%280%29) — `CustomSteerDeltaDown`
@@ -169,6 +173,7 @@ Generated from `openpilot/selfdrive/carrot_settings.json`.
 
 - [핸들햅틱기능사용(0)](https://github.com/ajouatom/openpilot/wiki/KO-%ED%95%B8%EB%93%A4%ED%96%85%ED%8B%B1%EA%B8%B0%EB%8A%A5%EC%82%AC%EC%9A%A9%280%29) — `HapticFeedbackWhenSpeedCamera`
 - [기아 계기판에 주변 물체 표시](https://github.com/ajouatom/openpilot/wiki/KO-%EA%B8%B0%EC%95%84-%EA%B3%84%EA%B8%B0%ED%8C%90%EC%97%90-%EC%A3%BC%EB%B3%80-%EB%AC%BC%EC%B2%B4-%ED%91%9C%EC%8B%9C) — `KiaClusterSceneObjects`
+- [쏘렌토 HUD 3차로 상시 표시 (실험)](https://github.com/ajouatom/openpilot/wiki/KO-%EC%8F%98%EB%A0%8C%ED%86%A0-HUD-3%EC%B0%A8%EB%A1%9C-%EC%83%81%EC%8B%9C-%ED%91%9C%EC%8B%9C-%28%EC%8B%A4%ED%97%98%29) — `SorentoHudThreeLane`
 - [순정 교통 표지 및 제한 속도 표시](https://github.com/ajouatom/openpilot/wiki/KO-%EC%88%9C%EC%A0%95-%EA%B5%90%ED%86%B5-%ED%91%9C%EC%A7%80-%EB%B0%8F-%EC%A0%9C%ED%95%9C-%EC%86%8D%EB%8F%84-%ED%91%9C%EC%8B%9C) — `HyundaiShowStockSigns`
 - [특수 SCC 배선](https://github.com/ajouatom/openpilot/wiki/KO-%ED%8A%B9%EC%88%98-SCC-%EB%B0%B0%EC%84%A0) — `HyundaiCameraSCC`
 - [HYUNDAI: LDWS ONLY CAR(0)](https://github.com/ajouatom/openpilot/wiki/KO-HYUNDAI-LDWS-ONLY-CAR%280%29) — `IsLdwsCar`
@@ -397,6 +402,9 @@ Per-setting pages generated from the current settings catalog.
 - [Low-speed radar guard](https://github.com/ajouatom/openpilot/wiki/EN-Low-speed-radar-guard) — `LowSpeedRadarGuard`
 - [Hyundai Kia four-family steering and curve assist](https://github.com/ajouatom/openpilot/wiki/EN-Hyundai-Kia-four-family-steering-and-curve-assist) — `HkgPhase1Assist`
 - [Kia low-speed turn response](https://github.com/ajouatom/openpilot/wiki/EN-Kia-low-speed-turn-response) — `KiaTurnInAssist`
+- [EV6 angle servo](https://github.com/ajouatom/openpilot/wiki/EN-EV6-angle-servo) — `Ev6AngleServo`
+- [EV6 servo learning](https://github.com/ajouatom/openpilot/wiki/EN-EV6-servo-learning) — `Ev6ServoLearning`
+- [Reset EV6 servo learning](https://github.com/ajouatom/openpilot/wiki/EN-Reset-EV6-servo-learning) — `Ev6ServoLearningReset`
 - [SteerActuatorDelay(30)](https://github.com/ajouatom/openpilot/wiki/EN-SteerActuatorDelay%2830%29) — `SteerActuatorDelay`
 - [Center of gravity ratio](https://github.com/ajouatom/openpilot/wiki/EN-Center-of-gravity-ratio) — `CenterToFrontRatio`
 - [LatSmoothSec(13)](https://github.com/ajouatom/openpilot/wiki/EN-LatSmoothSec%2813%29) — `LatSmoothSec`
@@ -451,6 +459,7 @@ Per-setting pages generated from the current settings catalog.
 ###### Steering Limits
 
 - [\_CustomSteerMax(0)](https://github.com/ajouatom/openpilot/wiki/EN-_CustomSteerMax%280%29) — `CustomSteerMax`
+- [Kia taco2 steering torque (experimental)](https://github.com/ajouatom/openpilot/wiki/EN-Kia-taco2-steering-torque-%28experimental%29) — `KiaTaco2Torque`
 - [Low-speed demand follow and response records](https://github.com/ajouatom/openpilot/wiki/EN-Low-speed-demand-follow-and-response-records) — `LowSpeedSteerReserve`
 - [\_CustomSteerDeltaUp(0)](https://github.com/ajouatom/openpilot/wiki/EN-_CustomSteerDeltaUp%280%29) — `CustomSteerDeltaUp`
 - [\_CustomSteerDeltaDown(0)](https://github.com/ajouatom/openpilot/wiki/EN-_CustomSteerDeltaDown%280%29) — `CustomSteerDeltaDown`
@@ -463,6 +472,7 @@ Per-setting pages generated from the current settings catalog.
 
 - [HapticFeedbackSpeedCamera(0)](https://github.com/ajouatom/openpilot/wiki/EN-HapticFeedbackSpeedCamera%280%29) — `HapticFeedbackWhenSpeedCamera`
 - [Show nearby objects on the Kia cluster](https://github.com/ajouatom/openpilot/wiki/EN-Show-nearby-objects-on-the-Kia-cluster) — `KiaClusterSceneObjects`
+- [Sorento HUD three-lane view in standby (experimental)](https://github.com/ajouatom/openpilot/wiki/EN-Sorento-HUD-three-lane-view-in-standby-%28experimental%29) — `SorentoHudThreeLane`
 - [Show OEM traffic signs and speed limits](https://github.com/ajouatom/openpilot/wiki/EN-Show-OEM-traffic-signs-and-speed-limits) — `HyundaiShowStockSigns`
 - [Special SCC harness](https://github.com/ajouatom/openpilot/wiki/EN-Special-SCC-harness) — `HyundaiCameraSCC`
 - [HYUNDAI: LDWS ONLY CAR(0)](https://github.com/ajouatom/openpilot/wiki/EN-HYUNDAI-LDWS-ONLY-CAR%280%29) — `IsLdwsCar`
@@ -691,6 +701,9 @@ Per-setting pages generated from the current settings catalog.
 - [低速近距雷达辅助](https://github.com/ajouatom/openpilot/wiki/ZH-%E4%BD%8E%E9%80%9F%E8%BF%91%E8%B7%9D%E9%9B%B7%E8%BE%BE%E8%BE%85%E5%8A%A9) — `LowSpeedRadarGuard`
 - [现代起亚四车系转向与弯道辅助](https://github.com/ajouatom/openpilot/wiki/ZH-%E7%8E%B0%E4%BB%A3%E8%B5%B7%E4%BA%9A%E5%9B%9B%E8%BD%A6%E7%B3%BB%E8%BD%AC%E5%90%91%E4%B8%8E%E5%BC%AF%E9%81%93%E8%BE%85%E5%8A%A9) — `HkgPhase1Assist`
 - [起亚低速入弯跟随](https://github.com/ajouatom/openpilot/wiki/ZH-%E8%B5%B7%E4%BA%9A%E4%BD%8E%E9%80%9F%E5%85%A5%E5%BC%AF%E8%B7%9F%E9%9A%8F) — `KiaTurnInAssist`
+- [EV6 角度伺服](https://github.com/ajouatom/openpilot/wiki/ZH-EV6-%E8%A7%92%E5%BA%A6%E4%BC%BA%E6%9C%8D) — `Ev6AngleServo`
+- [EV6 伺服自动学习](https://github.com/ajouatom/openpilot/wiki/ZH-EV6-%E4%BC%BA%E6%9C%8D%E8%87%AA%E5%8A%A8%E5%AD%A6%E4%B9%A0) — `Ev6ServoLearning`
+- [清除 EV6 伺服学习](https://github.com/ajouatom/openpilot/wiki/ZH-%E6%B8%85%E9%99%A4-EV6-%E4%BC%BA%E6%9C%8D%E5%AD%A6%E4%B9%A0) — `Ev6ServoLearningReset`
 - [转向执行器延迟(30)](https://github.com/ajouatom/openpilot/wiki/ZH-%E8%BD%AC%E5%90%91%E6%89%A7%E8%A1%8C%E5%99%A8%E5%BB%B6%E8%BF%9F%2830%29) — `SteerActuatorDelay`
 - [重心位置比例](https://github.com/ajouatom/openpilot/wiki/ZH-%E9%87%8D%E5%BF%83%E4%BD%8D%E7%BD%AE%E6%AF%94%E4%BE%8B) — `CenterToFrontRatio`
 - [转向平滑时间(30)](https://github.com/ajouatom/openpilot/wiki/ZH-%E8%BD%AC%E5%90%91%E5%B9%B3%E6%BB%91%E6%97%B6%E9%97%B4%2830%29) — `LatSmoothSec`
@@ -745,6 +758,7 @@ Per-setting pages generated from the current settings catalog.
 ###### 转向限制
 
 - [自定义最大转向力矩(0)](https://github.com/ajouatom/openpilot/wiki/ZH-%E8%87%AA%E5%AE%9A%E4%B9%89%E6%9C%80%E5%A4%A7%E8%BD%AC%E5%90%91%E5%8A%9B%E7%9F%A9%280%29) — `CustomSteerMax`
+- [起亚 taco2 转向扭矩（实验）](https://github.com/ajouatom/openpilot/wiki/ZH-%E8%B5%B7%E4%BA%9A-taco2-%E8%BD%AC%E5%90%91%E6%89%AD%E7%9F%A9%28%E5%AE%9E%E9%AA%8C%29) — `KiaTaco2Torque`
 - [低速需求跟随与反应记录](https://github.com/ajouatom/openpilot/wiki/ZH-%E4%BD%8E%E9%80%9F%E9%9C%80%E6%B1%82%E8%B7%9F%E9%9A%8F%E4%B8%8E%E5%8F%8D%E5%BA%94%E8%AE%B0%E5%BD%95) — `LowSpeedSteerReserve`
 - [自定义转向增大斜率(0)](https://github.com/ajouatom/openpilot/wiki/ZH-%E8%87%AA%E5%AE%9A%E4%B9%89%E8%BD%AC%E5%90%91%E5%A2%9E%E5%A4%A7%E6%96%9C%E7%8E%87%280%29) — `CustomSteerDeltaUp`
 - [自定义转向减小斜率(0)](https://github.com/ajouatom/openpilot/wiki/ZH-%E8%87%AA%E5%AE%9A%E4%B9%89%E8%BD%AC%E5%90%91%E5%87%8F%E5%B0%8F%E6%96%9C%E7%8E%87%280%29) — `CustomSteerDeltaDown`
@@ -757,6 +771,7 @@ Per-setting pages generated from the current settings catalog.
 
 - [超速照相触感反馈 (0)](https://github.com/ajouatom/openpilot/wiki/ZH-%E8%B6%85%E9%80%9F%E7%85%A7%E7%9B%B8%E8%A7%A6%E6%84%9F%E5%8F%8D%E9%A6%88-%280%29) — `HapticFeedbackWhenSpeedCamera`
 - [在起亚原厂仪表显示周围物体](https://github.com/ajouatom/openpilot/wiki/ZH-%E5%9C%A8%E8%B5%B7%E4%BA%9A%E5%8E%9F%E5%8E%82%E4%BB%AA%E8%A1%A8%E6%98%BE%E7%A4%BA%E5%91%A8%E5%9B%B4%E7%89%A9%E4%BD%93) — `KiaClusterSceneObjects`
+- [Sorento HUD 三车道常驻显示（实验）](https://github.com/ajouatom/openpilot/wiki/ZH-Sorento-HUD-%E4%B8%89%E8%BD%A6%E9%81%93%E5%B8%B8%E9%A9%BB%E6%98%BE%E7%A4%BA%28%E5%AE%9E%E9%AA%8C%29) — `SorentoHudThreeLane`
 - [显示原车交通标志与限速](https://github.com/ajouatom/openpilot/wiki/ZH-%E6%98%BE%E7%A4%BA%E5%8E%9F%E8%BD%A6%E4%BA%A4%E9%80%9A%E6%A0%87%E5%BF%97%E4%B8%8E%E9%99%90%E9%80%9F) — `HyundaiShowStockSigns`
 - [特殊 SCC 线束](https://github.com/ajouatom/openpilot/wiki/ZH-%E7%89%B9%E6%AE%8A-SCC-%E7%BA%BF%E6%9D%9F) — `HyundaiCameraSCC`
 - [现代: 仅配备 LDWS 的车辆 (0)](https://github.com/ajouatom/openpilot/wiki/ZH-%E7%8E%B0%E4%BB%A3-%E4%BB%85%E9%85%8D%E5%A4%87-LDWS-%E7%9A%84%E8%BD%A6%E8%BE%86-%280%29) — `IsLdwsCar`
@@ -985,6 +1000,9 @@ Per-setting pages generated from the current settings catalog.
 - [低速近距雷達輔助](https://github.com/ajouatom/openpilot/wiki/ZH-TW-%E4%BD%8E%E9%80%9F%E8%BF%91%E8%B7%9D%E9%9B%B7%E9%81%94%E8%BC%94%E5%8A%A9) — `LowSpeedRadarGuard`
 - [現代起亞四車系轉向與彎道輔助](https://github.com/ajouatom/openpilot/wiki/ZH-TW-%E7%8F%BE%E4%BB%A3%E8%B5%B7%E4%BA%9E%E5%9B%9B%E8%BB%8A%E7%B3%BB%E8%BD%89%E5%90%91%E8%88%87%E5%BD%8E%E9%81%93%E8%BC%94%E5%8A%A9) — `HkgPhase1Assist`
 - [Kia 低速入彎跟隨](https://github.com/ajouatom/openpilot/wiki/ZH-TW-Kia-%E4%BD%8E%E9%80%9F%E5%85%A5%E5%BD%8E%E8%B7%9F%E9%9A%A8) — `KiaTurnInAssist`
+- [EV6 角度伺服](https://github.com/ajouatom/openpilot/wiki/ZH-TW-EV6-%E8%A7%92%E5%BA%A6%E4%BC%BA%E6%9C%8D) — `Ev6AngleServo`
+- [EV6 伺服自動學習](https://github.com/ajouatom/openpilot/wiki/ZH-TW-EV6-%E4%BC%BA%E6%9C%8D%E8%87%AA%E5%8B%95%E5%AD%B8%E7%BF%92) — `Ev6ServoLearning`
+- [清除 EV6 伺服學習](https://github.com/ajouatom/openpilot/wiki/ZH-TW-%E6%B8%85%E9%99%A4-EV6-%E4%BC%BA%E6%9C%8D%E5%AD%B8%E7%BF%92) — `Ev6ServoLearningReset`
 - [轉向執行器延遲(30)](https://github.com/ajouatom/openpilot/wiki/ZH-TW-%E8%BD%89%E5%90%91%E5%9F%B7%E8%A1%8C%E5%99%A8%E5%BB%B6%E9%81%B2%2830%29) — `SteerActuatorDelay`
 - [重心位置比例](https://github.com/ajouatom/openpilot/wiki/ZH-TW-%E9%87%8D%E5%BF%83%E4%BD%8D%E7%BD%AE%E6%AF%94%E4%BE%8B) — `CenterToFrontRatio`
 - [轉向平滑時間(30)](https://github.com/ajouatom/openpilot/wiki/ZH-TW-%E8%BD%89%E5%90%91%E5%B9%B3%E6%BB%91%E6%99%82%E9%96%93%2830%29) — `LatSmoothSec`
@@ -1039,6 +1057,7 @@ Per-setting pages generated from the current settings catalog.
 ###### 轉向限制
 
 - [自定義最大轉向力矩(0)](https://github.com/ajouatom/openpilot/wiki/ZH-TW-%E8%87%AA%E5%AE%9A%E7%BE%A9%E6%9C%80%E5%A4%A7%E8%BD%89%E5%90%91%E5%8A%9B%E7%9F%A9%280%29) — `CustomSteerMax`
+- [Kia taco2 轉向扭力（實驗）](https://github.com/ajouatom/openpilot/wiki/ZH-TW-Kia-taco2-%E8%BD%89%E5%90%91%E6%89%AD%E5%8A%9B%28%E5%AF%A6%E9%A9%97%29) — `KiaTaco2Torque`
 - [低速需求跟隨與反應記錄](https://github.com/ajouatom/openpilot/wiki/ZH-TW-%E4%BD%8E%E9%80%9F%E9%9C%80%E6%B1%82%E8%B7%9F%E9%9A%A8%E8%88%87%E5%8F%8D%E6%87%89%E8%A8%98%E9%8C%84) — `LowSpeedSteerReserve`
 - [自定義轉向增大斜率(0)](https://github.com/ajouatom/openpilot/wiki/ZH-TW-%E8%87%AA%E5%AE%9A%E7%BE%A9%E8%BD%89%E5%90%91%E5%A2%9E%E5%A4%A7%E6%96%9C%E7%8E%87%280%29) — `CustomSteerDeltaUp`
 - [自定義轉向減小斜率(0)](https://github.com/ajouatom/openpilot/wiki/ZH-TW-%E8%87%AA%E5%AE%9A%E7%BE%A9%E8%BD%89%E5%90%91%E6%B8%9B%E5%B0%8F%E6%96%9C%E7%8E%87%280%29) — `CustomSteerDeltaDown`
@@ -1051,6 +1070,7 @@ Per-setting pages generated from the current settings catalog.
 
 - [超速照相觸感反饋 (0)](https://github.com/ajouatom/openpilot/wiki/ZH-TW-%E8%B6%85%E9%80%9F%E7%85%A7%E7%9B%B8%E8%A7%B8%E6%84%9F%E5%8F%8D%E9%A5%8B-%280%29) — `HapticFeedbackWhenSpeedCamera`
 - [在 Kia 原廠儀表顯示周遭物件](https://github.com/ajouatom/openpilot/wiki/ZH-TW-%E5%9C%A8-Kia-%E5%8E%9F%E5%BB%A0%E5%84%80%E8%A1%A8%E9%A1%AF%E7%A4%BA%E5%91%A8%E9%81%AD%E7%89%A9%E4%BB%B6) — `KiaClusterSceneObjects`
+- [Sorento HUD 三車道常駐顯示（實驗）](https://github.com/ajouatom/openpilot/wiki/ZH-TW-Sorento-HUD-%E4%B8%89%E8%BB%8A%E9%81%93%E5%B8%B8%E9%A7%90%E9%A1%AF%E7%A4%BA%28%E5%AF%A6%E9%A9%97%29) — `SorentoHudThreeLane`
 - [顯示原車交通標誌與速限（ISLA）](https://github.com/ajouatom/openpilot/wiki/ZH-TW-%E9%A1%AF%E7%A4%BA%E5%8E%9F%E8%BB%8A%E4%BA%A4%E9%80%9A%E6%A8%99%E8%AA%8C%E8%88%87%E9%80%9F%E9%99%90%28ISLA%29) — `HyundaiShowStockSigns`
 - [特殊 SCC 線束](https://github.com/ajouatom/openpilot/wiki/ZH-TW-%E7%89%B9%E6%AE%8A-SCC-%E7%B7%9A%E6%9D%9F) — `HyundaiCameraSCC`
 - [現代: 僅配備 LDWS 的車輛 (0)](https://github.com/ajouatom/openpilot/wiki/ZH-TW-%E7%8F%BE%E4%BB%A3-%E5%83%85%E9%85%8D%E5%82%99-LDWS-%E7%9A%84%E8%BB%8A%E8%BC%9B-%280%29) — `IsLdwsCar`

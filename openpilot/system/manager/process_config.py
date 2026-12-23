@@ -3,7 +3,7 @@ import platform
 import importlib.util
 
 from openpilot.cereal import car
-from openpilot.common.params import Params
+from openpilot.common.params import Params, UnknownKeyName
 from openpilot.common.sunny_models import lat2v_enabled, lat2v_install_requested
 from openpilot.system.hardware import HARDWARE, PC, TICI
 from openpilot.system.manager.process import PythonProcess, NativeProcess, DaemonProcess
@@ -133,6 +133,14 @@ def driving_scene_objects(started: bool, params: Params, CP: car.CarParams) -> b
   return bool(style["scene_style"])
 
 
+def ev6_servo_learning(started: bool, params: Params, CP: car.CarParams) -> bool:
+  try:
+    # With the car off only for a moment, to start over.
+    return not PC and CP.carFingerprint == "KIA_EV6" and (
+      params.get_bool("Ev6ServoLearningReset") or (started and params.get_int("Ev6ServoLearning") > 0))
+  except UnknownKeyName:  # native parameter registry from before the setting existed
+    return False
+
 def only_offroad(started: bool, params: Params, CP: car.CarParams) -> bool:
   return not started
 
@@ -231,6 +239,7 @@ procs = [
   PythonProcess("lagd", "openpilot.selfdrive.locationd.lagd", only_onroad),
   PythonProcess("ubloxd", "openpilot.system.ubloxd.ubloxd", ublox, enabled=TICI),
   PythonProcess("pigeond", "openpilot.system.ubloxd.pigeond", ublox, enabled=TICI),
+  PythonProcess("ev6_servo_learner", "openpilot.selfdrive.controls.ev6_servo_learner", ev6_servo_learning),
   PythonProcess("plannerd", "openpilot.selfdrive.controls.plannerd", not_long_maneuver),
   PythonProcess("maneuversd", "openpilot.tools.longitudinal_maneuvers.maneuversd", long_maneuver),
   PythonProcess("lateral_maneuversd", "openpilot.tools.lateral_maneuvers.lateral_maneuversd", lat_maneuver),

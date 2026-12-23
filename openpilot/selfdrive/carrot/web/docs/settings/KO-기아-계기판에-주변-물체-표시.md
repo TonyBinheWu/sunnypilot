@@ -13,10 +13,10 @@
 
 `KiaClusterSceneObjects`
 
-지원되는 기아 계기판의 빈 위치에 카메라와 레이더가 감지한 물체를 표시합니다. 다음 시동부터 적용됩니다.
+지원되는 기아 계기판의 빈 위치에 주변 물체를 표시합니다. HDA II는 표시용 코너 레이더 신호를 자동 감지합니다. 다음 시동부터 적용됩니다.
 
 <!-- CARROT:AUTO:BEGIN KiaClusterSceneObjects -->
-<!-- CARROT:AUTO:SOURCE facts="06150fa815b292f5bfadc76b6913c55b1803aeb99bc6be691ae6b7491562a16a" semantic="b11b2d7a9e4b1d1a8c8cc226ade4763a22651b1e2e2e760c14c067f985d4f22c" review="current" -->
+<!-- CARROT:AUTO:SOURCE facts="625dcd54540abb4fa1e0f88fe79bb650b07210313ecb98d46e545b8c01ae37f4" semantic="25d44ec4ea33ec8880b4b418ddb854d0059ab2dbc8cdbe0e5bcbaa57e0f51b22" review="needs_review" -->
 <!-- CARROT:SECTION:BEGIN OVERVIEW -->
 - **종류:** 토글
 - **기본값:** `1`

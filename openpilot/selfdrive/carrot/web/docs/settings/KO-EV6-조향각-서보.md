@@ -1,0 +1,34 @@
+<!-- CARROT:GENERATED schema="1" locale="ko" group="STEER_FEEL" param="Ev6AngleServo" -->
+<!-- CARROT:AUTHORING guide="https://github.com/ajouatom/openpilot/blob/carrot-wip/tools/docs/wiki_settings/AUTHORING_GUIDE.md" editable="CARROT:MANUAL only" -->
+# EV6 조향각 서보
+
+**메뉴:** 주행 제어 \> 차량 조향 \> 조향감
+
+---
+
+<!-- CARROT:SETTING:BEGIN Ev6AngleServo -->
+<a id="Ev6AngleServo"></a>
+
+## EV6 조향각 서보
+
+`Ev6AngleServo`
+
+기본 꺼짐. 시동을 끄고 변경하면 다음 시동부터 적용됩니다. CAN-FD HDA II, 카메라 SCC, 토크 조향 EV6에만 작용합니다. 먼저 85 km/h까지를 권장합니다. 설정 속도 이상에서는 기존 토크 제어가 이어받습니다. 저속 요구 추종 또는 사용자 조향 토크를 켜면 작동하지 않습니다. 85 km/h 이상은 시뮬레이션 위주이며 실차 검증 전입니다.
+
+<!-- CARROT:AUTO:BEGIN Ev6AngleServo -->
+<!-- CARROT:AUTO:SOURCE facts="bb7237393ca768da9ac3de59a4112c46a7f323fea698dd8908bdeabe889d5f70" semantic="b21fe9eccbb169a7090e49ff7a16e364f03db90ad363b5f673c456acd34fceda" review="needs_review" -->
+<!-- CARROT:SECTION:BEGIN OVERVIEW -->
+- **종류:** 선택
+- **기본값:** 끄기 (`0`)
+- **범위:** 끄기 (`0`) ~ 125 km/h까지 (`2`)
+- **변경 단위:** `1`
+- **선택지:** `0` 끄기, `1` 85 km/h까지, `2` 125 km/h까지
+- **메뉴:** 주행 제어 \> 차량 조향 \> 조향감
+<!-- CARROT:SECTION:END OVERVIEW -->
+<!-- CARROT:AUTO:END Ev6AngleServo -->
+
+<!-- CARROT:MANUAL:BEGIN Ev6AngleServo -->
+<!-- CARROT:REVIEW reviewed-for="" -->
+<!-- CARROT:MANUAL:END Ev6AngleServo -->
+
+<!-- CARROT:SETTING:END Ev6AngleServo -->

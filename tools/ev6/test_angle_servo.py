@@ -1,8 +1,10 @@
 """Offline tests for the EV6 steering angle servo."""
 import importlib.util
 import math
+import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import numpy as np
 
@@ -30,8 +32,32 @@ def simulate(target, speed, seconds=12, delay=10, stiffness=1.0, viscous=2.0, fr
 
 
 class TestAngleServo(unittest.TestCase):
-  def test_off_by_default(self):
-    self.assertFalse(servo.enabled())
+  def test_setting(self):
+    class Params:
+      def __init__(self, value):
+        self.value = value
+
+      def get(self, key):
+        if self.value is KeyError:
+          raise KeyError(key)
+        return self.value
+
+    for value, mode in ((0, 0), (1, 1), (2, 2), (3, 0), (-1, 0)):
+      self.assertEqual(servo.read_mode(Params(value)), mode)
+    self.assertEqual(servo.blend_speeds(servo.TO_85), servo.BLEND_SPEEDS_85)
+    self.assertEqual(servo.blend_speeds(servo.TO_125), servo.BLEND_SPEEDS)
+
+    with tempfile.TemporaryDirectory() as folder:
+      on, only_85 = Path(folder) / "on", Path(folder) / "85"
+      with mock.patch.object(servo, "SWITCH", str(on)), mock.patch.object(servo, "ONLY_TO_85", str(only_85)):
+        only_85.touch()
+        self.assertEqual(servo.mode_from_files(), servo.OFF)
+        on.touch()
+        for missing in (None, KeyError):  # not set yet, or a params library that does not know it
+          self.assertEqual(servo.read_mode(Params(missing)), servo.TO_85)
+        only_85.unlink()
+        self.assertEqual(servo.read_mode(Params(None)), servo.TO_125)
+        self.assertEqual(servo.read_mode(Params(0)), servo.OFF)  # sunnylink wins over the files
 
   def test_settles_on_target_with_wrong_model(self):
     for speed in (4, 5, 8, 13, 17, 19, 21, 23.5, 26, 30, 34):
