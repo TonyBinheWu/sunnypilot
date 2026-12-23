@@ -165,7 +165,7 @@ def test_ev6_adas_speed_transition_emits_admissible_steering(monkeypatch, sign):
   guard = Guard(int(F.CANFD_LKA_STEERING))
   expected = {249: 384, 250: 381, 270: 330, 400: 327, 549: 0, 550: 2, 580: 0}
   for frame in range(600):
-    cs.out.vEgoRaw = cs.out.vEgo = 10.99 if frame < 250 else 11.0
+    cs.out.vEgoRaw = cs.out.vEgo = 6.9 if frame < 250 else 11.0
     cs.out.steeringAngleDeg = sign * min(frame * 2, 360)
     cs.out.steeringPressed = 400 <= frame < 550
     cs.out.steeringTorque = -sign * 1000 if cs.out.steeringPressed else 0
@@ -179,6 +179,42 @@ def test_ev6_adas_speed_transition_emits_admissible_steering(monkeypatch, sign):
     assert guard.s.safety_tx_hook(packet), frame
     if frame in expected:
       assert sign * output.torqueOutputCan == expected[frame]
+
+
+@pytest.mark.parametrize('sign', [-1, 1])
+@pytest.mark.parametrize('model', ['KIA_EV6', 'KIA_SORENTO_2024', 'GENESIS_GV80'])
+def test_speed_bands_stay_within_panda_limits(monkeypatch, model, sign):
+  """The optional 384 to 330 bands on the camera harness, through a speed sweep and a driver takeover."""
+  from opendbc.car import structs
+  from opendbc.car.hyundai.tests.test_low_speed_steer_reserve import torque_fixture
+  from opendbc.car.hyundai.tests.test_steering_handover_controller import step
+  from opendbc.car.hyundai.values import CAR, HyundaiFlags
+
+  car = getattr(CAR, model)
+  flags = car.config.flags | HyundaiFlags.CANFD_HDA2 | HyundaiFlags.CAMERA_SCC
+  cp = structs.CarParams(brand='hyundai', carFingerprint=car, flags=int(flags), steerControlType='torque',
+                         wheelbase=car.config.specs.wheelbase, steerRatio=car.config.specs.steerRatio)
+  cp.lateralTuning.init('torque')
+  controller, cs, cc, settings = torque_fixture(monkeypatch, enabled=False, cp=cp)
+  settings.update(KiaTaco2Torque=1)
+  cc.actuators.torque = sign
+  guard = Guard(int(F.CANFD_LKA_STEERING | F.LONG | F.CAMERA_SCC))
+  trace = []
+  for frame in range(1200):
+    # 5 m/s, then up to 13 m/s and back down
+    speed = 5. + 8. * max(0., 1 - abs(frame - 650) / 350)
+    cs.out.vEgoRaw = cs.out.vEgo = speed
+    cs.out.steeringPressed = frame >= 1050
+    cs.out.steeringTorque = -sign * 1000 if cs.out.steeringPressed else 0
+    guard.now += 10000
+    guard.s.set_timer(guard.now)
+    guard.sensors(speed * 3.6, cs.out.steeringTorque)
+    guard.s.set_controls_allowed(True)
+    output, messages = step(controller, cs, cc)
+    packet, = [libsafety_py.make_CANPacket(addr, bus, data) for addr, data, bus in messages if (addr, bus) == (0x12a, 0)]
+    assert guard.s.safety_tx_hook(packet), (frame, speed)
+    trace.append(sign * output.torqueOutputCan)
+  assert trace[250] == 384 and trace[650] == 330 and trace[1040] == 384 and trace[-1] == 0
 
 
 def test_redundant_output_histories_and_89_2_request_cuts_are_independent():
