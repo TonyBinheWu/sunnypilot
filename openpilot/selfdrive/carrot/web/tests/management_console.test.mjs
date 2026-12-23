@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { attentionChecks, harnessChoices, modelRows, modelSummary, powerChoices, powerLabel, resourceValues, steeringGroups, stepValue, updateState } from "../src/features/management/console_model.js";
+import { attentionChecks, harnessChoices, modelRows, modelSummary, powerChoices, powerLabel, resourceValues, steeringGroups, stepValue, updateState, vehicleRows } from "../src/features/management/console_model.js";
 import { CONSOLE_TEXT, consoleText } from "../src/features/management/console_text.js";
 
 const models = [{ id: "a", name: "Alpha", size: "small", source: "sunnypilot" }, { id: "b", name: "Beta", size: "small", source: "carrot-wip" },
@@ -64,6 +64,19 @@ test("missing measurements are not shown as zero", () => {
   assert.deepEqual(resourceValues({ cores: [10, 30], gpu: 5, memory: { total: 4, free: 1 }, temps: [["a", 40], ["b", 61.4]] }),
     { cpu: "20%", gpu: "5%", memory: "75%", temperature: "61 °C" });
   assert.deepEqual(attentionChecks([{ level: "info" }, { level: "warn" }, { level: "error" }, { level: "unknown" }]).length, 2);
+});
+
+test("the vehicle card fits the car and never guesses a level", () => {
+  const distance = { driving: false, last: { driven: 12.34, assisted: 10 }, total: { assisted: 60, both: 40, longitudinal: 5, lateral: 15 } };
+  const info = extra => vehicleRows({ powertrain: "electric", voltage: 12.4, level: null, metric: true, distance, ...extra });
+  assert.deepEqual(info().vehicle, [["lowVoltage", "12.4 V", null], ["highVoltage", null, null]]);
+  assert.deepEqual(info({ powertrain: "fuel", level: 55, voltage: 11.5 }).vehicle, [["lowVoltage", "11.5 V", "bad"], ["fuelLevel", "55%", null]]);
+  assert.deepEqual(info({ powertrain: "unknown", voltage: null }).vehicle, [["lowVoltage", "—", null]]);
+  assert.deepEqual(info().last, { name: "lastTrip", value: "12.3 km", assisted: "10.0 km" });
+  assert.deepEqual(info().total.map(row => row[1]), ["60.0 km", "40.0 km", "5.0 km", "15.0 km"]);
+  assert.equal(info({ metric: false }).total[0][1], "37.3 mi");
+  for (const [name] of [...info().vehicle, ...info({ powertrain: "hybrid" }).vehicle, ...info().total]) assert.ok(CONSOLE_TEXT[name], name);
+  for (const name of ["lastTrip", "thisTrip"]) assert.ok(CONSOLE_TEXT[name], name);
 });
 
 test("every label exists in the four languages and is used with its values", () => {

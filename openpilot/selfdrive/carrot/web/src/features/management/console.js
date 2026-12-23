@@ -3,7 +3,7 @@ import { resolveVehicleSkin } from "../cockpit/vehicle.js";
 import { diagnosticText } from "../tools/diagnostics/messages.js";
 import { consoleText as t } from "./console_text.js";
 import { createVehicleView, homeVehicle } from "./vehicle_view.js";
-import { attentionChecks, harnessChoices, modelRows, modelSummary, powerChoices, powerLabel, resourceValues, steeringGroups, stepValue, updateState } from "./console_model.js";
+import { attentionChecks, harnessChoices, modelRows, modelSummary, powerChoices, powerLabel, resourceValues, steeringGroups, stepValue, updateState, vehicleRows } from "./console_model.js";
 
 const SECTIONS = [["car", "car-front"], ["model", "boxes"], ["maps", "signpost-split"], ["software", "cloud-download"], ["diagnostics", "heart-pulse"], ["advanced", "sliders"]];
 const REGIONS = { taiwan: "TW", "south-korea": "KR", andorra: "AD", luxembourg: "LU" };
@@ -42,7 +42,7 @@ const confirm = (message, title, confirmLabel) => window.appConfirm(message, { t
 export function installConsole(page, { navigate, toggleTheme }) {
   const media = window.matchMedia(WIDE);
   const state = { section: null, size: "small", query: "", vehicle: undefined, values: {}, library: undefined, models: null,
-    maps: undefined, country: null, steering: undefined, draft: {}, bandDraft: null, bandRow: 0, git: undefined, resources: null, checks: undefined, updating: null, busy: false };
+    maps: undefined, country: null, steering: undefined, draft: {}, bandDraft: null, bandRow: 0, git: undefined, info: null, resources: null, checks: undefined, updating: null, busy: false };
   const signatures = new Map();
   let active = false, generation = 0, controller = null, timer = null, lastVehicle = 0;
 
@@ -212,7 +212,11 @@ export function installConsole(page, { navigate, toggleTheme }) {
     diagnostics() {
       const cells = resourceValues(state.resources);
       const problems = state.checks && attentionChecks(state.checks);
+      const info = state.info && vehicleRows(state.info);
       return [
+        info && card(h("h3", {}, t("vehicleInfo")), ...info.vehicle.map(([name, value, tone]) => fact(t(name), value ?? t("levelMissing"), tone))),
+        info && card(h("h3", {}, t("distances")), h("div", { class: "tc-row" }, h("span", {}, t(info.last.name), h("small", {}, t("tripAssisted", { distance: info.last.assisted }))),
+          h("strong", { class: "tc-value" }, info.last.value)), ...info.total.map(([name, value]) => fact(t(name), value)), note(t("distanceHelp"))),
         h("div", { class: "tc-metrics" }, ...Object.entries(cells).map(([name, value]) => h("div", { class: "tc-card" }, h("span", {}, t(name)), h("strong", {}, value)))),
         card(h("strong", { class: "tc-headline", ...(problems ? { "data-tone": problems.length ? "warn" : "good" } : {}) },
           state.checks === undefined ? t("loading") : state.checks === null ? t("offline") : problems.length ? t("attention", { count: problems.length }) : t("healthy")),
@@ -452,8 +456,9 @@ export function installConsole(page, { navigate, toggleTheme }) {
     },
     async diagnostics() {
       const version = generation, signal = controller?.signal;
-      const [resources, report] = await Promise.all([quiet("/api/tools/resources", signal), quiet("/api/device/diagnostics", signal)]);
+      const [info, resources, report] = await Promise.all([quiet("/api/vehicle/info", signal), quiet("/api/tools/resources", signal), quiet("/api/device/diagnostics", signal)]);
       if (version !== generation) return;
+      state.info = info;
       state.resources = resources;
       state.checks = Array.isArray(report?.checks) ? report.checks : null;
     },
@@ -507,7 +512,7 @@ export function installConsole(page, { navigate, toggleTheme }) {
     if (!section) return;
     title.textContent = t(section);
     const inputs = { car: [v, state.values], model: [v?.offroad, state.library?.selector && { ...state.library.selector, runtime: null }, state.models?.length, state.library === null],
-      maps: [state.maps, state.country, window.getWebSettingByKey?.("vision_osm_world")], software: [v, state.values, state.git, state.updating], diagnostics: [state.resources, state.checks], advanced: [v?.offroad, v?.brand, state.steering, state.draft, state.bandDraft, state.bandRow] }[section];
+      maps: [state.maps, state.country, window.getWebSettingByKey?.("vision_osm_world")], software: [v, state.values, state.git, state.updating], diagnostics: [state.info, state.resources, state.checks], advanced: [v?.offroad, v?.brand, state.steering, state.draft, state.bandDraft, state.bandRow] }[section];
     if (!changed("pane", [section, state.busy, document.documentElement.lang, window.LANG, inputs]) && !force) return;
     // Polling must not take the focus, search text or scroll position away.
     const focus = body.contains(document.activeElement) ? [...body.querySelectorAll("button,a,input,summary")].indexOf(document.activeElement) : -1;

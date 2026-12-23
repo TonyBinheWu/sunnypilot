@@ -113,6 +113,10 @@ See [Understanding Settings](settings.md) for ranges, units, and a safe tuning o
 
 **Recommended settings** shows the changes before applying them while parked with ignition off. For help, open the paired device in FormosaLink, enable Carrot web on the device and choose **Diagnostics and driving logs → Parked settings assistance**. Select view only or allow individual changes to compatible settings. The owner can revoke access at any time. Permissions expire after 15 minutes or on disconnection. Log sharing remains separate.
 
+### Vehicle values and distance
+
+**Service** on the home page shows the 12 V battery voltage measured by the device, the traction battery of an electric car or the fuel level of others, and distances. The 12 V value needs a connected harness and turns red below 11.8 V. The energy level appears only where its CAN signal has been verified, currently the fuel level of the Hyundai Custin; other cars show that it is not readable yet. The last trip runs from starting the car to turning it off, moves below 100 m are ignored. The total counts only driving with assistance, split into speed and steering, speed only and steering only. While the accelerator overrides the speed control, the distance counts as steering only. Distances are measured from the vehicle speed, start with this version and stay on the device in `/data/carrot/vehicle_distance.json`.
+
 ### Error diagnosis and repair
 
 Open **Tools → Error diagnosis and repair** after updating/restarting the device. Request/tool/script failures and an active Vision connection failure trigger a debounced read-only check, at most once per 30 seconds in a visible tab. A tab-local 12-item error buffer expires after 15 minutes; diagnostic failures cannot trigger a loop. The previous setting write is never replayed.

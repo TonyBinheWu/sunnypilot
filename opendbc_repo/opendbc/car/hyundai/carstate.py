@@ -547,6 +547,10 @@ class CarState(CarStateBase):
     ret.vEgo, ret.aEgo = self.update_speed_kf(ret.vEgoRaw)
     ret.standstill = ret.wheelSpeeds.fl <= STANDSTILL_THRESHOLD and ret.wheelSpeeds.rr <= STANDSTILL_THRESHOLD
 
+    # Identified on the Custin only, with two fills of its 58 L tank (henryopen/openpilot). Display only.
+    if self.CP.carFingerprint == CAR.HYUNDAI_CUSTIN_1ST_GEN:
+      ret.fuelGauge = float(np.clip(cp.vl["CLU15"]["CF_Clu_FuelLevel"] / 58., 0., 1.))
+
     self.cluster_speed_counter += 1
     if self.cluster_speed_counter > CLUSTER_SAMPLE_RATE:
       self.cluster_speed = cp.vl["CLU15"]["CF_Clu_VehicleSpeed"]

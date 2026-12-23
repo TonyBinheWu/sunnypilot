@@ -61,4 +61,18 @@ export function resourceValues(data) {
   };
 }
 
+/** Rows of the vehicle card. The car decides between traction battery and fuel; an unreadable value is said, never guessed. */
+export function vehicleRows(info) {
+  const distance = km => info.metric === false ? (km / 1.609344).toFixed(1) + " mi" : km.toFixed(1) + " km";
+  const energy = { electric: ["highVoltage"], hybrid: ["fuelLevel"], fuel: ["fuelLevel"] }[info.powertrain] || [];
+  const { last, total } = info.distance;
+  return {
+    vehicle: [["lowVoltage", Number.isFinite(info.voltage) ? info.voltage.toFixed(1) + " V" : "—", Number.isFinite(info.voltage) && info.voltage < 11.8 ? "bad" : null],
+      ...energy.map(name => [name, Number.isFinite(info.level) ? info.level + "%" : null, null])],
+    last: { name: info.distance.driving ? "thisTrip" : "lastTrip", value: distance(last.driven), assisted: distance(last.assisted) },
+    total: [["assistedTotal", distance(total.assisted)], ["assistedBoth", distance(total.both)],
+      ["assistedLong", distance(total.longitudinal)], ["assistedLat", distance(total.lateral)]],
+  };
+}
+
 export const attentionChecks = checks => checks.filter(check => check.level === "warn" || check.level === "error");
