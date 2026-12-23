@@ -152,6 +152,11 @@ disabled for that boot. Park, confirm the eGPU has power, and fully reboot the
 comma device. Existing reports of this specific failure qualify for the same
 file checks and startup inference test. Check the eGPU status card for the active model.
 
+A remotely started car (such as Hyundai/Kia/Genesis remote parking) can report ignition without powering the eGPU. This is
+shown as **eGPU WAIT**, not as an error. The internal model drives meanwhile. Once the eGPU has had power for 5 seconds, the
+selected model is prepared in the background and takes over when the car is stopped or you steer. Models that cannot be
+prepared in the background load in P with driving assistance off. No extra ignition cycle is needed.
+
 Jetson runtimes with automatic power setup select the board's installed NVIDIA
 `MAXN_SUPER` profile at startup and configure its clocks. Power-mode selection
 is automatic. A missing-profile or firmware-clock-limit message on the status

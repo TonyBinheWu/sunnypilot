@@ -181,6 +181,17 @@ class JoiningModel:
       os.replace(tmp, MODEL_STATUS)
       self.next_status = now + 1
 
+  @property
+  def idle(self):
+    return not self.active and self.client is None
+
+  def close(self):
+    for name in ('connection', 'preparation', 'client'):
+      if (resource := getattr(self, name)) is not None:
+        resource.close()
+        setattr(self, name, None)
+    self.active = False
+
   def set_nav_metadata(self, value):
     self.nav_metadata = value
 

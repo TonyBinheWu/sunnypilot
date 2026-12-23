@@ -116,6 +116,9 @@ def build_status_payload(params: Any | None = None) -> dict[str, Any]:
       not sunny_models.internal_primary(True) and _params_bool(params, 'UsbGpuStartupFailed'))
     error_code = 'model_missing' if not installed else 'runtime' if failed else None
     state = 'error' if error_code else 'gpu_warming' if _params_bool(params, 'UsbGpuLoading') else 'installed'
+    waiting = read_egpu_recovery() if error_code is None and state == 'installed' else {}
+    if waiting.get('reason') in ('power', 'park'):
+      state = 'waiting_power' if waiting['reason'] == 'power' else 'waiting_park'
     report = sunny_models.failure_info(boot_key) if error_code == 'runtime' else {}
     if boot_key == sunny_models.ETCW:
       boot = sunny_models.prefs(True)
@@ -172,7 +175,7 @@ def build_status_payload(params: Any | None = None) -> dict[str, Any]:
   if recovery and recovery.get('model_sha256', manifest.sha256) != manifest.sha256:
     recovery = {}
   if recovery and recovery['state'] in ('waiting', 'recovering', 'ready'):
-    state = 'recovery_ready' if recovery['state'] == 'ready' else 'recovering'
+    state = 'recovery_ready' if recovery['state'] == 'ready' else 'waiting_power' if recovery.get('reason') == 'power' else 'recovering'
     error_code, detail = None, None
   elif recovery.get('state') == 'stopped':
     state, error_code, detail = 'recovery_stopped', None, None

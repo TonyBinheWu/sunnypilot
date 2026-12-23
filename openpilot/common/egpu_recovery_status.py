@@ -26,5 +26,7 @@ def read_status(path=STATUS, now=None):
 
 
 def recovery_badge(value):
+  if value.get('state') == 'waiting' and value.get('reason') == 'power':
+    return ('eGPU WAIT', 'loading')
   return {'waiting': ('eGPU RETRY', 'loading'), 'recovering': ('eGPU RETRY', 'loading'),
           'ready': ('eGPU READY', 'ready'), 'stopped': ('eGPU ERROR', 'error')}.get(value.get('state'))

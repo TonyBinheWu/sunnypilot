@@ -69,7 +69,8 @@ def diagnose(facts):
     state = model.get('state')
     if state in ('error', 'recovery_stopped'):
       add('model_error', 'error', state=state, error=model.get('error_code'))
-    elif state in ('checking', 'downloading', 'verifying', 'compiling', 'installing', 'waiting_for_network', 'recovering'):
+    elif state in ('checking', 'downloading', 'verifying', 'compiling', 'installing', 'waiting_for_network', 'recovering',
+                   'waiting_power', 'waiting_park'):
       add('model_busy', 'info', state=state, progress=model.get('progress'))
   if facts.get('unavailable'):
     add('partial_data', 'unknown', sources=facts['unavailable'][:8])

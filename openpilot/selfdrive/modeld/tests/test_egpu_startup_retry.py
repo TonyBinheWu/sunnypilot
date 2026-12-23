@@ -64,10 +64,12 @@ def test_link_retry_stops_then_preserves_internal_fallback(monkeypatch, tmp_path
   (sunny_models.ETCW_DUAL, sunny_models.op10.SCARAB, None),
   (sunny_models.ETCW, None, 'stock'),
 ])
-def test_chestnut_prepares_local_fallbacks_before_owner(external, local, broken):
+def test_chestnut_prepares_local_fallbacks_before_owner(monkeypatch, external, local, broken):
   import threading
   import time
   from unittest.mock import Mock
+  from openpilot.selfdrive.modeld import egpu_power_wait
+  monkeypatch.setattr(egpu_power_wait, 'load_can_wait', lambda error, path: False)  # powered, the model itself is broken
   source = Path(__file__).parents[1] / 'modeld.py'
   text = source.read_text(encoding='utf8')
   start = text.index('  def read_car_params(')

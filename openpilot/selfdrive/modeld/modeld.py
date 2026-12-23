@@ -284,6 +284,17 @@ def main(demo=False):
     else:
       cloudlog.warning("eGPU USB still absent after startup grace period; using internal model")
   _startup_failed = params.get_bool("UsbGpuStartupFailed")
+  # A remotely started car has ignition but may not power the eGPU. Do not load, or report
+  # a fault, before the supply is on. Loading continues below once it is stable.
+  egpu_waiting = False
+  if not internal_primary and not lat2v_requested and _compiled and (_hardware_seen or _present) and not _startup_failed:
+    from openpilot.selfdrive.modeld.egpu_power_wait import wait_for_supply
+    egpu_supply = wait_for_supply(USBGPU_DISCOVERY_GRACE_SECONDS if _present else 0.)
+    egpu_waiting = egpu_supply != 'on' or not _present
+    if egpu_waiting:
+      cloudlog.warning(f"eGPU supply {egpu_supply}; starting the internal model and waiting")
+      if sunny_big:
+        sunny_models.mark_load(True, None)
   lat2v = None
   if lat2v_requested:
     _startup_failed = not lat2v_installed and not lat2v_pending
@@ -299,7 +310,7 @@ def main(demo=False):
     else:
       sunny_models.mark_load(True, None)
       cloudlog.warning("lat2v package preparation pending; starting the internal model")
-  USBGPU = _present and _compiled and not _startup_failed and not internal_primary and not lat2v_requested
+  USBGPU = _present and _compiled and not _startup_failed and not egpu_waiting and not internal_primary and not lat2v_requested
   cloudlog.warning(f"usbgpu present: {_present}, compiled: {_compiled}, startup_failed: {_startup_failed}, requested: {USBGPU}")
   params.put_bool("UsbGpuPresent", _present)
   if _present or _compiled:
@@ -400,9 +411,10 @@ def main(demo=False):
     init_attempts = USBGPU_PRECOMPILED_INIT_ATTEMPTS if precompiled else USBGPU_INIT_ATTEMPTS
 
     load_reason = 'unknown'
+    load_error = None
 
     def load_usbgpu_model():
-      nonlocal usbgpu_model, load_reason
+      nonlocal usbgpu_model, load_reason, load_error
       for attempt in range(1, init_attempts + 1):
         try:
           if sunny_big:
@@ -421,7 +433,7 @@ def main(demo=False):
             time.sleep(USBGPU_INIT_RETRY_INTERVAL)
             refresh_usbgpu_device_cache()
             continue
-          load_reason = sunny_models.failure_code(exc)
+          load_reason, load_error = sunny_models.failure_code(exc), exc
           cloudlog.exception("eGPU model load failed")
           queue_usbgpu_error_tmux(params, "model load failed")
           return
@@ -463,7 +475,11 @@ def main(demo=False):
     if sunny_big:
       sunny_models.mark_load(True, sunny_big if model is None else None, stage="load", reason=load_reason)
     if model is None:
-      params.put_bool("UsbGpuStartupFailed", True)
+      from openpilot.selfdrive.modeld.egpu_power_wait import load_can_wait
+      egpu_waiting = load_can_wait(load_error, usbgpu_pkl_path if precompiled else None)
+      if egpu_waiting and sunny_big:
+        sunny_models.mark_load(True, None)
+      params.put_bool("UsbGpuStartupFailed", not egpu_waiting)
     usbgpu_model_loaded = model is not None
     params.put_bool("UsbGpuActive", usbgpu_model_loaded)
 
@@ -505,10 +521,18 @@ def main(demo=False):
   usbgpu_startup_pending = usbgpu_model_loaded
   egpu_recovery = None
   internal_needs_reset = False
-  if usbgpu_model_loaded and precompiled:
-    from openpilot.selfdrive.modeld.egpu_recovery import EgpuRecovery
+  egpu_reload = None
+  if usbgpu_model_loaded and precompiled or egpu_waiting:
+    from openpilot.selfdrive.modeld.egpu_power_wait import ParkedReload
+    from openpilot.selfdrive.modeld.egpu_recovery import EgpuRecovery, background_capable
     try:
-      egpu_recovery = EgpuRecovery(usbgpu_pkl_path, vipc_client_main.width, vipc_client_main.height)
+      if not egpu_waiting:
+        egpu_recovery = EgpuRecovery(usbgpu_pkl_path, vipc_client_main.width, vipc_client_main.height)
+      elif not sunny_big and background_capable(usbgpu_pkl_path):
+        egpu_recovery = EgpuRecovery(usbgpu_pkl_path, vipc_client_main.width, vipc_client_main.height)
+        egpu_recovery.await_supply()
+      else:
+        egpu_reload = ParkedReload()
     except Exception:
       cloudlog.exception('eGPU background recovery unavailable')
   if not usbgpu_startup_pending and lat2v is None:
@@ -877,7 +901,13 @@ def main(demo=False):
         cloudlog.warning("eGPU first model output published; startup complete")
         log_event('live_output_resumed', frame_id=meta_main.frame_id, active_model='eGPU')
     last_vipc_frame_id = meta_main.frame_id
-    if egpu_recovery is not None and model is small_model:
+    if egpu_reload is not None and getattr(model, 'idle', True) and egpu_reload.tick(sm):
+      # The manager starts modeld again, which then loads the powered eGPU as at any ignition.
+      params.put_bool("UsbGpuLoading", True)
+      return
+    # An idle Jetlink wrapper still runs the internal model.
+    if egpu_recovery is not None and (model is small_model or
+                                      getattr(model, 'small', None) is small_model and getattr(model, 'idle', False)):
       try:
         # Observe actual publication and full post-camera work, not just a
         # successful GPU call. Recovery never supplies a substitute prediction.
@@ -887,6 +917,8 @@ def main(demo=False):
         egpu_recovery.observe(healthy_output, now - camera_ready, vipc_dropped_frames)
         recovered = egpu_recovery.tick(sm, params.get_bool('UsbGpuPresent'))
         if recovered is not None:
+          if model is not small_model:
+            model.close()
           model = recovered
           internal_needs_reset = True
           params.put_bool('UsbGpuStartupFailed', False)

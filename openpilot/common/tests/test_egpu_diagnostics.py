@@ -179,14 +179,17 @@ def test_recovery_capture_uses_standalone_reporter_and_survives_timeout(tmp_path
   assert len(calls) == 2 and path.read_text() == 'recovery pane'
 
 
-@pytest.mark.parametrize('present,compiled,failed,pending,expected', [
-  (True, False, False, '', 'egpu_error'),
-  (True, True, True, '', 'egpu_error'),
-  (True, False, False, 'spi_error', 'spi_error'),
-  (True, True, False, '', ''),
-  (False, False, False, '', ''),
+@pytest.mark.parametrize('present,compiled,failed,pending,expected,supply,loading', [
+  (True, False, False, '', 'egpu_error', 'on', False),
+  (True, True, True, '', 'egpu_error', 'on', False),
+  (True, False, False, 'spi_error', 'spi_error', 'on', False),
+  (True, True, False, '', '', 'on', True),
+  (False, False, False, '', '', 'absent', False),
+  (True, True, False, '', '', 'off', False),  # remote start: no load and no error report
 ])
-def test_startup_report_request_without_gpu_work(present, compiled, failed, pending, expected):
+def test_startup_report_request_without_gpu_work(monkeypatch, present, compiled, failed, pending, expected, supply, loading):
+  from openpilot.selfdrive.modeld import egpu_power_wait
+  monkeypatch.setattr(egpu_power_wait, 'wait_for_supply', lambda timeout: supply)
   source = Path('openpilot/selfdrive/modeld/modeld.py')
   tree = ast.parse(source.read_text(encoding='utf-8'))
   queue = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == 'queue_usbgpu_error_tmux')
@@ -206,9 +209,10 @@ def test_startup_report_request_without_gpu_work(present, compiled, failed, pend
       values[key] = value
     put_bool = put
   namespace = {'Params': Params, 'cloudlog': SimpleNamespace(warning=lambda *a: None, exception=lambda *a: None),
-               'USBGPU_TMUX_ERROR_REASON': 'egpu_error', 'usbgpu_present': lambda: present,
+               'USBGPU_TMUX_ERROR_REASON': 'egpu_error', 'USBGPU_DISCOVERY_GRACE_SECONDS': 5., 'usbgpu_present': lambda: present,
                'usbgpu_compiled_path': lambda: 'model.pkl' if compiled else None}
   exec(compile(ast.Module(body=[queue, main], type_ignores=[]), str(source), 'exec'), namespace)
   namespace['main']()
   assert values['CarrotException'] == expected
+  assert values['UsbGpuLoading'] is loading and bool(values['UsbGpuStartupFailed']) is failed
   assert values['UsbGpuActive'] is False
