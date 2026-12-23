@@ -6,15 +6,17 @@ import numpy as np
 
 from openpilot.cereal import log
 from openpilot.common.filter_simple import FirstOrderFilter
+from openpilot.common.realtime import DT_CTRL
 from openpilot.selfdrive.modeld.constants import ModelConstants
 from openpilot.selfdrive.controls.lib.drive_helpers import CONTROL_N
 
 from opendbc.car.interfaces import LatControlInputs
 from opendbc.car.hyundai.low_speed_steer_reserve import LowSpeedSteerReserve, supports_reserve
 from opendbc.car.hyundai.phase1 import supports_phase1
-from opendbc.car.hyundai.values import CarControllerParams, uses_ev6_adas_torque
+from opendbc.car.hyundai.values import CAR, CarControllerParams, HyundaiFlags, uses_ev6_adas_torque
 from opendbc.car.vehicle_model import ACCELERATION_DUE_TO_GRAVITY
 from openpilot.selfdrive.controls.lib.latcontrol import LatControl
+from openpilot.selfdrive.controls.lib import ev6_angle_servo, ev6_highway_damping
 from openpilot.common.pid import PIDController
 
 from openpilot.common.params import Params
@@ -35,6 +37,7 @@ LOW_SPEED_Y = [15, 13, 10, 5]
 LOW_SPEED_Y_NN = [12, 3, 1, 0]
 
 LAT_PLAN_MIN_IDX = 5
+EV6_CAMERA_SERVO_FLAGS = HyundaiFlags.CANFD | HyundaiFlags.CANFD_HDA2 | HyundaiFlags.CAMERA_SCC
 
 def get_predicted_lateral_jerk(lat_accels, t_diffs):
   # compute finite difference between subsequent model_data.acceleration.y values
@@ -121,6 +124,16 @@ class LatControlTorque(LatControl):
     self.latAccelFactor_default = self.torque_params.latAccelFactor
     self.latAccelOffset_default = self.torque_params.latAccelOffset
     self.friction_default = self.torque_params.friction
+    servo_compatible = (CP.carFingerprint == CAR.KIA_EV6 and not CP.passive and str(CP.steerControlType) == 'torque'
+                        and CP.flags & EV6_CAMERA_SERVO_FLAGS == EV6_CAMERA_SERVO_FLAGS
+                        and not CP.flags & HyundaiFlags.ANGLE_CONTROL)
+    self.angle_servo = ev6_angle_servo.AngleServo(DT_CTRL) if servo_compatible and ev6_angle_servo.enabled() else None
+    self.angle_servo_frames = 0
+    if self.angle_servo is not None:
+      self.angle_servo_speeds = ev6_angle_servo.blend_speeds()
+      # modeld evaluates the action at the actuator delay plus 200 ms.
+      self.angle_servo_delay = max(1, round((CP.steerActuatorDelay + .2) / DT_CTRL) + 1)
+      self.angle_servo_damping = ev6_highway_damping.HighwayDamping(DT_CTRL) if ev6_highway_damping.enabled() else None
 
     # Twilsonco's Lateral Neural Network Feedforward
     self.use_nnff = CI.use_nnff
@@ -178,6 +191,39 @@ class LatControlTorque(LatControl):
     self.torque_params.latAccelOffset = latAccelOffset
     self.torque_params.friction = friction
 
+  def _apply_angle_servo(self, torque, CS, VM, params, curvature, freeze):
+    servo = self.angle_servo
+    measured = CS.steeringAngleDeg - params.angleOffsetDeg
+    if (self.reserve_enabled or self.lateralTorqueCustom > 0 or not CS.canValid or CS.canTimeout
+        or CS.steeringPressed or CS.steerFaultTemporary or CS.steerFaultPermanent
+        or not all(map(math.isfinite, (torque, measured, CS.vEgo, params.roll, curvature)))):
+      self.angle_servo_frames = 0
+      return torque
+
+    weight = ev6_angle_servo.weight(abs(CS.vEgo), self.angle_servo_speeds)
+    if weight <= 0.:
+      self.angle_servo_frames = 0
+      return torque
+    if self.angle_servo_frames == 0:
+      servo.reset(measured)
+      if self.angle_servo_damping is not None:
+        self.angle_servo_damping.update(curvature, CS.vEgo, False)
+    if self.angle_servo_damping is not None:
+      curvature = self.angle_servo_damping.update(curvature, CS.vEgo, True)
+    target = math.degrees(VM.get_steer_from_curvature(-curvature, CS.vEgo, params.roll))
+    if not math.isfinite(target):
+      self.angle_servo_frames = 0
+      return torque
+    servo.feed(target)
+    command, _ = servo.update(measured, CS.vEgo, params.roll, self.angle_servo_delay, freeze or CS.vEgo < 4.)
+    if not math.isfinite(command):
+      self.angle_servo_frames = 0
+      return torque
+    blend_frames = round(ev6_angle_servo.BLEND_IN_SECONDS / DT_CTRL)
+    self.angle_servo_frames = min(self.angle_servo_frames + 1, blend_frames)
+    weight *= self.angle_servo_frames / blend_frames
+    return float(np.clip((1. - weight) * torque - weight * command, -self.steer_max, self.steer_max))
+
   def update(self, active, CS, VM, params, steer_limited_by_controls, desired_curvature, CC, curvature_limited, model_data=None):
     self.frame += 1
     if self.frame == 1 or self.frame % 50 == 0:
@@ -219,6 +265,7 @@ class LatControlTorque(LatControl):
     nn_mode, nn_calls, nn_elapsed, nn_ff, nn_sample = 'inactive', 0, 0, 0., None
     if not active:
       output_torque = 0.0
+      self.angle_servo_frames = 0
       pid_log.active = False
       angle_steers_des = float(CS.steeringAngleDeg)
     else:
@@ -352,6 +399,10 @@ class LatControlTorque(LatControl):
                                       feedforward=ff,
                                       speed=CS.vEgo,
                                       freeze_integrator=freeze_integrator)
+
+      if self.angle_servo is not None:
+        output_torque = self._apply_angle_servo(output_torque, CS, VM, params, desired_curvature,
+                                               freeze_integrator or curvature_limited)
 
       pid_log.active = True
       pid_log.p = float(self.pid.p)
