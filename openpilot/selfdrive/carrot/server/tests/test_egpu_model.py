@@ -851,8 +851,8 @@ def test_web_model_selector_without_egpu(feature, monkeypatch, tmp_path):
   ([], 'installed', 'not_detected'), ([], 'waiting_power', 'not_detected'), ([480], 'compiled', 'slow_usb'),
   ([10000], 'waiting_power', 'waiting_power'), ([10000], 'installed', 'installed'), ([], 'gpu_warming', 'gpu_warming'), ([], 'error', 'error')])
 def test_card_names_the_missing_connection_only_while_the_car_is_on(feature, monkeypatch, speeds, state, expected):
-  from openpilot.system.hardware import usbgpu
-  monkeypatch.setattr(usbgpu, 'get_usbgpu_devices', lambda: [SimpleNamespace(speed_mbps=speed) for speed in speeds])
+  from openpilot.common import chestnut_usb
+  monkeypatch.setattr(chestnut_usb, 'get_usbgpu_devices', lambda: [SimpleNamespace(speed_mbps=speed) for speed in speeds])
   monkeypatch.setattr(feature.sunny_models, 'internal_primary', lambda _boot: False)
   onroad, offroad = (SimpleNamespace(get_bool=lambda key, on=on: on and key == 'IsOnroad') for on in (True, False))
 

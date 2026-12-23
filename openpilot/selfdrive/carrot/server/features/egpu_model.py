@@ -246,7 +246,7 @@ def published_status(payload, runtime):
 
 def connection_state(payload, params, runtime):
   """While driving, say why the selected eGPU is not in use: not found, USB 2.0 only, or found without stable power."""
-  from openpilot.system.hardware.usbgpu import get_usbgpu_devices
+  from openpilot.common.chestnut_usb import get_usbgpu_devices
   if (payload.get('active') or payload.get('state') not in ('installed', 'compiled', 'waiting_power') or params is None or
       not _params_bool(params, 'IsOnroad') or sunny_models.internal_primary(True) or (runtime or {}).get('source') == 'jetlink'):
     return
