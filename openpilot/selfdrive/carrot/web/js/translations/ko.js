@@ -812,6 +812,8 @@ window.CarrotTranslations.register("ko", {
     occupancy_missing: "차량에 환경 모델을 설치하세요",
     vision_parking_assist: "주차 조감도와 주차선 후보",
     vision_parking_assist_desc: "전방 카메라 지면 선의 로컬 후보이며 빈자리 확인이 아닙니다. 저속 후진/주차 지도 조감도와 정지 후 P 전환 1회 회전. 최신 속도·기어·보정이 필요하며 주차 제어 없음.",
+    vision_osm_world: "동적 3D에 OSM 주변 지도 표시",
+    vision_osm_world_desc: "동적 3D에 주변 도로, 건물, 물, 녹지를 그립니다. 설치된 오프라인 지도를 먼저 사용하고, 없는 지역은 차량 위치의 타일을 OpenStreetMap에서 받아 기기에 저장합니다. 건물 높이는 예시이며 주행 보조에는 영향이 없습니다.",
     vision_parking_map: "OSM 주차 위치 조회",
     vision_parking_map_desc: "켜면 현재 위치를 overpass-api.de에 보내 주변 OSM 주차 구역을 조회합니다. 기본 꺼짐, 메모리 캐시만 사용. 지도는 불완전하며 빈자리를 확인하지 않습니다.",
     parking_view: "주차 조감도",

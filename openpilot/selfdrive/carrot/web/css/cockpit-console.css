@@ -377,6 +377,8 @@ body[data-console-home=true] #kiaCluster .kia-drive-zoom {bottom:calc(var(--gap)
 #kiaCluster .kia-world[hidden],#kiaCluster #kiaRoad[hidden] {display:none!important}
 #kiaCluster :is(.kia-status,.kia-dial,.kia-lamps) {z-index:1;text-shadow:0 1px 6px #0009;pointer-events:none}
 #kiaCluster[data-backend=webgl2] {color:#f3faff}
+/* The road scene is dark enough for light text in the day theme too. */
+html body:not(.night) #frames > #kiaCluster[data-backend=webgl2][data-park-view=drive] {color:#f3faff}
 #kiaCluster[data-backend=webgl2]::before {content:"";position:absolute;inset:0;z-index:1;pointer-events:none;background:linear-gradient(90deg,#06121ba8,transparent 32% 68%,#06121ba8),linear-gradient(#05131c80,transparent 34%)}
 #kiaCluster .kia-status {top:7%;font-size:clamp(14px,1.04vw,23px)}
 #kiaCluster .kia-dial {top:29%}

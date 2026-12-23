@@ -54,6 +54,8 @@ def register_all(app: web.Application) -> None:
   forced_offroad.register(app)
   from . import vehicle
   vehicle.register(app)
+  from . import scene_map
+  scene_map.register(app)
   assistant_connection.register(app)
   assistant_drive.register(app)
   assistant_settings.register(app)

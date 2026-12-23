@@ -706,6 +706,8 @@ window.CarrotTranslations.register("zh", {
     occupancy_missing: "车机尚未安装环境模型",
     vision_parking_assist: "停车俯视与标线候选",
     vision_parking_assist_desc: "本机分析前摄像头地面标线，属于可能车位，未确认空位。低速倒车／停车场地图可切俯视；停稳换 P 挡播放一次环绕动画。需要新鲜车速、挡位与标定，不控制停车。",
+    vision_osm_world: "动态 3D 显示 OSM 街景",
+    vision_osm_world_desc: "在动态 3D 绘制周边的道路、建筑、水域与绿地。优先使用已安装的离线地图；没有图资的区域会向 OpenStreetMap 获取车辆所在的图块，并保存在车机。建筑高度为示意，不影响驾驶辅助。",
     vision_parking_map: "OSM 停车场位置查询",
     vision_parking_map_desc: "开启后会将车辆当前位置发送给 overpass-api.de，查询附近 OSM 停车场／车位。默认关闭，仅内存缓存；地图可能不完整，不能确认空位。",
     parking_view: "停车俯视",

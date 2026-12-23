@@ -796,6 +796,8 @@ window.CarrotTranslations.register("en", {
     occupancy_missing: "Install the environment model on the device",
     vision_parking_assist: "Parking view and paint candidates",
     vision_parking_assist_desc: "Local front-camera paint geometry candidates, not confirmed spaces or occupancy. Low-speed reverse / mapped parking overhead and one parked P transition animation. Requires fresh speed, gear and camera calibration. No parking control.",
+    vision_osm_world: "OSM surroundings in dynamic 3D",
+    vision_osm_world_desc: "Draw nearby roads, buildings, water and green areas in the dynamic 3D view. The installed offline map is used first. Elsewhere the tiles around the car are requested from OpenStreetMap and kept on the device. Building heights are illustrative. Driving assistance is not affected.",
     vision_parking_map: "OSM parking location lookup",
     vision_parking_map_desc: "When enabled, send the current vehicle position to overpass-api.de for nearby OSM parking polygons. Default off; memory cache only. Maps are incomplete and do not confirm available spaces.",
     parking_view: "Parking overhead",

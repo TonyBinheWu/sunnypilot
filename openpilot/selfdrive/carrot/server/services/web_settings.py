@@ -461,6 +461,7 @@ WEB_SETTINGS_SPEC: List[_Field] = [
   _Field("vision_environment_occupancy", "bool", False),
   _Field("vision_parking_assist", "bool", False),
   _Field("vision_parking_map", "bool", False),
+  _Field("vision_osm_world", "bool", True),
   _Field("vision_bev_range", "enum", "50", choices={"30", "50", "75"}),
   _Field("vision_bev_grid", "bool", True),
   _Field("vision_bev_details", "bool", True),
