@@ -32,7 +32,7 @@ def test_skip_fw_query_keeps_can_fingerprint(monkeypatch):
   (None, "AUTO_CAR", False, CarParams.FingerprintSource.can),
 ])
 def test_only_valid_manual_selection_skips_fw_query(monkeypatch, forced_candidate, expected_candidate, expected_skip, expected_source):
-  fingerprint = {0: {0x123: 8}}
+  fingerprint = {0: {0xA0: 24, 0xEA: 24, 0x175: 24}}  # Hyundai/Kia/Genesis vehicle bus
   fingerprint_args = {}
 
   class FakeParams:

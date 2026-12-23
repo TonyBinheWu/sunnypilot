@@ -7,15 +7,9 @@ from aiohttp import web
 
 
 SUPPORTED_CAR_GLOB = "/data/params/d/SupportedCars*"
-SUPPORTED_CAR_BRANDS = (
-  "hyundai",
-  "gm",
-  "toyota",
-  "mazda",
-  "ford",
-  "volkswagen",
-  "tesla",
-)
+# Other brands are recognized by themselves and cannot be selected.
+SUPPORTED_CAR_BRANDS = ("hyundai",)
+SUPPORTED_CAR_MAKERS = {"Hyundai", "Kia", "Genesis"}
 
 
 def load_supported_cars() -> Tuple[List[str], Dict[str, List[str]]]:
@@ -30,7 +24,7 @@ def load_supported_cars() -> Tuple[List[str], Dict[str, List[str]]]:
           if not line:
             continue
           parts = line.split(" ", 1)
-          if len(parts) < 2:
+          if len(parts) < 2 or parts[0] not in SUPPORTED_CAR_MAKERS:
             continue
           maker, rest = parts[0], parts[1].strip()
           full = f"{maker} {rest}"

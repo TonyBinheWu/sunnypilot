@@ -8,7 +8,9 @@ from opendbc.car.carlog import carlog
 from opendbc.car.structs import CarParams, CarParamsT
 from opendbc.car.fingerprints import eliminate_incompatible_cars, all_legacy_fingerprint_cars
 from opendbc.car.fw_versions import ObdCallback, get_fw_versions_ordered, get_present_ecus, match_fw_to_car
-from opendbc.car.hyundai.values import CAMERA_SCC_CAR, CANFD_RADAR_SCC_CAR, CANFD_UNSUPPORTED_LONGITUDINAL_CAR, UNSUPPORTED_LONGITUDINAL_CAR
+from opendbc.car.hyundai import harness
+from opendbc.car.hyundai.hyundaicanfd import CanBus as HyundaiCanBus
+from opendbc.car.hyundai.values import CAMERA_SCC_CAR, CANFD_CAR, CANFD_RADAR_SCC_CAR, CANFD_UNSUPPORTED_LONGITUDINAL_CAR, UNSUPPORTED_LONGITUDINAL_CAR
 from opendbc.car.mock.values import CAR as MOCK
 from opendbc.car.selected_car import get_selected_car_platform
 from opendbc.car.values import BRANDS
@@ -16,6 +18,7 @@ from opendbc.car.vin import get_vin, is_valid_vin, VIN_UNKNOWN
 
 from openpilot.common.driving_planner import auto_alpha_candidate
 from openpilot.common.params import Params
+from openpilot.common.vehicle_profile import apply_vehicle_profile
 
 
 FRAME_FINGERPRINT = 100  # 1s
@@ -171,6 +174,27 @@ def fingerprint(can_recv: CanRecvCallable, can_send: CanSendCallable, set_obd_mu
   return car_fingerprint, finger, vin, car_fw, source, exact_match
 
 
+def get_brand(candidate: str) -> str:
+  return next((brand for brand, models in interface_names.items() if candidate in models), "mock")
+
+
+def check_canfd_harness(CP, get_params, fingerprints, params):
+  """Correct a harness selection that cannot work, or keep the car passive with a clear message."""
+  can = HyundaiCanBus(CP)
+  changes = harness.correction(fingerprints, can)
+  if changes:
+    previous = {key: params.get_int(key) for key in changes}
+    for key, value in changes.items():
+      params.put_int(key, value)
+    CP = get_params()
+    can = HyundaiCanBus(CP)
+    carlog.error({"event": "canfd harness corrected", "previous": previous, "settings": changes})
+  if not harness.selection_works(fingerprints, can):
+    carlog.error({"event": "canfd harness mismatch", "ecan": can.ECAN})
+    CP.dashcamOnly = True
+  return CP
+
+
 def get_car(can_recv: CanRecvCallable, can_send: CanSendCallable, set_obd_multiplexing: ObdCallback, alpha_long_allowed: bool,
             is_release: bool, num_pandas: int = 1, cached_params: CarParamsT | None = None, *, auto_long: bool = False):
   selected_car = Params().get("CarSelected3")
@@ -180,6 +204,12 @@ def get_car(can_recv: CanRecvCallable, can_send: CanSendCallable, set_obd_multip
   # Keep passive CAN fingerprinting since interfaces use it to detect buses and optional equipment.
   candidate, fingerprints, vin, car_fw, source, exact_match = fingerprint(can_recv, can_send, set_obd_multiplexing, num_pandas,
                                                                           cached_params, skip_fw_query=forced_candidate is not None)
+
+  if forced_candidate is not None and any(fingerprints.values()) and not harness.is_hkg_traffic(fingerprints):
+    carlog.error({"event": "selected car rejected", "selected": str(forced_candidate)})
+    forced_candidate = None
+    candidate, fingerprints, vin, car_fw, source, exact_match = fingerprint(can_recv, can_send, set_obd_multiplexing, num_pandas,
+                                                                            cached_params, skip_fw_query=False)
 
   if forced_candidate is not None:
     candidate = forced_candidate
@@ -196,8 +226,14 @@ def get_car(can_recv: CanRecvCallable, can_send: CanSendCallable, set_obd_multip
   Params().put("FingerPrints", str(fingerprints))
   CarInterface = interfaces[candidate]
   params = Params()
+  auto_long = apply_vehicle_profile(params, get_brand(candidate)) and auto_long
   # Resolve the current fingerprint and harness before asking for optional longitudinal.
-  CP: CarParams = CarInterface.get_params(candidate, fingerprints, car_fw, alpha_long_allowed and not auto_long, is_release, docs=False)
+  def get_params() -> CarParams:
+    return CarInterface.get_params(candidate, fingerprints, car_fw, alpha_long_allowed and not auto_long, is_release, docs=False)
+
+  CP: CarParams = get_params()
+  if candidate in CANFD_CAR:
+    CP = check_canfd_harness(CP, get_params, fingerprints, params)
   if auto_long:
     CP.visionPlannerSetup = "native" if CP.openpilotLongitudinalControl else "stock"
   if auto_long and auto_alpha_candidate(CP, recognized=exact_match and source != CarParams.FingerprintSource.fixed,

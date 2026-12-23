@@ -21,6 +21,7 @@ def test_auto_setup(monkeypatch, case, provider, calls):
   params.get_bool.side_effect = {"IsReleaseBranch": case == "release", "OpenpilotEnabledToggle": case != "disabled"}.__getitem__
   params.get_int.return_value = 3 if case == "stock_request" else 0
   monkeypatch.setattr(helpers, "Params", lambda: params)
+  monkeypatch.setattr(helpers, "get_brand", lambda candidate: "hyundai")
   source = helpers.CarParams.FingerprintSource.fixed if case == "fixed" else helpers.CarParams.FingerprintSource.fw
   monkeypatch.setattr(helpers, "fingerprint", lambda *a, **kw: (candidate, {}, "", [], source, case != "fuzzy"))
   requested = []

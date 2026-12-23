@@ -457,6 +457,13 @@ def car_parser_result(CP: car.CarParams, CS: car.CarState, sm: messaging.SubMast
     Priority.LOW, VisualAlert.none, AudibleAlert.none, 1., creation_delay=1.)
 
 
+def dashcam_mode_alert(CP: car.CarParams, CS: car.CarState, sm: messaging.SubMaster, metric: bool, soft_disable_time: int, personality) -> Alert:
+  # On CAN-FD Hyundai/Kia/Genesis only the harness check in car_helpers.py sets dashcamOnly.
+  if CP.brand == "hyundai" and CP.dashcamOnly and CP.flags & HyundaiFlags.CANFD:
+    return NormalPermanentAlert(tr("Harness not recognized"), tr("Check the harness connection and selection"), priority=Priority.LOW)
+  return NormalPermanentAlert("Dashcam Mode", priority=Priority.LOWEST)
+
+
 EVENTS: dict[int, dict[str, Alert | AlertCallbackType]] = {
   # ********** events with no alerts **********
 
@@ -509,8 +516,7 @@ EVENTS: dict[int, dict[str, Alert | AlertCallbackType]] = {
   },
 
   EventName.dashcamMode: {
-    ET.PERMANENT: NormalPermanentAlert("Dashcam Mode",
-                                       priority=Priority.LOWEST),
+    ET.PERMANENT: dashcam_mode_alert,
   },
 
   EventName.invalidLkasSetting: {

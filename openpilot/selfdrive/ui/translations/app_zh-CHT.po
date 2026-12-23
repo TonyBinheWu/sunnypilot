@@ -2642,6 +2642,12 @@ msgstr "可切換前方攝影機、原有動態 3D 或模型感知畫面。"
 msgid "Check Hyundai harness selection"
 msgstr "請確認現代／起亞線束設定"
 
+msgid "Harness not recognized"
+msgstr "無法確認線束配置"
+
+msgid "Check the harness connection and selection"
+msgstr "請停車檢查線束接頭與線束設定"
+
 msgid "Possible junction"
 msgstr "可能的路口"
 

@@ -55,10 +55,10 @@ PLATFORM_TO_CAR = {
 
 
 class TestTeslaFingerprint(unittest.TestCase):
-  def test_model_3_and_y_manual_selection_enables_control(self):
+  def test_model_3_and_y_are_recognized_not_selected(self):
     for candidate in (CAR.TESLA_MODEL_3, CAR.TESLA_MODEL_Y):
       for doc in candidate.config.car_docs:
-        self.assertEqual(get_selected_car_platform(doc.name), candidate)
+        self.assertIsNone(get_selected_car_platform(doc.name))
 
       CP = CarInterface.get_params(candidate, gen_empty_fingerprint(), [], False, False, False)
       self.assertFalse(CP.dashcamOnly)
