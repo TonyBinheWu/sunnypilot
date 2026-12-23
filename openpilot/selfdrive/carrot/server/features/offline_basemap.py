@@ -5,11 +5,13 @@ from datetime import datetime, timezone
 from pathlib import Path
 import shutil
 import sqlite3
+import struct
 
 import aiohttp
 from aiohttp import web
 
 from openpilot.common.big_model_catalog import atomic_json
+from openpilot.selfdrive.navigation import versatiles
 from openpilot.selfdrive.navigation.shortbread import COUNTRIES, active_country, database, read_tile
 from ..config import CARROT_DATA_DIR
 
@@ -115,16 +117,79 @@ class OfflineMap:
             self.received = size
         if not self.received or (self.total and self.received != self.total):
           raise ValueError("incomplete package")
-      self.stage = 'verifying'
-      info = await asyncio.to_thread(installed_info, self.partial)
-      self.partial.replace(target)
-      await self.activate(country, target, info)
+      await self.accept(country, target)
     except aiohttp.ClientResponseError:
-      self.stage = 'unavailable'  # the map server refuses or has moved the package
+      await self.extract(session, country, target)  # the package is refused or has moved
     except (OSError, ValueError, KeyError, sqlite3.Error, TimeoutError, aiohttp.ClientError):
       self.stage = 'failed'
     finally:
       self.partial.unlink(missing_ok=True)
+
+
+  def check_space(self, size):
+    if shutil.disk_usage(self.directory).free < size + RESERVE:
+      raise versatiles.Space()
+
+  async def extract(self, session, country, target):
+    """The same map, cut out of the planet file."""
+    self.received = self.total = 0
+    self.partial.unlink(missing_ok=True)
+
+    def progress(received, total):
+      if total > LIMIT:
+        raise ValueError('package too large')
+      if not received or received // 1024**2 != self.received // 1024**2:
+        self.check_space(1.3 * (total - received))
+      self.received, self.total = received, total
+
+    try:
+      await versatiles.extract(session, country, self.partial, progress)
+      await self.accept(country, target)
+    except* versatiles.Space:
+      self.stage = 'space'
+    except* aiohttp.ClientResponseError:
+      self.stage = 'unavailable'
+    except* (OSError, ValueError, KeyError, IndexError, struct.error, sqlite3.Error, TimeoutError, aiohttp.ClientError, EOFError, ImportError):
+      self.stage = 'failed'
+
+  async def accept(self, country, target):
+    self.stage = 'verifying'
+    info = await asyncio.to_thread(installed_info, self.partial)
+    self.partial.replace(target)
+    await self.activate(country, target, info)
+
+  async def receive(self, content, size, country):
+    """A package the user downloaded elsewhere."""
+    target = self.directory / (country + '.mbtiles')
+    self.partial = target.with_suffix('.download')
+    self.received, self.total, self.stage = 0, size, 'uploading'
+    try:
+      self.directory.mkdir(parents=True, exist_ok=True)
+      self.check_space(size)
+      with self.partial.open('wb') as out:
+        async for chunk in content.iter_chunked(256 * 1024):
+          self.received += len(chunk)
+          if self.received > size:
+            raise ValueError('package too large')
+          await asyncio.to_thread(out.write, chunk)
+      if self.received != size:
+        raise ValueError('incomplete package')
+      await self.accept(country, target)
+    except versatiles.Space:
+      self.stage = 'space'
+    except (OSError, ValueError, KeyError, sqlite3.Error, aiohttp.ClientError):
+      self.stage = 'badfile'
+    finally:
+      if self.stage in ('uploading', 'verifying'):
+        self.stage = 'idle'  # the browser went away
+      self.partial.unlink(missing_ok=True)
+
+  async def cancel(self):
+    if self.task and not self.task.done():
+      self.task.cancel()
+      with contextlib.suppress(asyncio.CancelledError):
+        await self.task
+      self.stage = 'idle'
 
 
 def automatic_country(params):
@@ -182,6 +247,30 @@ def register(app, directory=None):
     store.start(request.app['http'], country)
     return web.json_response(store.status(), status=202, headers={'Cache-Control': 'no-store'})
 
+  async def upload(request):
+    country = request.query.get('country', 'taiwan')
+    size = request.content_length or 0
+    if (country not in COUNTRIES or request.content_type != 'application/octet-stream' or not 0 < size <= LIMIT
+        or request.headers.get('Sec-Fetch-Site') == 'cross-site'):
+      raise web.HTTPBadRequest()
+    await store.metadata()
+    if store.task and not store.task.done():
+      raise web.HTTPConflict()
+    store.task = asyncio.create_task(store.receive(request.content, size, country))
+    try:
+      await store.task
+    except asyncio.CancelledError:
+      store.task.cancel()
+      raise
+    ok = store.stage == 'idle'
+    return web.json_response(store.status() | {'ok': ok}, status=200 if ok else 422, headers={'Cache-Control': 'no-store'})
+
+  async def cancel(request):
+    if request.headers.get('Sec-Fetch-Site') == 'cross-site':
+      raise web.HTTPBadRequest()
+    await store.cancel()
+    return web.json_response(store.status(), headers={'Cache-Control': 'no-store'})
+
   async def tile(request):
     try:
       z, x, y = (int(request.match_info[k]) for k in ('z', 'x', 'y'))
@@ -213,4 +302,6 @@ def register(app, directory=None):
   app.on_cleanup.append(stop)
   app.router.add_get('/api/navigation/offline', status)
   app.router.add_post('/api/navigation/offline', install)
+  app.router.add_post('/api/navigation/offline/upload', upload)
+  app.router.add_delete('/api/navigation/offline/download', cancel)
   app.router.add_get('/api/navigation/offline/tiles/{z:\\d+}/{x:\\d+}/{y:\\d+}.pbf', tile)

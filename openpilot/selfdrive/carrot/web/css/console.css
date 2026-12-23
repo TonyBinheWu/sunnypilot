@@ -1,5 +1,5 @@
 /* Simplified home. Layout: list on phones, two columns on tablets, three on wide screens. */
-.tc {
+.carrot-manager {
   --tc-bg: #f4f4f5;
   --tc-panel: #fff;
   --tc-fill: #e9eaec;
@@ -14,6 +14,8 @@
   --tc-raised: #fff;
   --tc-dock: 64px;
   --tc-gap: clamp(12px, 2vw, 28px);
+}
+.tc {
   position: fixed;
   inset: 0;
   z-index: var(--z-nav, 120);
@@ -24,7 +26,7 @@
   font: 400 16px/1.45 system-ui, -apple-system, "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif;
   padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
 }
-.carrot-manager[data-manager-theme=dark] .tc {
+.carrot-manager[data-manager-theme=dark] {
   --tc-bg: #000;
   --tc-panel: #17181b;
   --tc-fill: #26282c;
@@ -42,11 +44,11 @@
 .carrot-manager[data-page=overview]:has(.tc) .topbar { display: none !important; }
 .tc *, .tc *::before { box-sizing: border-box; }
 .tc :is(h1, h2, h3, p) { margin: 0; color: inherit; }
-.tc :is(button, a, input) { font: inherit; color: inherit; text-decoration: none; -webkit-tap-highlight-color: transparent; }
-.tc button { border: 0; background: none; cursor: pointer; text-align: start; }
+.tc :is(button, a, input), .tc-dock :is(button, a), .mg-head button { font: inherit; color: inherit; text-decoration: none; -webkit-tap-highlight-color: transparent; }
+.tc button, .tc-dock button, .mg-head button { border: 0; background: none; cursor: pointer; text-align: start; }
 .tc button:disabled { cursor: default; opacity: .5; }
 .tc [hidden] { display: none !important; }
-.tc :is(button, a, input, summary):focus-visible { outline: 3px solid var(--tc-accent); outline-offset: 2px; }
+.tc :is(button, a, input, summary):focus-visible, .tc-dock :is(button, a):focus-visible, .mg-head button:focus-visible { outline: 3px solid var(--tc-accent); outline-offset: 2px; }
 .tc-pane__title:focus { outline: none; }
 .tc [data-tone=good] { color: var(--tc-good); }
 .tc [data-tone=warn] { color: var(--tc-warn); }
@@ -91,7 +93,7 @@
 .tc-value { font-weight: 500; text-align: end; overflow-wrap: anywhere; min-width: 0; }
 .tc-value:not([data-tone]) { color: var(--tc-muted); }
 .tc-headline { font-size: 18px; font-weight: 600; }
-.tc-note { font-size: 14.5px; color: var(--tc-muted); overflow-wrap: anywhere; }
+.tc .tc-note { font-size: 14.5px; color: var(--tc-muted); overflow-wrap: anywhere; }
 .tc-check-item summary { min-height: 52px; display: flex; align-items: center; cursor: pointer; }
 .tc-check-item .tc-note { padding-bottom: 14px; }
 .tc-button { flex: none; min-height: 44px; padding: 8px 20px; border-radius: 8px; font-weight: 500 !important; background: var(--tc-fill) !important; }
@@ -115,7 +117,8 @@
 .tc-metrics span { color: var(--tc-muted); font-size: 15px; }
 .tc-metrics strong { font-size: 26px; font-weight: 500; font-variant-numeric: tabular-nums; }
 
-.tc-dock { grid-area: dock; display: flex; justify-content: center; gap: clamp(0px, 3vw, 40px); min-height: var(--tc-dock); padding: 4px 8px calc(4px + env(safe-area-inset-bottom)); background: var(--tc-panel); border-top: 1px solid var(--tc-line); }
+.tc > .tc-dock { grid-area: dock; }
+.tc-dock { display: flex; justify-content: center; gap: clamp(0px, 3vw, 40px); min-height: var(--tc-dock); padding: 4px 8px calc(4px + env(safe-area-inset-bottom)); background: var(--tc-panel); border-top: 1px solid var(--tc-line); }
 .tc-dock__item { flex: 0 1 120px; display: grid; justify-items: center; align-content: center; gap: 3px; min-width: 64px; min-height: 52px; border-radius: 10px; font-size: 13px !important; color: var(--tc-muted) !important; text-align: center !important; }
 .tc-dock__item .manager-icon { font-size: 21px; line-height: 1; }
 .tc-dock__item[aria-current] { color: var(--tc-text) !important; font-weight: 600 !important; }

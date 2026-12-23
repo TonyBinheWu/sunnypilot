@@ -5,10 +5,12 @@ import { consoleText as t } from "./console_text.js";
 import { createVehicleView, homeVehicle } from "./vehicle_view.js";
 import { attentionChecks, harnessChoices, modelRows, modelSummary, resourceValues, updateState } from "./console_model.js";
 
-const SECTIONS = [["car", "car-front"], ["model", "boxes"], ["software", "cloud-download"], ["diagnostics", "heart-pulse"], ["advanced", "sliders"]];
+const SECTIONS = [["car", "car-front"], ["model", "boxes"], ["maps", "signpost-split"], ["software", "cloud-download"], ["diagnostics", "heart-pulse"], ["advanced", "sliders"]];
+const REGIONS = { taiwan: "TW", "south-korea": "KR", andorra: "AD", luxembourg: "LU" };
+const MAP_BUSY = { downloading: "mapDownloading", uploading: "mapUploading", verifying: "mapVerifying" };
 const NAMES = new Set(SECTIONS.map(([name]) => name));
 const WIDE = "(min-width: 700px), (min-width: 560px) and (max-height: 480px)";
-const INTERVAL = { model: 2000, diagnostics: 5000 };
+const INTERVAL = { model: 2000, maps: 1500, diagnostics: 5000 };
 
 function h(tag, props = {}, ...children) {
   const node = document.createElement(tag);
@@ -40,7 +42,7 @@ const confirm = (message, title, confirmLabel) => window.appConfirm(message, { t
 export function installConsole(page, { navigate, toggleTheme }) {
   const media = window.matchMedia(WIDE);
   const state = { section: null, size: "small", query: "", vehicle: undefined, values: {}, library: undefined, models: null,
-    git: undefined, resources: null, checks: undefined, updating: null, busy: false };
+    maps: undefined, country: null, git: undefined, resources: null, checks: undefined, updating: null, busy: false };
   const signatures = new Map();
   let active = false, generation = 0, controller = null, timer = null, lastVehicle = 0;
 
@@ -161,6 +163,31 @@ export function installConsole(page, { navigate, toggleTheme }) {
         search, list, details,
       ];
     },
+    maps() {
+      const m = state.maps;
+      if (!m) return [note(t(m === null ? "offline" : "loading"))];
+      const region = id => {
+        try { return new Intl.DisplayNames([document.documentElement.lang || "en"], { type: "region" }).of(REGIONS[id]) || id; } catch { return id; }
+      };
+      const country = state.country || m.installed?.country || "taiwan", busy = MAP_BUSY[m.stage], megabytes = n => Math.round(n / 1e6) + " MB";
+      const file = h("input", { type: "file", accept: ".mbtiles", hidden: true, onchange: () => file.files[0] && void importMap(file.files[0], country) });
+      const scene = window.getWebSettingByKey?.("vision_osm_world") !== false;
+      return [
+        card(h("div", { class: "tc-row" }, h("strong", { class: "tc-headline", ...(m.installed ? { "data-tone": "good" } : {}) }, t(m.installed ? "mapReady" : "mapNone")),
+          busy ? m.stage === "downloading" && action(t("cancel"), cancelMap)
+            : action(t(m.installed?.country === country ? "mapUpdate" : "mapDownload"), () => void downloadMap(country, region(country)), { primary: !m.installed, disabled: state.busy })),
+          busy && progress(t(busy) + (m.total ? ` · ${megabytes(m.received)} / ${megabytes(m.total)}` : ""), m.total && m.stage !== "verifying" ? Math.floor(100 * m.received / m.total) : null),
+          !busy && m.stage !== "idle" && note(t("map_" + m.stage), "bad"),
+          m.installed && fact(t("mapInstalled"), region(m.installed.country) + " · " + megabytes(m.installed.bytes)),
+          m.installed && fact(t("mapDate"), new Date(m.installed.installedAt).toLocaleDateString(document.documentElement.lang || undefined)),
+          note(t("mapSize"))),
+        card(h("h3", {}, t("mapCountry")), segments(t("mapCountry"), m.countries.map(id => [id, region(id)]), country, id => { state.country = id; render(true); }, Boolean(busy))),
+        card(h("div", { class: "tc-row" }, h("span", {}, t("mapImport"), h("small", {}, t("mapImportHelp"))), action(t("mapImport"), () => file.click(), { disabled: Boolean(busy) || state.busy }), file),
+          h("a", { class: "tc-row tc-row--link", href: "https://download.geofabrik.de/asia/taiwan.html", target: "_blank", rel: "noopener noreferrer" }, h("span", {}, t("mapSource"), h("small", {}, "Geofabrik")), h("b", { class: "tc-chevron", "aria-hidden": "true" }))),
+        window.setWebSettingByKey && card(h("h3", {}, t("mapScene")), segments(t("mapScene"), [[true, t("on")], [false, t("off")]], scene, value => void setScene(value), state.busy)),
+        note("© OpenStreetMap contributors"),
+      ];
+    },
     software() {
       const update = updateState(state.git);
       const values = state.values;
@@ -229,6 +256,33 @@ export function installConsole(page, { navigate, toggleTheme }) {
       await load.model();
     });
   }
+  async function mapRequest(path, options) {
+    const response = await fetch("/api/navigation/offline" + path, { credentials: "same-origin", cache: "no-store", ...options });
+    const data = await response.json().catch(() => null);
+    if (!data?.stage) throw new Error(String(response.status));
+    state.maps = data;
+  }
+  async function downloadMap(country, name) {
+    if (!await confirm(t("confirmMap", { name }), t("maps"), t("mapDownload"))) return;
+    await guarded(() => mapRequest("", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ country }) })
+      .catch(() => toast(t("offline"), "error")));
+    restart();
+  }
+  async function cancelMap() {
+    await mapRequest("/download", { method: "DELETE" }).catch(() => toast(t("offline"), "error"));
+    render();
+  }
+  // Not guarded: a large file takes minutes, and progress comes from the regular status.
+  async function importMap(file, country) {
+    state.maps = { ...state.maps, stage: "uploading", received: 0, total: file.size };
+    render();
+    try { await mapRequest("/upload?country=" + country, { method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: file }); }
+    catch { toast(t("map_failed"), "error"); }
+    render();
+  }
+  const setScene = value => guarded(async () => {
+    try { await window.setWebSettingByKey("vision_osm_world", value); } catch { toast(t("saveFailed"), "error"); }
+  });
   async function checkUpdate(force = true) {
     state.updating = null;
     await guarded(async () => { state.git = await quiet("/api/tools/git_status" + (force ? "?force=1" : "")); });
@@ -283,6 +337,10 @@ export function installConsole(page, { navigate, toggleTheme }) {
       if (version !== generation) return;
       state.library = status?.library ?? null;
       if (!state.models) state.models = catalog?.models?.length ? catalog.models : undefined;
+    },
+    async maps() {
+      const version = generation, maps = await quiet("/api/navigation/offline", controller?.signal);
+      if (version === generation) state.maps = maps;
     },
     async software() {
       const version = generation;
@@ -347,7 +405,7 @@ export function installConsole(page, { navigate, toggleTheme }) {
     if (!section) return;
     title.textContent = t(section);
     const inputs = { car: [v, state.values], model: [v?.offroad, state.library?.selector && { ...state.library.selector, runtime: null }, state.models?.length, state.library === null],
-      software: [v, state.values, state.git, state.updating], diagnostics: [state.resources, state.checks] }[section];
+      maps: [state.maps, state.country, window.getWebSettingByKey?.("vision_osm_world")], software: [v, state.values, state.git, state.updating], diagnostics: [state.resources, state.checks] }[section];
     if (!changed("pane", [section, state.busy, document.documentElement.lang, window.LANG, inputs]) && !force) return;
     // Polling must not take the focus, search text or scroll position away.
     const focus = body.contains(document.activeElement) ? [...body.querySelectorAll("button,a,input,summary")].indexOf(document.activeElement) : -1;

@@ -152,7 +152,7 @@ def test_c4_draw_marks_rear_ranges_and_expires_oem_paint_without_waiting_for_new
   view.font, view.next_objects, view.next_style_check = object(), float('inf'), float('inf')
   view.objects = [('truck', 9., -2., None)]
   labels = []
-  for fn in ('draw_rectangle_gradient_v', 'draw_texture_pro', 'draw_triangle_strip', 'draw_triangle_fan', 'draw_rectangle_rec'):
+  for fn in ('draw_rectangle_gradient_v', 'draw_texture_pro', 'draw_triangle_strip', 'draw_triangle_fan', 'draw_rectangle_rec', 'draw_rectangle_rounded'):
     monkeypatch.setattr(rl, fn, lambda *_: None)
   monkeypatch.setattr(rl, 'draw_text_ex', lambda font, text, *_: labels.append(text))
   monkeypatch.setattr(reality_scene.time, 'monotonic', lambda: now[0])

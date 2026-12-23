@@ -43,6 +43,7 @@ window.CarrotTranslations.register("en", {
     "manager_search": "Search tools, e.g. QR, calibration, Git",
     "manager_noMatch": "No matching tools",
     "manager_openTerminal": "Open terminal",
+    "manager_offlineMaps": "Offline maps (OSM)",
     "manager_openLogs": "Drive logs and replay",
     "manager_modelStatus": "Driving models and eGPU status",
     "manager_logsEmpty": "No completed recordings",

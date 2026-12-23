@@ -140,11 +140,11 @@
 
 .carrot-manager[data-manager-theme=dark] {
   --manager-scheme:dark;
-  --manager-bg:#0b0c0e;
+  --manager-bg:#000;
   --manager-paper:#17181b;
-  --manager-line:#33363c;
+  --manager-line:#2c2e33;
   --manager-text:#f4f5f6;
-  --manager-muted:#bec9d0;
+  --manager-muted:#a6a9b0;
   --manager-accent:#7da2ff;
   --manager-soft:#1f2a45;
   --manager-hover:#26282c;

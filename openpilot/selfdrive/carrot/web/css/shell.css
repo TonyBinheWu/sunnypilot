@@ -1,0 +1,75 @@
+/* The simplified home's look on every other page. Active only while management/shell.js runs. */
+.mg-shell { --mg-bar: 64px; --mg-head: 0px; }
+.mg-shell.mg-titled { --mg-head: calc(56px + env(safe-area-inset-top, 0px)); }
+.mg-shell .topbar > :not(.mg-dock) { display: none !important; }
+.mg-shell .topbar { background: var(--tc-panel); border-color: var(--tc-line); overflow: visible; }
+.mg-shell .mg-dock { flex: 1; min-width: 0; padding: 4px 8px; border: 0; }
+.topbar > .mg-dock { display: none; }
+.mg-shell .topbar > .mg-dock { display: flex; }
+
+/* The bar stays at the bottom on every screen, as on the home. Only the old drive workspace keeps its side rail. */
+.mg-shell:not([data-page=carrot]) { --nav-bar-height: var(--mg-bar); --nav-bar-height-desktop: var(--mg-bar); --nav-rail-width: 0px; }
+.carrot-manager.mg-shell:not([data-page=carrot]) body:not([data-intro-open="1"]) .topbar {
+  inset: auto 0 0; width: auto; height: calc(var(--mg-bar) + env(safe-area-inset-bottom, 0px)); min-height: 0; max-height: none;
+  flex-direction: row; justify-content: center; padding: 0 0 env(safe-area-inset-bottom, 0px); border: 0; border-top: 1px solid var(--tc-line);
+}
+.mg-shell[data-page=carrot] .mg-dock { gap: 4px; }
+@media (min-aspect-ratio: 13/10), (min-width: 640px) and (min-height: 650px) {
+  .mg-shell[data-page=carrot] .mg-dock { flex-direction: column; justify-content: center; padding: 8px 0; }
+  .mg-shell[data-page=carrot] .mg-dock .tc-dock__item { flex: 0 0 72px; min-width: 0; }
+}
+@media (min-width: 560px) and (max-height: 480px) { .mg-shell { --mg-bar: 46px; } }
+
+.mg-head { position: fixed; inset: 0 0 auto; z-index: 110; display: flex; align-items: center; gap: 4px; height: var(--mg-head); box-sizing: border-box;
+  padding: env(safe-area-inset-top, 0px) clamp(12px, 2vw, 28px) 0; background: var(--tc-bg); color: var(--tc-text); }
+.mg-head[hidden], html:not(.mg-shell) .mg-head { display: none; }
+.mg-head h1 { flex: 1; min-width: 0; margin: 0; font: 600 21px/1.3 system-ui, -apple-system, "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif; color: inherit; overflow-wrap: anywhere; }
+.mg-head .tc-back { display: grid; margin-left: -8px; flex: none; }
+.mg-head .tc-round { position: static; flex: none; }
+body[data-intro-open="1"] .mg-head { display: none; }
+
+/* Pages below the title bar compute their height from the remaining space. */
+.mg-titled body { --mg-view: var(--app-vv-height, 100dvh); }
+.carrot-manager.mg-titled body :is(#pageSetting, #pageTools, #pageTerminal, #pageCar, #pageBranch):not([hidden]) {
+  --app-vv-height: calc(var(--mg-view) - var(--mg-head));
+  --page-content-height: calc(var(--app-vv-height) - var(--mg-bar) - env(safe-area-inset-bottom, 0px));
+  --page-min-height: var(--page-content-height);
+  margin-top: var(--mg-head);
+}
+.carrot-manager.mg-titled body #pageTerminal:not([hidden]) { margin-top: 0; top: calc(var(--app-vv-top, 0px) + var(--mg-head)); }
+.carrot-manager.mg-titled #pageTools > .manager-heading { display: none; }
+.mg-shell body { background: var(--tc-bg); }
+
+/* Shared controls */
+.mg-shell :is(#pageSetting, #pageTools, #pageLogs, #pageCar, #pageBranch) { background: var(--tc-bg); font-family: system-ui, -apple-system, "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif; }
+.carrot-manager.mg-shell body #pageTools .directory-search { min-height: 48px; border: 1px solid transparent; border-radius: 10px; background: var(--tc-fill); font-size: 16px; }
+.carrot-manager.mg-shell body #pageTools .directory-tab { min-height: 40px; border: 0; border-radius: 20px; background: var(--tc-fill); color: var(--tc-muted); font-size: 15px; font-weight: 500; }
+.carrot-manager.mg-shell body #pageTools .directory-tab[aria-pressed=true] { background: var(--tc-text); color: var(--tc-bg); }
+.carrot-manager.mg-shell body #pageTools .directory-heading, .carrot-manager.mg-shell body #pageTools .directory-group-header { font-size: 16px; font-weight: 600; color: var(--tc-text); }
+.carrot-manager.mg-shell body #pageTools .directory-heading i, .carrot-manager.mg-shell body #pageTools .tools-group__toggle > i { color: var(--tc-muted); }
+/* A tool list reads as the home's cards: rows on phones, two or three columns when there is room. */
+.carrot-manager.mg-shell body #pageTools :is(.directory-grid, .tools-group__bodyInner) { grid-template-columns: repeat(auto-fill, minmax(min(100%, 165px), 1fr)); gap: 8px; padding: 0; border: 0; background: none; }
+.carrot-manager.mg-shell body #pageTools :is(.directory-grid > .btn, .tools-group__bodyInner > button) { min-height: 56px; margin: 0; padding: 8px 16px; border: 0; border-radius: 12px; background: var(--tc-panel); color: var(--tc-text); font-size: 16px; font-weight: 500; }
+.carrot-manager.mg-shell body #pageTools .directory-grid > .btn::before { color: var(--tc-muted); font-size: 19px; }
+.carrot-manager.mg-shell body #pageTools :is(.directory-grid > .btn, .tools-group__bodyInner > button):hover { background: var(--tc-fill); }
+.carrot-manager.mg-shell body #pageTools .tools-group { border: 0; border-radius: 12px; background: var(--tc-panel); }
+.carrot-manager.mg-shell body #pageTools .directory-model { border: 0; border-radius: 12px; background: var(--tc-panel); }
+
+.carrot-manager.mg-shell body #pageTools .directory-grid .btn { justify-content: flex-start; text-align: start; }
+/* Segmented tabs, as in the home's cards */
+.mg-shell :is(.setting-tabbar, .logs-tabs) { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 3px; padding: 3px; border: 0; border-radius: 10px; background: var(--tc-fill); box-shadow: none; }
+.mg-shell :is(.setting-tab, .logs-tabs > .c-segmented-control__item) { min-height: 42px; border: 0; border-radius: 8px; background: none; color: var(--tc-muted); font-size: 15px; font-weight: 500; box-shadow: none; }
+.mg-shell :is(.setting-tab, .logs-tabs > .c-segmented-control__item).is-active { background: var(--tc-raised); color: var(--tc-text); box-shadow: 0 1px 3px rgb(0 0 0 / .18); }
+.mg-shell .setting-tab::after { display: none; }
+.mg-shell #pageSetting :is(#groupList, #deviceGroupList) .groupBtn { min-height: 56px; border: 0; border-radius: 10px; background: var(--tc-panel); color: var(--tc-text); font-size: 16px; font-weight: 500; }
+.mg-shell #pageSetting :is(#groupList, #deviceGroupList) .groupBtn.active { background: var(--tc-fill); color: var(--tc-text); font-weight: 600; }
+.mg-shell #pageSetting .setting-group-card { border: 0; border-radius: 12px; background: var(--tc-panel); }
+.mg-shell #pageLogs .dashcam-route-card { border: 0; border-radius: 12px; background: var(--tc-panel); }
+.mg-shell :is(.fab, .setting-fab) { background: var(--tc-accent) !important; color: var(--tc-on-accent) !important; box-shadow: 0 4px 14px rgb(0 0 0 / .3); }
+.mg-shell #pageSetting #itemsTitle { font-size: 19px; font-weight: 600; }
+.mg-shell #pageSetting #itemsTitle .setting-title-backIcon { display: none; }
+.mg-shell .fab { border: 0 !important; }
+.mg-shell .fab::before { display: none; }
+/* These pages scroll inside themselves. */
+.mg-titled:is([data-page=setting], [data-page=tools], [data-page=terminal]), .mg-titled:is([data-page=setting], [data-page=tools], [data-page=terminal]) body { overflow: hidden; }
+.mg-shell:not([data-page=carrot], [data-page=terminal]) .app-toast-host { bottom: calc(var(--mg-bar) + 16px + env(safe-area-inset-bottom, 0px)); }

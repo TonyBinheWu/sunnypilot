@@ -1,6 +1,7 @@
 import { arrangeTools } from "./tools.js";
 import { installOverview } from "./overview.js";
 import { installConsole } from "./console.js";
+import { installShell } from "./shell.js";
 
 function install(embedded) {
   const doc = document;
@@ -11,7 +12,7 @@ function install(embedded) {
   const directory = arrangeTools(doc, translate);
   const overview = byId("btnOverview");
   const themeButtons = [];
-  let home = null;
+  let home = null, shell = null;
   function toggleTheme() {
     root.dataset.managerTheme = root.dataset.managerTheme === "dark" ? "light" : "dark";
     try { localStorage.setItem("carrot_manager_theme", root.dataset.managerTheme); } catch {}
@@ -41,6 +42,7 @@ function install(embedded) {
     }
     directory.refresh();
     home?.refresh();
+    shell?.refresh();
   }
   function remember(page) {
     overview.classList.toggle("active", page === "overview");
@@ -53,6 +55,11 @@ function install(embedded) {
   function navigate(page) {
     if (embedded) {
       window.dispatchEvent(new CustomEvent("carrot:managementnavigate", {detail:page}));
+      return;
+    }
+    if (page === "maps") {
+      window.showPage("overview", true);
+      home?.open("maps");
       return;
     }
     const models = page === "models";
@@ -88,7 +95,10 @@ function install(embedded) {
     }
   }
   if (embedded) window.CarrotCockpitModels = () => directory.select("models");
-  else window.CarrotManagement = route;
+  else {
+    window.CarrotManagement = route;
+    if (home) shell = installShell({navigate, toggleTheme, openHome: section => { window.showPage("overview", true); home.open(section); }});
+  }
   updateText();
 }
 

@@ -1,0 +1,22 @@
+/* The simplified home's look on the pages that are separate documents. */
+.mg-document { color-scheme: light; background: var(--tc-bg); --dt-bg: var(--tc-bg); --dt-paper: var(--tc-panel); --dt-fg: var(--tc-text); --dt-muted: var(--tc-muted); --dt-line: var(--tc-line); --dt-accent: var(--tc-accent); --dt-soft: var(--tc-fill); }
+.mg-document[data-manager-theme=dark] { color-scheme: dark; }
+.mg-document body { margin: 0; background: var(--tc-bg); color: var(--tc-text); font: 16px/1.5 system-ui, -apple-system, "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif; padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); }
+.mg-document .mg-dock { position: fixed; inset: auto 0 0; z-index: 700; box-sizing: border-box; }
+.mg-document main { max-width: 1280px; padding: calc(12px + env(safe-area-inset-top, 0px)) clamp(16px, 2.5vw, 32px) 24px; }
+.mg-document main > nav { border: 0; padding: 0; min-height: 44px; }
+.mg-document #back { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; color: var(--tc-text); text-decoration: none; font-weight: 500; }
+.mg-document #back::before { content: ""; width: 10px; height: 10px; border: solid; border-width: 0 0 2px 2px; transform: rotate(45deg); margin-left: 4px; }
+.mg-document h1 { font-size: 24px; font-weight: 600; letter-spacing: 0; margin: 8px 0 14px; }
+.mg-document h2 { font-size: 17px; font-weight: 600; margin: 0 0 12px; }
+.mg-document main a:not(#back) { color: var(--tc-accent); }
+.mg-document main :is(section, .metric) { background: var(--tc-panel); border: 0; border-radius: 12px; padding: 16px; color: var(--tc-text); }
+.mg-document main :is(button, select) { min-height: 44px; border: 0; border-radius: 8px; background: var(--tc-fill); color: var(--tc-text); font-weight: 500; }
+.mg-document main input:not([type=checkbox], [type=radio], [type=range]) { min-height: 48px; border: 1px solid transparent; border-radius: 10px; background: var(--tc-fill); color: var(--tc-text); }
+.mg-document main :is(button.primary, #search, #saveFavorite) { background: var(--tc-accent); color: var(--tc-on-accent); }
+.mg-document main :is(p, small, .note, .status, th, .metric small) { color: var(--tc-muted); }
+.mg-document main :is(td, th, .favorite-row) { border-color: var(--tc-line); }
+.mg-document main :is(button, input, select, a, summary):focus-visible, .mg-document .mg-dock a:focus-visible { outline: 3px solid var(--tc-accent); outline-offset: 2px; }
+.mg-document :is(#favoriteForm, #mapConfig) { border: 1px solid var(--tc-line); border-radius: 12px; }
+.mg-document .map-frame { background: var(--tc-fill); border-radius: 10px; overflow: hidden; }
+@media (min-width: 701px) and (max-height: 480px) { .mg-document body { padding-bottom: 54px; } }

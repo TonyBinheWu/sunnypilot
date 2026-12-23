@@ -46,6 +46,7 @@ export function arrangeTools(doc, translate) {
     button.type = "button";
     button.dataset.managerPage = dest;
     grid.append(button);
+    return button;
   }
 
   const guide = page.querySelector('a[href="/guide.zh-TW.html"]');
@@ -61,6 +62,9 @@ export function arrangeTools(doc, translate) {
       if (!item) continue;
       item.classList.add("manager-icon-" + icons[id]);
       grid.append(item);
+    }
+    if (key === "navigation") {
+      pageButton(grid, "offlineMaps", "maps", "cloud-download").title = "OSM OpenStreetMap offline map 離線地圖 圖資";
     }
     if (key === "diagnostics") {
       pageButton(grid, "advancedVision", "carrot", "grid-1x2");

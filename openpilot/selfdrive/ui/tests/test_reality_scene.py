@@ -571,3 +571,26 @@ def test_seven_continuous_model_lines_use_seven_draws():
   scene = RealityScene(next(iter(defaults()['devices'].values())))
   strips = scene.geometry(rl.Rectangle(0, 0, 536, 240), model, None)
   assert len(strips) == 7 and sum(len(s.vertices) for s in strips) == 462
+
+
+def test_c4_moves_back_for_a_close_follower_and_returns_later():
+  from openpilot.selfdrive.ui.onroad.reality_scene import CompactFraming, behind_view
+  camera = CompactFraming(1.5)
+  def run(start, seconds, rear, session=1):
+    for i in range(round(seconds * 20) + 1):
+      distance = camera.update(session, rear, start + i * .05)
+    return distance
+  assert run(0., .5, ((-8., 0.),)) == 1.5  # not for a short return
+  assert run(.55, 3., ((-8., 0.),)) == pytest.approx(7.)
+  assert run(3.6, 3., ((-4., 0.),)) == pytest.approx(7.)  # closing in does not pump the view
+  assert run(6.7, 3., ()) == pytest.approx(7.)
+  assert run(9.8, 6., ()) == 1.5
+  assert run(20., 5., ((-15., 0.),)) == 1.5  # shown in the inset
+  run(30., 3., ((-9., 0.),))
+  assert camera.update(2, (), 33.1) == 1.5
+  scene = RealityScene(defaults()['devices']['c4'], compact_chase=True)
+  rect = rl.Rectangle(0, 0, 476, 240)
+  near = scene.geometry(rect, None, None, rear=((-8., 0.),), setback=7.)
+  assert near and not scene.geometry(rect, None, None, rear=((-18., 0.),), setback=7.)
+  assert not behind_view(-8., -15.) and behind_view(-18., -15.)
+  assert any(-20 < p.y < 240 for vertices, _ in near for p in vertices)

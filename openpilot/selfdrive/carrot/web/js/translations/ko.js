@@ -43,6 +43,7 @@ window.CarrotTranslations.register("ko", {
     "manager_search": "도구 검색 (QR, 보정, Git 등)",
     "manager_noMatch": "검색 결과가 없습니다",
     "manager_openTerminal": "터미널 열기",
+    "manager_offlineMaps": "오프라인 지도 (OSM)",
     "manager_openLogs": "주행 기록 및 재생",
     "manager_modelStatus": "주행 모델 및 eGPU 상태",
     "manager_logsEmpty": "완료된 녹화 구간이 없습니다",

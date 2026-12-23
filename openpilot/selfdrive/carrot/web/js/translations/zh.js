@@ -43,6 +43,7 @@ window.CarrotTranslations.register("zh", {
     "manager_search": "搜索工具，例如 QR、校准、Git",
     "manager_noMatch": "没有匹配的工具",
     "manager_openTerminal": "打开终端",
+    "manager_offlineMaps": "离线地图（OSM）",
     "manager_openLogs": "行程记录与回放",
     "manager_modelStatus": "驾驶模型与 eGPU 状态",
     "manager_logsEmpty": "暂无已完成的录像片段",

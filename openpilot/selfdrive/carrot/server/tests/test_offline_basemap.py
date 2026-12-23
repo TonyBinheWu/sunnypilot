@@ -134,3 +134,29 @@ def test_map_is_installed_once_and_a_refusing_server_is_tried_again(tmp_path):
   metered, store = Transfer(source.read_bytes()), OfflineMap(tmp_path / 'other')
   asyncio.run(run({'http': metered, 'params': Params(NetworkMetered=True)}, store, lambda: False))
   assert metered.requests == 0
+
+
+def test_import_checks_the_file_and_keeps_the_previous_map(tmp_path):
+  from aiohttp import web
+  from aiohttp.test_utils import TestClient, TestServer
+  from openpilot.selfdrive.carrot.server.features import offline_basemap
+  source = tmp_path / 'source'
+  sample(source)
+  data, headers = source.read_bytes(), {'Content-Type': 'application/octet-stream'}
+
+  async def run():
+    app = web.Application(client_max_size=10)  # the file is streamed, not read into memory
+    offline_basemap.register(app, tmp_path / 'maps')
+    async with TestClient(TestServer(app)) as client:
+      upload = '/api/navigation/offline/upload?country='
+      assert (await client.post(upload + 'taiwan', data=b'not a map', headers=headers)).status == 422
+      status = await (await client.get('/api/navigation/offline')).json()
+      assert status['stage'] == 'badfile' and status['installed'] is None
+      assert (await client.post(upload + 'atlantis', data=data, headers=headers)).status == 400
+      assert (await client.post(upload + 'taiwan', data=data, headers=headers | {'Sec-Fetch-Site': 'cross-site'})).status == 400
+      response = await client.post(upload + 'taiwan', data=data, headers=headers)
+      assert response.status == 200 and (await response.json())['installed']['bytes'] == len(data)
+      assert (await client.post(upload + 'taiwan', data=data[:-50], headers=headers)).status in (200, 422)
+      assert (tmp_path / 'maps' / 'taiwan.mbtiles').is_file() and not list((tmp_path / 'maps').glob('*.download'))
+      assert (await (await client.delete('/api/navigation/offline/download')).json())['installed']
+  asyncio.run(run())
