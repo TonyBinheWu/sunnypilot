@@ -111,6 +111,7 @@ def _scene_status(state):
   from openpilot.selfdrive.ui.onroad.scene_objects import cockpit_classifications, signal_hint
   from openpilot.selfdrive.ui.onroad.scene_radar_classes import RadarClasses
   from openpilot.selfdrive.ui.scc_lead_monitor import SccLeadMonitor
+  from openpilot.selfdrive.ui.vehicle_headings import Headings, radar_targets
 
   if 'scene_sm' not in state:
     state['scene_sm'] = messaging.SubMaster([*SERVICES, 'radarState'])
@@ -131,7 +132,7 @@ def _scene_status(state):
   if 'radar_classes' not in state:
     state['radar_classes'] = RadarClasses()
   display['sceneObjects'], display['radarSceneObjects'] = state['radar_classes'].resolve(sm, rows, stamp, now)
-  display['corners'] = ()
+  display['corners'] = display['headings'] = ()
   display['parkingSectors'] = ()
   if (fresh(sm, 'liveTracks', .35, now) and fresh(sm, 'carState', .5, now) and
       sm['carState'].canValid and not sm['carState'].canTimeout):
@@ -142,6 +143,13 @@ def _scene_status(state):
     if 'corner_vehicles' not in state:
       state['corner_vehicles'] = CornerVehicles()
     display['corners'] = state['corner_vehicles'].positions(tracks, sm['carState'], now)
+    headings = state.setdefault('headings', Headings())
+    path = sm['modelV2'].position if fresh(sm, 'modelV2', .5, now) else None
+    stamp = sm.logMonoTime['liveTracks'] / 1e9
+    if stamp != headings.last:
+      headings.update(radar_targets(tracks), sm['carState'].vEgo, sm['carState'].steeringAngleDeg, stamp,
+                      (path.x, path.y) if path is not None else None)
+    display['headings'] = [(round(d, 1), round(y, 1), round(angle, 3), ':'.join(map(str, key))) for d, y, angle, key in headings.rows]
     expires = min(sm.logMonoTime['liveTracks'] / 1e9 + .35, sm.logMonoTime['carState'] / 1e9 + .5)
     if tracks.cornerScanMonoTime and now <= tracks.cornerScanMonoTime / 1e9 + .5:
       expires = min(expires, tracks.cornerScanMonoTime / 1e9 + .5)

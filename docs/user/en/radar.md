@@ -76,6 +76,8 @@ On Kia CAN-FD HDA II, **Show nearby objects on the Kia cluster** is on by defaul
 
 On the EV6, EV6 facelift, EV9 and Sorento 2024 with HDA II, the dynamic 3D view also shows every vehicle up to 60 m behind, including directly behind, without a blind-spot warning. It comes from the corner radars' object list and is display only: following, steering, lane changes and the factory cluster do not use it. A vehicle appears once it has been seen driving 5 m, so parked cars and guard rails are not drawn as vehicles; the same check applies to the corner-radar vehicles beside you. A car that was already standing when the radar first saw it is therefore missing unless it is the lead. An empty view does not mean the area behind is clear.
 
+As the car drives, the 3D views draw the surrounding vehicles the way they point: each turns with the way it has driven, and one that waits keeps its direction while you turn. A vehicle that has not been seen driving a few metres follows the road or is drawn straight. The angle is estimated from radar positions and is display only.
+
 | `EnableCornerRadar` | Meaning |
 |---:|---|
 | `0` | Disabled |

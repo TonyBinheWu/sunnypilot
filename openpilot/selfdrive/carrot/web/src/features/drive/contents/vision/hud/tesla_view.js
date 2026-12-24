@@ -353,7 +353,7 @@ export function createTeslaView(doc,target) {
     const trackingActive=tesla&&viewActive&&!doc.hidden&&!bev.frozen;
     let tracks=perceptionScene.update(liveScene,now(),trackingActive,target.CarrotVisionReplay?.status?.()?.active===true);
     if(trackingActive && doc.body.dataset.cockpitPanel==='vision'){
-      tracks=cockpitTraffic(liveScene.model,liveScene.radar,target.CarrotStateReceivedAtMonotonic||{},now(),tracks,target.CarrotHudState?.carState,intent?.corners,replay?null:(intent?.sceneObjects ?? null),intent?.signalHeads);
+      tracks=cockpitTraffic(liveScene.model,liveScene.radar,target.CarrotStateReceivedAtMonotonic||{},now(),tracks,target.CarrotHudState?.carState,intent?.corners,replay?null:(intent?.sceneObjects ?? null),intent?.signalHeads,replay?[]:intent?.headings);
     }
     if(scene.environment){
       scene.environmentMotion=surfaceMotion(perceptionScene.motion,now()-occ.capturedAt);

@@ -1,6 +1,15 @@
 // One read-only feed for the cockpit's 3D preview and its embedded WebGL view.
 export function createDrivingIntent(fetchStatus, now = () => performance.now()) {
   let pending = null, last = null, started = -Infinity;
+  const turn = angle => Math.atan2(Math.sin(angle), Math.cos(angle));
+  // The directions of the vehicles arrive five times a second, turn smoothly from one to the next.
+  function headings(sample, age) {
+    return (Array.isArray(sample?.data.headings) ? sample.data.headings : []).filter(row => Array.isArray(row) && row.slice(0, 3).every(Number.isFinite))
+      .slice(0, 96).map(([x, y, angle, id]) => {
+        const before = sample.before?.get(id);
+        return [x, y, before === undefined ? angle : turn(before + turn(angle - before) * Math.min(1, Math.max(0, age / 250))), id];
+      });
+  }
   function clear() {
     pending?.abort();
     pending = last = null;
@@ -16,7 +25,9 @@ export function createDrivingIntent(fetchStatus, now = () => performance.now()) 
     fetchStatus('/api/planner/status?display=1', {cache: 'no-store', signal: request.signal})
       .then(response => response.ok ? response.json() : null)
       .then(data => {
-        if (pending === request) last = data && !request.signal.aborted ? {data, at} : null;
+        if (pending !== request) return;
+        const shown = last ? new Map(headings(last, now() - last.received).map(row => [row[3], row[2]])) : null;
+        last = data && !request.signal.aborted ? {data, at, received: now(), before: shown} : null;
       }).catch(() => { if (pending === request) last = null; })
       .finally(() => { clearTimeout(timeout); if (pending === request) pending = null; });
   }
@@ -25,7 +36,8 @@ export function createDrivingIntent(fetchStatus, now = () => performance.now()) 
     const age = now() - last.at;
     if (age < 0 || age >= 500) return null;
     const data = last.data;
-    let current=age < data.cornerTtlMs ? data : {...data, corners: [], parkingSectors: []};
+    let current=age < data.cornerTtlMs ? data : {...data, corners: [], headings: [], parkingSectors: []};
+    if(current.headings?.length)current={...current,headings:headings(last,now()-last.received)};
     if(data.sceneObjects && !(age < data.sceneTtlMs))current={...current,sceneObjects:[]};
     if(Array.isArray(data.radarSceneObjects)){
       const linked=data.radarSceneObjects.filter(row=>Array.isArray(row)&&age<row[5]);

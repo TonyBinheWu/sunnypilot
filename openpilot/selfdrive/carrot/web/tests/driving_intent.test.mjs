@@ -147,3 +147,33 @@ test('bearing-only lamps show direction without a guessed range or 3D ground obj
   assert.equal(intentText({signalHeads:heads}), '↖🔴 ↗🚦');
   assert.deepEqual(cockpitTraffic(null,null,{},100,[],null,[],[],heads),[]);
 });
+
+test('vehicles point the way they have driven and turn smoothly between two answers', async () => {
+  let now = 1000;
+  const requests = [];
+  const feed = createDrivingIntent(() => new Promise(resolve => requests.push(resolve)), () => now);
+  const answer = async headings => {
+    feed.update(true);
+    requests.pop()({ok: true, json: async () => ({cornerTtlMs: 350, corners: [[-8, 3]], headings})});
+    await nextTick();
+  };
+  await answer([[-8, 3, 3, 'corner180:1'], [NaN, 0, 1, 'x'], null]);
+  assert.deepEqual(feed.read().headings, [[-8, 3, 3, 'corner180:1']]);
+  now += 210;
+  await answer([[-8, 3, -3, 'corner180:1']]);
+  assert.equal(feed.read().headings[0][2], 3);
+  now += 125;  // the short way round, through 180 degrees
+  assert.ok(Math.abs(Math.abs(feed.read().headings[0][2]) - Math.PI) < .01);
+  now += 230;
+  assert.equal(feed.read().headings.length, 0);  // expired together with the radar
+
+  const stamps = {radarState: 1000, carState: 1000};
+  const radar = {leadOne: {status: true, radar: true, radarTrackId: 5, dRel: 20, yRel: 0}};
+  const tracks = cockpitTraffic(null, radar, stamps, 1050, [], {canValid: true}, [[-8, 3]],
+    [['person', 12, -3, null], ['car', 40, 3, .2]], [], [[-8.5, 3.1, 1.2, 'a'], [20.4, .1, -.7, 'b'], [10.5, -3, 1, 'c'], [38.5, 3, 1, 'd']]);
+  const at = x => tracks.find(t => Math.abs(t.x - x) < .1);
+  assert.equal(at(-8).heading, 1.2);
+  assert.equal(at(20).heading, -.7);
+  assert.equal(at(12 - 1.52).heading, undefined);  // a person has no direction of travel here
+  assert.equal(at(40 - 1.52).heading, .2);         // measured by the camera
+});

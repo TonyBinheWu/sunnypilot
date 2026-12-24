@@ -25,7 +25,7 @@ function nearest(points, target, compatible = () => true) {
 }
 
 // Match the bounds, axes and observation priority of C4 reality_scene.vehicle_points.
-export function cockpitTraffic(model, radar, stamps, now, tracks = [], car = null, corners = [], sceneObjects = null, signalHeads = []) {
+export function cockpitTraffic(model, radar, stamps, now, tracks = [], car = null, corners = [], sceneObjects = null, signalHeads = [], headings = []) {
   const vehicles = [];
   function add(id, x, y, rearRadar=false, radarId=null, measured=false) {
     if (!Number.isFinite(x) || !Number.isFinite(y) || (rearRadar ? x < -REAR_RANGE || x >= 1 : x < (measured ? 0 : 1) || x > 110) || Math.abs(y) > 18) return;
@@ -97,6 +97,16 @@ export function cockpitTraffic(model, radar, stamps, now, tracks = [], car = nul
     }else if((sceneObjects===null || track.kind!=='unknown') &&
              (track.state!=='predicted' || !vehicles.some(v=>near(v,track))))visible.push(track);
   }
+  // Which way a vehicle points comes from the way it has driven, if the camera has not measured it.
+  for(const list of [visible,vehicles])list.forEach((v,i)=>{
+    if(Number.isFinite(v.heading)||!(v.kind==='unknown'||carBodies.has(v.kind)||v.kind==='motorcycle'||v.kind==='bicycle'))return;
+    let best=null,distance=Infinity;
+    for(const [x,y,angle] of headings||[]){
+      const d=Math.hypot(x-v.x,1.5*(y-v.y));
+      if(Math.abs(x-v.x)<2.5&&Math.abs(y-v.y)<1.2&&d<distance){best=angle;distance=d;}
+    }
+    if(best!==null)list[i]={...v,heading:best};
+  });
   for(const [i,row] of signalHeads.entries()){
     if(!Array.isArray(row))continue;
     const [d,y,height,horizontal,color,fraction]=row;

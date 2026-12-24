@@ -20,6 +20,7 @@ from openpilot.selfdrive.ui.onroad.scene_tunnel import TunnelView, mix
 from openpilot.selfdrive.ui.onroad.scene_world import WorldView
 from openpilot.selfdrive.ui.scc_lead_monitor import SccLeadMonitor
 from openpilot.selfdrive.ui.road_markings import lane_dash_segments
+from openpilot.selfdrive.ui.vehicle_headings import Headings, radar_targets
 
 import numpy as np
 import pyray as rl
@@ -235,7 +236,8 @@ TRAFFIC_STYLE = {
 }
 
 
-def draw_detected(face, kind, z, x, heading, size, camera_z, *, volume=False):
+def draw_detected(face, kind, z, x, heading, size, camera_z, *, volume=False, pose=None):
+  """heading: measured motion, shown with an arrow. pose: which way to draw the body without one."""
   if kind == 'person':
     color = tint(0xFCB971)
     if not volume:
@@ -276,7 +278,10 @@ def draw_detected(face, kind, z, x, heading, size, camera_z, *, volume=False):
       if kind == 'bus':
         symbol([(-width*.08, height*.53), (width*.08, height*.53), (width*.08, height), (-width*.08, height)], color)
     return
-  pose = heading if heading is not None else (.55 if kind in ('motorcycle', 'bicycle') else 0.)
+  if heading is not None:
+    pose = heading
+  elif pose is None:
+    pose = .55 if kind in ('motorcycle', 'bicycle') else 0.
   c, s = cos(pose), sin(pose)
 
   def oriented(points, paint):
@@ -427,6 +432,7 @@ class RealityScene:
     self.parking_sectors = ()
     self.corner_frame = None
     self.corner_vehicles = CornerVehicles()
+    self.headings = Headings()
     self.framing = CompactFraming(self.COMPACT_SETBACK if compact_chase else 0.)
     self.backdrop = None  # the whole area under the instruments, if the road is only a part of it
     self.tilt = 0.
@@ -482,6 +488,12 @@ class RealityScene:
       returns, self.corner_sides = corner_observations(tracks, now)
       self.parking_sectors = parking_sectors(returns, self.corner_sides)
       self.corners = self.corner_vehicles.positions(tracks, sm["carState"] if car_ok else None, now)
+      if tracks is not None:
+        path = sm["modelV2"].position if model_ok else None
+        self.headings.update(radar_targets(tracks), sm["carState"].vEgo, sm["carState"].steeringAngleDeg, now,
+                             (path.x, path.y) if path is not None else None)
+      else:
+        self.headings.reset()
       self.corner_frame = frame
     lamps = ego_lamps(sm["carState"] if car_ok else None)
     rear = rear_points(sm["carState"] if car_ok else None, sm["radarState"] if radar_ok else None, self.corners)
@@ -937,7 +949,8 @@ class RealityScene:
         continue
       if kind != 'ego':
         start = len(faces)
-        draw_detected(face, kind, z, x, attribute, v["vehicle_size"] / 100, camera_z, volume=not model_only)
+        draw_detected(face, kind, z, x, attribute, v["vehicle_size"] / 100, camera_z, volume=not model_only,
+                      pose=self.headings.at(z - RADAR_TO_CAMERA, x) if kind != 'person' and not model_only else None)
         if z > ego_z:  # Closer classified actors already draw after ego.
           preserve_front_icon(start, z - RADAR_TO_CAMERA, x)
         continue
