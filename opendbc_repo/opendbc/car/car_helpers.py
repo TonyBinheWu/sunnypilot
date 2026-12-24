@@ -19,6 +19,7 @@ from opendbc.car.vin import get_vin, is_valid_vin, VIN_UNKNOWN
 from openpilot.common.driving_planner import auto_alpha_candidate
 from openpilot.common.params import Params
 from openpilot.common.vehicle_profile import apply_vehicle_profile
+from openpilot.common.vehicle_settings import StartOfDrive
 
 
 FRAME_FINGERPRINT = 100  # 1s
@@ -205,6 +206,16 @@ def get_car(can_recv: CanRecvCallable, can_send: CanSendCallable, set_obd_multip
   candidate, fingerprints, vin, car_fw, source, exact_match = fingerprint(can_recv, can_send, set_obd_multiplexing, num_pandas,
                                                                           cached_params, skip_fw_query=forced_candidate is not None)
 
+  # Another saved vehicle, or one not seen before: load its settings before anything reads them.
+  vehicle_settings = StartOfDrive(Params())
+  if vehicle_settings.seen(fingerprints, vin, None if forced_candidate is not None else candidate):
+    alpha_long_allowed, auto_long = (Params().get_bool(key) for key in ("AlphaLongitudinalEnabled", "SunnyAutoLongitudinal"))
+    selected_car = Params().get("CarSelected3")
+    previous, forced_candidate = forced_candidate, get_selected_car_platform(selected_car) if selected_car else None
+    if previous is not None and forced_candidate is None:
+      # The query was skipped for the car that had been selected by hand.
+      candidate, fingerprints, vin, car_fw, source, exact_match = fingerprint(can_recv, can_send, set_obd_multiplexing, num_pandas, None)
+
   if forced_candidate is not None and any(fingerprints.values()) and not harness.is_hkg_traffic(fingerprints):
     carlog.error({"event": "selected car rejected", "selected": str(forced_candidate)})
     forced_candidate = None
@@ -220,6 +231,7 @@ def get_car(can_recv: CanRecvCallable, can_send: CanSendCallable, set_obd_multip
     carlog.error({"event": "car doesn't match any fingerprints", "fingerprints": repr(fingerprints)})
     candidate = "MOCK"
 
+  vehicle_settings.known(str(candidate), vin)
   print(f"SelectedCar = {candidate}")
   Params().put("CarName", str(candidate))
 

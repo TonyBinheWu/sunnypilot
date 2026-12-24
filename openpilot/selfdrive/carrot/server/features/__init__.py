@@ -56,6 +56,8 @@ def register_all(app: web.Application) -> None:
   vehicle.register(app)
   from . import vehicle_info
   vehicle_info.register(app)
+  from . import vehicle_settings
+  vehicle_settings.register(app)
   from . import steering_settings
   steering_settings.register(app)
   from . import scene_map
