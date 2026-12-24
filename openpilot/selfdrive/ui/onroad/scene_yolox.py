@@ -7,13 +7,16 @@ import numpy as np
 
 MODEL = Path(__file__).resolve().parents[1] / "models/yolox/yolox_nano.onnx"
 MODEL_SHA256 = "141e44b81fa421ce6715a34ea7d6f3b4045bf23397009bdad45a43e6da2e3b72"
+# The same network, trained further on Taiwan road pictures at SCENE_INPUT
+SCENE_MODEL = MODEL.with_name("yolox_nano_tw.onnx")
+SCENE_SHA256 = "31ca89dc28070fd313dba5ab26457db18e50c6a3fdcf5e2dc7dbee7c1a3834bd"
 INPUT = 416
 ROAD_INPUT = (640, 384)  # width, height
 SCENE_INPUT = (416, 256)  # the whole C4 view at about 60 % of the 416 square's work
 QUALITY_INPUT = 640
 CPU_THRESHOLD = .25
 ROAD_THRESHOLD = .40
-SCENE_THRESHOLD = .40
+SCENE_THRESHOLD = .55
 GPU_THRESHOLD = .35
 QUALITY_MODEL = MODEL.with_name("yolox_s.onnx")
 QUALITY_SHA256 = "c5c2d13e59ae883e6af3b45daea64af4833a4951c92d116ec270d9ddbe998063"
@@ -25,8 +28,7 @@ ROAD_RISE = .04    # rad a road user's feet may be above the horizon, for a road
 MEASURABLE = .035  # rad below the horizon from which the ground distance is good enough to size a box, about 35 m
 WIDTHS = {"person": (.15, 2.), "bicycle": (.2, 3.), "motorcycle": (.25, 3.5), "car": (.9, 7.), "truck": (1.2, 16.), "bus": (1.2, 16.)}
 SCOOTER = 1.       # m, a free-standing "car" narrower than this and taller than wide is a scooter from behind
-# Lit shop fronts reach .53 as a bus. Neon signs reach .73 as a signal, one with a readable lamp needs no more than the others.
-SCENE_STRONG = {"bus": .55, "truck": .55, "traffic light": .75}
+SCENE_STRONG = {"traffic light": .75}  # neon signs look like signals, one with a readable lamp needs no more than the others
 
 
 def decode(output, grids, strides, threshold=.5, *, include_signals=False):
@@ -242,7 +244,7 @@ def merge_detail_strip(boxes, viewport, transform, *, overhead=False):
 
 def model_spec(side):
   nano = (MODEL, MODEL_SHA256)
-  return {(256, 160): nano, INPUT: nano, SCENE_INPUT: nano, ROAD_INPUT: nano, QUALITY_INPUT: (QUALITY_MODEL, QUALITY_SHA256)}[side]
+  return {(256, 160): nano, INPUT: nano, SCENE_INPUT: (SCENE_MODEL, SCENE_SHA256), ROAD_INPUT: nano, QUALITY_INPUT: (QUALITY_MODEL, QUALITY_SHA256)}[side]
 
 
 def verified_model(side=INPUT):

@@ -9,6 +9,13 @@ Fixed intermediate shape metadata was removed. All trained weights are unchanged
 https://github.com/Megvii-BaseDetection/YOLOX/releases/download/0.1.1rc0/yolox_s.onnx
 SHA-256 c5c2d13e59ae883e6af3b45daea64af4833a4951c92d116ec270d9ddbe998063
 
+yolox_nano_tw.onnx
+SHA-256 31ca89dc28070fd313dba5ab26457db18e50c6a3fdcf5e2dc7dbee7c1a3834bd
+Modified from YOLOX-Nano: same network and outputs, trained further at 416x256 on
+8,287 Taiwan road pictures labelled by YOLOX-X and 3,001 COCO val2017 pictures.
+The road pictures are private and not part of this repository.
+COCO annotations: CC BY 4.0, https://cocodataset.org/#termsofuse
+
 The upstream project publishes the Apache License, Version 2.0, included in LICENSE.
 The network is trained on COCO and predicts 80 object categories. The viewer uses
 six road-user categories and traffic lights in its display pipeline.

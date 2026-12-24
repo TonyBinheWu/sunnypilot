@@ -103,9 +103,9 @@ def test_outer_wide_view_is_not_measured():
 
 
 @pytest.mark.parametrize('kind,score,color,kept', [
-  ('car', .45, 'unknown', True), ('bus', .5, 'unknown', False), ('bus', .6, 'unknown', True), ('car', .3, 'unknown', False),
-  ('traffic light', .45, 'red', True), ('traffic light', .7, 'unknown', False), ('traffic light', .8, 'unknown', True)])
-def test_scene_needs_more_certainty_for_buses_and_dark_signals(monkeypatch, kind, score, color, kept):
+  ('car', .6, 'unknown', True), ('car', .5, 'unknown', False), ('motorcycle', .6, 'unknown', True),
+  ('traffic light', .6, 'red', True), ('traffic light', .5, 'red', False), ('traffic light', .7, 'unknown', False), ('traffic light', .8, 'unknown', True)])
+def test_scene_needs_more_certainty_for_dark_signals(monkeypatch, kind, score, color, kept):
   from openpilot.selfdrive.ui.onroad import scene_signals
   monkeypatch.setattr(scene_signals, 'lamp_sample', lambda *_, **__: (color, .5))
   detector = yolo.YoloDetector.__new__(yolo.YoloDetector)
@@ -145,6 +145,12 @@ def test_scene_budget_accounts_for_backend_and_rejects_stale_samples(backend):
   assert not budget.available(usage, 3.7, 3.81)
   assert not budget.available(usage, 3.7, 6.)
   assert budget.available(usage, 6., 6.01)
+
+
+def test_scene_model_is_the_verified_taiwan_one():
+  assert yolo.model_spec(yolo.SCENE_INPUT) == (yolo.SCENE_MODEL, yolo.SCENE_SHA256)
+  assert yolo.model_spec(yolo.ROAD_INPUT)[0] == yolo.MODEL
+  assert len(yolo.verified_model(yolo.SCENE_INPUT)) > 3_000_000
 
 
 def test_yolox_preserves_unclipped_camera_boxes_and_letterbox_colour_order():

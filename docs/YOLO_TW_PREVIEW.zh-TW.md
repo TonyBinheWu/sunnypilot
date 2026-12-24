@@ -2,7 +2,7 @@
 
 C4 停車測試前，關閉點火、強制待機及 GPU 作業。在 eGPU 選單的「Chestnut 12V 插座」輸入原廠直供線所接插座的實際銘牌瓦數，滑動確認。換車前輸入 0 清除。此設定只供受保護的診斷與回放程序使用。180 W 銘牌對應整板 120 W 預算及 GPU 100 W PPT 請求。實際行車 ETCW 仍沿用驅動設定。
 
-車機的 sceneobjectd 保留原本的顯示開關和負載限制。C4 主辨識自 2026-12-24 起改用 YOLOX Nano 416×256，載入失敗時退回 EfficientDet。C3X 仍用 EfficientDet。CPU YOLOX 預覽條件見下方原生 3D 顯示預覽。EfficientDet 仍消耗本機算力，解析度與辨識結果可能改變。此次未修改 APP、網頁、FormosaLink、控制或車載網路。
+車機的 sceneobjectd 保留原本的顯示開關和負載限制。C4 主辨識自 2026-12-24 起改用以台灣道路畫面續訓的 YOLOX Nano 416×256，載入失敗時退回 EfficientDet。C3X 仍用 EfficientDet。CPU YOLOX 預覽條件見下方原生 3D 顯示預覽。EfficientDet 仍消耗本機算力，解析度與辨識結果可能改變。此次未修改 APP、網頁、FormosaLink、控制或車載網路。
 
 ## 從桌機執行
 
