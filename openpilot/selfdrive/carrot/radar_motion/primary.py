@@ -27,6 +27,13 @@ VISION_MATCH_FRESH_MAX_DPATH_M = 2.0
 VISION_MATCH_HELD_MAX_DPATH_M = 4.0
 VISION_MATCH_XSTD_SIGMA = 2.5
 VISION_MATCH_XSTD_MAX_M = 15.0
+# Some driving models publish a meaningless uncertainty (up to exp(11) = 59874 m) with a correct position. Taken at its
+# word, every radar return is equally likely and the guards against roadside returns are off. Then use usual values.
+VISION_IMPLAUSIBLE_XSTD_MIN_M = 30.0
+VISION_FALLBACK_XSTD_M = 1.5
+VISION_FALLBACK_XSTD_FRACTION = 0.15
+VISION_FALLBACK_YSTD_M = 1.0
+VISION_FALLBACK_VSTD_MPS = 0.8
 VISION_RADAR_MAX_DISTANCE_ERROR_M = 15.0
 VISION_RADAR_FAR_MIN_SEED_PROB = 0.90
 VISION_RADAR_FAR_MIN_HOLD_PROB = VISION_LEAD_MIN_PROB
@@ -106,6 +113,10 @@ STATIONARY_MOVING_CORNER_MIN_HISTORY_S = 0.50
 STATIONARY_MOVING_VISION_MIN_SPEED_DELTA_MPS = 6.0
 STATIONARY_MOVING_VISION_MAX_SPEED_ERROR_MPS = 2.5
 STATIONARY_MOVING_VISION_MAX_YREL_ERROR_M = 1.25
+# While vision contradicts a slow front return, a lead creeping in a queue counts as moving too.
+STATIONARY_MOVING_VISION_QUEUE_MIN_VLEAD_MPS = 2.0
+# Such a lead rules out only returns beside the path. What stands in the path keeps its own judgement.
+STATIONARY_MOVING_VISION_QUEUE_MIN_DPATH_M = 1.2
 STATIONARY_TURN_FRONT_MIN_ABS_YAW_RATE_RAD_S = 0.02
 STATIONARY_TURN_FRONT_FAST_VISION_SPEED_DELTA_MPS = 6.0
 STATIONARY_TURN_FRONT_FAST_VISION_MAX_YREL_ERROR_M = 1.25
@@ -796,14 +807,21 @@ def vision_lead_from_model(model: Any) -> VisionLead | None:
   d_rel = _first(lead.x) - RADAR_TO_CAMERA_M
   if d_rel <= 0.5:
     return None
+  x_std = _first(getattr(lead, "xStd", ()), 1.0)
+  y_std = _first(getattr(lead, "yStd", ()), 1.0)
+  v_std = _first(getattr(lead, "vStd", ()), 1.0)
+  if x_std > max(VISION_IMPLAUSIBLE_XSTD_MIN_M, d_rel):
+    x_std = VISION_FALLBACK_XSTD_M + VISION_FALLBACK_XSTD_FRACTION * d_rel
+    y_std = min(y_std, VISION_FALLBACK_YSTD_M)
+    v_std = min(v_std, VISION_FALLBACK_VSTD_MPS)
   return VisionLead(
     probability=_finite(getattr(lead, "prob", 0.0)),
     d_rel=d_rel,
     y_rel=-_first(lead.y),
     velocity=_first(lead.v),
-    x_std=_first(getattr(lead, "xStd", ()), 1.0),
-    y_std=_first(getattr(lead, "yStd", ()), 1.0),
-    v_std=_first(getattr(lead, "vStd", ()), 1.0),
+    x_std=x_std,
+    y_std=y_std,
+    v_std=v_std,
     acceleration=_first(getattr(lead, "a", ()), 0.0),
   )
 
@@ -1912,7 +1930,10 @@ class VisionRadarMatcher:
       and (not point.source.startswith("corner") or self._corner_motion_consistent(point, time_s))
       and 0.5 < point.d_rel < 180.0
       and (point.source in PRIMARY_RADAR_SOURCES or point.source.startswith("corner"))
-      and point.v_lead > STATIONARY_MAX_ABS_VLEAD_MPS
+      and point.v_lead > (
+        STATIONARY_MOVING_VISION_QUEUE_MIN_VLEAD_MPS if low_speed_conflicts
+        else STATIONARY_MAX_ABS_VLEAD_MPS
+      )
       and abs(point.v_lead - vision.velocity)
       <= STATIONARY_MOVING_VISION_MAX_SPEED_ERROR_MPS
       and abs(point.d_rel - vision.d_rel) <= VISION_RADAR_MAX_DISTANCE_ERROR_M
@@ -1949,9 +1970,15 @@ class VisionRadarMatcher:
       or time_s - item.since_s >= STATIONARY_MOVING_CORNER_CONFIRMATION_S
       for item in evidence.values()
     )
+    queue_support_only = all(point.v_lead <= STATIONARY_MAX_ABS_VLEAD_MPS for point in moving_support)
     return near_velocity_conflicts | {
       self._identity(point) for point in stationary_fronts
       if self._identity(point) not in independently_supported
+      and (
+        not queue_support_only
+        or abs(project_to_model_path(path, point.d_rel, point.y_rel).d_path)
+        >= STATIONARY_MOVING_VISION_QUEUE_MIN_DPATH_M
+      )
       and (
         abs(point.v_lead - vision.velocity) > STATIONARY_MOVING_VISION_MIN_SPEED_DELTA_MPS
         or (self._identity(point) in low_speed_conflicts and continuous_moving_support)

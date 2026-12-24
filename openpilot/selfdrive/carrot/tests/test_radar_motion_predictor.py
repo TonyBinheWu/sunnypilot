@@ -3491,6 +3491,45 @@ def test_low_speed_moving_lead_does_not_seed_a_close_stationary_reflection(mode:
       assert controller.primary_matcher._stationary_pending_identity != ("frontRadar", 43)
 
 
+@pytest.mark.parametrize("model_std", ((1.2, 0.4), (59874.0, 53.0)))
+@pytest.mark.parametrize("lead_speed", (2.6, 3.8, 5.0))
+def test_roadside_post_does_not_replace_the_slow_lead(model_std: tuple[float, float], lead_speed: float) -> None:
+  """Recorded on an EV6: delineators 2 m beside the lane at 9 m, the car ahead at 16 m, 20 km/h."""
+  controller = DPathRadarController(enable_radar_tracks=1, prefer_corner_radar=True)
+  v_ego = lead_speed + 1.5
+  for index in range(50):
+    time_s = index * 0.05
+    lead = 17.5 - 1.5 * time_s
+    points = [Point(48, lead, 0.0, v_rel=-1.5, trackState=2)]
+    if index >= 20:
+      points.append(Point(47, 11.0 - v_ego * (time_s - 1.0), -2.0, v_rel=-v_ego, trackState=2))
+    model = model_with_lead(lead, -1.0, lead_speed, probability=0.999)
+    model.leadsV3[0].xStd, model.leadsV3[0].vStd = (model_std[0],), (model_std[1],)
+    output = controller.update(time_s=time_s, v_ego=v_ego, radar_points=points, model=model)
+    if index >= 10:
+      assert output.lead_one is not None and output.lead_one["radarTrackId"] == 48
+
+
+def test_stopped_car_in_the_path_is_kept_with_a_meaningless_model_uncertainty() -> None:
+  controller = DPathRadarController(enable_radar_tracks=1, prefer_corner_radar=True)
+  for index in range(60):
+    time_s = index * 0.05
+    distance = 25.0 - 5.0 * time_s
+    model = model_with_lead(distance, 0.0, 0.3, probability=0.99)
+    model.leadsV3[0].xStd, model.leadsV3[0].vStd = (59874.0,), (53.0,)
+    output = controller.update(time_s=time_s, v_ego=5.0, radar_points=[Point(50, distance, 0.1, v_rel=-5.0, trackState=2)], model=model)
+    if index >= 20:
+      assert output.lead_one is not None and output.lead_one["radarTrackId"] == 50
+
+
+def test_only_implausible_model_uncertainty_is_replaced() -> None:
+  model = model_with_lead(20.0, 0.0, 5.0, probability=0.9)
+  model.leadsV3[0].xStd, model.leadsV3[0].vStd = (12.0,), (3.0,)
+  assert (vision_lead_from_model(model).x_std, vision_lead_from_model(model).v_std) == (12.0, 3.0)
+  model.leadsV3[0].xStd = (59874.0,)
+  assert (vision_lead_from_model(model).x_std, vision_lead_from_model(model).v_std) == pytest.approx((4.5, 0.8))
+
+
 def test_stationary_front_rejects_offset_moving_vision_median_reflection() -> None:
   matcher = VisionRadarMatcher()
   for index in range(8):
