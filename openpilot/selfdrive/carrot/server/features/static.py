@@ -315,9 +315,11 @@ async def handle_index(request: web.Request) -> web.Response:
 
 
 async def handle_cockpit(request: web.Request) -> web.Response:
+  # The Android app only opens /cockpit. The earlier cockpit stays available from the settings of the new one.
+  name = "cockpit.html" if request.query.get("classic") == "1" else "cab.html"
   try:
     def load():
-      with open(os.path.join(WEB_DIR, "cockpit.html"), encoding="utf-8") as source:
+      with open(os.path.join(WEB_DIR, name), encoding="utf-8") as source:
         return _rewrite_index_asset_urls(source.read(), WEB_DIR)
     html = await asyncio.to_thread(load)
   except (OSError, UnicodeError):

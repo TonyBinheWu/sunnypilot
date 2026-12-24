@@ -1,0 +1,7 @@
+/* The navigation page inside the search sheet of /cockpit. */
+:root{color-scheme:light}:root.cockpit-night{color-scheme:dark}
+html,body,main,.layout,body .layout>section:nth-child(2){background:#f9fbfc!important}html.cockpit-night,html.cockpit-night :is(body,main,.layout),html.cockpit-night .layout>section:nth-child(2){background:#0b1117!important}
+header,.layout>section:first-child{display:none!important}main{padding:0;max-width:none}html,body,main,.layout{height:100%;min-height:0}.layout{display:block}
+body .layout>section:nth-child(2){display:block;position:fixed;inset:0!important;max-height:none;overflow:auto;border:0!important;border-radius:0;box-shadow:none;color:#0e1a24;padding:6px calc(28*var(--u,1px)) 16px!important}
+html.cockpit-night .layout>section:nth-child(2){color:#fff!important}#searchTitle{display:none}
+#navKeyboard{background:transparent!important;border-color:transparent!important}

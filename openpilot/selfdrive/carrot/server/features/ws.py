@@ -104,6 +104,20 @@ def _cockpit_translations():
   return load_translations(TRANSLATIONS_DIR.joinpath('app_zh-CHT.po'))[0]
 
 
+def _scene_light(state, sm, now):
+  """Day or night as on the device's own screen, else from the same camera. None without either."""
+  from openpilot.common.forced_offroad import fresh
+  from openpilot.selfdrive.ui.onroad.scene_light import SceneLight, read_light
+  shown = read_light(now)
+  if shown is not None:
+    return shown
+  if 'wideRoadCameraState' not in sm.valid or not fresh(sm, 'wideRoadCameraState', 2, now):
+    return None
+  light = state.setdefault('scene_light', SceneLight())
+  light.update(1, now, max(100. - sm['wideRoadCameraState'].exposureValPercent, 0.), 0.)
+  return {'night': light.night, 'tunnel': False}
+
+
 def _scene_status(state):
   from openpilot.cereal import messaging
   from openpilot.common.forced_offroad import fresh
@@ -114,7 +128,7 @@ def _scene_status(state):
   from openpilot.selfdrive.ui.vehicle_headings import Headings, radar_targets
 
   if 'scene_sm' not in state:
-    state['scene_sm'] = messaging.SubMaster([*SERVICES, 'radarState'])
+    state['scene_sm'] = messaging.SubMaster([*SERVICES, 'radarState', 'wideRoadCameraState'])
   sm = state['scene_sm']
   sm.update(0)
   now = time.monotonic()
@@ -132,6 +146,7 @@ def _scene_status(state):
   if 'radar_classes' not in state:
     state['radar_classes'] = RadarClasses()
   display['sceneObjects'], display['radarSceneObjects'] = state['radar_classes'].resolve(sm, rows, stamp, now)
+  display['light'] = _scene_light(state, sm, now)
   display['corners'] = display['headings'] = ()
   display['parkingSectors'] = ()
   if (fresh(sm, 'liveTracks', .35, now) and fresh(sm, 'carState', .5, now) and

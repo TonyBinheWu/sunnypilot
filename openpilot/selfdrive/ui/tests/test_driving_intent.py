@@ -303,6 +303,7 @@ def test_corner_geometry_and_cockpit_use_the_same_observations(sm, monkeypatch):
   assert status['parkingSectors'] == ('left',)
   assert all(len(row) == 4 and row[3].split(':')[0] in ('corner180', 'corner235', 'corner430', 'frontRadar') for row in status['headings'])
   assert status['reason'] == '正加速回到巡航上限'
+  assert status['light'] is None  # neither the device's screen nor its camera tells
   tracks.errors.canError = True
   assert not ws._scene_status({'scene_sm': sm})['corners']
   assert not ws._scene_status({'scene_sm': sm})['parkingSectors']

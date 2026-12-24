@@ -570,6 +570,8 @@ class RealityScene:
     eco = getattr(state, "device_scene_eco", False)
     self.light.update(state.started_frame, now, getattr(state, "light_sensor", -1), sm["carState"].vEgo if car_ok else 0.,
                       self.world.tunnel if self.show_world and not model_only else None, self.world.located)
+    if not model_only:
+      self.light.share(now)
     night = self.light.night
     if self.show_world and not model_only:
       self.world.update(now, self.world_camera(rect, self.rendered_setback), sm["modelV2"] if model_ok else None,

@@ -9,6 +9,13 @@
       "hash": "d2cd6e319421cf9dc88eece4b2990936dfa2d1842d903e4a2d67a60a37a9c868"
     },
     {
+      "id": "app.cab",
+      "kind": "bundle",
+      "source": "src/entries/cab.js",
+      "path": "js/generated/cab.js",
+      "hash": "e9a76d220b65f84af79aeb6133bd9c4859db2e27778c9e2aaca472cee1cc24fd"
+    },
+    {
       "id": "navigation.offline",
       "kind": "bundle",
       "source": "src/entries/offline_map.js",
@@ -20,7 +27,7 @@
       "kind": "bundle",
       "source": "src/entries/intersection.js",
       "path": "js/generated/intersection.js",
-      "hash": "506f16b45abe4c7dfae43784722121465accb23f98b70394997bd0f6698b4a61"
+      "hash": "51e4b89650d1caa0b1204e123df0920e6866133b8c13a7f64192be3b296ba975"
     },
     {
       "id": "tools.lane-mapping",
@@ -48,7 +55,7 @@
       "kind": "bundle",
       "source": "src/entries/drive.js",
       "path": "js/generated/drive.js",
-      "hash": "c97874906eee933a15aa2d8e8d745a624d2f08ca2d094860e446e3ca84ee692f"
+      "hash": "f506c7bbf08907dc5c3efe05bd727ee6decef7e8e99fd71e50533c2308c8ebe1"
     },
     {
       "id": "replay.runtime",

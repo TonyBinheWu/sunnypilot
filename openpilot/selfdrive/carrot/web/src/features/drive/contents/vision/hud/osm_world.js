@@ -7,7 +7,7 @@ import Pbf from 'pbf';
 
 const ZOOM=14,TILES=1<<ZOOM,RAD=Math.PI/180,DEGREE=111319.49,CIRCUMFERENCE=40075016.686;
 export const WORLD_RADIUS=230;
-const REBUILD=60,SPACING=14,OVERLAP=1.5,LANE=3.2,CURB=.38,MAX_AGE=2.5;
+const REBUILD=60,SPACING=14,OVERLAP=1.5,LANE=3.2,CURB=.38,MAX_AGE=2.5,LOST=900000;
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 const turn=a=>Math.atan2(Math.sin(a),Math.cos(a));
 
@@ -38,9 +38,9 @@ function area(ring){
   for(let i=0,j=ring.length-2;i<ring.length;j=i,i+=2)sum+=(ring[j]-ring[i])*(ring[i+1]+ring[j+1]);
   return sum/2;
 }
-/** One tile, in world tile units. Names, addresses and points of interest are never decoded. */
-export function decodeTile(bytes,tileX,tileY){
-  const tile=new VectorTile(new Pbf(bytes)),roads=[],areas=[],buildings=[];
+/** One tile, in world tile units. Street names only on request, addresses and points of interest never. */
+export function decodeTile(bytes,tileX,tileY,{names=false}={}){
+  const tile=new VectorTile(new Pbf(bytes)),roads=[],areas=[],buildings=[],labels=[];
   const each=(name,use)=>{
     const layer=tile.layers[name];
     for(let i=0;i<(layer?.length||0);i++){
@@ -78,8 +78,13 @@ export function decodeTile(bytes,tileX,tileY){
     if(!half||p.kind==='subway')return;
     for(const line of read())if(line.length>=4)roads.push({line,box:bounds(line),half,rail,order:(rail?0:ROADS[p.kind][3])+(p.bridge?20:0)});
   });
+  if(names)each('street_labels',(p,read)=>{
+    const rank=ROADS[p.kind]?.[3]||0;
+    if(typeof p.name!=='string'||!p.name||rank<4)return;
+    for(const line of read())if(line.length>=4){const m=(line.length>>2)*2;labels.push({name:p.name.slice(0,40),x:line[m],y:line[m+1],rank});}
+  });
   roads.sort((a,b)=>a.order-b.order);
-  return {roads,areas,buildings};
+  return {roads,areas,buildings,labels};
 }
 
 /** Centre line with mitred edges. Points are [north, east] metres. */
@@ -113,7 +118,7 @@ function storeys(box,size){
 }
 
 /** Everything within the radius as two vertex lists. Coordinates are metres north and east of the centre. */
-export function buildWorld(tiles,lat,lon,palette,{radius=WORLD_RADIUS,withBuildings=true}={}){
+export function buildWorld(tiles,lat,lon,palette,{radius=WORLD_RADIUS,withBuildings=true,storey=3.1}={}){
   const [cx,cy]=tilePosition(lat,lon),metres=CIRCUMFERENCE*Math.cos(lat*RAD)/TILES,reach=radius/metres;
   const near=box=>box[0]<=cx+reach&&box[2]>=cx-reach&&box[1]<=cy+reach&&box[3]>=cy-reach;
   const at=(ring,i)=>[(cy-ring[i+1])*metres,(ring[i]-cx)*metres];
@@ -165,7 +170,7 @@ export function buildWorld(tiles,lat,lon,palette,{radius=WORLD_RADIUS,withBuildi
     if(!near(building.box)||!once('b',building.box))continue;
     const size=building.size*metres*metres;
     if(size<12)continue;
-    const points=flatten(building),height=storeys(building.box,size)*3.1;
+    const points=flatten(building),height=storeys(building.box,size)*storey;
     for(const face of corners(building).triangles)for(const i of face){
       solid.push(points[i][0],points[i][1],height);normals.push(0,0,1);solidColors.push(...roof);
     }
@@ -222,10 +227,10 @@ export function roadShift(lines,north,east,heading,lanes=null){
 /** Moves with the car between fixes and eases onto each new one. Metres north and east of the first fix. */
 export class WorldPose{
   constructor(){this.clear();}
-  clear(){this.origin=this.fix=this.view=null;this.at=0;}
+  clear(){this.origin=this.fix=this.view=this.lost=null;this.at=0;}
   local(lat,lon){return [(lat-this.origin[0])*DEGREE,(lon-this.origin[1])*DEGREE*Math.cos(this.origin[0]*RAD)];}
   accept(pose,now){
-    if(!pose||![pose.lat,pose.lon,pose.heading,pose.speed,pose.age].every(Number.isFinite)){this.fix=null;return;}
+    if(!pose||![pose.lat,pose.lon,pose.heading,pose.speed,pose.age].every(Number.isFinite)){if(!this.keep)this.fix=null;return;}
     if(!this.origin||Math.abs(pose.lat-this.origin[0])>.2||Math.abs(pose.lon-this.origin[1])>.2){this.origin=[pose.lat,pose.lon];this.view=null;}
     const [north,east]=this.local(pose.lat,pose.lon);
     this.fix={north,east,heading:pose.heading,speed:pose.speed,yaw:Number.isFinite(pose.yawRate)?pose.yawRate:0,time:now-pose.age*1000,lat:pose.lat,lon:pose.lon};
@@ -234,9 +239,17 @@ export class WorldPose{
     const heading=p.heading+(turning?fix.yaw*seconds:0),middle=(p.heading+heading)/2,d=fix.speed*seconds;
     return {north:p.north+Math.cos(middle)*d,east:p.east+Math.sin(middle)*d,heading};
   }
-  step(now){
+  /** coast: speed in m/s and turn rate to the right in rad/s, to go on for a while without a position, as in a tunnel. */
+  step(now,coast=null){
     const fix=this.fix,age=fix?(now-fix.time)/1000:Infinity;
-    if(!(age>=0&&age<=MAX_AGE)){this.view=null;return null;}
+    if(!(age>=0&&age<=MAX_AGE)){
+      if(!this.view||!coast||!Number.isFinite(coast.speed)||!Number.isFinite(coast.yaw)){this.view=null;return null;}
+      this.lost??=now;
+      if(now-this.lost>LOST){this.view=null;return null;}
+      this.view=WorldPose.ahead(this.view,coast,clamp((now-this.at)/1000,0,.2),true);this.at=now;
+      return this.view;
+    }
+    this.lost=null;
     // The heading is already the one of the moment it was sent, only the position is as old as the fix.
     const want=WorldPose.ahead(fix,fix,age,false),dt=clamp((now-this.at)/1000,0,.2);
     this.at=now;
@@ -263,9 +276,11 @@ export function worldPalette(palette,night){
     wall:rgb(mix(palette.verge,night?'#8fa3b8':'#e8e4da',night ? .22 : .5)),roof:rgb(mix(palette.verge,night?'#a9bccd':'#ffffff',night ? .3 : .6))};
 }
 
-export function createOsmWorld(target){
+/** coast(): our own speed and turn rate, keeps the map going without a position. colors(night): own palette for buildWorld. */
+export function createOsmWorld(target,{radius:reachOf=WORLD_RADIUS,rebuild=REBUILD,haze=[45,205],names=false,coast=null,colors:paint=null,storey=3.1}={}){
   const pose=new WorldPose(),tiles=new Map(),scene=new T.Scene(),world=new T.Group(),map=new T.Group();
   let next=0,busy=false,built=null,buildKey='',shift=0,shiftAt=0,reveal=0,revealAt=0,closed=false,generation=0;
+  pose.keep=!!coast;
   scene.background=new T.Color();scene.fog=new T.Fog(0,33,108);
   scene.add(new T.HemisphereLight('#ffffff','#8d8f94',1.9));
   const sun=new T.DirectionalLight('#fff6e8',1.5);sun.position.set(-40,-60,90);scene.add(sun);
@@ -298,14 +313,14 @@ export function createOsmWorld(target){
     tiles.set(key,fresh);
     target.fetch('/api/navigation/scene/tiles/'+key+'.pbf').then(async response=>{
       if(!response.ok)throw Error();
-      fresh.data=decodeTile(new Uint8Array(await response.arrayBuffer()),x,y);
+      fresh.data=decodeTile(new Uint8Array(await response.arrayBuffer()),x,y,{names});
     }).catch(()=>{fresh.retry=(target.performance?.now?.()??Date.now())+20000;}).finally(()=>{fresh.loading=false;});
     return fresh;
   }
   function attribute(geometry,name,values){geometry.setAttribute(name,new T.BufferAttribute(values,3));}
   function build(now,palette,night,low){
-    const {lat,lon}=pose.fix,radius=low?180:WORLD_RADIUS;
-    const [px,py]=tilePosition(lat,lon),reach=(radius+REBUILD)/(CIRCUMFERENCE*Math.cos(lat*RAD)/TILES),ready=[],keys=[];
+    const {lat,lon}=pose.fix,radius=low?Math.min(180,reachOf):reachOf;
+    const [px,py]=tilePosition(lat,lon),reach=(radius+rebuild)/(CIRCUMFERENCE*Math.cos(lat*RAD)/TILES),ready=[],keys=[];
     for(let x=Math.floor(px-reach);x<=Math.floor(px+reach);x++)for(let y=Math.floor(py-reach);y<=Math.floor(py+reach);y++){
       const entry=request(x,y,now);entry.used=now;
       if(entry.data){ready.push(entry.data);keys.push(x+'/'+y);}
@@ -313,17 +328,19 @@ export function createOsmWorld(target){
     for(const [key,entry] of tiles)if(tiles.size>9&&entry.used<now&&!entry.loading)tiles.delete(key);
     if(!ready.length)return;
     const key=[keys.join(),palette.sky,palette.road,palette.verge,night,low].join('|');
-    if(built&&key===buildKey&&Math.hypot((lat-built.lat)*DEGREE,(lon-built.lon)*DEGREE*Math.cos(lat*RAD))<REBUILD)return;
-    const colors=worldPalette(palette,night),data=buildWorld(ready,lat,lon,colors,{radius});
+    if(built&&key===buildKey&&Math.hypot((lat-built.lat)*DEGREE,(lon-built.lon)*DEGREE*Math.cos(lat*RAD))<rebuild)return;
+    const colors=paint?paint(night):worldPalette(palette,night),data=buildWorld(ready,lat,lon,colors,{radius,storey});
     drop(flat);drop(solid);
     attribute(flat.geometry,'position',data.flat);attribute(flat.geometry,'color',data.flatColors);flat.visible=data.flat.length>0;
     attribute(solid.geometry,'position',data.solid);attribute(solid.geometry,'normal',data.normals);attribute(solid.geometry,'color',data.solidColors);solid.visible=data.solid.length>0;
     ground.material.color.set(colors.ground);
-    built={lat,lon,lines:data.lines,triangles:(data.flat.length+data.solid.length)/9};buildKey=key;
+    const labels=[],metres=CIRCUMFERENCE*Math.cos(lat*RAD)/TILES;
+    if(names)for(const tile of ready)for(const {name,x,y,rank} of tile.labels)labels.push({name,rank,at:[(py-y)*metres,(x-px)*metres]});
+    built={lat,lon,lines:data.lines,labels,triangles:(data.flat.length+data.solid.length)/9};buildKey=key;
   }
   /** Where the car is now. False: there is nothing trustworthy to draw. */
   function place(now,model){
-    const view=pose.step(now);
+    const view=pose.step(now,coast?.()??null);
     if(!view||!built){reveal=0;revealAt=now;return false;}
     const [north,east]=pose.local(built.lat,built.lon),n=view.north-north,e=view.east-east,s=Math.sin(view.heading),c=Math.cos(view.heading);
     if(model!==undefined){
@@ -334,10 +351,16 @@ export function createOsmWorld(target){
     map.position.set(-(n*c+e*s),-(e*c-n*s)+shift,0);
     map.updateMatrix();
     reveal=Math.min(1,reveal+clamp((now-revealAt)/1000,0,.2)/1.2);revealAt=now;
-    scene.fog.near=33+12*reveal;scene.fog.far=108+97*reveal;
+    scene.fog.near=haze[0]*(.73+.27*reveal);scene.fog.far=haze[1]*(.53+.47*reveal);
     return true;
   }
-  return {scene,place,
+  return {scene,place,map,
+    get built(){return built;},
+    /** Metres north and east on the map as it is built now. */
+    local(lat,lon){return built&&[(lat-built.lat)*DEGREE,(lon-built.lon)*DEGREE*Math.cos(built.lat*RAD)];},
+    /** Our place on it. */
+    get here(){const v=pose.view;if(!v||!built)return null;const [n,e]=pose.local(built.lat,built.lon);return [v.north-n,v.east-e,v.heading];},
+    get coasting(){return pose.lost!==null&&!!pose.view;},
     update(now,{model=null,palette,night=false,low=false}){
       void poll(now);
       if(pose.fix)build(now,palette,night,low);

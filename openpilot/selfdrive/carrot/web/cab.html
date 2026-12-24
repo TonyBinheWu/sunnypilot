@@ -1,0 +1,49 @@
+<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Formosa 座艙</title><link rel="stylesheet" href="/css/cab.css">
+<script src="/js/realtime/compact_connection.js" defer></script><script src="/js/realtime/vision_compact.js" defer></script><script src="/js/generated/cab.js" defer></script></head>
+<body class="night" data-panel="map">
+<div id="cab">
+<section id="mapPane" aria-label="地圖"></section>
+<section id="scenePane" aria-label="駕駛視覺" hidden></section>
+<section id="cameraPane" aria-label="鏡頭" hidden><img id="cameraImage" alt="車機鏡頭即時影像" hidden><p id="cameraNotice" role="status"></p>
+<div class="cab-segments" id="cameraChoice" role="group" aria-label="影像來源"><button type="button" data-camera="road">前方</button><button type="button" data-camera="wide">廣角</button><button type="button" data-camera="device">車機畫面</button></div></section>
+<p id="mapNotice" role="status"></p>
+<div class="cab-stage">
+<div class="cab-top">
+<button type="button" id="turn" aria-label="導航與目的地"><svg viewBox="0 0 24 24" aria-hidden="true" id="turnIcon"></svg><span><b id="turnDistance"></b><span id="turnText">要去哪裡？</span></span></button>
+<div id="message" role="status" hidden></div>
+<div class="cab-corner"><button type="button" id="link" aria-label="車機連線"><i></i><span id="linkText">連線中</span></button>
+<div id="mapTools" role="group" aria-label="地圖工具"><button type="button" id="zoomIn" aria-label="放大">＋</button><button type="button" id="zoomOut" aria-label="縮小">－</button><button type="button" id="recentre" aria-label="回到目前位置"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 7 17-7-4-7 4Z"/></svg></button></div></div>
+</div>
+<div class="cab-bottom">
+<div id="drive" aria-label="車速"><div class="cab-limits"><span id="limit" aria-label="道路速限" hidden></span><span class="cab-set"><small id="setLabel">未啟用</small><b id="setSpeed">—</b></span></div><div class="cab-speed"><b id="speed">—</b><small>km/h</small><span id="gear"></span></div></div>
+<nav id="dock" aria-label="主要功能">
+<button type="button" data-open="map" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6 9 3l6 3 6-3v15l-6 3-6-3-6 3ZM9 3v15m6-12v15"/></svg>地圖</button>
+<button type="button" data-open="scene"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 21 10 4m7 17L14 4m-2 1v3m0 3v3m0 3v3"/></svg>駕駛視覺</button>
+<button type="button" data-open="camera"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 7h13v11H2Zm13 4 7-4v11l-7-4"/></svg>鏡頭</button>
+<button type="button" data-open="music"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V6l11-3v12M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0Zm11-3a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z"/></svg>音樂</button>
+<button type="button" data-open="settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9m4 0h3M4 17h3m4 0h9M15 5v4M9 15v4"/></svg>設定</button>
+</nav>
+<div id="trip" hidden><span><b id="tripArrival"></b><small>抵達</small></span><span><b id="tripTime"></b><small id="tripDistance"></small></span></div>
+</div>
+</div>
+<section id="sheet" aria-label="功能面板" hidden><header><h2 id="sheetTitle"></h2><button type="button" id="sheetClose" aria-label="關閉">關閉</button></header>
+<div id="searchPanel" hidden></div>
+<div id="musicPanel" hidden></div>
+<div id="settingsPanel" hidden>
+<div class="cab-segments" id="settingsTabs" role="tablist" aria-label="設定分類"><button type="button" role="tab" data-tab="device">車機</button><button type="button" role="tab" data-tab="cab">座艙</button><button type="button" role="tab" data-tab="car">車況</button><button type="button" role="tab" data-tab="all">全部設定</button></div>
+<div data-page="device"><div class="cab-device"><img id="deviceImage" alt="車機目前的畫面" hidden><p id="deviceNotice" role="status">車機畫面在行駛時顯示</p></div>
+<h3>車機顯示</h3><div class="cab-segments" id="deviceView" role="group" aria-label="車機顯示"><button type="button" data-view="0">動態 3D</button><button type="button" data-view="1">攝影機</button><button type="button" data-view="2">模型感知</button></div><p id="deviceStatus" role="status">點一下切換，車機幾秒內更新</p>
+<h3>GPU 圖示大小</h3><div id="gpuIcon"></div></div>
+<div data-page="cab" hidden>
+<div class="cab-row"><span>日夜配色<small id="lightSource">跟隨車機的環境亮度</small></span><div class="cab-segments" id="appearance" role="group" aria-label="日夜配色"><button type="button" data-value="device">跟車機</button><button type="button" data-value="light">白天</button><button type="button" data-value="dark">夜晚</button></div></div>
+<div class="cab-row"><span>警示同步<small>車機的接手與注意提示同時顯示在這裡</small></span><div class="cab-segments" id="alerts" role="group" aria-label="警示同步"><button type="button" data-value="on">開</button><button type="button" data-value="off">關</button></div></div>
+<div class="cab-row"><span>文字大小</span><div class="cab-segments" id="textSize" role="group" aria-label="文字大小"><button type="button" data-value="90">小</button><button type="button" data-value="100">標準</button><button type="button" data-value="120">大</button><button type="button" data-value="140">特大</button></div></div>
+<div class="cab-row"><span>邊緣留白<small>畫面被車上螢幕切到時加大</small></span><div class="cab-segments" id="edge" role="group" aria-label="邊緣留白"><button type="button" data-value="0">無</button><button type="button" data-value="2">2%</button><button type="button" data-value="4">4%</button><button type="button" data-value="7">7%</button></div></div>
+<div class="cab-row"><span>可用畫面</span><b id="screenSize"></b></div>
+<div class="cab-row"><span>舊版座艙<small>Live View、車燈環視與駐車模型</small></span><button type="button" id="classic">開啟</button></div>
+</div>
+<div data-page="car" hidden><div id="carFacts" class="cab-facts"></div><p id="carNote" role="status"></p><div class="cab-row"><span>關閉車機<small id="powerNote">停妥並排入 P 檔後可用</small></span><button type="button" id="powerOff" disabled>關機</button></div></div>
+<div data-page="all" hidden></div>
+</div></section>
+<div id="alert" role="alert" hidden><b></b><span></span></div>
+</div></body></html>

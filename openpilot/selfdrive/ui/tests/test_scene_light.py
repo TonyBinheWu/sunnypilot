@@ -81,6 +81,20 @@ def test_tunnel_at_night_ends_where_the_map_says():
   assert not long.run(9.).inside  # back on the map, away from any tunnel
 
 
+def test_the_cockpit_app_follows_what_the_device_shows(tmp_path):
+  from openpilot.selfdrive.ui.onroad.scene_light import read_light
+  path, scene = tmp_path / 'light.json', Drive(NIGHT, on_map=False).run(1.)
+  assert read_light(5., path) is None
+  scene.share(5., path)
+  assert read_light(5.5, path) == {'night': True, 'tunnel': False}
+  assert read_light(9., path) is None  # the device shows something else now
+  scene.inside = True
+  scene.share(5.6, path)               # a change does not wait
+  assert read_light(5.7, path) == {'night': True, 'tunnel': True}
+  path.write_text('[')
+  assert read_light(5.7, path) is None
+
+
 def camera(points):
   scale = 740 / (points[..., 1] + 9.5)
   return np.stack((435 + points[..., 0] * scale, 118 + (4 - points[..., 2]) * scale), axis=-1)

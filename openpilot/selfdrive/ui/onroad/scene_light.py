@@ -1,5 +1,8 @@
 """Day, night and tunnels for the device's 3D scene, from the light the camera sees and the installed map. Display only."""
+import json
 from math import inf
+import os
+from pathlib import Path
 
 DARK, BRIGHT = 8., 3.     # % of the longest exposure. Between them the colours stay as they are.
 HOLD = 2.5                # s before a change of light counts, a bridge or a tree is shorter
@@ -11,6 +14,8 @@ MISSED = 25.              # m past an entrance without darkness: the car took an
 LOST = 3.                 # s an entrance ahead is kept without a position, reception ends in front of it
 AWAY = 4.                 # s on the map away from any tunnel
 LONGEST = 1200.           # s
+SHARED = Path('/dev/shm/carrot-scene-light.json')  # what the device's own screen shows, for the cockpit app
+SHARED_AGE = 3.           # s
 
 
 def ease(value, target, dt, seconds):
@@ -19,8 +24,20 @@ def ease(value, target, dt, seconds):
   return value + (target - value) * min(1., dt / seconds)
 
 
+def read_light(now, path=SHARED):
+  """{'night', 'tunnel'} as on the device's screen, None while that does not show the 3D view."""
+  try:
+    value = json.loads(path.read_bytes())
+    if 0 <= now - value['time'] < SHARED_AGE:
+      return {key: value[key] is True for key in ('night', 'tunnel')}
+  except (OSError, ValueError, KeyError, TypeError):
+    pass
+  return None
+
+
 class SceneLight:
   def __init__(self):
+    self.shared, self.shared_at = None, -inf
     self.session = None
     self.value = 1.       # 0 day, 1 night
     self.travel = 0.      # m, moves the lamps
@@ -35,6 +52,18 @@ class SceneLight:
     self.start = self.end = None  # m ahead of the car
     self.sure = self.missed = False
     self.gloom = self.light = self.away = self.seen = self.entered = None
+
+  def share(self, now, path=SHARED):
+    state = {'night': self.night, 'tunnel': self.inside}
+    if state == self.shared and 0 <= now - self.shared_at < 1:
+      return
+    self.shared, self.shared_at = state, now
+    try:
+      temporary = path.with_suffix('.tmp')
+      temporary.write_text(json.dumps({**state, 'time': now}))
+      os.replace(temporary, path)
+    except OSError:
+      pass  # display only
 
   @property
   def night(self):

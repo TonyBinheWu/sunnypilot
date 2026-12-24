@@ -1,4 +1,5 @@
 import asyncio
+from types import SimpleNamespace
 
 import pytest
 from aiohttp import web
@@ -8,15 +9,16 @@ from openpilot.selfdrive.carrot.server.features import static
 from openpilot.selfdrive.carrot.server.services.static_assets import create_static_cache_middleware
 
 
-def test_cockpit_page_is_uncached_and_fingerprints_assets(tmp_path, monkeypatch):
+@pytest.mark.parametrize('name,query', [('cab.html', {}), ('cockpit.html', {'classic': '1'})])
+def test_cockpit_page_is_uncached_and_fingerprints_assets(tmp_path, monkeypatch, name, query):
   (tmp_path / 'css').mkdir()
   (tmp_path / 'js').mkdir()
   (tmp_path / 'css/cockpit.css').write_text('body{color:black}', encoding='utf-8')
   (tmp_path / 'js/cockpit.js').write_text('window.test=1;', encoding='utf-8')
-  (tmp_path / 'cockpit.html').write_text(
+  (tmp_path / name).write_text(
     '<link rel="stylesheet" href="/css/cockpit.css"><script src="/js/cockpit.js"></script>', encoding='utf-8')
   monkeypatch.setattr(static, 'WEB_DIR', str(tmp_path))
-  response = asyncio.run(static.handle_cockpit(None))
+  response = asyncio.run(static.handle_cockpit(SimpleNamespace(query=query)))
   assert response.status == 200
   assert response.headers['Cache-Control'] == 'no-store'
   assert '/css/cockpit.css?v=' in response.text
@@ -26,7 +28,7 @@ def test_cockpit_page_is_uncached_and_fingerprints_assets(tmp_path, monkeypatch)
 def test_missing_cockpit_page_has_explicit_update_failure(tmp_path, monkeypatch):
   monkeypatch.setattr(static, 'WEB_DIR', str(tmp_path))
   with pytest.raises(web.HTTPServiceUnavailable) as error:
-    asyncio.run(static.handle_cockpit(None))
+    asyncio.run(static.handle_cockpit(SimpleNamespace(query={})))
   assert '更新' in error.value.text
 
 
