@@ -9,7 +9,8 @@
 <p id="mapNotice" role="status"></p>
 <div class="cab-stage">
 <div class="cab-top">
-<button type="button" id="turn" aria-label="導航與目的地"><svg viewBox="0 0 24 24" aria-hidden="true" id="turnIcon"></svg><span><b id="turnDistance"></b><span id="turnText">要去哪裡？</span></span></button>
+<div class="cab-left"><button type="button" id="turn" aria-label="導航與目的地"><svg viewBox="0 0 24 24" aria-hidden="true" id="turnIcon"></svg><span><b id="turnDistance"></b><span id="turnText">要去哪裡？</span></span></button>
+<button type="button" id="vehicle" aria-label="車輛設定檔" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 16v-4l2-5h12l2 5v4Zm0-4h16M7 16v2m10-2v2"/></svg><span></span></button></div>
 <div id="message" role="status" hidden></div>
 <div class="cab-corner"><button type="button" id="link" aria-label="車機連線"><i></i><span id="linkText">連線中</span></button>
 <div id="mapTools" role="group" aria-label="地圖工具"><button type="button" id="zoomIn" aria-label="放大">＋</button><button type="button" id="zoomOut" aria-label="縮小">－</button><button type="button" id="recentre" aria-label="回到目前位置"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 7 17-7-4-7 4Z"/></svg></button></div></div>
@@ -29,6 +30,7 @@
 <section id="sheet" aria-label="功能面板" hidden><header><h2 id="sheetTitle"></h2><button type="button" id="sheetClose" aria-label="關閉">關閉</button></header>
 <div id="searchPanel" hidden></div>
 <div id="musicPanel" hidden></div>
+<div id="vehiclesPanel" hidden></div>
 <div id="settingsPanel" hidden>
 <div class="cab-segments" id="settingsTabs" role="tablist" aria-label="設定分類"><button type="button" role="tab" data-tab="device">車機</button><button type="button" role="tab" data-tab="cab">座艙</button><button type="button" role="tab" data-tab="car">車況</button><button type="button" role="tab" data-tab="all">全部設定</button></div>
 <div data-page="device"><div class="cab-device"><img id="deviceImage" alt="車機目前的畫面" hidden><p id="deviceNotice" role="status">車機畫面在行駛時顯示</p></div>

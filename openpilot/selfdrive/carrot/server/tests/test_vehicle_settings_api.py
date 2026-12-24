@@ -17,7 +17,7 @@ def api(monkeypatch, tmp_path):
   values = {'CruiseSpeed1': 40}
   params = SimpleNamespace(values=values, get=values.get, put=values.__setitem__, remove=lambda key: values.pop(key, None), get_default_value=lambda key: None,
                            car=(EV6, 'KIA_EV6', ''), parked=True)
-  monkeypatch.setattr(feature, 'present_car', lambda p: p.car)
+  monkeypatch.setattr(store, 'present_car', lambda p: p.car)
 
   def guard():
     if not params.parked:
@@ -33,9 +33,9 @@ def error(api, code, **body):
 
 
 def test_save_change_and_load(api):
-  assert feature.summary(api)['present'] == {'platform': 'KIA_EV6', 'saved': False}
+  assert store.summary(api)['present'] == {'platform': 'KIA_EV6', 'saved': False}
   api.change(action='save', name='  My   EV6 ')
-  shown = feature.summary(api)
+  shown = store.summary(api)
   first = shown['vehicles'][0]
   assert (first['name'], shown['active'], shown['present']['saved']) == ('My EV6', first['id'], True)
   assert set(first) == {'id', 'name', 'platform', 'new', 'used'}  # neither the VIN mark nor the messages leave the device
@@ -45,21 +45,21 @@ def test_save_change_and_load(api):
   api.values['CruiseSpeed1'] = 60
   api.change(action='save', name='RAV4')
   api.change(action='load', id=first['id'])
-  assert api.values['CruiseSpeed1'] == 40 and feature.summary(api)['active'] == first['id']
+  assert api.values['CruiseSpeed1'] == 40 and store.summary(api)['active'] == first['id']
 
 
 def test_rename_remove_and_switch_off(api):
   api.change(action='save', name='EV6')
-  ident = feature.summary(api)['active']
+  ident = store.summary(api)['active']
   state = store.read()
   state['vehicles'][0]['new'] = True
   store.write(state)
   api.change(action='rename', id=ident, name='Family car')
-  assert feature.summary(api)['vehicles'][0]['name'] == 'Family car' and not feature.summary(api)['vehicles'][0]['new']
+  assert store.summary(api)['vehicles'][0]['name'] == 'Family car' and not store.summary(api)['vehicles'][0]['new']
   api.change(action='auto', on=False)
-  assert feature.summary(api)['auto'] is False
+  assert store.summary(api)['auto'] is False
   api.change(action='remove', id=ident)
-  assert feature.summary(api)['vehicles'] == [] and feature.summary(api)['active'] is None and api.values['CruiseSpeed1'] == 40
+  assert store.summary(api)['vehicles'] == [] and store.summary(api)['active'] is None and api.values['CruiseSpeed1'] == 40
 
 
 def test_rejected_requests_change_nothing(api):

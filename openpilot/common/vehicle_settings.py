@@ -128,9 +128,10 @@ def read(path=None):
       raw = json.load(f)
     vehicles = [v for v in map(clean, raw['vehicles']) if v][:MAX_VEHICLES]
   except (OSError, ValueError, KeyError, TypeError):
-    return {'auto': True, 'active': None, 'switching': None, 'vehicles': []}
+    return {'auto': True, 'active': None, 'switching': None, 'changed': None, 'vehicles': []}
   ids = {v['id'] for v in vehicles}
-  return {'auto': raw.get('auto') is not False, 'vehicles': vehicles, **{k: raw.get(k) if raw.get(k) in ids else None for k in ('active', 'switching')}}
+  changed = raw.get('changed')
+  return {'auto': raw.get('auto') is not False, 'changed': changed if isinstance(changed, (int, float)) else None, 'vehicles': vehicles, **{k: raw.get(k) if raw.get(k) in ids else None for k in ('active', 'switching')}}
 
 
 def write(state, path=None):
@@ -216,6 +217,64 @@ def add(params, state, name, seen, platform='', vin='', *, values=None, new=Fals
   return vehicle
 
 
+# ---- what the screens can do, only while parked ----
+
+def present_car(params):
+  """(messages, platform, VIN) of the car recognized since the device was started, or None."""
+  seen, raw = saved_messages(plain(params.get('FingerPrints'))), params.get('CarParamsPersistent')
+  if len(seen) < ENOUGH or not raw:
+    return None
+  from openpilot.cereal import car
+  with car.CarParams.from_bytes(raw) as cp:
+    return None if cp.brand in ('', 'mock') else (seen, str(cp.carFingerprint), str(cp.carVin))
+
+
+def summary(params, path=None):
+  state, present = read(path), present_car(params)
+  ident = recognize(state['vehicles'], state['active'], present[0], present[2])[0] if present else None
+  return {'auto': state['auto'], 'active': state['active'], 'present': {'platform': present[1], 'saved': ident is not None} if present else None,
+          'limit': MAX_VEHICLES, 'vehicles': [{k: v[k] for k in ('id', 'name', 'platform', 'new', 'used')} for v in state['vehicles']]}
+
+
+def act(params, action, *, ident='', name='', on=False, path=None):
+  """save, rename, load, remove or auto. The caller makes sure that the car is parked: the start of a drive writes the same file."""
+  state, name = read(path), ' '.join(name.split())[:MAX_NAME]
+  if action in ('save', 'rename') and not name:
+    raise VehicleSettingsError('name_required')
+  if action == 'auto':
+    state['auto'] = bool(on)
+  elif action == 'save':
+    present = present_car(params)
+    if present is None:
+      raise VehicleSettingsError('vehicle_unavailable')
+    if recognize(state['vehicles'], state['active'], present[0], present[2])[0]:
+      raise VehicleSettingsError('already_saved')
+    state['active'] = add(params, state, name, *present)['id']
+  else:
+    vehicle = find(state, ident)
+    if vehicle is None:
+      raise VehicleSettingsError('vehicle_missing')
+    if action == 'rename':
+      vehicle.update(name=name, new=False)
+    elif action == 'load':
+      switch(params, state, ident, path)
+      return
+    elif action == 'remove':
+      state['vehicles'].remove(vehicle)
+      state['active'] = None if state['active'] == ident else state['active']
+    else:
+      raise VehicleSettingsError('invalid_selection')
+  write(state, path)
+
+
+def just_changed(path=None, now=None, seconds=45.):
+  """(name, whether it is a new car) for a while after the start of a drive loaded other settings."""
+  state = read(path)
+  vehicle = find(state, state['active'])
+  age = (time.monotonic() if now is None else now) - (state['changed'] if state['changed'] is not None else float('inf'))
+  return (vehicle['name'], vehicle['new']) if vehicle and 0 <= age < seconds else None
+
+
 # ---- the start of a drive ----
 
 class StartOfDrive:
@@ -239,6 +298,7 @@ class StartOfDrive:
         ident = add(self.params, state, '', seen, platform or '', vin, values={}, new=True)['id']
       if ident is None or (ident == state['active'] and not state['switching']):
         return False
+      state['changed'] = time.monotonic()
       switch(self.params, state, ident, self.path)
       self.changed = True
     except Exception:

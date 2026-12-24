@@ -20,6 +20,7 @@ import {distanceText,routeCoordinates,tripSummary,turnKind,TURN_WORDS} from '../
 import {createCabPreferences} from '../features/cab/preferences.js';
 import {createDeviceLink} from '../features/cab/device_link.js';
 import {createFramePoller} from '../features/cab/frames.js';
+import {createVehicles} from '../features/cab/vehicles.js';
 
 const $=id=>document.getElementById(id),body=document.body,now=()=>performance.now();
 const state=createCockpitState(),prefs=createCabPreferences(window),skins=createVehicleSkinCache(window);
@@ -57,20 +58,21 @@ function applyLayout(){
 }
 addEventListener('resize',applyLayout);
 
-const SHEETS={search:'要去哪裡？',music:'音樂',settings:'設定'};
+const SHEETS={search:'要去哪裡？',music:'音樂',vehicles:'車輛設定檔',settings:'設定'};
 function open(next){
   if(next===panel&&next!=='map')next='map';
   panel=next;body.dataset.panel=next;
   $('scenePane').hidden=next!=='scene';$('cameraPane').hidden=next!=='camera';
   $('mapPane').hidden=next==='camera'||(next==='scene'&&!layout.side);
   $('sheet').hidden=!SHEETS[next];write($('sheetTitle'),SHEETS[next]||'');
-  for(const id of ['search','music','settings'])$(id+'Panel').hidden=next!==id;
+  for(const id of ['search','music','vehicles','settings'])$(id+'Panel').hidden=next!==id;
   for(const button of document.querySelectorAll('#dock button')){
     if(button.dataset.open===(next==='search'?'map':next))button.setAttribute('aria-current','page');else button.removeAttribute('aria-current');
   }
   if(next==='scene')openScene();else closeScene();
   if(next==='camera')selectCamera(camera);else cameraFrames.stop();
   if(next==='music'&&!media)openMusic();
+  if(next==='vehicles')void vehicles.refresh();else vehicles.close();
   if(next==='settings')openTab(tab);else{deviceFrames.stop();closeAllSettings();}
   if(next==='search')openSearch();else closeSearch();
 }
@@ -111,6 +113,9 @@ let tab='device',gpuIcon=null,webSettings={},allFrame=null;
 const pages=[...document.querySelectorAll('#settingsPanel [data-page]')];
 async function json(url,options){const r=await fetch(url,{cache:'no-store',...options});const value=await r.json().catch(()=>null);if(!r.ok||value?.ok===false)throw Error(value?.error||String(r.status));return value;}
 const post=(url,value)=>json(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(value)});
+// ---- the saved vehicles, their settings change by themselves at the start of a drive
+const vehicles=createVehicles(document,{button:$('vehicle'),panel:$('vehiclesPanel'),json,post});
+$('vehicle').onclick=()=>open('vehicles');
 function openTab(next){
   tab=next;
   for(const b of document.querySelectorAll('#settingsTabs button'))b.setAttribute('aria-selected',String(b.dataset.tab===next));
@@ -264,7 +269,7 @@ function slow(at){
   const player=audio();
   if(player){volume=duckedVolume(volume,alert,.1);if(Math.abs(player.volume-volume)>.005)player.volume=volume;}
   skins.refresh?.();
-  if(at-destinationAt>8000){destinationAt=at;void refreshDestination();}
+  if(at-destinationAt>8000){destinationAt=at;void refreshDestination();void vehicles.refresh();}
 }
 let destinationAt=-Infinity;
 const SLOWING=/減速|煞|停|接近|切入|號誌|彎|限速|測速|路口/;

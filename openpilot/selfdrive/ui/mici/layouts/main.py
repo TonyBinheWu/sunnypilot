@@ -8,6 +8,7 @@ from openpilot.selfdrive.ui.mici.onroad import SIDE_PANEL_WIDTH
 from openpilot.selfdrive.ui.ui_state import device, ui_state
 from openpilot.selfdrive.ui.b1_badge import draw as draw_b1_badge
 from openpilot.selfdrive.ui.widgets.carrot_web_dialog import CarrotWebDialog
+from openpilot.selfdrive.ui.widgets.vehicle_settings import VehicleNotice
 from openpilot.selfdrive.ui.mici.layouts.onboarding import OnboardingWindow
 from openpilot.system.ui.widgets import Widget
 from openpilot.system.ui.widgets.scroller import Scroller
@@ -19,6 +20,7 @@ ONROAD_DELAY = 2.5  # seconds
 
 class MiciMainLayout(Scroller):
   def __init__(self):
+    self._vehicle_notice = VehicleNotice()
     super().__init__(snap_items=True, spacing=0, pad=0, scroll_indicator=False, edge_shadows=False)
 
     self._pm = messaging.PubMaster(['bookmarkButton'])
@@ -154,6 +156,7 @@ class MiciMainLayout(Scroller):
     # The runtime badge occupies y=12..48 in the HUD content area. Keep the
     # S3 link on a second row, aligned with it and clear of the side panel.
     draw_b1_badge(self._rect, top=52, right_margin=SIDE_PANEL_WIDTH + 24)
+    self._vehicle_notice.draw(self._rect, ui_state.started, str(ui_state.sm['selfdriveState'].alertSize) != 'none')
 
     self._handle_carrot_record_cmd(ui_state.sm)
 

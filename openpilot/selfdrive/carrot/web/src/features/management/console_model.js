@@ -4,6 +4,13 @@ const ALPAMAYO = new Set(["lat2v", "alpamayo-2-edge-c4", "alpamayo-2-edge-c4-r2"
 /** Cruise sync (2) is legacy: keep it visible only for vehicles that already use it. */
 export const FULL_BRANDS = ["hyundai", "toyota"];  // as in common/vehicle_profile.py
 
+/** The saved cars with the one in use first, then the last used. */
+export function vehicleProfiles(value) {
+  return [...(value?.vehicles || [])].sort((a, b) => (b.id === value.active) - (a.id === value.active) || b.used - a.used)
+    .map(item => ({ ...item, name: item.name.replaceAll("_", " "), active: item.id === value.active, date: item.used > 0 ? new Date(item.used * 1000) : null,
+      model: item.platform.replaceAll("_", " ") }));
+}
+
 export function harnessChoices(current) {
   return current === 2 ? [0, 1, 2, 3] : [0, 1, 3];
 }

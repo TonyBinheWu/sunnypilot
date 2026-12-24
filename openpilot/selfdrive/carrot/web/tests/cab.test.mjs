@@ -7,6 +7,7 @@ import {distanceText,routeAhead,routeCoordinates,tripSummary,turnKind,TURN_WORDS
 import {createCabPreferences} from '../src/features/cab/preferences.js';
 import {createDeviceLink} from '../src/features/cab/device_link.js';
 import {createFramePoller} from '../src/features/cab/frames.js';
+import {vehicleView} from '../src/features/cab/vehicles.js';
 import {createMapHome,mapCamera,mapColors} from '../src/features/cab/map_home.js';
 import {WorldPose} from '../src/features/drive/contents/vision/hud/osm_world.js';
 
@@ -129,4 +130,16 @@ test('the page has every part its script uses, five entries, and what the Androi
   // The old pages are only loaded when they are opened
   assert.doesNotMatch(html,/<iframe/);
   assert.match(html,/viewport-fit=cover/);
+});
+
+test('the vehicle sheet names the car in use, offers what is possible and never while driving',()=>{
+  const car=(id,extra={})=>({id,name:'Car '+id,platform:'KIA_EV6',new:false,used:id==='b'?9e8:0,...extra});
+  const value={auto:true,active:'a',limit:12,offroad:true,present:{platform:'TOYOTA_RAV4_TSS2',saved:false},vehicles:[car('c'),car('b'),car('a')]};
+  const v=vehicleView(value);
+  assert.deepEqual(v.rows.map(r=>r.id),['a','b','c']);assert.equal(v.label,'Car a');assert.equal(v.save,'TOYOTA RAV4 TSS2');assert.equal(v.locked,false);assert.equal(v.attention,false);
+  assert.equal(vehicleView({...value,offroad:false}).locked,true);assert.match(vehicleView({...value,offroad:false}).note,/熄火/);
+  assert.equal(vehicleView({...value,active:'c',vehicles:[car('c',{new:true})]}).attention,true);
+  assert.equal(vehicleView({...value,limit:3}).save,null);
+  const empty=vehicleView({...value,active:null,vehicles:[],present:null});assert.equal(empty.label,'');assert.match(empty.note,/發動/);
+  assert.equal(vehicleView(null).locked,true);
 });

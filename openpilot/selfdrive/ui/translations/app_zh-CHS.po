@@ -2260,3 +2260,55 @@ msgstr "环岛"
 #: openpilot/selfdrive/ui/onroad/scene_hud.py
 msgid "Destination"
 msgstr "目的地"
+
+#: openpilot/selfdrive/ui/widgets/vehicle_settings.py
+msgid "Vehicle settings"
+msgstr "车辆设置档"
+
+#: openpilot/selfdrive/ui/widgets/vehicle_settings.py
+msgid "Settings change by themselves when a saved car is recognized at the start of a drive. Names can be changed in Carrot Web."
+msgstr "启动时认出已保存的车辆，会自动应用它的设置。名称可在 Carrot 网页修改。"
+
+#: openpilot/selfdrive/ui/widgets/vehicle_settings.py
+msgid "Save this car"
+msgstr "保存这辆车"
+
+#: openpilot/selfdrive/ui/widgets/vehicle_settings.py
+msgid "Turn the car off first"
+msgstr "请先熄火"
+
+#: openpilot/selfdrive/ui/widgets/vehicle_settings.py
+msgid "Turn the car on once so it is recognized"
+msgstr "请先启动一次，让车机认出车辆"
+
+#: openpilot/selfdrive/ui/widgets/vehicle_settings.py
+msgid "No more cars can be saved"
+msgstr "保存的车辆已达上限"
+
+#: openpilot/selfdrive/ui/widgets/vehicle_settings.py
+msgid "Nothing was changed"
+msgstr "没有更改"
+
+#: openpilot/selfdrive/ui/widgets/vehicle_settings.py
+msgid "In use"
+msgstr "使用中"
+
+#: openpilot/selfdrive/ui/widgets/vehicle_settings.py
+msgid "New car"
+msgstr "发现新车"
+
+#: openpilot/selfdrive/ui/widgets/vehicle_settings.py
+msgid "Changed to {}"
+msgstr "已切换到 {}"
+
+#: openpilot/selfdrive/ui/widgets/vehicle_settings.py
+msgid "Using the default settings"
+msgstr "目前使用默认设置"
+
+#: openpilot/selfdrive/ui/widgets/vehicle_settings.py
+msgid "The settings of this car are in use"
+msgstr "已应用这辆车的设置"
+
+#: openpilot/selfdrive/ui/widgets/vehicle_settings.py
+msgid "More"
+msgstr "更多"

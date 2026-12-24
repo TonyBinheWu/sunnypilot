@@ -90,6 +90,9 @@
 .tc-row + .tc-row, .tc-check-item { border-top: 1px solid var(--tc-line); }
 .tc-row > span { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
 .tc-row small { display: block; font-size: 14px; color: var(--tc-muted); }
+.tc-row > .tc-row__actions { flex: 0 1 auto; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; }
+.tc-row__actions .tc-button { padding: 8px 14px; }
+@media (max-width: 480px) { .tc-row:has(> .tc-row__actions) { flex-wrap: wrap; row-gap: 4px; } .tc-row > .tc-row__actions { flex: 1 0 100%; justify-content: flex-start; } }
 .tc-value { font-weight: 500; text-align: end; overflow-wrap: anywhere; min-width: 0; }
 .tc-value:not([data-tone]) { color: var(--tc-muted); }
 .tc-headline { font-size: 18px; font-weight: 600; }

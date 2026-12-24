@@ -28,6 +28,16 @@ Enable **Lane centering** to blend toward the midpoint of two reliable lane line
 
 While parked, open **Settings → Models**, select an internal model and restart after the download. The selected graph is compiled at boot. CD210 is the fallback. The Hyundai wizard defaults to standard wiring and CAN-FD bus detection. Select camera or ADAS ECU wiring to match the installed harness. In Carrot Web navigation, select an offline country to download or switch its road tiles.
 
+### Settings for several cars
+
+One device can keep separate settings for up to 12 cars. Turn the car on once so it is recognized, turn it off, then choose **Save this car**: on the web home under **Vehicle & harness → Vehicle settings**, in the cockpit app with the car button at the top left, or on the device under **Settings → Vehicle settings**.
+
+At the start of the next drives the device recognizes the car by the CAN messages it sends, saves the settings of the previous car and loads those of the present one. A short note names the car. Nothing changes while driving, and nothing changes when the car is not clearly recognized. A car that was never saved starts with the default settings and is listed as new; name it to keep it.
+
+- Steering, following, curve, button, harness and radar settings follow the car. Language, network, screen, driver monitoring, models and keys belong to the device.
+- Two cars of the same model send the same messages. They can only be told apart by their VIN, which is not read while a car is selected by hand.
+- **Automatic: Off** keeps the present settings in every car. Settings can also be loaded by hand while the car is off.
+
 ## Native display layout
 
 On C3X and C4, the pixel eyes stay on screen while driving. Swipe back to leave the rightmost page. Vehicle alerts take priority and the eyes return when the alert clears.

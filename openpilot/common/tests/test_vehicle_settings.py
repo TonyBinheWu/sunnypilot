@@ -166,3 +166,12 @@ def test_limit_and_missing_vehicle(params, path):
     v.add(params, state, 'more', EV6)
   with pytest.raises(v.VehicleSettingsError, match='vehicle_missing'):
     v.switch(params, state, 'none', path)
+
+
+def test_the_change_is_announced_for_a_moment(params, path):
+  saved(params, path, ('EV6', EV6, {}), ('Family car', RAV4, {}))
+  assert v.just_changed(path) is None
+  assert v.StartOfDrive(params, path).seen(buses(RAV4), '', None)
+  assert v.just_changed(path) == ('Family car', False)
+  assert v.just_changed(path, now=v.read(path)['changed'] + 46) is None
+  assert v.just_changed(path, now=1.) is None  # the time of an earlier boot

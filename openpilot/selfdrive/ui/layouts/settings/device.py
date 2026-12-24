@@ -6,6 +6,7 @@ from openpilot.common.basedir import BASEDIR
 from openpilot.common.params import Params
 from openpilot.sunnypilot.formosalink.ui import formosalink_button
 from openpilot.selfdrive.ui.widgets.forced_offroad import offroad_item
+from openpilot.selfdrive.ui.widgets.vehicle_settings import vehicle_settings_item
 from openpilot.selfdrive.ui.widgets.steering_learning import learning_item
 from openpilot.common.swaglog import cloudlog
 from openpilot.selfdrive.ui.onroad.driver_camera_dialog import DriverCameraDialog
@@ -61,6 +62,7 @@ class DeviceLayout(Widget):
       text_item(lambda: tr("Serial"), self._params.get("HardwareSerial") or (lambda: tr("N/A"))),
       self._pair_device_btn,
       formosalink_button(),
+      vehicle_settings_item(self._params),
       offroad_item(),
       learning_item(),
       button_item(lambda: tr("Review Training Guide"), lambda: tr("REVIEW"), lambda: tr(DESCRIPTIONS['review_guide']),

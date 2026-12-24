@@ -3311,3 +3311,55 @@ msgstr "右側出口"
 #: openpilot/selfdrive/ui/onroad/scene_hud.py
 msgid "Roundabout"
 msgstr "圓環"
+
+#: openpilot/selfdrive/ui/widgets/vehicle_settings.py
+msgid "Vehicle settings"
+msgstr "車輛設定檔"
+
+#: openpilot/selfdrive/ui/widgets/vehicle_settings.py
+msgid "Settings change by themselves when a saved car is recognized at the start of a drive. Names can be changed in Carrot Web."
+msgstr "發動時認出已儲存的車輛，會自動套用它的設定。名稱可在 Carrot 網頁修改。"
+
+#: openpilot/selfdrive/ui/widgets/vehicle_settings.py
+msgid "Save this car"
+msgstr "儲存這輛車"
+
+#: openpilot/selfdrive/ui/widgets/vehicle_settings.py
+msgid "Turn the car off first"
+msgstr "請先熄火"
+
+#: openpilot/selfdrive/ui/widgets/vehicle_settings.py
+msgid "Turn the car on once so it is recognized"
+msgstr "請先發動一次，讓車機認出車輛"
+
+#: openpilot/selfdrive/ui/widgets/vehicle_settings.py
+msgid "No more cars can be saved"
+msgstr "儲存的車輛已達上限"
+
+#: openpilot/selfdrive/ui/widgets/vehicle_settings.py
+msgid "Nothing was changed"
+msgstr "沒有變更"
+
+#: openpilot/selfdrive/ui/widgets/vehicle_settings.py
+msgid "In use"
+msgstr "使用中"
+
+#: openpilot/selfdrive/ui/widgets/vehicle_settings.py
+msgid "New car"
+msgstr "發現新車"
+
+#: openpilot/selfdrive/ui/widgets/vehicle_settings.py
+msgid "Changed to {}"
+msgstr "已切換到 {}"
+
+#: openpilot/selfdrive/ui/widgets/vehicle_settings.py
+msgid "Using the default settings"
+msgstr "目前使用預設設定"
+
+#: openpilot/selfdrive/ui/widgets/vehicle_settings.py
+msgid "The settings of this car are in use"
+msgstr "已套用這輛車的設定"
+
+#: openpilot/selfdrive/ui/widgets/vehicle_settings.py
+msgid "More"
+msgstr "更多"
