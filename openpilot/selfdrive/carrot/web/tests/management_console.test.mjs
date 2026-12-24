@@ -1,12 +1,17 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { attentionChecks, harnessChoices, modelRows, modelSummary, powerChoices, powerLabel, resourceValues, steeringGroups, stepValue, updateState, vehicleRows } from "../src/features/management/console_model.js";
+import { FULL_BRANDS, attentionChecks, harnessChoices, modelRows, modelSummary, powerChoices, powerLabel, resourceValues, steeringGroups, stepValue, updateState, vehicleRows } from "../src/features/management/console_model.js";
 import { CONSOLE_TEXT, consoleText } from "../src/features/management/console_text.js";
 
 const models = [{ id: "a", name: "Alpha", size: "small", source: "sunnypilot" }, { id: "b", name: "Beta", size: "small", source: "carrot-wip" },
   { id: "lat2v", name: "lat2v", size: "large", source: "carrot-wip" }];
 const choice = { small: "a", large: "lat2v", primary: "internal" };
+
+test("the home page names the same fully supported brands as the device", () => {
+  const profile = readFileSync(new URL("../../../../common/vehicle_profile.py", import.meta.url), "utf8");
+  assert.deepEqual(FULL_BRANDS, [...profile.match(/FULL_BRANDS = \(([^)]+)\)/)[1].matchAll(/"(\w+)"/g)].map(match => match[1]));
+});
 
 test("legacy cruise sync stays visible only where it is already used", () => {
   assert.deepEqual(harnessChoices(0), [0, 1, 3]);

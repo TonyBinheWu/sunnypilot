@@ -2,6 +2,8 @@
 const ALPAMAYO = new Set(["lat2v", "alpamayo-2-edge-c4", "alpamayo-2-edge-c4-r2"]);
 
 /** Cruise sync (2) is legacy: keep it visible only for vehicles that already use it. */
+export const FULL_BRANDS = ["hyundai", "toyota"];  // as in common/vehicle_profile.py
+
 export function harnessChoices(current) {
   return current === 2 ? [0, 1, 2, 3] : [0, 1, 3];
 }

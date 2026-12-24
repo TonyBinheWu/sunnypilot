@@ -4,7 +4,7 @@ import { diagnosticText } from "../tools/diagnostics/messages.js";
 import { GPU_ICON, createGpuIconControl } from "../../shared/web/gpu_icon.js";
 import { consoleText as t } from "./console_text.js";
 import { createVehicleView, homeVehicle } from "./vehicle_view.js";
-import { attentionChecks, harnessChoices, modelRows, modelSummary, powerChoices, powerLabel, resourceValues, steeringGroups, stepValue, updateState, vehicleRows } from "./console_model.js";
+import { FULL_BRANDS, attentionChecks, harnessChoices, modelRows, modelSummary, powerChoices, powerLabel, resourceValues, steeringGroups, stepValue, updateState, vehicleRows } from "./console_model.js";
 
 const SECTIONS = [["car", "car-front"], ["model", "boxes"], ["maps", "signpost-split"], ["screen", "display"], ["software", "cloud-download"], ["diagnostics", "heart-pulse"], ["advanced", "sliders"]];
 const REGIONS = { taiwan: "TW", "south-korea": "KR", andorra: "AD", luxembourg: "LU" };
@@ -123,7 +123,7 @@ export function installConsole(page, { navigate, toggleTheme }) {
       return [
         parkedNote(),
         card(h("div", { class: "tc-row" }, h("span", {}, t("vehicle"), h("small", {}, identity() || t("noCar"))), picker),
-          known && fact(t("features"), t(v.brand === "hyundai" ? "full" : "basic")),
+          known && fact(t("features"), t(FULL_BRANDS.includes(v.brand) ? "full" : "basic")),
           known && v.brand === "hyundai" && fact(t("platform"), v.canfd ? (v.hda2 ? "HDA2" : "HDA1") : t("classic")),
           known && fact(t("longitudinal"), v.longitudinal === "openpilot" ? "openpilot" : t("stock")),
           fact(t("harness"), t("harness_" + v.harness), { ok: "good", mismatch: "bad" }[v.harness])),
@@ -386,6 +386,7 @@ export function installConsole(page, { navigate, toggleTheme }) {
   }
   async function installUpdate() {
     if (!parked() || !await confirm(t("confirmUpdate"), t("install"), t("install"))) return;
+    let installed = false;
     await guarded(async () => {
       state.updating = { active: true };
       render();
@@ -403,11 +404,13 @@ export function installConsole(page, { navigate, toggleTheme }) {
         const result = job.result || job;
         if (result.ok === false) throw new Error(result.error || job.error || "");
         state.updating = { message: t("updated") };
+        installed = true;
       } catch (error) {
         state.updating = { failed: true, message: [t("updateFailed"), error.message].filter(Boolean).join("：") };
       }
       state.git = await quiet("/api/tools/git_status?force=1");
     });
+    if (installed) await restartDevice(t("restartNow"));
   }
   const powerTime = () => state.values.MaxTimeOffroadMin == null ? null : Number(state.values.MaxTimeOffroadMin);
   async function savePower(minutes) {
@@ -425,13 +428,14 @@ export function installConsole(page, { navigate, toggleTheme }) {
       catch (error) { toast(error.message, "error"); }
     });
   }, { disabled: !parked() || state.busy });
-  const restartButton = () => action(t("restart"), async () => {
-    if (!parked() || !await confirm(t("confirmRestart"), t("restart"), t("restart"))) return;
+  async function restartDevice(question) {
+    if (!parked() || !await confirm(question, t("restart"), t("restart"))) return;
     await guarded(async () => {
       try { await request("/api/reboot", { body: {} }); toast(t("restarting")); }
       catch (error) { toast(error.message, "error"); }
     });
-  }, { disabled: !parked() || state.busy });
+  }
+  const restartButton = () => action(t("restart"), () => restartDevice(t("confirmRestart")), { disabled: !parked() || state.busy });
 
   /* ---- data, only while the page is visible ---- */
   async function loadVehicle() {

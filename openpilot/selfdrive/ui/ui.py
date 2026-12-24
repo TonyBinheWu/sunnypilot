@@ -1,14 +1,28 @@
 #!/usr/bin/env python3
 import gc
+import importlib
 import time
 
 from openpilot.system.hardware import HARDWARE, TICI
 from openpilot.common.realtime import set_core_affinity
+from openpilot.common.swaglog import cloudlog
 from openpilot.common.display_scheduling import DisplayScheduler
 from openpilot.selfdrive.ui.carrot_ui_sched import C4DisplayRate, ensure_ui_sched_other
 from openpilot.system.ui.lib.display_layout import uses_big_layout
 
 BIG_UI = uses_big_layout()
+
+# Loaded on first use elsewhere. An update replaces the files of a running UI, and new ones do not fit the modules already in memory.
+DRIVING_VIEW = ("onroad.reality_scene", "onroad.scene_objects", "onroad.scene_occupancy", "onroad.scene_yolo_preview", "onroad.scene_depth",
+                "onroad.scene_instruments", "onroad.scene_hud", "signal_status", "stop_object", "device_design", "lane_change_notice")
+
+
+def load_driving_view():
+  for name in DRIVING_VIEW:
+    try:
+      importlib.import_module(f"openpilot.selfdrive.ui.{name}")
+    except Exception:
+      cloudlog.exception(f"driving view: {name} not loaded")
 
 
 def main():
@@ -35,6 +49,7 @@ def main():
     from openpilot.selfdrive.ui.layouts.main import MainLayout
   else:
     from openpilot.selfdrive.ui.mici.layouts.main import MiciMainLayout as MainLayout
+  load_driving_view()
   # The update spinner runs separately and owns its Pretendard atlas.
   device_fonts = c3 or C4_DISPLAY
   font_weights = tuple(weight for weight in FontWeight if weight != FontWeight.PRETENDARD) if device_fonts else None
