@@ -17,6 +17,7 @@ from openpilot.selfdrive.navd.helpers import (Coordinate, coordinate_from_param,
                                     distance_along_geometry, maxspeed_to_ms,
                                     minimum_distance,
                                     parse_banner_instructions)
+from openpilot.selfdrive.navd.offline_route import OfflineRouter
 from openpilot.common.swaglog import cloudlog
 from openpilot.selfdrive.navigation.helpers import ParkedPosition
 
@@ -83,6 +84,7 @@ class RouteEngine:
     self.pending_destination = None
     self.pending_token = None
     self.resend_at = time.monotonic() + 5.
+    self.offline = OfflineRouter()
 
   def destination_from_params(self):
     # Geocoding API results requested with permanent=false are valid only for
@@ -146,7 +148,7 @@ class RouteEngine:
       self.last_bearing = gps.bearing
 
   def recompute_route(self):
-    if self.last_position is None or not self.mapbox_token:
+    if self.last_position is None or not (self.mapbox_token or self.offline.available()):
       return
 
     new_destination, place_name = self.destination_from_params()
@@ -194,8 +196,15 @@ class RouteEngine:
       # Exceptions may contain access_token in the URL. Never log them.
       return None
 
+  def find_route(self, points, bearing, language, url, params):
+    """Runs in the worker thread. The roads on the device come first, Mapbox helps where they end."""
+    response = self.offline.route(points, bearing, language)
+    if response is None and params.get('access_token'):
+      response = self.request_route(url, params)
+    return response
+
   def calculate_route(self, destination):
-    if self.pending is not None or not self.mapbox_token:
+    if self.pending is not None or not (self.mapbox_token or self.offline.available()):
       return
     if destination != self.nav_destination:
       self.clear_route()
@@ -219,10 +228,14 @@ class RouteEngine:
       params['bearings'] = f'{self.last_bearing % 360:.0f},90' + ';' * (len(points)-1)
     self.pending_waypoints = waypoints
     self.pending_destination, self.pending_token = destination, self.mapbox_token
-    self.pending = self.executor.submit(self.request_route, self.mapbox_host + '/directions/v5/mapbox/driving-traffic/' + coords, params)
+    self.pending = self.executor.submit(self.find_route, points, self.last_bearing, params['language'],
+                                        self.mapbox_host + '/directions/v5/mapbox/driving-traffic/' + coords, params)
 
   def poll_route(self):
-    if self.pending is None or not self.pending.done():
+    if self.pending is None:
+      self.offline.rest()
+      return
+    if not self.pending.done():
       return
     response = self.pending.result()
     self.pending = None
@@ -269,7 +282,7 @@ class RouteEngine:
         self.params.remove('NavDestinationWaypoints')
       self.send_route()
     except (ValueError, KeyError, TypeError, IndexError):
-      cloudlog.warning('navd: invalid Mapbox route response')
+      cloudlog.warning('navd: invalid route response')
 
   def send_instruction(self):
     msg = messaging.new_message('navInstruction', valid=True)

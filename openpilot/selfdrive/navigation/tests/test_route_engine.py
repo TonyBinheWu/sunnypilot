@@ -123,3 +123,12 @@ def test_arrival_clears_temporary_destination_without_restarting_route(engine, m
   assert engine.destination_from_params() == (None, None)
   engine.recompute_route()
   assert engine.route is None and engine.pending is None
+
+
+@pytest.mark.parametrize('offline,token,used', [({'routes': [1]}, 'pk', 'offline'), (None, 'pk', 'mapbox'), (None, '', None)])
+def test_roads_on_the_device_come_before_mapbox(monkeypatch, offline, token, used):
+  engine = navd.RouteEngine.__new__(navd.RouteEngine)
+  engine.offline = NS(route=lambda points, bearing, language: offline)
+  monkeypatch.setattr(engine, 'request_route', lambda url, params: 'mapbox', raising=False)
+  result = engine.find_route([[1, 2], [3, 4]], None, 'zh-CHT', 'url', {'access_token': token})
+  assert result == {'offline': offline, 'mapbox': 'mapbox', None: None}[used]

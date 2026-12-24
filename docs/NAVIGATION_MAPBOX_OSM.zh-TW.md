@@ -6,7 +6,7 @@
 | --- | --- |
 | 新增／命名／編輯最愛 | 車機本機儲存使用者輸入文字，不呼叫地理編碼 API |
 | 導航前搜尋位置 | Mapbox 一般（Temporary）Geocoding，明確送出後才查詢 |
-| 路徑規劃、轉彎指引 | 原有 Mapbox 導航，保留外部導航優先順序 |
+| 路徑規劃、轉彎指引 | 車機上裝有離線路網時，用 OSM 在車機內計算，不需網路與金鑰。沒有路網或算不出路線時才用 Mapbox。外部導航仍優先 |
 | 網頁、APK 觀看地圖 | OSM 底圖，疊上車機目前的同一份 navRoute、位置與有效轉彎指引 |
 | 車機模型圖資／原生地圖 | 已安裝的離線 OSM；尚未安裝時使用線上 OpenStreetMap·Protomaps。不再使用 Mapbox 圖磚 |
 | 導航模型圖資 | 沿用既有 mapsd 流程，不另算第二條路線 |
@@ -22,6 +22,27 @@
 5. 搜尋會列出可用的精確度資訊；道路、區域或近似結果會提醒再次核對。請確認完整地址及實際入口。這些改善不代表結果保證與 Google Maps 一樣準確。
 6. 停車也可觀看 OSM 底圖及選定目的地；實際位置、路線及轉彎／剩餘距離卡片須車機提供有效資料。過期會移除舊路線、位置及指引，不把舊圖當成目前狀態。拖曳可瀏覽地圖，「回到目前位置」恢復跟隨。
 7. 「結束當前導航」清除本頁設定的行程目的地；外部導航請在來源 App 結束。
+
+## 離線路線
+
+`navd` 先用 [Valhalla](https://github.com/valhalla/valhalla)（MIT）在車機內計算路線，輸出和 Mapbox 相同的格式，所以轉彎指引、地圖、彎道減速與導航模型都沿用原本的路線資料。引擎在獨立程序執行，閒置兩分鐘後結束；出錯或逾時（12 秒）時改用 Mapbox。
+
+路網放在 `/data/media/0/carrot/routing`：
+
+- `taiwan.tar`：由 [Geofabrik](https://download.geofabrik.de/asia/taiwan.html) 的台灣 OSM 圖資建成，約 327 MB。圖資 © OpenStreetMap contributors，ODbL。
+- `lib/`：解開的 `pyvalhalla` 3.9.3（`cp312-abi3-manylinux_2_28_aarch64`）。
+
+建置方式（約一分鐘，需要 Linux 與 `pyvalhalla`）：
+
+```sh
+valhalla_build_admins -c build.json taiwan-latest.osm.pbf
+valhalla_build_tiles -c build.json taiwan-latest.osm.pbf
+python -m valhalla.valhalla_build_extract -c build.json --overwrite
+```
+
+2026-12-24 在停車的 C4 上，用小核心計算路線約 1 秒（含限速，351 公里），記憶體約 60 MB。以五趟行車紀錄的 80 段路線比對，多數與實際行駛的道路一致，差異集中在兩趟短程市區。
+
+限制：沒有即時路況。只採用 OSM 有標示的限速（國道幾乎都有，其他主要道路約四成），沒有標示時不猜測。目前還沒有自動下載，路網需手動放入。搜尋地點仍使用 Mapbox。
 
 ## 動態 3D 街景
 
