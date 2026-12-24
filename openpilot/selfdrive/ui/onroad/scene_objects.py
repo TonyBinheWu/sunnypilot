@@ -59,7 +59,14 @@ def camera_boxes(boxes, viewport):
 
 
 def create_detector(*, compact=False):
-  # The primary scene detector stays independent of the optional display preview.
+  # The primary scene detector stays independent of the optional display preview, and always runs on the CPU.
+  if compact:
+    from openpilot.selfdrive.ui.onroad.scene_yolox import SCENE_INPUT, YoloDetector
+    try:
+      return YoloDetector(side=SCENE_INPUT, adapt_to_budget=True)
+    except Exception:  # ONNX Runtime has independent native load/graph exception types.
+      import logging
+      logging.getLogger(__name__).exception('YOLOX unavailable, using EfficientDet')
   return RoadDetector(threads=1 if compact else 2)
 
 
@@ -616,7 +623,10 @@ class SceneCpuBudget:
 
   def completed(self, backend, started, finished):
     duration = finished - started
-    if self.compact and backend in ('cpu', 'efficientdet-cpu') and duration >= .25:
+    if self.compact and backend == 'cpu':
+      # YOLOX: work a quarter of the time, however fast one exposure is.
+      self.resume_after = max(self.resume_after, finished + min(2., 3 * duration))
+    elif self.compact and backend == 'efficientdet-cpu' and duration >= .25:
       # One CPU exposure consumed a complete two-camera cycle. Let other
       # processes run before admitting the next lens on a newer load sample.
       self.resume_after = max(self.resume_after, finished + max(.55, min(2., duration)))

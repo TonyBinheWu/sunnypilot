@@ -82,9 +82,17 @@ python -m $m evaluate 2011_09_26_drive_0019_sync.zip 2011_09_26_calib.zip 0019.n
 
 ### C3X 與 C4 的 YOLOX 執行位置
 
-動態 3D 的廣角和窄角辨識在車機內執行。正式版使用 YOLOX-Nano 與 ONNX Runtime 的 `CPUExecutionProvider`。接上 Chestnut 或切換駕駛模型時，YOLOX 都使用同一條內建 CPU 路徑。RX 9060 可繼續供選定的外接駕駛模型使用。若 YOLOX 載入失敗，車機會嘗試內建的 EfficientDet CPU 備援。[YOLOX 上游模型](https://github.com/Megvii-BaseDetection/YOLOX/blob/main/demo/ONNXRuntime/README.md)
+動態 3D 的廣角和窄角辨識在車機內執行。C4 使用 YOLOX-Nano 與 ONNX Runtime 的 `CPUExecutionProvider`，C3X 使用 EfficientDet-Lite0。接上 Chestnut 或切換駕駛模型時，YOLOX 都使用同一條內建 CPU 路徑。RX 9060 可繼續供選定的外接駕駛模型使用。若 YOLOX 載入失敗，車機會嘗試內建的 EfficientDet CPU 備援。[YOLOX 上游模型](https://github.com/Megvii-BaseDetection/YOLOX/blob/main/demo/ONNXRuntime/README.md)
 
-C4 以 640×384 輸入和 0.40 信心門檻起步，連續三幀各超過 100 ms 時改用 416×416 和 0.25。C3X 使用 416×416。目前尚無通過車機推理與辨識驗證的 Hexagon DSP 版 YOLOX。
+C4 以 416×256 輸入和 0.40 信心門檻執行。每次推理後休息三倍的推理時間（最多 2 秒），平均占用約四分之一顆核心。公車與卡車需要 0.55。讀不到燈色的號誌需要 0.75，避免把霓虹招牌當成號誌。
+
+有相機校正時，辨識框還要符合實際大小與位置。車輛的底部不能高於地平線，號誌不能低於地平線，換算出的寬度也要符合該類別。寬度不到 1 公尺、高大於寬且旁邊沒有其他車輛遮擋的「汽車」會改標為機車。廣角鏡頭外圍沒有可靠校正，不套用這項檢查。
+
+2026-12-24 在停車 C4 上以 79 張 1344×760 錄影影格比較兩個模型，兩者都用單執行緒、相同的小核心與優先權。YOLOX-Nano 416×256 單張中位數 259 ms（CPU 時間 256 ms），EfficientDet-Lite0 為 296 ms（CPU 時間 292 ms）。常駐記憶體為 70 與 76 MB，兩者的溫度都沒有上升。這是停車時的測試，行車中的更新頻率還會受其他程序影響。
+
+同一批影格以 YOLOX-S 1280×736 為參考答案，只計高度 16 像素以上的物件。白天前鏡頭 55 張中，車輛從 89/307 增加到 157/307，行人從 4/47 增加到 17/47。機車只有 5/50，號誌 1/22。夜間 12 張的車輛為 11/35，與原本的 10/35 相近。參考答案也會漏判，這些數字只用來比較兩個模型。
+
+目前尚無通過車機推理與辨識驗證的 Hexagon DSP 版 YOLOX。
 
 YOLOX 在縮放影像時會直接寫入模型輸入影像的對應區域。停車 C4 以遠角及廣角各四張 1344×760 錄影影格回放。相同影格、兩種輸入尺寸的 16 組前處理影像及 ONNX 原始輸出均逐位元相同。單幀前處理峰值配置（Python／NumPy 追蹤）在 416×416 減少 286 KiB，在 640×384 減少 677 KiB，測量範圍只涵蓋縮圖、補邊和細節裁切。
 

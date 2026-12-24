@@ -9,15 +9,24 @@ MODEL = Path(__file__).resolve().parents[1] / "models/yolox/yolox_nano.onnx"
 MODEL_SHA256 = "141e44b81fa421ce6715a34ea7d6f3b4045bf23397009bdad45a43e6da2e3b72"
 INPUT = 416
 ROAD_INPUT = (640, 384)  # width, height
+SCENE_INPUT = (416, 256)  # the whole C4 view at about 60 % of the 416 square's work
 QUALITY_INPUT = 640
 CPU_THRESHOLD = .25
 ROAD_THRESHOLD = .40
+SCENE_THRESHOLD = .40
 GPU_THRESHOLD = .35
 QUALITY_MODEL = MODEL.with_name("yolox_s.onnx")
 QUALITY_SHA256 = "c5c2d13e59ae883e6af3b45daea64af4833a4951c92d116ec270d9ddbe998063"
 NAMES = {0: "person", 1: "bicycle", 2: "car", 3: "motorcycle", 5: "bus", 7: "truck", 9: "traffic light"}
 DISPLAY_CLASS_COLUMNS = tuple(5 + label for label in NAMES)
 VEHICLES = frozenset((2, 5, 7))
+SIGNAL_DIP = .03   # rad a signal's lower edge may be below the horizon, for a road that falls away
+ROAD_RISE = .04    # rad a road user's feet may be above the horizon, for a road that climbs
+MEASURABLE = .035  # rad below the horizon from which the ground distance is good enough to size a box, about 35 m
+WIDTHS = {"person": (.15, 2.), "bicycle": (.2, 3.), "motorcycle": (.25, 3.5), "car": (.9, 7.), "truck": (1.2, 16.), "bus": (1.2, 16.)}
+SCOOTER = 1.       # m, a free-standing "car" narrower than this and taller than wide is a scooter from behind
+# Lit shop fronts reach .53 as a bus. Neon signs reach .73 as a signal, one with a readable lamp needs no more than the others.
+SCENE_STRONG = {"bus": .55, "truck": .55, "traffic light": .75}
 
 
 def decode(output, grids, strides, threshold=.5, *, include_signals=False):
@@ -133,6 +142,50 @@ def box_overlap(a, b):
   return (overlap / union, overlap / area) if area > 0 and union > 0 else (0., 0.)
 
 
+def lit(image, det, viewport):
+  from openpilot.selfdrive.ui.onroad.scene_signals import lamp_sample
+  return any(lamp_sample(image, box, margin=margin)[0] != "unknown" for _, box in source_boxes([det], viewport) for margin in (0, 2))
+
+
+def beside_vehicle(box, detections):
+  """Another vehicle may hide a part of this one, so its width says little."""
+  x, y, w, h = box
+  return any(kind in ("car", "truck", "bus") and other is not box and x - .15 * w < other[0] + other[2] and other[0] < x + 1.15 * w
+             and y < other[1] + other[3] and other[1] < y + h for kind, other in detections)
+
+
+def believable(detections, frame):
+  """Drop boxes whose place and size rule out what they were taken for. Lit signs and reflectors look like cars and signals at night."""
+  inverse, calibration = getattr(frame, "inverse", None), getattr(frame, "calibration", ())
+  if inverse is None or not calibration:
+    return detections
+  width, height = frame.size
+  rows = []
+  for kind, box in detections:
+    x, y, w, h = box
+    u, foot = x + w / 2, y + h
+    if frame.name == "wide" and np.hypot((u - .5) * width, (foot - .5) * height) > .6 * frame.focal_length:
+      rows.append((kind, box))  # the lens is not measured out there
+      continue
+    ray = inverse @ (u * width, foot * height, 1.)
+    down = ray[2] / np.hypot(ray[0], ray[1])  # below the horizon is positive
+    if kind == "traffic light":
+      if down > SIGNAL_DIP:
+        continue
+    elif down < -ROAD_RISE:
+      continue
+    elif foot < .99 and x > .01 and x + w < .99 and down > MEASURABLE:
+      metres = calibration[-1] / down / frame.focal_length
+      low, high = WIDTHS[kind]
+      across = w * width * metres
+      if kind == "car" and across < SCOOTER and h * height > 1.05 * w * width and not beside_vehicle(box, detections):
+        kind = "motorcycle"
+      elif not low <= across <= high:
+        continue
+    rows.append((kind, box))
+  return rows
+
+
 def add_detail_strip(image, viewport, bgr, *, overhead=False):
   """Use the Nano input's lower letterbox for a larger view around the road horizon."""
   width, height = viewport
@@ -188,7 +241,8 @@ def merge_detail_strip(boxes, viewport, transform, *, overhead=False):
 
 
 def model_spec(side):
-  return {(256, 160): (MODEL, MODEL_SHA256), INPUT: (MODEL, MODEL_SHA256), ROAD_INPUT: (MODEL, MODEL_SHA256), QUALITY_INPUT: (QUALITY_MODEL, QUALITY_SHA256)}[side]
+  nano = (MODEL, MODEL_SHA256)
+  return {(256, 160): nano, INPUT: nano, SCENE_INPUT: nano, ROAD_INPUT: nano, QUALITY_INPUT: (QUALITY_MODEL, QUALITY_SHA256)}[side]
 
 
 def verified_model(side=INPUT):
@@ -216,7 +270,7 @@ class YoloDetector:
       options.add_session_config_entry(f"session.{group}_op.allow_spinning", "0")
     self.session = ort.InferenceSession(verified_model(side), options, providers=["CPUExecutionProvider"])
     self.grid, self.strides = output_grid(side)
-    self.threshold = (ROAD_THRESHOLD if side == ROAD_INPUT else CPU_THRESHOLD) if threshold is None else threshold
+    self.threshold = {ROAD_INPUT: ROAD_THRESHOLD, SCENE_INPUT: SCENE_THRESHOLD}.get(side, CPU_THRESHOLD) if threshold is None else threshold
     self.side = side
     self.confirmed = {}
     self.adapt_to_budget = adapt_to_budget
@@ -243,6 +297,9 @@ class YoloDetector:
     boxes = self.infer(image, min(.15, self.threshold))
     if strip is not None:
       boxes = merge_detail_strip(boxes, viewport, strip, overhead=overhead)
+    if self.side == SCENE_INPUT:
+      boxes = [box for box in boxes if box['score'] >= SCENE_STRONG.get(box['kind'], 0.)
+               or box['kind'] == 'traffic light' and lit(frame.image, box, viewport)]
     detections = self.confirm_frame(frame, boxes, viewport, self.threshold)
     if self.side == ROAD_INPUT and self.adapt_to_budget:
       # Two lenses share a 250 ms cycle with tracking and rendering. Keep room
@@ -253,7 +310,7 @@ class YoloDetector:
         self.threshold = CPU_THRESHOLD
         self.grid, self.strides = output_grid(INPUT)
         self.confirmed.clear()
-    return detections
+    return believable(detections, frame)
 
   def confirm_frame(self, frame, boxes, viewport, threshold):
     # A weak current box can bridge a brief contrast loss only after a strong

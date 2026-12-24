@@ -35,14 +35,84 @@ def test_display_packet_reads_do_not_start_detector_workers():
   subprocess.run([sys.executable, '-c', dedent(source)], cwd=Path(__file__).resolve().parents[4], check=True)
 
 
-@pytest.mark.parametrize('compact,threads', [(False, 2), (True, 1)])
-def test_scene_worker_never_starts_cpu_yolo(monkeypatch, compact, threads):
-  local, forbidden = Mock(), Mock(side_effect=AssertionError('CPU YOLO is disabled'))
-  monkeypatch.setattr(yolo, 'YoloDetector', forbidden)
+def test_c4_runs_small_yolox_and_c3x_keeps_efficientdet(monkeypatch):
+  small, local = Mock(), Mock()
+  monkeypatch.setattr(yolo, 'YoloDetector', small)
   monkeypatch.setattr(scene_objects, 'RoadDetector', local)
-  assert scene_objects.create_detector(compact=compact) is local.return_value
-  local.assert_called_once_with(threads=threads)
-  forbidden.assert_not_called()
+  assert scene_objects.create_detector(compact=True) is small.return_value
+  small.assert_called_once_with(side=yolo.SCENE_INPUT, adapt_to_budget=True)
+  local.assert_not_called()
+  assert scene_objects.create_detector(compact=False) is local.return_value
+  local.assert_called_once_with(threads=2)
+  small.assert_called_once()
+
+
+def test_c4_falls_back_to_efficientdet(monkeypatch):
+  local = Mock()
+  monkeypatch.setattr(yolo, 'YoloDetector', Mock(side_effect=RuntimeError('cannot load model')))
+  monkeypatch.setattr(scene_objects, 'RoadDetector', local)
+  assert scene_objects.create_detector(compact=True) is local.return_value
+  local.assert_called_once_with(threads=1)
+
+
+@pytest.mark.parametrize('duration', [.1, .25, .5])
+def test_yolox_works_a_quarter_of_the_time(duration):
+  budget = SceneCpuBudget(range(4))
+  budget.completed('cpu', 5., 5. + duration)
+  assert budget.resume_after == pytest.approx(5. + 4 * duration)
+
+
+def looking_ahead(**changes):
+  # A level camera 1.25 m above the road, 640 x 360, focal length 500
+  inverse = np.array([[0., 0., 1.], [1/500, 0., -320/500], [0., 1/500, -180/500]])
+  return types.SimpleNamespace(**{'name': 'road', 'size': (640, 360), 'inverse': inverse, 'calibration': (0., 0., 0., 1.25),
+                                  'focal_length': 500., **changes})
+
+
+def seen(kind, metres, width, height, right=0.):
+  scale, foot = 500 / metres, 180 + 500 * 1.25 / metres
+  return kind, ((320 + (right - width/2) * scale) / 640, (foot - height * scale) / 360, width * scale / 640, height * scale / 360)
+
+
+@pytest.mark.parametrize('box,result', [
+  (seen('car', 12, 1.8, 1.5), 'car'), (seen('car', 12, 4.6, 1.5), 'car'), (seen('bus', 15, 2.5, 3.2), 'bus'),
+  (seen('person', 10, .5, 1.7), 'person'), (seen('motorcycle', 10, .7, 1.6), 'motorcycle'),
+  (seen('car', 10, .8, 1.5), 'motorcycle'),       # a scooter from behind
+  (seen('car', 10, .5, .3), None),                # a lamp
+  (seen('person', 10, 3., 2.), None),
+  (('car', (.4, .2, .1, .1)), None),              # a sign well above the road
+  (('car', (.4, .4, .1, .11)), 'car'),            # on a climbing road
+  (('car', (0., .4, .02, .4)), 'car'),            # cut off by the edge of the picture
+  (('traffic light', (.5, .2, .02, .05)), 'traffic light'),
+  (('traffic light', (.5, .6, .02, .05)), None),  # a reflector on a post
+])
+def test_size_and_place_have_to_fit_the_class(box, result):
+  rows = yolo.believable([box], looking_ahead())
+  assert [kind for kind, _ in rows] == ([] if result is None else [result])
+  assert yolo.believable([box], looking_ahead(inverse=None)) == [box]
+
+
+def test_half_hidden_car_is_no_scooter():
+  hidden, other = seen('car', 10, .95, 1.5), seen('car', 9, 1.8, 1.5, right=1.3)
+  assert [kind for kind, _ in yolo.believable([hidden, other], looking_ahead())] == ['car', 'car']
+
+
+def test_outer_wide_view_is_not_measured():
+  box = ('car', (.02, .3, .05, .05))
+  assert yolo.believable([box], looking_ahead(name='wide', focal_length=300.)) == [box]
+
+
+@pytest.mark.parametrize('kind,score,color,kept', [
+  ('car', .45, 'unknown', True), ('bus', .5, 'unknown', False), ('bus', .6, 'unknown', True), ('car', .3, 'unknown', False),
+  ('traffic light', .45, 'red', True), ('traffic light', .7, 'unknown', False), ('traffic light', .8, 'unknown', True)])
+def test_scene_needs_more_certainty_for_buses_and_dark_signals(monkeypatch, kind, score, color, kept):
+  from openpilot.selfdrive.ui.onroad import scene_signals
+  monkeypatch.setattr(scene_signals, 'lamp_sample', lambda *_, **__: (color, .5))
+  detector = yolo.YoloDetector.__new__(yolo.YoloDetector)
+  detector.side, detector.threshold, detector.confirmed = yolo.SCENE_INPUT, yolo.SCENE_THRESHOLD, {}
+  detector.infer = lambda image, threshold: [{'kind': kind, 'score': score, 'box': [100., 60., 160., 120.]}]
+  frame = types.SimpleNamespace(name='road', image=np.zeros((362, 640, 3), np.uint8), size=(1344, 760), boot_eof=10**9)
+  assert bool(detector.detect_frame(frame)) is kept
 
 
 def test_c3x_yields_when_cpu_pool_is_busy_and_returns_on_fresh_headroom():
@@ -61,7 +131,7 @@ def test_scene_budget_yields_before_a_second_slow_cpu_exposure():
   available = [76, 74, 62, 70, 57, 92, 98, 50]
   rising = [91, 90, 87, 89, 60, 93, 98, 47]
   assert budget.available(available, 15.74, 15.89)
-  budget.completed('cpu', 15.89, 16.72)
+  budget.completed('efficientdet-cpu', 15.89, 16.72)
   assert not budget.available(rising, 16.30, 16.72)
   assert not budget.available(available, 17.50, 17.52)
   assert budget.available(available, 18.61, 18.73)
