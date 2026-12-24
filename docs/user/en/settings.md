@@ -651,7 +651,7 @@ The Chestnut USB bridge can stay connected after the GPU loses 12 V power. Befor
 
 Select **lat2v (Nvidia)** under **Large model · eGPU** on the parked C4 or in Carrot Web. The C4 can download and check the pinned runtime, weights and published RX 9060 graphs while the Chestnut is disconnected. Downloads resume offroad. **Next boot** means the files are prepared and the selection is saved. Keep **Prefer external large model** selected and restart the C4 once. No recorded drive or parked replay is required.
 
-If the selected eGPU model is not in use while the car is on, the eGPU status card in Carrot Web names the cause: **eGPU not detected**, **eGPU USB connection too slow**, or **Waiting for eGPU power**.
+If the selected eGPU model is not in use while the car is on, the eGPU status card in Carrot Web names the cause: **eGPU stopped: vehicle voltage too low**, **eGPU not detected**, **eGPU USB connection too slow**, or **Waiting for eGPU power**. Low voltage means the 12 V supply fell below 11.9 V; the eGPU then stays off until the device restarts.
 
 If lat2v was selected before the C4 booted, the C4 remembers that choice while it prepares the package. A drive started before the package is ready uses the internal model. Once preparation finishes while parked, the next drive can start lat2v on the same boot.
 

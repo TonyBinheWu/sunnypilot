@@ -12,7 +12,7 @@ from typing import Any
 
 from aiohttp import web
 from openpilot.common import sunny_models
-from openpilot.common.egpu_diagnostics import usb_link_diagnostics
+from openpilot.common.egpu_diagnostics import usb_link_diagnostics, watchdog_reason
 from openpilot.common.jetlink_status import diagnostics as jetlink_diagnostics
 from openpilot.common.egpu_recovery_status import read_status as read_egpu_recovery
 
@@ -245,10 +245,19 @@ def published_status(payload, runtime):
 
 
 def connection_state(payload, params, runtime):
-  """While driving, say why the selected eGPU is not in use: not found, USB 2.0 only, or found without stable power."""
+  """While driving, say why the selected eGPU is not in use: low vehicle voltage, not found, USB 2.0 only, or found without stable power."""
   from openpilot.common.chestnut_usb import get_usbgpu_devices
-  if (payload.get('active') or payload.get('state') not in ('installed', 'compiled', 'waiting_power') or params is None or
-      not _params_bool(params, 'IsOnroad') or sunny_models.internal_primary(True) or (runtime or {}).get('source') == 'jetlink'):
+  if (payload.get('active') or params is None or not _params_bool(params, 'IsOnroad') or sunny_models.internal_primary(True) or
+      (runtime or {}).get('source') == 'jetlink'):
+    return
+  stopped = payload.get('state') == 'error' and payload.get('error_code') == 'runtime'
+  if not stopped and payload.get('state') not in ('installed', 'compiled', 'waiting_power'):
+    return
+  # The power watch keeps the eGPU off until the next start of the device.
+  if watchdog_reason() in ('bridge voltage', 'Panda voltage'):
+    payload.update(state='low_voltage', error_code=None)
+    return
+  if stopped:
     return
   devices = get_usbgpu_devices()  # sysfs only: never competes with the GPU worker for the bridge
   if not devices:

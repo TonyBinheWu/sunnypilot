@@ -371,6 +371,8 @@ window.CarrotTranslations.register("en", {
     egpu_model_compiled: "Ready to use",
     egpu_model_waiting_power: "Waiting for eGPU power",
     egpu_model_waiting_power_detail: "The eGPU is found, but its 12V supply is off or not yet stable. The internal model is in use; the eGPU model loads by itself once the supply stays on.",
+    egpu_model_low_voltage: "eGPU stopped: vehicle voltage too low",
+    egpu_model_low_voltage_detail: "The 12 V supply fell below 11.9 V, so the eGPU was switched off to protect it and the internal model is in use. It stays off until the device restarts. If this happens when the car stops, have the 12 V battery and the charging system checked.",
     egpu_model_not_detected: "eGPU not detected",
     egpu_model_not_detected_detail: "The device cannot see the eGPU, so the internal model is in use. Check that the eGPU has power and its USB cable is fully seated. If it still does not appear, turn the car off until the eGPU loses power, then start again.",
     egpu_model_slow_usb: "eGPU USB connection too slow",

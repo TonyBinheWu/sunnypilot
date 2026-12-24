@@ -865,3 +865,16 @@ def test_card_names_the_missing_connection_only_while_the_car_is_on(feature, mon
   assert shown(offroad) == shown(active=True) == shown(runtime={'source': 'jetlink'}) == state
   monkeypatch.setattr(feature.sunny_models, 'internal_primary', lambda _boot: True)
   assert shown() == state
+
+
+@pytest.mark.parametrize('reason,state,code,expected', [
+  ('bridge voltage', 'installed', None, 'low_voltage'), ('Panda voltage', 'error', 'runtime', 'low_voltage'),
+  ('bridge budget', 'installed', None, 'installed'), (None, 'error', 'runtime', 'error'), ('bridge voltage', 'error', 'model_missing', 'error')])
+def test_card_says_when_low_vehicle_voltage_stopped_the_egpu(feature, monkeypatch, reason, state, code, expected):
+  from openpilot.common import chestnut_usb
+  monkeypatch.setattr(chestnut_usb, 'get_usbgpu_devices', lambda: [SimpleNamespace(speed_mbps=5000)])
+  monkeypatch.setattr(feature.sunny_models, 'internal_primary', lambda _boot: False)
+  monkeypatch.setattr(feature, 'watchdog_reason', lambda: reason)
+  card = {'state': state, 'active': False, 'error_code': code}
+  feature.connection_state(card, SimpleNamespace(get_bool=lambda key: key == 'IsOnroad'), None)
+  assert card['state'] == expected and card['error_code'] == (None if expected == 'low_voltage' else code)

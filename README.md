@@ -316,7 +316,7 @@ M.2 NVMe SSD 提供相同映像加 **03 共用修補**的實驗路徑，見 [mic
 
 ## 車輛支援範圍
 
-carrotpilot 的開發和實際回饋主要聚焦 Hyundai（現代）·Kia（起亞）·Genesis（HKG）車輛。
+本分支對 Hyundai（現代）·Kia（起亞）·Genesis（HKG）與 Toyota·Lexus 提供全部功能，其他品牌只有基本的車道置中與跟車。開發和實測仍以 HKG 為主，Toyota·Lexus 需由車輛自動辨識，不能手動選車。
 
 倉庫中也包含從 upstream openpilot 繼承來的其他製造商車輛程式碼和支援列表，但這並不意味著這些車輛都已被 carrotpilot 單獨驗證或被積極支援。沒有使用者回饋的製造商和車型無法保證其可用性和品質。
 

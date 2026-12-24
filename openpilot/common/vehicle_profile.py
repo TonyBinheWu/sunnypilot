@@ -1,7 +1,7 @@
-"""Hyundai/Kia/Genesis get every feature. Other brands only get basic lane centering and following.
+"""Hyundai/Kia/Genesis and Toyota/Lexus get every feature. Other brands only get basic lane centering and following.
 
 The values are applied whenever another brand is recognized, before its interface reads
-them. The previous settings are kept and return with the next Hyundai/Kia/Genesis.
+them. The previous settings are kept and return with the next vehicle that gets every feature.
 """
 import json
 import os
@@ -10,7 +10,7 @@ import tempfile
 from openpilot.common.params import UnknownKeyName
 from openpilot.common.swaglog import cloudlog
 
-FULL_BRAND = "hyundai"
+FULL_BRANDS = ("hyundai", "toyota")
 BACKUP_PATH = os.path.join(os.environ.get("CARROT_DATA_DIR", "/data/carrot"), "state", "basic_profile_backup.json")
 
 BASIC = {
@@ -71,7 +71,7 @@ def _get(params, key):
 def _apply_basic(params, path):
   current = {key: _get(params, key) for key in (*BASIC, *BASIC_SESSION)}
   changes = {key: value for key, value in (BASIC | BASIC_SESSION).items() if current[key] is not None and current[key] != value}
-  # The first backup holds the settings of the Hyundai/Kia/Genesis. Later drives only add to it.
+  # The first backup holds the settings of the fully supported vehicle. Later drives only add to it.
   saved = _read(path)
   backup = {key: current[key] for key in changes if key in BASIC} | saved
   if backup != saved:
@@ -96,8 +96,9 @@ def _restore(params, path):
 def apply_vehicle_profile(params, brand, path=None):
   """Returns whether the vehicle gets every feature. Unrecognized cars change nothing."""
   path = path or BACKUP_PATH
-  if brand == FULL_BRAND:
+  full = brand in FULL_BRANDS
+  if full:
     _restore(params, path)
   elif brand != "mock":
     _apply_basic(params, path)
-  return brand == FULL_BRAND
+  return full

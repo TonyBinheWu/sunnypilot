@@ -446,6 +446,8 @@ window.CarrotTranslations.register("zh-tw", {
     egpu_model_compiled: "可以使用",
     egpu_model_waiting_power: "等待 eGPU 供電",
     egpu_model_waiting_power_detail: "已找到 eGPU，但 12V 沒有供電或尚未穩定。目前使用內建模型，供電穩定後會自動載入。",
+    egpu_model_low_voltage: "車上電壓過低，eGPU 已停止",
+    egpu_model_low_voltage_detail: "車上 12V 電壓低於 11.9V，為了保護設備已停用 eGPU，目前使用內建模型。要重新啟動車機才會再使用 eGPU。如果都在停車時發生，請檢查 12V 電瓶與充電系統。",
     egpu_model_not_detected: "未偵測到 eGPU",
     egpu_model_not_detected_detail: "車機找不到 eGPU，目前使用內建模型。請確認 eGPU 有電、USB 線兩端插緊。仍找不到時，請熄火等 eGPU 完全斷電，再重新發動。",
     egpu_model_slow_usb: "eGPU 的 USB 速度不足",
