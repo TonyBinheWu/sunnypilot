@@ -1,11 +1,12 @@
 // Simplified home: vehicle status, five sections and a dock. One column on phones, two on tablets, three on wide screens.
 import { resolveVehicleSkin } from "../cockpit/vehicle.js";
 import { diagnosticText } from "../tools/diagnostics/messages.js";
+import { GPU_ICON, createGpuIconControl } from "../../shared/web/gpu_icon.js";
 import { consoleText as t } from "./console_text.js";
 import { createVehicleView, homeVehicle } from "./vehicle_view.js";
 import { attentionChecks, harnessChoices, modelRows, modelSummary, powerChoices, powerLabel, resourceValues, steeringGroups, stepValue, updateState, vehicleRows } from "./console_model.js";
 
-const SECTIONS = [["car", "car-front"], ["model", "boxes"], ["maps", "signpost-split"], ["software", "cloud-download"], ["diagnostics", "heart-pulse"], ["advanced", "sliders"]];
+const SECTIONS = [["car", "car-front"], ["model", "boxes"], ["maps", "signpost-split"], ["screen", "display"], ["software", "cloud-download"], ["diagnostics", "heart-pulse"], ["advanced", "sliders"]];
 const REGIONS = { taiwan: "TW", "south-korea": "KR", andorra: "AD", luxembourg: "LU" };
 const MAP_BUSY = { downloading: "mapDownloading", uploading: "mapUploading", verifying: "mapVerifying" };
 const NAMES = new Set(SECTIONS.map(([name]) => name));
@@ -187,6 +188,16 @@ export function installConsole(page, { navigate, toggleTheme }) {
         window.setWebSettingByKey && card(h("h3", {}, t("mapScene")), segments(t("mapScene"), [[true, t("on")], [false, t("off")]], scene, value => void setScene(value), state.busy)),
         note("© OpenStreetMap contributors"),
       ];
+    },
+    screen() {
+      if (!window.setWebSettingByKey) return [note(t("offline"))];
+      const control = createGpuIconControl(document, {
+        get: () => window.getWebSettingByKey?.(GPU_ICON.key),
+        set: value => window.setWebSettingByKey(GPU_ICON.key, String(value)),
+        device: () => state.values?.DeviceType,
+        labels: { title: t("gpuIcon"), smaller: t("less"), larger: t("more"), reset: t("reset"), saved: t("gpuIconSaved"), failed: t("saveFailed"), note: t("gpuIconHelp") },
+      });
+      return [card(h("h3", {}, t("gpuIcon")), control.element)];
     },
     software() {
       const update = updateState(state.git);
@@ -512,7 +523,7 @@ export function installConsole(page, { navigate, toggleTheme }) {
     if (!section) return;
     title.textContent = t(section);
     const inputs = { car: [v, state.values], model: [v?.offroad, state.library?.selector && { ...state.library.selector, runtime: null }, state.models?.length, state.library === null],
-      maps: [state.maps, state.country, window.getWebSettingByKey?.("vision_osm_world")], software: [v, state.values, state.git, state.updating], diagnostics: [state.info, state.resources, state.checks], advanced: [v?.offroad, v?.brand, state.steering, state.draft, state.bandDraft, state.bandRow] }[section];
+      maps: [state.maps, state.country, window.getWebSettingByKey?.("vision_osm_world")], screen: [state.values?.DeviceType], software: [v, state.values, state.git, state.updating], diagnostics: [state.info, state.resources, state.checks], advanced: [v?.offroad, v?.brand, state.steering, state.draft, state.bandDraft, state.bandRow] }[section];
     if (!changed("pane", [section, state.busy, document.documentElement.lang, window.LANG, inputs]) && !force) return;
     // Polling must not take the focus, search text or scroll position away.
     const focus = body.contains(document.activeElement) ? [...body.querySelectorAll("button,a,input,summary")].indexOf(document.activeElement) : -1;

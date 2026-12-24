@@ -27,6 +27,7 @@ import {drawCockpitVehicle,createVehicleSkinCache,selectedSkin,VEHICLE_SKINS} fr
 import {cockpitClock,assistStates} from '../features/cockpit/status_display.js';
 import {vehicleLamps} from '../features/cockpit/vehicle_lamps.js';
 import {installDisplayPreferences} from '../shared/web/display_preferences.js';
+import {GPU_ICON,createGpuIconControl} from '../shared/web/gpu_icon.js';
 installDisplayPreferences(window);
 window.addEventListener('storage',event=>{if(event.key==='carrot_web_text_scale'){window.CarrotDisplayPreferences.apply();syncNavigationTextScale();}});
 let reportAt=-Infinity;
@@ -559,7 +560,17 @@ function updateScreenInfo(){
   $('viewportInfo').textContent='座艙 '+layoutVersion+' · '+mode+' · '+window.innerWidth+' × '+window.innerHeight+' CSS px · '+(window.devicePixelRatio||1).toFixed(2)+' 倍';
 }
 layoutChoice.addEventListener('change',updateScreenInfo);
-function displaySettings(){updateScreenInfo();const scale=Number(coreWindow()?.getWebSettingByKey?.('web_text_scale'));document.querySelectorAll('button[data-text-scale]').forEach(b=>{const selected=Number(b.dataset.textScale)===scale;b.classList.toggle('current',selected);b.setAttribute('aria-pressed',String(selected));});$('displayStatus').textContent=Number.isFinite(scale)&&scale>0?`目前字體比例 ${scale}%`:'正在等待車機提供字體設定。';$('displaySettings').showModal();}
+let gpuIcon=null,deviceType='mici';
+function showGpuIcon(){
+  const frame=coreWindow();
+  gpuIcon??=createGpuIconControl(document,{device:()=>deviceType,get:()=>coreWindow()?.getWebSettingByKey?.(GPU_ICON.key),
+    set:value=>{const core=coreWindow();if(typeof core?.setWebSettingByKey!=='function')throw Error('offline');return core.setWebSettingByKey(GPU_ICON.key,String(value));},
+    labels:{title:'車機 GPU 圖示大小',smaller:'縮小',larger:'放大',reset:'恢復預設',saved:'已套用到車機',failed:'未能儲存，請確認車機連線',note:'拖曳時，C3X／C4 右上角的圖示會同步變化。接上外接 GPU 並進入行車畫面才看得到。'}});
+  if(!gpuIcon.element.isConnected)$('gpuIconPanel').append(gpuIcon.element);
+  gpuIcon.update();
+  frame?.fetch?.('/api/params_bulk?names=DeviceType',{cache:'no-store'}).then(r=>r.json()).then(d=>{if(d.values?.DeviceType){deviceType=d.values.DeviceType;gpuIcon.update();}}).catch(()=>{});
+}
+function displaySettings(){updateScreenInfo();showGpuIcon();const scale=Number(coreWindow()?.getWebSettingByKey?.('web_text_scale'));document.querySelectorAll('button[data-text-scale]').forEach(b=>{const selected=Number(b.dataset.textScale)===scale;b.classList.toggle('current',selected);b.setAttribute('aria-pressed',String(selected));});$('displayStatus').textContent=Number.isFinite(scale)&&scale>0?`目前字體比例 ${scale}%`:'正在等待車機提供字體設定。';$('displaySettings').showModal();}
 $('theme').onclick=displaySettings;bindAppDialog('displayShortcut','displaySettings',displaySettings);
 document.querySelectorAll('[data-appearance]').forEach(b=>b.onclick=()=>{appearance=b.dataset.appearance;try{localStorage.setItem('carrot_cockpit_appearance',appearance);}catch{}applyAppearance();});
 let currentShowroomSkin=null;

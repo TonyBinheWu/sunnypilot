@@ -177,3 +177,13 @@
   .tc-bar i { transition: none; }
   .tc-bar--busy i { animation: none; width: 100%; opacity: .5; }
 }
+
+
+/* Size of the eGPU sign on the device screen */
+.gpu-icon-control svg { display: block; width: 100%; max-width: 420px; height: auto; margin: 4px auto 10px; }
+.gpu-icon-control__row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.gpu-icon-control__row input[type=range] { flex: 1 1 140px; min-width: 100px; min-height: 44px; accent-color: var(--tc-accent, #3e6ae1); touch-action: pan-y; }
+.gpu-icon-control__row button { min-width: 44px; min-height: 44px; padding: 0 12px; border-radius: 8px; background: var(--tc-fill); }
+.gpu-icon-control__row button:disabled { opacity: .4; }
+.gpu-icon-control__row output { min-width: 52px; text-align: center; font-variant-numeric: tabular-nums; }
+.gpu-icon-control p { margin: 8px 0 0; font-size: .85em; opacity: .75; }

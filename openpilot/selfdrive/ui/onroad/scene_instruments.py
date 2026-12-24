@@ -2,9 +2,10 @@
 import pyray as rl
 
 
-def graphics_card(rect, active, *, compact, right):
-  scale = min(rect.height / 240, 1. if compact else 2.25)
-  x, y = right - 44*scale, rect.y + 10*scale
+def graphics_card(rect, active, *, compact, right, size=1.):
+  base = min(rect.height / 240, 1. if compact else 2.25)
+  scale = base * size
+  x, y = right - 44*scale, rect.y + 10*base  # grows to the left and down
   ink = (92, 242, 171, 255) if active else (185, 203, 218, 240)
   bg = (7, 21, 34, 228)
 

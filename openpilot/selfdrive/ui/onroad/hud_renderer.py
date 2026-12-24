@@ -2,6 +2,7 @@ import time
 import pyray as rl
 from dataclasses import dataclass
 from openpilot.common.constants import CV
+from openpilot.selfdrive.ui.gpu_icon import GpuIconSize
 from openpilot.selfdrive.ui.layout_profile import large_display_layout
 from openpilot.selfdrive.carrot.deceleration_source import deceleration_source_presentation
 from openpilot.selfdrive.ui.onroad.exp_button import ExpButton
@@ -152,6 +153,7 @@ class HudRenderer(Widget):
   def __init__(self):
     super().__init__()
     self._overlay = OverlayLayer(1)
+    self._gpu_icon_size = GpuIconSize()
     self._overlay_state = None
     self._display_clock = DisplayClock()
     self._blink_phase = 0.0
@@ -291,7 +293,8 @@ class HudRenderer(Widget):
     self._refresh_hud_params(time.monotonic())
     self._plot_renderer.update(self._show_plot_mode)
     state = self._overlay_state
-    key = (state.key if state else None, self._blink_timer <= 8, self._disp_timer < 32, self._show_plot_mode, self.reality_hud)
+    key = (state.key if state else None, self._blink_timer <= 8, self._disp_timer < 32, self._show_plot_mode, self.reality_hud,
+           self._gpu_icon_size.scale())
     lane_shown = False
     if self.reality_hud:
       from openpilot.selfdrive.ui.onroad.reality_scene import draw_scene_instruments
@@ -344,6 +347,7 @@ class HudRenderer(Widget):
     return self._exp_button.is_pressed
 
   def _draw_egpu_badge(self, rect: rl.Rectangle) -> None:
+    size = self._gpu_icon_size.scale()
     # Keep runtime state visible while the shared USB hub re-enumerates; a
     # transient missing sysfs sample must not hide loading or failure details.
     if not (ui_state.local_fallback or getattr(ui_state, 'jetlink_badge', None) or getattr(ui_state, 'usbgpu_delivery_badge', None) or
@@ -369,7 +373,8 @@ class HudRenderer(Widget):
          state == "ready" and not any(getattr(ui_state, key, None) for key in
                                       ('jetlink_badge', 'usbgpu_delivery_badge', 'usbgpu_recovery_badge')))):
       from openpilot.selfdrive.ui.onroad.scene_instruments import graphics_card
-      graphics_card(rect, state == "active", compact=False, right=rect.x + rect.width - UI_CONFIG.border_size - UI_CONFIG.button_size - 24)
+      graphics_card(rect, state == "active", compact=False, right=rect.x + rect.width - UI_CONFIG.border_size - UI_CONFIG.button_size - 24,
+                    size=size)
       return
     if ui_state.local_fallback:
       text, state = tr("Switched to local model"), 'loading'
@@ -384,10 +389,14 @@ class HudRenderer(Widget):
     font = gui_app.font(FontWeight.DISPLAY) if not text.isascii() else self._font_semi_bold
     font_size = 30 if not text.isascii() else 38
     text_size = measure_text_cached(font, text, font_size)
+    # A long text stays inside the top of the screen.
+    size = min(size, max(1., rect.width * .45 / max(text_size.x, 1.)))
+    font_size = round(font_size * size)
+    text_size = measure_text_cached(font, text, font_size)
     if state == "active" and text_size.x > rect.width * .34:
       text = tr("eGPU")
       text_size = measure_text_cached(font, text, font_size)
-    pad_x, pad_y = 18, 8
+    pad_x, pad_y = 18 * size, 8 * size
     badge_w = text_size.x + pad_x * 2
     exp_button_left = rect.x + rect.width - UI_CONFIG.border_size - UI_CONFIG.button_size
     badge = rl.Rectangle(

@@ -6,7 +6,7 @@
       "kind": "bundle",
       "source": "src/entries/cockpit.js",
       "path": "js/generated/cockpit.js",
-      "hash": "ab494c6e642983eccf00d7d2e67ae8a2e27d7e3659b4e7ab83479bd866dc0ef4"
+      "hash": "1d8e2141c7e42548e410fd7310068c9878817e70f23fa7830836f26cf0780e50"
     },
     {
       "id": "navigation.offline",
@@ -69,7 +69,7 @@
       "kind": "bundle",
       "source": "src/entries/tools.js",
       "path": "js/generated/tools.js",
-      "hash": "d1b9880121294af528a4f237a1c6047960e7b9308318ec38673a1fa7ec4f087d"
+      "hash": "b0798f01c206eaef449c0237ea5415aae1cff03bb0d6c06f381305cfc89156f2"
     },
     {
       "id": "logs.runtime",

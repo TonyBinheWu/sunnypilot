@@ -10,6 +10,25 @@ def test_unconfigured_display_defaults():
   assert web_settings.sanitize_web_settings({'vision_vehicle_color':'white'})['vision_vehicle_color'] == 'white'
 
 
+def test_gpu_icon_size_reaches_the_native_screen(tmp_path, monkeypatch):
+  from openpilot.selfdrive.ui.gpu_icon import GpuIconSize
+  path = tmp_path / 'web_settings.json'
+  monkeypatch.setattr(web_settings, 'CARROT_WEB_SETTINGS_PATH', str(path))
+  # The browser only stores settings that it knows from this list.
+  assert 'device_gpu_icon_size' in {field['key'] for field in web_settings.web_settings_client_spec()}
+  size = GpuIconSize(path)
+  assert size.scale(0.) == 1.
+  for i, (value, expected) in enumerate((('150', 1.5), (187, 1.9), ('9999', 2.2), (0, .6), ('bad', 1.), (None, 1.)), 1):
+    web_settings.update_web_settings({'device_gpu_icon_size': value})
+    assert size.scale(i) == expected, value
+  web_settings.update_web_settings({'device_gpu_icon_size': '200'})
+  assert size.scale(6.1) == 1. and size.scale(6.2) == 2.  # followed several times per second, not every frame
+  path.write_text('{broken')
+  assert size.scale(7) == 2.
+  path.unlink()
+  assert size.scale(8) == 1.
+
+
 def test_vehicle_paint_is_display_only_validated_and_persisted(tmp_path, monkeypatch):
   monkeypatch.setattr(web_settings,'CARROT_WEB_SETTINGS_PATH',str(tmp_path/'web_settings.json'))
   before=web_settings.sanitize_web_settings({})

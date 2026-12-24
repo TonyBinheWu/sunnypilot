@@ -28,7 +28,7 @@ function harness({ready=true,wide=false}={}){
     addEventListener:(name,fn)=>{
       const prior=docEvents[name];
       docEvents[name]=prior&&name==='visibilitychange'?event=>{prior(event);fn(event);}:fn;
-    },createElement:()=>element()};
+    },createElement:()=>element(),createElementNS:()=>element()};
   const innerDocument={...document,documentElement:{...element(),hasAttribute:()=>true}};
   nodes.get('features').contentWindow={addEventListener:(name,fn)=>{events['core:'+name]=fn;},location:{origin:'http://fixture'},document:innerDocument,showPage:p=>pages.push(p),
     DriveVisionHudContent:{update:p=>hud.push(p)},

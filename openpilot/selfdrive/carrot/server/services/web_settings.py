@@ -428,6 +428,13 @@ class _Field:
     return str(value if value is not None else "")
 
 
+def _gpu_icon_size(value: Any) -> str:
+  try:
+    return str(max(60, min(220, round(float(value) / 10) * 10)))
+  except (TypeError, ValueError, OverflowError):
+    return "100"
+
+
 def _vehicle_color(value: Any) -> str:
   color = str(value).strip().lower()
   return color if color in {"white", "silver", "gray", "black", "red", "blue", "green", "beige", "orange"} or re.fullmatch(r"#[0-9a-f]{6}", color) else "white"
@@ -446,6 +453,8 @@ WEB_SETTINGS_SPEC: List[_Field] = [
   _Field("web_sound_volume", "str", "1.00", normalize=_normalize_web_sound_volume, hidden=True),
   _Field("web_language", "str", "", normalize=_normalize_language),
   _Field("web_text_scale", "enum", "100", choices={"80", "90", "100", "110", "125", "150", "175", "200"}),
+  # Percent, for the native C4 and C3X screen. ui/gpu_icon.py follows it. The console and the cockpit have their own control.
+  _Field("device_gpu_icon_size", "str", "100", normalize=_gpu_icon_size),
   # Compatibility: old Google selections normalize to the shared native map.
   # Deprecated browser keys are deliberately absent from the client schema.
   _Field("navigation_map_provider", "enum", "mapbox", choices={"mapbox"}, hidden=True),
