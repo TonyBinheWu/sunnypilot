@@ -26,7 +26,7 @@ def screen():
   rl = Mock()
   rl.Rectangle.side_effect = lambda x, y, width, height: SimpleNamespace(x=x, y=y, width=width, height=height)
   namespace = {
-    "CameraBase": CameraBase, "ui_state": state, "rl": rl, "SIDE_PANEL_WIDTH": 80,
+    "CameraBase": CameraBase, "ui_state": state, "rl": rl, "scene_hud": Mock(), "SIDE_PANEL_WIDTH": 80,
     "time": SimpleNamespace(monotonic=lambda: 100.0),
     "gui_app": SimpleNamespace(is_recording=lambda: False), "messaging": Mock(),
     "native_draw": SimpleNamespace(active=lambda: False),
@@ -47,6 +47,7 @@ def screen():
   view._fade_texture = object()
   view._plot_mode = 0
   view._alert_renderer.will_render.return_value = (None, False)
+  view._alert_renderer.visibility = 1.
   view._render_diagnostics = Mock()
   view._render_diagnostics.values = {}
   view._render_diagnostics.call.side_effect = lambda label, callback, *args: callback(*args)
@@ -127,14 +128,17 @@ def test_navigation_halves_content_and_restores_on_exit(screen, mode):
   view.rect = SimpleNamespace(x=12, y=7, width=1080, height=450)
   view._reality.update_map.return_value = True
   view._render(None)
-  assert view._content_rect.width == 500
-  assert view._reality.draw_split_map.call_args.args[0] == SimpleNamespace(x=512, y=7, width=500, height=450)
+  # The 3D view has no black column at the right
+  full = 1080 if mode in (0, 2) else 1000
+  assert view._content_rect.width == full / 2
+  assert view._reality.draw_split_map.call_args.args[0] == SimpleNamespace(x=12 + full / 2, y=7, width=full / 2, height=450)
+  view._hud_renderer.render.assert_called_once()
   view._reality.update_map.return_value = False
   view._render(None)
-  assert view._content_rect.width == 1000
+  assert view._content_rect.width == full
   view._reality.draw_split_map.assert_called_once()
   view._vision_renderer.draw_split_status.assert_called_once()
-  assert view._vision_renderer.draw_split_status.call_args.args[0].width == 1000
+  assert view._vision_renderer.draw_split_status.call_args.args[0].width == full
 
 
 @pytest.mark.parametrize("reason", ["alert", "cluster", "offroad"])

@@ -101,6 +101,7 @@ def hud_module(monkeypatch):
     "openpilot.system.hardware": SimpleNamespace(PC=True, HARDWARE=None),
     "openpilot.system.ui.lib.application": SimpleNamespace(
       gui_app=gui_app,
+      font_fallback=lambda font, text: font,
       FontWeight=SimpleNamespace(SEMI_BOLD=1, BOLD=2, MEDIUM=3, DISPLAY=4),
     ),
     "openpilot.system.ui.lib.multilang": SimpleNamespace(tr=lambda text: text, tr_noop=lambda text: text),

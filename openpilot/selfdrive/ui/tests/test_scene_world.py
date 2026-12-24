@@ -168,6 +168,38 @@ def test_surroundings_use_the_installed_map_then_kept_tiles(tmp_path, monkeypatc
   assert len(scene_world.Surroundings(tmp_path).update(LAT, LON, 0.).lines) == 0
 
 
+def test_tunnels_of_the_map_are_joined_and_found_ahead(tmp_path):
+  x, y = scene_world.tile_position(LAT, LON)
+  tile = math.floor(x), math.floor(y)
+  unit = 4096 / (scene_world.CIRCUMFERENCE * math.cos(math.radians(LAT)) / scene_world.TILES)
+
+  def at(east, north):
+    return round((x - tile[0]) * 4096 + east * unit), round((y - tile[1]) * 4096 - north * unit)
+
+  def around(*extra):
+    pieces = [([at(0, 60), at(0, 200)], True), ([at(0, 400), at(0, 200)], True), ([at(0, -120), at(0, 60)], False), *extra]
+    data = layer('streets', [(points, {'kind': 'primary'} | ({'tunnel': True} if tunnel else {})) for points, tunnel in pieces])
+    return scene_world.build([scene_world.Tile(data, *tile)], LAT, LON)
+
+  world = around()
+  assert len(set(world.tunnels[:, 5])) == 1 and not world.tunnels[:, 6].any()
+  scene = files(tmp_path, world, 100.)
+  draw(scene, 100.)
+  assert scene.located and scene.tunnel == (pytest.approx(60, abs=2), pytest.approx(400, abs=2), True)
+  inside = files(tmp_path, world, 100., lat=LAT + 100 / scene_world.DEGREE)
+  draw(inside, 100.)
+  assert inside.tunnel[0] == pytest.approx(-40, abs=2) and inside.tunnel[1] == pytest.approx(300, abs=2)
+  away = files(tmp_path, world, 100., heading=math.pi)
+  draw(away, 100.)
+  assert away.located and away.tunnel is None
+  beside = files(tmp_path, around(([at(9, 40), at(9, 300)], False)), 100.)
+  draw(beside, 100.)
+  assert beside.tunnel[2] is False  # the open road runs on next to it
+  draw(scene, 103.)
+  assert not scene.located and scene.tunnel is None
+  assert not len(around(([at(80, 0), at(80, 15)], True)).tunnels[world.tunnels.shape[0]:])  # only the underside of a bridge
+
+
 def test_switch_of_the_map_page(tmp_path):
   path = tmp_path / 'settings.json'
   assert sceneworldd.wanted(path)

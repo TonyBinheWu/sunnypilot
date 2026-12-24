@@ -17,7 +17,8 @@ class ChaseZoom:
     self.button = None
     self.consumed = False
 
-  def draw(self, rect, enabled):
+  def draw(self, rect, enabled, corner=None, shown=True):
+    """corner: where the buttons start. Two fingers also work while they are not shown."""
     from openpilot.selfdrive.ui.device_design import tile
 
     self.bounds = rect if enabled else None
@@ -25,8 +26,12 @@ class ChaseZoom:
     if not enabled:
       self.clear()
       return
+    if not shown:
+      return
     size = min(78., rect.height*.08, rect.width*.08)
     x, y = rect.x + rect.width - 30 - size*3.8, rect.y + rect.height - 120 - size
+    if corner is not None:
+      x, y = corner
     for index, (label, width) in enumerate((('-', 1), (f'{self.factor:.2f}×', 1.6), ('+', 1))):
       box = rl.Rectangle(x, y, width*size, size)
       self.buttons.append(box)

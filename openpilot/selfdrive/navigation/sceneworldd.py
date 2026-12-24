@@ -33,7 +33,7 @@ def write(path, use):
 
 def write_world(world, path=WORLD):
   arrays = {'flat_' + name: quads for name, quads in world.flat.items()}
-  write(path, lambda f: np.savez(f, origin=np.array([world.lat, world.lon]), walls=world.walls, lines=world.lines, **arrays))
+  write(path, lambda f: np.savez(f, origin=np.array([world.lat, world.lon]), walls=world.walls, lines=world.lines, tunnels=world.tunnels, **arrays))
 
 
 def main():

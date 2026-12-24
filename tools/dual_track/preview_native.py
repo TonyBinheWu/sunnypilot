@@ -34,7 +34,8 @@ class Samples(dict):
     return obj
 
 
-def driving(rect, compact):
+def driving(rect, compact, *, change=None, light=99., span=None, rear=None, travel=0., **shown):
+  """change(sm) edits the samples, light is that of the camera (0 dark, 100 bright), span a tunnel in m ahead."""
   from openpilot.selfdrive.ui.device_design import DrivingViewSelector
   # The road and HUD renderers see a single frozen frame. Never contact a
   # camera, a map publisher, the perception filesystem or a real car.
@@ -56,45 +57,49 @@ def driving(rect, compact):
     return dict(x=z, y=[y+.0017*d*d for d in z], z=[0.]*len(z))
   sm.add("modelV2", laneLines=[line(x) for x in (-5.25, -1.75, 1.75, 5.25)],
          roadEdges=[line(-5.6), line(5.6)], roadEdgeStds=[.1, .1], position=line(0),
-         laneLineProbs=[.8, .95, .95, .9], timestampEof=stamp)
-  state = NS(sm=sm, started=True, started_frame=1, is_metric=True, CP=NS(carFingerprint="KIA_EV6"))
+         laneLineProbs=[.8, .95, .95, .9], timestampEof=stamp,
+         meta={"disengagePredictions": {"brakeDisengageProbs": [.08], "steerOverrideProbs": [.06]}})
+  if change is not None:
+    change(sm)
+  state = NS(sm=sm, started=True, started_frame=1, is_metric=True, always_on_dm=True, CP=NS(carFingerprint="KIA_EV6"), light_sensor=light)
   style = defaults()["devices"]["c4" if compact else "c3x"]
   view = RealityScene(style, font=gui_app.font(FontWeight.DISPLAY), translate=tr, compact_chase=compact)
   view.next_style_check = view.next_objects = float("inf")
-  view.inset_map = False
+  view.inset_map = view.show_world = False
   view.objects = (("motorcycle", 12., -3., None), ("car", 19., .6, None))
   view.scene_exposure = now
+  if rear is not None:
+    view.corner_vehicles = NS(positions=lambda *_: rear)
+    view.corner_frame = "sample"
+    if any(z >= -view.framing.RANGE for z, _ in rear):
+      view.framing.distance = view.framing.BACK
+      view.framing.update = lambda *_: view.framing.BACK
+  from openpilot.selfdrive.ui.driving_intent import displayed_gap
+  from openpilot.selfdrive.ui.onroad import driver_preview, scene_hud
+  from openpilot.selfdrive.ui.onroad.scene_instruments import graphics_card
   with patch("openpilot.selfdrive.ui.onroad.reality_scene.time.monotonic", return_value=now):
-    from openpilot.selfdrive.ui.onroad import driver_preview
-    full = rect
-    if compact:
-      from openpilot.selfdrive.ui.mici.onroad import SIDE_PANEL_WIDTH
-      from openpilot.selfdrive.ui.mici.onroad import traffic_light
-      rl.draw_rectangle(int(rect.width-SIDE_PANEL_WIDTH), 0, SIDE_PANEL_WIDTH, int(rect.height), rl.BLACK)
-      rect = rl.Rectangle(0, 0, full.width-SIDE_PANEL_WIDTH, full.height)
-      sm["longitudinalPlan"].trafficState = 2
-      signal = traffic_light.TrafficLight()
-      signal.set_rect(full)
-      with patch.object(traffic_light, "ui_state", state), patch("openpilot.selfdrive.ui.signal_status.display_requested", return_value=False):
-        signal._update_state()
-        signal._alpha_filter.x = 1.
-        signal._render(full)
-    view.draw(rect, state)
-    draw_scene_instruments(rect, state, style)
-    if compact:
-      from openpilot.selfdrive.ui.mici.onroad import hud_renderer
-      from openpilot.selfdrive.ui.driving_intent import displayed_gap
-      with patch.object(hud_renderer, "ui_state", state):
-        hud = object.__new__(hud_renderer.HudRenderer)
-        hud._debug_speed_panel = False
-        hud._gap = displayed_gap(sm, now, state.started_frame)
-        hud._gear = hud._get_gear_text(now)
-        hud._draw_speed_panel_status(rect, None)
-    DrivingViewSelector(compact).draw(rect, 0, True)
+    view.light.update(1, now, light, 0.)
+    if span is not None:
+      view.light.start, view.light.end = span
+      view.light.sure, view.light.inside = True, span[0] <= 0
+      view.light._tunnel = lambda *_: None
+    view.light.value = 1. if view.light.dark or span is not None and span[0] <= 0 else 0.
+    view.light.travel = travel
+    view.backdrop = rect
+    view.draw(rl.Rectangle(rect.x + rect.width*.09, rect.y, rect.width, rect.height), state)
+    hud = scene_hud.SceneHud(compact)
+    draw_scene_instruments(rect, state, hud, scene=view, gear="D", gap=displayed_gap(sm, now, 1), engaged=sm["selfdriveState"].enabled, **shown)
+    s = scene_hud.scale(rect)
+    graphics_card(rect, True, compact=compact, right=rect.x + rect.width - (18 if compact else 246))
+    if shown.get("picking"):
+      selector = DrivingViewSelector(compact)
+      selector.draw(rect, 0, True, scene_hud.selector_area(rect, s))
+    amber = scene_hud.color(scene_hud.AMBER)
+    scene_hud.blind_spots(rect, s, amber if sm["carState"].leftBlindspot else None, amber if sm["carState"].rightBlindspot else None)
     with patch.object(driver_preview, "ui_state", state):
       dm = driver_preview.DriverPreview(compact)
-      dm.reserve_rail = True
-      dm.draw_onroad(full, False)
+      dm.theme = scene_hud.theme(view.light.night)
+      dm.draw_onroad(rect, False)
 
 
 def settings(rect, small):
@@ -189,6 +194,11 @@ def main():
     status = HomeStatus("09:41" if day else "20:16", day, car, "standby", "48°C", "42°C", "68%", "Wi-Fi")
     frame(car, garage)
   frame("drive", lambda: driving(rect, small))
+  frame("drive-night", lambda: driving(rect, small, light=20.))
+  frame("drive-tunnel", lambda: driving(rect, small, light=20., span=(-40., 90.), travel=5.))
+  frame("drive-entrance", lambda: driving(rect, small, span=(45., 400.)))
+  frame("drive-follower", lambda: driving(rect, small, light=20., rear=((-7.5, .3),)))
+  frame("drive-behind", lambda: driving(rect, small, rear=((-24., 0.), (-45., -3.4))))
   frame("settings", lambda: settings(rect, small))
   frame("power", lambda: power(rect, small))
   rl.unload_render_texture(target)

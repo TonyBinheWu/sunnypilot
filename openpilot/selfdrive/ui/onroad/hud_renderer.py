@@ -5,6 +5,8 @@ from openpilot.common.constants import CV
 from openpilot.selfdrive.ui.gpu_icon import GpuIconSize
 from openpilot.selfdrive.ui.layout_profile import large_display_layout
 from openpilot.selfdrive.carrot.deceleration_source import deceleration_source_presentation
+from openpilot.selfdrive.ui.driving_intent import displayed_gap
+from openpilot.selfdrive.ui.onroad import scene_hud
 from openpilot.selfdrive.ui.onroad.exp_button import ExpButton
 from openpilot.selfdrive.ui.ui_state import ui_state, UIStatus
 from openpilot.system.hardware.usbgpu import usbgpu_badge_state
@@ -148,12 +150,15 @@ class SetSpeedOverride:
 
 class HudRenderer(Widget):
   reality_hud = False
-  reserve_signals = False
+  scene = None         # the 3D scene under the instruments
+  picking = False      # the choice of views is open
+  alert_shown = False
 
   def __init__(self):
     super().__init__()
     self._overlay = OverlayLayer(1)
     self._gpu_icon_size = GpuIconSize()
+    self._scene_hud = scene_hud.SceneHud(False)
     self._overlay_state = None
     self._display_clock = DisplayClock()
     self._blink_phase = 0.0
@@ -288,6 +293,10 @@ class HudRenderer(Widget):
     speed_conversion = CV.MS_TO_KPH if ui_state.is_metric else CV.MS_TO_MPH
     self.speed = max(0.0, v_ego * speed_conversion)
 
+  @property
+  def theme(self):
+    return scene_hud.theme(self.scene is None or self.scene.light.night)
+
   def _render(self, rect: rl.Rectangle) -> None:
     """Render HUD elements to the screen."""
     self._refresh_hud_params(time.monotonic())
@@ -298,7 +307,16 @@ class HudRenderer(Widget):
     lane_shown = False
     if self.reality_hud:
       from openpilot.selfdrive.ui.onroad.reality_scene import draw_scene_instruments
-      lane_shown = draw_scene_instruments(rect, ui_state, HUD_LAYOUT, reserve_signals=self.reserve_signals)
+      states = self._get_traffic_state(), self._get_traffic_state_carrot()
+      lane_shown = draw_scene_instruments(
+        rect, ui_state, self._scene_hud, scene=self.scene, night=self.theme.night, gear=self._get_gear_text(),
+        gap=displayed_gap(ui_state.sm, time.monotonic(), ui_state.started_frame), engaged=self._engaged,
+        overriding=ui_state.status == UIStatus.OVERRIDE, signal_state=1 if 1 in states else 2 if 2 in states else 0,
+        alert=self.alert_shown, picking=self.picking)
+      sm = ui_state.sm
+      car_state = sm['carState']
+      warning = scene_hud.color(scene_hud.AMBER) if sm.alive['carState'] and sm.valid['carState'] else None
+      scene_hud.blind_spots(rect, scene_hud.scale(rect), warning if car_state.leftBlindspot else None, warning if car_state.rightBlindspot else None)
     elif HUD_LAYOUT["scene_style"]:
       from openpilot.selfdrive.ui.onroad.reality_scene import draw_minimal_hud
       draw_minimal_hud(rect, ui_state, self, HUD_LAYOUT)
@@ -319,16 +337,12 @@ class HudRenderer(Widget):
                      badge_width, self._font_display, 26 if rect.width > 1200 else 19)
 
   def _paint(self, rect: rl.Rectangle) -> None:
-    if HUD_LAYOUT["scene_style"]:
+    if HUD_LAYOUT["scene_style"] and not self.reality_hud:
       self._draw_egpu_badge(rect)
       return
 
     if self.reality_hud:
-      if self.is_cruise_available:
-        bx, by = int(rect.x + rect.width * .34), int(rect.y + rect.height - 325)
-        self._draw_carrot_traffic_light(bx, by)
-        self._draw_carrot_lower_status(bx, by)
-        self._draw_carrot_device_state(bx, by)
+      self._draw_carrot_device_state(int(rect.x + 150), int(rect.y + 470))
     else:
       rl.draw_rectangle_gradient_v(int(rect.x), int(rect.y), int(rect.width), UI_CONFIG.header_height,
                                    COLORS.HEADER_GRADIENT_START, COLORS.HEADER_GRADIENT_END)
@@ -1092,8 +1106,7 @@ class HudRenderer(Widget):
 
     self._refresh_date_time_text(time.localtime())
 
-    x = int(rect.x + (rect.width * .78 if self.reality_hud else 170))
-    y = int(rect.y + (rect.height * .72 if self.reality_hud else 120))
+    x, y = int(rect.x + 170), int(rect.y + 120)
 
     if show_datetime in (1, 2):
       draw_text_ui_style(
@@ -1154,7 +1167,8 @@ class HudRenderer(Widget):
     if self._show_tpms in (1, 3):
       self._draw_tpms_values(bx, rect.y + 130, dw, fl, fr, rl_v, rr)
     if self._show_tpms in (2, 3):
-      self._draw_tpms_values(bx, rect.y + rect.height - 125, dw, fl, fr, rl_v, rr)
+      # Beside the gear over the 3D scene
+      self._draw_tpms_values(bx - (330 if self.reality_hud else 0), rect.y + rect.height - 125, dw, fl, fr, rl_v, rr)
 
   def _draw_tpms_values(
     self, bx: float, by: float, dw: float,

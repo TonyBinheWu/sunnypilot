@@ -8,6 +8,7 @@ from msgq.visionipc import VisionStreamType
 from openpilot.selfdrive.ui.ui_state import ui_state
 from openpilot.selfdrive.ui.render_diagnostics import RenderDiagnostics
 from openpilot.selfdrive.ui.device_design import DrivingViewSelector
+from openpilot.selfdrive.ui.onroad import scene_hud
 from openpilot.selfdrive.ui.overlay_state import OverlayState
 from openpilot.system.ui.lib import native_draw, native_geometry, native_text
 from openpilot.selfdrive.ui.mici.onroad import SIDE_PANEL_WIDTH
@@ -164,6 +165,7 @@ class AugmentedRoadView(CameraView):
     self._last_click_time = 0.0
     self._suppress_camera_for_cluster = False
     self._selector = DrivingViewSelector(True)
+    self._reality_shown = False
 
     # Bookmark icon with swipe gesture
     self._bookmark_icon = BookmarkIcon(bookmark_callback)
@@ -239,6 +241,10 @@ class AugmentedRoadView(CameraView):
   def _handle_mouse_release(self, mouse_pos: MousePos):
     if self._selector.finish(mouse_pos, ui_state, not self._suppress_camera_for_cluster and self._alert_renderer.will_render()[0] is None):
       return
+    if self._reality_shown and ui_state.started and not self._selector.open:
+      # The first tap on the 3D view offers the other views, the next one leaves it as before.
+      self._selector.reveal()
+      return
     # Don't trigger click callback if bookmark was triggered
     if not self._bookmark_icon.interacting():
       super()._handle_mouse_release(mouse_pos)
@@ -260,8 +266,11 @@ class AugmentedRoadView(CameraView):
     _t = time.monotonic()
     alert_to_render, not_animating_out = self._alert_renderer.will_render()
     alert_ms += (time.monotonic() - _t) * 1000.0
-    # Keep the traffic-light / confidence rail outside both panes.
-    available = self.rect.width - SIDE_PANEL_WIDTH
+    view = ui_state.driving_scene_view
+    reality = not self._suppress_camera_for_cluster and (view in (0, 2) or (view == -1 and bool(self._scene_profile["scene_style"])))
+    self._reality_shown = reality
+    # Keep the traffic-light / confidence rail outside both panes of the camera view. The 3D view uses the whole screen.
+    available = self.rect.width - (0 if reality else SIDE_PANEL_WIDTH)
     split = (ui_state.started and not self._suppress_camera_for_cluster and alert_to_render is None and
              self._reality.update_map(ui_state, start_draw, split=True))
     road_width = available / 2 if split else available
@@ -281,8 +290,6 @@ class AugmentedRoadView(CameraView):
       int(self._content_rect.height)
     )
 
-    view = ui_state.driving_scene_view
-    reality = not self._suppress_camera_for_cluster and (view in (0, 2) or (view == -1 and bool(self._scene_profile["scene_style"])))
     road_view_mode = 1 if view == 1 else self._road_view_mode()
     _t = time.monotonic()
     if reality or self._suppress_camera_for_cluster or road_view_mode in (2, 3):
@@ -299,9 +306,14 @@ class AugmentedRoadView(CameraView):
     if reality:
       _t = time.monotonic()
       road = self._content_rect
-      if view == 2 and self._reality.style["scene_style"]:
-        # Leave the detector/source labels clear of the compact speed panel.
+      if view == 2:
+        # Leave the detector/source labels clear of the speed.
         road = rl.Rectangle(road.x + 116, road.y, road.width - 116, road.height)
+      elif split:
+        road = rl.Rectangle(road.x + road.width * .6 - self.rect.width * .34, road.y, self.rect.width * .78, road.height)
+      else:
+        road = rl.Rectangle(road.x + road.width * .09, road.y, road.width, road.height)
+      self._reality.backdrop = self._content_rect
       timing.call("model", self._reality.draw, road, ui_state, view == 2)
       model_ms = (time.monotonic() - _t) * 1000.
     elif not self._suppress_camera_for_cluster and road_view_mode in (0, 2):
@@ -322,21 +334,32 @@ class AugmentedRoadView(CameraView):
     # TODO: have alert renderer draw offroad mici label below
     _t = time.monotonic()
     self._hud_renderer.reality_hud = reality
-    self._hud_renderer.render(self._content_rect)
+    self._hud_renderer.scene = self._reality if reality else None
+    self._hud_renderer.pane = self._content_rect
+    self._hud_renderer.picking = reality and self._selector.open
+    self._vision_renderer.wide = reality
+    if not (reality and split):  # the signs at the right are drawn over the map
+      self._hud_renderer.render(self._content_rect)
     self._vision_renderer.render(self._content_rect)
     if ui_state.started and alert_to_render is None and not self._suppress_camera_for_cluster:
       self._alpamayo_caption.draw(self._content_rect, ui_state)
     self._selector.draw(self._content_rect, view if view >= 0 else (0 if reality else 1),
-                        ui_state.started and not self._suppress_camera_for_cluster and alert_to_render is None)
+                        ui_state.started and not self._suppress_camera_for_cluster and alert_to_render is None and
+                        (not reality or (self._selector.open and not split)),
+                        area=scene_hud.selector_area(self._content_rect, scene_hud.scale(self._content_rect)) if reality else None)
     hud_ms = (time.monotonic() - _t) * 1000.0
     if ui_state.started:
       _t = time.monotonic()
+      if reality and alert_to_render is not None:
+        # White warnings have to be readable over the bright scene of the day as well.
+        rl.draw_rectangle_rec(self._content_rect, rl.Color(8, 13, 18, int(170 * self._alert_renderer.visibility)))
       self._alert_renderer.render(self._content_rect)
       alert_ms += (time.monotonic() - _t) * 1000.0
 
     # Draw fake rounded border
     _t = time.monotonic()
-    rl.draw_rectangle_rounded_lines_ex(self._content_rect, 0.2 * 1.02, 10, 50, rl.BLACK)
+    if not reality:
+      rl.draw_rectangle_rounded_lines_ex(self._content_rect, 0.2 * 1.02, 10, 50, rl.BLACK)
     extras_ms += (time.monotonic() - _t) * 1000.0
 
     # End clipping region
@@ -345,16 +368,23 @@ class AugmentedRoadView(CameraView):
     if split:
       self._reality.draw_split_map(rl.Rectangle(self.rect.x + road_width, self.rect.y, road_width, self.rect.height))
       self._vision_renderer.draw_split_status(rl.Rectangle(self.rect.x, self.rect.y, available, self.rect.height))
+      if reality:
+        full = rl.Rectangle(self.rect.x, self.rect.y, available, self.rect.height)
+        self._hud_renderer.render(full)
+        if self._selector.open:
+          self._selector.draw(full, max(view, 0), True, area=scene_hud.selector_area(full, scene_hud.scale(full)))
 
     # Custom UI extension point - add custom overlays here
     # Use self._content_rect for positioning within camera bounds
     _t = time.monotonic()
+    self._driver_state_renderer.theme = self._hud_renderer.theme if reality else None
     self._driver_state_renderer.draw_onroad(self.rect, alert_to_render is not None)
     ds_ms = (time.monotonic() - _t) * 1000.0
     _t = time.monotonic()
-    self._traffic_light.render(self.rect)
-    if not self._traffic_light.is_visible():
-      self._confidence_ball.render(self.rect)
+    if not reality:
+      self._traffic_light.render(self.rect)
+      if not self._traffic_light.is_visible():
+        self._confidence_ball.render(self.rect)
 
     self._bookmark_icon.render(self.rect)
 

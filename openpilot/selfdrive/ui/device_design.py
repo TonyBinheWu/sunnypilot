@@ -1,4 +1,6 @@
 """Presentation and touch geometry for the two native device screens."""
+import time
+
 import pyray as rl
 
 from openpilot.system.ui.lib.application import FontWeight, font_fallback, gui_app
@@ -150,27 +152,42 @@ def compact_stack(rect):
 
 
 class DrivingViewSelector:
+  SHOWN_SECONDS = 4.
+
   def __init__(self, compact):
+    self.shown_until = 0.
     self.compact = compact
     self.boxes = []
     self.press = None
     self.cancelled = False
     self.active_view = 0
 
-  def draw(self, rect, view, visible):
+  @property
+  def open(self):
+    return time.monotonic() < self.shown_until
+
+  def reveal(self):
+    """The 3D view shows the buttons only for a moment after a tap."""
+    self.shown_until = time.monotonic() + self.SHOWN_SECONDS
+
+  def draw(self, rect, view, visible, area=None):
+    """area: place for all three choices, otherwise the usual corner."""
     self.boxes.clear()
     if not visible:
       self.cancelled = True
       return
     self.active_view = view
-    if self.compact:
+    single = self.compact and area is None
+    if area is not None:
+      pass
+    elif self.compact:
       area = compact_stack(rect)[2]
     else:
       w = min(620, rect.width*.42)
       area = rl.Rectangle(rect.x+rect.width-w-30, rect.y+rect.height-106, w, 76)
-    self.boxes = grid_cells(area, 1 if self.compact else 3, 1 if self.compact else 3)
+    self.boxes = grid_cells(area, 1 if single else 3, 1 if single else 3)
     for i, box in enumerate(self.boxes):
-      mode = view if self.compact else i
+      mode = view if single else i
       tile(box, tr(VIEW_NAMES[mode]), 17 if self.compact else 35, mode == view)
 
   def begin(self, pos):
@@ -186,7 +203,9 @@ class DrivingViewSelector:
     same_box = i < len(self.boxes) and rl.check_collision_point_rec(pos, self.boxes[i])
     tap = max(abs(x - pos.x), abs(y - pos.y)) < (14 if self.compact else 30)
     if allowed and state.started and same_box and tap and not self.cancelled:
-      view = (self.active_view+1) % 3 if self.compact else i
+      view = (self.active_view+1) % 3 if len(self.boxes) == 1 else i
+      if self.open:
+        self.reveal()
       state.params.put_nonblocking("DrivingSceneView", view)
       state.driving_scene_view = view
     return True

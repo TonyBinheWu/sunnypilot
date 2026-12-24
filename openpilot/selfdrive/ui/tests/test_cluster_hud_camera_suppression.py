@@ -121,13 +121,14 @@ def test_c3x_renders_sources_and_preserves_alert_and_cluster_priority(view, supp
   state = SimpleNamespace(started=True, driving_scene_view=view, device_scene_dim=False, sm={})
   rl = Mock()
   rl.Rectangle.side_effect = lambda x, y, width, height: SimpleNamespace(x=x, y=y, width=width, height=height)
-  ns = dict(Camera=Camera, ui_state=state, UI_BORDER_SIZE=30, gui_app=Mock(), time=time, messaging=Mock(), rl=rl)
+  ns = dict(Camera=Camera, ui_state=state, UI_BORDER_SIZE=30, gui_app=Mock(), time=time, messaging=Mock(), rl=rl, scene_hud=Mock())
   exec(compile(tree, str(ROAD_VIEW_PATH), "exec"), ns)
   screen = ns["AugmentedRoadView"]()
   for key in ("camera", "_refresh_plot_mode", "_switch_stream_if_needed", "_update_calibration", "_overlay_state", "client",
               "model_renderer", "_hud_renderer", "_selector", "alert_renderer", "driver_state_renderer", "_pm",
-              "_render_diagnostics", "_draw_border_carrot", "_alpamayo_caption"):
+              "_render_diagnostics", "_draw_border_carrot", "_alpamayo_caption", "_zoom"):
     setattr(screen, key, Mock())
+  screen._selector.open = True
   screen._suppress_camera_for_cluster = suppressed
   screen.stream_type = screen._plot_mode = 0
   screen._reality = Mock(style={"scene_style": 1})

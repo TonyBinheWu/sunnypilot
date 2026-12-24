@@ -158,14 +158,14 @@ def test_c4_draw_marks_rear_ranges_and_expires_oem_paint_without_waiting_for_new
   monkeypatch.setattr(reality_scene.time, 'monotonic', lambda: now[0])
   monkeypatch.setattr(view, 'draw_map', lambda *_: None)
   view.draw(RECT, state)
-  assert labels == ['Rear']
+  assert not labels and [z for z, _ in view.far_rear] == [-20.]
   assert any(rgb(f[1]) == paint.YELLOW for f in view.faces if not isinstance(f, VehicleStamp))
   dest = next(f.destination for f in view.faces if isinstance(f, VehicleStamp))
   labels.clear()
   car.displayRearRightDistance = 0.
   now[0] += .36
   view.draw(RECT, state)
-  assert not labels and not any(rgb(f[1]) == paint.YELLOW for f in view.faces if not isinstance(f, VehicleStamp))
+  assert not view.far_rear and not any(rgb(f[1]) == paint.YELLOW for f in view.faces if not isinstance(f, VehicleStamp))
   assert next(f.destination.width for f in view.faces if isinstance(f, VehicleStamp)) == dest.width
 
 

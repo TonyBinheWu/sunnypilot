@@ -11,6 +11,7 @@ import pyray as rl
 
 from openpilot.selfdrive.navigation.scene_pose import snapshot
 from openpilot.selfdrive.navigation.scene_world import DEGREE, LAYERS
+from openpilot.selfdrive.ui.onroad.scene_tunnel import locate
 
 FAR = 150.0                      # m ahead
 SIDE = 95.0
@@ -137,6 +138,8 @@ class WorldView:
 
   def reset(self):
     self.runs = []           # (first point, number of points, color)
+    self.tunnel = None       # the tunnel ahead of or around the car
+    self.located = False     # there is a place on the map to judge that
     self.points = self.pointer = None
     self.pose = self.world = self.stamp = None
     self.next_read = self.next_shape = 0.0
@@ -162,6 +165,7 @@ class WorldView:
     if now < self.next_shape:
       return
     self.next_shape = now + period
+    self.tunnel, self.located = None, False
     try:
       view = self.motion.step(self.pose, now)
       runs, points = ([], None) if view is None or self.world is None else self._shape(now, view, camera, model, night, buildings)
@@ -189,6 +193,11 @@ class WorldView:
       target = road_shift(ahead(lines[:, :4].reshape(-1, 2, 2)), lines[:, 4], outer_lanes(model))
       self.shift += (target - self.shift) * (1 - math.exp(-min(max(now - self.shift_at, 0.), 1.) / 1.2))
       self.shift_at = now
+    tunnels = world.get('tunnels', ())
+    if len(tunnels):
+      self.tunnel = locate(ahead(tunnels[:, :4].reshape(-1, 2, 2)) + (0, self.shift), tunnels[:, 4:],
+                           ahead(lines[:, :4].reshape(-1, 2, 2)) + (0, self.shift) if len(lines) else (), model)
+    self.located = True
     parts, shades = [], []
     for i, layer in enumerate(LAYERS):
       place = world['flat_' + layer]

@@ -3259,3 +3259,55 @@ msgstr "熄火後裝置保持開機的時間。更新與上傳都在這段時間
 
 msgid "Evaluation only · Parked replay required"
 msgstr "僅供評估 · 需先停車回放測試"
+
+#: openpilot/selfdrive/ui/onroad/scene_hud.py
+msgid "Set speed"
+msgstr "設定"
+
+#: openpilot/selfdrive/ui/onroad/scene_hud.py
+msgid "Not engaged"
+msgstr "未啟用"
+
+#: openpilot/selfdrive/ui/onroad/scene_hud.py
+msgid "Turn left"
+msgstr "左轉"
+
+#: openpilot/selfdrive/ui/onroad/scene_hud.py
+msgid "Turn right"
+msgstr "右轉"
+
+#: openpilot/selfdrive/ui/onroad/scene_hud.py
+msgid "Keep left"
+msgstr "靠左"
+
+#: openpilot/selfdrive/ui/onroad/scene_hud.py
+msgid "Keep right"
+msgstr "靠右"
+
+#: openpilot/selfdrive/ui/onroad/scene_hud.py
+msgid "Sharp left"
+msgstr "左急轉"
+
+#: openpilot/selfdrive/ui/onroad/scene_hud.py
+msgid "Sharp right"
+msgstr "右急轉"
+
+#: openpilot/selfdrive/ui/onroad/scene_hud.py
+msgid "Go straight"
+msgstr "直行"
+
+#: openpilot/selfdrive/ui/onroad/scene_hud.py
+msgid "U-turn"
+msgstr "迴轉"
+
+#: openpilot/selfdrive/ui/onroad/scene_hud.py
+msgid "Left exit"
+msgstr "左側出口"
+
+#: openpilot/selfdrive/ui/onroad/scene_hud.py
+msgid "Right exit"
+msgstr "右側出口"
+
+#: openpilot/selfdrive/ui/onroad/scene_hud.py
+msgid "Roundabout"
+msgstr "圓環"

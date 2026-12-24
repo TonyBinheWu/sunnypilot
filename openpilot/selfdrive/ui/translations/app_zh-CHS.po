@@ -2204,3 +2204,59 @@ msgstr "{} 分钟"
 
 msgid "How long the device stays on after the car is turned off. Updates and uploads need this time. A low car battery turns it off earlier."
 msgstr "熄火后设备保持开机的时间。更新与上传都在这段时间进行；车辆电瓶电量过低时会提前关机。"
+
+#: openpilot/selfdrive/ui/onroad/scene_hud.py
+msgid "Set speed"
+msgstr "设定"
+
+#: openpilot/selfdrive/ui/onroad/scene_hud.py
+msgid "Not engaged"
+msgstr "未启用"
+
+#: openpilot/selfdrive/ui/onroad/scene_hud.py
+msgid "Turn left"
+msgstr "左转"
+
+#: openpilot/selfdrive/ui/onroad/scene_hud.py
+msgid "Turn right"
+msgstr "右转"
+
+#: openpilot/selfdrive/ui/onroad/scene_hud.py
+msgid "Keep left"
+msgstr "靠左"
+
+#: openpilot/selfdrive/ui/onroad/scene_hud.py
+msgid "Keep right"
+msgstr "靠右"
+
+#: openpilot/selfdrive/ui/onroad/scene_hud.py
+msgid "Sharp left"
+msgstr "左急转"
+
+#: openpilot/selfdrive/ui/onroad/scene_hud.py
+msgid "Sharp right"
+msgstr "右急转"
+
+#: openpilot/selfdrive/ui/onroad/scene_hud.py
+msgid "Go straight"
+msgstr "直行"
+
+#: openpilot/selfdrive/ui/onroad/scene_hud.py
+msgid "U-turn"
+msgstr "掉头"
+
+#: openpilot/selfdrive/ui/onroad/scene_hud.py
+msgid "Left exit"
+msgstr "左侧出口"
+
+#: openpilot/selfdrive/ui/onroad/scene_hud.py
+msgid "Right exit"
+msgstr "右侧出口"
+
+#: openpilot/selfdrive/ui/onroad/scene_hud.py
+msgid "Roundabout"
+msgstr "环岛"
+
+#: openpilot/selfdrive/ui/onroad/scene_hud.py
+msgid "Destination"
+msgstr "目的地"

@@ -25,6 +25,7 @@ class VisionRenderer(Widget):
     self._font = gui_app.font(FontWeight.DISPLAY)
     self._packet = None
     self._split_status = None
+    self.wide = False  # the whole edge of the screen, over the 3D scene
 
   def _update_state(self):
     sm = ui_state.sm
@@ -67,10 +68,15 @@ class VisionRenderer(Widget):
         oem, vision = blindspot_sources(car_state, side, source_packet)
         source_color = LIGHT_RED if oem and vision else BLUE if vision else AMBER
         source_colors[side] = source_color
+        if self.wide:
+          continue
         x = rect.x + 6 if is_left else rect.x + rect.width - 12
         rl.draw_rectangle_rounded(rl.Rectangle(x, rect.y + 78, 6, 56), 0.8, 6, source_color)
         self._text("BSD", rect.x + 16 if is_left else rect.x + rect.width - 45, rect.y + 84, source_color, 12)
 
+    if self.wide:
+      from openpilot.selfdrive.ui.onroad.scene_hud import blind_spots, scale
+      blind_spots(rect, scale(rect), source_colors.get("left"), source_colors.get("right"))
     if not ui_state.share_data:
       return
     # In split mode, keep BSD edges on the actual road. Draw the optional
@@ -88,7 +94,7 @@ class VisionRenderer(Widget):
   def _draw_status(self, rect, car_fresh, left, right, source_colors):
     state = vision_display_state(self._packet, time.monotonic_ns())
     # Above the DM inset, below eGPU, beside the relocated right BSD label/bar.
-    card = rl.Rectangle(rect.x + rect.width - 94, rect.y + rect.height - 184, 84, 78)
+    card = rl.Rectangle(rect.x + rect.width - (228 if self.wide else 94), rect.y + rect.height - 184, 84, 78)
     rl.draw_rectangle_rounded(card, 0.14, 6, rl.Color(0, 0, 0, 190))
     color = CYAN if state.state == "running" else AMBER if state.state == "stale" else GRAY
     self._text("VISION", card.x + 6, card.y + 5, color, 10, 40)

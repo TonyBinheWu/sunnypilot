@@ -304,7 +304,7 @@ def test_blindspot_flags_and_invalid_ranges_do_not_create_ground_returns():
 @pytest.mark.parametrize('left,right', [(False, False), (True, False), (False, True), (True, True)])
 @pytest.mark.parametrize('corners', [(), ('left',), ('right',), ('left', 'right')])
 def test_native_distinguishes_side_only_returns_and_blindspot_warnings(monkeypatch, left, right, corners):
-  from openpilot.selfdrive.ui.onroad import reality_scene
+  from openpilot.selfdrive.ui.onroad import reality_scene, scene_hud
 
   class Messages(dict):
     valid = {'carState': True, 'liveTracks': True}
@@ -328,11 +328,13 @@ def test_native_distinguishes_side_only_returns_and_blindspot_warnings(monkeypat
   bars = []
   rings = []
   monkeypatch.setattr(rl, 'draw_ring', lambda center, *_: rings.append(center.x))
-  monkeypatch.setattr(rl, 'draw_rectangle_rec', lambda rect, _color: bars.append(rect.x))
+  monkeypatch.setattr(rl, 'draw_rectangle_rec', lambda rect, _color: bars.append((rect.x, rect.height)))
   rect = rl.Rectangle(0, 0, 476, 240)
   scene.draw(rect, state)
   assert len(scene.faces) == 1 and isinstance(scene.faces[0], reality_scene.VehicleStamp)
-  assert bars == pytest.approx([rect.width * side for active, side in ((left, .012), (right, .975)) if active])
+  assert not bars
+  scene_hud.blind_spots(rect, 1., rl.RED if left else None, rl.RED if right else None)
+  assert bars == [(x, rect.height) for active, x in ((left, 0), (right, rect.width - 13)) if active]  # the whole edge
   assert rings == pytest.approx([rect.width * (.055 if side == 'left' else .945) for side in corners for _ in range(2)])
   now[0] = 1.4  # The radar packet expires while carState is still fresh.
   rings.clear()
@@ -569,7 +571,8 @@ def test_seven_continuous_model_lines_use_seven_draws():
   model = Obj(position=line(0), laneLines=[line(i) for i in (-5, -1.7, 1.7, 5)], laneLineProbs=[.9]*4,
               roadEdges=[line(-6), line(6)], roadEdgeStds=[.1, .1], leadsV3=[])
   scene = RealityScene(next(iter(defaults()['devices'].values())))
-  strips = scene.geometry(rl.Rectangle(0, 0, 536, 240), model, None)
+  from openpilot.selfdrive.ui.onroad.reality_scene import RoadStrip
+  strips = [f for f in scene.geometry(rl.Rectangle(0, 0, 536, 240), model, None) if isinstance(f, RoadStrip)]
   assert len(strips) == 7 and sum(len(s.vertices) for s in strips) == 462
 
 
@@ -581,16 +584,17 @@ def test_c4_moves_back_for_a_close_follower_and_returns_later():
       distance = camera.update(session, rear, start + i * .05)
     return distance
   assert run(0., .5, ((-8., 0.),)) == 1.5  # not for a short return
-  assert run(.55, 3., ((-8., 0.),)) == pytest.approx(7.)
-  assert run(3.6, 3., ((-4., 0.),)) == pytest.approx(7.)  # closing in does not pump the view
-  assert run(6.7, 3., ()) == pytest.approx(7.)
-  assert run(9.8, 6., ()) == 1.5
+  assert run(.55, 3., ((-8., 0.),)) == camera.BACK and camera.tilt == 1.
+  assert run(3.6, 3., ((-4., 0.),)) == camera.BACK  # closing in does not pump the view
+  assert run(6.7, 3., ()) == camera.BACK
+  assert run(9.8, 6., ()) == 1.5 and camera.tilt == 0.
   assert run(20., 5., ((-15., 0.),)) == 1.5  # shown in the inset
   run(30., 3., ((-9., 0.),))
   assert camera.update(2, (), 33.1) == 1.5
   scene = RealityScene(defaults()['devices']['c4'], compact_chase=True)
   rect = rl.Rectangle(0, 0, 476, 240)
-  near = scene.geometry(rect, None, None, rear=((-8., 0.),), setback=7.)
-  assert near and not scene.geometry(rect, None, None, rear=((-18., 0.),), setback=7.)
-  assert not behind_view(-8., -15.) and behind_view(-18., -15.)
-  assert any(-20 < p.y < 240 for vertices, _ in near for p in vertices)
+  scene.tilt = 1.
+  near = scene.geometry(rect, None, None, rear=((-8., 0.),), setback=camera.BACK)
+  assert near and not scene.geometry(rect, None, None, rear=((-25., 0.),), setback=camera.BACK)
+  assert not behind_view(-8., -26.) and behind_view(-24., -26.)
+  assert all(0 < p.y < 240 for vertices, _ in near for p in vertices)  # the follower is shown completely

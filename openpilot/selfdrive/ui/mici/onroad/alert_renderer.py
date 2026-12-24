@@ -110,6 +110,10 @@ class AlertRenderer(Widget):
 
     self._load_icons()
 
+  @property
+  def visibility(self) -> float:
+    return max(0., min(1., self._alpha_filter.x))
+
   def _load_icons(self):
     self._txt_turn_signal_left = gui_app.texture('icons_mici/onroad/turn_signal_left.png', 104, 96)
     self._txt_turn_signal_right = gui_app.texture('icons_mici/onroad/turn_signal_left.png', 104, 96, flip_x=True)
@@ -272,6 +276,11 @@ class AlertRenderer(Widget):
     color = ALERT_COLORS.get(alert.status, ALERT_COLORS[AlertStatus.normal])
     color = rl.Color(color.r, color.g, color.b, int(255 * 0.90 * self._alpha_filter.x))
     translucent_color = rl.Color(color.r, color.g, color.b, int(0 * self._alpha_filter.x))
+
+    if alert.status == AlertStatus.critical:
+      # Nothing of the driving view may compete with a takeover request.
+      rl.draw_rectangle(int(self._rect.x), int(self._rect.y), int(self._rect.width), int(self._rect.height), color)
+      return
 
     small_alert_height = round(self._rect.height * 0.583) # 140px at mici height
     medium_alert_height = round(self._rect.height * 0.833) # 200px at mici height

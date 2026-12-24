@@ -30,6 +30,7 @@ REBUILD = 45.0             # m driven before they are gathered again
 MAX_BUILDINGS = 160
 SPACING, OVERLAP, LANE, CURB = 14.0, 1.5, 3.2, 0.38
 MAX_CORNERS = 160
+MIN_TUNNEL = 30.0          # m, shorter ones are the underside of a bridge
 LAYERS = ('water', 'green', 'curb', 'road', 'bridge_curb', 'bridge')
 
 # lanes both ways, lanes one way, metres beside the lanes. Same as the cockpit's osm_world.js
@@ -48,6 +49,7 @@ class World(NamedTuple):
   flat: dict                 # layer: (n, 4, 2) quads
   walls: np.ndarray          # (n, 6): both ends, height, number of the building
   lines: np.ndarray          # (n, 5): both ends and half width of road pieces
+  tunnels: np.ndarray        # (n, 7): both ends, half width, number of the tunnel, 1 / 2 when it goes on beyond its first / last piece
 
 
 def tile_position(lat, lon):
@@ -111,7 +113,7 @@ class Tile:
   """Geometry in world tile units, x east and y south."""
   def __init__(self, data, x, y):
     self.origin = np.array([x, y], dtype=float)
-    self.roads, self.areas, self.buildings, starts = [], [], [], []
+    self.roads, self.areas, self.buildings, self.tunnels, starts = [], [], [], [], []
     for number, wire, layer in fields(data):
       if number != 3 or wire != 2:
         continue
@@ -148,9 +150,12 @@ class Tile:
     kind = p.get('kind', '')
     if name == 'streets':
       half = half_width(kind, p.get('link') is True, p.get('oneway') is True or p.get('oneway_reverse') is True)
-      if half and p.get('tunnel') is not True and p.get('rail') is not True:
+      if half and p.get('rail') is not True:
         for line in _rings(integers(geometry)):
           line = line / extent + self.origin
+          if p.get('tunnel') is True:
+            self.tunnels.append((line, half, *(bool((np.abs(end - self.origin - .5) > .498).any()) for end in (line[0], line[-1]))))
+            continue
           self.roads.append((line, line.min(axis=0), line.max(axis=0), half, p.get('bridge') is True))
     elif name in WATER_LAYERS or kind in GREEN:
       for ring in _rings(integers(geometry)):
@@ -247,6 +252,32 @@ def storeys(corner, size):
   return 1.5 if size < 45 else 2 + int(seed * 3) if size < 400 else 2 + int(seed * 4) if size < 2500 else 2 + int(seed * 2)
 
 
+def join_tunnels(pieces):
+  """Pieces (points in metres, half width, open at the start, open at the end) that follow each other become one tunnel."""
+  def heading(a, b):
+    return (b - a) / max(float(np.hypot(*(b - a))), 1e-6)
+
+  rest, result = list(pieces), []
+  while rest:
+    line, half, first, last = rest.pop(0)
+    for _ in range(2):  # grow at the end, then turn it round for the other end
+      grown = True
+      while grown and not last:
+        grown = False
+        for i, (other, width, a, b) in enumerate(rest):
+          for points, start, end in ((other, a, b), (other[::-1], b, a)):
+            if (not start and np.hypot(*(points[0] - line[-1])) < 2
+                and float(np.dot(heading(points[0], points[1]), heading(line[-2], line[-1]))) > .7):
+              line, half, last, grown = np.vstack((line, points[1:])), max(half, width), end, True
+              del rest[i]
+              break
+          if grown:
+            break
+      line, first, last = line[::-1], last, first
+    result.append((line, half, first, last))
+  return result
+
+
 def build(tiles, lat, lon) -> World:
   centre, metres = np.array(tile_position(lat, lon)), CIRCUMFERENCE * math.cos(math.radians(lat)) / TILES
   reach = RADIUS / metres
@@ -277,6 +308,13 @@ def build(tiles, lat, lon) -> World:
         flat[name].extend(np.stack((l[:-1], r[:-1], r[1:], l[1:]), axis=1)[use])
       lines.append(np.column_stack((middle[:-1], middle[1:], np.full(len(middle) - 1, half)))[use])
 
+  tunnels = []
+  for line, half, first, last in join_tunnels([(local(line), half, first, last) for tile in tiles for line, half, first, last in tile.tunnels]):
+    length = float(np.hypot(*np.diff(line, axis=0).T).sum())
+    if (length >= MIN_TUNNEL or first or last) and (line.min(axis=0) <= RADIUS).all() and (line.max(axis=0) >= -RADIUS).all():
+      row = np.column_stack((line[:-1], line[1:]))
+      tunnels.append(np.column_stack((row, np.tile((half, len(tunnels), first + 2 * last), (len(row), 1)))))
+
   found, seen = [], set()
   for tile in tiles:
     distance = np.hypot(*(tile.starts - centre).T) * metres
@@ -300,7 +338,8 @@ def build(tiles, lat, lon) -> World:
     walls.append(np.column_stack((shape, after, np.full(len(shape), 3.1 * storeys(corner, abs(size))), np.full(len(shape), len(seen))))[long])
   return World(lat, lon, {name: np.array(quads, dtype=np.float32).reshape(-1, 4, 2) for name, quads in flat.items()},
                np.concatenate(walls).astype(np.float32) if walls else np.empty((0, 6), np.float32),
-               np.concatenate(lines).astype(np.float32) if lines else np.empty((0, 5), np.float32))
+               np.concatenate(lines).astype(np.float32) if lines else np.empty((0, 5), np.float32),
+               np.concatenate(tunnels).astype(np.float32) if tunnels else np.empty((0, 7), np.float32))
 
 
 class Surroundings:

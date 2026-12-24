@@ -9,7 +9,6 @@ from openpilot.selfdrive.car.cruise import V_CRUISE_MAX
 from openpilot.selfdrive.carrot.server.features import ws
 from openpilot.selfdrive.controls.lib.desire_helper import DesireHelper
 from openpilot.selfdrive.ui.driving_intent import CornerVehicles, corner_observations, corner_points, driving_intent, parking_sectors
-from openpilot.selfdrive.ui.layout_profile import defaults
 from openpilot.selfdrive.ui.scc_lead_monitor import ACCELERATING, LOST, MISMATCH, SccLeadMonitor
 from openpilot.selfdrive.ui.onroad import reality_scene
 
@@ -343,29 +342,46 @@ def test_vehicles_behind_reach_60_m_and_other_sources_do_not():
 
 @pytest.mark.parametrize('device,width,height,metric', [('c4', 536, 240, True), ('c3x', 2160, 1080, False)])
 def test_native_instruments_draw_separate_readouts_and_cues(sm, monkeypatch, device, width, height, metric):
-  from openpilot.selfdrive.ui import device_design
-  from openpilot.system.ui.lib import multilang
   sm.publish('navInstructionCarrot', carrotSource='native', carrotSourceMonoTime=STAMP, speedLimit=25.,
              maneuverType='turn', maneuverModifier='right', maneuverDistance=120., distanceRemaining=800.)
   sm['modelV2'].meta.laneChangeDirection, sm['modelV2'].meta.laneChangeState = 'left', 'preLaneChange'
   sm['modelV2'].meta.laneChangeTrafficBlocked = True
-  captions = {}
+  from openpilot.selfdrive.ui.onroad import scene_hud
+  shown = {}
   monkeypatch.setattr(reality_scene.time, 'monotonic', lambda: NOW)
-  for method in ('draw_rectangle_rounded', 'draw_ring', 'draw_line_ex'):
-    monkeypatch.setattr(reality_scene.rl, method, lambda *args: None)
-  monkeypatch.setattr(multilang, 'tr', str)
-  monkeypatch.setattr(device_design, 'caption', lambda rect, text, *args, **kwargs: captions.update({text: rect}))
+  monkeypatch.setattr(scene_hud, 'rl', SimpleNamespace(**{k: getattr(scene_hud.rl, k) for k in ('Rectangle', 'Vector2', 'Color')},
+                      **{k: lambda *a: None for k in ('draw_rectangle_rounded', 'draw_rectangle_rec', 'draw_rectangle_gradient_h', 'draw_rectangle_gradient_v',
+                                                      'draw_circle_v', 'draw_line_ex', 'draw_ring')}))
+  monkeypatch.setattr(scene_hud, 'tr', str)
+  monkeypatch.setattr(scene_hud, 'font_fallback', lambda font, text: font)
+  monkeypatch.setattr(scene_hud.gui_app, 'font', lambda *_: None)
+  monkeypatch.setattr(scene_hud, 'measure_text_cached', lambda font, text, size: SimpleNamespace(x=len(text) * size * .55, y=size))
+
+  def text(value, x, y, size, rgb, *, align=0., maximum=None, **_):
+    width = min(len(value) * size * .55, maximum or 1e9)
+    shown[value] = (x - width * align, y, width, size)
+    return width
+  monkeypatch.setattr(scene_hud, 'text', text)
   state = SimpleNamespace(sm=sm, started_frame=1, is_metric=metric)
   rect = reality_scene.rl.Rectangle(0, 0, width, height)
-  assert reality_scene.draw_scene_instruments(rect, state, defaults()['devices'][device])
-  assert ({'72', '90', '110', 'km/h'} if metric else {'45', '56', '68', 'mph'}) <= captions.keys()
-  nav = 'Navigation: turn right · ' + ('120 m' if metric else '394 ft')
-  for top, bottom in ((nav, 'Waiting for traffic on the left'), ('Waiting for traffic on the left', 'Accelerating to cruise limit')):
-    assert captions[top].y + captions[top].height <= captions[bottom].y + .001
-  limit, cruise = ('90', '110') if metric else ('56', '68')
-  assert captions[limit].x + captions[limit].width <= captions[cruise].x
-  assert captions['km/h' if metric else 'mph'].y < captions[limit].y
-  assert all(r.x >= 0 and r.y >= 0 and r.x + r.width <= width and r.y + r.height <= height for r in captions.values())
+
+  def draw(**options):
+    shown.clear()
+    return reality_scene.draw_scene_instruments(rect, state, scene_hud.SceneHud(device == 'c4'), gear='D', gap='2', engaged=True, **options)
+
+  assert draw()
+  assert ({'72', '90', '110', 'km/h', 'D'} if metric else {'45', '56', '68', 'mph', 'D'}) <= shown.keys()
+  assert 'Waiting for traffic on the left' in shown and 'Turn right' not in shown  # one message only, the most important
+  speed, limit, cruise = ('72', '90', '110') if metric else ('45', '56', '68')
+  assert shown[speed][3] == max(size for *_, size in shown.values())
+  assert shown[limit][0] + shown[limit][2] <= shown[cruise][0]
+  assert shown[limit][1] + shown[limit][3] <= shown[speed][1]
+  assert all(x >= 0 and y >= 0 and x + w <= width and y + h <= height for x, y, w, h in shown.values())
+  assert draw(alert=True) and 'Waiting for traffic on the left' not in shown  # the warning itself is in front
+  sm['modelV2'].meta.laneChangeState = 'off'
+  assert not draw()
+  assert {'Turn right', '120 m' if metric else '394 ft'} <= shown.keys() and 'Accelerating to cruise limit' not in shown
+
 
 @pytest.mark.parametrize('kind', ['person', 'motorcycle'])
 def test_c4_draw_and_cockpit_endpoint_follow_one_radar_id_through_occlusion(sm, monkeypatch, tmp_path, kind):

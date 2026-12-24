@@ -23,6 +23,7 @@ class DriverPreview(Widget):
     super().__init__()
     self.compact = compact
     self.reserve_rail = False
+    self.theme = None  # over the 3D scene only a small sign, the large eyes return for a warning
     self.set_enabled(False)  # Display only; touches keep their normal onroad meaning.
     self._font = gui_app.font(FontWeight.BOLD)
     self._closed = False
@@ -50,6 +51,7 @@ class DriverPreview(Widget):
     if not visible:
       self._reset_expression()
       return False
+    self._parent = parent
     inset = rl.Rectangle(*preview_rect(parent.x, parent.y, parent.width, parent.height, self.compact))
     if self.reserve_rail and not self.compact:
       inset.x += parent.width*.22
@@ -89,6 +91,12 @@ class DriverPreview(Widget):
     self._draw_time = now
 
     color = {'tracking': PEARL, 'warning': WARNING, 'wheel': HANDS}.get(state.kind, UNKNOWN)
+    if self.theme is not None and state.kind != 'warning':
+      from openpilot.selfdrive.ui.onroad.scene_hud import AMBER, eye, scale
+      parent, s = self._parent, scale(self._parent)
+      rgb = self.theme.mint if state.kind == 'tracking' else AMBER if state.kind == 'wheel' else self.theme.soft
+      eye(parent.x + parent.width - 32*s, parent.y + parent.height - 18*s, .9*s, rgb)
+      return
     label_h, font_size = (16, 11) if self.compact else (32, 21)
     scale = min(rect.width / 154, (rect.height - label_h - 8) / 90)
     cx, cy = rect.x + rect.width / 2, rect.y + (rect.height - label_h) * 0.47

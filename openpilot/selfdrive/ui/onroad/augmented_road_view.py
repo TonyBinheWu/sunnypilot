@@ -16,6 +16,7 @@ from openpilot.selfdrive.ui.alpamayo_caption import AlpamayoCaption
 from openpilot.selfdrive.ui.onroad.model_renderer import ModelRenderer
 from openpilot.selfdrive.ui.render_diagnostics import RenderDiagnostics
 from openpilot.selfdrive.ui.device_design import DrivingViewSelector
+from openpilot.selfdrive.ui.onroad import scene_hud
 from openpilot.selfdrive.ui.overlay_state import OverlayState
 from openpilot.selfdrive.ui.onroad.cameraview import CameraView
 from openpilot.system.ui.lib.application import gui_app
@@ -58,6 +59,7 @@ class AugmentedRoadView(CameraView):
     self._suppress_camera_for_cluster = False
     self._selector = DrivingViewSelector(False)
     self._zoom = ChaseZoom()
+    self._reality_shown = False
 
     self.model_renderer = ModelRenderer()
     self._render_diagnostics = RenderDiagnostics('ui')
@@ -136,6 +138,7 @@ class AugmentedRoadView(CameraView):
 
     view = ui_state.driving_scene_view
     reality = not self._suppress_camera_for_cluster and (view in (0, 2) or (view == -1 and bool(self._scene_profile["scene_style"])))
+    self._reality_shown = reality
     _t = time.monotonic()
     if reality or self._suppress_camera_for_cluster:
       rl.draw_rectangle_rec(self._content_rect, rl.BLACK)
@@ -151,10 +154,11 @@ class AugmentedRoadView(CameraView):
     if reality:
       _t = time.monotonic()
       road = self._content_rect
-      if self._reality.style["scene_style"]:
-        rail = road.width * .22
-        road = rl.Rectangle(road.x+rail, road.y, road.width-rail, road.height)
+      # Beside the speed. The model view also has labels at its left edge.
+      rail = road.width * (.22 if view == 2 else .09)
+      road = rl.Rectangle(road.x+rail, road.y, road.width-(rail if view == 2 else 0), road.height)
       self._reality.zoom = 1. if view == 2 else self._zoom.factor
+      self._reality.backdrop = self._content_rect
       timing.call("model", self._reality.draw, road, ui_state, view == 2)
       model_ms = (time.monotonic() - _t) * 1000.
     elif view == -1 and not self._suppress_camera_for_cluster:
@@ -164,21 +168,28 @@ class AugmentedRoadView(CameraView):
       model_ms = (time.monotonic() - _t) * 1000.0
     _t = time.monotonic()
     self._hud_renderer.reality_hud = reality
-    self._hud_renderer.reserve_signals = reality and view != 2 and bool(self._reality.signals or self._reality.signal_hint)
-    timing.call('hud', self._hud_renderer.render, self._content_rect)  # includes plot when enabled
+    self._hud_renderer.scene = self._reality if reality else None
+    self._hud_renderer.picking = reality and self._selector.open
     alert = self.alert_renderer.get_alert(ui_state.sm)
+    self._hud_renderer.alert_shown = alert is not None
+    self.alert_renderer.solid = reality
+    timing.call('hud', self._hud_renderer.render, self._content_rect)  # includes plot when enabled
     if ui_state.started and alert is None and not self._suppress_camera_for_cluster:
       self._alpamayo_caption.draw(self._content_rect, ui_state)
+    s = scene_hud.scale(self._content_rect)
+    area = scene_hud.selector_area(self._content_rect, s) if reality else None
     self._selector.draw(self._content_rect, view if view >= 0 else (0 if reality else 1),
-                        ui_state.started and not self._suppress_camera_for_cluster and alert is None)
+                        ui_state.started and not self._suppress_camera_for_cluster and alert is None and (not reality or self._selector.open),
+                        area=area)
     self._multi_touch = reality and view != 2 and ui_state.started and alert is None
-    self._zoom.draw(road if reality else self._content_rect, self._multi_touch)
+    self._zoom.draw(self._content_rect, self._multi_touch, (area.x + area.width + 24, area.y + 28) if reality else None, not reality or self._selector.open)
     hud_ms = (time.monotonic() - _t) * 1000.0
     _t = time.monotonic()
     timing.call('alert', self.alert_renderer.render, self._content_rect)
     alert_ms = (time.monotonic() - _t) * 1000.0
     _t = time.monotonic()
-    self.driver_state_renderer.reserve_rail = reality or bool(self._scene_profile["scene_style"])
+    self.driver_state_renderer.theme = self._hud_renderer.theme if reality else None
+    self.driver_state_renderer.reserve_rail = not reality and bool(self._scene_profile["scene_style"])
     timing.call('driver_state', self.driver_state_renderer.draw_onroad, self._content_rect, alert is not None)
     ds_ms = (time.monotonic() - _t) * 1000.0
 
@@ -234,6 +245,8 @@ class AugmentedRoadView(CameraView):
     start, self._press_start = self._press_start, None
     if self._selector.finish(pos, ui_state, not self._suppress_camera_for_cluster and self.alert_renderer.get_alert(ui_state.sm) is None):
       return
+    if self._reality_shown and is_tap(start, pos):
+      self._selector.reveal()
     if self._on_swipe_left is not None and horizontal_swipe(start, pos, self.rect.width) == -1:
       self._on_swipe_left()
     elif is_tap(start, pos) and self._click_callback is not None:
