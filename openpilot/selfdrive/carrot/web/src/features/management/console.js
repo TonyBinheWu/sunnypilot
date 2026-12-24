@@ -1,7 +1,7 @@
 // Simplified home: vehicle status, five sections and a dock. One column on phones, two on tablets, three on wide screens.
 import { resolveVehicleSkin } from "../cockpit/vehicle.js";
 import { diagnosticText } from "../tools/diagnostics/messages.js";
-import { GPU_ICON, createGpuIconControl } from "../../shared/web/gpu_icon.js";
+import { createGpuIconControl } from "../../shared/web/gpu_icon.js";
 import { consoleText as t } from "./console_text.js";
 import { createVehicleView, homeVehicle } from "./vehicle_view.js";
 import { FULL_BRANDS, attentionChecks, harnessChoices, modelRows, modelSummary, powerChoices, powerLabel, resourceValues, steeringGroups, stepValue, updateState, vehicleProfiles, vehicleRows } from "./console_model.js";
@@ -212,10 +212,10 @@ export function installConsole(page, { navigate, toggleTheme }) {
     screen() {
       if (!window.setWebSettingByKey) return [note(t("offline"))];
       const control = createGpuIconControl(document, {
-        get: () => window.getWebSettingByKey?.(GPU_ICON.key),
-        set: value => window.setWebSettingByKey(GPU_ICON.key, String(value)),
+        get: key => window.getWebSettingByKey?.(key),
+        set: async values => { for (const [key, value] of Object.entries(values)) await window.setWebSettingByKey(key, typeof value === "number" ? String(value) : value); },
         device: () => state.values?.DeviceType,
-        labels: { title: t("gpuIcon"), smaller: t("less"), larger: t("more"), reset: t("reset"), saved: t("gpuIconSaved"), failed: t("saveFailed"), note: t("gpuIconHelp") },
+        labels: { title: t("gpuIconOnly"), wheel: t("wheelIcon"), both: t("bothIcons"), together: t("iconsTogether"), apart: t("iconsApart"), smaller: t("less"), larger: t("more"), reset: t("reset"), saved: t("gpuIconSaved"), failed: t("saveFailed"), note: t("gpuIconHelp") },
       });
       return [card(h("h3", {}, t("gpuIcon")), control.element)];
     },

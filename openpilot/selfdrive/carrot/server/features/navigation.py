@@ -1,4 +1,4 @@
-"""Mapbox search/destination UI and the shared nav-model preview."""
+"""Search and destination page, and the shared nav-model preview. Places come from the device first, then from Mapbox."""
 import asyncio
 import json
 import math
@@ -15,9 +15,11 @@ from ..config import WEB_DIR, CARROT_NAVIGATION_FAVORITES_PATH
 from ..services.navigation_favorites import FavoritesFull, NavigationFavorites, google_reference, query_reference
 from ..services.static_assets import fingerprint_static_asset
 from ..services.params import get_param_value, set_param_value
+from openpilot.selfdrive.navigation import places
 from openpilot.selfdrive.navigation.preview import PREVIEW_PATH, VIEW_PATH, WEB_DEMAND_PATH, preview_fresh, preview_reason
 
 MAX_RESPONSE = 1024 * 1024
+OFFLINE_TIMEOUT = 5.
 
 
 @dataclass
@@ -50,7 +52,7 @@ async def page(request):
 
 async def map_config(_request):
   return web.json_response({'provider': 'openstreetmap', 'basemaps': ['openstreetmap'],
-                            'search': 'mapbox', 'routing': 'mapbox', 'model': 'mapsd',
+                            'search': 'offline' if places.installed() else 'mapbox', 'routing': 'mapbox', 'model': 'mapsd',
                             'osm_tile_url': 'https://tile.openstreetmap.org/{z}/{x}/{y}.png'},
                            headers={'Cache-Control': 'no-store'})
 
@@ -68,6 +70,27 @@ async def route_view(_request):
   return web.json_response(value, headers={'Cache-Control': 'no-store'})
 
 
+def position():
+  """Where the car was last seen, to put the closest places first."""
+  for params in (Params('/dev/shm/params').get, lambda key: get_param_value(key, '')):
+    try:
+      value = params('LastGPSPosition')
+      value = destination(value if isinstance(value, dict) else json.loads(value))
+      if value['latitude'] or value['longitude']:
+        return value['latitude'], value['longitude']
+    except (ValueError, KeyError, TypeError, OverflowError):
+      pass
+  return None
+
+
+def offline_search(path, query):
+  engine = places.Places(path)
+  try:
+    return engine.search(query, position())
+  finally:
+    engine.close()
+
+
 async def search(request):
   # Explicitly reject paid permanent requests, including old cached clients.
   if request.query.get('permanent', 'false').lower() not in ('false', '0', ''):
@@ -78,7 +101,23 @@ async def search(request):
   country, language = request.query.get('country', ''), request.query.get('language', '')
   if country not in ('', 'tw') or language not in ('', 'en', 'ko', 'zh', 'zh-Hant'):
     return web.json_response({'error': 'Invalid search region or language.'}, status=400)
-  token = str(get_param_value('MapboxPublicKey', '') or '').strip()
+  token, found = str(get_param_value('MapboxPublicKey', '') or '').strip(), []
+  path = places.installed()
+  if path:
+    try:
+      found = await asyncio.wait_for(asyncio.to_thread(offline_search, path, query), OFFLINE_TIMEOUT)
+    except (places.sqlite3.Error, places.zlib.error, places.struct.error, OSError, ValueError, TimeoutError):
+      path = None  # unusable or of another version
+  # A house number the map does not have is worth asking for. Everything else stays on the device.
+  if path and (not token or found and any(place['accuracy'] != 'approximate' for place in found)):
+    return web.json_response({'results': found, 'source': 'offline'}, headers={'Cache-Control': 'no-store'})
+  response = await mapbox_search(request, token, query, country, language)
+  if found and response.status != 200:
+    return web.json_response({'results': found, 'source': 'offline'}, headers={'Cache-Control': 'no-store'})
+  return response
+
+
+async def mapbox_search(request, token, query, country, language):
   if not token:
     return web.json_response({'error': 'Set the Mapbox Public key in Settings → Network.'}, status=409)
   state = request.app[SEARCH_STATE]
@@ -111,7 +150,7 @@ async def search(request):
           results.append(dict(destination({'latitude': lat, 'longitude': lon,
                                            'place_name': properties.get('full_address') or properties.get('name') or query}),
                               permanent=False, **metadata))
-        return web.json_response({'results': results}, headers={'Cache-Control': 'no-store'})
+        return web.json_response({'results': results, 'source': 'mapbox'}, headers={'Cache-Control': 'no-store'})
     except (aiohttp.ClientError, TimeoutError, ValueError, KeyError, TypeError, IndexError, AttributeError):
       return web.json_response({'error': 'Mapbox search is unavailable.'}, status=502)
 

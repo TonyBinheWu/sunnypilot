@@ -12,7 +12,7 @@ import {installWideNavigation,installWidePages} from '../features/cockpit/wide_p
 import {createDrivingScene3D} from '../features/drive/contents/vision/hud/scene_3d.js';
 import {createLaneChangePath} from '../features/drive/contents/vision/lane_change_path.js';
 import {signalIndicators} from '../features/drive/contents/vision/hud/traffic_signal.js';
-import {GPU_ICON,createGpuIconControl} from '../shared/web/gpu_icon.js';
+import {createGpuIconControl} from '../shared/web/gpu_icon.js';
 import {createMapHome} from '../features/cab/map_home.js';
 import {cabLayout} from '../features/cab/layout.js';
 import {deviceAlert,duckedVolume} from '../features/cab/alerts.js';
@@ -132,8 +132,8 @@ async function loadDevice(){
     webSettings=web.settings||{};showView(Number(params.values.DrivingSceneView));
     link.device=params.values.DeviceType;
     if(!gpuIcon){
-      gpuIcon=createGpuIconControl(document,{labels:{title:'車機 GPU 圖示大小',smaller:'縮小',larger:'放大',reset:'恢復 100%',saved:'車機已套用',failed:'車機未回應，請重試',note:'拖動時車機上的圖示會跟著變'},
-        get:()=>webSettings[GPU_ICON.key],set:async value=>{webSettings=(await post('/api/web_settings',{[GPU_ICON.key]:value})).settings||{};},device:()=>link.device});
+      gpuIcon=createGpuIconControl(document,{labels:{title:'GPU 圖示',wheel:'方向盤圖示',both:'GPU 與方向盤圖示',together:'一起縮放',apart:'分開縮放',smaller:'縮小',larger:'放大',reset:'恢復 100%',saved:'車機已套用',failed:'車機未回應，請重試',note:'拖動時車機上的圖示會跟著變'},
+        get:key=>webSettings[key],set:async values=>{webSettings=(await post('/api/web_settings',values)).settings||{};},device:()=>link.device});
       $('gpuIcon').append(gpuIcon.element);
     }else gpuIcon.update();
   }catch{write($('deviceStatus'),'無法讀取車機設定，請確認連線');}

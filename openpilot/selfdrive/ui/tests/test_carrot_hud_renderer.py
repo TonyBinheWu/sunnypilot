@@ -9,6 +9,8 @@ from types import SimpleNamespace
 
 import pytest
 
+import openpilot.selfdrive.ui.driving_intent  # noqa: F401 - with the real hardware module, which the fixture replaces
+
 
 HUD_RENDERER_PATH = Path(__file__).parents[1] / "onroad" / "hud_renderer.py"
 
@@ -604,7 +606,7 @@ def test_render_keeps_sampling_and_interactions_live(hud_module, monkeypatch, re
   renderer._overlay_state = None
   renderer._blink_timer = renderer._disp_timer = 0
   renderer._overlay = SimpleNamespace(draw=lambda rect, callback, key, **kwargs: None if reuse else callback(rect))
-  renderer._gpu_icon_size = SimpleNamespace(scale=lambda: 1.)
+  renderer._gpu_icon_size = SimpleNamespace(scale=lambda: 1., wheel=lambda: 1.)
   calls = []
 
   renderer._exp_button = SimpleNamespace(render=lambda rect: calls.append("button"))

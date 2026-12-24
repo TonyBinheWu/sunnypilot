@@ -23,10 +23,15 @@ def test_gpu_icon_size_reaches_the_native_screen(tmp_path, monkeypatch):
     assert size.scale(i) == expected, value
   web_settings.update_web_settings({'device_gpu_icon_size': '200'})
   assert size.scale(6.1) == 1. and size.scale(6.2) == 2.  # followed several times per second, not every frame
+  # The steering wheel has its own size and limit
+  web_settings.update_web_settings({'device_wheel_icon_size': '150'})
+  assert (size.scale(6.5), size.wheel(6.5)) == (2., 1.5)
+  web_settings.update_web_settings({'device_wheel_icon_size': '999', 'device_icons_linked': False})
+  assert size.wheel(6.8) == 1.8 and web_settings.read_web_settings()['device_icons_linked'] is False
   path.write_text('{broken')
   assert size.scale(7) == 2.
   path.unlink()
-  assert size.scale(8) == 1.
+  assert size.scale(8) == size.wheel(8) == 1.
 
 
 def test_vehicle_paint_is_display_only_validated_and_persisted(tmp_path, monkeypatch):

@@ -658,6 +658,12 @@ body[data-live-full=true] #ccTop #ccHome {flex:none}
 
 /* Size of the eGPU sign on the device screen */
 .gpu-icon-control svg { display: block; width: 100%; max-width: 420px; height: auto; margin: 4px auto 10px; }
+.gpu-icon-control__modes { display: flex; gap: 8px; margin-bottom: 10px; }
+.gpu-icon-control__modes button { flex: 1; min-height: 44px; border-radius: 8px; background: rgba(128,150,170,.2); text-align: center !important; }
+.gpu-icon-control__modes button[aria-pressed=true] { background: var(--cc-accent); color: #fff !important; }
+.gpu-icon-control__row[hidden] { display: none; }
+.gpu-icon-control__row > span { flex: 1 0 100%; }
+.gpu-icon-control__row + .gpu-icon-control__row { margin-top: 10px; }
 .gpu-icon-control__row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .gpu-icon-control__row input[type=range] { flex: 1 1 140px; min-width: 100px; min-height: 44px; accent-color: var(--cc-accent); touch-action: pan-y; }
 .gpu-icon-control__row button { min-width: 44px; min-height: 44px; padding: 0 12px; border-radius: 8px; }

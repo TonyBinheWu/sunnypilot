@@ -155,3 +155,9 @@ def test_mode_zero_hides_auxiliary_even_with_old_packet(display):
   assert not module.signal_display_visible(ui.sm)
   assert not module.draw_signal_assist(ui.sm, 100, 200, 32)
   rl.draw_circle_lines.assert_not_called()
+
+
+@pytest.mark.parametrize('chosen, critical, size', ((.6, False, .6), (.6, True, 1.), (1.8, False, 1.8), (1.8, True, 1.8)))
+def test_c4_warning_wheel_is_never_smaller_than_normal(chosen, critical, size):
+  ns = methods(ROOT/'mici/onroad/hud_renderer.py', {'_wheel_size'}, {})
+  assert ns['_wheel_size'](NS(_gpu_icon_size=NS(wheel=lambda: chosen), _show_wheel_critical=critical)) == size

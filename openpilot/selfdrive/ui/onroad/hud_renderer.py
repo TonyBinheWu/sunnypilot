@@ -303,7 +303,7 @@ class HudRenderer(Widget):
     self._plot_renderer.update(self._show_plot_mode)
     state = self._overlay_state
     key = (state.key if state else None, self._blink_timer <= 8, self._disp_timer < 32, self._show_plot_mode, self.reality_hud,
-           self._gpu_icon_size.scale())
+           self._gpu_icon_size.scale(), self._gpu_icon_size.wheel())
     lane_shown = False
     if self.reality_hud:
       from openpilot.selfdrive.ui.onroad.reality_scene import draw_scene_instruments
@@ -324,9 +324,10 @@ class HudRenderer(Widget):
                        urgent=state is not None and state.urgent)
 
     # Input handling and the short speed-change popup remain at camera cadence.
-    button_x = rect.x + rect.width - UI_CONFIG.border_size - UI_CONFIG.button_size
+    button_size = self._wheel_size()
+    button_x = rect.x + rect.width - UI_CONFIG.border_size - button_size
     button_y = rect.y + UI_CONFIG.border_size
-    self._exp_button.render(rl.Rectangle(button_x, button_y, UI_CONFIG.button_size, UI_CONFIG.button_size))
+    self._exp_button.render(rl.Rectangle(button_x, button_y, button_size, button_size))
     if not self.reality_hud and not HUD_LAYOUT["scene_style"]:
       self._draw_cruise_speed_animation(rect)
     from openpilot.common.indicator_display import draw as draw_indicator
@@ -356,6 +357,10 @@ class HudRenderer(Widget):
     self._draw_date_time(rect)
     self._draw_tpms(rect)
     self._draw_egpu_badge(rect)
+
+  def _wheel_size(self) -> int:
+    """The eGPU sign beside the wheel makes room for it."""
+    return round(UI_CONFIG.button_size * self._gpu_icon_size.wheel())
 
   def user_interacting(self) -> bool:
     return self._exp_button.is_pressed
@@ -387,7 +392,7 @@ class HudRenderer(Widget):
          state == "ready" and not any(getattr(ui_state, key, None) for key in
                                       ('jetlink_badge', 'usbgpu_delivery_badge', 'usbgpu_recovery_badge')))):
       from openpilot.selfdrive.ui.onroad.scene_instruments import graphics_card
-      graphics_card(rect, state == "active", compact=False, right=rect.x + rect.width - UI_CONFIG.border_size - UI_CONFIG.button_size - 24,
+      graphics_card(rect, state == "active", compact=False, right=rect.x + rect.width - UI_CONFIG.border_size - self._wheel_size() - 24,
                     size=size)
       return
     if ui_state.local_fallback:
@@ -412,7 +417,7 @@ class HudRenderer(Widget):
       text_size = measure_text_cached(font, text, font_size)
     pad_x, pad_y = 18 * size, 8 * size
     badge_w = text_size.x + pad_x * 2
-    exp_button_left = rect.x + rect.width - UI_CONFIG.border_size - UI_CONFIG.button_size
+    exp_button_left = rect.x + rect.width - UI_CONFIG.border_size - self._wheel_size()
     badge = rl.Rectangle(
       exp_button_left - badge_w - 24,
       rect.y + 24,

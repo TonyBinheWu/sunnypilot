@@ -329,7 +329,7 @@ class HudRenderer(Widget):
     self._gap = displayed_gap(ui_state.sm, now, ui_state.started_frame)
     self._gear = self._get_gear_text(now)
     key = (state.key if state else None, self._traffic_light_info, self._can_draw_top_icons, self._show_wheel_critical, self.reality_hud,
-           self._gap, self._gear, rect.width, self._gpu_icon_size.scale(now), self.theme.night, self.pane.width if self.pane else 0)
+           self._gap, self._gear, rect.width, self._gpu_icon_size.scale(now), self._gpu_icon_size.wheel(now), self.theme.night, self.pane.width if self.pane else 0)
     lane_shown = False
     if self.reality_hud or rect.width < 400:
       from openpilot.selfdrive.ui.onroad.reality_scene import draw_scene_instruments
@@ -455,11 +455,17 @@ class HudRenderer(Widget):
       bar = rl.Rectangle(rect.x + rect.width - 200 - 38 - width/2, y, width, 3)
       rl.draw_rectangle_rounded(bar, .9, 3, (98, 228, 220, round(245*remaining)))
 
+  def _wheel_size(self) -> float:
+    """The warning wheel is never drawn smaller than normal."""
+    return max(self._gpu_icon_size.wheel(), 1. if self._show_wheel_critical else 0.)
+
   def _draw_scene_wheel(self, rect: rl.Rectangle) -> None:
     """Steering state, and the clock and technical values that are switched on, small in the corner."""
-    theme = self.theme
+    theme, size = self.theme, self._wheel_size()
+    grown = 15.5 * (size - 1)  # to the right and down, the corner stays
     self._draw_steering_wheel_icon(self._txt_wheel_critical if self._show_wheel_critical else self._txt_wheel,
-                                   int(rect.x + 28), int(rect.y + 30), size=.62, idle=scene_hud.color(theme.soft))
+                                   int(rect.x + 28 + 1.5 * grown), int(rect.y + 30 + grown), size=.62 * size, idle=scene_hud.color(theme.soft),
+                                   effort=min(1.5, 2.6 / size))
     if self.pane is not None and self.pane.width < rect.width:
       return
     now, rows = datetime.now(), []
@@ -470,9 +476,9 @@ class HudRenderer(Widget):
     if ui_state.show_debug_ui:
       rows.append((self._get_cpu_temp_text(), 12, theme.soft))
     y = rect.y + (18 if len(rows) == 1 else 10)
-    for value, size, rgb in rows:
-      scene_hud.text(value, rect.x + 54, y, size, rgb, weight=FontWeight.BOLD if size == 20 else FontWeight.MEDIUM)
-      y += size + 2
+    for value, font, rgb in rows:
+      scene_hud.text(value, rect.x + 54 + 3.9 * grown, y, font, rgb, weight=FontWeight.BOLD if font == 20 else FontWeight.MEDIUM)
+      y += font + 2
 
   def _draw_steering_wheel(self, rect: rl.Rectangle) -> None:
     wheel_txt = self._txt_wheel_critical if self._show_wheel_critical else self._txt_wheel
@@ -482,20 +488,22 @@ class HudRenderer(Widget):
     # pos (TOP-left)
     margin_x = 18
     margin_y = 18
-    pos_x = int(rect.x + margin_x + wheel_txt.width / 2)
-    pos_y = int(rect.y + margin_y + wheel_txt.height / 2 + self._wheel_y_filter.x)
+    size = self._wheel_size()
+    grown = wheel_txt.width / 2 * (size - 1)
+    pos_x = int(rect.x + margin_x + wheel_txt.width / 2 + grown)
+    pos_y = int(rect.y + margin_y + wheel_txt.height / 2 + self._wheel_y_filter.x + grown)
 
-    self._draw_steering_wheel_icon(wheel_txt, pos_x, pos_y)
+    self._draw_steering_wheel_icon(wheel_txt, pos_x, pos_y, size=size, effort=min(1.5, 2.2 / size))
     # Reserve the right status column (128px link badge plus an 8px gap).
-    self._draw_wheel_side_info(wheel_txt, pos_x, pos_y, info_right=rect.x + rect.width - 24 - 128 - 8)
+    self._draw_wheel_side_info(wheel_txt, pos_x + grown, pos_y, info_right=rect.x + rect.width - 24 - 128 - 8)
 
 
-  def _draw_steering_wheel_icon(self, wheel_txt, pos_x: int, pos_y: int, *, size: float = 1., idle=None) -> None:
+  def _draw_steering_wheel_icon(self, wheel_txt, pos_x: int, pos_y: int, *, size: float = 1., idle=None, effort: float = 1.5) -> None:
     rotation = -ui_state.sm['carState'].steeringAngleDeg
 
     torque_val = abs(self._torque_filter.x)
     # 토크가 0.5 넘어가면 휠 아이콘을 서서히 1.5배까지 키우기
-    scale = float(np.interp(torque_val, [0.5, 1.0], [1.0, 1.5])) * size
+    scale = float(np.interp(torque_val, [0.5, 1.0], [1.0, max(1., effort)])) * size
     scaled_width = wheel_txt.width * scale
     scaled_height = wheel_txt.height * scale
 

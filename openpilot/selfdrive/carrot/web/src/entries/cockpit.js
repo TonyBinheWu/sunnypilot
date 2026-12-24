@@ -27,7 +27,7 @@ import {drawCockpitVehicle,createVehicleSkinCache,selectedSkin,VEHICLE_SKINS} fr
 import {cockpitClock,assistStates} from '../features/cockpit/status_display.js';
 import {vehicleLamps} from '../features/cockpit/vehicle_lamps.js';
 import {installDisplayPreferences} from '../shared/web/display_preferences.js';
-import {GPU_ICON,createGpuIconControl} from '../shared/web/gpu_icon.js';
+import {createGpuIconControl} from '../shared/web/gpu_icon.js';
 installDisplayPreferences(window);
 window.addEventListener('storage',event=>{if(event.key==='carrot_web_text_scale'){window.CarrotDisplayPreferences.apply();syncNavigationTextScale();}});
 let reportAt=-Infinity;
@@ -563,9 +563,9 @@ layoutChoice.addEventListener('change',updateScreenInfo);
 let gpuIcon=null,deviceType='mici';
 function showGpuIcon(){
   const frame=coreWindow();
-  gpuIcon??=createGpuIconControl(document,{device:()=>deviceType,get:()=>coreWindow()?.getWebSettingByKey?.(GPU_ICON.key),
-    set:value=>{const core=coreWindow();if(typeof core?.setWebSettingByKey!=='function')throw Error('offline');return core.setWebSettingByKey(GPU_ICON.key,String(value));},
-    labels:{title:'車機 GPU 圖示大小',smaller:'縮小',larger:'放大',reset:'恢復預設',saved:'已套用到車機',failed:'未能儲存，請確認車機連線',note:'拖曳時，C3X／C4 右上角的圖示會同步變化。接上外接 GPU 並進入行車畫面才看得到。'}});
+  gpuIcon??=createGpuIconControl(document,{device:()=>deviceType,get:key=>coreWindow()?.getWebSettingByKey?.(key),
+    set:async values=>{const core=coreWindow();if(typeof core?.setWebSettingByKey!=='function')throw Error('offline');for(const [key,value] of Object.entries(values))await core.setWebSettingByKey(key,typeof value==='number'?String(value):value);},
+    labels:{title:'GPU 圖示',wheel:'方向盤圖示',both:'GPU 與方向盤圖示',together:'一起縮放',apart:'分開縮放',smaller:'縮小',larger:'放大',reset:'恢復預設',saved:'已套用到車機',failed:'未能儲存，請確認車機連線',note:'拖曳時，C3X／C4 行車畫面上的圖示會同步變化。C4 的方向盤亮綠色表示橫向控制中。'}});
   if(!gpuIcon.element.isConnected)$('gpuIconPanel').append(gpuIcon.element);
   gpuIcon.update();
   frame?.fetch?.('/api/params_bulk?names=DeviceType',{cache:'no-store'}).then(r=>r.json()).then(d=>{if(d.values?.DeviceType){deviceType=d.values.DeviceType;gpuIcon.update();}}).catch(()=>{});

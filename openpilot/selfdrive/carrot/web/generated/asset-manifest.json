@@ -6,14 +6,14 @@
       "kind": "bundle",
       "source": "src/entries/cockpit.js",
       "path": "js/generated/cockpit.js",
-      "hash": "d2cd6e319421cf9dc88eece4b2990936dfa2d1842d903e4a2d67a60a37a9c868"
+      "hash": "3e0a8748562fd8a127520479de11740821f12e2177519dc069f5f13e40ad210b"
     },
     {
       "id": "app.cab",
       "kind": "bundle",
       "source": "src/entries/cab.js",
       "path": "js/generated/cab.js",
-      "hash": "689bd24ee1ba5db3a5b88a38816164521b687ec0a3f5a92310b1227d42f2e7e7"
+      "hash": "1d4d2710c54a7a84c2f9c9ceb46bfcf2c094752428ec6750220339797ba01a90"
     },
     {
       "id": "navigation.offline",
@@ -76,7 +76,7 @@
       "kind": "bundle",
       "source": "src/entries/tools.js",
       "path": "js/generated/tools.js",
-      "hash": "bb6d2df3412626f71809d0eb15d78558d0a0decdf853d3b38c17dff4bb8e3c70"
+      "hash": "e2697e17141d040c1a6cea32b266cb7d8c35b7015463d4d839c028028406e33e"
     },
     {
       "id": "logs.runtime",

@@ -428,9 +428,9 @@ class _Field:
     return str(value if value is not None else "")
 
 
-def _gpu_icon_size(value: Any) -> str:
+def _icon_size(value: Any, maximum: int) -> str:
   try:
-    return str(max(60, min(220, round(float(value) / 10) * 10)))
+    return str(max(60, min(maximum, round(float(value) / 10) * 10)))
   except (TypeError, ValueError, OverflowError):
     return "100"
 
@@ -454,7 +454,10 @@ WEB_SETTINGS_SPEC: List[_Field] = [
   _Field("web_language", "str", "", normalize=_normalize_language),
   _Field("web_text_scale", "enum", "100", choices={"80", "90", "100", "110", "125", "150", "175", "200"}),
   # Percent, for the native C4 and C3X screen. ui/gpu_icon.py follows it. The console and the cockpit have their own control.
-  _Field("device_gpu_icon_size", "str", "100", normalize=_gpu_icon_size),
+  _Field("device_gpu_icon_size", "str", "100", normalize=lambda value: _icon_size(value, 220)),
+  _Field("device_wheel_icon_size", "str", "100", normalize=lambda value: _icon_size(value, 180)),
+  # Whether the control changes both together
+  _Field("device_icons_linked", "bool", True),
   # Compatibility: old Google selections normalize to the shared native map.
   # Deprecated browser keys are deliberately absent from the client schema.
   _Field("navigation_map_provider", "enum", "mapbox", choices={"mapbox"}, hidden=True),

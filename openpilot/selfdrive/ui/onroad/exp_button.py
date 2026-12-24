@@ -23,9 +23,11 @@ class ExpButton(Widget):
     self._txt_wheel: rl.Texture = gui_app.texture('img_chffr_wheel.png', icon_size, icon_size)
     self._txt_exp: rl.Texture = gui_app.texture('icons/experimental.png', icon_size, icon_size)
     self._rect = rl.Rectangle(0, 0, button_size, button_size)
+    self._icon_share = icon_size / button_size
 
   def set_rect(self, rect: rl.Rectangle) -> None:
     self._rect.x, self._rect.y = rect.x, rect.y
+    self._rect.width, self._rect.height = rect.width, rect.height
 
   def _update_state(self) -> None:
     selfdrive_state = ui_state.sm["selfdriveState"]
@@ -50,7 +52,8 @@ class ExpButton(Widget):
 
     texture = self._txt_exp if self._held_or_actual_mode() else self._txt_wheel
     rl.draw_circle(center_x, center_y, self._rect.width / 2, self._black_bg)
-    rl.draw_texture_ex(texture, rl.Vector2(center_x - texture.width / 2, center_y - texture.height / 2), 0.0, 1.0, self._white_color)
+    scale = self._rect.width * self._icon_share / max(texture.width, 1)
+    rl.draw_texture_ex(texture, rl.Vector2(center_x - texture.width * scale / 2, center_y - texture.height * scale / 2), 0.0, scale, self._white_color)
 
   def _held_or_actual_mode(self):
     now = time.monotonic()
