@@ -8,9 +8,9 @@ import {sceneTargets} from '../src/features/drive/contents/vision/hud/scene_3d.j
 const run=(frame,tracks,from,to)=>{let out;for(let t=from;t<=to;t+=100)out=frame(tracks,t);return out;};
 
 test('vehicles directly behind and beside them reach the 3D scene',()=>{
-  const tracks=cockpitTraffic(null,null,{},1000,[],null,[[-9,0],[-14,3.3],[-21,-3.4],[-30,0]],[]);
+  const tracks=cockpitTraffic(null,null,{},1000,[],null,[[-9,0],[-14,3.3],[-21,-3.4],[-55,3.2],[-61,0]],[]);
   const shown=sceneTargets({tracks});
-  assert.deepEqual(shown.map(o=>[o.x,o.y]),[[-9,0],[-14,3.3],[-21,-3.4]]);
+  assert.deepEqual(shown.map(o=>[o.x,o.y]),[[-9,0],[-14,3.3],[-21,-3.4],[-55,3.2]]);
   assert.ok(shown.every(o=>o.rearRadar&&o.nativeVehicleMarker));
 });
 

@@ -11,6 +11,7 @@ function near(a, b) {
 const carBodies = new Set(['van','car','vehicle','truck','bus']);
 const sceneKinds = new Set(['car','van','bus','truck','person','motorcycle','bicycle']);
 const RADAR_TO_CAMERA = 1.52;
+export const REAR_RANGE = 60; // m, vehicles behind from the corner radars' object lists
 
 function nearest(points, target, compatible = () => true) {
   let best = -1, distance = Infinity;
@@ -27,7 +28,7 @@ function nearest(points, target, compatible = () => true) {
 export function cockpitTraffic(model, radar, stamps, now, tracks = [], car = null, corners = [], sceneObjects = null, signalHeads = []) {
   const vehicles = [];
   function add(id, x, y, rearRadar=false, radarId=null, measured=false) {
-    if (!Number.isFinite(x) || !Number.isFinite(y) || (rearRadar ? x < -26 || x >= 1 : x < (measured ? 0 : 1) || x > 110) || Math.abs(y) > 18) return;
+    if (!Number.isFinite(x) || !Number.isFinite(y) || (rearRadar ? x < -REAR_RANGE || x >= 1 : x < (measured ? 0 : 1) || x > 110) || Math.abs(y) > 18) return;
     const point = {id: radarId === null ? id : `radar:${radarId}`, x, y, kind: 'unknown', nativeVehicleMarker: true, ...(rearRadar ? {rearRadar:true} : {})};
     const match = vehicles.find(other => radarId !== null && other.id === point.id ||
       near(point, other) && (radarId === null || !other.id.startsWith('radar:')));
@@ -63,7 +64,7 @@ export function cockpitTraffic(model, radar, stamps, now, tracks = [], car = nul
     if(!Array.isArray(row))continue;
     const [kind,forward,y,heading,radarKey]=row;
     const linked=sceneKinds.has(kind) && typeof radarKey==='string' && /^(?:radar|frontRadar|corner180|corner235|corner430):[0-9]+$/.test(radarKey);
-    if(!sceneKinds.has(kind)||!Number.isFinite(forward)||forward<(linked?-26+RADAR_TO_CAMERA:1)||forward>(linked?110+RADAR_TO_CAMERA:65)||!Number.isFinite(y)||Math.abs(y)>18)continue;
+    if(!sceneKinds.has(kind)||!Number.isFinite(forward)||forward<(linked?-REAR_RANGE+RADAR_TO_CAMERA:1)||forward>(linked?110+RADAR_TO_CAMERA:65)||!Number.isFinite(y)||Math.abs(y)>18)continue;
     const point={id:`device:${index}`, origin:'device_scene', state:'confirmed', kind, x:forward-RADAR_TO_CAMERA,y};
     if(linked){
       point.id=radarKey;

@@ -27,6 +27,7 @@ from openpilot.common.swaglog import cloudlog
 from openpilot.system.memory_trace import FullGCTrace
 from openpilot.system.cdsp_sleep import log_cdsp_sleep
 from openpilot.system.hardware.power_monitoring import PowerMonitoring
+from openpilot.system.hardware.device_state_publisher import DeviceStatePublisher
 from openpilot.system.hardware.fan_controller import FanController
 from openpilot.system.hardware.tici.pins import GPIO
 from openpilot.system.version import terms_version, training_version
@@ -179,6 +180,8 @@ class _CarParamsCache:
 
 def hardware_thread(end_event, hw_queue) -> None:
   pm = messaging.PubMaster(['deviceState'])
+  publisher = DeviceStatePublisher(lambda data: pm.send("deviceState", data), lambda data: messaging.log_from_bytes(data).as_builder(), cloudlog.error)
+  threading.Thread(target=publisher.run, args=(end_event,), daemon=True).start()
   sm = messaging.SubMaster(["peripheralState", "gpsLocationExternal", "selfdriveState", "pandaStates",
                            "carState", "carControl"], poll="pandaStates")
   forced_offroad = OffroadPolicy()
@@ -437,7 +440,7 @@ def hardware_thread(end_event, hw_queue) -> None:
       msg.deviceState.lastAthenaPingTime = last_ping
 
     msg.deviceState.thermalStatus = thermal_status
-    pm.send("deviceState", msg)
+    publisher.send(msg)
 
     # Log to statsd
     statlog.gauge("free_space_percent", msg.deviceState.freeSpacePercent)

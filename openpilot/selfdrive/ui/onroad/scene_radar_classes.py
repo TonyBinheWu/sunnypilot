@@ -3,6 +3,7 @@ from collections import Counter, deque
 from dataclasses import dataclass
 from math import isfinite
 
+from opendbc.car.hyundai.rear_scan import SURROUND_X
 from openpilot.common.forced_offroad import fresh
 from openpilot.selfdrive.controls.radar_constants import RADAR_TO_CAMERA
 from openpilot.selfdrive.ui.driving_intent import CLIPPED_CORNER_MAX_M
@@ -28,7 +29,7 @@ def measured_points(sm, now):
   conflicts = set()
 
   def add(key, d, y, v, stamp):
-    if not (-26 <= d <= 110 and abs(y) <= 18 and isfinite(v)):
+    if not (SURROUND_X[0] <= d <= 110 and abs(y) <= 18 and isfinite(v)):
       return
     point = Point(d, y, v, stamp)
     if key in points and points[key] != point:

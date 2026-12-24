@@ -10,6 +10,7 @@ from collections import deque
 from dataclasses import dataclass
 
 from opendbc.car import structs
+from opendbc.car.moving_contacts import MOVING, Movers, ground_speed, turn_rate
 
 MS = 1_000_000
 SCAN_AGE = 150 * MS
@@ -23,14 +24,16 @@ OBJECT_AGE = 200 * MS
 OBJECT_HOLD = 1000 * MS
 STOPPED_CONFIRM = 300 * MS
 STOPPED_SPEED = 2.0  # m/s
-# Every vehicle behind, from all slots of the same list (andy741217 angle-servo 4dcf38c50).
+# Every vehicle behind, from all slots of both object lists (andy741217 angle-servo 4dcf38c50 and b4d0befe4).
+# Behind us on the left the first list has only the last 20 m, the second one overtaking cars from 60 m.
 # These IDs are for scenes only. The factory cluster keeps its two side slots above.
-SURROUND_ADDRS = range(0x279, 0x288)
+SURROUND_BANKS = (range(0x279, 0x288), range(0x241, 0x250))  # the first one wins for a car that both report
+SURROUND_SAME_SPEED = 2.      # m/s between the reports of the two banks for one car
+STEERING_SENSORS = 0x125
 SURROUND_FIRST_ID, SURROUND_LAST_ID = 2100, 9999
-SURROUND_X = (-30., -1.)      # m from the front bumper to the centre of the object
+SURROUND_X = (-60., -1.)      # m from the front bumper to the centre of the object
 SURROUND_Y = 13.
 SURROUND_Y_OFFSET = .3        # puts followers at 0 and both adjacent lanes at the same distance
-SURROUND_MOVING = 1.5         # m/s over ground. Guard rails and signs never reach it.
 REAR_DISPLAY_LIMIT = 24.8  # ADRV rear raw codes 249 and 250 do not locate an object.
 
 
@@ -50,7 +53,7 @@ def _valid(address, data, size):
   if len(data) != size:
     return False
   crc = binascii.crc_hqx(address.to_bytes(2, 'little'), binascii.crc_hqx(data[2:], 0))
-  return int.from_bytes(data[:2], 'little') == (crc ^ (0x819d if size == 24 else 0x9f5b))
+  return int.from_bytes(data[:2], 'little') == (crc ^ {16: 0x041d, 24: 0x819d, 32: 0x9f5b}[size])
 
 
 @dataclass(frozen=True)
@@ -223,18 +226,13 @@ class _Side:
                                         aRel=math.nan, yvRel=math.nan)
 
 
-@dataclass
-class SurroundTrack:
-  target: RearObject
-  vehicle: bool
-
-
 class SurroundTracker:
   """Vehicles directly behind and in the lanes beside them. Display only."""
   def __init__(self):
     self.slots = {}
-    self.tracks = {}
+    self.tracks = {}  # our number -> (bank, object)
     self.next_id = SURROUND_FIRST_ID
+    self.movers = Movers()
 
   def observe(self, address, data, stamp):
     if _valid(address, data, 24):
@@ -251,27 +249,45 @@ class SurroundTracker:
     self.next_id = SURROUND_FIRST_ID if number >= SURROUND_LAST_ID else number + 1
     return number
 
-  def update(self, now, speed):
+  def _objects(self, now):
+    """(bank, object), one per vehicle. The banks overlap and report up to one cycle apart."""
+    found = [(bank, obj) for bank, addresses in enumerate(SURROUND_BANKS) for address in addresses
+             if (obj := self.slots.get(address, (0, None))[1]) is not None and 0 <= now - obj.stamp < OBJECT_AGE
+             and SURROUND_X[0] < obj.x < SURROUND_X[1] and abs(obj.y) < SURROUND_Y]
+    first = [obj for bank, obj in found if bank == 0]
+    return [(bank, obj) for bank, obj in found if bank == 0 or not any(
+      abs(obj.x + obj.vx * (other.stamp - obj.stamp) * 1e-9 - other.x) < 2.5 and abs(obj.y - other.y) < 1.5
+      and abs(obj.vx - other.vx) < SURROUND_SAME_SPEED for other in first)]
+
+  def update(self, now, speed, turn=0.):
     """{track id: object}. The radar reuses its own IDs, also within one cycle."""
-    objects = [obj for _, obj in self.slots.values() if obj is not None and 0 <= now - obj.stamp < OBJECT_AGE
-               and SURROUND_X[0] < obj.x < SURROUND_X[1] and abs(obj.y) < SURROUND_Y]
-    old = {number: track for number, track in self.tracks.items() if 0 <= now - track.target.stamp < 2 * OBJECT_AGE}
-    self.tracks = old
-    tracks = {}
-    for obj in objects:
-      best = None
-      for number, track in old.items():
-        last = track.target
-        miss = math.hypot(last.x + last.vx * (obj.stamp - last.stamp) * 1e-9 - obj.x, last.y - obj.y)
-        if last.identity == obj.identity and number not in tracks and miss < 2. and (best is None or miss < best[0]):
-          best = miss, number
-      number = self._number() if best is None else best[1]
-      # A car that was seen moving stays one while everybody waits at a red light.
-      tracks[number] = SurroundTrack(obj, abs(speed + obj.vx) > SURROUND_MOVING or (best is not None and old[number].vehicle))
+    self.tracks = old = {number: track for number, track in self.tracks.items() if 0 <= now - track[1].stamp < 2 * OBJECT_AGE}
+    waiting, tracks = self._objects(now), {}
+    # The same radar ID in the same bank first, then vehicles that the other bank took over.
+    for takeover in (False, True):
+      left = []
+      for bank, obj in waiting:
+        best = None
+        for number, (last_bank, last) in old.items():
+          if number in tracks or (last_bank == bank or abs(last.vx - obj.vx) >= SURROUND_SAME_SPEED if takeover else
+                                  last_bank != bank or last.identity != obj.identity):
+            continue
+          miss = math.hypot(last.x + last.vx * (obj.stamp - last.stamp) * 1e-9 - obj.x, last.y - obj.y)
+          if miss < 2. and (best is None or miss < best[0]):
+            best = miss, number
+        if best is None:
+          left.append((bank, obj))
+        else:
+          tracks[best[1]] = bank, obj
+      waiting = left
+    for bank, obj in waiting:
+      number = self._number()
+      self.tracks[number] = tracks[number] = bank, obj
     self.tracks = tracks
+    speeds = {number: ground_speed(speed + obj.vx, obj.y, turn) for number, (_, obj) in tracks.items()}
+    vehicles = self.movers.update(list(speeds.items()), speed, now * 1e-9)
     # Oncoming traffic that has already passed is not coming from behind.
-    shown = sorted(((n, t.target) for n, t in tracks.items() if t.vehicle and speed + t.target.vx > -SURROUND_MOVING),
-                   key=lambda item: -item[1].x)
+    shown = sorted(((n, tracks[n][1]) for n in vehicles if speeds[n] > -MOVING), key=lambda item: -item[1].x)
     result = {}
     for number, obj in shown:
       if not any(abs(obj.x - other.x) < 3. and abs(obj.y - other.y) < 1.2 for other in result.values()):
@@ -287,6 +303,7 @@ class RearScanTracker:
     self.clear()
 
   def clear(self):
+    self.steering = 0, 0.  # stamp, degrees to the left
     self.surround = SurroundTracker()
     self.sides = [_Side(), _Side()]
     self.bcw = [0, 0]
@@ -342,7 +359,10 @@ class RearScanTracker:
             self.sides[side].observe(t, index, data, self.bcw[side], self.ev6)
           else:
             self.sides[side] = _Side()
-        elif self.object_list and bus == self.acan and address in SURROUND_ADDRS:
+        elif bus == self.ecan and address == STEERING_SENSORS:
+          if _valid(address, data, 16):
+            self.steering = t, -.1 * int.from_bytes(data[3:5], 'little', signed=True)
+        elif self.object_list and bus == self.acan and any(address in bank for bank in SURROUND_BANKS):
           self.surround.observe(address, data, t)
           if address in EV6_OBJECT_ADDRS:
             self._update_objects(address, data, t)
@@ -398,7 +418,10 @@ class RearScanTracker:
   def _surround_points(self, speed, scans):
     if not self.object_list:
       return []
-    objects = self.surround.update(self.last, speed)
+    # While we turn, parked cars beside us seem to move.
+    stamp, angle = self.steering
+    turn = turn_rate(speed, angle) if stamp and 0 <= self.last - stamp < OBJECT_AGE else 0.
+    objects = self.surround.update(self.last, speed, turn)
     if not self.ev6 and not (self.object_scan and all(0 <= self.last - stamp < OBJECT_AGE for stamp, _, _ in self.object_scan)):
       return []  # the layout has not been confirmed on this car
     points = []

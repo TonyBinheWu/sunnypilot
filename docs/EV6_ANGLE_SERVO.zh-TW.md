@@ -42,6 +42,6 @@ CAN-FD 上限為 25 km/h（7 m/s）以下 384、40 km/h（11 m/s）以上 330，
 
 ## 離線驗證
 
-`tools/ev6/test_angle_servo.py` 與 `tools/ev6/test_highway_damping.py` 跑原作者的 EPS 模擬，`tools/ev6/test_servo_learning.py` 以已知參數的模擬轉向驗證學習、上限、重設與資料檢查。`openpilot/selfdrive/controls/tests/test_ev6_angle_servo_integration.py` 驗證車型、接線、扭力限制與回退。`tools/ev6/steer_fit.py` 和 `tools/ev6/steer_wobble.py` 可用於分析既有紀錄；車端的實際轉向表現仍需驗證。
+`tools/ev6/test_angle_servo.py` 與 `tools/ev6/test_highway_damping.py` 跑原作者的 EPS 模擬，`tools/ev6/test_servo_learning.py` 以已知參數的模擬轉向驗證學習、上限、重設與資料檢查。`openpilot/selfdrive/controls/tests/test_ev6_angle_servo_integration.py` 驗證車型、接線、扭力限制與回退。`tools/ev6/steer_fit.py` 和 `tools/ev6/steer_wobble.py` 可用於分析既有紀錄；`tools/ev6/turn_check.py`（熄火後執行 `cd /data/openpilot && PYTHONPATH=. python3 tools/ev6/turn_check.py --at 18:35`）可判斷急彎轉不過是模型要得不夠、被安全限制壓住、力道到頂、沒跟上，還是駕駛介入；車端的實際轉向表現仍需驗證。
 
 學習功能移植自 [angle-servo 24ee41b99](https://github.com/andy741217/carrotpilot/commit/24ee41b99)。

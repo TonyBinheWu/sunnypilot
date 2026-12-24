@@ -9,7 +9,8 @@ from typing import NamedTuple
 
 from openpilot.selfdrive.carrot.server.config import CARROT_WEB_SETTINGS_PATH, WEB_DIR
 from openpilot.selfdrive.controls.radar_constants import RADAR_TO_CAMERA
-from openpilot.selfdrive.ui.driving_intent import corner_observations, driving_intent, parking_sectors
+from opendbc.car.hyundai.rear_scan import SURROUND_X
+from openpilot.selfdrive.ui.driving_intent import CornerVehicles, corner_observations, driving_intent, parking_sectors
 from openpilot.selfdrive.ui.onroad.lane_change_path import LaneChangePath
 from openpilot.selfdrive.ui.onroad.scene_radar_classes import RadarClasses
 from openpilot.selfdrive.ui.onroad.scene_road_paint import WHITE, YELLOW, LaneChangeMarkings, changing_lanes, current_paint, lane_change_paint, read_paint
@@ -133,7 +134,7 @@ def rear_points(car, radar, corners=()):
       if lead.status and d < 0 and lead.radar and -26 <= d < 0 and abs(y) <= 13 and not any(abs(d-a)<2 and abs(y-b)<1.2 for a,b in points):
         points.append((d, y))
   for d, y in corners:
-    if -26 <= d < 1 and abs(y) <= 13 and not any(abs(d-z) < 2 and abs(y-x) < 1.2 for z, x in points):
+    if SURROUND_X[0] <= d < 1 and abs(y) <= 13 and not any(abs(d-z) < 2 and abs(y-x) < 1.2 for z, x in points):
       points.append((d, y))
   return tuple(points)
 
@@ -417,6 +418,7 @@ class RealityScene:
     self.corner_sides = (False, False)
     self.parking_sectors = ()
     self.corner_frame = None
+    self.corner_vehicles = CornerVehicles()
     self.framing = CompactFraming(self.COMPACT_SETBACK) if compact_chase else ChaseFraming()
     self.wide_framing = ChaseFraming()
     self.rendered_setback = 0.
@@ -457,8 +459,10 @@ class RealityScene:
     scan = tracks.cornerScanMonoTime if tracks is not None else 0
     frame = (sm.recv_frame["liveTracks"], not scan or 0 <= now - scan / 1e9 < .5) if tracks is not None else None
     if frame != self.corner_frame:
-      self.corners, self.corner_sides = corner_observations(tracks, now)
-      self.parking_sectors = parking_sectors(self.corners, self.corner_sides)
+      # Every return counts for the distance rings, only vehicles are drawn.
+      returns, self.corner_sides = corner_observations(tracks, now)
+      self.parking_sectors = parking_sectors(returns, self.corner_sides)
+      self.corners = self.corner_vehicles.positions(tracks, sm["carState"] if car_ok else None, now)
       self.corner_frame = frame
     lamps = ego_lamps(sm["carState"] if car_ok else None)
     rear = rear_points(sm["carState"] if car_ok else None, sm["radarState"] if radar_ok else None, self.corners)

@@ -1,12 +1,14 @@
+import math
 from types import SimpleNamespace
 
 import pytest
 
+from opendbc.car import structs
 from openpilot.cereal import log
 from openpilot.selfdrive.car.cruise import V_CRUISE_MAX
 from openpilot.selfdrive.carrot.server.features import ws
 from openpilot.selfdrive.controls.lib.desire_helper import DesireHelper
-from openpilot.selfdrive.ui.driving_intent import corner_observations, corner_points, driving_intent, parking_sectors
+from openpilot.selfdrive.ui.driving_intent import CornerVehicles, corner_observations, corner_points, driving_intent, parking_sectors
 from openpilot.selfdrive.ui.layout_profile import defaults
 from openpilot.selfdrive.ui.scc_lead_monitor import ACCELERATING, LOST, MISMATCH, SccLeadMonitor
 from openpilot.selfdrive.ui.onroad import reality_scene
@@ -294,7 +296,10 @@ def test_corner_geometry_and_cockpit_use_the_same_observations(sm, monkeypatch):
   assert len(reality_scene.vehicle_points(sm['modelV2'], None, expected)) == 1
   assert reality_scene.rear_points(sm['carState'], None, expected) == expected[:1]
   monkeypatch.setattr(ws.time, 'monotonic', lambda: NOW)
-  status = ws._scene_status({'scene_sm': sm})
+  state = {'scene_sm': sm}
+  assert not ws._scene_status(state)['corners']  # nothing has been seen driving yet
+  state['corner_vehicles'].positions = lambda data, _car, now: corner_observations(data, now)[0]
+  status = ws._scene_status(state)
   assert status['corners'] == expected and 349 <= status['cornerTtlMs'] <= 350
   assert status['parkingSectors'] == ('left',)
   assert status['reason'] == '正加速回到巡航上限'
@@ -308,6 +313,32 @@ def test_corner_geometry_and_cockpit_use_the_same_observations(sm, monkeypatch):
   assert corner_points(tracks, NOW) == ((24, -3),)
   sm['carState'].canTimeout = True
   assert not ws._scene_status({'scene_sm': sm})['corners']
+
+
+def test_parked_cars_are_not_drawn_but_still_count_as_returns():
+  vehicles = CornerVehicles()
+  car = SimpleNamespace(vEgo=8., steeringAngleDeg=0.)
+  def data(v, **kwargs):
+    return structs.RadarData(points=[
+      structs.RadarData.RadarPoint(radarSource='corner180', trackId=7, dRel=9., yRel=3., vLead=0., measured=True),
+      structs.RadarData.RadarPoint(radarSource='corner180', trackId=8, dRel=12., yRel=-3., vLead=v, measured=True),
+      structs.RadarData.RadarPoint(radarSource='corner235', trackId=8, dRel=20., yRel=-3., vLead=math.nan, measured=True)], **kwargs)
+  assert vehicles.positions(data(8.), car, NOW) == ((20, 3),)  # a source without a speed cannot be judged
+  for i in range(1, 6):
+    shown = vehicles.positions(data(8.), car, NOW + .25 * i)
+  assert shown == ((12, 3), (20, 3))
+  assert vehicles.positions(data(0.), car, NOW + 1.5) == ((12, 3), (20, 3))  # it stops for a moment
+  assert len(corner_observations(data(8.), NOW)[0]) == 3
+  assert vehicles.positions(data(8., errors={'canError': True}), car, NOW + 1.6) == ()
+  assert vehicles.positions(None, None, NOW + 1.7) == ()
+
+
+def test_vehicles_behind_reach_60_m_and_other_sources_do_not():
+  def shown(track_id):
+    data = structs.RadarData(hasDisplayData=True, displayPoints=[
+      structs.RadarData.RadarPoint(radarSource='corner430', trackId=track_id, dRel=-55., yRel=3., measured=True)])
+    return CornerVehicles().positions(data, SimpleNamespace(vEgo=20., steeringAngleDeg=0.), NOW)
+  assert shown(2100) == ((-55, -3),) and shown(2000) == ()
 
 
 @pytest.mark.parametrize('device,width,height,metric', [('c4', 536, 240, True), ('c3x', 2160, 1080, False)])

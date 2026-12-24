@@ -108,7 +108,7 @@ def test_ego_flash_edges_refresh_without_a_new_driving_model_frame(monkeypatch):
     recv_frame = {"carState": 1}
     logMonoTime = {"carState": 10_000_000_000}
 
-  car = Obj(canValid=True, canTimeout=False, brakeLampState="on", turnLampPhaseValid=True, turnLampState="both",
+  car = Obj(canValid=True, canTimeout=False, vEgo=0., steeringAngleDeg=0., brakeLampState="on", turnLampPhaseValid=True, turnLampState="both",
             leftBlindspot=False, rightBlindspot=False)
   state = Obj(sm=Messages(carState=car), started_frame=1, device_scene_eco=True)
   scene = RealityScene(defaults()["devices"]["c4"])
@@ -298,7 +298,7 @@ def test_blindspot_flags_and_invalid_ranges_do_not_create_ground_returns():
   assert not rear_points(car, None)
   car.displayRearLeftDistance, car.displayRearLeftLateral = 3, float('nan')
   car.displayRearRightDistance, car.displayRearRightLateral = float('inf'), 1
-  assert not rear_points(car, None, ((-3, float('nan')), (-40, 2), (-3, 14)))
+  assert not rear_points(car, None, ((-3, float("nan")), (-61, 2), (-3, 14)))
 
 
 @pytest.mark.parametrize('left,right', [(False, False), (True, False), (False, True), (True, True)])
@@ -311,9 +311,9 @@ def test_native_distinguishes_side_only_returns_and_blindspot_warnings(monkeypat
     recv_frame = {'carState': 1, 'liveTracks': 1}
     logMonoTime = {'carState': 1_000_000_000, 'liveTracks': 1_000_000_000}
 
-  car = Obj(canValid=True, canTimeout=False, brakeLights=False, turnLampState='dark', leftBlindspot=left, rightBlindspot=right)
+  car = Obj(canValid=True, canTimeout=False, vEgo=0., steeringAngleDeg=0., brakeLights=False, turnLampState='dark', leftBlindspot=left, rightBlindspot=right)
   errors = Obj(canError=False, wrongConfig=False, radarFault=False, radarUnavailableTemporary=False)
-  points = [Obj(radarSource='corner180' if side == 'left' else 'corner235', measured=True, dRel=.1,
+  points = [Obj(radarSource='corner180' if side == 'left' else 'corner235', trackId=1, vLead=0., measured=True, dRel=.1,
                 yRel=3 if side == 'left' else -3) for side in corners]
   tracks = Obj(errors=errors, hasDisplayData=False, points=points, cornerScanMonoTime=1_000_000_000)
   state = Obj(sm=Messages(carState=car, liveTracks=tracks), started_frame=1)

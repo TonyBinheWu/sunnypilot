@@ -1,9 +1,10 @@
 """Read-only driving display data shared by the device and the cockpit."""
 
-from math import isfinite
+from math import inf, isfinite
 from struct import pack, unpack
 
-from opendbc.car.hyundai.rear_scan import is_rear_display
+from opendbc.car.hyundai.rear_scan import SURROUND_X, is_rear_display, is_surround
+from opendbc.car.moving_contacts import Movers, ground_speed, turn_rate
 from openpilot.common.forced_offroad import fresh
 from openpilot.common.lane_change_notice import TITLES, direction_name, notice_state
 from openpilot.selfdrive.car.cruise import V_CRUISE_MAX, V_CRUISE_UNSET
@@ -114,8 +115,11 @@ def _speed_reason(plan, car, control):
 CLIPPED_CORNER_MAX_M = unpack('f', pack('f', .2))[0]  # dRel is published as Float32.
 
 
-def corner_observations(data, now, *, sources=('corner235', 'corner180', 'corner430'), include_scans=True):
-  """Return positioned tracks and the sides observed without a longitudinal range."""
+def corner_observations(data, now, *, sources=('corner235', 'corner180', 'corner430'), include_scans=True, vehicles=None):
+  """Return positioned tracks and the sides observed without a longitudinal range.
+
+  vehicles: only position these (source, track ID) and the vehicles behind, which are checked at the source.
+  """
   if data is None or any(getattr(data.errors, name) for name in ('canError', 'wrongConfig', 'radarFault', 'radarUnavailableTemporary')):
     return (), (False, False)
   points = []
@@ -127,14 +131,33 @@ def corner_observations(data, now, *, sources=('corner235', 'corner180', 'corner
     if source != 'corner430' and data.cornerScanMonoTime and not 0 <= now - data.cornerScanMonoTime / 1e9 < .5:
       continue
     d, y = point.dRel, -point.yRel  # radar left-positive to display right-positive
-    if -26 <= d <= 110 and abs(y) <= (13 if d < 1 else 18) and (abs(y) > 1.2 or d < -1 or d >= 1):
+    if (SURROUND_X[0] if is_surround(point) else -26) <= d <= 110 and abs(y) <= (13 if d < 1 else 18) and (abs(y) > 1.2 or d < -1 or d >= 1):
       if source in ('corner180', 'corner235') and 0 <= d <= CLIPPED_CORNER_MAX_M:
         if data.cornerScanMonoTime:
           left |= y < 0
           right |= y > 0
-      else:
+      elif vehicles is None or (source, point.trackId) in vehicles or is_rear_display(point):
         points.append((d, y))
   return tuple(points), (left, right)
+
+
+class CornerVehicles:
+  """Corner radar tracks that have been seen driving, so that parked cars and guard rails are not drawn as vehicles. Display only."""
+
+  def __init__(self):
+    self.movers = Movers(gap=.6, memory=1.5)  # the web view asks only a few times per second
+
+  def positions(self, data, car, now):
+    keys = ()
+    if data is not None and car is not None:
+      turn = turn_rate(car.vEgo, car.steeringAngleDeg)
+      # A source without a speed cannot be judged and stays as it is.
+      targets = [((str(p.radarSource), p.trackId), ground_speed(p.vLead, p.yRel, turn) if isfinite(p.vLead) else inf)
+                 for p in (data.displayPoints if data.hasDisplayData else data.points)
+                 if p.measured and str(p.radarSource).startswith('corner') and not is_rear_display(p)]
+      known = self.movers.update([t for t in targets if isfinite(t[1])], car.vEgo, now)
+      keys = known | {key for key, speed in targets if not isfinite(speed)}
+    return corner_observations(data, now, vehicles=keys)[0]
 
 
 def corner_points(data, now):

@@ -362,11 +362,18 @@ def test_adas_existing_frame_only(car):
   assert not kia_hda2(cp)
 
 
-def surround(tracker, i, *objects, speed=20., bus=0, ts=None, **kwargs):
-  """One cycle of the object list without any blind-spot message."""
-  frames = [object_frame(i, *(objects[j] if j < len(objects) else (0, 0., 0., 0.)), address=0x279 + j, bus=bus) for j in range(15)]
-  for j in range(len(objects), 15):  # empty slots
-    frames[j] = frame(0x279 + j, bytearray((i % 256 << 16 | 0x7ff << 64).to_bytes(24, 'little')), bus)
+def steering_frame(i, degrees):
+  data = bytearray(16)
+  data[2], data[3:5] = i % 256, round(-10 * degrees).to_bytes(2, 'little', signed=True)
+  return frame(0x125, data, 1)
+
+
+def surround(tracker, i, *objects, second=(), steering=None, speed=20., bus=0, ts=None, **kwargs):
+  """One cycle of both object lists without any blind-spot message."""
+  frames = [] if steering is None else [steering_frame(i, steering)]
+  for first, bank in ((0x279, objects), (0x241, second)):
+    frames += [object_frame(i, *obj, address=first + j, bus=bus) for j, obj in enumerate(bank)]
+    frames += [frame(first + j, bytearray((i % 256 << 16 | 0x7ff << 64).to_bytes(24, 'little')), bus) for j in range(len(bank), 15)]
   ret = display_points(tracker, (START + (i if ts is None else ts) * 50 * MS, frames), speed=speed, **kwargs)
   return {p.trackId: p for p in ret if is_surround(p)}
 
@@ -374,8 +381,8 @@ def surround(tracker, i, *objects, speed=20., bus=0, ts=None, **kwargs):
 @pytest.mark.parametrize('ev6', [True, False])
 def test_every_vehicle_behind_is_shown_without_a_blind_spot_warning(ev6):
   tracker = RearScanTracker(0, 1, ev6=ev6, object_list=True)
-  for i in range(5):
-    shown = surround(tracker, i, (4, -9., -.3, 1.), (4, -21., 3.1, 0.), (7, -14., -3.6, -2.), (8, 12., 0., 0.), (9, -45., 0., 0.))
+  for i in range(8):
+    shown = surround(tracker, i, (4, -9., -.3, 1.), (4, -21., 3.1, 0.), (7, -14., -3.6, -2.), (8, 12., 0., 0.), (9, -65., 0., 0.))
   assert len(shown) == 3 and min(shown) >= 2100
   assert sorted((round(p.dRel, 1), round(p.yRel, 1)) for p in shown.values()) == [(-21., 3.4), (-14., -3.3), (-9., 0.)]
   assert all(p.measured and not is_rear_scan(p) for p in shown.values())
@@ -383,7 +390,8 @@ def test_every_vehicle_behind_is_shown_without_a_blind_spot_warning(ev6):
 
 def test_vehicles_behind_never_reach_the_control_points():
   tracker = RearScanTracker(0, 1, ev6=True)
-  tracker.update([(START, [object_frame(0, 4, -9., 0., 1.)])])
+  for i in range(8):
+    surround(tracker, i, (4, -9., 0., 1.))
   result = structs.RadarData(points=[dict(trackId=32, dRel=18., measured=True)])
   tracker.publish(result, 20.)
   assert [p.trackId for p in result.points] == [32]
@@ -393,8 +401,11 @@ def test_vehicles_behind_never_reach_the_control_points():
 def test_only_vehicles_are_shown_and_waiting_ones_stay():
   tracker = RearScanTracker(0, 1, ev6=True)
   rail, car, oncoming = (3, -8., 5., -20.), (4, -9., 0., 0.), (5, -12., 6., -40.)
-  number, = surround(tracker, 0, rail, car, oncoming)
-  for i in range(1, 100):
+  assert not surround(tracker, 0, rail, car, oncoming)  # nothing has driven yet
+  for i in range(1, 8):
+    shown = surround(tracker, i, rail, car, oncoming)
+  number, = shown
+  for i in range(8, 100):
     assert list(surround(tracker, i, (3, -8., 5., 0.), car, speed=0.)) == [number]
   fresh = RearScanTracker(0, 1, ev6=True)
   assert not surround(fresh, 0, car, speed=0.)  # standing since the start: cannot be told from a wall
@@ -402,25 +413,33 @@ def test_only_vehicles_are_shown_and_waiting_ones_stay():
 
 def test_reused_radar_ids_are_different_vehicles():
   tracker = RearScanTracker(0, 1, ev6=True)
-  first = {round(p.dRel): n for n, p in surround(tracker, 0, (5, -10., 3., 2.), (5, -28., -3., 0.)).items()}
-  second = {round(p.dRel): n for n, p in surround(tracker, 1, (5, -28., -3., 0.), (5, -9.9, 3., 2.)).items()}
+  near, far = (5, -10., 3., 0.), (5, -28., -3., 0.)
+  for i in range(8):
+    first = {round(p.dRel): n for n, p in surround(tracker, i, near, far).items()}
+  second = {round(p.dRel): n for n, p in surround(tracker, 8, far, near).items()}
   assert first == second and len(set(first.values())) == 2
-  assert not set(surround(tracker, 2, (5, -18., 0., 0.))) & set(first.values())
+  for i in range(9, 17):
+    third = surround(tracker, i, (5, -18., 0., 0.))
+  assert third and not set(third) & set(first.values())
 
 
 def test_vehicles_behind_end_with_their_data():
   tracker = RearScanTracker(0, 1, ev6=True)
   car = (4, -9., 0., 1.)
-  assert surround(tracker, 0, car)
-  assert not surround(tracker, 1, car, errors={'canError': True})
-  assert surround(tracker, 2, car)
+  def follow(start):
+    for i in range(start, start + 8):
+      shown = surround(tracker, i, car)
+    return shown
+  assert follow(0)
+  assert not surround(tracker, 8, car, errors={'canError': True})
+  assert follow(9)
   tracker.update([])
   result = structs.RadarData()
   tracker.publish(result, 20.)
   assert not result.hasDisplayData
-  a, data, bus = object_frame(3, *car)
+  a, data, bus = object_frame(20, *car)
   for bad in ((a, data[:-1] + bytes([data[-1] ^ 1]), bus), (a, data, 1), (a, data[:8], bus)):
-    assert not display_points(tracker, (START + 200 * MS, [bad]))
+    assert not display_points(tracker, (START + 1000 * MS, [bad]))
     tracker.clear()
 
 
@@ -434,8 +453,42 @@ def test_unconfirmed_layout_is_not_used_on_other_cars():
 
 def test_side_target_and_the_same_object_behind_are_one_vehicle():
   tracker = RearScanTracker(0, 1, ev6=True)
-  t, batch = cycle(0)
-  batch.extend([object_frame(0, 12, -8.3, 3.2, 2.5), object_frame(0, 18, -12.8, 0., .1, address=0x27a)])
-  shown = display_points(tracker, (t, batch), speed=20.)
-  assert [is_surround(p) for p in shown] == [False, True]
-  assert shown[1].dRel == pytest.approx(-12.8)
+  for i in range(8):
+    t, batch = cycle(i)
+    batch.extend([object_frame(i, 12, -8.3, 3.2, 2.5), object_frame(i, 18, -12.8, 0., .1, address=0x27a)])
+    shown = display_points(tracker, (t, batch), speed=20.)
+  assert [is_surround(p) for p in shown] == [False, False, True]  # the side targets of cycle() and the one behind
+  assert shown[2].dRel == pytest.approx(-12.8)
+
+
+def test_overtaking_vehicle_keeps_its_number_between_both_lists():
+  tracker = RearScanTracker(0, 1, ev6=True)
+  numbers, x = set(), -58.
+  for i in range(110):
+    car = (9, x, 3.2, 8.)
+    # Far away only the second list has it, then both, close only the first one.
+    shown = surround(tracker, i, *([(5, x + .4, 3., 8.)] if x > -20 else []), second=[car] if x < -12 else [])
+    if i > 7:
+      assert len(shown) == 1, (i, x)
+      numbers |= set(shown)
+    x += .4
+  assert len(numbers) == 1
+
+
+def test_parked_cars_are_no_vehicles_while_turning():
+  speed, y, degrees = 8., 6., 110.
+  turn = speed * degrees * math.radians(1) / (16. * 2.9)
+  parked = (5, -6., y, -speed + turn * y)
+  tracker = RearScanTracker(0, 1, ev6=True)
+  assert abs(speed + parked[3]) > 1.5  # without the steering angle it seems to drive
+  assert not any(surround(tracker, i, parked, steering=degrees, speed=speed) for i in range(60))
+  tracker = RearScanTracker(0, 1, ev6=True)
+  assert any(surround(tracker, i, parked, speed=speed) for i in range(60))
+
+
+def test_vehicle_that_parks_is_dropped_once_we_drive_on():
+  tracker = RearScanTracker(0, 1, ev6=True)
+  for i in range(8):
+    assert surround(tracker, i, (5, -9., 3., 0.)) or i < 6
+  assert surround(tracker, 8, (5, -9., 3., -8.), speed=8.)
+  assert not any(surround(tracker, i, (5, -9., 3., -8.), speed=8.) for i in range(50, 55))

@@ -107,7 +107,7 @@ def _cockpit_translations():
 def _scene_status(state):
   from openpilot.cereal import messaging
   from openpilot.common.forced_offroad import fresh
-  from openpilot.selfdrive.ui.driving_intent import SERVICES, corner_observations, driving_intent, parking_sectors
+  from openpilot.selfdrive.ui.driving_intent import SERVICES, CornerVehicles, corner_observations, driving_intent, parking_sectors
   from openpilot.selfdrive.ui.onroad.scene_objects import cockpit_classifications, signal_hint
   from openpilot.selfdrive.ui.onroad.scene_radar_classes import RadarClasses
   from openpilot.selfdrive.ui.scc_lead_monitor import SccLeadMonitor
@@ -136,8 +136,12 @@ def _scene_status(state):
   if (fresh(sm, 'liveTracks', .35, now) and fresh(sm, 'carState', .5, now) and
       sm['carState'].canValid and not sm['carState'].canTimeout):
     tracks = sm['liveTracks']
-    display['corners'], sides = corner_observations(tracks, now)
-    display['parkingSectors'] = parking_sectors(display['corners'], sides)
+    # Every return counts for the distance rings, only vehicles are drawn.
+    returns, sides = corner_observations(tracks, now)
+    display['parkingSectors'] = parking_sectors(returns, sides)
+    if 'corner_vehicles' not in state:
+      state['corner_vehicles'] = CornerVehicles()
+    display['corners'] = state['corner_vehicles'].positions(tracks, sm['carState'], now)
     expires = min(sm.logMonoTime['liveTracks'] / 1e9 + .35, sm.logMonoTime['carState'] / 1e9 + .5)
     if tracks.cornerScanMonoTime and now <= tracks.cornerScanMonoTime / 1e9 + .5:
       expires = min(expires, tracks.cornerScanMonoTime / 1e9 + .5)
