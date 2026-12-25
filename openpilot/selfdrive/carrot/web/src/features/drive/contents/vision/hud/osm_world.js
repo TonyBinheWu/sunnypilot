@@ -227,9 +227,10 @@ export function roadShift(lines,north,east,heading,lanes=null){
 /** Moves with the car between fixes and eases onto each new one. Metres north and east of the first fix. */
 export class WorldPose{
   constructor(){this.clear();}
-  clear(){this.origin=this.fix=this.view=this.lost=null;this.at=0;}
+  clear(){this.origin=this.fix=this.view=this.lost=null;this.at=0;this.estimated=false;}
   local(lat,lon){return [(lat-this.origin[0])*DEGREE,(lon-this.origin[1])*DEGREE*Math.cos(this.origin[0]*RAD)];}
   accept(pose,now){
+    this.estimated=pose?.estimated===true; // the device goes on by itself while there is no fix
     if(!pose||![pose.lat,pose.lon,pose.heading,pose.speed,pose.age].every(Number.isFinite)){if(!this.keep)this.fix=null;return;}
     if(!this.origin||Math.abs(pose.lat-this.origin[0])>.2||Math.abs(pose.lon-this.origin[1])>.2){this.origin=[pose.lat,pose.lon];this.view=null;}
     const [north,east]=this.local(pose.lat,pose.lon);
@@ -279,7 +280,7 @@ export function worldPalette(palette,night){
 /** coast(): our own speed and turn rate, keeps the map going without a position. colors(night): own palette for buildWorld. */
 export function createOsmWorld(target,{radius:reachOf=WORLD_RADIUS,rebuild=REBUILD,haze=[45,205],names=false,coast=null,colors:paint=null,storey=3.1}={}){
   const pose=new WorldPose(),tiles=new Map(),scene=new T.Scene(),world=new T.Group(),map=new T.Group();
-  let next=0,busy=false,built=null,buildKey='',shift=0,shiftAt=0,reveal=0,revealAt=0,closed=false,generation=0;
+  let next=0,misses=0,busy=false,built=null,buildKey='',shift=0,shiftAt=0,reveal=0,revealAt=0,closed=false,generation=0;
   pose.keep=!!coast;
   scene.background=new T.Color();scene.fog=new T.Fog(0,33,108);
   scene.add(new T.HemisphereLight('#ffffff','#8d8f94',1.9));
@@ -301,9 +302,9 @@ export function createOsmWorld(target,{radius:reachOf=WORLD_RADIUS,rebuild=REBUI
       if(!response.ok)throw Error();
       const value=(await response.json()).pose,received=target.performance?.now?.()??Date.now();
       if(tag!==generation||closed)return;
-      pose.accept(value,received);
+      pose.accept(value,received);misses=0;
       next=received+(value?400:1500);
-    }catch{next=now+5000;}
+    }catch{next=now+(++misses<4?700:5000);} // one lost answer must not hide the map
     finally{busy=false;}
   }
   function request(x,y,now){
@@ -360,7 +361,7 @@ export function createOsmWorld(target,{radius:reachOf=WORLD_RADIUS,rebuild=REBUI
     local(lat,lon){return built&&[(lat-built.lat)*DEGREE,(lon-built.lon)*DEGREE*Math.cos(built.lat*RAD)];},
     /** Our place on it. */
     get here(){const v=pose.view;if(!v||!built)return null;const [n,e]=pose.local(built.lat,built.lon);return [v.north-n,v.east-e,v.heading];},
-    get coasting(){return pose.lost!==null&&!!pose.view;},
+    get coasting(){return (pose.lost!==null||pose.estimated)&&!!pose.view;},
     update(now,{model=null,palette,night=false,low=false}){
       void poll(now);
       if(pose.fix)build(now,palette,night,low);

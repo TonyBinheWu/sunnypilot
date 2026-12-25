@@ -36,6 +36,7 @@ class Pose:
   def __init__(self):
     self.view = None   # lat, lon, heading
     self.at = 0.0
+    self.estimated = False   # without a fix at the moment
 
   @staticmethod
   def _ahead(view, distance, heading, turned=0.0):
@@ -45,6 +46,7 @@ class Pose:
 
   def step(self, pose, now):
     fix = snapshot(pose, now)
+    self.estimated = fix is not None and fix['estimated']
     if fix is None:
       self.view = None
       return None
@@ -194,10 +196,10 @@ class WorldView:
       self.shift += (target - self.shift) * (1 - math.exp(-min(max(now - self.shift_at, 0.), 1.) / 1.2))
       self.shift_at = now
     tunnels = world.get('tunnels', ())
-    if len(tunnels):
+    if len(tunnels) and not self.motion.estimated:  # a guessed place does not tell where a tunnel ends
       self.tunnel = locate(ahead(tunnels[:, :4].reshape(-1, 2, 2)) + (0, self.shift), tunnels[:, 4:],
                            ahead(lines[:, :4].reshape(-1, 2, 2)) + (0, self.shift) if len(lines) else (), model)
-    self.located = True
+    self.located = not self.motion.estimated
     parts, shades = [], []
     for i, layer in enumerate(LAYERS):
       place = world['flat_' + layer]

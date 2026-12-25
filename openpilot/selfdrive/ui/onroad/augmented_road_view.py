@@ -17,6 +17,7 @@ from openpilot.selfdrive.ui.onroad.model_renderer import ModelRenderer
 from openpilot.selfdrive.ui.render_diagnostics import RenderDiagnostics
 from openpilot.selfdrive.ui.device_design import DrivingViewSelector
 from openpilot.selfdrive.ui.onroad import scene_hud
+from openpilot.selfdrive.ui.onroad.scene_guard import GUARD
 from openpilot.selfdrive.ui.overlay_state import OverlayState
 from openpilot.selfdrive.ui.onroad.cameraview import CameraView
 from openpilot.system.ui.lib.application import gui_app
@@ -137,7 +138,7 @@ class AugmentedRoadView(CameraView):
     )
 
     view = ui_state.driving_scene_view
-    reality = not self._suppress_camera_for_cluster and (view in (0, 2) or (view == -1 and bool(self._scene_profile["scene_style"])))
+    reality = not self._suppress_camera_for_cluster and not GUARD.tripped() and (view in (0, 2) or (view == -1 and bool(self._scene_profile["scene_style"])))
     self._reality_shown = reality
     _t = time.monotonic()
     if reality or self._suppress_camera_for_cluster:

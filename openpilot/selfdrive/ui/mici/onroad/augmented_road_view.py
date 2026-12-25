@@ -9,6 +9,7 @@ from openpilot.selfdrive.ui.ui_state import ui_state
 from openpilot.selfdrive.ui.render_diagnostics import RenderDiagnostics
 from openpilot.selfdrive.ui.device_design import DrivingViewSelector
 from openpilot.selfdrive.ui.onroad import scene_hud
+from openpilot.selfdrive.ui.onroad.scene_guard import GUARD
 from openpilot.selfdrive.ui.overlay_state import OverlayState
 from openpilot.system.ui.lib import native_draw, native_geometry, native_text
 from openpilot.selfdrive.ui.mici.onroad import SIDE_PANEL_WIDTH
@@ -267,7 +268,7 @@ class AugmentedRoadView(CameraView):
     alert_to_render, not_animating_out = self._alert_renderer.will_render()
     alert_ms += (time.monotonic() - _t) * 1000.0
     view = ui_state.driving_scene_view
-    reality = not self._suppress_camera_for_cluster and (view in (0, 2) or (view == -1 and bool(self._scene_profile["scene_style"])))
+    reality = not self._suppress_camera_for_cluster and not GUARD.tripped() and (view in (0, 2) or (view == -1 and bool(self._scene_profile["scene_style"])))
     self._reality_shown = reality
     # Keep the traffic-light / confidence rail outside both panes of the camera view. The 3D view uses the whole screen.
     available = self.rect.width - (0 if reality else SIDE_PANEL_WIDTH)

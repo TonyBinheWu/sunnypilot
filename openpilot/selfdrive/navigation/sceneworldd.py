@@ -3,6 +3,7 @@
 import json
 import os
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import numpy as np
@@ -36,6 +37,31 @@ def write_world(world, path=WORLD):
   write(path, lambda f: np.savez(f, origin=np.array([world.lat, world.lon]), walls=world.walls, lines=world.lines, tunnels=world.tunnels, **arrays))
 
 
+class Gatherer:
+  """Gathers the surroundings beside the position. The first look at a city tile takes seconds on the device's small cores."""
+  def __init__(self, surroundings, write=write_world):
+    self.surroundings, self.write = surroundings, write
+    self.pool, self.job, self.next = ThreadPoolExecutor(1, thread_name_prefix='scene-world'), None, 0.0
+
+  def _gather(self, lat, lon, now):
+    world = self.surroundings.update(lat, lon, now)
+    if world is not None:
+      self.write(world)
+
+  def update(self, pose, now):
+    """Raises what went wrong in the last round."""
+    if self.job is not None:
+      if not self.job.done():
+        return
+      job, self.job = self.job, None
+      if job.exception() is not None:
+        self.next = now + 10
+        raise job.exception()
+    if now >= self.next:
+      self.next = now + 1
+      self.job = self.pool.submit(self._gather, pose['lat'], pose['lon'], now)
+
+
 def main():
   from openpilot.cereal import messaging
   from openpilot.common.swaglog import cloudlog
@@ -49,8 +75,8 @@ def main():
   for path in (WORLD, POSE):
     path.unlink(missing_ok=True)
   sm = messaging.SubMaster(list(scene_pose.SERVICES))
-  heading, surroundings = scene_pose.Heading(), Surroundings(Path(CARROT_DATA_DIR) / 'maps')
-  enabled, next_check, next_world = True, 0.0, 0.0
+  heading, gatherer = scene_pose.Heading(), Gatherer(Surroundings(Path(CARROT_DATA_DIR) / 'maps'))
+  enabled, next_check = True, 0.0
   while True:
     started = time.monotonic()
     if started >= next_check:
@@ -66,14 +92,9 @@ def main():
       if pose is not None:
         text = json.dumps(pose).encode()
         write(POSE, lambda f, text=text: f.write(text))
-        if started >= next_world:
-          next_world = started + 1
-          world = surroundings.update(pose['lat'], pose['lon'], started)
-          if world is not None:
-            write_world(world)
+        gatherer.update(pose, started)
     except Exception:  # the scene also works without a map
       cloudlog.exception('sceneworldd')
-      next_world = started + 10
     time.sleep(max(0.01, PERIOD - (time.monotonic() - started)))
 
 

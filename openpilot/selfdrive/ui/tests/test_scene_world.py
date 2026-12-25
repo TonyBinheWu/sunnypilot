@@ -200,6 +200,40 @@ def test_tunnels_of_the_map_are_joined_and_found_ahead(tmp_path):
   assert not len(around(([at(80, 0), at(80, 15)], True)).tunnels[world.tunnels.shape[0]:])  # only the underside of a bridge
 
 
+def test_a_slow_look_at_the_map_does_not_hold_up_the_position():
+  import threading
+  import time
+  go, written = threading.Event(), []
+
+  class Slow:
+    def update(self, lat, lon, now):
+      go.wait(5)
+      if now > 1:
+        raise ValueError('damaged')
+      return lat
+
+  gatherer = sceneworldd.Gatherer(Slow(), written.append)
+  started = time.monotonic()
+  for i in range(5):
+    gatherer.update({'lat': i, 'lon': 0}, .1 * i)
+  assert time.monotonic() - started < 1 and not written
+  go.set()
+  gatherer.job.result(5)
+  assert written == [0]
+  gatherer.update({'lat': 1, 'lon': 0}, 2.)
+  gatherer.job.exception(5)
+  with pytest.raises(ValueError):
+    gatherer.update({'lat': 1, 'lon': 0}, 3.)
+  gatherer.update({'lat': 1, 'lon': 0}, 4.)
+  assert gatherer.job is None  # a pause after an error
+  gatherer.pool.shutdown()
+
+
+def test_no_tunnel_is_judged_from_an_estimated_place(tmp_path, world):
+  scene = files(tmp_path, world, 100., estimated=True)
+  assert draw(scene, 100.) and not scene.located and scene.tunnel is None
+
+
 def test_switch_of_the_map_page(tmp_path):
   path = tmp_path / 'settings.json'
   assert sceneworldd.wanted(path)

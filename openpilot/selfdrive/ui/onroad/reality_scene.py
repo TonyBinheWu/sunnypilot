@@ -13,6 +13,7 @@ from openpilot.selfdrive.controls.radar_constants import RADAR_TO_CAMERA
 from opendbc.car.hyundai.rear_scan import SURROUND_X
 from openpilot.selfdrive.ui.driving_intent import CornerVehicles, RadarVehicles, corner_observations, driving_intent, parking_sectors
 from openpilot.selfdrive.ui.onroad.lane_change_path import LaneChangePath
+from openpilot.selfdrive.ui.onroad.scene_guard import guarded
 from openpilot.selfdrive.ui.onroad.scene_hold import SceneHold
 from openpilot.selfdrive.ui.onroad.scene_radar_classes import RadarClasses
 from openpilot.selfdrive.ui.onroad.scene_rainbow import RainbowRoad, rainbow_road
@@ -490,6 +491,7 @@ class RealityScene:
   def horizon(self):
     return 118 - 84 * self.tilt
 
+  @guarded
   def draw(self, rect, state, model_only=False):
     now = time.monotonic()
     model_ok = fresh(state, "modelV2", 0.5, now)
@@ -1139,6 +1141,7 @@ def lead_distance(state, now):
   return None
 
 
+@guarded
 def draw_scene_instruments(rect, state, hud, *, pane=None, scene=None, **shown):
   """The numbers, signs and messages over the scene. Returns whether a lane message is shown."""
   from openpilot.selfdrive.ui.device_design import caption

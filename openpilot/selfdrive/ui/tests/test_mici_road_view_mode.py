@@ -22,11 +22,11 @@ def screen():
   cls.bases = [ast.Name(id="CameraBase", ctx=ast.Load())]
   cls.body = [node for node in cls.body if isinstance(node, ast.FunctionDef)
               and node.name in ("_road_view_mode", "_render", "set_cluster_hud_connected")]
-  state = SimpleNamespace(started=True, driving_scene_view=-1, device_scene_dim=False, show_model_view=0, show_brightness_ratio=1.0, started_time=100.0, sm={})
+  state = SimpleNamespace(started=True, scene_failed=False, driving_scene_view=-1, device_scene_dim=False, show_model_view=0, show_brightness_ratio=1.0, started_time=100.0, sm={})
   rl = Mock()
   rl.Rectangle.side_effect = lambda x, y, width, height: SimpleNamespace(x=x, y=y, width=width, height=height)
   namespace = {
-    "CameraBase": CameraBase, "ui_state": state, "rl": rl, "scene_hud": Mock(), "SIDE_PANEL_WIDTH": 80,
+    "CameraBase": CameraBase, "ui_state": state, "rl": rl, "scene_hud": Mock(), "SIDE_PANEL_WIDTH": 80, "GUARD": SimpleNamespace(tripped=lambda: state.scene_failed),
     "time": SimpleNamespace(monotonic=lambda: 100.0),
     "gui_app": SimpleNamespace(is_recording=lambda: False), "messaging": Mock(),
     "native_draw": SimpleNamespace(active=lambda: False),
@@ -154,3 +154,13 @@ def test_navigation_yields_to_full_road_view(screen, reason):
   view._render(None)
   assert view._content_rect.width == 460
   view._reality.draw_split_map.assert_not_called()
+
+
+def test_the_camera_takes_over_when_the_scene_cannot_be_drawn(screen):
+  view, state, _ = screen
+  state.driving_scene_view, state.scene_failed = 0, True
+  view._render(None)
+  view._reality.draw.assert_not_called()
+  view.camera.assert_called_once()
+  view._alert_renderer.render.assert_called_once()
+  assert not view._hud_renderer.reality_hud

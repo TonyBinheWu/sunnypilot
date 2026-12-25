@@ -12,6 +12,7 @@ import pytest
 
 from openpilot.selfdrive.carrot.server.features import scene_map
 from openpilot.selfdrive.carrot.server.features.scene_map import Heading, SceneTiles, near, snapshot
+from openpilot.selfdrive.navigation import scene_pose
 
 HOME = (25.0375, 121.5637)
 TILE = (13724, 7014)
@@ -138,3 +139,41 @@ def test_sample_uses_the_car_speed_and_rejects_a_wide_fix():
   assert sample['speed'] == 10. and sample['heading'] == pytest.approx(math.pi / 2, abs=1e-4) and sample['yawRate'] == .1
   gps.horizontalAccuracy = 40.
   assert scene_map.sample(sm, Heading(), lambda _: 'gpsLocation', lambda _: 90.) is None
+
+
+def test_the_position_stays_while_creeping_and_without_reception(monkeypatch):
+  clock = [100.]
+  monkeypatch.setattr(scene_pose, 'time', SimpleNamespace(monotonic=lambda: clock[0]))
+  gps = SimpleNamespace(latitude=HOME[0], longitude=HOME[1], horizontalAccuracy=3., speed=9.)
+  car = SimpleNamespace(vEgo=9.)
+
+  class Messages(dict):
+    valid = alive = {'carState': True, 'livePose': True}
+    logMonoTime = {'gpsLocation': int(100e9)}
+
+  sm = Messages(gpsLocation=gps, carState=car, livePose=SimpleNamespace(angularVelocityDevice=SimpleNamespace(z=0.)))
+  heading, source, course = Heading(), ['gpsLocation'], [0.]
+
+  def drive(seconds, speed):
+    car.vEgo = speed
+    for _ in range(round(seconds * 10)):
+      clock[0] += .1
+      if source[0]:
+        gps.latitude += speed * .1 / scene_pose.DEGREE
+        sm.logMonoTime['gpsLocation'] = int(clock[0] * 1e9)
+      row = scene_map.sample(sm, heading, lambda _: source[0], lambda _: course[0])
+      assert row is not None
+    return row
+
+  drive(1, 9.)
+  course[0] = None  # too slow for a course in a queue
+  assert 'estimated' not in drive(40, 1.5)
+  before = gps.latitude
+  source[0] = None  # below a viaduct
+  row = drive(20, 10.)
+  assert row['estimated'] and (row['lat'] - before) * scene_pose.DEGREE == pytest.approx(200, abs=3)
+  assert snapshot(row, clock[0])['estimated'] and snapshot(row, clock[0])['age'] < .01
+  drive(60, 0.)  # a red light there
+  heading.blind = scene_pose.BLIND + 1  # not for ever
+  clock[0] += .1
+  assert scene_map.sample(sm, heading, lambda _: None, lambda _: None) is None

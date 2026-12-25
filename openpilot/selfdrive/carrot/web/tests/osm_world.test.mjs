@@ -111,3 +111,22 @@ test('without a position nothing is shown, and a stopped scene asks for nothing'
   world.dispose();world.update(99999,input);
   assert.equal(calls.length,1);
 });
+
+test('one lost answer is asked again at once, and a place the device estimates is told apart',async()=>{
+  let clock=0,fail=true,calls=0;
+  const target={performance:{now:()=>clock},fetch:async url=>{
+    if(!url.endsWith('/scene'))return {ok:false};
+    calls++;if(fail)throw Error('radio');
+    return {ok:true,json:async()=>({pose:{lat:25,lon:121,heading:0,speed:10,yawRate:0,age:0,estimated:true}})};
+  }};
+  const world=createOsmWorld(target),palette={sky:'#000000',verge:'#101010',edge:'#202020',road:'#303030'};
+  const ask=async()=>{world.update(clock,{palette});await new Promise(r=>setImmediate(r));};
+  await ask();assert.equal(calls,1);
+  clock=600;await ask();assert.equal(calls,1);
+  clock=800;fail=false;await ask();assert.equal(calls,2);
+  world.update(clock+=50,{palette});assert.equal(world.coasting,true);
+  world.dispose();
+  const silent=createOsmWorld(target);fail=true;calls=0;clock=0;
+  for(;clock<20000;clock+=100){silent.update(clock,{palette});await new Promise(r=>setImmediate(r));}
+  assert.ok(calls<=8,'and without the device it is asked seldom');silent.dispose();
+});
