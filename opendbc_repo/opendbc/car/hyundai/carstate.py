@@ -48,6 +48,7 @@ VEHICLE_NAVI_POSITION_TIMEOUT_NS = 1_000_000_000
 SPEEDCAM_SKIP_MIN_SPEED = 5.0  # m/s; below this + keeps its resume/set-speed role
 SPEEDCAM_GAS_TOK_FRAMES = 40   # matches cruise.py _gas_tok_timer (0.4 s at 100 Hz)
 VEHICLE_NAVI_ROUTE_TIMEOUT_NS = 2_000_000_000
+BSM_LOST_NS = 1_000_000_000
 EARLY_BSM_PLATFORMS = frozenset((CAR.KIA_EV6, CAR.KIA_EV6_PE, CAR.KIA_EV9, CAR.KIA_SORENTO_4TH_GEN,
                                  CAR.KIA_SORENTO_2024, CAR.KIA_SORENTO_HEV_4TH_GEN))
 CANFD_HDA_INFO_MSG = "CANFD_HDA_INFO_364"
@@ -1360,7 +1361,16 @@ class CarState(CarStateBase):
       ret.speedLimitDistance = 0.0
 
   def _read_canfd_bsm(self, cp, cp_cam, ret):
-    if self.cp_bsm is None:
+    if self.CP.enableBsm and self.CP.flags & HyundaiFlags.CAMERA_SCC:
+      stamps = [max(p.ts_nanos['BLINDSPOTS_REAR_CORNERS'].values()) for p in (cp, cp_cam)]
+      if not any(stamps):
+        return
+      self.cp_bsm = cp if stamps[0] >= stamps[1] else cp_cam
+      if max(cp._last_update_nanos, cp_cam._last_update_nanos) - max(stamps) > BSM_LOST_NS:
+        # Unknown is not clear: no lane change to either side
+        ret.leftBlindspot = ret.rightBlindspot = True
+        return
+    elif self.cp_bsm is None:
       if 0x1BA in cp.seen_addresses:
         self.cp_bsm = cp
       elif 0x1BA in cp_cam.seen_addresses:
@@ -1702,7 +1712,11 @@ class CarState(CarStateBase):
 
     CAN = CanBus(CP)
     pt_parser = register_vehicle_gps(CANParser(DBC[CP.carFingerprint][Bus.pt], msgs, CAN.ECAN))
-    if CP.carFingerprint in EARLY_BSM_PLATFORMS and CP.enableBsm:
+    if CP.flags & HyundaiFlags.CAMERA_SCC and CP.enableBsm:
+      # Either the car (EV6) or the ADAS ECU (EV9) sends 0x1BA. Both sides show it until Panda opens the relay, so the fingerprint
+      # can't tell. Neither side alone may invalidate the CAN, _read_canfd_bsm watches for its loss.
+      pt_parser._add_message('BLINDSPOTS_REAR_CORNERS', math.nan)
+    elif CP.carFingerprint in EARLY_BSM_PLATFORMS and CP.enableBsm:
       # Interface.enableBsm already requires 0x1BA on ECAN. Install the same
       # parser as lazy vl[] registration before the first packet is received.
       pt_parser._add_message('BLINDSPOTS_REAR_CORNERS')
@@ -1724,6 +1738,8 @@ class CarState(CarStateBase):
       pt_parser._add_message(EV_MODE_STATUS_MSG, math.nan, ignore_counter=True)
 
     cam_parser = CANParser(DBC[CP.carFingerprint][Bus.pt], [], CAN.CAM)
+    if CP.flags & HyundaiFlags.CAMERA_SCC and CP.enableBsm:
+      cam_parser._add_message('BLINDSPOTS_REAR_CORNERS', math.nan)
     if ev9_camera_cluster(CP) or (CP.carFingerprint == CAR.KIA_SORENTO_2024 and CP.flags & HyundaiFlags.CAMERA_SCC):
       # Optional camera lane measurements for the OEM display. Their absence or
       # counter gaps must not affect vehicle CAN health.
