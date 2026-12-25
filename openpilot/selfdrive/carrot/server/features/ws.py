@@ -152,6 +152,11 @@ def _scene_status(state):
     state['radar_classes'] = RadarClasses()
   display['sceneObjects'], display['radarSceneObjects'] = state['radar_classes'].resolve(sm, rows, stamp, now)
   display['light'] = _scene_light(state, sm, now)
+  # The same switch as on the device: the path flows in rainbow colors while it steers.
+  if now >= state.get('rainbow_next', 0.):
+    from openpilot.common.params import Params
+    state['rainbow_next'], state['rainbow'] = now + 2., Params().get_bool('RainbowMode')
+  display['rainbow'] = state['rainbow'] and fresh(sm, 'carControl', .5, now) and sm['carControl'].latActive
   display['corners'] = display['headings'] = ()
   display['parkingSectors'] = ()
   car = sm['carState'] if fresh(sm, 'carState', .5, now) and sm['carState'].canValid and not sm['carState'].canTimeout else None

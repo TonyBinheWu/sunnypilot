@@ -20,6 +20,8 @@ const TEXT = {
   iconsApart: ["分開縮放", "分开缩放", "Separately", "따로 조절"],
   gpuIconHelp: ["拖曳時，C3X／C4 行車畫面上的圖示會同步變化。C4 的方向盤亮綠色表示橫向控制中。", "拖动时，C3X／C4 行车画面上的图标会同步变化。C4 的方向盘亮绿色表示横向控制中。", "The icons on the C3X and C4 driving screen follow while you drag. On the C4 a green wheel means that steering is active.", "드래그하면 C3X·C4 주행 화면의 아이콘이 함께 바뀝니다. C4의 초록색 핸들은 조향 제어 중임을 뜻합니다."],
   reset: ["恢復預設", "恢复默认", "Default", "기본값"],
+  rainbowPath: ["彩虹軌跡", "彩虹轨迹", "Rainbow path", "무지개 경로"],
+  rainbowPathHelp: ["方向盤輔助作用時，行駛軌跡以流動的彩虹顯示。車機、座艙與網頁一起套用，不必重新啟動", "方向盘辅助作用时，行驶轨迹以流动的彩虹显示。车机、座舱与网页一起应用，无需重启", "While steering is active the planned path flows in rainbow colors, on the device, in the cockpit and here. No restart needed", "조향 보조 중 주행 경로를 흐르는 무지개로 표시합니다. 기기, 콕핏, 웹에 함께 적용되며 재시작이 필요 없습니다"],
   gpuIconSaved: ["已套用到車機", "已应用到车机", "Applied on the device", "장치에 적용됨"],
   maps: ["離線地圖", "离线地图", "Offline maps", "오프라인 지도"],
   mapNone: ["尚未安裝離線地圖", "尚未安装离线地图", "No offline map installed", "설치된 오프라인 지도 없음"],

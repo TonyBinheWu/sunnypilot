@@ -5,6 +5,7 @@ import {createParkedStudio} from '../../../../cockpit/parked_studio.js';
 import {createClusterBody} from '../../../../cockpit/cluster_body.js';
 import {parkingObservation, parkingDistanceText, parkingWheelTicks} from './parking_environment.js';
 import {createEgoVehicle3D} from '../../../../cockpit/ego_vehicle_3d.js';
+import {GLOW,WIDTH,rainbowMaterial,rainbowPhase,rainbowSides} from './rainbow_path.js';
 import {displayX} from '../../../../cockpit/spacing.js';
 import {createRoadLibrary} from './road_model_library.js';
 import {displayHeading,metricSize,roadModelKind,roadModelLod} from './road_model_selection.js';
@@ -28,6 +29,7 @@ export function sceneTargets(scene){
 }
 export {sceneCamera} from '../../../../cockpit/scene_camera.js';
 import {sceneCamera} from '../../../../cockpit/scene_camera.js';
+const RAINBOW=7; // the ribbon with flowing colors
 export function roadRibbon(path,left,right,{behind=false}={}){
   const points=[];
   for(let i=0;i<Math.min(path?.x?.length||0,path?.y?.length||0,256);i++){
@@ -218,6 +220,8 @@ export function createDrivingScene3D(doc,target,{onChange=()=>{},scenery=null,lo
         const geometry=new T.BufferGeometry();geometry.setAttribute('position',new T.BufferAttribute(new Float32Array((256+18)*18),3).setUsage(T.DynamicDrawUsage));geometry.setDrawRange(0,0);
         const mesh=new T.Mesh(geometry,new T.MeshBasicMaterial({color:'#ffffff',side:T.DoubleSide,depthWrite:false,transparent:true,opacity:.9}));mesh.frustumCulled=false;mesh.renderOrder=i===16||i===17?-2:(i===19?17.5:i);world.add(mesh);ribbons.push(mesh);
       }
+      const flowing=ribbons[RAINBOW];flowing.material.dispose();flowing.material=rainbowMaterial(T);
+      flowing.geometry.setAttribute('side',new T.BufferAttribute(rainbowSides((256+18)*6),1));
       for(let i=0;i<12;i++){
         const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(new Float32Array(72),3).setUsage(T.DynamicDrawUsage));
         const node=new T.Mesh(g,new T.MeshBasicMaterial({color:'#e9bf72',side:T.DoubleSide}));node.userData.owned=true;node.frustumCulled=false;world.add(node);parkingNodes.push(node);
@@ -248,10 +252,11 @@ export function createDrivingScene3D(doc,target,{onChange=()=>{},scenery=null,lo
   }
   function geometryAt(index,positions,color){
     const mesh=ribbons[index];const attribute=mesh.geometry.getAttribute('position');
-    attribute.array.set(positions);attribute.needsUpdate=true;mesh.geometry.setDrawRange(0,positions.length/3);mesh.material.color.set(color);mesh.visible=positions.length>0;
+    attribute.array.set(positions);attribute.needsUpdate=true;mesh.geometry.setDrawRange(0,positions.length/3);mesh.material.color?.set(color);mesh.visible=positions.length>0;
   }
   const clock=()=>target.performance?.now?.()??Date.now();
   function present(){
+    if(ribbons[RAINBOW]?.visible)ribbons[RAINBOW].material.uniforms.phase.value=rainbowPhase(clock());
     renderer.autoClear=true;
     if(mapShown){
       // The surroundings are a backdrop. Detected vehicles and lanes are never hidden behind a building.
@@ -374,7 +379,7 @@ export function createDrivingScene3D(doc,target,{onChange=()=>{},scenery=null,lo
           });
         });
         const path=view?.parking?null:(data.displayPath??model.position);
-        if(rainbow)['#ff4c72','#ffad35','#f8e45d','#43dda1','#22baff','#8c74ff'].forEach((c,i)=>ribbon(i+6,path,-.83+i*1.66/6,-.83+(i+1)*1.66/6,c,false));
+        if(rainbow)ribbon(RAINBOW,path,-WIDTH*GLOW,WIDTH*GLOW,null,false);
         else {ribbon(6,path,-.83,.83,palette.path,false);geometryAt(19,nearPathSurface(path),palette.near);}
         if(!rainbow||Number.isFinite(path?.laneChangeFrame))geometryAt(18,pathChevrons(path),palette.chevron);
       }

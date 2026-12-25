@@ -708,7 +708,7 @@ function displayIntent() {
   // A partial planner response can still carry valid object or navigation
   // updates. Absent measurements can come from fresh compact carState; explicit
   // null is the planner withdrawing that field, including an invalid road sign.
-  return {...compactInstruments(state, performance.now()), ...drivingIntent.read()};
+  return {...compactInstruments(state, performance.now()), ...drivingIntent.read(), rainbow: drivingIntent.rainbow()};
 }
 function disconnect(){
   const w=coreWindow();
@@ -911,7 +911,7 @@ function render(){
   preview.displayPath=previewPath(camera?null:preview.model);
   const rearPoints=rearFraming(preview.tracks,at);
   const previewCamera=camera||(rearPoints.length?{roadOverview:true,rearPoints}:null);
-  const rendered=!!preview3d?.render(w,h,preview,{night,view:previewCamera,skin,lamps});
+  const rendered=!!preview3d?.render(w,h,preview,{night,rainbow:drivingIntent.rainbow(),view:previewCamera,skin,lamps});
   c.hidden=rendered;
   if(!rendered)drawDrivingScene(ctx,r.width,r.height,preview,{camera:previewCamera,night,drawEgo:(context,project)=>drawCockpitVehicle(context,project,{skin,lamps}),text:(k,f)=>({scene_kind_person:'行人',scene_kind_motorcycle:'機車',scene_kind_bicycle:'自行車',scene_kind_bus:'公車',scene_kind_truck:'貨車'})[k]||f});
   if(camera)vehicleParking.drawn(observed,preview);

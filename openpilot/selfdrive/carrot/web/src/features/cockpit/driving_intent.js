@@ -1,6 +1,6 @@
 // One read-only feed for the cockpit's 3D preview and its embedded WebGL view.
 export function createDrivingIntent(fetchStatus, now = () => performance.now()) {
-  let pending = null, last = null, started = -Infinity;
+  let pending = null, last = null, started = -Infinity, flowing = {on: false, at: -Infinity};
   const turn = angle => Math.atan2(Math.sin(angle), Math.cos(angle));
   // The directions of the vehicles arrive five times a second, turn smoothly from one to the next.
   function headings(sample, age) {
@@ -28,6 +28,7 @@ export function createDrivingIntent(fetchStatus, now = () => performance.now()) 
         if (pending !== request) return;
         const shown = last ? new Map(headings(last, now() - last.received).map(row => [row[3], row[2]])) : null;
         last = data && !request.signal.aborted ? {data, at, received: now(), before: shown} : null;
+        if (last) flowing = {on: data.rainbow === true, at: last.received};
       }).catch(() => { if (pending === request) last = null; })
       .finally(() => { clearTimeout(timeout); if (pending === request) pending = null; });
   }
@@ -47,7 +48,9 @@ export function createDrivingIntent(fetchStatus, now = () => performance.now()) 
     if(data.signalHint && !(age < data.signalHintTtlMs))current={...current,signalHint:null};
     return current;
   }
-  return {update, read, clear};
+  /** Whether the path flows in rainbow colors. A late answer does not change its color. */
+  const rainbow = () => flowing.on && now() - flowing.at < 3000;
+  return {update, read, clear, rainbow};
 }
 
 export function intentText(data, showSignals=true) {

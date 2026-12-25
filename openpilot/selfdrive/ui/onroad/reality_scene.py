@@ -15,6 +15,7 @@ from openpilot.selfdrive.ui.driving_intent import CornerVehicles, RadarVehicles,
 from openpilot.selfdrive.ui.onroad.lane_change_path import LaneChangePath
 from openpilot.selfdrive.ui.onroad.scene_hold import SceneHold
 from openpilot.selfdrive.ui.onroad.scene_radar_classes import RadarClasses
+from openpilot.selfdrive.ui.onroad.scene_rainbow import RainbowRoad, rainbow_road
 from openpilot.selfdrive.ui.onroad.scene_spacing import place
 from openpilot.selfdrive.ui.onroad.scene_road_paint import WHITE, YELLOW, LaneChangeMarkings, changing_lanes, current_paint, lane_change_paint, read_paint
 from openpilot.selfdrive.ui.onroad.scene_signals import SignalDirection
@@ -445,6 +446,7 @@ class RealityScene:
     self.handover = SideHandover()
     self.hold = SceneHold()
     self.lenses = ()
+    self.rainbow = False
     self.named = ()  # the camera's objects as they are shown
     self.headings = Headings()
     self.framing = CompactFraming(self.COMPACT_SETBACK if compact_chase else 0.)
@@ -589,7 +591,9 @@ class RealityScene:
                     and getattr(state, 'egpu_label', None) and getattr(getattr(state, 'model_transition', None), 'current', None) == 'usbGpu')
     # Drop expired sources and reflect lamp/view/viewport transitions immediately.
     lift = 1.2 if self.light.inside else 4.  # below the ceiling of a tunnel
-    guard = (lift, model_only, model_ok, radar_ok, car_ok, lamps, self.objects, class_keys, self.junction, self.cells,
+    # The same switch and condition as on the camera view.
+    self.rainbow = bool(not model_only and car_ok and getattr(state, 'rainbow_path', False) and getattr(state, 'lat_active', False))
+    guard = (self.rainbow, lift, model_only, model_ok, radar_ok, car_ok, lamps, self.objects, class_keys, self.junction, self.cells,
              self.surface_points, self.surface_bands, self.signals, self.signal_hint, self.ego_art,
              self.ego_scale, self.zoom, rect.x, rect.y, rect.width, rect.height, state.started_frame, len(rear), bool(self.corners),
              len(beside), len(self.standing), lane_codes, self.paint, detailed)
@@ -633,7 +637,9 @@ class RealityScene:
       self.tunnel.shape(self.world_camera(rect, self.rendered_setback), span, self.light.travel, self.light.value, self.light.dark, path)
     self.tunnel.draw(area, low)
     for item in self.faces:
-      if isinstance(item, VehicleStamp):
+      if isinstance(item, RainbowRoad):
+        item.draw(now)
+      elif isinstance(item, VehicleStamp):
         rl.draw_texture_pro(self.vehicle_texture, item.source, item.destination, rl.Vector2(0, 0), 0, item.color)
       else:
         vertices, color = item
@@ -874,7 +880,12 @@ class RealityScene:
           ribbon("lane", zip(edge.x, edge.y), 0.09, 85)
       source_y = model.position.y
       path_y = self.lane_change_path.lateral(model, model.position.x, source_y)
-      ribbon("path", zip(model.position.x, path_y, strict=False), 1.65, 132)
+      flowing = rainbow_road(model.position.x, path_y, 1.65 * v['path_size'] / 200, camera_z,
+                             lambda x, z: screen_xy('path', x, z, 0.)) if self.rainbow else None
+      if flowing is not None:
+        faces.append(flowing)
+      else:
+        ribbon("path", zip(model.position.x, path_y, strict=False), 1.65, 132)
       if path_y is not source_y:
         width = .72 * v['path_size'] / 100
         for tip in np.arange(3 + (getattr(model, 'frameId', 0) % 20)*.175, min(46., model.position.x[-1]), 3.5):
@@ -882,7 +893,7 @@ class RealityScene:
           for dx in (-width, width):
             face('path', [(front, tip, .04), (back+dx, tip-1, .04), (back+dx, tip-1.55, .04),
                           ((front+back)/2, tip-.55, .04)], tint(0xB7ECFF, alpha=190))
-      if detailed:
+      if detailed and flowing is None:
         # Both edges stay inside the existing projected path band.
         for side in (-1, 1):
           ribbon('path', zip(model.position.x, path_y, strict=False), .065, 175, 0xAEF3EA, side * .79 * v['path_size'] / 100)

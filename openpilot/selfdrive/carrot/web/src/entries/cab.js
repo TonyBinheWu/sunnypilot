@@ -298,7 +298,7 @@ function frame(at){
     const box=$('scenePane').getBoundingClientRect(),preview={model,radar:state.get('radarState'),tracks,signals:signalIndicators(intent),displayPath:scenePath(model)};
     // The buttons cover the lower edge: a vehicle behind has to be seen above them.
     const points=rear(tracks,at),skin=selectedSkin(skins.current(),'auto');
-    scene.render(Math.round(box.width*ratio),Math.round(box.height*ratio),preview,{night,skin,lamps:vehicleLamps(car,!car,at,skin.id),view:{bottomFraction:layout.mode==='tall'?.24:.17*Math.min(1,-(points[0]?.x||0)/8),...(points.length?{roadOverview:true,rearPoints:points}:{roadOverview:true})}});
+    scene.render(Math.round(box.width*ratio),Math.round(box.height*ratio),preview,{night,rainbow:intentFeed.rainbow(),skin,lamps:vehicleLamps(car,!car,at,skin.id),view:{bottomFraction:layout.mode==='tall'?.24:.17*Math.min(1,-(points[0]?.x||0)/8),...(points.length?{roadOverview:true,rearPoints:points}:{roadOverview:true})}});
   }
 }
 

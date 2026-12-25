@@ -74,3 +74,38 @@ def test_both_device_renderers_only_override_path_fill_when_enabled_and_lateral_
   assert ('c4' in rainbow) == (enabled and lateral)
   assert ('c4' in default) != (enabled and lateral)
   assert compact._path.projected_points is points
+
+
+def test_the_3d_path_flows_only_while_steering(monkeypatch):
+  import pyray as rl
+  from openpilot.selfdrive.ui.layout_profile import defaults
+  from openpilot.selfdrive.ui.onroad.reality_scene import RealityScene
+  from openpilot.selfdrive.ui.onroad.scene_rainbow import CYCLE, FLOW, SLICES, RainbowRoad, rainbow_road
+  xs = [float(i * 3) for i in range(30)]
+  line = lambda y: SimpleNamespace(x=xs, y=[y] * 30)  # noqa: E731
+  model = SimpleNamespace(position=line(0.), laneLines=[line(y) for y in (-5., -1.7, 1.7, 5.)], laneLineProbs=[.9] * 4, roadEdges=[], roadEdgeStds=[], leadsV3=[])
+  for device in defaults()['devices'].values():
+    scene, rect = RealityScene(device), rl.Rectangle(0, 0, 536, 240)
+    plain = scene.geometry(rect, model, None)
+    scene.rainbow = True
+    faces = scene.geometry(rect, model, None)
+    road, = [f for f in faces if isinstance(f, RainbowRoad)]
+    assert not any(isinstance(f, RainbowRoad) for f in plain) and len(faces) == len(plain) and len(road.rows) == SLICES + 1
+  drawn, points = [], []
+  for name in ('rl_set_texture', 'rl_begin', 'rl_end'):
+    monkeypatch.setattr(rl, name, lambda *_: None)
+  monkeypatch.setattr(rl, 'rl_get_texture_id_default', lambda: 1)
+  monkeypatch.setattr(rl, 'rl_color4ub', lambda *color: drawn.append(color))
+  monkeypatch.setattr(rl, 'rl_vertex2f', lambda *point: points.append(point))
+  road.draw(0.)
+  assert len(points) == SLICES * 8 and len(drawn) == SLICES * 4
+  first, drawn[:] = drawn[SLICES * 2:], []
+  road.draw(CYCLE / FLOW)  # the same again after one cycle
+  assert all(abs(a - b) < 12 for one, two in zip(first, drawn[SLICES * 2:], strict=True) for a, b in zip(one, two, strict=True))
+  assert len({c[:3] for c in first}) > SLICES / 2 and first[0][3] == 255 and first[-1][3] == 0
+  drawn.clear()
+  road.draw(.5)
+  assert drawn[SLICES * 2:] != first
+  screen = lambda x, z: (x, z)  # noqa: E731
+  assert rainbow_road([0., 1.], [0., 0.], 1., -9., screen) is rainbow_road([0., float('nan'), 9.], [0.] * 3, 1., -9., screen) is None
+  assert rainbow_road([0., 5., 4.], [0.] * 3, 1., -9., screen) is rainbow_road([], [], 1., -9., screen) is None

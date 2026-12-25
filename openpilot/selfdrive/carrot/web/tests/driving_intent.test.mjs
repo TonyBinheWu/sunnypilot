@@ -177,3 +177,16 @@ test('vehicles point the way they have driven and turn smoothly between two answ
   assert.equal(at(12 - 1.52).heading, undefined);  // a person has no direction of travel here
   assert.equal(at(40 - 1.52).heading, .2);         // measured by the camera
 });
+
+test('the rainbow path keeps its color while an answer is late', async () => {
+  let now=1000,data={rainbow:true};
+  const feed=createDrivingIntent(async()=>data?{ok:true,json:async()=>data}:{ok:false},()=>now);
+  const poll=async()=>{feed.update(true);for(let i=0;i<4;i++)await nextTick();};
+  assert.equal(feed.rainbow(),false);
+  await poll();assert.equal(feed.rainbow(),true);
+  data=null;now+=900;await poll();
+  assert.equal(feed.read(),null);assert.equal(feed.rainbow(),true);
+  now+=2200;assert.equal(feed.rainbow(),false);
+  data={rainbow:true};await poll();assert.equal(feed.rainbow(),true);
+  data={rainbow:false};now+=300;await poll();assert.equal(feed.rainbow(),false);
+});
