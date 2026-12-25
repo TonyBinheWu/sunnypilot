@@ -132,6 +132,21 @@ export function installConsole(page, { navigate, toggleTheme }) {
       !value.present && !rows.length ? note(t("profileDrive")) : null);
   }
 
+  // Turns and road edges are known to the large models, the small one on the device can be helped.
+  function smallModelAssist() {
+    const on = name => ({ 1: true, true: true, 0: false, false: false }[state.values[name]]), edge = on("RoadEdgeLaneChange"), turn = on("SunnyLaneTurn");
+    if (edge === undefined || turn === undefined) return null;
+    const choice = (name, label, help, value) => h("div", { class: "tc-setting" }, h("span", {}, t(label), h("small", {}, t(help))),
+      segments(t(label), [[true, t("on")], [false, t("off")]], value, next => void saveAssist(name, next ? 1 : 0), state.busy));
+    const range = [10, 32], current = Number(state.values.SunnyLaneTurnKph) || 32, value = state.turnDraft ?? current;
+    const step = (label, glyph, by) => h("button", { class: "tc-step", "aria-label": t("laneTurnSpeed") + " " + t(label), disabled: state.busy || stepValue(value, by, range) === value,
+      onclick: () => { state.turnDraft = stepValue(value, by, range); render(true); } }, glyph);
+    return card(h("h3", {}, t("smallAssist")), choice("RoadEdgeLaneChange", "roadEdge", "roadEdgeHelp", edge), choice("SunnyLaneTurn", "laneTurn", "laneTurnHelp", turn),
+      turn && h("div", { class: "tc-row" }, h("span", {}, t("laneTurnSpeed")), h("div", { class: "tc-stepper" }, step("less", "−", -1), h("output", {}, value + " km/h"), step("more", "+", 1),
+        value !== current && action(t("apply"), () => void saveAssist("SunnyLaneTurnKph", value), { primary: true, disabled: state.busy }))),
+      note(t("smallAssistHelp")));
+  }
+
   function language() {
     const options = window.CarrotDeviceLanguageOptions || [], current = String(state.values.LanguageSetting || "").replace(/^main_/, "");
     if (!current || !options.length) return null;
@@ -168,8 +183,8 @@ export function installConsole(page, { navigate, toggleTheme }) {
     },
     model() {
       const selector = state.library?.selector;
-      const details = card(link(t("modelDetails"), null, "models"));
-      if (!selector || !state.models) return [note(t(state.library === null || state.models === undefined ? "offline" : "loading")), details];
+      const details = [smallModelAssist(), card(link(t("modelDetails"), null, "models"))].filter(Boolean);
+      if (!selector || !state.models) return [note(t(state.library === null || state.models === undefined ? "offline" : "loading")), ...details];
       const info = modelSummary(selector, state.models);
       const locked = !selector.offroad || info.preparing || state.busy;
       const list = h("div", { class: "tc-card tc-models", role: "radiogroup", "aria-label": t(state.size) });
@@ -192,7 +207,7 @@ export function installConsole(page, { navigate, toggleTheme }) {
         card(h("h3", {}, t("primary")), segments(t("primary"), ["internal", "auto"].map(id => [id, t("primary_" + id)]), selector.next.primary,
           (id, label) => void saveModel("primary", id, label), locked)),
         segments(t("size"), ["small", "large"].map(id => [id, t(id)]), state.size, id => { state.size = id; state.query = ""; render(true); }),
-        search, list, details,
+        search, list, ...details,
       ];
     },
     maps() {
@@ -381,6 +396,11 @@ export function installConsole(page, { navigate, toggleTheme }) {
     catch (error) { toast(t(error.message === "already_saved" ? "profileSaved" : body.action === "load" ? "profileFailed" : "profilePark"), "error"); }
     await loadVehicle();
   });
+  const saveAssist = (name, value) => guarded(async () => {
+    try { await request("/api/param_set", { body: { name, value } }); state.turnDraft = null; toast(t("assistSaved"), "success"); }
+    catch { toast(t("saveFailed"), "error"); }
+    await loadVehicle();
+  });
   const saveLanguage = code => guarded(async () => {
     try {
       await request("/api/param_set", { body: { name: "LanguageSetting", value: code } });
@@ -493,7 +513,7 @@ export function installConsole(page, { navigate, toggleTheme }) {
   async function loadVehicle() {
     const version = generation, signal = controller?.signal;
     const [vehicle, profiles, params] = await Promise.all([quiet("/api/vehicle/summary", signal), quiet("/api/vehicle/settings", signal),
-      quiet("/api/params_bulk?names=CarName,CarSelected3,GitBranch,GitCommit,GitCommitDate,Version,DeviceType,MaxTimeOffroadMin,LanguageSetting", signal)]);
+      quiet("/api/params_bulk?names=CarName,CarSelected3,GitBranch,GitCommit,GitCommitDate,Version,DeviceType,MaxTimeOffroadMin,LanguageSetting,RoadEdgeLaneChange,SunnyLaneTurn,SunnyLaneTurnKph", signal)]);
     if (version !== generation) return;
     state.vehicle = vehicle;
     state.profiles = profiles;
@@ -579,7 +599,7 @@ export function installConsole(page, { navigate, toggleTheme }) {
     carState.dataset.tone = v ? (v.offroad ? "" : "good") : "";
     if (!section) return;
     title.textContent = t(section);
-    const inputs = { car: [v, state.values, state.profiles], model: [v?.offroad, state.library?.selector && { ...state.library.selector, runtime: null }, state.models?.length, state.library === null],
+    const inputs = { car: [v, state.values, state.profiles], model: [v?.offroad, state.values.RoadEdgeLaneChange, state.values.SunnyLaneTurn, state.values.SunnyLaneTurnKph, state.library?.selector && { ...state.library.selector, runtime: null }, state.models?.length, state.library === null],
       maps: [state.maps, state.country, window.getWebSettingByKey?.("vision_osm_world")], screen: [state.values?.DeviceType], software: [v, state.values, state.git, state.updating], diagnostics: [state.info, state.resources, state.checks], advanced: [v?.offroad, v?.brand, state.steering, state.draft, state.bandDraft, state.bandRow] }[section];
     if (!changed("pane", [section, state.busy, document.documentElement.lang, window.LANG, inputs]) && !force) return;
     // Polling must not take the focus, search text or scroll position away.

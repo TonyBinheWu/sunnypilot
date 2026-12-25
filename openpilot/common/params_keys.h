@@ -363,6 +363,8 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"DeviceSceneDim", {PERSISTENT, BOOL, "0"}},
     {"SunnyLaneCenter", {PERSISTENT, BOOL, "0"}},
     {"SunnyLaneTurn", {PERSISTENT, BOOL, "0"}},
+    {"SunnyLaneTurnKph", {PERSISTENT, INT, "32"}},
+    {"RoadEdgeLaneChange", {PERSISTENT, BOOL, "1"}},
     {"SunnyVisionCurve", {PERSISTENT, BOOL, "0"}},
     {"DynamicExperimentalControl", {PERSISTENT, BOOL, "0"}},
     {"FormosaCameraLimit", {PERSISTENT, BOOL, "0"}},

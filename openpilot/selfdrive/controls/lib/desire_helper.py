@@ -20,6 +20,7 @@ from openpilot.selfdrive.controls.lib.desire_lib.constants import (
   BLINKER_NONE, BLINKER_LEFT, BLINKER_RIGHT,
   DESIRES, TURN_DESIRES
 )
+from openpilot.selfdrive.controls.lib.desire_lib.road_edge import RoadEdge
 from openpilot.selfdrive.controls.lib.desire_lib.side_state import SideState
 from openpilot.selfdrive.controls.lib.desire_lib.maneuver_classifier import classify_maneuver_type
 from openpilot.selfdrive.controls.lib.desire_lib.lever import LEVER_REQUEST_WAIT_S, LaneCrossing, LeverForcedTurn, LeverRequestWait, lever_maneuver
@@ -61,7 +62,12 @@ class DesireHelper:
     self.desire = log.Desire.none
     self.turn_direction = TurnDirection.none
     self.near_radar_enabled = self.params.get_bool('LowSpeedRadarGuard')
-    self.sunny_lane_turn = self.params.get_bool("SunnyLaneTurn")
+    # Both only help the small model on the device. The large models know turns and road edges by themselves.
+    self.small_model = True
+    self.lane_turn_selected = self.params.get_bool("SunnyLaneTurn")
+    self.lane_turn_speed = min(max((self.params.get_int("SunnyLaneTurnKph") if self.lane_turn_selected else 0) or 32, 10), 32) * CV.KPH_TO_MS
+    self.road_edge_enabled = self.params.get_bool("RoadEdgeLaneChange")
+    self.road_edges = RoadEdge(), RoadEdge()
     self.enable_turn_desires = True
     self.turn_desire_state = False
     self.desire_disable_count = 0
@@ -364,6 +370,12 @@ class DesireHelper:
     # BSD 설정
     ignore_bsd = (self.laneChangeBsd < 0)
 
+    # The first and the last lane line are the outer ones, the edges come left first.
+    known = self.road_edge_enabled and self.small_model and len(modeldata.roadEdgeStds) == 2
+    for side, watch, line, edge in ((self.left, self.road_edges[0], 0, 0), (self.right, self.road_edges[1], 3, 1)):
+      side.road_edge_blocked = watch.update(known, modeldata.laneLineProbs[line], modeldata.roadEdgeStds[edge] if known else 0.,
+                                            modeldata.roadEdges[edge].y[0] if known else 0.)
+
     # obstacles
     v_ego = carstate.vEgo
     self.left.update_obstacles(v_ego, radarState.leadLeft, carstate.leftBlindspot, ignore_bsd,
@@ -401,8 +413,10 @@ class DesireHelper:
   # ─────────────────────────────────────────────
   def update(self, carstate, modeldata, lateral_active, lane_change_prob, carrotMan, radarState, *,
              indicator_valid=False, indicator_curvature=None, assistant_valid=False, turn_hold_allowed=False, turn_pose=None,
-             indicator_yaw_rate=None, radar_turn_sides=None):
+             indicator_yaw_rate=None, radar_turn_sides=None, small_model=True):
     self.frame += 1
+    self.small_model = small_model
+    sunny_lane_turn = self.lane_turn_selected and small_model
     self._update_params_periodic()
     if self.boundary_indicator_supported:
       indicator_now = time.monotonic()
@@ -616,7 +630,7 @@ class DesireHelper:
       if lever_type is not None:
         new_type = lever_type
       lever_decided_turn = lever_type == "turn"
-      if self.sunny_lane_turn and driver_enabled and side is not None and 0 <= v_ego <= 20 * CV.MPH_TO_MS:
+      if sunny_lane_turn and driver_enabled and side is not None and 0 <= v_ego <= self.lane_turn_speed:
         # Only a driver-owned single indicator may condition the driving model.
         # Preserve active lane-change completion, cancellation and takeover paths.
         clear = (indicator_valid and assistant_valid and carstate.canValid and not carstate.steeringPressed and
@@ -627,7 +641,7 @@ class DesireHelper:
         lever_decided_turn = False
         if not clear:
           desire_enabled = False
-      elif self.sunny_lane_turn and driver_enabled and new_type == "turn":
+      elif sunny_lane_turn and driver_enabled and new_type == "turn":
         new_type = "lane_change"
         lever_decided_turn = False
 
@@ -730,7 +744,7 @@ class DesireHelper:
                               (self.auto_signal_request_id != 0 and
                                getattr(carstate, "autoTurnSignalReadyRequestId", 0) == self.auto_signal_request_id))
               can_start = False
-              if start_gate and not lever_undecided and signal_ready and not side.bsd_detected_now and side.corner_clear is True:
+              if start_gate and not lever_undecided and signal_ready and not side.bsd_detected_now and side.corner_clear is True and not side.road_edge_blocked:
                 if solid_line_blocked:
                   if atc_line_release or (torque_applied and not (bsd_active and block_lanechange_bsd)):
                     can_start = True

@@ -13,10 +13,10 @@
 
 `SunnyLaneTurn`
 
-At or below 20 mph, a single driver indicator requests a model-planned turn when the side is clear. The driver checks the intersection.
+At or below the set speed, a single driver indicator requests a model-planned turn when the side is clear. For the small model on the device, large models judge by themselves. The driver checks the intersection. Applies on the next drive.
 
 <!-- CARROT:AUTO:BEGIN SunnyLaneTurn -->
-<!-- CARROT:AUTO:SOURCE facts="1bb63983cb06d3f870f864d33df55c8849a05a60852bc59e2092bb30aa5764ee" semantic="f271252fcf1bb96a23ee3c55743963d09d6623a0bde1bca7722569e29b1e9f4f" review="needs_review" -->
+<!-- CARROT:AUTO:SOURCE facts="44aa5b1a3c06023b24c9c2fad07f74e3c4070e7c00b6eeabcab28fa590f867b6" semantic="5a26cabfab26659dadfb23342a3f894ade753505c9c7f5b18843a7c78f166970" review="needs_review" -->
 <!-- CARROT:SECTION:BEGIN OVERVIEW -->
 - **Type:** Toggle
 - **Default:** `0`

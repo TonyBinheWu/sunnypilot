@@ -13,10 +13,10 @@
 
 `SunnyLaneTurn`
 
-时速约 32 公里或以下，单侧转向灯可向模型请求转弯。驾驶员须确认路口。
+在设定速度以下，单侧转向灯可向模型请求转弯。仅用于车机小模型，大模型自行判断。驾驶员须确认路口。下次行程生效。
 
 <!-- CARROT:AUTO:BEGIN SunnyLaneTurn -->
-<!-- CARROT:AUTO:SOURCE facts="4b34d71900f62d488fc68cd5bd8f6699484cc30ae7fda79ac00f9a54475ce807" semantic="f271252fcf1bb96a23ee3c55743963d09d6623a0bde1bca7722569e29b1e9f4f" review="needs_review" -->
+<!-- CARROT:AUTO:SOURCE facts="190419de4785089a05385ebc6c47fbfada11cbfd46af7b809d78c0599fdda3a4" semantic="5a26cabfab26659dadfb23342a3f894ade753505c9c7f5b18843a7c78f166970" review="needs_review" -->
 <!-- CARROT:SECTION:BEGIN OVERVIEW -->
 - **类型:** 开关
 - **默认值:** `0`

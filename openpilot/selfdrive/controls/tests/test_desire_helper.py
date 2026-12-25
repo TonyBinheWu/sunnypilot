@@ -222,17 +222,66 @@ class TestDesireHelperDriverIntent:
     assert self.helper.lane_change_state != log.LaneChangeState.laneChangeStarting
 
   @pytest.mark.parametrize("direction", ["left", "right"])
-  @pytest.mark.parametrize("block", [None, "above_threshold", "blindspot", "both", "steering", "inactive", "stale"])
+  @pytest.mark.parametrize("block", [None, "above_threshold", "blindspot", "both", "steering", "inactive", "stale", "large_model"])
   def test_low_speed_physical_indicator_turn(self, direction, block):
-    self.helper.sunny_lane_turn = True
+    self.helper.lane_turn_selected = True
     self.carrot_man.atcType = ''
     state = make_car_state()
-    state.vEgo = 8.9408 if block != "above_threshold" else 9.
+    state.vEgo = 8.88 if block != "above_threshold" else 9.
     state.leftBlinker = direction == "left" or block == "both"
     state.rightBlinker = direction == "right" or block == "both"
     state.leftBlindspot = state.rightBlindspot = block == "blindspot"
     state.steeringPressed = block == "steering"
     self.helper.update(state, SimpleNamespace(), block != "inactive", .1, self.carrot_man, SimpleNamespace(),
-                       indicator_valid=True, assistant_valid=block != "stale")
+                       indicator_valid=True, assistant_valid=block != "stale", small_model=block != "large_model")
     desired = log.Desire.turnLeft if direction == 'left' else log.Desire.turnRight
     assert (self.helper.desire == desired) == (block is None)
+
+  @pytest.mark.parametrize("kph,expected", [(19., True), (21., False)])
+  def test_the_turn_speed_can_be_lowered(self, kph, expected):
+    self.helper.lane_turn_selected, self.helper.lane_turn_speed = True, 20 / 3.6
+    self.carrot_man.atcType = ''
+    state = make_car_state()
+    state.vEgo, state.leftBlinker = kph / 3.6, True
+    state.rightBlinker = state.leftBlindspot = state.steeringPressed = False
+    self.helper.update(state, SimpleNamespace(), True, .1, self.carrot_man, SimpleNamespace(), indicator_valid=True, assistant_valid=True)
+    assert (self.helper.desire == log.Desire.turnLeft) == expected
+
+
+@pytest.mark.parametrize('case', ['edge', 'off', 'large_model', 'lane', 'unsure', 'wide', 'unknown'])
+def test_a_lane_change_does_not_start_towards_a_road_edge(traffic_fsm, case):
+  f, left = traffic_fsm, traffic_fsm.side.name == 'left'
+  f.helper.road_edge_enabled = case != 'off'
+  md = next(c.cell_contents for c in f.step.__closure__ if type(c.cell_contents).__name__ == '_DynamicStructBuilder' and hasattr(c.cell_contents, 'laneLines'))
+  outer, edge = (0, 0) if left else (3, 1)
+  xs = list(md.roadEdges[edge].x)
+  md.roadEdges[edge].y = [(-1 if left else 1) * (4.6 if case != 'wide' else 6.)] * len(xs)
+  probs = [1.] * 4
+  probs[outer] = .8 if case == 'lane' else .05
+  md.laneLineProbs = probs
+  md.roadEdgeStds = [] if case == 'unknown' else [.9, .9] if case == 'unsure' else [.2, .2]
+  if case == 'large_model':
+    update = f.helper.update
+    f.helper.update = lambda *a, **k: update(*a, **k, small_model=False)
+  for _ in range(30):
+    f.step(lamp=False)
+  assert f.side.lane_available  # the paved shoulder is wide enough for the older check
+  states = [f.step() for _ in range(20)]
+  assert (log.LaneChangeState.laneChangeStarting in states) == (case != 'edge')
+  if case == 'edge':
+    assert f.step(torque=True) == log.LaneChangeState.preLaneChange and f.helper.desire == log.Desire.none
+    probs[outer] = .9  # a lane opens
+    md.laneLineProbs = probs
+    assert log.LaneChangeState.laneChangeStarting in [f.step() for _ in range(15)]
+
+
+def test_a_started_lane_change_is_not_broken_off(traffic_fsm):
+  f, left = traffic_fsm, traffic_fsm.side.name == 'left'
+  f.helper.road_edge_enabled = True
+  for _ in range(10):
+    f.step(lamp=False)
+  while f.step() != log.LaneChangeState.laneChangeStarting:
+    pass
+  f.helper.road_edges[0 if left else 1].blocked = True
+  f.side.road_edge_blocked = True
+  assert f.step() == log.LaneChangeState.laneChangeStarting

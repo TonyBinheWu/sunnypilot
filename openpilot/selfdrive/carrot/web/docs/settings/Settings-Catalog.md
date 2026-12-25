@@ -24,6 +24,8 @@ Generated from `openpilot/selfdrive/carrot_settings.json`.
 - [크루즈만 사용](https://github.com/ajouatom/openpilot/wiki/KO-%ED%81%AC%EB%A3%A8%EC%A6%88%EB%A7%8C-%EC%82%AC%EC%9A%A9) — `SunnyCruiseOnly`
 - [차로 중앙 유지](https://github.com/ajouatom/openpilot/wiki/KO-%EC%B0%A8%EB%A1%9C-%EC%A4%91%EC%95%99-%EC%9C%A0%EC%A7%80) — `SunnyLaneCenter`
 - [저속 방향지시등 회전](https://github.com/ajouatom/openpilot/wiki/KO-%EC%A0%80%EC%86%8D-%EB%B0%A9%ED%96%A5%EC%A7%80%EC%8B%9C%EB%93%B1-%ED%9A%8C%EC%A0%84) — `SunnyLaneTurn`
+- [방향지시등 회전 속도(km/h)](https://github.com/ajouatom/openpilot/wiki/KO-%EB%B0%A9%ED%96%A5%EC%A7%80%EC%8B%9C%EB%93%B1-%ED%9A%8C%EC%A0%84-%EC%86%8D%EB%8F%84%28km-h%29) — `SunnyLaneTurnKph`
+- [도로 경계 쪽 차선변경 차단](https://github.com/ajouatom/openpilot/wiki/KO-%EB%8F%84%EB%A1%9C-%EA%B2%BD%EA%B3%84-%EC%AA%BD-%EC%B0%A8%EC%84%A0%EB%B3%80%EA%B2%BD-%EC%B0%A8%EB%8B%A8) — `RoadEdgeLaneChange`
 
 ##### 시작 동작
 
@@ -324,6 +326,8 @@ Per-setting pages generated from the current settings catalog.
 - [Cruise only](https://github.com/ajouatom/openpilot/wiki/EN-Cruise-only) — `SunnyCruiseOnly`
 - [Lane centering](https://github.com/ajouatom/openpilot/wiki/EN-Lane-centering) — `SunnyLaneCenter`
 - [Low-speed signaled turns](https://github.com/ajouatom/openpilot/wiki/EN-Low-speed-signaled-turns) — `SunnyLaneTurn`
+- [Signaled turn speed (km/h)](https://github.com/ajouatom/openpilot/wiki/EN-Signaled-turn-speed-%28km-h%29) — `SunnyLaneTurnKph`
+- [No lane change towards a road edge](https://github.com/ajouatom/openpilot/wiki/EN-No-lane-change-towards-a-road-edge) — `RoadEdgeLaneChange`
 
 ##### Engage
 
@@ -624,6 +628,8 @@ Per-setting pages generated from the current settings catalog.
 - [仅巡航，手动转向](https://github.com/ajouatom/openpilot/wiki/ZH-%E4%BB%85%E5%B7%A1%E8%88%AA%2C%E6%89%8B%E5%8A%A8%E8%BD%AC%E5%90%91) — `SunnyCruiseOnly`
 - [车道居中](https://github.com/ajouatom/openpilot/wiki/ZH-%E8%BD%A6%E9%81%93%E5%B1%85%E4%B8%AD) — `SunnyLaneCenter`
 - [低速转向灯转弯](https://github.com/ajouatom/openpilot/wiki/ZH-%E4%BD%8E%E9%80%9F%E8%BD%AC%E5%90%91%E7%81%AF%E8%BD%AC%E5%BC%AF) — `SunnyLaneTurn`
+- [转向灯转弯速度（km/h）](https://github.com/ajouatom/openpilot/wiki/ZH-%E8%BD%AC%E5%90%91%E7%81%AF%E8%BD%AC%E5%BC%AF%E9%80%9F%E5%BA%A6%28km-h%29) — `SunnyLaneTurnKph`
+- [阻止向路缘变道](https://github.com/ajouatom/openpilot/wiki/ZH-%E9%98%BB%E6%AD%A2%E5%90%91%E8%B7%AF%E7%BC%98%E5%8F%98%E9%81%93) — `RoadEdgeLaneChange`
 
 ##### 起步动作
 
@@ -924,6 +930,8 @@ Per-setting pages generated from the current settings catalog.
 - [僅巡航，手動轉向](https://github.com/ajouatom/openpilot/wiki/ZH-TW-%E5%83%85%E5%B7%A1%E8%88%AA%2C%E6%89%8B%E5%8B%95%E8%BD%89%E5%90%91) — `SunnyCruiseOnly`
 - [車道置中](https://github.com/ajouatom/openpilot/wiki/ZH-TW-%E8%BB%8A%E9%81%93%E7%BD%AE%E4%B8%AD) — `SunnyLaneCenter`
 - [低速方向燈轉彎](https://github.com/ajouatom/openpilot/wiki/ZH-TW-%E4%BD%8E%E9%80%9F%E6%96%B9%E5%90%91%E7%87%88%E8%BD%89%E5%BD%8E) — `SunnyLaneTurn`
+- [方向燈轉彎速度（km/h）](https://github.com/ajouatom/openpilot/wiki/ZH-TW-%E6%96%B9%E5%90%91%E7%87%88%E8%BD%89%E5%BD%8E%E9%80%9F%E5%BA%A6%28km-h%29) — `SunnyLaneTurnKph`
+- [阻擋往路緣變換車道](https://github.com/ajouatom/openpilot/wiki/ZH-TW-%E9%98%BB%E6%93%8B%E5%BE%80%E8%B7%AF%E7%B7%A3%E8%AE%8A%E6%8F%9B%E8%BB%8A%E9%81%93) — `RoadEdgeLaneChange`
 
 ##### 起步動作
 

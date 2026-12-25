@@ -1,6 +1,6 @@
 {
   "catalogCommit": "10126d3589ceeaeac3423a4bb5eed36a27a346d6",
-  "contentHash": "07ee00d2b443641395bfd63cd4d8114058a4157db500bb5497eeaf5ff73b81ca",
+  "contentHash": "bc2ee9a6a9fc1edd297e3902b34ebd5015a6909d7d86ad90c8459ad87e594a06",
   "generatedAt": "2026-11-12T00:00:00Z",
   "locales": [
     "ko",
@@ -410,8 +410,8 @@
       "hash": "4cc1d6c7f274dce0a36ea947e2e5c6bbbb3060d2ad9911d7375c41fb6de40b98"
     },
     "EN-Low-speed-signaled-turns.md": {
-      "bytes": 1231,
-      "hash": "f31a590c8a80055966990c36df50d2cb2f7d0ccf4474c4dd449b22fbebc9f60f"
+      "bytes": 1334,
+      "hash": "641ed08c970734ca6720920bf22aad6c5f567ced0906baaf79231dd7c83383f0"
     },
     "EN-Manual-lane-change-indicator-(trial).md": {
       "bytes": 5060,
@@ -460,6 +460,10 @@
     "EN-Navigation-speed-limit-assist.md": {
       "bytes": 1228,
       "hash": "cd0c1d2a619aa3c390a67525c31c60357ecaa94fe02875952e7bd3e6e650bbd3"
+    },
+    "EN-No-lane-change-towards-a-road-edge.md": {
+      "bytes": 1365,
+      "hash": "954967859deac199be701fc21732b9c69fc6e55b9fbdb33ee861dcd3004d4d2d"
     },
     "EN-ONNX-Lane-and-BSD-Detection.md": {
       "bytes": 3392,
@@ -588,6 +592,10 @@
     "EN-Show-nearby-objects-on-the-Kia-cluster.md": {
       "bytes": 1767,
       "hash": "3c2a2c03a5072571641442babf6180a7e33fec3a4c83b4505d1dfa0042a4b715"
+    },
+    "EN-Signaled-turn-speed-(km-h).md": {
+      "bytes": 1290,
+      "hash": "63bf0bf1124a417898bc9091aaf1b247e16b74be60a09266bc12e0b274c21603"
     },
     "EN-Sorento-HUD-three-lane-view-in-standby-(experimental).md": {
       "bytes": 1420,
@@ -981,6 +989,10 @@
       "bytes": 1284,
       "hash": "2b44e52f770acdf5359a184be6b5c5d8d989c5135bc8a8fc17dcac48f77f540e"
     },
+    "KO-도로-경계-쪽-차선변경-차단.md": {
+      "bytes": 1421,
+      "hash": "d94e01ca8e8c5263356f9485840a221240a87e326999d0a1386f06428d869fed"
+    },
     "KO-도어감지안함.md": {
       "bytes": 1945,
       "hash": "cb6685d31d62a36d02ce2b69430e67b81750b7abf8859619b3be224775d70685"
@@ -1048,6 +1060,10 @@
     "KO-방향지시등-조향-일시-정지-(km-h).md": {
       "bytes": 1426,
       "hash": "650ca158989f99809ca8ed1e5d4b691c193697bdc48bdb41e91f76d6952cdd3f"
+    },
+    "KO-방향지시등-회전-속도(km-h).md": {
+      "bytes": 1372,
+      "hash": "50f569230db9a73af0a2ab0d5f9c9fd968cf6fa3f363df5d8e989b681e9b306d"
     },
     "KO-부팅시-핫스팟켜기.md": {
       "bytes": 2559,
@@ -1206,8 +1222,8 @@
       "hash": "bc4ebedacb3a1348d275d2f752247646dd69ccc30585028fa512af2c2f42c8cd"
     },
     "KO-저속-방향지시등-회전.md": {
-      "bytes": 1246,
-      "hash": "49ade38502d4501fab686986808c79ed95fed0a93696ddfcd0971589bae5e681"
+      "bytes": 1358,
+      "hash": "f69f7beef95c179af9ba0c9a49c46a8e81943959af886f9e69e25a2651c25e42"
     },
     "KO-저속-요구-추종·응답-기록.md": {
       "bytes": 5509,
@@ -1410,8 +1426,8 @@
       "hash": "cf252cd5e267e23e89b3ed9a3beb8339cca6e3f5708b9d9e9da208a15c8d423f"
     },
     "Settings-Catalog.md": {
-      "bytes": 115893,
-      "hash": "0c69d0756a485d810499c98a18d20488fe55c233ec387419437ab197d5700b85"
+      "bytes": 117307,
+      "hash": "8873cebf8771ef1966fee4d6904c85635c37b3834ba4d531b5d6961d099dcec7"
     },
     "ZH-ATC-自动转向控制.md": {
       "bytes": 2106,
@@ -1626,8 +1642,8 @@
       "hash": "f2cd7178abb4e18404b0014284b0d6c5ad908c48a9b1e530ad0843881b47a9db"
     },
     "ZH-TW-低速方向燈轉彎.md": {
-      "bytes": 1223,
-      "hash": "d84c247fac7bef146e75aa2bc7903bf56b0d61bdfc09b4eafcca81a3ccc1667e"
+      "bytes": 1288,
+      "hash": "1f638cf9697293ad62eec358c52fc8055fd3c4c05ed7f68f9c5dd492e6091ce9"
     },
     "ZH-TW-低速近距雷達輔助.md": {
       "bytes": 1974,
@@ -1844,6 +1860,10 @@
     "ZH-TW-攝影機YAW校正(0).md": {
       "bytes": 1605,
       "hash": "b6f0b83b762990fb3746473ed681551f7310e8746b9a1e1a981a8746fda74967"
+    },
+    "ZH-TW-方向燈轉彎速度(km-h).md": {
+      "bytes": 1323,
+      "hash": "c61983bbcd76123f6732acfd877cecd0eafcca41e666406fde5ae6f8b330306f"
     },
     "ZH-TW-最大角度幀數-(89).md": {
       "bytes": 2158,
@@ -2133,6 +2153,10 @@
       "bytes": 1744,
       "hash": "e5c0f1026e55dc1801c39b5b76deb1026ebece256729f6433dde93af70a34e94"
     },
+    "ZH-TW-阻擋往路緣變換車道.md": {
+      "bytes": 1324,
+      "hash": "097da5cde65750c8fb01dfa4e278f4b14afec66b9a2c4c103a331d73adeaa4b5"
+    },
     "ZH-TW-雷達左右反轉.md": {
       "bytes": 2106,
       "hash": "35abd2ba3e8da2f1646444aba191689742d599dfebed59388a9d940819e4afd2"
@@ -2226,8 +2250,8 @@
       "hash": "011d1fb178a51ed138ec6b207c84d4721d2d67ea5c13c9b95b5e8f7d444c3139"
     },
     "ZH-低速转向灯转弯.md": {
-      "bytes": 1211,
-      "hash": "7ae9dfbb5db587e0e74b97b1e7cafa0034d32614ee6bad7fab2db4633eac59c3"
+      "bytes": 1276,
+      "hash": "091f8d072f9f5d26e45e21d1776f2bf7131c100f822fa44fa92357aa38465794"
     },
     "ZH-低速近距雷达辅助.md": {
       "bytes": 1902,
@@ -2777,6 +2801,10 @@
       "bytes": 1638,
       "hash": "7d1716cc570227b6278b6762348a481c49228108c9eaaed52d4dbf6a3497abd6"
     },
+    "ZH-转向灯转弯速度(km-h).md": {
+      "bytes": 1308,
+      "hash": "86d610b2420a9bb88ac4ab83a3363d9a5ac8a517da6ef7cdbf1b428f963012b9"
+    },
     "ZH-轮胎轨迹.md": {
       "bytes": 1224,
       "hash": "184a9a9886f83ebaa4530b6b22bf4defaf78ab826c8d1a342e1d2e1450234d5a"
@@ -2784,6 +2812,10 @@
     "ZH-重心位置比例.md": {
       "bytes": 1566,
       "hash": "1c9fa14fb1e36750057e35cf838cc666d053f81c8d4fba6833d62e991fceed76"
+    },
+    "ZH-阻止向路缘变道.md": {
+      "bytes": 1297,
+      "hash": "dfc4c4faa772576cc633f1be8e1b64f0494b9d56f13ee8ea6ff9c71ffcc2cb2c"
     },
     "ZH-集群导航地图-FPS(1).md": {
       "bytes": 1389,
@@ -2816,7 +2848,7 @@
   },
   "review": {
     "current": 30,
-    "needs_review": 145
+    "needs_review": 147
   },
   "schemaVersion": 1,
   "settings": {
@@ -6788,6 +6820,37 @@
       "reviewStatus": "needs_review",
       "semanticHash": "ae86d8c67fad0c96a2cfaad63d1ccea6d5408fea17c62cd5a549ab67faf97d69"
     },
+    "RoadEdgeLaneChange": {
+      "group": "DAILY_DRIVING",
+      "locales": {
+        "en": {
+          "anchor": "RoadEdgeLaneChange",
+          "factsHash": "6eae6d25b8ac12a18015f2ec4ab453e02cf69aae057855115d363a99d54c4072",
+          "page": "EN-No-lane-change-towards-a-road-edge.md",
+          "reviewStatus": "needs_review"
+        },
+        "ko": {
+          "anchor": "RoadEdgeLaneChange",
+          "factsHash": "8b1f19eb4ca0eca61bdf1e37758a8945be2ca8fad867f40a0aa1ce50af422a0a",
+          "page": "KO-도로-경계-쪽-차선변경-차단.md",
+          "reviewStatus": "needs_review"
+        },
+        "zh": {
+          "anchor": "RoadEdgeLaneChange",
+          "factsHash": "9741a8a1a5417add54afce23979bc38cf41f98bd925c5ff82840bcea1318fff9",
+          "page": "ZH-阻止向路缘变道.md",
+          "reviewStatus": "needs_review"
+        },
+        "zh-tw": {
+          "anchor": "RoadEdgeLaneChange",
+          "factsHash": "51c1dc936db0bb2affb641d813990793f7caaf535806aad5f63cfce4d7c5d6a0",
+          "page": "ZH-TW-阻擋往路緣變換車道.md",
+          "reviewStatus": "needs_review"
+        }
+      },
+      "reviewStatus": "needs_review",
+      "semanticHash": "0c3726a0835d83734784802368e57e59b779b2d43aab920f9df88968f6439a99"
+    },
     "ShareData": {
       "group": "STEER_ONNX",
       "locales": {
@@ -7847,31 +7910,62 @@
       "locales": {
         "en": {
           "anchor": "SunnyLaneTurn",
-          "factsHash": "1bb63983cb06d3f870f864d33df55c8849a05a60852bc59e2092bb30aa5764ee",
+          "factsHash": "44aa5b1a3c06023b24c9c2fad07f74e3c4070e7c00b6eeabcab28fa590f867b6",
           "page": "EN-Low-speed-signaled-turns.md",
           "reviewStatus": "needs_review"
         },
         "ko": {
           "anchor": "SunnyLaneTurn",
-          "factsHash": "6c10a1cd567acc799a222ac179b558d90846f044208cf1ac07ca57ec3f8071ad",
+          "factsHash": "76e0dc9f125115d9e7e3c09dd788283436c450fcbe5400304c1a7a46763e1328",
           "page": "KO-저속-방향지시등-회전.md",
           "reviewStatus": "needs_review"
         },
         "zh": {
           "anchor": "SunnyLaneTurn",
-          "factsHash": "4b34d71900f62d488fc68cd5bd8f6699484cc30ae7fda79ac00f9a54475ce807",
+          "factsHash": "190419de4785089a05385ebc6c47fbfada11cbfd46af7b809d78c0599fdda3a4",
           "page": "ZH-低速转向灯转弯.md",
           "reviewStatus": "needs_review"
         },
         "zh-tw": {
           "anchor": "SunnyLaneTurn",
-          "factsHash": "0e9050ec0d9274c5fcb7062bc42a3d74a9b5f0b4fa53a59c9eed0f4c619b5fc3",
+          "factsHash": "573cdbca7320355eccbada29d7b38203d8662b909cf63fb5cbc5015f54a9c323",
           "page": "ZH-TW-低速方向燈轉彎.md",
           "reviewStatus": "needs_review"
         }
       },
       "reviewStatus": "needs_review",
-      "semanticHash": "f271252fcf1bb96a23ee3c55743963d09d6623a0bde1bca7722569e29b1e9f4f"
+      "semanticHash": "5a26cabfab26659dadfb23342a3f894ade753505c9c7f5b18843a7c78f166970"
+    },
+    "SunnyLaneTurnKph": {
+      "group": "DAILY_DRIVING",
+      "locales": {
+        "en": {
+          "anchor": "SunnyLaneTurnKph",
+          "factsHash": "25ecf0e0bd671a5a9897526c3a7a0b2163ff4a8cd5a8e1f54b1e651d6f2c3bf5",
+          "page": "EN-Signaled-turn-speed-(km-h).md",
+          "reviewStatus": "needs_review"
+        },
+        "ko": {
+          "anchor": "SunnyLaneTurnKph",
+          "factsHash": "ff142c134d0c98f52431696e6527d76f656e91ad159cb444955c1cf0911e7aae",
+          "page": "KO-방향지시등-회전-속도(km-h).md",
+          "reviewStatus": "needs_review"
+        },
+        "zh": {
+          "anchor": "SunnyLaneTurnKph",
+          "factsHash": "0a973cc38b4a7f87a72c8a6a0631563b61c12041afcfd629f23887fd18cf3ec1",
+          "page": "ZH-转向灯转弯速度(km-h).md",
+          "reviewStatus": "needs_review"
+        },
+        "zh-tw": {
+          "anchor": "SunnyLaneTurnKph",
+          "factsHash": "776443c78dbe4cf3615c1787749439845bf36310a302eb8ead1159cd7cb8d9c3",
+          "page": "ZH-TW-方向燈轉彎速度(km-h).md",
+          "reviewStatus": "needs_review"
+        }
+      },
+      "reviewStatus": "needs_review",
+      "semanticHash": "d11a550274547eb912e9e8fd42d93e83842832938ae0edffc1d58bd5501e72db"
     },
     "SunnyMapCurve": {
       "group": "DAILY_DRIVING",

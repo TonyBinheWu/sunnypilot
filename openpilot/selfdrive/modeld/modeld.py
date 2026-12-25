@@ -813,7 +813,8 @@ def main(demo=False):
                   indicator_yaw_rate=indicator_yaw_rate,
                   assistant_valid=indicator_valid and sm.valid['radarState'] and sm.alive['radarState'] and
                   0 <= indicator_now-sm.recv_time['radarState'] < .35,
-                  turn_hold_allowed=turn_hold_allowed, turn_pose=turn_pose, radar_turn_sides=radar_turn_sides)
+                  turn_hold_allowed=turn_hold_allowed, turn_pose=turn_pose, radar_turn_sides=radar_turn_sides,
+                  small_model=not inference_usbgpu)
       modelv2_send.modelV2.meta.laneChangeState = DH.lane_change_state
       modelv2_send.modelV2.meta.laneChangeDirection = DH.lane_change_direction
       modelv2_send.modelV2.meta.desireLog = DH.desireLog #carrot

@@ -215,4 +215,8 @@ During an active change at 30 km/h or above, valid inner boundaries must approac
 
 ## Low-speed signaled turns
 
-Enable **Low-speed signaled turns** in the device toggles. At or below 20 mph, one physical indicator can request a model-planned turn on that side when lateral control and current observations are available. Above that speed, normal lane-change logic applies. A driver steering intervention, hazard flashers or a reported side obstacle blocks the low-speed request.
+Enable **Low-speed signaled turns** in the device toggles, or on the web home under **Driving model → Help for the small model**. It only works while the small model on the device drives; the large models on an eGPU recognize turns by themselves. At or below the set speed (`SunnyLaneTurnKph`, 10–32 km/h, 32 by default), one physical indicator can request a model-planned turn on that side when lateral control and current observations are available. Above that speed, normal lane-change logic applies. A driver steering intervention, hazard flashers or a reported side obstacle blocks the low-speed request. Signal close to the junction. The system does not stop for lights or pedestrians.
+
+## No lane change towards a road edge
+
+`RoadEdgeLaneChange` is on by default and also only applies to the small model. A lane change does not start while the model sees a road edge clearly, no lane line beyond ours and less than 3.7 m of room on that side for one second, for example a paved shoulder. Steering torque does not override it, and it ends 0.3 seconds after a lane is seen again. A lane change in progress is not interrupted. The model can miss an edge, so check the side yourself. The rule is from sunnypilot. Both settings apply on the next drive.

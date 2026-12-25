@@ -45,7 +45,7 @@ class TogglesLayout(Widget):
     # param, title, desc, icon, needs_restart
     self._toggle_defs = {
       "SunnyLaneCenter": (lambda: tr("Lane centering"), tr_noop("Blend the model path toward reliable lane lines on the next drive."), "experimental.png", False),
-      "SunnyLaneTurn": (lambda: tr("Low-speed signaled turns"), tr_noop("A single indicator can request a model-planned turn at or below 20 mph on the next drive."), "experimental.png", False),
+      "SunnyLaneTurn": (lambda: tr("Low-speed signaled turns"), tr_noop("A single indicator can request a model-planned turn at low speed on the next drive. For the small model on the device."), "experimental.png", False),
       "OpenpilotEnabledToggle": (
         lambda: tr("Enable openpilot"),
         DESCRIPTIONS["OpenpilotEnabledToggle"],

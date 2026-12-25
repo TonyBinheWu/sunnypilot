@@ -116,6 +116,9 @@ def test_removed_speed_and_longitudinal_panels(settings, params):
   for key in ('SunnyLaneTurn', 'SunnyLaneCenter'):
     item = next(p for p in params if p['name'] == key)
     assert (item['default'], item['min'], item['max']) == (0, 0, 1)
+  for key, values in (('SunnyLaneTurnKph', (32, 10, 32)), ('RoadEdgeLaneChange', (1, 0, 1))):
+    item = next(p for p in params if p['name'] == key)
+    assert (item['default'], item['min'], item['max']) == values and f'{{"{key}", {{PERSISTENT, ' in registry
 
 
 def test_onnx_vision_toggle_uses_existing_runtime_flag_and_first_steering_section(settings, params):

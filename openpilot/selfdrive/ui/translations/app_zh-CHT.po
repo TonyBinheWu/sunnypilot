@@ -2633,8 +2633,8 @@ msgstr "外接 GPU"
 msgid "Blend the model path toward reliable lane lines on the next drive."
 msgstr "下次行駛時，在兩側標線可信時逐步將模型路徑調整到車道中央。"
 
-msgid "A single indicator can request a model-planned turn at or below 20 mph on the next drive."
-msgstr "下次行駛時，時速約 32 公里以下開啟單側方向燈，可要求模型規劃同方向轉彎。"
+msgid "A single indicator can request a model-planned turn at low speed on the next drive. For the small model on the device."
+msgstr "低速時以單側方向燈向模型請求轉彎，下次行程生效。只用於車機的小模型。"
 
 msgid "Choose the road camera, your configured 3D scene, or the driving model output."
 msgstr "可切換前方攝影機、原有動態 3D 或模型感知畫面。"
