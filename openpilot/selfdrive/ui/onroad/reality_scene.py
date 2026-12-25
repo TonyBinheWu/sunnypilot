@@ -13,6 +13,7 @@ from opendbc.car.hyundai.rear_scan import SURROUND_X
 from openpilot.selfdrive.ui.driving_intent import CornerVehicles, RadarVehicles, corner_observations, driving_intent, parking_sectors
 from openpilot.selfdrive.ui.onroad.lane_change_path import LaneChangePath
 from openpilot.selfdrive.ui.onroad.scene_radar_classes import RadarClasses
+from openpilot.selfdrive.ui.onroad.scene_spacing import place
 from openpilot.selfdrive.ui.onroad.scene_road_paint import WHITE, YELLOW, LaneChangeMarkings, changing_lanes, current_paint, lane_change_paint, read_paint
 from openpilot.selfdrive.ui.onroad.scene_signals import SignalDirection
 from openpilot.selfdrive.ui.onroad.scene_light import SceneLight
@@ -212,6 +213,10 @@ class CompactFraming:
       if self.seen is not None and now - self.seen >= self.RELEASE_SECONDS:
         self.distance = max(self.home, self.distance - 6. * elapsed)
     return self.distance
+
+
+EGO_Z = 1.3         # m, where the rear of our own car is drawn
+EGO_DRAWN = 4.0     # m, how long it is drawn
 
 
 def behind_view(z, camera_z):
@@ -512,7 +517,9 @@ class RealityScene:
       self.lane_session = state.started_frame
       self.radar_classes = RadarClasses()
       self.scene_exposure = None
-    setback = (self.wide_framing if model_only else self.framing).update((state.started_frame, model_only), rear, now)
+    # The view has to show the vehicles where they are drawn.
+    drawn_rear = rear if model_only else tuple((self.placed(z, 'car') - RADAR_TO_CAMERA, x) for z, x in rear)
+    setback = (self.wide_framing if model_only else self.framing).update((state.started_frame, model_only), drawn_rear, now)
     lane_codes = ()
     if close_view and model_ok and car_ok:
       car = sm["carState"]
@@ -632,6 +639,8 @@ class RealityScene:
         occupied = []
         camera_z, camera_height = self.chase_camera(rect, self.rendered_setback)
         for kind, z, x, *_ in sorted(self.objects, key=lambda obj: obj[1]):
+          if car_ok and (kind in TRAFFIC_STYLE or kind == 'person'):
+            z = self.placed(z - RADAR_TO_CAMERA, kind)
           scale = 740 / (z - camera_z)
           px = rect.x + rect.width * ((435 + x * scale) / 1000 + self.style["vehicle_x"] / 100)
           py = rect.y + rect.height * ((self.horizon + (camera_height - 1.8) * scale) / 450 + self.style["vehicle_y"] / 100) - font * 1.4
@@ -665,7 +674,7 @@ class RealityScene:
       self.draw_map(rect, state, now)
     # Vehicles too far behind for the chase view go to the small map of the instruments.
     camera_z = self.chase_camera(rect, self.rendered_setback)[0]
-    self.far_rear = tuple((z, x) for z, x in rear if behind_view(z, camera_z))
+    self.far_rear = tuple(point for point, (z, _) in zip(rear, drawn_rear, strict=True) if behind_view(z, camera_z))
     if car_ok:
       car = sm["carState"]
       # Range-clipped returns establish a side only. Neutral radar arcs in the
@@ -678,6 +687,11 @@ class RealityScene:
           for radius in (rect.height * .018, rect.height * .035):
             rl.draw_ring(center, radius, radius + max(1., rect.height * .006), angle - 50, angle + 50, 10, tint(0x9CB6C4))
 
+  def placed(self, d, kind):
+    size = self.style['vehicle_size'] / 100
+    half = 0. if kind == 'person' else TRAFFIC_STYLE[kind][2] * size / 2
+    return place(d, kind, half, EGO_Z + EGO_DRAWN * size * self.ego_scale[0], EGO_Z)
+
   def chase_camera(self, rect, setback):
     # Dolly towards the ego sprite's centre, keeping its screen anchor stable.
     # At high magnification lift the framing just enough to keep its bumper visible.
@@ -689,7 +703,7 @@ class RealityScene:
     half *= rect.width * .45 / max(1., rect.height)
     camera_height = half + (4. - half)/self.zoom
     limit = (450*(.97-self.style['vehicle_y']/100)-self.horizon)*depth/(740*self.zoom)
-    return 1.3-depth/self.zoom, min(camera_height + self.lift * self.tilt, limit)
+    return EGO_Z-depth/self.zoom, min(camera_height + self.lift * self.tilt, limit)
 
   def world_camera(self, rect, setback):
     """The projection of geometry()'s lane layer for arrays of (x, z, height)."""
@@ -712,7 +726,7 @@ class RealityScene:
 
     # Standalone snapshots frame their observations. The live view supplies its session framing.
     if setback is None:
-      setback = self.COMPACT_SETBACK if close_view else rear_setback(rear)
+      setback = self.COMPACT_SETBACK if close_view else rear_setback([(self.placed(z, 'car') - RADAR_TO_CAMERA, x) for z, x in rear])
     camera_z, camera_height = self.chase_camera(rect, setback)
     horizon = self.horizon
     near_z = camera_z + 1.0
@@ -725,9 +739,8 @@ class RealityScene:
     def project(layer, x, z, height):
       return rl.Vector2(*screen_xy(layer, x, z, height))
 
-    ego_z = 1.3
+    ego_z = EGO_Z
     ego_rect = None
-    visible_front = []
     size = v["vehicle_size"] / 100
     length, width, height = self.ego_scale
     if car_ok:
@@ -740,16 +753,6 @@ class RealityScene:
         left = project('vehicle', -1.12 * size * width, ego_z, 0.).x
         top = project('vehicle', 0., ego_z + 4 * size * length, 1.45 * size * height).y
         ego_rect = rl.Rectangle(left, top, 2 * (anchor.x - left), anchor.y - top)
-
-    def preserve_front_icon(start, z, x):
-      # At a following stop the projected ground point can fall inside the ego
-      # artwork. Composite the measured symbol once, at its original position.
-      if ego_rect is None or z <= 0 or (z <= ego_z and abs(x) > 1.2) or abs(x) > 3. or start == len(faces):
-        return
-      if any(ego_rect.x <= p.x <= ego_rect.x + ego_rect.width and ego_rect.y <= p.y <= ego_rect.y + ego_rect.height
-             for vertices, _ in faces[start:] for p in vertices):
-        visible_front.append((z, faces[start:]))
-        del faces[start:]
 
     def face(layer, points, color):
       if not all(isfinite(x) and isfinite(z) and isfinite(h) for x, z, h in points):
@@ -931,31 +934,38 @@ class RealityScene:
             d, y = match[0] + RADAR_TO_CAMERA, match[1]
         classified.append((kind, d, y, *motion))
       objects = classified
-      vehicles = [(z, x) for z, x, ident in available if ident not in self.standing and (z >= 0 or not behind_view(z, camera_z))]
+      vehicles = [(z, x) for z, x, ident in available if ident not in self.standing and (z >= 0 or not behind_view(self.placed(z, 'car') - RADAR_TO_CAMERA, camera_z))]
       rear = ()
     elif objects:
       vehicles = [(d, y) for d, y in vehicles if not any(abs(d + RADAR_TO_CAMERA - od) < 2 and abs(y - oy) < 1.2 for _, od, oy, *_ in objects)]
       rear = [(d, y) for d, y in rear if not any(abs(d + RADAR_TO_CAMERA - od) < 2 and abs(y - oy) < 1.2 for _, od, oy, *_ in objects)]
     # Keep semantic labels for camera matches. Radar-only returns use a
     # generic car at the measured position, without assigning a sensor class.
-    actors = [(kind, z, x, motion[0] if motion else None) for kind, z, x, *motion in objects]
-    actors.extend(('car', z + RADAR_TO_CAMERA, x, None) for z, x in chain(vehicles, rear)
-                  if isfinite(x) and isfinite(z) and z + RADAR_TO_CAMERA >= near_z)
+    # Actors: kind, where it is drawn, right, what it needs, measured from the bumper.
+    ahead = 0.  # m our own car is drawn too far ahead, everything else in front of it moves along
+    if car_ok:
+      ahead = ego_z + EGO_DRAWN * size * length - RADAR_TO_CAMERA
+    known = [(kind, z - RADAR_TO_CAMERA, x, motion[0] if motion else None) for kind, z, x, *motion in objects if kind in TRAFFIC_STYLE or kind == 'person']
+    known.extend(('car', z, x, None) for z, x in chain(vehicles, rear) if isfinite(x) and isfinite(z))
+    actors = [(kind, self.placed(d, kind) if car_ok else d + RADAR_TO_CAMERA, x, heading, d) for kind, d, x, heading in known]
+    actors = [row for row in actors if row[1] >= near_z]
     signals = () if model_only else self.signals
     for signal in signals:
       if not isinstance(signal, SignalDirection):
         z, x, *attributes = signal
-        actors.append(('signal', z, x, attributes))
+        actors.append(('signal', z + ahead, x, attributes, 0.))
     # Draw bounded ROAD depth samples behind classified actors. Never turn an interval into a solid obstacle.
     for z, x, up in self.surface_points:
       r = max(.034, z*.004)
+      z += ahead
       face('vehicle', [(x-r, z, up-r), (x+r, z, up-r), (x+r, z, up+r), (x-r, z, up+r)], tint(0x168F98, alpha=165))
     for a, x, h, b, y, k in self.surface_bands:
+      a, b = a + ahead, b + ahead
       face('vehicle', [(x-.035, a, h), (x+.035, a, h), (y+.035, b, k), (y-.035, b, k)], tint(0x9C78CA, alpha=145))
-    actors.extend(('occupancy', z, x, up) for z, x, up in self.cells)
+    actors.extend(('occupancy', z + ahead, x, up, 0.) for z, x, up in self.cells)
     if car_ok:
-      actors.append(('ego', ego_z, 0.0, None))
-    for kind, z, x, attribute in sorted(actors, key=lambda item: -item[1]):
+      actors.append(('ego', ego_z, 0.0, None, 0.))
+    for kind, z, x, attribute, measured in sorted(actors, key=lambda item: -item[1]):
       if kind == 'signal':
         draw_signal_head(face, z, x, *attribute, camera_z)
         continue
@@ -966,13 +976,9 @@ class RealityScene:
         face('vehicle', [(x - 0.5, z - 0.5, top), (x + 0.5, z - 0.5, top), (x + 0.5, z + 0.5, top), (x - 0.5, z + 0.5, top)], tint(0xE8BD81, alpha=135))
         continue
       if kind != 'ego':
-        start = len(faces)
         draw_detected(face, kind, z, x, attribute, v["vehicle_size"] / 100, camera_z, volume=not model_only,
-                      pose=self.headings.at(z - RADAR_TO_CAMERA, x) if kind != 'person' and not model_only else None)
-        if z > ego_z:  # Closer classified actors already draw after ego.
-          preserve_front_icon(start, z - RADAR_TO_CAMERA, x)
+                      pose=self.headings.at(measured, x) if kind != 'person' and not model_only else None)
         continue
-      front_icons = [polygon for _, icon in sorted(visible_front, key=lambda item: -item[0]) for polygon in icon]
 
       def panel(vertices, color):
         face("vehicle", [(x + a * size * width, z + b * size * length, y * size * height) for a, b, y in vertices], color)
@@ -984,7 +990,6 @@ class RealityScene:
         destination = ego_rect
         w, h = destination.width, destination.height
         faces.append(VehicleStamp(source, destination, tint(body)))
-        faces.extend(front_icons)
         if any(lamps):
           brake, left, right = lamps
           anchors = EGO_LAMPS[art]
@@ -1013,7 +1018,6 @@ class RealityScene:
         panel([(-0.69, 1.3, 1.45), (0.69, 1.3, 1.45), (0.67, 2.7, 1.45), (-0.67, 2.7, 1.45)], tint(body, 0.94))
         for sign in (-1, 1):
           panel([(sign * a, 2.36, h) for a, h in ((0.79, 0.93), (1.08, 0.91), (1.12, 1.06), (0.87, 1.10))], tint(body, 0.65))
-      faces.extend(front_icons)
       if any(lamps):
         brake, left, right = lamps
         if brake:

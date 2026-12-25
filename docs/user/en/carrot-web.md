@@ -344,6 +344,7 @@ Download the offline map from **Offline maps** on the web home page. It uses the
 
 - The colors follow the ambient light and tunnels of the C3X or C4. **Settings → Cockpit** can fix day or night, set the text size and leave a margin when a car's screen cuts off the edges.
 - Warnings of the device also appear here, a takeover request covers the screen. Music from this page gets quiet meanwhile. The device remains the one that warns; without a connection nothing is repeated here. **Alert sync** turns it off.
+- The gap drawn to the vehicles ahead and behind is the measured one, from bumper to bumper. The lengths of other vehicles are typical ones for their kind.
 - Poles, guard rails and parked cars that only the front radar reports are not drawn. A car without front corner radars keeps a passing vehicle on the map for a few seconds until the other side's radar sees it; that position is estimated.
 - **Settings → Device** shows the picture of the C3X or C4 while driving and switches its view. **Camera** shows single pictures, a few per second.
 - The earlier cockpit with Live View, lamps and the parked car is under **Settings → Cockpit → Earlier cockpit** or `/cockpit?classic=1`.

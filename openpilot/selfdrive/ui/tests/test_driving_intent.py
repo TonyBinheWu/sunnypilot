@@ -442,12 +442,12 @@ def test_c4_draw_and_cockpit_endpoint_follow_one_radar_id_through_occlusion(sm, 
     display = ws._scene_status(server)
     assert not display['sceneObjects']
     (actor, depth, lateral), = actors
-    assert depth == pytest.approx(radar.leadOne.dRel + RADAR_TO_CAMERA)
+    assert depth == pytest.approx(view.placed(radar.leadOne.dRel, actor))
     assert lateral == pytest.approx(1.)
     if i < 12:
       row, = display['radarSceneObjects']
       assert row[0] == kind and row[4] == 'frontRadar:23'
       assert actor == kind
-      assert row[1] == pytest.approx(depth)
+      assert row[1] == pytest.approx(radar.leadOne.dRel + RADAR_TO_CAMERA)
     else:
       assert actor == 'car' and not display['radarSceneObjects']

@@ -1,3 +1,4 @@
+import {displayX} from '../src/features/cockpit/spacing.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
@@ -52,10 +53,10 @@ test('one rendered track survives GLB loading, detail swaps, scaling and tempora
   const scene=createDrivingScene3D({createElement:()=>canvas,baseURI:'https://localhost/'},device,{rendererFactory:()=>renderer,onChange:notify});
   const observed={kind:'car',x:10,y:0,id:'track-4',trackingId:4,state:'confirmed',measurementAt:500,vehicleClass:{...evidence,type:'mpv'},dimensions};
   const draw=(object)=>scene.render(800,500,{tracks:object?[object]:[]});
-  draw(observed);const root=world.children.find(n=>n.position.x===10);
+  draw(observed);const root=world.children.find(n=>n.position.x===displayX(10));
   await loaded;draw(observed);assert.equal(scene.snapshot().modelLibrary,'ready');
   const fine=root.children[0].geometry;
-  observed.x=54;draw(observed);assert.equal(world.children.find(n=>n.position.x===54),root);
+  observed.x=54;draw(observed);assert.equal(world.children.find(n=>n.position.x===displayX(54)),root);
   assert.notEqual(root.children[0].geometry,fine);assert.deepEqual(scene.snapshot().lodCounts,[0,0,1]);
   assert.ok(Math.abs(root.scale.x*root.children[0].geometry.boundingBox.getSize(root.position.clone()).x-dimensions.length)<.03);
   observed.state='predicted';draw(observed);assert.ok(root.children[0].material.transparent);

@@ -39,7 +39,7 @@ def test_rear_range_never_moves_the_c4_camera_and_objects_need_no_class():
       colors = [rgb(f[1]) for f in faces if not isinstance(f, VehicleStamp)]
       expected = {'person': 0xFCB971, 'motorcycle': 0xCB99F3, None: 0xCED6DD}
       assert expected[observation] in colors
-      assert colors.count(0xCED6DD) == int(observation is None)  # never duplicate matched radar
+      assert colors.count(0xCED6DD) == int(observation is None) + (rear == [(-5., 2.)])  # never duplicate matched radar, one drives beside us
       dest = faces[stamp].destination
       assert dest.width > RECT.width * .17
       destinations.append((dest.x, dest.y, dest.width, dest.height))

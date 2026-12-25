@@ -176,18 +176,19 @@ def test_follow_to_stop_keeps_one_visible_front_icon_through_sensor_handoff(devi
   projections = []
   for camera, fused in ((model, radar), (model, None), (None, radar)):
     faces = scene.geometry(rect, camera, fused, car_ok=True, lamps=(True, False, False))
-    # The close lead is composited above ego, with brake lamps still independently visible.
-    assert isinstance(faces[0], VehicleStamp)
-    assert sum(color.r == 0xCE for _, color in faces[1:-3]) == 1  # one roof
+    # The close lead stands ahead of our car and is seen over its roof, with brake lamps still independently visible.
+    assert isinstance(faces[-4], VehicleStamp)
+    assert sum(color.r == 0xCE for _, color in faces[:-4]) == 1  # one roof
+    assert min(p.y for vertices, _ in faces[:-4] for p in vertices) < faces[-4].destination.y - 5
     assert all((color.r, color.g, color.b) == (255, 52, 52) for _, color in faces[-3:])
-    projections.append([axis for vertices, _ in faces[1:-3] for p in vertices for axis in (p.x, p.y)])
+    projections.append([axis for vertices, _ in faces[:-4] for p in vertices for axis in (p.x, p.y)])
   assert projections[1] == pytest.approx(projections[0], abs=1e-4)
   assert projections[2] == pytest.approx(projections[0], abs=1e-4)
 
   # A fresh camera classification must not add a second vehicle.
   typed = scene.geometry(rect, model, radar, True, objects=[('car', 3.4 + RADAR_TO_CAMERA, 0., None)])
-  assert isinstance(typed[0], VehicleStamp)
-  assert [axis for vertices, _ in typed[1:] for p in vertices for axis in (p.x, p.y)] == pytest.approx(projections[0], abs=1e-4)
+  assert isinstance(typed[-1], VehicleStamp)
+  assert [axis for vertices, _ in typed[:-1] for p in vertices for axis in (p.x, p.y)] == pytest.approx(projections[0], abs=1e-4)
   # The real lead pulling away updates immediately. Missing observations clear it.
   radar.leadOne.dRel = 28.
   far = scene.geometry(rect, None, radar, True)
@@ -286,8 +287,9 @@ def test_radar_vehicle_models_preserve_measured_position_and_depth_order(device,
            for vertices, color in (item,) if color.r == 0xCE]
   assert len(roofs) == 4
   for (index, vertices), (z, x) in zip(roofs, sorted((*scene.corners, *rear), key=lambda p: -p[0]), strict=True):
-    assert (index < stamps[0]) == (z + RADAR_TO_CAMERA > 1.3)
-    depth = z + RADAR_TO_CAMERA + 8 + rear_setback(rear)
+    drawn = scene.placed(z, 'car')
+    assert (index < stamps[0]) == (drawn > 1.3)
+    depth = drawn + 8 + rear_setback([(scene.placed(d, 'car') - RADAR_TO_CAMERA, y) for d, y in rear])
     center_x = rect.x + width * (435 + x * 740 / depth) / 1000
     assert min(p.x for p in vertices) < center_x < max(p.x for p in vertices)
     assert all(math.isfinite(p.y) for p in vertices)
@@ -597,6 +599,21 @@ def test_c4_moves_back_for_a_close_follower_and_returns_later():
   rect = rl.Rectangle(0, 0, 476, 240)
   scene.tilt = 1.
   near = scene.geometry(rect, None, None, rear=((-8., 0.),), setback=camera.BACK)
-  assert near and not scene.geometry(rect, None, None, rear=((-25., 0.),), setback=camera.BACK)
+  assert near and not scene.geometry(rect, None, None, rear=((-30., 0.),), setback=camera.BACK)
   assert not behind_view(-8., -26.) and behind_view(-24., -26.)
   assert all(0 < p.y < 240 for vertices, _ in near for p in vertices)  # the follower is shown completely
+
+
+@pytest.mark.parametrize('device', ['c4', 'c3x'])
+def test_the_drawn_gap_is_the_measured_one_ahead_and_behind(device):
+  from openpilot.selfdrive.ui.onroad.reality_scene import EGO_DRAWN, EGO_Z, TRAFFIC_STYLE
+  from openpilot.selfdrive.ui.onroad.scene_spacing import EGO_LENGTH, LENGTH
+  scene = RealityScene(defaults()['devices'][device])
+  size = scene.style['vehicle_size'] / 100
+  for kind in TRAFFIC_STYLE:
+    half = TRAFFIC_STYLE[kind][2] * size / 2
+    for gap in (0., 1., 4.6, 30.):
+      assert scene.placed(gap, kind) - half - (EGO_Z + EGO_DRAWN * size) == pytest.approx(gap)
+      assert EGO_Z - (scene.placed(-(EGO_LENGTH + gap + LENGTH[kind] / 2), kind) + half) == pytest.approx(gap)
+    way = [scene.placed(d / 10, kind) for d in range(-200, 200)]
+    assert all(0 < b - a < .3 for a, b in zip(way, way[1:], strict=False))  # a passing vehicle never jumps

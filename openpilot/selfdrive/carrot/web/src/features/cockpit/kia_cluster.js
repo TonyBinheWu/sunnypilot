@@ -8,6 +8,7 @@ import {pathChevrons,roadColors} from '../drive/contents/vision/hud/road_scene_s
 import {drawSignal,signalSlots} from '../drive/contents/vision/hud/traffic_signal.js';
 import {drawSceneObject} from '../drive/contents/vision/hud/driving_scene.js';
 import {drawCockpitVehicle} from './vehicle.js';
+import {displayed} from './spacing.js';
 
 // Keep the view fixed while cars pass. Positive x is forward and positive y is right.
 export function clusterProjection(width, height, zoom=1) {
@@ -79,7 +80,8 @@ export function drawKiaCluster(canvas, traffic, model, car, skin, lamps, night, 
     for(let i=0;i<arrows.length;i+=9)polygon(ctx,[i,i+3,i+6].map(j=>project(arrows[j],arrows[j+1])),colors.chevron);
   }
   for(const slot of signalSlots(signals,w,h))drawSignal(ctx,slot);
-  function drawTarget(t){
+  function drawTarget(target){
+    const t=displayed(target,{ego:skin?.scale?.[0]||1});
     if(t.kind==='unknown'&&!t.nativeVehicleMarker)marker(ctx,project,t.x,t.y,night);
     else drawSceneObject(ctx,project,t,{night,labels:false});
   }

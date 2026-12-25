@@ -1,3 +1,4 @@
+import {displayed} from '../../../../cockpit/spacing.js';
 import {inclinedProjection, parkingDistanceText, parkingObservation, parkingWheelTicks} from './parking_environment.js';
 import {signalModel,signalSlots,drawSignal} from './traffic_signal.js';
 import {roadColors,pathChevrons,nearPathSurface,dashedRibbon,nearPathCar,parkingOutline} from './road_scene_style.js';
@@ -201,8 +202,8 @@ export function drawDrivingScene(ctx,width,height,scene,{rainbow=false,text,draw
     const outline=parkingOutline(slot.corners);
     if(outline)fillTriangles(outline,'#e9bf72');
   }
-  const objects=scene.tracks?[...scene.tracks]:[...surroundingTargets(scene.radar),...(scene.vision?.objects||[]),...(scene.road?.objects||[])];
-  objects.sort((a,b)=>project.depth?project.depth(b.x,b.y)-project.depth(a.x,a.y):b.x-a.x).forEach(object=>drawSceneObject(ctx,project,{...object,pathFocus:nearPathCar(object,model?.position)},{text,night}));
+  const objects=scene.tracks?[...scene.tracks]:[...surroundingTargets(scene.radar),...(scene.vision?.objects||[]),...(scene.road?.objects||[])].map(o=>({...(camera?.parking?o:displayed(o,{ego:camera?.skinScale?.[0]||1})),pathFocus:nearPathCar(o,model?.position)}));
+  objects.sort((a,b)=>project.depth?project.depth(b.x,b.y)-project.depth(a.x,a.y):b.x-a.x).forEach(object=>drawSceneObject(ctx,project,object,{text,night}));
   if(camera?.parking){
     const wheelProjection=inclinedProjection(project,attitude);
     ctx.strokeStyle='#3289c5';ctx.lineWidth=2;

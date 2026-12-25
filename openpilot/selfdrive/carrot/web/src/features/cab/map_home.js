@@ -2,6 +2,7 @@
 import * as T from 'three';
 import {createOsmWorld,outdoorColors,roadStrip} from '../drive/contents/vision/hud/osm_world.js';
 import {routeAhead} from './route.js';
+import {displayX} from '../cockpit/spacing.js';
 
 const rgb=color=>new T.Color(color).toArray();
 const DAY={sky:'#dce8ee',ground:'#e6ebee',field:'#dfe7d6',green:'#c9dfc6',water:'#9cc3dc',plaza:'#dfe5e9',curb:'#b9c7d0',road:'#ffffff',rail:'#c9c2ba',wall:'#e6ecf0',roof:'#ffffff'};
@@ -17,6 +18,7 @@ export function mapCamera(width,height,{zoom=1,speed=0,yaw=0}={}){
   return {position:[-range*Math.cos(pitch)*Math.cos(yaw),range*Math.cos(pitch)*Math.sin(yaw),range*Math.sin(pitch)],fov:portrait?52:38,range};
 }
 
+const SCALE=1.45,EGO_SCALE=1.65; // on the map, larger than life
 const BODY={car:[4.6,1.9,1.45],van:[5.1,2,2],truck:[8.2,2.5,3],bus:[10.5,2.55,3.1],motorcycle:[2.1,.75,1.35],bicycle:[1.8,.6,1.3],person:[.6,.6,1.7]};
 export function vehicleBody(kind){return BODY[kind]?kind:'car';}
 
@@ -72,7 +74,7 @@ export function createMapHome(doc,target,{coast=null,rendererFactory=options=>ne
       if(!Number.isFinite(o.x)||!Number.isFinite(o.y)||o.kind==='traffic light')continue;
       const kind=vehicleBody(o.kind),id=String(o.id);seen.add(id);
       let n=nodes.get(id);
-      const x=o.x+(o.x>=0?BODY[kind][0]/2+2.3:2.3-BODY[kind][0]/2),heading=Number.isFinite(o.heading)?o.heading:0;
+      const x=displayX(o.x,kind,{ego:EGO_SCALE,other:SCALE}),heading=Number.isFinite(o.heading)?o.heading:0;
       if(!n){n=node();n.position.set(x,o.y,0);n.rotation.z=heading;nodes.set(id,n);traffic.add(n);}
       const k=1-Math.exp(-dt/.16);
       if(Math.hypot(n.position.x-x,n.position.y-o.y)>8)n.position.set(x,o.y,0);
@@ -80,7 +82,7 @@ export function createMapHome(doc,target,{coast=null,rendererFactory=options=>ne
       n.rotation.z+=Math.atan2(Math.sin(heading-n.rotation.z),Math.cos(heading-n.rotation.z))*k;
       dress(n,kind,id===lead?paints.lead:['motorcycle','bicycle','person'].includes(kind)?paints.soft:night?paints.night:paints.day,false);
       // Slightly larger than life, a car would be a few pixels from up here
-      n.scale.setScalar(1.45);
+      n.scale.setScalar(SCALE);
     }
     for(const [id,n] of nodes)if(!seen.has(id)&&id!=='ego'){traffic.remove(n);nodes.delete(id);if(pool.length<24)pool.push(n);}
   }
@@ -141,7 +143,7 @@ export function createMapHome(doc,target,{coast=null,rendererFactory=options=>ne
       camera.fov=eased.fov;camera.aspect=width/height;camera.position.set(...eased.position);camera.up.set(0,0,1);camera.lookAt(0,0,0);
       camera.setViewOffset(width,height,(.5-place.x)*width,(.5-place.y)*height,width,height);camera.updateProjectionMatrix();camera.updateMatrixWorld();
       if(!nodes.has('ego')){const n=node();nodes.set('ego',n);traffic.add(n);}
-      const ego=nodes.get('ego');dress(ego,'car',paints.ego,brake);ego.scale.setScalar(1.65);
+      const ego=nodes.get('ego');dress(ego,'car',paints.ego,brake);ego.scale.setScalar(EGO_SCALE);
       vehicles(tracks,dt,{night,lead});
       traffic.visible=ready;
       if(ready){ribbon(now);world.scene.updateMatrixWorld();names(now,width,height,{...keep,...place});}

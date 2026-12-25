@@ -5,6 +5,7 @@ import {createParkedStudio} from '../../../../cockpit/parked_studio.js';
 import {createClusterBody} from '../../../../cockpit/cluster_body.js';
 import {parkingObservation, parkingDistanceText, parkingWheelTicks} from './parking_environment.js';
 import {createEgoVehicle3D} from '../../../../cockpit/ego_vehicle_3d.js';
+import {displayX} from '../../../../cockpit/spacing.js';
 import {createRoadLibrary} from './road_model_library.js';
 import {displayHeading,metricSize,roadModelKind,roadModelLod} from './road_model_selection.js';
 import {createGpuSceneReceiver} from './gpu_scene_receiver.js';
@@ -402,7 +403,8 @@ export function createDrivingScene3D(doc,target,{onChange=()=>{},scenery=null,lo
         const fallback=['sedan','suv','mpv','pickup'].includes(modelKind)?'car':modelKind==='cone'?'traffic cone':(modelKind||o.kind);
         if(node&&node.userData.poolKind!==fallback)changeKind(node,fallback);
         if(!node){node=acquire(fallback);objectNodes.set(key,node);}
-        node.position.set(o.x,o.y,0);node.rotation.z=displayHeading(o);appearance(node,o.state==='predicted');
+        const shownX=view?.parking?o.x:displayX(o.x,o.kind,{ego:skin?.scale?.[0]||1});
+        node.position.set(shownX,o.y,0);node.rotation.z=displayHeading(o);appearance(node,o.state==='predicted');
         if(modelKind)library.ensure();
         const level=roadModelLod(Math.hypot(o.x,o.y),quality==='low',node.userData.roadLod);
         const asset=modelKind&&library.get(modelKind,level);
@@ -427,7 +429,7 @@ export function createDrivingScene3D(doc,target,{onChange=()=>{},scenery=null,lo
         }
         if(o.state!=='predicted'&&['car','truck','bus','motorcycle','bicycle','person'].includes(o.kind)){
           const long=o.kind==='truck'||o.kind==='bus',narrow=['bicycle','motorcycle','person'].includes(o.kind);
-          placeShadow(shadowCount++,o.x,o.y,node.rotation.z,long?8:narrow?1.6:4.9,long?2.9:narrow?.85:2.2);
+          placeShadow(shadowCount++,shownX,o.y,node.rotation.z,long?8:narrow?1.6:4.9,long?2.9:narrow?.85:2.2);
         }
       }
       shadow.count=shadowCount;shadow.instanceMatrix.needsUpdate=true;
