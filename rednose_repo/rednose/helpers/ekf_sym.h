@@ -58,6 +58,7 @@ public:
   void normalize_slice(int slice_start, int slice_end_ex);
   void set_global(std::string global_var, double val);
   void reset_rewind();
+  void hold_fast_forward(bool hold);
 
   void predict(double t);
   std::optional<Estimate> predict_and_update_batch(double t, int kind, std::vector<Eigen::Map<Eigen::VectorXd>> z,
@@ -67,6 +68,7 @@ public:
 
 private:
   std::deque<Observation> rewind(double t);
+  void fast_forward(std::deque<Observation>& rewound);
   void checkpoint(Observation& obs);
 
   Estimate predict_and_update_batch(Observation& obs, bool augment);
@@ -104,6 +106,10 @@ private:
   std::deque<double> rewind_t;
   std::deque<std::pair<Eigen::VectorXd, MatrixXdr>> rewind_states;
   std::deque<Observation> rewind_obscache;
+
+  // observations taken back for one that came late, while another late one of the same time follows
+  bool hold = false;
+  std::deque<Observation> held;
 
   Eigen::VectorXd augment_times;
 

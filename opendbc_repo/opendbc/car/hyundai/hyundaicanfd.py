@@ -1163,7 +1163,19 @@ def alt_cruise_buttons(packer, CP, CAN, buttons, cruise_btns_msg, cnt):
   bus = CAN.ECAN if CP.flags & HyundaiFlags.CANFD_HDA2 else CAN.CAM
   return packer.make_can_msg("CRUISE_BUTTONS_ALT", bus, cruise_btns_msg)
 
+_native = None
+
+
 def hkg_can_fd_checksum(address: int, sig, d: bytearray) -> int:
+  global _native
+  if _native is None:
+    from opendbc.can import native as _native  # imported late, the DBC loader imports this module
+  if _native.hkg_can_fd_checksum is not None:
+    return _native.hkg_can_fd_checksum(address, sig, d)
+  return _hkg_can_fd_checksum_python(address, sig, d)
+
+
+def _hkg_can_fd_checksum_python(address: int, sig, d: bytearray) -> int:
   crc = 0
   for i in range(2, len(d)):
     crc = ((crc << 8) ^ CRC16_XMODEM[(crc >> 8) ^ d[i]]) & 0xFFFF

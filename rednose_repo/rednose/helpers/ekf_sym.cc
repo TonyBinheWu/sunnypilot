@@ -86,12 +86,18 @@ std::optional<Estimate> EKFSym::predict_and_update_batch(double t, int kind, std
   // TODO handle rewinding at this level
 
   std::deque<Observation> rewound;
+  if (!this->held.empty() && t != this->filter_time) {
+    // not the pair that was announced: catch up first
+    this->fast_forward(this->held);
+  }
   if (!std::isnan(this->filter_time) && t < this->filter_time) {
     if (this->rewind_t.empty() || t < this->rewind_t.front() || t < this->rewind_t.back() - this->max_rewind_age) {
       LOGD("observation too old at %f with filter at %f, ignoring!", t, this->filter_time);
       return std::nullopt;
     }
     rewound = this->rewind(t);
+  } else if (!this->held.empty()) {
+    rewound.swap(this->held);
   }
 
   Observation obs;
@@ -108,15 +114,31 @@ std::optional<Estimate> EKFSym::predict_and_update_batch(double t, int kind, std
   std::optional<Estimate> res = std::make_optional(this->predict_and_update_batch(obs, augment));
 
   // optional fast forward
-  while (!rewound.empty()) {
-    this->predict_and_update_batch(rewound.front(), false);
-    rewound.pop_front();
+  if (this->hold) {
+    this->held.swap(rewound);
+  } else {
+    this->fast_forward(rewound);
   }
 
   return res;
 }
 
+void EKFSym::fast_forward(std::deque<Observation>& rewound) {
+  while (!rewound.empty()) {
+    Observation obs = std::move(rewound.front());
+    rewound.pop_front();
+    this->predict_and_update_batch(obs, false);
+  }
+}
+
+void EKFSym::hold_fast_forward(bool hold) {
+  // Two late observations of the same time need only one way back and forward again. Hold it before the first, release it before the second.
+  this->hold = hold;
+}
+
 void EKFSym::reset_rewind() {
+  this->hold = false;
+  this->held.clear();
   this->rewind_obscache.clear();
   this->rewind_t.clear();
   this->rewind_states.clear();

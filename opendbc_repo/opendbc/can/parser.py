@@ -93,14 +93,16 @@ class MessageState:
       self.vals[i] = v
       self.all_vals[i].append(v)
 
-    self.timestamps.append(nanos)
+    self.received(nanos)
+    return True
 
+  def received(self, nanos: int) -> None:
+    self.timestamps.append(nanos)
     if self.frequency < 1e-5 and len(self.timestamps) >= 3:
       dt = (self.timestamps[-1] - self.timestamps[0]) * 1e-9
       if (dt > 1.0 or (self.timestamps.maxlen is not None and len(self.timestamps) >= self.timestamps.maxlen)) and dt != 0:
         self.frequency = min(len(self.timestamps) / dt, 100.0)
         self.timeout_threshold = (1_000_000_000 / self.frequency) * 10
-    return True
 
   def update_counter(self, cur_count: int, cnt_size: int) -> bool:
     if ((self.counter + 1) & ((1 << cnt_size) - 1)) != cur_count:
@@ -148,6 +150,7 @@ class CANParser:
     self.dat: dict[int, bytes] = {}
     self.addresses: set[int] = set()
     self.message_states: dict[int, MessageState] = {}
+    self.decoders: dict[int, object] = {}  # signal layouts of the compiled module
     self.seen_addresses: set[int] = set()
     self.controls_ready = False
     self._updated_lists: list[list[float]] = []
@@ -217,12 +220,11 @@ class CANParser:
   def can_valid(self) -> bool:
     valid = True
     counters_valid = True
-    bus_timeout = self.bus_timeout
     for state in self.message_states.values():
       if state.counter_fail >= MAX_BAD_COUNTER:
         counters_valid = False
         state.rate_limited_log(self._last_update_nanos, f"counter invalid, {state.counter_fail=} {MAX_BAD_COUNTER=}")
-      if not state.valid(self._last_update_nanos, bus_timeout):
+      if not state.valid(self._last_update_nanos, False):
         valid = False
         state.rate_limited_log(self._last_update_nanos, "not valid (timeout or missing)")
 
@@ -230,9 +232,21 @@ class CANParser:
     self.can_invalid_cnt = 0 if valid else min(self.can_invalid_cnt + 1, CAN_INVALID_CNT)
     return self.can_invalid_cnt < CAN_INVALID_CNT and counters_valid
 
+  def store(self, address: int, state: MessageState) -> None:
+    vl_addr = self.vl[address]
+    vl_all_addr = self.vl_all[address]
+    ts_addr = self.ts_nanos[address]
+    for i, sig in enumerate(state.signals):
+      vl_addr[sig.name] = state.vals[i]
+      vl_all_addr[sig.name] = state.all_vals[i]
+      ts_addr[sig.name] = state.timestamps[-1]
+
   def update(self, strings, sendcan: bool = False):
     if strings and not isinstance(strings[0], list | tuple):
       strings = [strings]
+
+    if native.update is not None:
+      return native.update(self, strings)
 
     # Only lists populated by the previous update need clearing. Retain their
     # identity: vl_all aliases and consumers holding a list see the same clear.
@@ -260,14 +274,7 @@ class CANParser:
           updated_addrs.add(address)
           self.dat[address] = bytes(dat)
 
-          vl_addr = self.vl[address]
-          vl_all_addr = self.vl_all[address]
-          ts_addr = self.ts_nanos[address]
-
-          for i, sig in enumerate(state.signals):
-            vl_addr[sig.name] = state.vals[i]
-            vl_all_addr[sig.name] = state.all_vals[i]
-            ts_addr[sig.name] = state.timestamps[-1]
+          self.store(address, state)
 
       if not bus_empty:
         self.last_nonempty_nanos = t

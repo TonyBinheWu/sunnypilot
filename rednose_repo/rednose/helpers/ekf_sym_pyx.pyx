@@ -62,6 +62,7 @@ cdef extern from "rednose/helpers/ekf_sym.h" namespace "EKFS":
     double get_filter_time()
     void set_global(string name, double val)
     void reset_rewind()
+    void hold_fast_forward(bool hold)
 
     void predict(double t)
     optional[Estimate] predict_and_update_batch(double t, int kind, vector[MapVectorXd] z, vector[MapMatrixXdr] z,
@@ -137,6 +138,9 @@ cdef class EKF_sym_pyx:
 
   def reset_rewind(self):
     self.ekf.reset_rewind()
+
+  def hold_fast_forward(self, bool hold):
+    self.ekf.hold_fast_forward(hold)
 
   def predict(self, double t):
     self.ekf.predict(t)
