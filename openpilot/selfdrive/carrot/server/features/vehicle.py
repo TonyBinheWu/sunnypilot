@@ -96,7 +96,7 @@ async def api_harness(request):
 
 
 async def apply_change(request, write):
-  """A same-origin JSON body, written only while parked."""
+  """A same-origin JSON body, written only with the ignition off. write may ask its guard to accept a stopped car in P as well."""
   from ..services import params
   from ..services.param_changes import append_param_change
   origin = request.headers.get('Origin')
@@ -112,7 +112,7 @@ async def apply_change(request, write):
     if not params.HAS_PARAMS or params.Params is None:
       raise SetupError('params_unavailable')
     changed = await asyncio.to_thread(
-      write, params.Params(), body, lambda: _reconfigure_guard(request.app, offroad_only=True),
+      write, params.Params(), body, lambda offroad_only=True: _reconfigure_guard(request.app, offroad_only=offroad_only),
       lambda key, before, after: append_param_change(key, before, after, source='web_ui', engaged=False))
     return web.json_response({'ok': True, 'changed': changed})
   except SetupError as exc:

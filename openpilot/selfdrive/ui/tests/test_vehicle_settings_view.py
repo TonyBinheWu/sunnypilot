@@ -36,10 +36,33 @@ def test_order_and_actions(cars):
   assert '' not in [row[0] for row in cars.view.choices()]
 
 
-def test_nothing_is_written_while_the_car_is_on(cars):
+@pytest.mark.parametrize('reason', ['park_required', 'moving', 'controls_active', 'vehicle_unavailable', None])
+def test_nothing_is_written_while_driving(cars, monkeypatch, reason):
+  def service():
+    if reason is None:
+      raise RuntimeError
+    return SimpleNamespace(status=lambda: {'reason': reason})
+  monkeypatch.setattr(view, 'get_service', service)
   cars.params.parked = False
+  assert cars.view.hint() == view.tr("Shift to P and disengage first")
+  cars.view.choose('')
+  assert cars.calls == [] and cars.view.hint() == view.tr("Shift to P and disengage first")
   cars.view.choose('c')
   assert cars.calls == [] and cars.view.hint() == view.tr("Turn the car off first")
+
+
+def test_in_p_the_present_car_can_be_saved_but_no_other_loaded(cars, monkeypatch):
+  state = {'reason': ''}
+  monkeypatch.setattr(view, 'get_service', lambda: SimpleNamespace(status=lambda: state))
+  cars.params.parked = False
+  assert cars.view.can_save() and cars.view.hint() == view.tr(view.IN_P)
+  cars.view.choose('c')
+  assert cars.calls == []
+  cars.view.choose('')
+  assert cars.calls == [('save', {'name': 'KIA EV6'})]
+  state['reason'] = 'park_required'  # out of P since the screen was drawn
+  cars.view.choose('')
+  assert len(cars.calls) == 1
 
 
 def test_a_refused_change_is_explained(cars, monkeypatch):

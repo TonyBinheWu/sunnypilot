@@ -115,20 +115,30 @@ export function installConsole(page, { navigate, toggleTheme }) {
   function profiles() {
     const value = state.profiles;
     if (!value) return null;
-    const locked = !parked() || state.busy, rows = vehicleProfiles(value);
+    const locked = !value.manage || state.busy, rows = vehicleProfiles(value);
     const row = item => h("div", { class: "tc-row" },
       h("span", item.new ? { "data-tone": "warn" } : {}, item.name, h("small", {}, item.new ? t("profileNew") : [item.model, item.active ? null : item.date ? item.date.toLocaleDateString() : t("profileNever")].filter(Boolean).join(" · "))),
       h("span", { class: "tc-row__actions" }, item.active && !item.new ? h("strong", { class: "tc-value", "data-tone": "good" }, t("profileActive")) : null,
-        item.active ? null : action(t("profileUse"), () => void changeProfile("load", item, t("confirmProfileUse", { name: item.name })), { disabled: locked }),
+        item.active ? null : action(t("profileUse"), () => void changeProfile("load", item, t("confirmProfileUse", { name: item.name })), { disabled: !parked() || state.busy }),
         action(t(item.new ? "profileKeep" : "profileRename"), () => void nameProfile(item), { disabled: locked, primary: item.new }),
         action(t("profileRemove"), () => void changeProfile("remove", item, t("confirmProfileRemove", { name: item.name })), { disabled: locked })));
     const save = value.present && !value.present.saved && value.vehicles.length < value.limit;
     return card(h("h3", {}, t("profiles")), note(t("profilesHelp")),
+      !value.manage ? note(t("profilePark"), "warn") : !parked() && rows.some(item => !item.active) ? note(t("profileUseOff")) : null,
       rows.length ? h("div", { class: "tc-row" }, h("span", {}, t("profilesAuto")), segments(t("profilesAuto"), [[true, t("profileOn")], [false, t("profileOff")]], value.auto,
         on => void sendProfile({ action: "auto", on }), locked)) : note(t("profileNone")),
       ...rows.map(row), save ? h("div", { class: "tc-row" }, h("span", {}, value.present.platform.replaceAll("_", " ")),
         action(t("profileSave"), () => void nameProfile(null), { primary: true, disabled: locked })) : null,
       !value.present && !rows.length ? note(t("profileDrive")) : null);
+  }
+
+  function language() {
+    const options = window.CarrotDeviceLanguageOptions || [], current = String(state.values.LanguageSetting || "").replace(/^main_/, "");
+    if (!current || !options.length) return null;
+    const select = h("select", { class: "tc-search", "aria-label": t("language"), disabled: state.busy, onchange: () => void saveLanguage(select.value) },
+      ...options.map(({ code, name }) => h("option", { value: code, selected: code.replace(/^main_/, "") === current }, name)));
+    return card(h("h3", {}, t("language")), select, note(t("languageHelp")),
+      state.newLanguage && h("div", { class: "tc-row" }, h("span", {}, t("languageRestart")), restartButton()));
   }
 
   /* ---- sections ---- */
@@ -140,19 +150,20 @@ export function installConsole(page, { navigate, toggleTheme }) {
       const choose = (key, name) => (value, label) => void saveHarness(key, value, t(name), label);
       const picker = window.openCarPickerFlow && h("button", { class: "tc-button", onclick: () => window.openCarPickerFlow() }, t("change"));
       return [
-        parkedNote(),
         card(h("div", { class: "tc-row" }, h("span", {}, t("vehicle"), h("small", {}, identity() || t("noCar"))), picker),
           known && fact(t("features"), t(FULL_BRANDS.includes(v.brand) ? "full" : "basic")),
           known && v.brand === "hyundai" && fact(t("platform"), v.canfd ? (v.hda2 ? "HDA2" : "HDA1") : t("classic")),
           known && fact(t("longitudinal"), v.longitudinal === "openpilot" ? "openpilot" : t("stock")),
           fact(t("harness"), t("harness_" + v.harness), { ok: "good", mismatch: "bad" }[v.harness])),
         profiles(),
+        language(),
         ...(known && !v.canfd ? [] : [
+          parkedNote(),
           card(h("h3", {}, t("connector")), segments(t("connector"), [2, 0, 1].map(id => [id, t("hda_" + id)]), v.settings.CanfdHDA2,
             choose("CanfdHDA2", "connector"), !parked() || state.busy), note(t("connectorHelp"))),
           card(h("h3", {}, t("scc")), segments(t("scc"), harnessChoices(v.settings.HyundaiCameraSCC).map(id => [id, t("scc_" + id)]), v.settings.HyundaiCameraSCC,
             choose("HyundaiCameraSCC", "scc"), !parked() || state.busy), note(t("sccHelp"))),
-        ]),
+        ].filter(Boolean)),
       ];
     },
     model() {
@@ -367,7 +378,16 @@ export function installConsole(page, { navigate, toggleTheme }) {
   }
   const sendProfile = body => guarded(async () => {
     try { await request("/api/vehicle/settings", { body }); toast(t("saved"), "success"); }
-    catch { toast(t("profileFailed"), "error"); }
+    catch (error) { toast(t(error.message === "already_saved" ? "profileSaved" : body.action === "load" ? "profileFailed" : "profilePark"), "error"); }
+    await loadVehicle();
+  });
+  const saveLanguage = code => guarded(async () => {
+    try {
+      await request("/api/param_set", { body: { name: "LanguageSetting", value: code } });
+      state.newLanguage = true;
+      window.setWebLanguage?.(code);  // the page itself knows fewer languages and then keeps its own
+      toast(t("saved"), "success");
+    } catch { toast(t("saveFailed"), "error"); }
     await loadVehicle();
   });
   async function changeProfile(name, item, question) {
@@ -473,7 +493,7 @@ export function installConsole(page, { navigate, toggleTheme }) {
   async function loadVehicle() {
     const version = generation, signal = controller?.signal;
     const [vehicle, profiles, params] = await Promise.all([quiet("/api/vehicle/summary", signal), quiet("/api/vehicle/settings", signal),
-      quiet("/api/params_bulk?names=CarName,CarSelected3,GitBranch,GitCommit,GitCommitDate,Version,DeviceType,MaxTimeOffroadMin", signal)]);
+      quiet("/api/params_bulk?names=CarName,CarSelected3,GitBranch,GitCommit,GitCommitDate,Version,DeviceType,MaxTimeOffroadMin,LanguageSetting", signal)]);
     if (version !== generation) return;
     state.vehicle = vehicle;
     state.profiles = profiles;
@@ -563,12 +583,12 @@ export function installConsole(page, { navigate, toggleTheme }) {
       maps: [state.maps, state.country, window.getWebSettingByKey?.("vision_osm_world")], screen: [state.values?.DeviceType], software: [v, state.values, state.git, state.updating], diagnostics: [state.info, state.resources, state.checks], advanced: [v?.offroad, v?.brand, state.steering, state.draft, state.bandDraft, state.bandRow] }[section];
     if (!changed("pane", [section, state.busy, document.documentElement.lang, window.LANG, inputs]) && !force) return;
     // Polling must not take the focus, search text or scroll position away.
-    const focus = body.contains(document.activeElement) ? [...body.querySelectorAll("button,a,input,summary")].indexOf(document.activeElement) : -1;
+    const focus = body.contains(document.activeElement) ? [...body.querySelectorAll("button,a,input,select,summary")].indexOf(document.activeElement) : -1;
     const list = body.querySelector(".tc-models")?.scrollTop, opened = [...body.querySelectorAll("details")].map(item => item.open);
     body.replaceChildren(...draw[section]().filter(Boolean));
     body.querySelectorAll("details").forEach((item, i) => { item.open = Boolean(opened[i]); });
     if (list && body.querySelector(".tc-models")) body.querySelector(".tc-models").scrollTop = list;
-    if (focus >= 0) body.querySelectorAll("button,a,input,summary")[focus]?.focus({ preventScroll: true });
+    if (focus >= 0) body.querySelectorAll("button,a,input,select,summary")[focus]?.focus({ preventScroll: true });
   }
   function refresh() {
     for (const [name, button] of buttons) button.label.textContent = t(name);

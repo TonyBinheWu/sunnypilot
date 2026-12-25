@@ -134,10 +134,11 @@ test('the page has every part its script uses, five entries, and what the Androi
 
 test('the vehicle sheet names the car in use, offers what is possible and never while driving',()=>{
   const car=(id,extra={})=>({id,name:'Car '+id,platform:'KIA_EV6',new:false,used:id==='b'?9e8:0,...extra});
-  const value={auto:true,active:'a',limit:12,offroad:true,present:{platform:'TOYOTA_RAV4_TSS2',saved:false},vehicles:[car('c'),car('b'),car('a')]};
+  const value={auto:true,active:'a',limit:12,offroad:true,manage:true,present:{platform:'TOYOTA_RAV4_TSS2',saved:false},vehicles:[car('c'),car('b'),car('a')]};
   const v=vehicleView(value);
   assert.deepEqual(v.rows.map(r=>r.id),['a','b','c']);assert.equal(v.label,'Car a');assert.equal(v.save,'TOYOTA RAV4 TSS2');assert.equal(v.locked,false);assert.equal(v.attention,false);
-  assert.equal(vehicleView({...value,offroad:false}).locked,true);assert.match(vehicleView({...value,offroad:false}).note,/熄火/);
+  const inP=vehicleView({...value,offroad:false});assert.equal(inP.locked,false);assert.equal(inP.loadLocked,true);assert.match(inP.note,/套用.*熄火/);
+  const driving=vehicleView({...value,offroad:false,manage:false});assert.equal(driving.locked,true);assert.equal(driving.loadLocked,true);assert.match(driving.note,/P 檔/);
   assert.equal(vehicleView({...value,active:'c',vehicles:[car('c',{new:true})]}).attention,true);
   assert.equal(vehicleView({...value,limit:3}).save,null);
   const empty=vehicleView({...value,active:null,vehicles:[],present:null});assert.equal(empty.label,'');assert.match(empty.note,/發動/);

@@ -3,12 +3,14 @@ import os
 import time
 
 from openpilot.common import vehicle_settings as store
+from openpilot.common.forced_offroad import get_service
 from openpilot.system.ui.lib.multilang import tr, tr_noop
 
 TITLE = tr_noop("Vehicle settings")
 DESCRIPTION = tr_noop("Settings change by themselves when a saved car is recognized at the start of a drive. Names can be changed in Carrot Web.")
 SAVE = tr_noop("Save this car")
-PROBLEMS = {'park_required': tr_noop("Turn the car off first"), 'vehicle_unavailable': tr_noop("Turn the car on once so it is recognized"),
+IN_P = tr_noop("This car can be saved now. Turn the car off to use another one")
+PROBLEMS = {'park_required': tr_noop("Turn the car off first"), 'not_in_p': tr_noop("Shift to P and disengage first"), 'vehicle_unavailable': tr_noop("Turn the car on once so it is recognized"),
             'vehicle_limit': tr_noop("No more cars can be saved")}
 
 
@@ -23,6 +25,7 @@ class SavedVehicles:
     self.next_read = 0.
     self.value = {'auto': True, 'active': None, 'present': None, 'limit': store.MAX_VEHICLES, 'vehicles': []}
     self.problem = ''
+    self.next_gear, self.in_p = 0., False
 
   def refresh(self):
     if time.monotonic() >= self.next_read:
@@ -35,6 +38,19 @@ class SavedVehicles:
 
   def parked(self):
     return self.params.get_bool('IsOffroad') and not self.params.get_bool('IsOnroad')
+
+  def can_save(self):
+    """In P too. Settings of another car are only loaded with the ignition off, the running drive has read some already."""
+    if self.parked():
+      return True
+    if time.monotonic() >= self.next_gear:
+      self.next_gear = time.monotonic() + .25
+      try:
+        state = get_service().status()
+        self.in_p = not state['reason']
+      except Exception:  # noqa: BLE001 - without vehicle data nothing can be changed
+        self.in_p = False
+    return self.in_p
 
   def choices(self):
     """(id, name, second line), the one in use first. An empty id saves the present car."""
@@ -54,8 +70,9 @@ class SavedVehicles:
     if ident and ident == self.refresh()['active']:
       return
     try:
-      if not self.parked():
-        raise store.VehicleSettingsError('park_required')
+      self.next_gear = 0.  # as it is now, not as it was drawn
+      if not (self.parked() if ident else self.can_save()):
+        raise store.VehicleSettingsError('park_required' if ident else 'not_in_p')
       if ident:
         store.act(self.params, 'load', ident=ident)
       else:
@@ -70,7 +87,9 @@ class SavedVehicles:
       return self.problem
     if not self.choices():
       return tr(PROBLEMS['vehicle_unavailable'])
-    return tr(DESCRIPTION) if self.parked() else tr(PROBLEMS['park_required'])
+    if self.parked():
+      return tr(DESCRIPTION)
+    return tr(PROBLEMS['not_in_p'] if not self.can_save() else IN_P if self.choices()[-1][0] == '' else PROBLEMS['park_required'])
 
 
 def vehicle_settings_item(params):
@@ -95,7 +114,7 @@ def vehicle_settings_item(params):
     dialog = MultiOptionDialog(tr(TITLE), list(options), cars.active_name(), callback=done)
     gui_app.push_widget(dialog)
 
-  item = button_item(lambda: tr(TITLE), lambda: tr("SELECT"), cars.hint, callback=choose, enabled=lambda: cars.parked() and bool(cars.choices()))
+  item = button_item(lambda: tr(TITLE), lambda: tr("SELECT"), cars.hint, callback=choose, enabled=lambda: cars.can_save() and bool(cars.choices()))
   item.action_item.set_value(cars.active_name)
   return item
 

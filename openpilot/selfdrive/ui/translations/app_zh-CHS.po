@@ -2312,3 +2312,9 @@ msgstr "已应用这辆车的设置"
 #: openpilot/selfdrive/ui/widgets/vehicle_settings.py
 msgid "More"
 msgstr "更多"
+
+msgid "This car can be saved now. Turn the car off to use another one"
+msgstr "现在可以保存这辆车，应用另一辆车需要熄火"
+
+msgid "Shift to P and disengage first"
+msgstr "请先挂入 P 挡并解除辅助驾驶"
