@@ -470,7 +470,7 @@ def test_native_dynamic_mode_reads_observations_and_clears_stale_packet(monkeypa
   for i in range(6):
     row = tracker.update([('car', 20.0, -2 + i * 0.7)], 9 + i * 0.2, (0, 0))[0]
   assert row[3] is not None
-  monkeypatch.setattr(scene_objects, 'read_scene', lambda stamp, **_: ((row,), (), (), (), stamp) if stamp < 10.5 else ((), (), (), (), None))
+  monkeypatch.setattr(scene_objects, 'read_scene', lambda stamp, **_: ((row,), (), (), (), stamp, ('road',)) if stamp < 10.5 else ((), (), (), (), None, ()))
   from openpilot.selfdrive.ui.onroad.scene_depth import Surface
   occupancy = Obj(read_surface=lambda stamp: Surface(cells=((21., -3., 1.),), expires=10.5) if stamp < 10.5 else Surface())
   monkeypatch.setitem(sys.modules, 'openpilot.selfdrive.ui.onroad.scene_occupancy', occupancy)

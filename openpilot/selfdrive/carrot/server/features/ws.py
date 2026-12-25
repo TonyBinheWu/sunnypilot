@@ -123,6 +123,8 @@ def _scene_status(state):
   from openpilot.common.forced_offroad import fresh
   from openpilot.selfdrive.controls.radar_constants import RADAR_TO_CAMERA
   from openpilot.selfdrive.ui.driving_intent import SERVICES, CornerVehicles, RadarVehicles, corner_observations, driving_intent, parking_sectors
+  from opendbc.car.moving_contacts import turn_rate
+  from openpilot.selfdrive.ui.onroad.scene_hold import SceneHold
   from openpilot.selfdrive.ui.onroad.scene_objects import cockpit_classifications, signal_hint
   from openpilot.selfdrive.ui.onroad.scene_radar_classes import RadarClasses
   from openpilot.selfdrive.ui.scc_lead_monitor import SccLeadMonitor
@@ -143,7 +145,8 @@ def _scene_status(state):
   if display['navigation']:
     label, distance = display['navigation']
     display['navigation'] = (translations.get(label) or label, distance)
-  rows, display['sceneTtlMs'], display['signalHeads'], display['signalTtlMs'], stamp = cockpit_classifications(now, with_stamp=True)
+  rows, display['sceneTtlMs'], display['signalHeads'], display['signalTtlMs'], stamp, lenses = cockpit_classifications(
+    now, with_stamp=True, with_lenses=True)
   display['signalHint'], display['signalHintTtlMs'] = signal_hint(sm, now)
   if 'radar_classes' not in state:
     state['radar_classes'] = RadarClasses()
@@ -177,6 +180,16 @@ def _scene_status(state):
       expires = min(expires, tracks.cornerScanMonoTime / 1e9 + .5)
     display['cornerTtlMs'] = max(0, round((expires - now) * 1000))
   if car is not None:
+    # A picture is examined every one to two seconds only. Move its objects on until the next one.
+    measured = [(d + RADAR_TO_CAMERA, y) for _, d, y, _ in gather((), radar, standing, display['corners'], car)]
+    if radar is not None:
+      measured += [(lead.dRel + RADAR_TO_CAMERA, -lead.yRel) for lead in (radar.leadOne, radar.leadTwo, *radar.leadsCenter)
+                   if lead.status and lead.radar and lead.radarTrackId not in standing]
+    display['sceneObjects'] = list(state.setdefault('scene_hold', SceneHold()).update(
+      display['sceneObjects'], stamp, lenses, car.vEgo, turn_rate(car.vEgo, car.steeringAngleDeg), now,
+      measured + [(row[1], row[2]) for row in display['radarSceneObjects']]))
+    if display['sceneObjects']:
+      display['sceneTtlMs'] = max(display['sceneTtlMs'], 450)
     handover = state.setdefault('handover', SideHandover())
     seen = gather((*display['sceneObjects'], *display['radarSceneObjects']), radar, standing, display['corners'], car)
     beside = handover.update(seen, car.vEgo, (car.leftBlindspot, car.rightBlindspot), now, front_corners=handover.front_corners(tracks, now))

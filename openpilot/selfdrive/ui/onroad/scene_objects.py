@@ -231,7 +231,7 @@ def signal_hint(sm, now, started_frame=None):
   return (horizontal, color, {'red': 1/6, 'green': 5/6}.get(color, .5)), int(ttl*1000)
 
 
-def cockpit_classifications(now, *, with_stamp=False):
+def cockpit_classifications(now, *, with_stamp=False, with_lenses=False):
   """Return the same exposure as the C4 chase view, with its remaining lifetime."""
   try:
     with PACKET.open('rb') as file:
@@ -256,18 +256,23 @@ def cockpit_classifications(now, *, with_stamp=False):
       apply_results(packet, now, boot)
       age = max(now - packet['eof'] * 1e-9, boot - packet['bootEof'] * 1e-9)
       result = display_objects(packet, now, boot), max(0, int((.65 - age) * 1000)), lights, max(0, light_ttl)
-      return (*result, packet['eof'] * 1e-9) if with_stamp else result
+      result = (*result, packet['eof'] * 1e-9) if with_stamp else result
+      return (*result, tuple(packet.get('sources', ()))) if with_lenses else result
     result = [], 0, lights, max(0, light_ttl)
-    return (*result, None) if with_stamp else result
+    result = (*result, None) if with_stamp else result
+    return (*result, ()) if with_lenses else result
   except (OSError, ValueError, TypeError, KeyError, IndexError, AttributeError):
     pass
-  return ([], 0, [], 0, None) if with_stamp else ([], 0, [], 0)
+  result = ([], 0, [], 0, None) if with_stamp else ([], 0, [], 0)
+  return (*result, ()) if with_lenses else result
 
 
-def read_scene(now, *, positions_only=False, include_signals=False, with_stamp=False, surface=None):
+def read_scene(now, *, positions_only=False, include_signals=False, with_stamp=False, with_lenses=False, surface=None):
   empty = ((), (), (), ()) if include_signals else ((), (), ())
   if with_stamp:
     empty = (*empty, None)
+  if with_lenses:
+    empty = (*empty, ())
   try:
     with PACKET.open('rb') as f:
       packet = json.loads(f.read(32768))
@@ -280,7 +285,8 @@ def read_scene(now, *, positions_only=False, include_signals=False, with_stamp=F
     packet = visible_packet(packet, now, boot)
     if not fresh_packet(packet, now, boot):
       if include_signals:
-        return ((), (), (), signals, None) if with_stamp else ((), (), (), signals)
+        nothing = ((), (), (), signals, None) if with_stamp else ((), (), (), signals)
+        return (*nothing, ()) if with_lenses else nothing
       return empty
     if not positions_only:
       apply_results(packet, now, boot)
@@ -292,7 +298,8 @@ def read_scene(now, *, positions_only=False, include_signals=False, with_stamp=F
     scene = (tuple(objects), arms, () if positions_only else unplaced)
     if include_signals:
       scene = (*scene, signals)
-    return (*scene, packet['eof'] * 1e-9) if with_stamp else scene
+    scene = (*scene, packet['eof'] * 1e-9) if with_stamp else scene
+    return (*scene, tuple(packet.get('sources', ()))) if with_lenses else scene
   except (OSError, ValueError, TypeError, KeyError, IndexError, AttributeError):
     return empty
 

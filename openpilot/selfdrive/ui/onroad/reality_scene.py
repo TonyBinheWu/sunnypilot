@@ -8,10 +8,12 @@ import time
 from typing import NamedTuple
 
 from openpilot.selfdrive.carrot.server.config import CARROT_WEB_SETTINGS_PATH, WEB_DIR
+from opendbc.car.moving_contacts import turn_rate
 from openpilot.selfdrive.controls.radar_constants import RADAR_TO_CAMERA
 from opendbc.car.hyundai.rear_scan import SURROUND_X
 from openpilot.selfdrive.ui.driving_intent import CornerVehicles, RadarVehicles, corner_observations, driving_intent, parking_sectors
 from openpilot.selfdrive.ui.onroad.lane_change_path import LaneChangePath
+from openpilot.selfdrive.ui.onroad.scene_hold import SceneHold
 from openpilot.selfdrive.ui.onroad.scene_radar_classes import RadarClasses
 from openpilot.selfdrive.ui.onroad.scene_spacing import place
 from openpilot.selfdrive.ui.onroad.scene_road_paint import WHITE, YELLOW, LaneChangeMarkings, changing_lanes, current_paint, lane_change_paint, read_paint
@@ -441,6 +443,9 @@ class RealityScene:
     self.radar_vehicles = RadarVehicles()
     self.standing = frozenset()  # front radar targets beside the path that are no vehicles
     self.handover = SideHandover()
+    self.hold = SceneHold()
+    self.lenses = ()
+    self.named = ()  # the camera's objects as they are shown
     self.headings = Headings()
     self.framing = CompactFraming(self.COMPACT_SETBACK if compact_chase else 0.)
     self.backdrop = None  # the whole area under the instruments, if the road is only a part of it
@@ -530,8 +535,8 @@ class RealityScene:
       from openpilot.selfdrive.ui.onroad.scene_objects import read_scene, signal_hint
       from openpilot.selfdrive.ui.onroad.scene_occupancy import read_surface
       surface = read_surface(now)
-      self.objects, self.junction, self.unplaced, self.signals, self.scene_exposure = read_scene(
-        now, include_signals=True, with_stamp=True, surface=surface)
+      self.objects, self.junction, self.unplaced, self.signals, self.scene_exposure, self.lenses = read_scene(
+        now, include_signals=True, with_stamp=True, with_lenses=True, surface=surface)
       self.signal_hint, ttl = signal_hint(sm, now, state.started_frame)
       self.hint_until = now + ttl/1000
       surface = surface.display(now)
@@ -557,12 +562,20 @@ class RealityScene:
       from openpilot.system.ui.lib.application import gui_app
       self.vehicle_texture = gui_app.texture("vehicle_models/road_vehicles.png")
     self.ego_art = EGO_ART.get(getattr(getattr(state, "CP", None), "carFingerprint", ""), 0)
-    objects = self.objects
+    objects, linked = self.objects, ()
     class_keys = ()
     if close_view:
-      unbound, linked = self.radar_classes.resolve(sm, objects, self.scene_exposure, now, valid=car_ok)
-      objects = tuple(unbound) + tuple((*row[:5], row[6]) for row in linked)
+      objects, linked = self.radar_classes.resolve(sm, objects, self.scene_exposure, now, valid=car_ok)
       class_keys = tuple((row[0], row[4]) for row in linked)
+    if car_ok and not model_only:
+      car = sm["carState"]
+      seen = [(d + RADAR_TO_CAMERA, y) for d, y in (*vehicle_points(None, sm["radarState"] if radar_ok else None, self.corners, measured_only=True,
+                                                                    standing=self.standing), *rear)] + [(row[1], row[2]) for row in linked]
+      objects = self.hold.update(objects, self.scene_exposure, self.lenses, car.vEgo, turn_rate(car.vEgo, car.steeringAngleDeg), now, seen)
+    elif not model_only:
+      self.hold.reset()
+    self.named = (*objects, *(row[:4] for row in linked))
+    objects = tuple(objects) + tuple((*row[:5], row[6]) for row in linked)
     if car_ok:
       car = sm["carState"]
       beside = self.handover.update(
@@ -578,7 +591,8 @@ class RealityScene:
     lift = 1.2 if self.light.inside else 4.  # below the ceiling of a tunnel
     guard = (lift, model_only, model_ok, radar_ok, car_ok, lamps, self.objects, class_keys, self.junction, self.cells,
              self.surface_points, self.surface_bands, self.signals, self.signal_hint, self.ego_art,
-             self.ego_scale, self.zoom, rect.x, rect.y, rect.width, rect.height, state.started_frame, len(rear), bool(self.corners), len(beside), len(self.standing), lane_codes, self.paint, detailed)
+             self.ego_scale, self.zoom, rect.x, rect.y, rect.width, rect.height, state.started_frame, len(rear), bool(self.corners),
+             len(beside), len(self.standing), lane_codes, self.paint, detailed)
     key = (sm.recv_frame["modelV2"] if model_ok else -1, sm.recv_frame["radarState"] if radar_ok else -1, rear, frame, setback)
     period = 1 / (12 if getattr(state, "device_scene_eco", False) else 20)
     if guard != self.geometry_guard or (key != self.key and now - self.last_geometry >= period):
@@ -627,18 +641,18 @@ class RealityScene:
         draw(rl.ffi.addressof(vertices, 0), len(vertices), color)
     if getattr(state, "device_scene_dim", False):
       rl.draw_rectangle_rec(area, tint(0x0B1815, alpha=66))
-    if not close_view and (model_only or self.objects or self.unplaced):
+    if not close_view and (model_only or self.named or self.unplaced):
       face_font = self.font or rl.get_font_default()
 
       def label(text, x, y, size, color):
         rl.draw_text_ex(face_font, text, rl.Vector2(x, y), size, 0, color)
 
-      if self.objects:
+      if self.named:
         from openpilot.system.ui.lib.text_measure import measure_text_cached
         font = max(10, int(rect.height * .025))
         occupied = []
         camera_z, camera_height = self.chase_camera(rect, self.rendered_setback)
-        for kind, z, x, *_ in sorted(self.objects, key=lambda obj: obj[1]):
+        for kind, z, x, *_ in sorted(self.named, key=lambda obj: obj[1]):
           if car_ok and (kind in TRAFFIC_STYLE or kind == 'person'):
             z = self.placed(z - RADAR_TO_CAMERA, kind)
           scale = 740 / (z - camera_z)
@@ -945,7 +959,8 @@ class RealityScene:
     ahead = 0.  # m our own car is drawn too far ahead, everything else in front of it moves along
     if car_ok:
       ahead = ego_z + EGO_DRAWN * size * length - RADAR_TO_CAMERA
-    known = [(kind, z - RADAR_TO_CAMERA, x, motion[0] if motion else None) for kind, z, x, *motion in objects if kind in TRAFFIC_STYLE or kind == 'person']
+    known = [(kind, z - RADAR_TO_CAMERA, x, motion[0] if motion else None) for kind, z, x, *motion in objects
+             if kind in TRAFFIC_STYLE or kind == 'person']
     known.extend(('car', z, x, None) for z, x in chain(vehicles, rear) if isfinite(x) and isfinite(z))
     actors = [(kind, self.placed(d, kind) if car_ok else d + RADAR_TO_CAMERA, x, heading, d) for kind, d, x, heading in known]
     actors = [row for row in actors if row[1] >= near_z]
