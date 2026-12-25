@@ -238,6 +238,10 @@ export function createRoadOverlayGeometryRenderer(options = {}) {
 
     const surface = globalThis.CarrotCockpitLiveOptions?.path ??
       (globalThis.CarrotWebSettingsState?.vision_rainbow_lane === true ? "rainbow" : "default");
+    // Without our own speed control the path has the faint color of "off". While we steer it has to be seen.
+    if (style?.isCruiseOff && globalThis.CarrotCockpitLiveOptions?.steering && overlayState?.carControl?.latActive === true) {
+      style = {...style, colorIndex: 13, paletteIndex: 3};
+    }
     drawPathRibbon(ribbon, style, canvasHeight, surface);
     if (Number.isFinite(pathData.laneChangeFrame)) {
       const {left, right} = ribbon;

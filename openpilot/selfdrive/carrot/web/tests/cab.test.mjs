@@ -7,6 +7,7 @@ import {distanceText,routeAhead,routeCoordinates,tripSummary,turnKind,TURN_WORDS
 import {createCabPreferences} from '../src/features/cab/preferences.js';
 import {createDeviceLink} from '../src/features/cab/device_link.js';
 import {createFramePoller} from '../src/features/cab/frames.js';
+import {createLiveCamera} from '../src/features/cab/live.js';
 import {vehicleView} from '../src/features/cab/vehicles.js';
 import {createMapHome,mapCamera,mapColors} from '../src/features/cab/map_home.js';
 import {WorldPose} from '../src/features/drive/contents/vision/hud/osm_world.js';
@@ -143,4 +144,23 @@ test('the vehicle sheet names the car in use, offers what is possible and never 
   assert.equal(vehicleView({...value,limit:3}).save,null);
   const empty=vehicleView({...value,active:null,vehicles:[],present:null});assert.equal(empty.label,'');assert.match(empty.note,/發動/);
   assert.equal(vehicleView(null).locked,true);
+});
+
+test('the live picture opens the drive page once, waits for permission, starts again after a refusal and ends with the panel',async()=>{
+  const calls=[],states=[],data={},timers=[];let clock=0,allowed=false,removed=0;
+  const style=()=>({}),w={showPage:p=>calls.push(p),dispatchEvent(){},Event:class{},CarrotVisionState:{active:false,environment:{carrotVisionEnabled:0}},
+    document:{documentElement:{hasAttribute:()=>true},body:{dataset:data},head:{append(){}},createElement:style},
+    CarrotVisionSyncAvailability:async()=>allowed,CarrotVisionStart:async o=>{calls.push(o);w.CarrotVisionState.active=true;},CarrotVisionStop:async()=>{calls.push('stop');w.CarrotVisionState.active=false;}};
+  const doc={createElement:()=>({style:{},contentWindow:w,remove(){removed++;}})},host={prepend(){}};
+  const target={performance:{now:()=>clock},setTimeout:f=>timers.push(f),clearTimeout(){}};
+  const live=createLiveCamera(doc,target,host,s=>states.push(s)),step=async()=>{clock+=3000;await timers.at(-1)();};
+  live.start();live.start();assert.deepEqual(states,['wait']);
+  await step();assert.equal(states.at(-1),'off');assert.equal(calls.filter(c=>c==='carrot').length,1);
+  assert.equal(data.cockpitLive,'true');assert.equal(data.cockpitFraming,'crop');
+  allowed=true;live.retry();await step();assert.deepEqual(calls.at(-1),{cockpitLive:true});
+  w.CarrotVisionState.controlState='live';await step();assert.equal(states.at(-1),'live');
+  w.CarrotVisionState.controlState='blocked';await step();assert.equal(states.at(-1),'busy');
+  for(let i=0;i<5;i++)await step();assert.ok(calls.includes('stop'));
+  await step();const n=timers.length;live.stop();assert.equal(removed,1);assert.equal(live.state,'');
+  await timers.at(-1)();assert.equal(timers.length,n,'nothing goes on after the panel was closed');
 });

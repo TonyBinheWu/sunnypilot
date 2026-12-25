@@ -10,12 +10,15 @@ const instruments = {c3x:'C3X', c4:'C4', scifi:'科幻'};
 function readOptions(target) {
   let saved;
   try { saved = JSON.parse(target.localStorage.getItem(storageKey)); } catch {}
+  // The cockpit's plain camera view: the path, the lanes and the lead, without boxes around everything else.
+  const plain = target.document?.body?.dataset?.cabLive === 'true';
   return {
+    ...(plain ? {steering: true} : {}),
     cameraTone: saved?.cameraTone === 'bright' ? 'bright' : 'original',
     instruments: typeof saved?.instruments === 'string' && Object.hasOwn(instruments, saved.instruments) ? saved.instruments : 'scifi',
-    lead: saved?.lead !== false,
+    lead: plain || saved?.lead !== false,
     // Subscribe to already-produced boxes, but keep CPU inference opt-in.
-    yolo: saved?.yolo !== false,
+    yolo: !plain && saved?.yolo !== false,
     path: typeof saved?.path === 'string' && Object.hasOwn(paths, saved.path) ? saved.path :
       target.CarrotWebSettingsState?.vision_rainbow_lane === true ? 'rainbow' : 'default',
   };

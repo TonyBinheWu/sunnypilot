@@ -80,7 +80,7 @@ export function createMapHome(doc,target,{coast=null,rendererFactory=options=>ne
       if(Math.hypot(n.position.x-x,n.position.y-o.y)>8)n.position.set(x,o.y,0);
       else{n.position.x+=(x-n.position.x)*k;n.position.y+=(o.y-n.position.y)*k;}
       n.rotation.z+=Math.atan2(Math.sin(heading-n.rotation.z),Math.cos(heading-n.rotation.z))*k;
-      dress(n,kind,id===lead?paints.lead:['motorcycle','bicycle','person'].includes(kind)?paints.soft:night?paints.night:paints.day,false);
+      dress(n,kind,(id===lead||o.sourceId===lead&&lead!==null)?paints.lead:['motorcycle','bicycle','person'].includes(kind)?paints.soft:night?paints.night:paints.day,false);
       // Slightly larger than life, a car would be a few pixels from up here
       n.scale.setScalar(SCALE);
     }

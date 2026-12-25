@@ -18,6 +18,7 @@ import {createRearFraming} from '../features/cockpit/rear_framing.js';
 import {signalIndicators} from '../features/drive/contents/vision/hud/traffic_signal.js';
 import {createLaneChangePath} from '../features/drive/contents/vision/lane_change_path.js';
 import {cockpitTraffic} from '../features/cockpit/traffic.js';
+import {createSteadyTracks} from '../features/cockpit/steady_tracks.js';
 import {trackingReport} from '../features/drive/contents/vision/hud/perception_scene.js';
 import {combineParking,vehicleParkingSource} from '../features/drive/contents/vision/hud/vehicle_parking.js';
 import {parkingObservation,PARKING_VIEW} from '../features/drive/contents/vision/hud/parking_environment.js';
@@ -38,7 +39,7 @@ const accessories=createCockpitAccessories(document);
 let paused=false;
 const sceneActivity=createCockpitSceneActivity();
 const kiaRenderer=createKiaRenderer(document);
-const rearFraming=createRearFraming();
+const rearFraming=createRearFraming(),steadyTracks=createSteadyTracks();
 // Let the selected model and essential page bootstrap go first.
 window.addEventListener('load',()=>{void preloadShowroom();},{once:true});
 let preview3d=null,previewOwner=null;
@@ -892,7 +893,7 @@ function render(){
   $('sceneTurn').hidden=!cue;
   $('sceneTurn').textContent=cue;
   const parkingAssist=coreWindow()?.CarrotWebSettingsState?.vision_parking_assist===true;
-  const preview={model:t.parked&&!parkingAssist?null:model,radar,tracks:cockpitTraffic(model,radar,{modelV2:state.stamp('modelV2'),radarState:state.stamp('radarState'),carState:state.stamp('carState')},at,[],car,intent?.corners,intent?.sceneObjects ?? null,intent?.signalHeads,intent?.headings,intent?.standingRadar)};
+  const preview={model:t.parked&&!parkingAssist?null:model,radar,tracks:steadyTracks(cockpitTraffic(model,radar,{modelV2:state.stamp('modelV2'),radarState:state.stamp('radarState'),carState:state.stamp('carState')},at,[],car,intent?.corners,intent?.sceneObjects ?? null,intent?.signalHeads,intent?.headings,intent?.standingRadar),at)};
   const camera=t.parked&&parkingAssist?{...PARKING_VIEW}:null,night=document.body.classList.contains('night');
   vehicleParking.update(!!camera&&coreWindow()?.__CARROT_BOOTSTRAP__?.vehicleParkingScene===true&&!document.hidden&&!paused);
   const observed=vehicleParking.sample();

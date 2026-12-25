@@ -4,8 +4,8 @@
 <div id="cab">
 <section id="mapPane" aria-label="地圖"></section>
 <section id="scenePane" aria-label="駕駛視覺" hidden></section>
-<section id="cameraPane" aria-label="鏡頭" hidden><img id="cameraImage" alt="車機鏡頭即時影像" hidden><p id="cameraNotice" role="status"></p>
-<div class="cab-segments" id="cameraChoice" role="group" aria-label="影像來源"><button type="button" data-camera="road">前方</button><button type="button" data-camera="wide">廣角</button><button type="button" data-camera="device">車機畫面</button></div></section>
+<section id="cameraPane" aria-label="鏡頭" hidden><div id="cameraLive"></div><img id="cameraImage" alt="車機鏡頭即時影像" hidden><div class="cab-camera-note"><p id="cameraNotice" role="status"></p><button type="button" id="cameraEnable" hidden>開啟鏡頭影像</button></div>
+<div class="cab-segments" id="cameraChoice" role="group" aria-label="影像來源"><button type="button" data-camera="road">實況</button><button type="button" data-camera="wide">廣角</button><button type="button" data-camera="device">車機畫面</button></div></section>
 <p id="mapNotice" role="status"></p>
 <div class="cab-stage">
 <div class="cab-top">

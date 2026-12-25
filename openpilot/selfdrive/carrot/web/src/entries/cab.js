@@ -20,6 +20,8 @@ import {distanceText,routeCoordinates,tripSummary,turnKind,TURN_WORDS} from '../
 import {createCabPreferences} from '../features/cab/preferences.js';
 import {createDeviceLink} from '../features/cab/device_link.js';
 import {createFramePoller} from '../features/cab/frames.js';
+import {createLiveCamera} from '../features/cab/live.js';
+import {createSteadyTracks} from '../features/cockpit/steady_tracks.js';
 import {createVehicles} from '../features/cab/vehicles.js';
 
 const $=id=>document.getElementById(id),body=document.body,now=()=>performance.now();
@@ -46,7 +48,24 @@ function openScene(){if(!scene){scene=createDrivingScene3D(document,window,{loca
 function closeScene(){scene?.destroy();scene?.canvas.remove();scene=null;}
 // ---- cameras
 let camera='road';
-const cameraFrames=createFramePoller(window,{image:$('cameraImage'),notice:$('cameraNotice')}),deviceFrames=createFramePoller(window,{image:$('deviceImage'),notice:$('deviceNotice')});
+const cameraFrames=createFramePoller(window,{image:$('cameraImage'),notice:$('cameraNotice'),status:code=>{$('cameraEnable').hidden=code!==403;}}),deviceFrames=createFramePoller(window,{image:$('deviceImage'),notice:$('deviceNotice')});
+// Still pictures fill the time until the live stream runs, and stay when another screen has it.
+const live=createLiveCamera(document,window,$('cameraLive'),state=>{
+  if(camera!=='road'||panel!=='camera')return;
+  $('cameraPane').dataset.live=state;
+  if(state==='live'){cameraFrames.stop();$('cameraEnable').hidden=true;}else cameraFrames.start('road');
+},()=>intentFeed.rainbow());
+function bare(on){body.dataset.bare=String(on);}
+$('cameraPane').addEventListener('click',event=>{if(!event.target.closest('button'))bare(body.dataset.bare!=='true');});
+$('cameraEnable').onclick=async()=>{
+  const button=$('cameraEnable');button.disabled=true;
+  try{
+    await post('/api/param_set',{name:'CarrotVisionEnabled',value:1,source:'cockpit'});
+    if(Number((await json('/api/params_bulk?names=CarrotVisionEnabled')).values.CarrotVisionEnabled)!==1)throw Error();
+    button.hidden=true;write($('cameraNotice'),'已開啟，鏡頭準備中…');live.retry();
+  }catch{write($('cameraNotice'),'車機沒有確認，請重試');}
+  finally{button.disabled=false;}
+};
 // ---- music, its player stays while the panel is closed
 let media=null,volume=1;
 
@@ -70,7 +89,8 @@ function open(next){
     if(button.dataset.open===(next==='search'?'map':next))button.setAttribute('aria-current','page');else button.removeAttribute('aria-current');
   }
   if(next==='scene')openScene();else closeScene();
-  if(next==='camera')selectCamera(camera);else cameraFrames.stop();
+  bare(false);
+  if(next==='camera')selectCamera(camera);else{cameraFrames.stop();live.stop();}
   if(next==='music'&&!media)openMusic();
   if(next==='vehicles')void vehicles.refresh();else vehicles.close();
   if(next==='settings')openTab(tab);else{deviceFrames.stop();closeAllSettings();}
@@ -104,7 +124,8 @@ const audio=()=>$('musicPanel').querySelector('audio');
 // ---- cameras and the device's own screen
 function selectCamera(next){
   camera=next;for(const b of document.querySelectorAll('[data-camera]'))b.setAttribute('aria-pressed',String(b.dataset.camera===next));
-  cameraFrames.start(next==='device'?'device':next);
+  $('cameraEnable').hidden=true;cameraFrames.start(next);
+  if(next==='road')live.start();else{live.stop();$('cameraPane').dataset.live='';}
 }
 for(const b of document.querySelectorAll('[data-camera]'))b.onclick=()=>selectCamera(b.dataset.camera);
 
@@ -274,9 +295,10 @@ function slow(at){
 let destinationAt=-Infinity;
 const SLOWING=/減速|煞|停|接近|切入|號誌|彎|限速|測速|路口/;
 
+const steady=createSteadyTracks();
 function traffic(at){
   const stamps={modelV2:state.stamp('modelV2'),radarState:state.stamp('radarState'),carState:state.stamp('carState')};
-  return cockpitTraffic(state.get('modelV2'),state.get('radarState'),stamps,at,[],state.get('carState'),intent?.corners,intent?.sceneObjects??null,intent?.signalHeads,intent?.headings,intent?.standingRadar);
+  return steady(cockpitTraffic(state.get('modelV2'),state.get('radarState'),stamps,at,[],state.get('carState'),intent?.corners,intent?.sceneObjects??null,intent?.signalHeads,intent?.headings,intent?.standingRadar),at);
 }
 function frame(at){
   if(paused||document.hidden)return;
@@ -303,13 +325,14 @@ function frame(at){
 }
 
 function resume(){if(!paused&&lastFrame)return;paused=false;link.resume();routeNext=0;if(panel==='camera')selectCamera(camera);if(panel==='settings'&&tab==='device')deviceFrames.start('device');lastFrame=1;requestAnimationFrame(frame);}
-function pause(){paused=true;link.pause();intentFeed.clear();cameraFrames.stop();deviceFrames.stop();}
+function pause(){paused=true;link.pause();intentFeed.clear();cameraFrames.stop();live.stop();deviceFrames.stop();}
 document.addEventListener('visibilitychange',()=>{if(document.hidden)pause();else{paused=true;resume();}});
 addEventListener('pagehide',event=>{pause();if(!event.persisted){closeScene();map.dispose();media?.dispose();}});
 addEventListener('pageshow',event=>{if(event.persisted){paused=true;resume();}});
 // What the Android app expects of this page
 window.CarrotCockpit={layoutVersion:23,pause,resume(){paused=true;resume();},back(){
   if(panel==='search'&&navKeys?.back())return true;
+  if(body.dataset.bare==='true'){bare(false);return true;}
   if(panel!=='map'){open('map');return true;}
   return false;
 }};

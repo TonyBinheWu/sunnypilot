@@ -1,6 +1,6 @@
 // Still pictures of a camera or of the device's own screen, one after the other and only while they are looked at.
-const TEXTS={start:'正在取得影像…',403:'請在車機啟用 Carrot Vision',204:'車機畫面在行駛時顯示',wait:'等待即時影像…'};
-export function createFramePoller(target,{image,notice}){
+const TEXTS={start:'正在取得影像…',403:'車機的鏡頭影像尚未開啟',204:'車機畫面在行駛時顯示',wait:'等待即時影像…'};
+export function createFramePoller(target,{image,notice,status=()=>{}}){
   let source=null,request=null,timer=null,url=null,frameId='';
   const say=text=>{if(notice.textContent!==text)notice.textContent=text;};
   function clear(){image.hidden=true;image.removeAttribute('src');if(url)target.URL.revokeObjectURL(url);url=null;frameId='';}
@@ -13,6 +13,7 @@ export function createFramePoller(target,{image,notice}){
       const device=mine==='device',response=await target.fetch(device?'/api/driving-screen/frame':'/api/cockpit/camera/'+mine,{cache:'no-store',signal:control.signal,
         headers:device?{'X-Carrot-View':'driving',...(frameId?{'X-Last-Frame':frameId}:{})}:{'X-Cockpit-Preview':'1'}});
       if(source!==mine)return;
+      status(response.status);
       if(response.status===200){
         const blob=await response.blob();if(source!==mine)return;
         const old=url;url=target.URL.createObjectURL(blob);image.src=url;image.hidden=false;if(old)target.URL.revokeObjectURL(old);

@@ -187,3 +187,17 @@ test('Live View only uses local inference with consent and fresh presented frame
   assert.equal(layer,null);
   assert.equal(present,null);
 });
+
+test('the plain cockpit camera shows the path clearly while we steer, and stays faint when we do not',t=>{
+  t.after(()=>{delete globalThis.CarrotCockpitLiveOptions;});
+  const colors=[],left=[{x:0,y:0},{x:0,y:100}],right=[{x:150,y:0},{x:150,y:100}],polygon=[...left,...right.slice().reverse()];
+  const renderer=createRoadOverlayGeometryRenderer({context:{},rgba:noop,paletteColor:i=>{colors.push(i);},getCachedGradient:noop,
+    geometry:{drawPolygon:noop,drawPolyline:noop,buildRibbon:noop,smoothRibbon:()=>({left,right,polygon}),buildBandPolygon:()=>polygon,getSceneMaxDistance:noop,getPathMaxDistance:noop,getPathLengthIndex:noop}});
+  const color=(options,latActive)=>{
+    globalThis.CarrotCockpitLiveOptions=options;colors.length=0;
+    renderer.drawPath({x:[1,2]},{},{carControl:{latActive}},[],100,{mode:0,isCruiseOff:true,colorIndex:19,paletteIndex:9});return colors[0];
+  };
+  assert.equal(color({path:'default',steering:true},true),3);
+  assert.equal(color({path:'default',steering:true},false),9);
+  assert.equal(color({path:'default'},true),9);
+});
