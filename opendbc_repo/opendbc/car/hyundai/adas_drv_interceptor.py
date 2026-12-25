@@ -1,13 +1,17 @@
 """Wire protocol of sunnypilot's ADAS Driving ECU interceptor for CAN FD cars with HDA II.
 
-The interceptor is a second device between the ADAS Driving ECU and the car. The ECU stays alive behind it (radar, emergency
-functions, navigation) while its steering and, with our speed control, its SCC_CONTROL are diverted to the A-CAN. A harness alone
-cannot do that: the E-CAN of the ECU does not pass through our relay.
+The interceptor is a second device between the ADAS Driving ECU and the car. With camera SCC wiring at the ADAS ECU our own Panda is
+there already and does its work, see hda_freeway in hyundaicanfd.py. The ECU stays alive behind it (radar, emergency
+functions, navigation) while its steering and, with our speed control, its SCC_CONTROL are diverted to the A-CAN. With the plain LKA
+harness that takes the second device: the E-CAN of the ECU does not pass through our relay.
 
 Protocol by Haibin Wen and DevTekVE (sunnypilot/opendbc, hkg-adas-ecu-drv-interceptor-sim-new, MIT).
 
-Only the detection is connected to the car code. Nothing here sends: the request 0x1256 is not in Panda's list of allowed messages,
-and without it an interceptor leaves the car as it is.
+Connected are the detection and the request. The request goes out on HDA II cars with our speed control, whether or not an
+interceptor answers. There we send steering and SCC_CONTROL ourselves, so nothing it diverts is left without a sender. With stock
+speed control we would not steer in place of the ECU, hence no request. Panda allows exactly this one request.
+
+The ECU is still silenced by diagnostics as before. The takeover frames below are not sent yet, they need the ECU alive.
 """
 from dataclasses import dataclass
 
@@ -49,6 +53,15 @@ def _finish(address, data, counter):
   data[2] = counter & 0xFF
   data[:2] = _checksum(address, data).to_bytes(2, "little")
   return bytes(data)
+
+
+def requested(CP):
+  from opendbc.car.hyundai.values import HyundaiExtFlags, HyundaiFlags
+  if not (CP.flags & HyundaiFlags.CANFD_HDA2 and CP.openpilotLongitudinalControl):
+    return False
+  # Camera SCC wiring need not connect the A-CAN. Sending there without a listener would only make bus errors.
+  seen = HyundaiExtFlags.RADAR_GROUP1 | HyundaiExtFlags.RADAR_GROUP3 | HyundaiExtFlags.CORNER_RADAR_OBJECTS_235 | HyundaiExtFlags.CORNER_180_ACAN
+  return not CP.flags & HyundaiFlags.CAMERA_SCC or bool(CP.extFlags & seen)
 
 
 def features(longitudinal):

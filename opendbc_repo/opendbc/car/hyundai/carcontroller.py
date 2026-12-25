@@ -20,6 +20,7 @@ from opendbc.car.hyundai.hyundaicanfd import CanBus
 from opendbc.car.hyundai.values import HyundaiFlags, Buttons, CarControllerParams, CAR, CAN_GEARS, HyundaiExtFlags, uses_ev6_adas_torque
 from opendbc.car.interfaces import CarControllerBase
 from opendbc.car.vehicle_model import VehicleModel
+from opendbc.car.hyundai import adas_drv_interceptor
 from opendbc.car.hyundai.values import cruise_speed_source, get_pedal_interceptor_params, has_hda2_cluster, kia_hda2
 from opendbc.car.pedal_interceptor import PedalInterceptor
 from openpilot.common.filter_simple import MyMovingAverage
@@ -325,6 +326,7 @@ class CarController(CarControllerBase):
     self.show_stock_signs = True
     self.sorento_hud_three_lane = False
     self.enable_corner_radar = 0
+    self.hda_freeway = False
     self.paddle_mode = Params().get_int("PaddleMode")
 
     self.steerDeltaUpOrg = self.steerDeltaUp = self.steerDeltaUpLC = self.params.STEER_DELTA_UP
@@ -426,6 +428,7 @@ class CarController(CarControllerBase):
           except UnknownKeyName:
             self.sorento_hud_three_lane = False
       self.enable_corner_radar = params.get_int("EnableCornerRadar")
+      self.hda_freeway = self.car_fingerprint == CAR.KIA_EV6 and params.get_bool("CanfdHdaFreeway")
       self.paddle_mode = params.get_int("PaddleMode")
 
     actuators = CC.actuators
@@ -738,6 +741,8 @@ class CarController(CarControllerBase):
     if self.CP.flags & HyundaiFlags.CANFD:
       hda2 = self.CP.flags & HyundaiFlags.CANFD_HDA2
       hda2_long = hda2 and self.CP.openpilotLongitudinalControl
+      if adas_drv_interceptor.requested(self.CP):
+        can_sends.append((adas_drv_interceptor.REQUEST, adas_drv_interceptor.request(self.frame, True), self.CAN.ACAN))
       # steering control
       if camera_scc:
         can_sends.extend(hyundaicanfd.create_steering_messages_camera_scc(self.frame, self.packer, self.CP, self.CAN, CC, apply_steer_req, apply_torque, CS, apply_angle, steering_authority, angle_control, send_torque=send_lfa))
@@ -793,7 +798,7 @@ class CarController(CarControllerBase):
             self.CP, self.packer, self.CAN, self.frame, CC, CS, hud_control, apply_angle,
             left_lane_warning, right_lane_warning, self.enable_corner_radar, stopping,
             self.canfd_debug, self.paddle_mode, hud_lateral=hud_lateral, now_nanos=now_nanos, show_stock_signs=self.show_stock_signs,
-            corners=corners, changing=changing, sorento_hud_three_lane=self.sorento_hud_three_lane,
+            corners=corners, changing=changing, sorento_hud_three_lane=self.sorento_hud_three_lane, hda_freeway=self.hda_freeway,
           ))
           if hda2:
             can_sends.extend(hyundaicanfd.create_adrv_messages(self.CP, self.packer, self.CAN, self.frame,

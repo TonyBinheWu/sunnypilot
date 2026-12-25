@@ -1627,10 +1627,15 @@ def new_ccnc_buttons(CS, now_nanos):
   return True
 
 
+# From andy741217/opendbc e833d17b2 (hda-freeway): recorded in a car with a working navigation on a freeway, 41649a0940000100
+HDA_INFO_FREEWAY = {"LinkClass": 1, "Frwinfo": 0, "SpeedUnit": 1, "SPEED_LIMIT": 100, "CountryCode": 410, "MapSource": 1,
+                    "TollExist": 0, "TunnelExist": 1, "NEW_SIGNAL_6": 0x000100}
+
+
 def create_ccnc_messages(CP, packer, CAN, frame, CC, CS, hud_control,
                          disp_angle, left_lane_warning, right_lane_warning,
                          enable_corner_radar, stopping, canfd_debug, paddle_mode, hud_lateral=None, now_nanos=0, show_stock_signs=True,
-                         corners=None, changing=0, sorento_hud_three_lane=False):
+                         corners=None, changing=0, sorento_hud_three_lane=False, hda_freeway=False):
   ret = []
   interlock_active = longitudinal_interlock_active(CS)
 
@@ -1967,39 +1972,20 @@ def create_ccnc_messages(CP, packer, CAN, frame, CC, CS, hud_control,
         else:
           ret.append(packer.make_can_msg("CCNC_0x162", CAN.ECAN, values, rx_counter=rx_counter))
 
-    # --- NEW_MSG_4B9 (corner radar keep-alive?) ---
-    if enable_corner_radar > 0:
-      if HDA_CntrlModSta == 0:
-        if frame % 500 in [10, 20, 30]:
-          values = {
-            'BYTE_1': 0,
-            'BYTE_2': 0,
-            'BYTE_3': 0x80,
-            'BYTE_4': 0x8A,
-            'BYTE_5': 0x32,
-            'BYTE_6': 0x30,
-            'BYTE_7': 0x01,
-            'BYTE_8': 0x00,
-          }
-          ret.append(packer.make_can_msg("NEW_MSG_4B9", CAN.CAM, values))
-        elif frame % 500 in [40, 50, 60]:
-          values = {
-            'BYTE_1': 0xff,
-            'BYTE_2': 0xff,
-            'BYTE_3': 0xff,
-            'BYTE_4': 0xff,
-            'BYTE_5': 0xff,
-            'BYTE_6': 0xff,
-            'BYTE_7': 0xff,
-            'BYTE_8': 0xff,
-          }
-          ret.append(packer.make_can_msg("NEW_MSG_4B9", CAN.CAM, values))
-
-      if False:  # canfd_debug > 1 and frame % 20 == 0:
-        if CS.hda_info_4a3 is not None:
-          values = copy.copy(CS.hda_info_4a3)
-          values["LinkClass"] = 1
-          values["SPEED_LIMIT"] = 100
-          ret.append(packer.make_can_msg("HDA_INFO_4A3", CAN.CAM, values))
+    # 0x4B9 is the navigation's road segment and 0x4A3 its road state, both to the ADAS ECU only. It offers HDA on a freeway.
+    freeway = hda_freeway and CC.enabled and CS.out.canValid and str(CS.out.gearShifter) == "drive" and not interlock_active
+    if (enable_corner_radar > 0 or hda_freeway) and (HDA_CntrlModSta == 0 or (hda_freeway and not freeway)):
+      if frame % 500 in (10, 20, 30):
+        # road class and form of way: 1 and 1 is a freeway, 2 and 2 what the corner radars were started with before
+        values = dict(zip((f"BYTE_{i}" for i in range(1, 9)), (0, 0, 0x80, 0x89 if freeway else 0x8A, 0x31 if freeway else 0x32, 0x30, 1, 0), strict=True))
+        ret.append(packer.make_can_msg("NEW_MSG_4B9", CAN.CAM, values))
+      elif frame % 500 in (40, 50, 60):
+        ret.append(packer.make_can_msg("NEW_MSG_4B9", CAN.CAM, {f"BYTE_{i}": 0xFF for i in range(1, 9)}))
+    # Panda drops the car's own 0x4A3 towards the ECU while ours comes, and passes it on again when we stop.
+    if freeway and frame % 20 == 0 and CS.hda_info_4a3 is not None:
+      values = {**CS.hda_info_4a3, "LinkClass": 1}
+      if CS.hda_info_4a3["CountryCode"] in (0, 1023) or CS.hda_info_4a3["LinkClass"] == 7:
+        values.update(HDA_INFO_FREEWAY)  # navigation without a map of this country: nothing or all fields invalid
+      ret.append(packer.make_can_msg("HDA_INFO_4A3", CAN.CAM, values))
 
   return ret

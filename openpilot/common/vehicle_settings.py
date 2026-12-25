@@ -25,7 +25,7 @@ CLEARER = .03      # a saved vehicle has to fit this much better than the others
 # What belongs to the car and how it is driven. Everything of the device itself stays: language, network, screen, models, keys,
 # recording and driver monitoring.
 KEYS = tuple("""
-CarSelected3 CanfdHDA2 HyundaiCameraSCC IsLdwsCar CommaPedalEnabled EnableRadarTracks RadarTrackFlip EnableCornerRadar AlphaLongitudinalEnabled
+CarSelected3 CanfdHDA2 HyundaiCameraSCC IsLdwsCar CommaPedalEnabled EnableRadarTracks RadarTrackFlip EnableCornerRadar CanfdHdaFreeway AlphaLongitudinalEnabled
 HyundaiCanfdClusterDirectTx HyundaiShowStockSigns KiaClusterSceneObjects SorentoHudThreeLane CanfdBlinkerKick CanfdBlinkerKickMode
 CanfdBlinkerControl DisableMinSteerSpeed SpeedFromPCM MaxAngleFrames MuteDoor MuteSeatbelt HapticFeedbackWhenSpeedCamera TeslaWakeOnCAN
 TeslaAutoTurnSignals TeslaAutoSpeedLimit TeslaCanTrafficStop TeslaManualLaneSignals TeslaModelDesireSignals TeslaModelPathSignals

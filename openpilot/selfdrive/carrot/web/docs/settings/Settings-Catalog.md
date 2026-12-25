@@ -191,6 +191,7 @@ Generated from `openpilot/selfdrive/carrot_settings.json`.
 - [현대 CAN-FD 배선](https://github.com/ajouatom/openpilot/wiki/KO-%ED%98%84%EB%8C%80-CAN-FD-%EB%B0%B0%EC%84%A0) — `CanfdHDA2`
 - [계기판 CAN 직접 송신](https://github.com/ajouatom/openpilot/wiki/KO-%EA%B3%84%EA%B8%B0%ED%8C%90-CAN-%EC%A7%81%EC%A0%91-%EC%86%A1%EC%8B%A0) — `HyundaiCanfdClusterDirectTx`
 - [CANFD Debug(0)](https://github.com/ajouatom/openpilot/wiki/KO-CANFD-Debug%280%29) — `CanfdDebug`
+- [EV6 순정 HDA 허용(1)](https://github.com/ajouatom/openpilot/wiki/KO-EV6-%EC%88%9C%EC%A0%95-HDA-%ED%97%88%EC%9A%A9%281%29) — `CanfdHdaFreeway`
 
 #### 레이더
 
@@ -493,6 +494,7 @@ Per-setting pages generated from the current settings catalog.
 - [Hyundai CAN-FD harness](https://github.com/ajouatom/openpilot/wiki/EN-Hyundai-CAN-FD-harness) — `CanfdHDA2`
 - [Cluster CAN Direct Send](https://github.com/ajouatom/openpilot/wiki/EN-Cluster-CAN-Direct-Send) — `HyundaiCanfdClusterDirectTx`
 - [CANFD Debug(0)](https://github.com/ajouatom/openpilot/wiki/EN-CANFD-Debug%280%29) — `CanfdDebug`
+- [Let the EV6 offer stock HDA(1)](https://github.com/ajouatom/openpilot/wiki/EN-Let-the-EV6-offer-stock-HDA%281%29) — `CanfdHdaFreeway`
 
 #### Radar
 
@@ -795,6 +797,7 @@ Per-setting pages generated from the current settings catalog.
 - [现代 CAN-FD 线束](https://github.com/ajouatom/openpilot/wiki/ZH-%E7%8E%B0%E4%BB%A3-CAN-FD-%E7%BA%BF%E6%9D%9F) — `CanfdHDA2`
 - [仪表 CAN 直接发送](https://github.com/ajouatom/openpilot/wiki/ZH-%E4%BB%AA%E8%A1%A8-CAN-%E7%9B%B4%E6%8E%A5%E5%8F%91%E9%80%81) — `HyundaiCanfdClusterDirectTx`
 - [CANFD 调试 (0)](https://github.com/ajouatom/openpilot/wiki/ZH-CANFD-%E8%B0%83%E8%AF%95-%280%29) — `CanfdDebug`
+- [让 EV6 提供原厂 HDA (1)](https://github.com/ajouatom/openpilot/wiki/ZH-%E8%AE%A9-EV6-%E6%8F%90%E4%BE%9B%E5%8E%9F%E5%8E%82-HDA-%281%29) — `CanfdHdaFreeway`
 
 #### 雷达
 
@@ -1097,6 +1100,7 @@ Per-setting pages generated from the current settings catalog.
 - [現代／起亞 CAN-FD 線束](https://github.com/ajouatom/openpilot/wiki/ZH-TW-%E7%8F%BE%E4%BB%A3-%E8%B5%B7%E4%BA%9E-CAN-FD-%E7%B7%9A%E6%9D%9F) — `CanfdHDA2`
 - [儀表 CAN 直接傳送](https://github.com/ajouatom/openpilot/wiki/ZH-TW-%E5%84%80%E8%A1%A8-CAN-%E7%9B%B4%E6%8E%A5%E5%82%B3%E9%80%81) — `HyundaiCanfdClusterDirectTx`
 - [CANFD 除錯 (0)](https://github.com/ajouatom/openpilot/wiki/ZH-TW-CANFD-%E9%99%A4%E9%8C%AF-%280%29) — `CanfdDebug`
+- [讓 EV6 提供原廠 HDA (1)](https://github.com/ajouatom/openpilot/wiki/ZH-TW-%E8%AE%93-EV6-%E6%8F%90%E4%BE%9B%E5%8E%9F%E5%BB%A0-HDA-%281%29) — `CanfdHdaFreeway`
 
 #### 雷達
 

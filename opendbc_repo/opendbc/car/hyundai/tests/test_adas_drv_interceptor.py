@@ -3,12 +3,12 @@
 
 Bit 101 of 0x12A is clear in them: two overlapping fields of its DBC bring it back there, although its code means to clear it.
 """
-import re
-from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
 from opendbc.car.hyundai import adas_drv_interceptor as adi
+from opendbc.car.hyundai.values import HyundaiExtFlags, HyundaiFlags
 
 VECTORS = [
   {'f': 'request', 'long': True, 'out': '6acd00000500014f'},
@@ -118,9 +118,8 @@ def test_the_button_is_pressed_only_until_the_icon_was_seen():
   assert not any(silent.update(3, 0) for _ in range(200))
 
 
-def test_nothing_is_sent():
-  """The request must not be allowed by Panda or sent by the controller without a decision about it."""
-  root = Path(__file__).parents[3]
-  for path in (root / 'safety').rglob('*.h'):
-    assert not re.search(r'0x1256|\b4694\b', path.read_text(encoding='utf-8', errors='ignore'), re.I), path
-  assert 'adas_drv_interceptor' not in (root / 'car/hyundai/carcontroller.py').read_text(encoding='utf-8')
+def test_requested_only_where_we_steer_and_control_the_speed_ourselves():
+  hda2, camera, seen = HyundaiFlags.CANFD_HDA2, HyundaiFlags.CAMERA_SCC, HyundaiExtFlags.RADAR_GROUP1
+  for flags, ext, long, expected in ((hda2, 0, True, True), (hda2, 0, False, False), (0, seen, True, False),
+                                     (hda2 | camera, 0, True, False), (hda2 | camera, seen, True, True), (hda2 | camera, seen, False, False)):
+    assert adi.requested(SimpleNamespace(flags=flags, extFlags=ext, openpilotLongitudinalControl=long)) is expected

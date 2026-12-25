@@ -326,6 +326,7 @@
           "zh": "CANFD·HDA",
           "params": [
             "CanfdHDA2",
+            "CanfdHdaFreeway",
             "HyundaiCanfdClusterDirectTx",
             "CanfdBlinkerKick",
             "CanfdBlinkerKickMode",
@@ -3531,6 +3532,25 @@
       "tgroup": "雷達設定",
       "ttitle": "開啟角雷達 (0)",
       "tdescr": "1 開啟角雷達，2 增加切入偵測。Kia HDA II 只需儀表顯示時可維持 0，開啟「在 Kia 原廠儀表顯示周遭物件」即可。"
+    },
+    {
+      "group": "시작",
+      "name": "CanfdHdaFreeway",
+      "title": "EV6 순정 HDA 허용(1)",
+      "descr": "KIA EV6, ADAS ECU 배선과 오픈파일럿 롱컨 전용입니다. 작동 중 순정 ADAS ECU에 고속도로라고 알려 HDA를 제공하게 합니다. 실차 미검증이며 조향과 가감속은 바뀌지 않습니다.",
+      "egroup": "START",
+      "etitle": "Let the EV6 offer stock HDA(1)",
+      "edescr": "Kia EV6 with the harness at the ADAS ECU and openpilot speed control. While engaged, the stock ADAS ECU is told it is on a freeway, so that it can offer HDA. Not verified on a car. Our steering and speed commands do not change.",
+      "cgroup": "启动设置",
+      "ctitle": "让 EV6 提供原厂 HDA (1)",
+      "cdescr": "仅限线束接在 ADAS ECU 端并由车机控速的 Kia EV6。启用中告知原厂 ADAS ECU 正在高速公路，使其可提供 HDA。尚未实车验证，不改变转向与加减速指令。",
+      "min": 0,
+      "max": 1,
+      "default": 1,
+      "unit": 1,
+      "tgroup": "啟動設定",
+      "ttitle": "讓 EV6 提供原廠 HDA (1)",
+      "tdescr": "僅限線束接在 ADAS ECU 端並由車機控速的 Kia EV6。啟用中告知原廠 ADAS ECU 正在高速公路，使其可提供 HDA。尚未實車驗證，不改變轉向與加減速指令。"
     },
     {
       "group": "시작",

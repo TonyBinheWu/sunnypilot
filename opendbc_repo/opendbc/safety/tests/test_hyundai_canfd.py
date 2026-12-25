@@ -2,6 +2,7 @@
 from parameterized import parameterized_class
 import unittest
 
+from opendbc.car.hyundai.adas_drv_interceptor import request
 from opendbc.car.hyundai.values import HyundaiSafetyFlags
 from opendbc.car.structs import CarParams
 from opendbc.safety.tests.libsafety import libsafety_py
@@ -230,6 +231,33 @@ class TestHyundaiCanfdLKASteeringLongEV(HyundaiLongitudinalBase, TestHyundaiCanf
     self.safety.set_safety_hooks(CarParams.SafetyModel.hyundaiCanfd, HyundaiSafetyFlags.CANFD_LKA_STEERING |
                                  HyundaiSafetyFlags.LONG | HyundaiSafetyFlags.EV_GAS)
     self.safety.init_tests()
+
+  def test_only_the_one_interceptor_request(self):
+    good = request(9, True)
+    self.assertTrue(self._tx(libsafety_py.make_CANPacket(0x1256, 0, good)))
+    for bus in (1, 2):
+      self.assertFalse(self._tx(libsafety_py.make_CANPacket(0x1256, bus, good)))
+    self.assertFalse(self._tx(libsafety_py.make_CANPacket(0x1256, 0, request(9, False))))
+    for bit in range(24, 64):
+      changed = bytearray(good)
+      changed[bit // 8] ^= 1 << (bit % 8)
+      self.assertFalse(self._tx(libsafety_py.make_CANPacket(0x1256, 0, bytes(changed))), bit)
+    long, hda2, camera = HyundaiSafetyFlags.LONG, HyundaiSafetyFlags.CANFD_LKA_STEERING, HyundaiSafetyFlags.CAMERA_SCC
+    self.safety.set_safety_hooks(CarParams.SafetyModel.hyundaiCanfd, hda2 | long | camera | HyundaiSafetyFlags.EV_GAS)
+    self.safety.init_tests()
+    self.assertTrue(self._tx(libsafety_py.make_CANPacket(0x1256, 1, good)))
+    for param in (hda2, long, hda2 | long | camera, hda2 | camera, 0):
+      self.safety.set_safety_hooks(CarParams.SafetyModel.hyundaiCanfd, param | HyundaiSafetyFlags.EV_GAS)
+      self.safety.init_tests()
+      self.assertFalse(self._tx(libsafety_py.make_CANPacket(0x1256, 0, good)), param)
+
+  def test_a_road_class_reaches_the_adas_ecu_only_while_engaged(self):
+    empty, freeway = bytes.fromhex("0000000800000000"), bytes.fromhex("41649a0940000100")
+    for engaged in (True, False):
+      self.safety.set_controls_allowed(engaged)
+      self.assertTrue(self._tx(libsafety_py.make_CANPacket(0x4A3, 2, empty)))
+      self.assertEqual(bool(self._tx(libsafety_py.make_CANPacket(0x4A3, 2, freeway))), engaged)
+      self.assertFalse(self._tx(libsafety_py.make_CANPacket(0x4A3, 0, freeway)))
 
   def test_adas_cluster_icon_bus(self):
     for bus, allowed in ((0, True), (1, False)):

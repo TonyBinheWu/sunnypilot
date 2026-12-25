@@ -71,6 +71,9 @@ const CanMsg HYUNDAI_CANFD_HDA2_LONG_TX_MSGS[] = {
 
   {0x4BE, 2, 8}, // NEW_MSG_4BE (may be corner radar enabler x)
   {0x4B9, 2, 8}, // NEW_MSG_4B9 (may be corner radar enabler)
+
+  {0x1256, 0, 8}, // request to an ADAS Driving ECU interceptor on the A-CAN, content fixed in the tx hook
+  {0x1256, 1, 8}, // the A-CAN is bus 1 with camera SCC wiring
 };
 
 const CanMsg HYUNDAI_CANFD_HDA1_TX_MSGS[] = {
@@ -634,6 +637,20 @@ static bool hyundai_canfd_tx_hook(const CANPacket_t *to_send_const) {
   // UDS: only tester present ("\x02\x3E\x80\x00\x00\x00\x00\x00") allowed on diagnostics address
   if ((addr == 0x730) && hyundai_canfd_hda2) {
     if ((GET_BYTES(to_send, 0, 4) != 0x00803E02U) || (GET_BYTES(to_send, 4, 4) != 0x0U)) {
+      tx = false;
+    }
+  }
+
+  // HDA_INFO_4A3 to the ADAS ECU: a road class lets it offer HDA. Only claimed while engaged.
+  if ((addr == 0x4A3) && ((GET_BYTE(to_send, 0) & 0x7U) != 0U) && !controls_allowed) {
+    tx = false;
+  }
+
+  // ADAS Driving ECU interceptor: exactly one request (mode 5, version 1, features 0x4F), and only while
+  // we command steering and speed, so nothing the interceptor diverts is left without a sender
+  if (addr == 0x1256) {
+    if (!hyundai_canfd_hda2 || !hyundai_longitudinal || (GET_BUS(to_send) != (hyundai_camera_scc ? 1U : 0U)) ||
+        (GET_BYTE(to_send, 3) != 0U) || (GET_BYTES(to_send, 4, 4) != 0x4F010005U)) {
       tx = false;
     }
   }

@@ -1,6 +1,6 @@
 {
   "catalogCommit": "10126d3589ceeaeac3423a4bb5eed36a27a346d6",
-  "contentHash": "bc2ee9a6a9fc1edd297e3902b34ebd5015a6909d7d86ad90c8459ad87e594a06",
+  "contentHash": "bbcd2517a9d1f1dc781ff89ea2a542d70eb02db437732baa8575b0c10eec81f6",
   "generatedAt": "2026-11-12T00:00:00Z",
   "locales": [
     "ko",
@@ -401,6 +401,10 @@
       "bytes": 2029,
       "hash": "0494fbd26c7d8eeffabdd35528ee11d4872e75d407263330176aacf11ed5c778"
     },
+    "EN-Let-the-EV6-offer-stock-HDA(1).md": {
+      "bytes": 1333,
+      "hash": "5d354b6efcbdf6833f60295b1a349a1f849febe7e35c23b940b0716491ec470b"
+    },
     "EN-Low-speed-demand-follow-and-response-records.md": {
       "bytes": 5003,
       "hash": "62d68ed83858c65239efe41ef6d482360dc12d23fc8dba0f7b091800369c97d6"
@@ -784,6 +788,10 @@
     "KO-EV6-서보-학습-초기화.md": {
       "bytes": 1355,
       "hash": "3670b63c4adc555f556d09cc444d7bbfa1ec0f7e81fffdd3b5ab3630ef9259d0"
+    },
+    "KO-EV6-순정-HDA-허용(1).md": {
+      "bytes": 1331,
+      "hash": "3b72a16ec008fc24d427513fbc47040720baf44827bb39194d8d25d62e3dc7d4"
     },
     "KO-EV6-조향각-서보.md": {
       "bytes": 1787,
@@ -1426,8 +1434,8 @@
       "hash": "cf252cd5e267e23e89b3ed9a3beb8339cca6e3f5708b9d9e9da208a15c8d423f"
     },
     "Settings-Catalog.md": {
-      "bytes": 117307,
-      "hash": "8873cebf8771ef1966fee4d6904c85635c37b3834ba4d531b5d6961d099dcec7"
+      "bytes": 117930,
+      "hash": "b203cda0a79bd82b90c7a2e512bdbc0441492a84e076c64e5cb9a4f4353cc652"
     },
     "ZH-ATC-自动转向控制.md": {
       "bytes": 2106,
@@ -2048,6 +2056,10 @@
     "ZH-TW-變道車道判斷.md": {
       "bytes": 2020,
       "hash": "04e1c1390a73b84c8c3b8e015568639c70876e898297c3c5f65b8a98d55675ab"
+    },
+    "ZH-TW-讓-EV6-提供原廠-HDA-(1).md": {
+      "bytes": 1302,
+      "hash": "8218069655c5c5e156311e6651333bcac99f6ef1dcfdbf00f6404cb1f5f62068"
     },
     "ZH-TW-超速照相觸感反饋-(0).md": {
       "bytes": 2005,
@@ -2721,6 +2733,10 @@
       "bytes": 1205,
       "hash": "5e9937d37844cf536f96a339e1f255faf637e87fedff95d77aa86380c80d20f3"
     },
+    "ZH-让-EV6-提供原厂-HDA-(1).md": {
+      "bytes": 1299,
+      "hash": "9f656c305786a53609b6f6e6c700ef95dfb496bd24ade0df08915f2a1286491f"
+    },
     "ZH-记录路面摄像头.md": {
       "bytes": 1190,
       "hash": "7397f2459c04d83fd3a76b1b900928db239dd71938ded4ba1456c283cf3fe082"
@@ -2848,7 +2864,7 @@
   },
   "review": {
     "current": 30,
-    "needs_review": 147
+    "needs_review": 148
   },
   "schemaVersion": 1,
   "settings": {
@@ -3533,6 +3549,37 @@
       },
       "reviewStatus": "needs_review",
       "semanticHash": "2085f4c1dc1180442f86625f3b39cff059bb5f60c1f819977a69ce715c7abe74"
+    },
+    "CanfdHdaFreeway": {
+      "group": "VEH_CANFD",
+      "locales": {
+        "en": {
+          "anchor": "CanfdHdaFreeway",
+          "factsHash": "eb23a36c79095d316814033a2175e344dddde39396ee53ed6f8b37aef6b1c657",
+          "page": "EN-Let-the-EV6-offer-stock-HDA(1).md",
+          "reviewStatus": "needs_review"
+        },
+        "ko": {
+          "anchor": "CanfdHdaFreeway",
+          "factsHash": "23f2111fecf1f49f478d76852fba78c63be85608582b768d3b7c1b67b0c0d6ea",
+          "page": "KO-EV6-순정-HDA-허용(1).md",
+          "reviewStatus": "needs_review"
+        },
+        "zh": {
+          "anchor": "CanfdHdaFreeway",
+          "factsHash": "e86a4497eb6871c56ecbce8b848cb32421ad3b3801319b36844f4c7254201699",
+          "page": "ZH-让-EV6-提供原厂-HDA-(1).md",
+          "reviewStatus": "needs_review"
+        },
+        "zh-tw": {
+          "anchor": "CanfdHdaFreeway",
+          "factsHash": "51579b63aafe2a63d0e8c59ff3153f6bb24b557693931556c9fa06f822a26a76",
+          "page": "ZH-TW-讓-EV6-提供原廠-HDA-(1).md",
+          "reviewStatus": "needs_review"
+        }
+      },
+      "reviewStatus": "needs_review",
+      "semanticHash": "3d1bb458ebf1bb1651b564f202e32ead273256cd29e28e0faf55b5d28e2ba37c"
     },
     "CarrotTireTrajectory": {
       "group": "DISP_PATH",
