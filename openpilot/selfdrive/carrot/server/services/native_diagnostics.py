@@ -65,6 +65,7 @@ class NativeDiagnostics:
         if p is None:
           raise RuntimeError('params unavailable')
         facts['visionEnabled'] = bool(p.get_bool('CarrotVisionEnabled'))
+        facts['adasInterceptor'] = interceptor_seen(p)
         formosa = {'enabled': bool(p.get_bool('FormosaLinkEnabled')), 'remoteWeb': bool(p.get_bool('FormosaLinkRemoteWeb'))}
         if formosa['enabled']:
           from openpilot.sunnypilot.formosalink.identity import default_directory, read
@@ -97,6 +98,20 @@ class NativeDiagnostics:
       report['ticket'] = self.tickets.issue(report['actions'])
       self.cached = (now, report)
       return report
+
+
+def interceptor_seen(params):
+  """Whether the car data of the last drive carries the heartbeat of an ADAS Driving ECU interceptor."""
+  try:
+    from openpilot.cereal import car
+    from opendbc.car.hyundai.values import HyundaiExtFlags
+    data = params.get('CarParamsPersistent')
+    if not data:
+      return False
+    with car.CarParams.from_bytes(data) as cp:
+      return cp.brand == 'hyundai' and bool(cp.extFlags & HyundaiExtFlags.ADAS_DRV_INTERCEPTOR)
+  except Exception:
+    return False
 
 
 def model_summary(status):

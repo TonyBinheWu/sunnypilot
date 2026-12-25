@@ -187,6 +187,8 @@ class HyundaiExtFlags(IntFlag):
   # EV6 HDA2 receive-only fingerprint. Neither bit means legacy or ambiguous.
   CORNER_180_ACAN = 2 ** 19
   CORNER_180_CAM = 2 ** 20
+  # Heartbeat of an ADAS Driving ECU interceptor seen on ACAN. Information only, see adas_drv_interceptor.py.
+  ADAS_DRV_INTERCEPTOR = 2 ** 21
 
 class Footnote(Enum):
   CANFD = CarFootnote(

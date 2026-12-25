@@ -118,6 +118,10 @@ class CarInterface(CarInterfaceBase):
       # frames available in raw logs for offline analysis, but do not advertise
       # them as live corner-radar tracks.
 
+      if hda2 and fingerprint[CAN.ACAN].get(0x1258) == 64:
+        ret.extFlags |= HyundaiExtFlags.ADAS_DRV_INTERCEPTOR.value
+        print("##### ADAS Driving ECU interceptor detected (not used)")
+
       # detect HDA2 with ADAS Driving ECU
       if hda2:
         print("$$$CANFD HDA2")

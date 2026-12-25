@@ -54,6 +54,8 @@ def diagnose(facts):
   calibration = facts.get('calibration') or {}
   if calibration.get('fresh') and calibration.get('status') in ('uncalibrated', 'invalid', 'recalibrating'):
     add('calibration_needed', 'warn', status=calibration['status'])
+  if facts.get('adasInterceptor') is True:
+    add('adas_interceptor')
   if facts.get('visionEnabled') is False:
     add('vision_disabled')
   formosa = facts.get('formosa') or {}
