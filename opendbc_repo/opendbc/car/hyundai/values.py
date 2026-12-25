@@ -1128,6 +1128,12 @@ def kia_hda2_rear_objects(CP) -> bool:
   return kia_hda2(CP) and CP.carFingerprint in (CAR.KIA_EV6, CAR.KIA_EV6_PE, CAR.KIA_EV9, CAR.KIA_SORENTO_2024)
 
 
+def kia_rear_list_only(CP) -> bool:
+  """Without HDA II there are no sector returns to use, but the rear corner radars may send the same object list."""
+  return (bool(CP.flags & HyundaiFlags.CANFD) and not CP.flags & HyundaiFlags.CANFD_HDA2
+          and CP.carFingerprint in (CAR.KIA_SORENTO_2024, CAR.KIA_SORENTO_4TH_GEN, CAR.KIA_SORENTO_HEV_4TH_GEN))
+
+
 def has_hda2_cluster(CP) -> bool:
   # The EV9 ADAS ECU still owns the display with factory SCC. Only use
   # the template-backed ADAS display when the existing longitudinal port owns it.

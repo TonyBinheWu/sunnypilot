@@ -10,7 +10,7 @@ from typing import NamedTuple
 from openpilot.selfdrive.carrot.server.config import CARROT_WEB_SETTINGS_PATH, WEB_DIR
 from openpilot.selfdrive.controls.radar_constants import RADAR_TO_CAMERA
 from opendbc.car.hyundai.rear_scan import SURROUND_X
-from openpilot.selfdrive.ui.driving_intent import CornerVehicles, corner_observations, driving_intent, parking_sectors
+from openpilot.selfdrive.ui.driving_intent import CornerVehicles, RadarVehicles, corner_observations, driving_intent, parking_sectors
 from openpilot.selfdrive.ui.onroad.lane_change_path import LaneChangePath
 from openpilot.selfdrive.ui.onroad.scene_radar_classes import RadarClasses
 from openpilot.selfdrive.ui.onroad.scene_road_paint import WHITE, YELLOW, LaneChangeMarkings, changing_lanes, current_paint, lane_change_paint, read_paint
@@ -20,6 +20,7 @@ from openpilot.selfdrive.ui.onroad.scene_tunnel import TunnelView, mix
 from openpilot.selfdrive.ui.onroad.scene_world import WorldView
 from openpilot.selfdrive.ui.scc_lead_monitor import SccLeadMonitor
 from openpilot.selfdrive.ui.road_markings import lane_dash_segments
+from openpilot.selfdrive.ui.side_handover import SideHandover, gather
 from openpilot.selfdrive.ui.vehicle_headings import Headings, radar_targets
 
 import numpy as np
@@ -90,7 +91,7 @@ def road_opening(model):
   return None
 
 
-def vehicle_points(model, radar, corners=(), *, measured_only=False, with_ids=False):
+def vehicle_points(model, radar, corners=(), *, measured_only=False, with_ids=False, standing=frozenset()):
   """Deduplicate unclassified observations in the radar distance frame."""
   found = []
   if radar is not None and not any(
@@ -99,8 +100,8 @@ def vehicle_points(model, radar, corners=(), *, measured_only=False, with_ids=Fa
     for lead in chain(
       (radar.leadOne, radar.leadTwo), islice(radar.leadsCenter, 24), islice(radar.leadsLeft, 24), islice(radar.leadsRight, 24)
     ):
-      if lead.status and (not measured_only or lead.radar):
-        track_id = getattr(lead, "radarTrackId", -1)
+      track_id = getattr(lead, "radarTrackId", -1)
+      if lead.status and (not measured_only or lead.radar) and track_id not in standing:
         found.append((lead.dRel, -lead.yRel, track_id if with_ids and track_id > 0 else -1))
   if model is not None:
     for lead in model.leadsV3:
@@ -432,6 +433,9 @@ class RealityScene:
     self.parking_sectors = ()
     self.corner_frame = None
     self.corner_vehicles = CornerVehicles()
+    self.radar_vehicles = RadarVehicles()
+    self.standing = frozenset()  # front radar targets beside the path that are no vehicles
+    self.handover = SideHandover()
     self.headings = Headings()
     self.framing = CompactFraming(self.COMPACT_SETBACK if compact_chase else 0.)
     self.backdrop = None  # the whole area under the instruments, if the road is only a part of it
@@ -497,6 +501,8 @@ class RealityScene:
       self.corner_frame = frame
     lamps = ego_lamps(sm["carState"] if car_ok else None)
     rear = rear_points(sm["carState"] if car_ok else None, sm["radarState"] if radar_ok else None, self.corners)
+    if not model_only:
+      self.standing = self.radar_vehicles.standing(sm["radarState"] if radar_ok else None, sm["carState"] if car_ok else None, now)
     close_view = self.compact_chase and not model_only
     if self.lane_session != state.started_frame:
       if self.lane_session is not None:
@@ -550,6 +556,14 @@ class RealityScene:
       unbound, linked = self.radar_classes.resolve(sm, objects, self.scene_exposure, now, valid=car_ok)
       objects = tuple(unbound) + tuple((*row[:5], row[6]) for row in linked)
       class_keys = tuple((row[0], row[4]) for row in linked)
+    if car_ok:
+      car = sm["carState"]
+      beside = self.handover.update(
+        gather(objects, sm["radarState"] if radar_ok else None, self.standing, self.corners, car), car.vEgo,
+        (car.leftBlindspot, car.rightBlindspot), now, front_corners=self.handover.front_corners(tracks, now))
+      objects = (*objects, *((kind, d + RADAR_TO_CAMERA, y, None) for kind, d, y, *_ in beside))
+    else:
+      beside = ()
     # Drop path accents on eco, invalid telemetry or recovery.
     detailed = bool(model_ok and car_ok and not model_only and not getattr(state, 'device_scene_eco', False)
                     and getattr(state, 'egpu_label', None) and getattr(getattr(state, 'model_transition', None), 'current', None) == 'usbGpu')
@@ -557,7 +571,7 @@ class RealityScene:
     lift = 1.2 if self.light.inside else 4.  # below the ceiling of a tunnel
     guard = (lift, model_only, model_ok, radar_ok, car_ok, lamps, self.objects, class_keys, self.junction, self.cells,
              self.surface_points, self.surface_bands, self.signals, self.signal_hint, self.ego_art,
-             self.ego_scale, self.zoom, rect.x, rect.y, rect.width, rect.height, state.started_frame, len(rear), bool(self.corners), lane_codes, self.paint, detailed)
+             self.ego_scale, self.zoom, rect.x, rect.y, rect.width, rect.height, state.started_frame, len(rear), bool(self.corners), len(beside), len(self.standing), lane_codes, self.paint, detailed)
     key = (sm.recv_frame["modelV2"] if model_ok else -1, sm.recv_frame["radarState"] if radar_ok else -1, rear, frame, setback)
     period = 1 / (12 if getattr(state, "device_scene_eco", False) else 20)
     if guard != self.geometry_guard or (key != self.key and now - self.last_geometry >= period):
@@ -891,7 +905,8 @@ class RealityScene:
       for idx, color, points in strokes:
         if idx not in typed:
           ribbon("lane", points, .16, 255, color)
-    vehicles = vehicle_points(None if close_view else model, radar, () if model_only else self.corners, measured_only=close_view, with_ids=close_view)
+    vehicles = vehicle_points(None if close_view else model, radar, () if model_only else self.corners, measured_only=close_view, with_ids=close_view,
+                              standing=frozenset() if close_view else self.standing)
     if rear:
       vehicles = [p for p in vehicles if not any(abs(p[0]-d) < 2 and abs(p[1]-y) < 1.2 for d, y in rear)]
     if close_view:
@@ -916,10 +931,11 @@ class RealityScene:
             d, y = match[0] + RADAR_TO_CAMERA, match[1]
         classified.append((kind, d, y, *motion))
       objects = classified
-      vehicles = [(z, x) for z, x, _ in available if z >= 0 or not behind_view(z, camera_z)]
+      vehicles = [(z, x) for z, x, ident in available if ident not in self.standing and (z >= 0 or not behind_view(z, camera_z))]
       rear = ()
     elif objects:
       vehicles = [(d, y) for d, y in vehicles if not any(abs(d + RADAR_TO_CAMERA - od) < 2 and abs(y - oy) < 1.2 for _, od, oy, *_ in objects)]
+      rear = [(d, y) for d, y in rear if not any(abs(d + RADAR_TO_CAMERA - od) < 2 and abs(y - oy) < 1.2 for _, od, oy, *_ in objects)]
     # Keep semantic labels for camera matches. Radar-only returns use a
     # generic car at the measured position, without assigning a sensor class.
     actors = [(kind, z, x, motion[0] if motion else None) for kind, z, x, *motion in objects]

@@ -140,3 +140,20 @@ test('device-only home preview and live scene share calibrated rows until exposu
   now+=180;
   assert.deepEqual(targets([]),[]);
 });
+
+test('standing front radar targets are not drawn, unless the camera recognizes them', () => {
+  const lead=(radarTrackId,dRel,yRel)=>({status:true,radar:true,radarTrackId,dRel,yRel});
+  const radar={leadOne:lead(9,40,0),leadsRight:[lead(5,20,-5),lead(6,30,-5)],leadsLeft:[lead(7,25,3.5)]};
+  const ids=(rows,standing)=>cockpitTraffic(null,radar,stamps,25,[],null,[],rows,[],[],standing).map(t=>[t.kind,t.x]);
+  assert.deepEqual(ids([],[5,6]),[['unknown',40],['unknown',25]]);
+  assert.deepEqual(ids([['car',21.5,5,null]],[5,6]),[['unknown',40],['unknown',25],['car',20]]);
+  assert.equal(ids([],undefined).length,4);
+});
+
+test('a vehicle handed from the front to the rear sensors keeps its class and is drawn once', () => {
+  const run=(rows,corners=[])=>cockpitTraffic(null,null,{},25,[],null,corners,rows);
+  const [alone]=run([['motorcycle',3.52,3.2,null,'handover:4',400,-5]]);
+  assert.deepEqual([alone.kind,alone.x,alone.y],['motorcycle',2,3.2]);
+  const behind=run([['motorcycle',-6.48,3.2,null,'handover:4',400,-5]],[[-8,3.2],[-20,3.2]]);
+  assert.deepEqual(behind.map(t=>[t.kind,t.x,t.rearRadar]),[['motorcycle',-8,true],['unknown',-20,true]]);
+});

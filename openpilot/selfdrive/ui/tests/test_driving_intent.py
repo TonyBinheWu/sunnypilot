@@ -8,7 +8,7 @@ from openpilot.cereal import log
 from openpilot.selfdrive.car.cruise import V_CRUISE_MAX
 from openpilot.selfdrive.carrot.server.features import ws
 from openpilot.selfdrive.controls.lib.desire_helper import DesireHelper
-from openpilot.selfdrive.ui.driving_intent import CornerVehicles, corner_observations, corner_points, driving_intent, parking_sectors
+from openpilot.selfdrive.ui.driving_intent import CornerVehicles, RadarVehicles, corner_observations, corner_points, driving_intent, parking_sectors
 from openpilot.selfdrive.ui.scc_lead_monitor import ACCELERATING, LOST, MISMATCH, SccLeadMonitor
 from openpilot.selfdrive.ui.onroad import reality_scene
 
@@ -332,6 +332,21 @@ def test_parked_cars_are_not_drawn_but_still_count_as_returns():
   assert len(corner_observations(data(8.), NOW)[0]) == 3
   assert vehicles.positions(data(8., errors={'canError': True}), car, NOW + 1.6) == ()
   assert vehicles.positions(None, None, NOW + 1.7) == ()
+
+
+def test_poles_seen_by_the_front_radar_are_no_vehicles():
+  def lead(track, d, y, v, radar=True):
+    return SimpleNamespace(status=True, radar=radar, radarTrackId=track, dRel=d, yRel=y, vLead=v)
+  none = SimpleNamespace(status=False, radar=False, radarTrackId=-1, dRel=0., yRel=0., vLead=0.)
+  car = SimpleNamespace(vEgo=15., steeringAngleDeg=0.)
+  watch = RadarVehicles()
+  for i in range(8):
+    # 1 pole, 2 moving, 3 the lead that waits, 4 a car that begins to wait, 0 without an identity
+    radar = SimpleNamespace(leadOne=lead(3, 40., 0., 0.), leadTwo=none, leadsCenter=[lead(3, 40., 0., 0.)], leadsRight=[lead(1, 20. - i, -5., .3), lead(0, 9., -5., 0.)],
+                            leadsLeft=[lead(2, 25., 3.5, 14.), lead(4, 30., 3.5, 10. if i < 6 else 0.)])
+    standing = watch.standing(radar, car, NOW + .1 * i)
+  assert standing == {1}
+  assert watch.standing(radar, None, NOW + 1) == watch.standing(None, car, NOW + 1) == frozenset()
 
 
 def test_vehicles_behind_reach_60_m_and_other_sources_do_not():

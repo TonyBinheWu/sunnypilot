@@ -492,3 +492,29 @@ def test_vehicle_that_parks_is_dropped_once_we_drive_on():
     assert surround(tracker, i, (5, -9., 3., 0.)) or i < 6
   assert surround(tracker, 8, (5, -9., 3., -8.), speed=8.)
   assert not any(surround(tracker, i, (5, -9., 3., -8.), speed=8.) for i in range(50, 55))
+
+
+@pytest.mark.parametrize('platform', [CAR.KIA_SORENTO_2024, CAR.KIA_SORENTO_4TH_GEN, CAR.KIA_SORENTO_HEV_4TH_GEN])
+@pytest.mark.parametrize('bus', [0, 1, 2])
+def test_sorento_without_hda2_shows_every_vehicle_behind(monkeypatch, platform, bus):
+  tracker = make_radar(monkeypatch, platform=platform, hda2=False).rear_scan
+  assert tracker.list_only and (tracker.acan, tracker.ecan) == (1, 0)
+  for i in range(8):
+    shown = surround(tracker, i, (4, -9., 3., 1.), (5, -21., 3.1, 0.), (7, -14., -3.6, -2.), bus=bus)
+  assert len(shown) == (3 if bus < 2 else 0)  # two of them in one lane. The camera side only repeats messages
+  # A blind-spot warning or sector returns never make a target for the factory cluster on these cars.
+  t, batch = cycle(9, acan=tracker.acan, ecan=tracker.ecan)
+  result = structs.RadarData()
+  tracker.update([(t, batch)])
+  tracker.publish(result, 20.)
+  assert not result.points and not any(is_rear_scan(p) for p in result.displayPoints)
+
+
+def test_sorento_without_the_list_stays_as_it_was(monkeypatch):
+  tracker = make_radar(monkeypatch, platform=CAR.KIA_SORENTO_2024, hda2=False).rear_scan
+  for i in range(8):
+    frames = [object_frame(i, j, -9. - 5 * j, 3., 0., address=0x279 + j, bus=1) for j in range(5)]  # incomplete
+    tracker.update([(START + i * 50 * MS, frames)])
+  result = structs.RadarData()
+  tracker.publish(result, 20.)
+  assert not result.displayPoints and not result.hasDisplayData

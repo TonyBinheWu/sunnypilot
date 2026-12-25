@@ -160,6 +160,28 @@ class CornerVehicles:
     return corner_observations(data, now, vehicles=keys)[0]
 
 
+class RadarVehicles:
+  """Front radar targets beside the path that have been seen driving. Poles, rails and parked cars reflect just as well. Display only.
+
+  The leads are always drawn, and anything that the camera recognizes keeps its own class.
+  """
+
+  def __init__(self):
+    self.movers = Movers(gap=.6, memory=1.5)
+
+  def standing(self, radar, car, now):
+    """Track IDs in the lists beside the leads that are not known as vehicles."""
+    if radar is None or car is None:
+      return frozenset()
+    turn = turn_rate(car.vEgo, car.steeringAngleDeg)
+    speeds = {lead.radarTrackId: ground_speed(lead.vLead, lead.yRel, turn)
+              for group in (radar.leadsLeft, radar.leadsCenter, radar.leadsRight, (radar.leadOne, radar.leadTwo)) for lead in group
+              if lead.status and lead.radar and lead.radarTrackId > 0 and isfinite(lead.vLead)}
+    vehicles = self.movers.update(list(speeds.items()), car.vEgo, now)
+    leads = {lead.radarTrackId for lead in (radar.leadOne, radar.leadTwo) if lead.status}
+    return frozenset(speeds.keys() - vehicles - leads)
+
+
 def corner_points(data, now):
   return corner_observations(data, now)[0]
 

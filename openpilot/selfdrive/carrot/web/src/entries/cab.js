@@ -276,7 +276,7 @@ const SLOWING=/減速|煞|停|接近|切入|號誌|彎|限速|測速|路口/;
 
 function traffic(at){
   const stamps={modelV2:state.stamp('modelV2'),radarState:state.stamp('radarState'),carState:state.stamp('carState')};
-  return cockpitTraffic(state.get('modelV2'),state.get('radarState'),stamps,at,[],state.get('carState'),intent?.corners,intent?.sceneObjects??null,intent?.signalHeads,intent?.headings);
+  return cockpitTraffic(state.get('modelV2'),state.get('radarState'),stamps,at,[],state.get('carState'),intent?.corners,intent?.sceneObjects??null,intent?.signalHeads,intent?.headings,intent?.standingRadar);
 }
 function frame(at){
   if(paused||document.hidden)return;

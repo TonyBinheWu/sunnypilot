@@ -16,7 +16,7 @@ from opendbc.car import Bus, structs
 from opendbc.car.carlog import carlog
 from opendbc.car.interfaces import RadarInterfaceBase
 from opendbc.car.radar_lead_filter import RadarLeadFilter
-from opendbc.car.hyundai.values import CAR, DBC, HyundaiFlags, HyundaiExtFlags, kia_hda2, kia_hda2_rear_objects
+from opendbc.car.hyundai.values import CAR, DBC, HyundaiFlags, HyundaiExtFlags, kia_hda2, kia_hda2_rear_objects, kia_rear_list_only
 from openpilot.common.params import Params, UnknownKeyName
 from opendbc.car.hyundai.hyundaicanfd import CanBus
 from opendbc.car.hyundai.radar_group3 import Group3Object, Group3TrackIds
@@ -686,7 +686,7 @@ class RadarInterface(RadarInterfaceBase):
     # lead selection, so retain the decoder for offline analysis only.
     self.corner_object_430_tracks = False
     self.rear_scan = None
-    if kia_hda2(CP) and not CP.passive:
+    if (kia_hda2(CP) or kia_rear_list_only(CP)) and not CP.passive:
       # Passive sector reception only. Do not enable the control radar
       # parsers, cut-in logic or keep-alive messages on behalf of the UI.
       try:
@@ -696,7 +696,7 @@ class RadarInterface(RadarInterfaceBase):
       if auto_display or self.params.get_int("EnableCornerRadar") > 0:
         buses = CanBus(CP)
         self.rear_scan = RearScanTracker(buses.ACAN, buses.ECAN, ev6=CP.carFingerprint == CAR.KIA_EV6,
-                                         object_list=kia_hda2_rear_objects(CP))
+                                         object_list=kia_hda2_rear_objects(CP), list_only=kia_rear_list_only(CP))
     self.updated_tracks = set()
     self.updated_scc = set()
     self.updated_corner_objects = set()

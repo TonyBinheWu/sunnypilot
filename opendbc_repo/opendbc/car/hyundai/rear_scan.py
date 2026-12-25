@@ -296,10 +296,12 @@ class SurroundTracker:
 
 
 class RearScanTracker:
-  def __init__(self, acan, ecan, *, ev6=False, object_list=False):
+  def __init__(self, acan, ecan, *, ev6=False, object_list=False, list_only=False):
+    # list_only: a car without HDA II. Only the vehicles behind for the scenes, nothing for the slots of the factory cluster.
+    self.list_only, self.list_bus = list_only, None
     self.acan, self.ecan = acan, ecan
     self.ev6 = ev6
-    self.object_list = object_list or ev6
+    self.object_list = object_list or ev6 or list_only
     self.clear()
 
   def clear(self):
@@ -353,7 +355,15 @@ class RearScanTracker:
                 self.selected_objects[i] = None
               elif self.ev6 and self.bcw[i]:
                 self.sides[i].confirm_cycle(t)
-        elif bus == self.acan and address in SECTORS:
+        elif self.list_only and any(address in bank for bank in SURROUND_BANKS):
+          # Which bus the camera harness gives us is not known for these cars. Stay with the first one that has the list.
+          if self.list_bus is None and bus in (self.acan, self.ecan) and _valid(address, data, 24):
+            self.list_bus = bus
+          if bus == self.list_bus:
+            self.surround.observe(address, data, t)
+            if address in EV6_OBJECT_ADDRS:
+              self._update_objects(address, data, t)
+        elif bus == self.acan and address in SECTORS and not self.list_only:
           side, index = SECTORS[address]
           if _valid(address, data, 32):
             self.sides[side].observe(t, index, data, self.bcw[side], self.ev6)
@@ -438,7 +448,7 @@ class RearScanTracker:
       self.clear()
       return
     scans = []
-    for i, side in enumerate(self.sides if self.bcw_time else ()):
+    for i, side in enumerate(self.sides if self.bcw_time and not self.list_only else ()):
       obj = self._object_point(i, speed) if self.object_list else None
       point = obj if obj is not None else side.point(self.last, i, speed)
       if point is not None:

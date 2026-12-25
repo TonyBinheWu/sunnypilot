@@ -25,7 +25,7 @@ function nearest(points, target, compatible = () => true) {
 }
 
 // Match the bounds, axes and observation priority of C4 reality_scene.vehicle_points.
-export function cockpitTraffic(model, radar, stamps, now, tracks = [], car = null, corners = [], sceneObjects = null, signalHeads = [], headings = []) {
+export function cockpitTraffic(model, radar, stamps, now, tracks = [], car = null, corners = [], sceneObjects = null, signalHeads = [], headings = [], standingRadar = []) {
   const vehicles = [];
   function add(id, x, y, rearRadar=false, radarId=null, measured=false) {
     if (!Number.isFinite(x) || !Number.isFinite(y) || (rearRadar ? x < -REAR_RANGE || x >= 1 : x < (measured ? 0 : 1) || x > 110) || Math.abs(y) > 18) return;
@@ -63,7 +63,7 @@ export function cockpitTraffic(model, radar, stamps, now, tracks = [], car = nul
   for(const [index,row] of (sceneObjects || []).slice(0,48).entries()){
     if(!Array.isArray(row))continue;
     const [kind,forward,y,heading,radarKey]=row;
-    const linked=sceneKinds.has(kind) && typeof radarKey==='string' && /^(?:radar|frontRadar|corner180|corner235|corner430):[0-9]+$/.test(radarKey);
+    const linked=sceneKinds.has(kind) && typeof radarKey==='string' && /^(?:radar|frontRadar|corner180|corner235|corner430|handover):[0-9]+$/.test(radarKey);
     if(!sceneKinds.has(kind)||!Number.isFinite(forward)||forward<(linked?-REAR_RANGE+RADAR_TO_CAMERA:1)||forward>(linked?110+RADAR_TO_CAMERA:65)||!Number.isFinite(y)||Math.abs(y)>18)continue;
     const point={id:`device:${index}`, origin:'device_scene', state:'confirmed', kind, x:forward-RADAR_TO_CAMERA,y};
     if(linked){
@@ -86,7 +86,7 @@ export function cockpitTraffic(model, radar, stamps, now, tracks = [], car = nul
   const visible=[];
   for(const track of [...camera,...observations]){
     if(track.state==='confirmed' && sceneKinds.has(track.kind)){
-      const exact=track.measuredClass ? vehicles.findIndex(v=>v.id==='radar:'+track.id.split(':')[1] &&
+      const exact=track.measuredClass && !track.id.startsWith('handover:') ? vehicles.findIndex(v=>v.id==='radar:'+track.id.split(':')[1] &&
         Math.abs(v.x-track.x)<2+.35*Math.abs(track.radarSpeed) && Math.abs(v.y-track.y)<1.2) : -1;
       const i=exact>=0 ? exact : nearest(vehicles,track,v=>!track.measuredClass || !v.id.startsWith('radar:'));
       if(i>=0){
@@ -116,7 +116,9 @@ export function cockpitTraffic(model, radar, stamps, now, tracks = [], car = nul
     visible.push({id:`head:${i}`,kind:'traffic light',origin:'device_signal',state:'confirmed',
       x:d-RADAR_TO_CAMERA,y,height,horizontal,color,fraction});
   }
-  return [...visible,...vehicles].sort((a,b)=>b.x-a.x);
+  // Poles, rails and parked cars that only the front radar reports. The leads and what the camera recognized are not among them.
+  const standing=new Set((standingRadar||[]).map(id=>`radar:${id}`));
+  return [...visible,...vehicles.filter(v=>!standing.has(v.id))].sort((a,b)=>b.x-a.x);
 }
 
 

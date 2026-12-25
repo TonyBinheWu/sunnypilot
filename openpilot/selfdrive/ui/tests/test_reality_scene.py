@@ -16,6 +16,8 @@ def test_scene_uses_only_supported_observations():
   errors = Obj(canError=False, radarFault=False, wrongConfig=False, radarUnavailableTemporary=False)
   radar = Obj(leadOne=fused, leadTwo=fused, leadsCenter=[], leadsLeft=[], leadsRight=[], radarErrors=errors)
   assert vehicle_points(model, radar) == [(10, 2)]
+  fused.radarTrackId = 7
+  assert not vehicle_points(None, radar, standing={7}) and vehicle_points(None, radar, standing={8}) == [(10, 2)]
   errors.radarFault = True
   assert not vehicle_points(None, radar)
   for profile in defaults()["devices"].values():
