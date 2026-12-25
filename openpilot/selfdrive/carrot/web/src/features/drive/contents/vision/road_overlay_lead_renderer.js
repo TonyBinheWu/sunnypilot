@@ -60,6 +60,7 @@ export function createRoadOverlayLeadRenderer(options = {}) {
       radarDist: 0,
       visionDist: 0,
       badgeTextColor: "#ffffff",
+      speed: 0,
     };
     renderState = {
       lastCameraFrameId: NaN,
@@ -110,12 +111,38 @@ export function createRoadOverlayLeadRenderer(options = {}) {
     return globalThis.CarrotCockpitLiveOptions ? Math.min(radius, rect.height * .16) : radius;
   }
 
+  function drawCorners({ x, y, width, height }, color, lineWidth) {
+    const arm = Math.min(width, height) * .28;
+    context.save();
+    context.strokeStyle = color;
+    context.lineWidth = lineWidth;
+    context.lineCap = context.lineJoin = "round";
+    context.beginPath();
+    for (const [cx, cy, dx, dy] of [[x, y, 1, 1], [x + width, y, -1, 1], [x + width, y + height, -1, -1], [x, y + height, 1, -1]]) {
+      context.moveTo(cx + dx * arm, cy);
+      context.lineTo(cx, cy);
+      context.lineTo(cx, cy + dy * arm);
+    }
+    context.stroke();
+    context.restore();
+  }
+
+  /** One label under the lead: its distance and, while we move, the time to it. */
+  function gapText(distance, speed) {
+    const shown = displayDistance(distance);
+    return `${shown < 10 ? shown.toFixed(1) : shown.toFixed(0)} ${isMetricDisplay() ? "m" : "ft"}${speed > 3 ? ` · ${(distance / speed).toFixed(1)} 秒` : ""}`;
+  }
+
   function drawLeadBoxCard(box, strokeColor, fillColor, primary = true) {
     if (!box?.rect || globalThis.CarrotCockpitLiveOptions?.lead === false) return;
     const { x, y, width, height } = box.rect;
     const uiScale = ui.getScale(box.videoWidth || baseCamera.width, box.videoHeight || baseCamera.height);
     const radius = leadCornerRadius(box.rect, uiScale, primary);
     const strokeWidth = Math.max((primary ? 3.0 : 2.2) * uiScale, primary ? 1.7 : 1.3);
+    if (globalThis.CarrotCockpitLiveOptions?.clean) {
+      drawCorners(box.rect, primary ? "rgba(95,240,210,0.98)" : "rgba(255,255,255,0.72)", strokeWidth * 1.5);
+      return;
+    }
     ui.fillRoundedRect(context, x, y, width, height, radius, fillColor);
     ui.strokeRoundedRect(context, x, y, width, height, radius, strokeColor, strokeWidth);
   }
@@ -149,6 +176,28 @@ export function createRoadOverlayLeadRenderer(options = {}) {
       Math.max(visibleRect.top + 4, visibleRect.bottom - badgeHeight - 4),
     );
     const uiScale = ui.getScale(videoWidth, videoHeight);
+
+    if (globalThis.CarrotCockpitLiveOptions?.clean) {
+      const distance = radarDist > 0 ? radarDist : visionDist;
+      if (distance <= 0) return;
+      const text = gapText(distance, holdState.speed);
+      // Smaller on an upright phone, which shows only a part of the picture's width
+      const full = text.length * fontSize * .5 + 30 * uiScale;
+      const size = Math.min(1, Math.max(.6, (visibleRect.right - visibleRect.left) * .5 / full || 1));
+      const width = full * size;
+      // Under the box, or above it where the instrument at the bottom would cover it
+      const free = visibleRect.top + (visibleRect.bottom - visibleRect.top) * .68;
+      const y = baseY + badgeHeight > free ? box.rect.y - badgeHeight - 12 * uiScale : baseY;
+      ui.fillRoundedRect(context, box.centerX - width / 2, y, width, badgeHeight, badgeHeight / 2, "rgba(11,17,23,0.86)");
+      context.save();
+      context.font = `700 ${fontSize * .78 * size}px ${fontFamily}`;
+      context.textAlign = "center";
+      context.textBaseline = "middle";
+      context.fillStyle = "#ffffff";
+      context.fillText(text, box.centerX, y + badgeHeight * .53);
+      context.restore();
+      return;
+    }
 
     const drawBadge = (text, centerX, backgroundColor) => {
       const charWidth = fontSize * 0.62;
@@ -243,7 +292,7 @@ export function createRoadOverlayLeadRenderer(options = {}) {
   function drawRadarTargets(radarState, sourceModel, calibTransform, videoWidth, videoHeight) {
     const params = getParams();
     const showRadarInfo = finiteNumber(params.ShowRadarInfo, 0);
-    if (showRadarInfo <= 0) return;
+    if (showRadarInfo <= 0 || globalThis.CarrotCockpitLiveOptions?.clean) return;
     const projectionLine = model.getRadarProjectionLine(sourceModel);
     if (!projectionLine) return;
     const radarLatFactor = finiteNumber(params.RadarLatFactor, 0) / 100.0;
@@ -334,6 +383,7 @@ export function createRoadOverlayLeadRenderer(options = {}) {
         includeStateText: Boolean(leadState?.text),
       },
     );
+    holdState.speed = finiteNumber(hudState?.carState?.vEgo, 0);
     const nowMs = temporal.now();
     let primaryStatusAnchorBox = null;
 

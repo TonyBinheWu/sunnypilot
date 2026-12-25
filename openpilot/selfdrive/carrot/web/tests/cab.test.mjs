@@ -7,7 +7,7 @@ import {distanceText,routeAhead,routeCoordinates,tripSummary,turnKind,TURN_WORDS
 import {createCabPreferences} from '../src/features/cab/preferences.js';
 import {createDeviceLink} from '../src/features/cab/device_link.js';
 import {createFramePoller} from '../src/features/cab/frames.js';
-import {createLiveCamera} from '../src/features/cab/live.js';
+import {createLiveCamera,liveCluster} from '../src/features/cab/live.js';
 import {vehicleView} from '../src/features/cab/vehicles.js';
 import {createMapHome,mapCamera,mapColors} from '../src/features/cab/map_home.js';
 import {WorldPose} from '../src/features/drive/contents/vision/hud/osm_world.js';
@@ -163,4 +163,12 @@ test('the live picture opens the drive page once, waits for permission, starts a
   for(let i=0;i<5;i++)await step();assert.ok(calls.includes('stop'));
   await step();const n=timers.length;live.stop();assert.equal(removed,1);assert.equal(live.state,'');
   await timers.at(-1)();assert.equal(timers.length,n,'nothing goes on after the panel was closed');
+});
+
+test('the instrument of the live picture tells what is controlled and never claims it without a report',()=>{
+  assert.deepEqual(liveCluster(70,{latActive:true,longActive:false}),{part:50,active:true,text:'轉向控制中'});
+  assert.equal(liveCluster(300,{latActive:true,longActive:true}).part,100);
+  assert.equal(liveCluster(50,{latActive:true,longActive:true}).text,'轉向與車速控制中');
+  assert.deepEqual(liveCluster(null,null),{part:0,active:false,text:''});
+  assert.deepEqual(liveCluster(0,{latActive:false,longActive:false}),{part:0,active:false,text:'未啟用'});
 });

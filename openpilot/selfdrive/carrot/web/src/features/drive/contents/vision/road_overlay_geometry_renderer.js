@@ -131,6 +131,15 @@ export function createRoadOverlayGeometryRenderer(options = {}) {
     });
   }
 
+  // The cockpit's camera view: one mint band with bright edges, red ones while the brake lights are on.
+  function drawCleanPath(ribbon, strokeColor) {
+    const braking = String(strokeColor || "").startsWith("rgba(255, 76, 76");
+    geometry.drawPolygon(ribbon.polygon, "rgba(63,224,192,0.36)", "", 0);
+    for (const side of [ribbon.left, ribbon.right]) {
+      geometry.drawPolyline(side, braking ? strokeColor : "rgba(95,240,210,0.95)", 3.2);
+    }
+  }
+
   function drawPathRibbon(ribbon, style, canvasHeight, surface) {
     if (!ribbon.polygon.length) return;
     if ((surface === "rainbow" && drawRainbowRibbon(geometry, ribbon, rgba)) ||
@@ -239,10 +248,14 @@ export function createRoadOverlayGeometryRenderer(options = {}) {
     const surface = globalThis.CarrotCockpitLiveOptions?.path ??
       (globalThis.CarrotWebSettingsState?.vision_rainbow_lane === true ? "rainbow" : "default");
     // Without our own speed control the path has the faint color of "off". While we steer it has to be seen.
-    if (style?.isCruiseOff && globalThis.CarrotCockpitLiveOptions?.steering && overlayState?.carControl?.latActive === true) {
-      style = {...style, colorIndex: 13, paletteIndex: 3};
+    const clean = globalThis.CarrotCockpitLiveOptions?.clean === true;
+    const steering = overlayState?.carControl?.latActive === true;
+    if (clean && surface === "default" && (steering || !style?.isCruiseOff)) {
+      drawCleanPath(ribbon, style?.strokeColor);
+      return;
     }
     drawPathRibbon(ribbon, style, canvasHeight, surface);
+    if (clean) return;
     if (Number.isFinite(pathData.laneChangeFrame)) {
       const {left, right} = ribbon;
       const count = left.length - 1;

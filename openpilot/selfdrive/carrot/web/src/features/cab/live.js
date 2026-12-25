@@ -60,3 +60,11 @@ export function createLiveCamera(doc,target,host,changed,rainbow=()=>false){
     get state(){return state;},
   };
 }
+
+const FULL=140; // km/h at the end of the arc
+/** What the instrument of the live picture shows besides the numbers. Without a fresh report nothing counts as active. */
+export function liveCluster(speed,control){
+  const lat=control?.latActive===true,long=control?.longActive===true;
+  return {part:Number.isFinite(speed)?Math.round(Math.max(0,Math.min(1,speed/FULL))*1000)/10:0,active:lat||long,
+    text:lat&&long?'轉向與車速控制中':lat?'轉向控制中':long?'車速控制中':control?'未啟用':''};
+}

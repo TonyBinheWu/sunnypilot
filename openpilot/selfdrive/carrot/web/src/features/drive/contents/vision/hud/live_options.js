@@ -13,7 +13,7 @@ function readOptions(target) {
   // The cockpit's plain camera view: the path, the lanes and the lead, without boxes around everything else.
   const plain = target.document?.body?.dataset?.cabLive === 'true';
   return {
-    ...(plain ? {steering: true} : {}),
+    ...(plain ? {clean: true} : {}),
     cameraTone: saved?.cameraTone === 'bright' ? 'bright' : 'original',
     instruments: typeof saved?.instruments === 'string' && Object.hasOwn(instruments, saved.instruments) ? saved.instruments : 'scifi',
     lead: plain || saved?.lead !== false,

@@ -188,16 +188,41 @@ test('Live View only uses local inference with consent and fresh presented frame
   assert.equal(present,null);
 });
 
-test('the plain cockpit camera shows the path clearly while we steer, and stays faint when we do not',t=>{
+test('the cockpit camera draws a mint path while we drive, red edges under braking and a faint one when we do not',t=>{
   t.after(()=>{delete globalThis.CarrotCockpitLiveOptions;});
-  const colors=[],left=[{x:0,y:0},{x:0,y:100}],right=[{x:150,y:0},{x:150,y:100}],polygon=[...left,...right.slice().reverse()];
-  const renderer=createRoadOverlayGeometryRenderer({context:{},rgba:noop,paletteColor:i=>{colors.push(i);},getCachedGradient:noop,
-    geometry:{drawPolygon:noop,drawPolyline:noop,buildRibbon:noop,smoothRibbon:()=>({left,right,polygon}),buildBandPolygon:()=>polygon,getSceneMaxDistance:noop,getPathMaxDistance:noop,getPathLengthIndex:noop}});
-  const color=(options,latActive)=>{
-    globalThis.CarrotCockpitLiveOptions=options;colors.length=0;
-    renderer.drawPath({x:[1,2]},{},{carControl:{latActive}},[],100,{mode:0,isCruiseOff:true,colorIndex:19,paletteIndex:9});return colors[0];
+  const left=[{x:0,y:0},{x:0,y:100}],right=[{x:150,y:0},{x:150,y:100}],polygon=[...left,...right.slice().reverse()];
+  let fills=[],lines=[];
+  const renderer=createRoadOverlayGeometryRenderer({context:{},rgba:()=>'old',paletteColor:noop,getCachedGradient:noop,
+    geometry:{drawPolygon:(p,fill)=>fills.push(fill),drawPolyline:(p,color)=>lines.push(color),buildRibbon:noop,smoothRibbon:()=>({left,right,polygon}),buildBandPolygon:()=>polygon,getSceneMaxDistance:noop,getPathMaxDistance:noop,getPathLengthIndex:noop}});
+  const draw=(options,latActive,style={})=>{
+    globalThis.CarrotCockpitLiveOptions=options;fills=[];lines=[];
+    renderer.drawPath({x:[1,2]},{},{carControl:{latActive}},[],100,{mode:0,isCruiseOff:true,colorIndex:19,paletteIndex:9,...style});return [fills,lines];
   };
-  assert.equal(color({path:'default',steering:true},true),3);
-  assert.equal(color({path:'default',steering:true},false),9);
-  assert.equal(color({path:'default'},true),9);
+  const clean={path:'default',clean:true};
+  assert.match(draw(clean,true)[0][0],/^rgba\(63,224,192/);assert.equal(lines.length,2);
+  assert.match(draw(clean,false,{isCruiseOff:false})[0][0],/^rgba\(63/);
+  draw(clean,true,{strokeColor:'rgba(255, 76, 76, 0.96)'});assert.ok(lines.every(c=>c.startsWith('rgba(255, 76')));
+  assert.deepEqual(draw(clean,false),[['old'],[]]);
+  assert.deepEqual(draw({path:'default'},true),[['old'],[]]);
+  assert.equal(draw({...clean,path:'rainbow'},true)[0].length,7);
+});
+
+test('the cockpit camera marks the lead with corners and one label that the instrument cannot cover',t=>{
+  t.after(()=>{delete globalThis.CarrotCockpitLiveOptions;});
+  const texts=[],pills=[];let corners=0,cards=0,y=100;
+  const context=new Proxy({},{get:(o,k)=>k==='fillText'?(...a)=>texts.push(a):k==='stroke'?()=>corners++:o[k]??noop,set:(o,k,v)=>(o[k]=v,true)});
+  const renderer=createRoadOverlayLeadRenderer({context,isMetricDisplay:()=>true,
+    model:{resolveLeadState:()=>({}),resolveLeadTwo:()=>({valid:false}),getPathStatusText:()=>'',getPrimaryVisionDistance:()=>19,getDistanceBadgeTextColor:()=>'#0f0'},
+    projection:{projectLeadBox:()=>({rect:{x:290,y,width:60,height:50},centerX:320,centerY:y+25,radarTrackId:5,radarDetected:true}),projectLeadTwoBox:noop,projectPathEndAnchorBox:noop,samplePathZ:noop,projectPointPrecise:noop},
+    geometry:{drawPolyline:noop,drawPolygon:noop,circlePolygon:noop},
+    ui:{getScale:()=>1,getBadgeOffsets:()=>({badgeHeight:20,fontSize:20,rectTopOffset:35,radius:4,dx:40,strokeWidth:1}),getVisibleRect:()=>({left:0,right:640,top:0,bottom:400}),
+      fillRoundedRect:(c,x,top)=>pills.push(top),strokeRoundedRect:()=>cards++,drawText:noop},
+    temporal:{now:()=>100,resetLeadSlot:noop,resetLeadTwo:noop}});
+  const draw=(vEgo,clean=true)=>{globalThis.CarrotCockpitLiveOptions={lead:true,clean};texts.length=pills.length=corners=cards=0;
+    renderer.draw({},{radarState:{leadOne:{radar:true,dRel:18}}},{carState:{vEgo}},null,640,400,640,400,{});return texts.map(a=>a[0]);};
+  assert.deepEqual(draw(9),['18 m · 2.0 秒']);assert.deepEqual([corners,cards],[1,0]);
+  assert.ok(pills.at(-1)>y+50,'under the box');
+  assert.deepEqual(draw(1),['18 m'],'no time while standing');
+  y=220;draw(9);assert.ok(pills.at(-1)<y,'above the box when it is low');
+  assert.equal(draw(9,false).length,2);assert.equal(cards,1);
 });

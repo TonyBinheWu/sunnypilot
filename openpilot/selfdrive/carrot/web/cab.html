@@ -5,7 +5,11 @@
 <section id="mapPane" aria-label="地圖"></section>
 <section id="scenePane" aria-label="駕駛視覺" hidden></section>
 <section id="cameraPane" aria-label="鏡頭" hidden><div id="cameraLive"></div><img id="cameraImage" alt="車機鏡頭即時影像" hidden><div class="cab-camera-note"><p id="cameraNotice" role="status"></p><button type="button" id="cameraEnable" hidden>開啟鏡頭影像</button></div>
-<div class="cab-segments" id="cameraChoice" role="group" aria-label="影像來源"><button type="button" data-camera="road">實況</button><button type="button" data-camera="wide">廣角</button><button type="button" data-camera="device">車機畫面</button></div></section>
+<nav id="cameraChoice" aria-label="影像選單"><button type="button" id="cameraBack"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 5l-7 7 7 7"/></svg>返回</button>
+<button type="button" data-camera="road"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 21 10 4m7 17L14 4m-2 1v3m0 3v3m0 3v3"/></svg>實況</button>
+<button type="button" data-camera="wide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8q10-5 20 0v8q-10 5-20 0Z"/></svg>廣角</button>
+<button type="button" data-camera="device"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18v12H3Zm15 3v6"/></svg>車機</button>
+<button type="button" id="cameraSettings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9m4 0h3M4 17h3m4 0h9M15 5v4M9 15v4"/></svg>設定</button></nav></section>
 <p id="mapNotice" role="status"></p>
 <div class="cab-stage">
 <div class="cab-top">
@@ -16,7 +20,7 @@
 <div id="mapTools" role="group" aria-label="地圖工具"><button type="button" id="zoomIn" aria-label="放大">＋</button><button type="button" id="zoomOut" aria-label="縮小">－</button><button type="button" id="recentre" aria-label="回到目前位置"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 7 17-7-4-7 4Z"/></svg></button></div></div>
 </div>
 <div class="cab-bottom">
-<div id="drive" aria-label="車速"><div class="cab-limits"><span id="limit" aria-label="道路速限" hidden></span><span class="cab-set"><small id="setLabel">未啟用</small><b id="setSpeed">—</b></span></div><div class="cab-speed"><b id="speed">—</b><small>km/h</small><span id="gear"></span></div></div>
+<div id="drive" aria-label="車速"><div class="cab-limits"><span id="limit" aria-label="道路速限" hidden></span><span class="cab-set"><small id="setLabel">未啟用</small><b id="setSpeed">—</b></span></div><div class="cab-speed"><svg id="speedArc" viewBox="0 0 200 118" aria-hidden="true"><path class="cab-arc-track" d="M14 104A86 86 0 1 1 186 104"/><path class="cab-arc-value" pathLength="100" d="M14 104A86 86 0 1 1 186 104"/></svg><b id="speed">—</b><small>km/h</small><span id="gear"></span></div><small id="driveState" role="status"></small></div>
 <nav id="dock" aria-label="主要功能">
 <button type="button" data-open="map" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6 9 3l6 3 6-3v15l-6 3-6-3-6 3ZM9 3v15m6-12v15"/></svg>地圖</button>
 <button type="button" data-open="scene"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 21 10 4m7 17L14 4m-2 1v3m0 3v3m0 3v3"/></svg>駕駛視覺</button>

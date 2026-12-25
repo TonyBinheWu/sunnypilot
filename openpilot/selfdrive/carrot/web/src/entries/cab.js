@@ -20,7 +20,7 @@ import {distanceText,routeCoordinates,tripSummary,turnKind,TURN_WORDS} from '../
 import {createCabPreferences} from '../features/cab/preferences.js';
 import {createDeviceLink} from '../features/cab/device_link.js';
 import {createFramePoller} from '../features/cab/frames.js';
-import {createLiveCamera} from '../features/cab/live.js';
+import {createLiveCamera,liveCluster} from '../features/cab/live.js';
 import {createSteadyTracks} from '../features/cockpit/steady_tracks.js';
 import {createVehicles} from '../features/cab/vehicles.js';
 
@@ -55,6 +55,7 @@ const live=createLiveCamera(document,window,$('cameraLive'),state=>{
   $('cameraPane').dataset.live=state;
   if(state==='live'){cameraFrames.stop();$('cameraEnable').hidden=true;}else cameraFrames.start('road');
 },()=>intentFeed.rainbow());
+$('cameraBack').onclick=()=>open('map');$('cameraSettings').onclick=()=>open('settings');
 function bare(on){body.dataset.bare=String(on);}
 $('cameraPane').addEventListener('click',event=>{if(!event.target.closest('button'))bare(body.dataset.bare!=='true');});
 $('cameraEnable').onclick=async()=>{
@@ -261,6 +262,10 @@ function slow(at){
   const speed=intent?.speedKph??speeds.speedKph,set=intent?.cruiseKph??speeds.cruiseKph,limit=intent?.limitKph??t.limit;
   write($('speed'),Number.isFinite(speed)?String(Math.round(speed)):'—');
   $('speed').dataset.empty=String(!Number.isFinite(speed));
+  if(panel==='camera'){
+    const shown=liveCluster(speed,state.get('carControl'));
+    $('speedArc').style.setProperty('--part',String(shown.part));$('drive').dataset.active=String(shown.active);write($('driveState'),shown.text);
+  }
   write($('setLabel'),t.enabled?'設定':'未啟用');write($('setSpeed'),t.enabled&&Number.isFinite(set)?String(Math.round(set)):'—');
   document.querySelector('.cab-set').dataset.on=String(t.enabled===true);
   $('limit').hidden=!Number.isFinite(limit);if(Number.isFinite(limit))write($('limit'),String(Math.round(limit)));

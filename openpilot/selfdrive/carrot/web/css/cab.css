@@ -11,7 +11,7 @@ svg{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-lin
 #mapPane::after,#scenePane::after,#cameraPane::after{content:"";position:absolute;inset:0;pointer-events:none;
   background:linear-gradient(90deg,rgba(var(--fade),.93),rgba(var(--fade),0) calc(460*var(--u))),linear-gradient(0deg,rgba(var(--fade),.82),rgba(var(--fade),0) calc(210*var(--u)))}
 [data-mode=tall] #mapPane::after,[data-mode=tall] #scenePane::after,[data-mode=tall] #cameraPane::after{background:none}
-#cameraPane::after{background:linear-gradient(90deg,rgba(11,17,23,.85),transparent calc(420*var(--u))),linear-gradient(0deg,rgba(11,17,23,.8),transparent calc(240*var(--u)))}
+#cameraPane::after{background:linear-gradient(0deg,rgba(11,17,23,.35),transparent calc(170*var(--u)))}
 .cab-street-names{position:absolute;inset:0;overflow:hidden;pointer-events:none}.cab-street-names span{position:absolute;left:0;top:0;white-space:nowrap;font-weight:600;font-size:calc(21*var(--u));color:#dbe5ec;
   text-shadow:0 0 3px #0b1117,0 0 3px #0b1117,0 0 5px #0b1117,0 0 5px #0b1117}
 body:not(.night) .cab-street-names span{color:#2a3b48;text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 5px #fff,0 0 5px #fff}
@@ -55,9 +55,7 @@ body:not(.night) .cab-street-names span{color:#2a3b48;text-shadow:0 0 3px #fff,0
 #cameraPane{background:#05080b}#cameraImage{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}#cameraLive iframe{position:absolute;inset:0;width:100%;height:100%;border:0;pointer-events:none}
 #cameraPane[data-live=live] #cameraImage{display:none}
 .cab-camera-note{z-index:2;display:flex;flex-direction:column;align-items:center;gap:calc(14*var(--u));max-width:70%}.cab-camera-note #cameraNotice{max-width:none;margin:0}#cameraEnable{min-height:max(48px,calc(64*var(--u)));padding:0 calc(30*var(--u));border-radius:calc(16*var(--u));background:var(--blue);color:#fff;font-size:max(15px,calc(25*var(--u)))}#cameraEnable[hidden]{display:none}
-/* A tap on the picture leaves only the speed and the warnings on it */
-[data-bare=true] :is(#dock,#turn,#vehicle,#trip,.cab-corner,#cameraChoice){visibility:hidden}[data-bare=true] #cameraPane::after{background:linear-gradient(0deg,rgba(11,17,23,.45),transparent calc(170*var(--u)))}#cameraChoice{position:absolute;z-index:3;left:50%;transform:translateX(-50%);top:calc(max(var(--edge-y,0px),env(safe-area-inset-top)) + 26*var(--u));background:rgba(11,17,23,.9);color:#fff;padding:calc(8*var(--u));border-radius:calc(20*var(--u))}[data-mode=tall] #cameraChoice{top:calc(130*var(--u))}
-[data-panel=camera] #cab{--ink:#fff;--soft:#a9b4be;--mint:#5de0b0;--panel:rgba(11,17,23,.93)}[data-panel=camera] #mapTools,[data-panel=scene] #mapTools{display:none}
+[data-panel=camera] #cab{--ink:#fff;--soft:#a9b4be;--mint:#5ff0d2;--panel:rgba(11,17,23,.93)}[data-panel=camera] #mapTools,[data-panel=scene] #mapTools{display:none}
 /* Sheets lie over the map */
 #sheet{position:absolute;z-index:2;top:calc(max(var(--edge-y,0px),env(safe-area-inset-top)) + 24*var(--u));bottom:calc(max(var(--edge-y,0px),env(safe-area-inset-bottom)) + 132*var(--u));left:calc(max(var(--edge-x,0px),env(safe-area-inset-left)) + 28*var(--u));width:min(60%,calc(1060*var(--u)));background:var(--panel);border-radius:calc(26*var(--u));display:flex;flex-direction:column;overflow:hidden;box-shadow:0 10px 40px #0004}
 [data-panel=search] #sheet{bottom:calc(max(var(--edge-y,0px),env(safe-area-inset-bottom)) + 20*var(--u))}[data-panel=music] #sheet{left:auto;right:calc(max(var(--edge-x,0px),env(safe-area-inset-right)) + 28*var(--u));width:min(46%,calc(660*var(--u)))}
@@ -85,3 +83,20 @@ body:not(.night) .cab-street-names span{color:#2a3b48;text-shadow:0 0 3px #fff,0
 [data-mode=tall]:is([data-panel=settings],[data-panel=search],[data-panel=music]) #sheet{bottom:calc(max(var(--edge-y,0px),env(safe-area-inset-bottom)) + 236*var(--u))}[data-mode=tall][data-panel=search] #dock{display:none}[data-mode=tall][data-panel=search] #sheet{bottom:calc(max(var(--edge-y,0px),env(safe-area-inset-bottom)) + 136*var(--u))}
 /* No value yet: a small dash instead of a bar */
 #speed[data-empty=true]{font-size:calc(60*var(--u));color:var(--soft)}
+/* The live picture: one instrument at the bottom, the choices at the side */
+#speedArc,#driveState{display:none}
+#cameraChoice{position:absolute;z-index:3;top:50%;transform:translateY(-50%);right:calc(max(var(--edge-x,0px),env(safe-area-inset-right)) + 24*var(--u));display:flex;flex-direction:column;gap:calc(6*var(--u));padding:calc(8*var(--u));border-radius:calc(24*var(--u));background:rgba(11,17,23,.8);color:#fff}
+#cameraChoice button{width:max(52px,calc(88*var(--u)));min-height:max(46px,calc(80*var(--u)));border-radius:calc(17*var(--u));display:flex;flex-direction:column;align-items:center;justify-content:center;gap:calc(4*var(--u));font-size:max(11px,calc(19*var(--u)));color:#c9d4db}#cameraChoice svg{width:calc(32*var(--u));height:calc(32*var(--u))}#cameraChoice [aria-pressed=true]{background:#1c6b58;color:#fff}
+[data-panel=camera] :is(#dock,#vehicle),[data-panel=camera] #link[data-state=ok]{display:none}[data-panel=camera] .cab-bottom{align-items:flex-end;justify-content:center}
+[data-panel=camera] #trip{position:absolute;right:calc(30*var(--u));bottom:calc(20*var(--u))}[data-panel=camera][data-mode=tall] #trip{display:none!important}
+[data-panel=camera] #drive{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;justify-items:center;flex:none;min-width:0;width:calc(500*var(--u));column-gap:calc(14*var(--u));padding:calc(12*var(--u)) calc(26*var(--u)) calc(12*var(--u));border-radius:calc(40*var(--u)) calc(40*var(--u)) calc(30*var(--u)) calc(30*var(--u));background:linear-gradient(180deg,rgba(11,24,28,.72),rgba(11,20,24,.9));border:1px solid #ffffff30}
+[data-panel=camera] .cab-limits{display:contents}[data-panel=camera] .cab-set{grid-area:1/1;text-align:center}[data-panel=camera] .cab-set b{font-size:calc(48*var(--u))}[data-panel=camera] #limit{grid-area:1/3;width:calc(84*var(--u));height:calc(84*var(--u));font-size:calc(36*var(--u))}
+[data-panel=camera] .cab-speed{grid-area:1/2;position:relative;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:0;width:calc(208*var(--u));height:calc(134*var(--u))}[data-panel=camera] .cab-speed b{font-size:calc(84*var(--u));line-height:.95}[data-panel=camera] .cab-speed small{font-size:calc(19*var(--u))}[data-panel=camera] #speed[data-empty=true]{font-size:calc(50*var(--u))}
+[data-panel=camera] #gear{position:absolute;right:calc(26*var(--u));bottom:0;font-size:calc(25*var(--u));color:var(--mint)}
+[data-panel=camera] #speedArc{display:block;position:absolute;left:0;top:0;width:100%;stroke-width:8;stroke-linecap:round}#speedArc .cab-arc-track{stroke:#ffffff2e}#speedArc .cab-arc-value{stroke:#93a1ab;stroke-dasharray:var(--part,0) 200;transition:stroke-dasharray .12s linear}[data-active=true] #speedArc .cab-arc-value{stroke:var(--mint)}#speedArc[style*="--part: 0;"] .cab-arc-value,#speedArc:not([style]) .cab-arc-value{visibility:hidden}
+[data-panel=camera] #driveState{display:block;grid-area:2/1/3/4;font-size:calc(20*var(--u));font-weight:600;color:var(--soft);min-height:1.3em;margin-top:calc(4*var(--u))}[data-panel=camera] [data-active=true] #driveState{color:var(--mint)}
+[data-panel=camera] #message{position:absolute;left:50%;transform:translateX(-50%);top:calc(24*var(--u));max-width:64%}[data-panel=camera] #message[data-level="2"]{max-width:76%;z-index:4}
+[data-mode=tall][data-panel=camera] .cab-stage{padding-bottom:calc(18*var(--u))}[data-mode=tall][data-panel=camera] #drive{flex:none;width:min(100%,calc(480*var(--u)))}[data-mode=tall][data-panel=camera] #message{top:calc(128*var(--u));width:92%;max-width:92%}
+[data-portrait=true][data-panel=camera] #cameraChoice{top:auto;transform:none;right:50%;translate:50% 0;bottom:calc(max(var(--edge-y,0px),env(safe-area-inset-bottom)) + 232*var(--u));flex-direction:row}
+/* A tap on the picture leaves the instrument and the warnings */
+[data-bare=true] :is(#turn,#trip,.cab-corner,#cameraChoice){visibility:hidden}
