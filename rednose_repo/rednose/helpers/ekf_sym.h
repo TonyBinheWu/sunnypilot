@@ -58,7 +58,7 @@ public:
   void normalize_slice(int slice_start, int slice_end_ex);
   void set_global(std::string global_var, double val);
   void reset_rewind();
-  void hold_fast_forward(bool hold);
+  void hold_fast_forward(bool on);
 
   void predict(double t);
   std::optional<Estimate> predict_and_update_batch(double t, int kind, std::vector<Eigen::Map<Eigen::VectorXd>> z,

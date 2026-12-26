@@ -131,9 +131,9 @@ void EKFSym::fast_forward(std::deque<Observation>& rewound) {
   }
 }
 
-void EKFSym::hold_fast_forward(bool hold) {
+void EKFSym::hold_fast_forward(bool on) {
   // Two late observations of the same time need only one way back and forward again. Hold it before the first, release it before the second.
-  this->hold = hold;
+  this->hold = on;
 }
 
 void EKFSym::reset_rewind() {
