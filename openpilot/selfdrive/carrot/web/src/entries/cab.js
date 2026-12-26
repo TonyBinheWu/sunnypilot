@@ -21,6 +21,8 @@ import {createCabPreferences} from '../features/cab/preferences.js';
 import {createDeviceLink} from '../features/cab/device_link.js';
 import {createFramePoller} from '../features/cab/frames.js';
 import {createLiveCamera,liveCluster} from '../features/cab/live.js';
+import {createClips,markText} from '../features/cab/clips.js';
+import {createAutoLive} from '../features/cab/auto_live.js';
 import {createSteadyTracks} from '../features/cockpit/steady_tracks.js';
 import {createVehicles} from '../features/cab/vehicles.js';
 
@@ -47,15 +49,23 @@ let scene=null;const rear=createRearFraming(),scenePath=createLaneChangePath();
 function openScene(){if(!scene){scene=createDrivingScene3D(document,window,{localScene:true});$('scenePane').prepend(scene.canvas);}}
 function closeScene(){scene?.destroy();scene?.canvas.remove();scene=null;}
 // ---- cameras
-let camera='road';
+let camera='road',bareWhenLive=false;const autoLive=createAutoLive();
 const cameraFrames=createFramePoller(window,{image:$('cameraImage'),notice:$('cameraNotice'),status:code=>{$('cameraEnable').hidden=code!==403;}}),deviceFrames=createFramePoller(window,{image:$('deviceImage'),notice:$('deviceNotice')});
 // Still pictures fill the time until the live stream runs, and stay when another screen has it.
 const live=createLiveCamera(document,window,$('cameraLive'),state=>{
   if(camera!=='road'||panel!=='camera')return;
   $('cameraPane').dataset.live=state;
-  if(state==='live'){cameraFrames.stop();$('cameraEnable').hidden=true;}else cameraFrames.start('road');
+  if(state==='live'){cameraFrames.stop();$('cameraEnable').hidden=true;if(bareWhenLive){bareWhenLive=false;bare(true);}}else cameraFrames.start('road');
 },()=>intentFeed.rainbow());
 $('cameraBack').onclick=()=>open('map');$('cameraSettings').onclick=()=>open('settings');
+let toastTimer=0;
+function toast(text){clearTimeout(toastTimer);write($('cameraToast'),text);$('cameraToast').hidden=false;toastTimer=setTimeout(()=>{$('cameraToast').hidden=true;},4000);}
+$('cameraSave').onclick=async()=>{
+  const button=$('cameraSave');button.disabled=true;
+  try{await post('/api/clips',{});toast(markText());}catch(error){toast(markText(error.message||'error'));}
+  finally{button.disabled=false;}
+};
+$('mapPane').addEventListener('click',()=>{if(panel==='camera')open('map');});
 function bare(on){body.dataset.bare=String(on);}
 $('cameraPane').addEventListener('click',event=>{if(!event.target.closest('button'))bare(body.dataset.bare!=='true');});
 $('cameraEnable').onclick=async()=>{
@@ -78,12 +88,13 @@ function applyLayout(){
 }
 addEventListener('resize',applyLayout);
 
+function showMap(){$('mapPane').hidden=panel==='camera'?prefs.get('corner')!=='on':panel==='scene'&&!layout.side;}
 const SHEETS={search:'要去哪裡？',music:'音樂',vehicles:'車輛設定檔',settings:'設定'};
 function open(next){
   if(next===panel&&next!=='map')next='map';
   panel=next;body.dataset.panel=next;
   $('scenePane').hidden=next!=='scene';$('cameraPane').hidden=next!=='camera';
-  $('mapPane').hidden=next==='camera'||(next==='scene'&&!layout.side);
+  showMap();if(next!=='camera'){bareWhenLive=false;$('cameraToast').hidden=true;}
   $('sheet').hidden=!SHEETS[next];write($('sheetTitle'),SHEETS[next]||'');
   for(const id of ['search','music','vehicles','settings'])$(id+'Panel').hidden=next!==id;
   for(const button of document.querySelectorAll('#dock button')){
@@ -94,7 +105,7 @@ function open(next){
   if(next==='camera')selectCamera(camera);else{cameraFrames.stop();live.stop();}
   if(next==='music'&&!media)openMusic();
   if(next==='vehicles')void vehicles.refresh();else vehicles.close();
-  if(next==='settings')openTab(tab);else{deviceFrames.stop();closeAllSettings();}
+  if(next==='settings')openTab(tab);else{deviceFrames.stop();closeAllSettings();clips.close();}
   if(next==='search')openSearch();else closeSearch();
 }
 for(const button of document.querySelectorAll('#dock button'))button.onclick=()=>open(button.dataset.open);
@@ -137,6 +148,7 @@ async function json(url,options){const r=await fetch(url,{cache:'no-store',...op
 const post=(url,value)=>json(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(value)});
 // ---- the saved vehicles, their settings change by themselves at the start of a drive
 const vehicles=createVehicles(document,{button:$('vehicle'),panel:$('vehiclesPanel'),json,post});
+const clips=createClips(document,window,{page:pages.find(p=>p.dataset.page==='clips'),json});
 $('vehicle').onclick=()=>open('vehicles');
 function openTab(next){
   tab=next;
@@ -145,6 +157,7 @@ function openTab(next){
   $('sheet').dataset.sheetFull=String(next==='all');
   if(next==='device'){deviceFrames.start('device');void loadDevice();}else deviceFrames.stop();
   if(next==='car')void loadCar();
+  if(next==='clips')clips.open();else clips.close();
   if(next==='all')openAllSettings();else closeAllSettings();
 }
 for(const b of document.querySelectorAll('#settingsTabs button'))b.onclick=()=>openTab(b.dataset.tab);
@@ -175,7 +188,7 @@ function choice(id,key,changed){
   for(const b of group.querySelectorAll('button'))b.onclick=()=>{prefs.set(key,b.dataset.value);show();changed?.();};
   show();
 }
-choice('appearance','appearance');choice('alerts','alerts');choice('textSize','text',applyLayout);choice('edge','edge',applyLayout);
+choice('appearance','appearance');choice('alerts','alerts');choice('textSize','text',applyLayout);choice('edge','edge',applyLayout);choice('autoLive','autolive');choice('cornerMap','corner');
 $('classic').onclick=()=>{location.href='/cockpit?classic=1';};
 function openAllSettings(){
   if(allFrame)return;
@@ -237,7 +250,7 @@ async function refreshDestination(){try{destination=(await json('/api/navigation
   const c=map.canvas;
   c.addEventListener('pointerdown',e=>{points.set(e.pointerId,[e.clientX,e.clientY]);c.setPointerCapture?.(e.pointerId);span=0;});
   c.addEventListener('pointermove',e=>{
-    const p=points.get(e.pointerId);if(!p)return;
+    const p=points.get(e.pointerId);if(!p||panel==='camera')return;
     const next=[e.clientX,e.clientY];
     if(points.size===1)map.turnBy((next[0]-p[0])/innerWidth*2.4,now());
     points.set(e.pointerId,next);
@@ -275,7 +288,7 @@ function slow(at){
   if(step){
     const kind=turnKind(step);icon(kind);write($('turnDistance'),distanceText(step.distance));write($('turnText'),[TURN_WORDS[kind],step.text].filter(Boolean).join('　'));
   }else{icon('search');write($('turnDistance'),'');write($('turnText'),destination?'正在規劃路線：'+destination.place_name:'要去哪裡？');}
-  $('turn').dataset.idle=String(!step);
+  $('turn').dataset.idle=String(!step);body.dataset.guiding=String(!!step);
   const trip=tripSummary(step);$('trip').hidden=!trip;
   if(trip){write($('tripArrival'),trip.arrival);write($('tripTime'),trip.time);write($('tripDistance'),trip.distance);}
   // Warnings of the device come first, then why the car slows down or waits
@@ -290,6 +303,8 @@ function slow(at){
     $('message').dataset.level=String(text.level);
   }
   const status=link.status(at);$('link').dataset.state=status.state;write($('linkText'),light?.tunnel?'隧道中':map.coasting?'GPS 訊號中斷':status.text);
+  if(autoLive(at,{on:prefs.get('autolive')==='on',started:state.get('deviceState')?.started,home:panel==='map'})){open('camera');bareWhenLive=true;}
+  clips.block(Number.isFinite(car?.vEgo)&&car.vEgo>.3);
   $('powerOff').disabled=!(t.parked===true);
   $('recentre').dataset.moved=String(map.moved);
   const player=audio();
@@ -310,15 +325,16 @@ function frame(at){
   requestAnimationFrame(frame);
   if(at-lastSlow>=100){lastSlow=at;slow(at);}
   // 30 pictures a second are enough for a map and leave room for the box's other work
-  if(at-lastFrame<(panel==='scene'?48:31))return;
+  if(at-lastFrame<(panel==='scene'?48:panel==='camera'?98:31))return; // the corner map leaves the video its time
   lastFrame=at;
   const car=state.get('carState'),model=state.get('modelV2'),tracks=traffic(at),ratio=Math.min(devicePixelRatio||1,1.5);
   if(!$('mapPane').hidden){
-    const box=$('mapPane').getBoundingClientRect(),u=layout.unit,wide=layout.mode==='wide',beside=panel==='scene',sheet=!$('sheet').hidden;
-    const place={x:beside?.5:sheet&&wide?(panel==='music'?.36:.87):wide?.56:.5,y:beside?.72:wide?.66:.62};
+    const box=$('mapPane').getBoundingClientRect(),u=layout.unit,wide=layout.mode==='wide',beside=panel==='scene',corner=panel==='camera',sheet=!$('sheet').hidden;
+    const place=corner?{x:.5,y:.72}:{x:beside?.5:sheet&&wide?(panel==='music'?.36:.87):wide?.56:.5,y:beside?.72:wide?.66:.62};
     const lead=state.get('radarState')?.leadOne;
     const ready=map.render(at,{width:box.width,height:box.height,ratio,tracks,model,night,speed:car?.vEgo||0,lead:lead?.status&&lead.radar?'radar:'+lead.radarTrackId:null,brake:car?.brakeLights===true,place,
-      keep:beside?{left:8,right:8,top:100*u,bottom:120*u}:{left:wide?330*u:10,right:120*u,top:wide?90*u:140*u,bottom:(wide?130:230)*u}});
+      keep:corner?{left:0,right:0,top:box.height,bottom:0}:beside?{left:8,right:8,top:100*u,bottom:120*u}:{left:wide?330*u:10,right:120*u,top:wide?90*u:140*u,bottom:(wide?130:230)*u}});
+    $('mapPane').dataset.ready=String(ready);
     write($('mapNotice'),ready||panel==='camera'?'':link.status(at).state==='ok'?'等待 GPS 定位':'等待車機連線');
   }else write($('mapNotice'),'');
   if(scene){

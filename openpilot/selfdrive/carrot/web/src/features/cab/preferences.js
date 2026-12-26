@@ -1,6 +1,6 @@
 // Choices of this screen only. Each phone or box keeps its own.
-export const CHOICES=Object.freeze({appearance:['device','light','dark'],alerts:['on','off'],text:['90','100','120','140'],edge:['0','2','4','7']});
-const NORMAL={appearance:'device',alerts:'on',text:'100',edge:'0'},KEY='carrot_cab';
+export const CHOICES=Object.freeze({appearance:['device','light','dark'],alerts:['on','off'],text:['90','100','120','140'],edge:['0','2','4','7'],autolive:['off','on'],corner:['on','off']});
+const NORMAL={appearance:'device',alerts:'on',text:'100',edge:'0',autolive:'off',corner:'on'},KEY='carrot_cab';
 export function createCabPreferences(target){
   const values={...NORMAL};
   try{

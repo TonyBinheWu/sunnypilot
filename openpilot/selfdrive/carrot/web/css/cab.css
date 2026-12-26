@@ -98,5 +98,14 @@ body:not(.night) .cab-street-names span{color:#2a3b48;text-shadow:0 0 3px #fff,0
 [data-panel=camera] #message{position:absolute;left:50%;transform:translateX(-50%);top:calc(24*var(--u));max-width:64%}[data-panel=camera] #message[data-level="2"]{max-width:76%;z-index:4}
 [data-mode=tall][data-panel=camera] .cab-stage{padding-bottom:calc(18*var(--u))}[data-mode=tall][data-panel=camera] #drive{flex:none;width:min(100%,calc(480*var(--u)))}[data-mode=tall][data-panel=camera] #message{top:calc(128*var(--u));width:92%;max-width:92%}
 [data-portrait=true][data-panel=camera] #cameraChoice{top:auto;transform:none;right:50%;translate:50% 0;bottom:calc(max(var(--edge-y,0px),env(safe-area-inset-bottom)) + 232*var(--u));flex-direction:row}
-/* A tap on the picture leaves the instrument and the warnings */
-[data-bare=true] :is(#turn,#trip,.cab-corner,#cameraChoice){visibility:hidden}
+/* The map in the corner of the live picture */
+[data-mode=wide] #cameraChoice{top:calc(50% - 44*var(--u))}
+[data-panel=camera] .cab-stage{z-index:4}
+[data-panel=camera] #mapPane{z-index:1;inset:auto auto calc(max(var(--edge-y,0px),env(safe-area-inset-bottom)) + 22*var(--u)) calc(max(var(--edge-x,0px),env(safe-area-inset-left)) + 28*var(--u));width:calc(300*var(--u));height:calc(214*var(--u));border-radius:calc(26*var(--u));border:1px solid #ffffff40;cursor:pointer}
+[data-panel=camera] #mapPane::after{background:none}[data-panel=camera] #mapPane .cab-map{touch-action:manipulation}[data-panel=camera] #mapPane[data-ready=false]{visibility:hidden}
+[data-mode=tall][data-panel=camera] #mapPane{bottom:auto;top:calc(max(var(--edge-y,0px),env(safe-area-inset-top)) + 152*var(--u));left:calc(max(var(--edge-x,0px),env(safe-area-inset-left)) + 16*var(--u));width:calc(190*var(--u));height:calc(190*var(--u))}
+#cameraToast{position:absolute;z-index:5;left:50%;top:23%;transform:translate(-50%,-50%);max-width:80%;padding:calc(16*var(--u)) calc(28*var(--u));border-radius:calc(18*var(--u));background:rgba(11,17,23,.92);color:#fff;font-size:calc(27*var(--u));text-align:center;pointer-events:none}
+.cab-clip-video{display:block;width:100%;max-height:46vh;margin-top:calc(14*var(--u));border-radius:calc(16*var(--u));background:#000}
+[data-portrait=true][data-panel=camera] #cameraChoice{width:calc(100% - 28*var(--u))}[data-portrait=true] #cameraChoice button{flex:1;width:auto;min-width:0}[data-portrait=true] #cameraToast{top:35%}
+/* A tap on the picture leaves the instrument and the warnings, and the way while guiding */
+[data-bare=true] :is(#trip,.cab-corner,#cameraChoice),[data-bare=true]:not([data-guiding=true]) :is(#turn,#mapPane){visibility:hidden}
