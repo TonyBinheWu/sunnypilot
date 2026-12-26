@@ -223,13 +223,12 @@ class CameraView(Widget):
       [0.0, 0.0, 1.0]
     ])
 
-  def _render(self, rect: rl.Rectangle):
+  def _receive(self) -> bool:
     if self._switching:
       self._handle_switch()
 
     if not self._ensure_connection():
-      self._draw_placeholder(rect)
-      return
+      return False
 
     # Try to get a new buffer without blocking
     buffer = self.client.recv(timeout_ms=0)
@@ -239,8 +238,20 @@ class CameraView(Widget):
     elif not self.client.is_connected():
       # ensure we clear the displayed frame when the connection is lost
       self.frame = None
+    return self.frame is not None
 
-    if not self.frame:
+  def picture(self):
+    """The newest frame, for drawing it in another way: (texture, second texture, used part of them) or None."""
+    if not self._receive():
+      return None
+    if TICI:
+      return (self.egl_texture, None, (1., 1.)) if self._bind_egl() else None
+    if not self._upload():
+      return None
+    return self.texture_y, self.texture_uv, (self.frame.width / self.texture_y.width, 1.)
+
+  def _render(self, rect: rl.Rectangle):
+    if not self._receive():
       self._draw_placeholder(rect)
       return
 
@@ -273,10 +284,9 @@ class CameraView(Widget):
     if self._placeholder_color:
       rl.draw_rectangle_rec(rect, self._placeholder_color)
 
-  def _render_egl(self, src_rect: rl.Rectangle, dst_rect: rl.Rectangle) -> None:
-    """Render using EGL for direct buffer access"""
+  def _bind_egl(self) -> bool:
     if self.frame is None or self.egl_texture is None:
-      return
+      return False
 
     idx = self.frame.idx
     egl_image = self.egl_images.get(idx)
@@ -287,7 +297,7 @@ class CameraView(Widget):
       if egl_image:
         self.egl_images[idx] = egl_image
       else:
-        return
+        return False
 
     # Update texture dimensions to match current frame
     self.egl_texture.width = self.frame.width
@@ -295,6 +305,12 @@ class CameraView(Widget):
 
     # Bind the EGL image to our texture
     bind_egl_image_to_texture(self.egl_texture.id, egl_image)
+    return True
+
+  def _render_egl(self, src_rect: rl.Rectangle, dst_rect: rl.Rectangle) -> None:
+    """Render using EGL for direct buffer access"""
+    if not self._bind_egl():
+      return
 
     # Render with shader
     rl.begin_shader_mode(self.shader)
@@ -302,10 +318,9 @@ class CameraView(Widget):
     rl.draw_texture_pro(self.egl_texture, src_rect, dst_rect, rl.Vector2(0, 0), 0.0, rl.WHITE)
     rl.end_shader_mode()
 
-  def _render_textures(self, src_rect: rl.Rectangle, dst_rect: rl.Rectangle) -> None:
-    """Render using texture copies"""
+  def _upload(self) -> bool:
     if not self.texture_y or not self.texture_uv or self.frame is None:
-      return
+      return False
 
     # Update textures with new frame data
     if self._texture_needs_update:
@@ -315,6 +330,12 @@ class CameraView(Widget):
       rl.update_texture(self.texture_y, rl.ffi.cast("void *", rl.ffi.from_buffer(y_data)))
       rl.update_texture(self.texture_uv, rl.ffi.cast("void *", rl.ffi.from_buffer(uv_data)))
       self._texture_needs_update = False
+    return True
+
+  def _render_textures(self, src_rect: rl.Rectangle, dst_rect: rl.Rectangle) -> None:
+    """Render using texture copies"""
+    if not self._upload():
+      return
 
     # Render with shader
     rl.begin_shader_mode(self.shader)

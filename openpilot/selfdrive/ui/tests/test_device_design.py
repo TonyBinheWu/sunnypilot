@@ -16,8 +16,8 @@ def test_view_switch_tap_drag_alert_and_release(compact, width, height, monkeypa
   state = SimpleNamespace(params=Mock(), started=True, driving_scene_view=0)
   selector = design.DrivingViewSelector(compact)
   rect = rl.Rectangle(31, 19, width, height)
-  for previous in (0, 1, 2):
-    target = (previous + 1) % 3
+  for previous in range(len(design.VIEW_NAMES)):
+    target = (previous + 1) % len(design.VIEW_NAMES)
     selector.draw(rect, previous, True)
     box = selector.boxes[0 if compact else target]
     pos = rl.Vector2(box.x + box.width/2, box.y + box.height/2)
@@ -49,7 +49,7 @@ def test_display_page_reopens_saved_values_and_checks_vehicle_state_at_release(m
   page = design.DisplaySettings(state)
   page.show_event()
   page._render(rl.Rectangle(20, 30, w, h))
-  assert len(page.targets) == 9
+  assert len(page.targets) == 6 + len(design.VIEW_NAMES)
   for key, index in (("DrivingSceneView", 2), ("DeviceSceneEco", 1), ("DeviceSceneDim", 1), ("IsMetric", 0)):
     box = page.targets[key, index]
     pos = rl.Vector2(box.x + box.width/2, box.y + box.height/2)

@@ -295,7 +295,7 @@ class HudRenderer(Widget):
 
   @property
   def theme(self):
-    return scene_hud.theme(self.scene is None or self.scene.light.night)
+    return scene_hud.theme(self.scene is None or self.scene.night)
 
   def _render(self, rect: rl.Rectangle) -> None:
     """Render HUD elements to the screen."""

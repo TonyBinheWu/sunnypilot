@@ -10,6 +10,7 @@ from openpilot.selfdrive.ui.render_diagnostics import RenderDiagnostics
 from openpilot.selfdrive.ui.device_design import DrivingViewSelector
 from openpilot.selfdrive.ui.onroad import scene_hud
 from openpilot.selfdrive.ui.onroad.scene_guard import GUARD
+from openpilot.selfdrive.ui.onroad.real_view import RealView
 from openpilot.selfdrive.ui.overlay_state import OverlayState
 from openpilot.system.ui.lib import native_draw, native_geometry, native_text
 from openpilot.selfdrive.ui.mici.onroad import SIDE_PANEL_WIDTH
@@ -167,6 +168,7 @@ class AugmentedRoadView(CameraView):
     self._suppress_camera_for_cluster = False
     self._selector = DrivingViewSelector(True)
     self._reality_shown = False
+    self._real_view = RealView(512)
 
     # Bookmark icon with swipe gesture
     self._bookmark_icon = BookmarkIcon(bookmark_callback)
@@ -268,7 +270,7 @@ class AugmentedRoadView(CameraView):
     alert_to_render, not_animating_out = self._alert_renderer.will_render()
     alert_ms += (time.monotonic() - _t) * 1000.0
     view = ui_state.driving_scene_view
-    reality = not self._suppress_camera_for_cluster and not GUARD.tripped() and (view in (0, 2) or (view == -1 and bool(self._scene_profile["scene_style"])))
+    reality = not self._suppress_camera_for_cluster and not GUARD.tripped() and (view in (0, 2, 3) or (view == -1 and bool(self._scene_profile["scene_style"])))
     self._reality_shown = reality
     # Keep the traffic-light / confidence rail outside both panes of the camera view. The 3D view uses the whole screen.
     available = self.rect.width - (0 if reality else SIDE_PANEL_WIDTH)
@@ -282,6 +284,7 @@ class AugmentedRoadView(CameraView):
       self.rect.height,
     )
 
+    self._real_view.update(self, reality and view == 3, ui_state)
     # Enable scissor mode to clip all rendering within content rectangle boundaries
     # This creates a rendering viewport that prevents graphics from drawing outside the border
     rl.begin_scissor_mode(
@@ -419,6 +422,7 @@ class AugmentedRoadView(CameraView):
     timing.finish()
 
   def close(self):
+    self._real_view.close()
     scene = self.__dict__.get('_reality')
     if scene is not None and scene.texture is not None:
       rl.unload_texture(scene.texture)
@@ -437,7 +441,7 @@ class AugmentedRoadView(CameraView):
     return max(0, min(ui_state.show_model_view, 3))
 
   def _switch_stream_if_needed(self, sm):
-    if sm['selfdriveState'].experimentalMode and WIDE_CAM in self.available_streams:
+    if sm['selfdriveState'].experimentalMode and ui_state.driving_scene_view != 3 and WIDE_CAM in self.available_streams:
       v_ego = sm['carState'].vEgo
       if v_ego < WIDE_CAM_MAX_SPEED:
         target = WIDE_CAM

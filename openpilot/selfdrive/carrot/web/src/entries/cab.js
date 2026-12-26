@@ -157,6 +157,7 @@ function openTab(next){
   $('sheet').dataset.sheetFull=String(next==='all');
   if(next==='device'){deviceFrames.start('device');void loadDevice();}else deviceFrames.stop();
   if(next==='car')void loadCar();
+  if(next==='cab')void loadQuality();
   if(next==='clips')clips.open();else clips.close();
   if(next==='all')openAllSettings();else closeAllSettings();
 }
@@ -189,6 +190,17 @@ function choice(id,key,changed){
   show();
 }
 choice('appearance','appearance');choice('alerts','alerts');choice('textSize','text',applyLayout);choice('edge','edge',applyLayout);choice('autoLive','autolive');choice('cornerMap','corner');
+// The device encodes one stream for all screens. It takes over the size when nobody is watching.
+function showQuality(value){const shown=value==='540'?'standard':value;for(const b of document.querySelectorAll('#streamQuality button'))b.setAttribute('aria-pressed',String(b.dataset.value===shown));}
+async function loadQuality(){try{webSettings=(await json('/api/web_settings')).settings||{};showQuality(webSettings.vision_stream_resolution);}catch{write($('streamNote'),'無法讀取，請確認車機連線');}}
+for(const b of document.querySelectorAll('#streamQuality button'))b.onclick=async()=>{
+  write($('streamNote'),'正在設定…');
+  try{
+    webSettings=(await post('/api/web_settings',{vision_stream_resolution:b.dataset.value})).settings||{};
+    if(webSettings.vision_stream_resolution!==b.dataset.value)throw Error();
+    showQuality(b.dataset.value);write($('streamNote'),'已設定，下次開啟實況時套用');
+  }catch{write($('streamNote'),'車機沒有確認，請重試');}
+};
 $('classic').onclick=()=>{location.href='/cockpit?classic=1';};
 function openAllSettings(){
   if(allFrame)return;

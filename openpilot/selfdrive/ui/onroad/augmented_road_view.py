@@ -18,6 +18,7 @@ from openpilot.selfdrive.ui.render_diagnostics import RenderDiagnostics
 from openpilot.selfdrive.ui.device_design import DrivingViewSelector
 from openpilot.selfdrive.ui.onroad import scene_hud
 from openpilot.selfdrive.ui.onroad.scene_guard import GUARD
+from openpilot.selfdrive.ui.onroad.real_view import RealView
 from openpilot.selfdrive.ui.overlay_state import OverlayState
 from openpilot.selfdrive.ui.onroad.cameraview import CameraView
 from openpilot.system.ui.lib.application import gui_app
@@ -61,6 +62,7 @@ class AugmentedRoadView(CameraView):
     self._selector = DrivingViewSelector(False)
     self._zoom = ChaseZoom()
     self._reality_shown = False
+    self._real_view = RealView(1024)
 
     self.model_renderer = ModelRenderer()
     self._render_diagnostics = RenderDiagnostics('ui')
@@ -128,6 +130,9 @@ class AugmentedRoadView(CameraView):
       rect.height - 2 * UI_BORDER_SIZE,
     )
 
+    view = ui_state.driving_scene_view
+    reality = not self._suppress_camera_for_cluster and not GUARD.tripped() and (view in (0, 2, 3) or (view == -1 and bool(self._scene_profile["scene_style"])))
+    self._real_view.update(self, reality and view == 3, ui_state)
     # Enable scissor mode to clip all rendering within content rectangle boundaries
     # This creates a rendering viewport that prevents graphics from drawing outside the border
     rl.begin_scissor_mode(
@@ -137,8 +142,6 @@ class AugmentedRoadView(CameraView):
       int(self._content_rect.height)
     )
 
-    view = ui_state.driving_scene_view
-    reality = not self._suppress_camera_for_cluster and not GUARD.tripped() and (view in (0, 2) or (view == -1 and bool(self._scene_profile["scene_style"])))
     self._reality_shown = reality
     _t = time.monotonic()
     if reality or self._suppress_camera_for_cluster:
@@ -235,6 +238,7 @@ class AugmentedRoadView(CameraView):
     self._press_start = None if self._selector.begin(pos) or self._hud_renderer.user_interacting() else pos
 
   def close(self):
+    self._real_view.close()
     self._alpamayo_caption.close()
     self.model_renderer._overlay.close()
     self._hud_renderer._overlay.close()
@@ -262,7 +266,7 @@ class AugmentedRoadView(CameraView):
     rl.draw_rectangle_rounded_lines_ex(border_rect, border_roundness, 10, UI_BORDER_SIZE, border_color)
 
   def _switch_stream_if_needed(self, sm):
-    if sm['selfdriveState'].experimentalMode and WIDE_CAM in self.available_streams:
+    if sm['selfdriveState'].experimentalMode and ui_state.driving_scene_view != 3 and WIDE_CAM in self.available_streams:
       v_ego = sm['carState'].vEgo
       if v_ego < WIDE_CAM_MAX_SPEED:
         target = WIDE_CAM

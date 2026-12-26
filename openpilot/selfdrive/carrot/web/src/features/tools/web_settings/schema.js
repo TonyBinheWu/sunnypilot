@@ -76,9 +76,8 @@ const WEB_SETTINGS_GROUPS = [
         titleKey: "vision_stream_resolution",
         descKey: "vision_stream_resolution_desc",
         options: [
-          { value: "standard", labelKey: "vision_quality_existing" },
+          { value: "standard", label: "540p" },
           { value: "360", label: "360p" },
-          { value: "540", label: "540p" },
           { value: "720", label: "720p" },
         ],
       },

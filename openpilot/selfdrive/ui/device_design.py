@@ -14,7 +14,7 @@ TILE = rl.Color(20, 40, 59, 255)
 SELECTED = rl.Color(34, 72, 91, 255)
 INK = rl.Color(241, 248, 255, 255)
 MINT = rl.Color(98, 228, 220, 255)
-VIEW_NAMES = ("3D scene", "Camera", "3D model")
+VIEW_NAMES = ("3D scene", "Camera", "3D model", "Real 3D")
 SECTION_ICONS = {
   "device": "settings/device_icon.png", "display": "settings.png", "network": "settings/network/wifi_strength_full.png",
   "egpu": "settings/developer_icon.png", "camera": "settings/device/cameras.png", "software": "settings/device/power.png",
@@ -171,7 +171,7 @@ class DrivingViewSelector:
     self.shown_until = time.monotonic() + self.SHOWN_SECONDS
 
   def draw(self, rect, view, visible, area=None):
-    """area: place for all three choices, otherwise the usual corner."""
+    """area: place for all choices, otherwise the usual corner."""
     self.boxes.clear()
     if not visible:
       self.cancelled = True
@@ -185,7 +185,7 @@ class DrivingViewSelector:
     else:
       w = min(620, rect.width*.42)
       area = rl.Rectangle(rect.x+rect.width-w-30, rect.y+rect.height-106, w, 76)
-    self.boxes = grid_cells(area, 1 if single else 3, 1 if single else 3)
+    self.boxes = grid_cells(area, 1 if single else len(VIEW_NAMES), 1 if single else len(VIEW_NAMES))
     for i, box in enumerate(self.boxes):
       mode = view if single else i
       tile(box, tr(VIEW_NAMES[mode]), 17 if self.compact else 35, mode == view)
@@ -203,7 +203,7 @@ class DrivingViewSelector:
     same_box = i < len(self.boxes) and rl.check_collision_point_rec(pos, self.boxes[i])
     tap = max(abs(x - pos.x), abs(y - pos.y)) < (14 if self.compact else 30)
     if allowed and state.started and same_box and tap and not self.cancelled:
-      view = (self.active_view+1) % 3 if len(self.boxes) == 1 else i
+      view = (self.active_view+1) % len(VIEW_NAMES) if len(self.boxes) == 1 else i
       if self.open:
         self.reveal()
       state.params.put_nonblocking("DrivingSceneView", view)

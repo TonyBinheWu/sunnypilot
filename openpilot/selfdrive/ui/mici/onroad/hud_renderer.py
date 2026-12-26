@@ -320,7 +320,7 @@ class HudRenderer(Widget):
   @property
   def theme(self):
     # A warning darkens the scene, the numbers stay light on it.
-    return scene_hud.theme(not self._can_draw_top_icons or self.scene is None or self.scene.light.night)
+    return scene_hud.theme(not self._can_draw_top_icons or self.scene is None or self.scene.night)
 
   def _render(self, rect: rl.Rectangle) -> None:
     """Render HUD elements to the screen."""

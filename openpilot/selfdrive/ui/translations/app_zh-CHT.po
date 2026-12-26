@@ -2603,6 +2603,9 @@ msgstr "攝影機"
 msgid "3D model"
 msgstr "模型感知 3D"
 
+msgid "Real 3D"
+msgstr "實景 3D"
+
 msgid "Lane centering"
 msgstr "車道置中"
 
@@ -2636,8 +2639,8 @@ msgstr "下次行駛時，在兩側標線可信時逐步將模型路徑調整到
 msgid "A single indicator can request a model-planned turn at low speed on the next drive. For the small model on the device."
 msgstr "低速時以單側方向燈向模型請求轉彎，下次行程生效。只用於車機的小模型。"
 
-msgid "Choose the road camera, your configured 3D scene, or the driving model output."
-msgstr "可切換前方攝影機、原有動態 3D 或模型感知畫面。"
+msgid "Choose the road camera, your configured 3D scene, the driving model output, or the camera's picture on a 3D road."
+msgstr "可切換前方攝影機、動態 3D、模型感知，或把鏡頭影像鋪在 3D 道路上的實景 3D。"
 
 msgid "Check Hyundai harness selection"
 msgstr "請確認現代／起亞線束設定"

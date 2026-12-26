@@ -58,7 +58,7 @@ def test_display_picker_back_and_no_write_when_locked_or_moving(drawing, monkeyp
   params.put_bool.assert_not_called()
   picker.activate(1)
   picker._render(rl.Rectangle(8, 65, 520, 167))
-  assert len(picker.targets) == 3
+  assert len(picker.targets) == 4
   state.is_offroad.return_value = False
   picker.activate(2)
   params.put.assert_not_called()

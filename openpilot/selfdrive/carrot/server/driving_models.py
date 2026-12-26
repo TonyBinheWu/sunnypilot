@@ -150,7 +150,7 @@ async def change(request):
     if field == 'primary':
       await asyncio.to_thread(sunny_models.set_primary, value, lambda: offroad(params))
     elif field == 'scene':
-      if type(value) is not int or value not in (-1, 0, 1, 2):
+      if type(value) is not int or value not in (-1, 0, 1, 2, 3):
         raise ValueError('Unknown driving view')
       await asyncio.to_thread(params.put, 'DrivingSceneView', value)
     elif field in ('small', 'large') and isinstance(value, str) and any(

@@ -37,7 +37,7 @@ def screen():
   view = namespace["AugmentedRoadView"]()
   for name in ("camera", "_refresh_plot_mode", "_switch_stream_if_needed", "_update_calibration",
                "_model_renderer", "_hud_renderer", "_vision_renderer", "_alert_renderer", "_driver_state_renderer",
-               "_traffic_light", "_confidence_ball", "_bookmark_icon", "_offroad_label", "_pm", "_overlay_state", "_selector", "_alpamayo_caption", "client"):
+               "_traffic_light", "_confidence_ball", "_bookmark_icon", "_offroad_label", "_pm", "_overlay_state", "_selector", "_alpamayo_caption", "_real_view", "client"):
     setattr(view, name, Mock())
   view._reality = Mock(style={"scene_style": 0})
   view._reality.update_map.return_value = False
@@ -105,7 +105,7 @@ def test_render_combinations_preserve_alerts_and_cluster_preference(screen, mode
   view._driver_state_renderer.draw_onroad.assert_called_once()
 
 
-@pytest.mark.parametrize("mode", [0, 1, 2])
+@pytest.mark.parametrize("mode", [0, 1, 2, 3])
 @pytest.mark.parametrize("cluster", [False, True])
 def test_driving_scene_choice_preserves_alerts(screen, mode, cluster):
   view, state, _ = screen
@@ -115,13 +115,14 @@ def test_driving_scene_choice_preserves_alerts(screen, mode, cluster):
   assert view.camera.called == (mode == 1 and not cluster)
   assert view._reality.draw.called == (mode != 1 and not cluster)
   assert view._hud_renderer.reality_hud == view._reality.draw.called
+  assert view._real_view.update.call_args.args[1] == (mode == 3 and not cluster)
   if view._reality.draw.called:
     assert view._reality.draw.call_args.args[-1] == (mode == 2)
   view._alert_renderer.render.assert_called_once()
   view._hud_renderer.render.assert_called_once()
 
 
-@pytest.mark.parametrize("mode", [-1, 0, 1, 2])
+@pytest.mark.parametrize("mode", [-1, 0, 1, 2, 3])
 def test_navigation_halves_content_and_restores_on_exit(screen, mode):
   view, state, _ = screen
   state.driving_scene_view = mode
@@ -129,7 +130,7 @@ def test_navigation_halves_content_and_restores_on_exit(screen, mode):
   view._reality.update_map.return_value = True
   view._render(None)
   # The 3D view has no black column at the right
-  full = 1080 if mode in (0, 2) else 1000
+  full = 1080 if mode in (0, 2, 3) else 1000
   assert view._content_rect.width == full / 2
   assert view._reality.draw_split_map.call_args.args[0] == SimpleNamespace(x=12 + full / 2, y=7, width=full / 2, height=450)
   view._hud_renderer.render.assert_called_once()

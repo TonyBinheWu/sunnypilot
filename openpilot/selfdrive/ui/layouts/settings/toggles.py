@@ -113,8 +113,8 @@ class TogglesLayout(Widget):
     )
 
     self._scene_view = multiple_button_item(
-      lambda: tr("Driving view"), lambda: tr("Choose the road camera, your configured 3D scene, or the driving model output."),
-      buttons=[lambda: tr("3D scene"), lambda: tr("Camera"), lambda: tr("3D model")], button_width=220,
+      lambda: tr("Driving view"), lambda: tr("Choose the road camera, your configured 3D scene, the driving model output, or the camera's picture on a 3D road."),
+      buttons=[lambda: tr("3D scene"), lambda: tr("Camera"), lambda: tr("3D model"), lambda: tr("Real 3D")], button_width=190,
       callback=lambda i: self._params.put("DrivingSceneView", i), selected_index=max(0, ui_state.driving_scene_view),
     )
     self._toggles = {}

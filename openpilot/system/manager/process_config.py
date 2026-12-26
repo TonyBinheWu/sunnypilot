@@ -134,7 +134,7 @@ def scene_world(started: bool, params: Params, CP: car.CarParams) -> bool:
 
 def scene_shown(params: Params, device_type: str) -> bool:
   view = params.get("DrivingSceneView", return_default=True)
-  if view in (0, 2):
+  if view in (0, 2, 3):
     return True
   if view == 1:
     return False

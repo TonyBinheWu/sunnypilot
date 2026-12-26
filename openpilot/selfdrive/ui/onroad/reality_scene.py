@@ -453,6 +453,9 @@ class RealityScene:
     self.hold = SceneHold()
     self.lenses = ()
     self.rainbow = self.steering = False
+    self.real = None         # RealRoad while the camera's picture is wanted on the road
+    self.real_shown = False
+    self.seen_vehicles = ()  # (ahead of the camera, right, half width, height, length)
     self.sides, self.accents = scene_ground.Sides(), ()
     self.stop_signs, self.signs, self.sign_packet = scene_ground.StopSigns(), (), (None, ())
     self.named = ()  # the camera's objects as they are shown
@@ -498,9 +501,15 @@ class RealityScene:
   def horizon(self):
     return 118 - 84 * self.tilt
 
+  @property
+  def night(self):
+    """Light instruments, also over the camera's picture."""
+    return self.real_shown or self.light.night
+
   @guarded
   def draw(self, rect, state, model_only=False):
     now = time.monotonic()
+    self.real_shown = self.real is not None and not model_only and self.real.ready(now)
     model_ok = fresh(state, "modelV2", 0.5, now)
     radar_ok = not model_only and fresh(state, "radarState", 0.5, now)
     sm = state.sm
@@ -606,7 +615,7 @@ class RealityScene:
     # The same switch and condition as on the camera view.
     self.rainbow = bool(not model_only and car_ok and getattr(state, 'rainbow_path', False) and getattr(state, 'lat_active', False))
     self.steering = bool(car_ok and getattr(state, 'lat_active', False))
-    guard = (self.rainbow, self.steering, round(self.light.value, 1), len(self.signs), lift, model_only, model_ok, radar_ok, car_ok, lamps, self.objects, class_keys, self.junction, self.cells,
+    guard = (self.real_shown, self.rainbow, self.steering, round(self.light.value, 1), len(self.signs), lift, model_only, model_ok, radar_ok, car_ok, lamps, self.objects, class_keys, self.junction, self.cells,
              self.surface_points, self.surface_bands, self.signals, self.signal_hint, self.ego_art,
              self.ego_scale, self.zoom, rect.x, rect.y, rect.width, rect.height, state.started_frame, len(rear), bool(self.corners),
              len(beside), len(self.standing), lane_codes, self.paint, detailed)
@@ -625,30 +634,20 @@ class RealityScene:
     if not model_only:
       self.light.share(now)
     night = self.light.night
-    if self.show_world and not model_only:
+    if self.show_world and not model_only and not self.real_shown:
       self.world.update(now, self.world_camera(rect, self.rendered_setback), sm["modelV2"] if model_ok else None,
                         night=night, buildings=not eco, period=period)
     elif self.world.runs:
       self.world.reset()
     area = self.backdrop or rect
-    rl.draw_rectangle_gradient_v(
-      int(area.x),
-      int(area.y),
-      int(area.width),
-      int(area.height),
-      tint(mix(*scene_ground.SKY[0], self.light.value)),
-      low := tint(mix(*scene_ground.SKY[1], self.light.value)),
-    )
-    if not (self.light.inside and not self.light.leaving):
-      self.world.draw()
-    span = None if model_only else self.light.tunnel
-    if span is None:
-      self.tunnel.shape(None, None, 0., 0., False)
-    elif now >= self.next_tunnel or not self.tunnel.runs:
-      self.next_tunnel = now + period
-      path = (sm["modelV2"].position.x, sm["modelV2"].position.y) if model_ok else None
-      self.tunnel.shape(self.world_camera(rect, self.rendered_setback), span, self.light.travel, self.light.value, self.light.dark, path)
-    self.tunnel.draw(area, low)
+    if self.real_shown:
+      self.real.draw(area, rect, self.style, self.chase_camera(rect, self.rendered_setback), self.horizon)
+      # The speed and the signs have to stay readable
+      rl.draw_rectangle_gradient_h(int(area.x), int(area.y), int(area.width * .3), int(area.height), rl.Color(6, 8, 10, 165), rl.Color(6, 8, 10, 0))
+      rl.draw_rectangle_gradient_v(int(area.x), int(area.y), int(area.width), int(area.height * .24), rl.Color(6, 8, 10, 80), rl.Color(6, 8, 10, 0))
+    else:
+      low = self.draw_background(area)
+      self.draw_world(rect, area, low, sm["modelV2"] if model_ok else None, model_only, now, period)
     accents = iter((*self.accents, (len(self.faces), None)))
     place_at, accent = next(accents)
     for index, item in enumerate(chain(self.faces, (None,))):
@@ -727,6 +726,24 @@ class RealityScene:
           for radius in (rect.height * .018, rect.height * .035):
             rl.draw_ring(center, radius, radius + max(1., rect.height * .006), angle - 50, angle + 50, 10, tint(0x9CB6C4))
 
+  def draw_background(self, area):
+    low = tint(mix(*scene_ground.SKY[1], self.light.value))
+    rl.draw_rectangle_gradient_v(int(area.x), int(area.y), int(area.width), int(area.height),
+                                 tint(mix(*scene_ground.SKY[0], self.light.value)), low)
+    return low
+
+  def draw_world(self, rect, area, low, model, model_only, now, period):
+    if not (self.light.inside and not self.light.leaving):
+      self.world.draw()
+    span = None if model_only else self.light.tunnel
+    if span is None:
+      self.tunnel.shape(None, None, 0., 0., False)
+    elif now >= self.next_tunnel or not self.tunnel.runs:
+      self.next_tunnel = now + period
+      path = (model.position.x, model.position.y) if model is not None else None
+      self.tunnel.shape(self.world_camera(rect, self.rendered_setback), span, self.light.travel, self.light.value, self.light.dark, path)
+    self.tunnel.draw(area, low)
+
   def placed(self, d, kind):
     size = self.style['vehicle_size'] / 100
     half = 0. if kind == 'person' else TRAFFIC_STYLE[kind][2] * size / 2
@@ -760,6 +777,7 @@ class RealityScene:
                lane_codes=(), detailed=False):
     v = self.style
     close_view = self.compact_chase and not model_only
+    real = self.real_shown and not model_only
     continued = self.lane_markings.update(model if close_view else None)
     self.opening = road_opening(model) if (model_only or close_view) and model is not None else None
     faces = []
@@ -847,7 +865,7 @@ class RealityScene:
 
     junction_visible = close_view and self.opening and any(
       self.opening[0]-2 <= arm[0][1] <= self.opening[1]+2 for arm in self.junction if arm)
-    if model_only or junction_visible:
+    if model_only or (junction_visible and not real):
       for arm in self.junction:
         for (x1,z1), (x2,z2) in zip(arm, arm[1:]):
           if max(z1,z2) < 0:
@@ -865,7 +883,7 @@ class RealityScene:
     night = 1. if model_only else self.light.value
     road_color = tint(mix(*scene_ground.ROAD, night))
     if model is not None:
-      if self.tilt and not model_only:
+      if self.tilt and not model_only and not real:
         # The view reaches behind the car, where nothing is measured: continue the lane positions beside it.
         sides = [(e.x[0], e.y[0]) for e, std in zip(model.roadEdges, getattr(model, 'roadEdgeStds', ()), strict=False)
                  if 0 <= std < .5 and len(e.x) and abs(e.y[0]) <= 30]
@@ -878,7 +896,7 @@ class RealityScene:
           if prob > .5 and len(line.x) and line.x[0] < 5:
             ribbon('lane', ((-REAR_ROAD, line.y[0]), (max(line.x[0], .1), line.y[0])), .12, 90, low=-REAR_ROAD)
       stds = getattr(model, 'roadEdgeStds', ())
-      if len(stds) == 2 and len(model.roadEdges) == 2 and all(0 <= s < .5 for s in stds):
+      if not real and len(stds) == 2 and len(model.roadEdges) == 2 and all(0 <= s < .5 for s in stds):
         left, right = model.roadEdges
         previous = None
         for zl, xl, zr, xr in zip(left.x, left.y, right.x, right.y):
@@ -890,7 +908,7 @@ class RealityScene:
             in_opening = self.opening and self.opening[0] <= (zl + zr) / 2 <= self.opening[1]
             face("lane", previous + pair[::-1], tint(0x3C6266) if in_opening else road_color)
           previous = pair
-      if not model_only:
+      if not model_only and not real:
         for side, edge, solid in zip((-1, 1), getattr(model, 'roadEdges', ()), self.sides.update(model), strict=False):
           beside = scene_ground.ground(edge, side, solid, near_z + .5, camera_z, partial(screen_xy, 'lane'),
                                        mix(*scene_ground.GROUND, night), mix(*scene_ground.CURB, night))
@@ -905,7 +923,7 @@ class RealityScene:
       painted = {idx for idx, _, _ in strokes}
       typed = set()
       for edge, std in zip(getattr(model, "roadEdges", ()), getattr(model, "roadEdgeStds", ())):
-        if 0 <= std < 0.5:
+        if 0 <= std < 0.5 and not real:
           ribbon("lane", zip(edge.x, edge.y), 0.09, 85)
       source_y = model.position.y
       path_y = self.lane_change_path.lateral(model, model.position.x, source_y)
@@ -932,7 +950,7 @@ class RealityScene:
         # Both edges stay inside the existing projected path band.
         for side in (-1, 1):
           ribbon('path', zip(model.position.x, path_y, strict=False), .065, 175, 0xAEF3EA, side * .79 * v['path_size'] / 100)
-      for i, (line, prob) in enumerate(zip(model.laneLines, model.laneLineProbs)):
+      for i, (line, prob) in enumerate(() if real else zip(model.laneLines, model.laneLineProbs)):
         weak = i in continued
         if not prob > .5 and not weak:
           continue
@@ -965,7 +983,7 @@ class RealityScene:
           continue
         if i not in painted:
           ribbon("lane", samples, .12, min(alpha, 125) if close_view else alpha)
-      for idx, color, points in strokes:
+      for idx, color, points in () if real else strokes:
         if idx not in typed:
           ribbon("lane", points, .16, 255, color)
     vehicles = vehicle_points(None if close_view else model, radar, () if model_only else self.corners, measured_only=close_view, with_ids=close_view,
@@ -1008,6 +1026,14 @@ class RealityScene:
     known = [(kind, z - RADAR_TO_CAMERA, x, motion[0] if motion else None) for kind, z, x, *motion in objects
              if kind in TRAFFIC_STYLE or kind == 'person']
     known.extend(('car', z, x, None) for z, x in chain(vehicles, rear) if isfinite(x) and isfinite(z))
+    if real and model is not None:
+      # A lead of the driving model that nothing else reports. Its picture would lie flat on the road.
+      for lead in model.leadsV3:
+        if lead.prob > .5 and len(lead.x) and len(lead.y):
+          d, x = lead.x[0] - RADAR_TO_CAMERA, lead.y[0]
+          if 1 < d < 70 and not any(abs(x - b) < 1.6 and abs(d - a) < 3 + .25 * d for _, a, b, _ in known):
+            known.append(('car', d, x, None))
+    self.seen_vehicles = tuple((d + RADAR_TO_CAMERA, x, *((.35, 1.8, .4) if kind == 'person' else TRAFFIC_STYLE[kind][:3])) for kind, d, x, _ in known if d > 0)
     actors = [(kind, self.placed(d, kind) if car_ok else d + RADAR_TO_CAMERA, x, heading, d) for kind, d, x, heading in known]
     actors = [row for row in actors if row[1] >= near_z]
     signals = () if model_only else self.signals
@@ -1016,14 +1042,14 @@ class RealityScene:
         z, x, *attributes = signal
         actors.append(('signal', z + ahead, x, attributes, 0.))
     # Draw bounded ROAD depth samples behind classified actors. Never turn an interval into a solid obstacle.
-    for z, x, up in self.surface_points:
+    for z, x, up in () if real else self.surface_points:
       r = max(.034, z*.004)
       z += ahead
       face('vehicle', [(x-r, z, up-r), (x+r, z, up-r), (x+r, z, up+r), (x-r, z, up+r)], tint(0x168F98, alpha=165))
-    for a, x, h, b, y, k in self.surface_bands:
+    for a, x, h, b, y, k in () if real else self.surface_bands:
       a, b = a + ahead, b + ahead
       face('vehicle', [(x-.035, a, h), (x+.035, a, h), (y+.035, b, k), (y-.035, b, k)], tint(0x9C78CA, alpha=145))
-    actors.extend(('occupancy', z + ahead, x, up, 0.) for z, x, up in self.cells)
+    actors.extend(('occupancy', z + ahead, x, up, 0.) for z, x, up in (() if real else self.cells))
     actors.extend(('stop sign', d + ahead, x, None, 0.) for d, x in self.signs if d + ahead >= near_z)
     if car_ok:
       actors.append(('ego', ego_z, 0.0, None, 0.))
@@ -1194,9 +1220,9 @@ def draw_scene_instruments(rect, state, hud, *, pane=None, scene=None, **shown):
     state.scc_monitor_frame = state.started_frame
   data = driving_intent(state.sm, now, state.started_frame, scc_monitor=state.scc_monitor)
   if scene is not None:
-    shown.setdefault('night', scene.light.night)
+    shown.setdefault('night', scene.night)
     shown.setdefault('lead', lead_distance(state, now))
-    shown.update(rear=scene.far_rear, credit=bool(scene.world.runs))
+    shown.update(rear=scene.far_rear, credit=bool(scene.world.runs and not scene.real_shown))
   s = scene_hud.scale(rect)
   lane = hud.draw(rect, state, data, pane=pane, **shown)
 

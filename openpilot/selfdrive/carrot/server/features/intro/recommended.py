@@ -9,7 +9,7 @@ from .reconfigure import LOCK, SetupError
 OPTIONS = {
   'ShowLaneInfo': range(-1, 3), 'ShowRadarInfo': range(4), 'ShowDateTime': range(4),
   'ShowDeviceState': (0, 1), 'ShowTpms': range(4), 'ShowCustomBrightness': range(5, 101, 5),
-  'ClusterHudRadarSourceColor': (0, 1), 'DrivingSceneView': (-1, 0, 1, 2), 'DeviceSceneDim': (False, True),
+  'ClusterHudRadarSourceColor': (0, 1), 'DrivingSceneView': (-1, 0, 1, 2, 3), 'DeviceSceneDim': (False, True),
   'CruiseSpeedUnitBasic': range(1, 11), 'SunnyCruisePlanner': (0, 1, 2, 3), 'DynamicExperimentalControl': (False, True),
 }
 OBSERVE = ('OpenpilotEnabledToggle', 'ExperimentalMode', 'SunnyAutoLongitudinal', 'NNFF', 'NNFFLite',

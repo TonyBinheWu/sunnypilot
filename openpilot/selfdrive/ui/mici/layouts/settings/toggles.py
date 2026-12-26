@@ -26,7 +26,7 @@ class TogglesLayoutMici(NavScroller):
     record_mic = BigParamControl(tr("record & upload mic audio"), "RecordAudio", toggle_callback=restart_needed_callback)
     self._enable_openpilot = BigToggle(tr("enable openpilot"), "", toggle_callback=self._toggle_openpilot)
 
-    self._scene_view = BigMultiToggle(tr("Driving view"), [tr("3D scene"), tr("Camera"), tr("3D model")],
+    self._scene_view = BigMultiToggle(tr("Driving view"), [tr("3D scene"), tr("Camera"), tr("3D model"), tr("Real 3D")],
                                      select_callback=lambda value: ui_state.params.put("DrivingSceneView", self._scene_view._options.index(value)))
     lane_center = BigParamControl(tr("Lane centering"), "SunnyLaneCenter")
     lane_turn = BigParamControl(tr("Low-speed signaled turns"), "SunnyLaneTurn")
