@@ -7,6 +7,7 @@ on:
       - 'SConstruct'
       - 'site_scons/**'
       - 'opendbc_repo/opendbc/can/**'
+      - 'rednose_repo/rednose/**'
       - 'openpilot/selfdrive/carrot/radar_motion/**'
       - 'openpilot/system/ui/lib/**'
       - 'openpilot/selfdrive/ui/onroad/path_geometry.py'
@@ -22,6 +23,21 @@ permissions:
   contents: read
 
 jobs:
+  filter:
+    # The comma build uses clang with -Wshadow and stops at any warning.
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - run: sudo apt-get update -q && sudo apt-get install -yq clang libeigen3-dev
+      - name: Compile the pose filter with the flags of the device
+        run: |
+          cd rednose_repo
+          for source in ekf_sym ekf_load; do
+            clang++ -std=c++1z -O2 -fPIC -Wunused -Werror -Wshadow -Wno-unknown-warning-option -Wno-inconsistent-missing-override \
+              -I. -Irednose -isystem /usr/include/eigen3 -c rednose/helpers/$source.cc -o /tmp/$source.o
+          done
+
   kernels:
     strategy:
       fail-fast: false

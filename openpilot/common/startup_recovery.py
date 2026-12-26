@@ -14,6 +14,7 @@ from openpilot.common.rebuild_request import request_full_rebuild
 from openpilot.selfdrive.carrot.server.services.git_config import prepare_git_pull
 
 
+BUILD_OUTPUTS = re.compile(r'opendbc_repo/opendbc/dbc/[^/]+_generated\.dbc|openpilot/selfdrive/assets/fonts/[^/]+\.(?:fnt|png)')
 BUSY_STATES = ('updating', 'cleaning', 'rebooting', 'rebuild_rebooting')
 
 
@@ -106,12 +107,17 @@ def pull_current_branch(repo: Path) -> tuple[str, bool]:
   recover_stale_index_lock(str(repo))
   if not git('symbolic-ref', '--quiet', '--short', 'HEAD'):
     raise RuntimeError('Select a branch before updating.')
-  if git('status', '--porcelain', '--untracked-files=no'):
-    raise RuntimeError('Local changes found. Resolve them in the recovery terminal; no files were reset.')
+  # The build writes some tracked files again. Those are not changes of the user.
+  changed = [name for name in git('diff', '--name-only', '-z', 'HEAD').split('\0') if name]
+  others = [name for name in changed if not BUILD_OUTPUTS.fullmatch(name)]
+  if others:
+    raise RuntimeError(f'Local changes found ({", ".join(others[:3])}). Resolve them in the recovery terminal; no files were reset.')
   before = git('rev-parse', 'HEAD')
   rc, detail, target = prepare_git_pull(str(repo))
   if rc or not target:
     raise RuntimeError(detail or 'Unable to fetch the current branch.')
+  if changed and target != before:
+    git('checkout', 'HEAD', '--', *changed)
   git('merge', '--ff-only', target)
   if git('rev-parse', 'HEAD') != target:
     raise RuntimeError('Local commits differ from the update. Resolve them in the recovery terminal.')
