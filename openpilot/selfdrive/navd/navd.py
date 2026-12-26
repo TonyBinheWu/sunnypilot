@@ -1,11 +1,9 @@
 #!/usr/bin/env python3
 import json
 import math
-import os
 import time
 from concurrent.futures import ThreadPoolExecutor
 
-import requests
 import numpy as np
 
 import openpilot.cereal.messaging as messaging
@@ -13,18 +11,17 @@ from openpilot.cereal import log
 
 from openpilot.common.params import Params
 from openpilot.common.realtime import Ratekeeper
-from openpilot.selfdrive.navd.helpers import (Coordinate, coordinate_from_param,
-                                    distance_along_geometry, maxspeed_to_ms,
-                                    minimum_distance,
-                                    parse_banner_instructions)
-from openpilot.selfdrive.navd.offline_route import OfflineRouter
+from openpilot.selfdrive.navd.helpers import Coordinate, coordinate_from_param, maxspeed_to_ms, parse_banner_instructions
+from openpilot.selfdrive.navd.offline_route import MAX_STOPS, STATE_PATH, STYLES, OfflineRouter
+from openpilot.selfdrive.navd.progress import Progress
 from openpilot.common.swaglog import cloudlog
 from openpilot.selfdrive.navigation.helpers import ParkedPosition
 
 
-REROUTE_DISTANCE = 25
-MANEUVER_TRANSITION_THRESHOLD = 10
-REROUTE_COUNTER_MIN = 3
+ARRIVED = 40.        # m from the end of the route where stopping means that we are there
+PASSED = 25.         # m beyond the end
+KEEP = 12 * 3600.    # s a destination is kept after it was set: a break does not end the navigation, the next day does
+AT_STOP = 45.        # m
 NAV_ROUTE_MAX_POINTS = 4096
 
 
@@ -73,35 +70,75 @@ class RouteEngine:
     self.recompute_countdown = 0
 
     self.ui_pid = None
+    self.progress = None
+    self.moved_at = None
+    self.stop_way = math.inf   # how close we came to the next stop
+    self.state = None
 
-    self.reroute_counter = 0
-
-
-    self.mapbox_token = ""
-    self.mapbox_host = "https://api.mapbox.com"
-    self.executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="mapbox-route")
+    self.executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="route")
     self.pending = None
     self.pending_destination = None
-    self.pending_token = None
+    self.pending_plan = None
+    self.plan = ('fast', ())   # how the driver wants to go there, and the stops still ahead
     self.resend_at = time.monotonic() + 5.
     self.offline = OfflineRouter()
+    self.drop_old_destination()
+
+  def drop_old_destination(self):
+    try:
+      saved = json.loads(self.params.get('NavDestination') or '{}')
+      if 'time' in saved and not 0 <= time.time() - saved['time'] < KEEP:  # noqa: TID251 - over a restart
+        self.params.remove('NavDestination')
+        self.params.remove('NavDestinationWaypoints')
+    except (ValueError, TypeError):
+      pass  # recompute_route clears it
+
+  def tell(self, state):
+    """Why there is or is not a route, for the screens."""
+    if state != self.state:
+      self.state = state
+      try:
+        temporary = STATE_PATH.with_suffix('.tmp')
+        temporary.write_text(json.dumps({'state': state}))
+        temporary.replace(STATE_PATH)
+      except OSError:
+        pass
 
   def destination_from_params(self):
-    # Geocoding API results requested with permanent=false are valid only for
-    # the current session. Prefer the session-scoped destination, while
-    # retaining persistent NavDestination for non-geocoding callers.
+    # Older pages and tools may still set one for the current drive only.
     if self.params_memory.get('NavDestinationTemporary'):
       return coordinate_from_param('NavDestinationTemporary', self.params_memory)
     return coordinate_from_param('NavDestination', self.params)
 
-  def refresh_token(self):
-    token = os.environ.get("MAPBOX_TOKEN") or self.params.get("MapboxPublicKey") or ""
-    if isinstance(token, bytes):
-      token = token.decode('utf-8')
-    if token != self.mapbox_token:
-      self.mapbox_token = token
-      self.clear_route()
-      self.reset_recompute_limits()
+  def plan_from_params(self):
+    """(style, stops as (lon, lat)) the driver chose together with the destination."""
+    try:
+      saved = json.loads(self.params.get('NavDestination') or '{}')
+      stops = tuple((float(s['longitude']), float(s['latitude'])) for s in saved.get('stops') or [])
+      if len(stops) <= MAX_STOPS and all(math.isfinite(v) for s in stops for v in s) and saved.get('route', 'fast') in STYLES:
+        return saved.get('route', 'fast'), stops
+    except (ValueError, KeyError, TypeError, AttributeError):
+      pass
+    return 'fast', ()
+
+  def pass_stops(self):
+    """A stop we were at is done: another route does not lead back to it."""
+    style, stops = self.plan
+    if not stops or self.route is None or self.last_position is None:
+      return
+    lon, lat = stops[0]
+    way = self.last_position.distance_to(Coordinate(lat, lon))
+    self.stop_way = min(self.stop_way, way)
+    # Reached, or passed on the road beside it and driven on
+    if way < AT_STOP or self.stop_way < 4 * AT_STOP and way > self.stop_way + 150.:
+      try:
+        saved = json.loads(self.params.get('NavDestination') or '{}')
+        if self.plan_from_params() == self.plan:
+          saved['stops'] = saved['stops'][1:]
+          self.params.put('NavDestination', json.dumps(saved, ensure_ascii=False))
+          self.plan, self.stop_way = (style, stops[1:]), math.inf
+      except (ValueError, KeyError, TypeError):
+        pass
 
   def update(self):
     self.sm.update(0)
@@ -115,7 +152,6 @@ class RouteEngine:
           self.resend_at = time.monotonic() + 5.
         self.ui_pid = ui_pid[0]
 
-    self.refresh_token()
     self.update_location()
     if self.resend_at and time.monotonic() >= self.resend_at:
       self.send_route()
@@ -129,13 +165,14 @@ class RouteEngine:
       self.was_external = False
       self.clear_route()
       self.reset_recompute_limits()
-    if not self.gps_ok:
-      msg = messaging.new_message('navInstruction', valid=False)
-      self.pm.send('navInstruction', msg)
-      return
-
     try:
-      self.recompute_route()
+      if self.gps_ok:
+        self.follow()
+        self.pass_stops()
+        self.recompute_route()
+      elif not self.coast():
+        self.pm.send('navInstruction', messaging.new_message('navInstruction', valid=False))
+        return
       self.send_instruction()
     except Exception:
       cloudlog.exception("navd.failed_to_compute")
@@ -147,8 +184,24 @@ class RouteEngine:
       self.last_position = Coordinate(gps.latitude, gps.longitude)
       self.last_bearing = gps.bearing
 
+  def speed(self):
+    return max(0., float(self.sm['carState'].vEgo)) if self.sm.valid['carState'] and self.sm.alive['carState'] else None
+
+  def follow(self):
+    self.moved_at = time.monotonic()
+    if self.progress is not None:
+      self.progress.update(self.last_position.latitude, self.last_position.longitude, self.last_bearing, self.speed() or 0.)
+
+  def coast(self):
+    """In a tunnel the guidance goes on with our own speed. The destination may also be cleared there."""
+    speed, now = self.speed(), time.monotonic()
+    if self.progress is None or speed is None or self.moved_at is None or self.destination_from_params()[0] != self.nav_destination:
+      return False
+    way, self.moved_at = speed * (now - self.moved_at), now
+    return self.progress.coast(way)
+
   def recompute_route(self):
-    if self.last_position is None or not (self.mapbox_token or self.offline.available()):
+    if self.last_position is None:
       return
 
     new_destination, place_name = self.destination_from_params()
@@ -159,61 +212,35 @@ class RouteEngine:
     if new_destination is None:
       self.clear_route()
       self.reset_recompute_limits()
+      self.tell('idle')
       return
-    #print(f"new_destination: {new_destination} nav_destination: {self.nav_destination}")
+    if not self.offline.available():
+      self.tell('no_data')
+      return
     should_recompute = self.should_recompute()
     if new_destination != self.nav_destination:
       if self.nav_destination is not None:
         self.clear_route()
         self.reset_recompute_limits()
       should_recompute = True
-
-    # Don't recompute when GPS drifts in tunnels
-    if not self.gps_ok and self.step_idx is not None:
-      return
+    elif self.route is not None and self.plan_from_params() != self.plan:
+      if self.pending is None:
+        self.reset_recompute_limits()  # another way or stop was chosen, the old route stays until the new one is there
+      should_recompute = True
 
     if self.pending is None and self.recompute_countdown == 0 and should_recompute:
       self.recompute_countdown = 2**self.recompute_backoff
       self.recompute_backoff = min(6, self.recompute_backoff + 1)
       self.calculate_route(new_destination)
-      self.reroute_counter = 0
     else:
       self.recompute_countdown = max(0, self.recompute_countdown - 1)
 
-  @staticmethod
-  def request_route(url, params):
-    # Network work is isolated; the 1 Hz instruction publisher never waits on it.
-    try:
-      with requests.get(url, params=params, timeout=(3, 8), stream=True) as response:
-        response.raise_for_status()
-        body = bytearray()
-        for chunk in response.iter_content(65536):
-          body.extend(chunk)
-          if len(body) > 8 * 1024 * 1024:
-            return None
-        return json.loads(body)
-    except (requests.RequestException, ValueError):
-      # Exceptions may contain access_token in the URL. Never log them.
-      return None
-
-  def find_route(self, points, bearing, language, url, params):
-    """Runs in the worker thread. The roads on the device come first, Mapbox helps where they end."""
-    response = self.offline.route(points, bearing, language)
-    if response is None and params.get('access_token'):
-      response = self.request_route(url, params)
-    return response
-
   def calculate_route(self, destination):
-    if self.pending is not None or not (self.mapbox_token or self.offline.available()):
+    if self.pending is not None or not self.offline.available():
       return
     if destination != self.nav_destination:
       self.clear_route()
-    params = {
-      'access_token': self.mapbox_token, 'annotations': 'maxspeed',
-      'geometries': 'geojson', 'overview': 'full', 'steps': 'true',
-      'banner_instructions': 'true', 'alternatives': 'false',
-      'language': (self.params.get('LanguageSetting') or 'en').replace('main_', ''),
-    }
+    language = (self.params.get('LanguageSetting') or 'en').replace('main_', '')
     waypoints = self.params.get('NavDestinationWaypoints') or ''
     try:
       middle = json.loads(waypoints) if waypoints else []
@@ -221,15 +248,13 @@ class RouteEngine:
         return
     except (ValueError, TypeError):
       return
-    points = [(self.last_position.longitude, self.last_position.latitude), *middle, (destination.longitude, destination.latitude)]
-    coords = ';'.join(f'{lon},{lat}' for lon, lat in points)
-    params['waypoints'] = f'0;{len(points)-1}'
-    if self.last_bearing is not None:
-      params['bearings'] = f'{self.last_bearing % 360:.0f},90' + ';' * (len(points)-1)
+    self.pending_plan = self.plan_from_params()
+    style, stops = self.pending_plan
+    points = [(self.last_position.longitude, self.last_position.latitude), *middle, *stops, (destination.longitude, destination.latitude)]
     self.pending_waypoints = waypoints
-    self.pending_destination, self.pending_token = destination, self.mapbox_token
-    self.pending = self.executor.submit(self.find_route, points, self.last_bearing, params['language'],
-                                        self.mapbox_host + '/directions/v5/mapbox/driving-traffic/' + coords, params)
+    self.pending_destination = destination
+    self.tell('searching')
+    self.pending = self.executor.submit(self.offline.route, points, self.last_bearing, language, style, bool(stops))
 
   def poll_route(self):
     if self.pending is None:
@@ -240,12 +265,13 @@ class RouteEngine:
     response = self.pending.result()
     self.pending = None
     destination, _ = self.destination_from_params()
-    if (destination != self.pending_destination or self.mapbox_token != self.pending_token
-        or (self.params.get('NavDestinationWaypoints') or '') != self.pending_waypoints):
+    if (destination != self.pending_destination or self.plan_from_params() != self.pending_plan or (self.params.get('NavDestinationWaypoints') or '') != self.pending_waypoints):
       return
     try:
       if not response or not response.get('routes'):
+        self.tell('no_route')  # asked again with a growing pause, e.g. until we are on a road
         return
+      self.plan, self.stop_way = self.pending_plan, math.inf
       steps = response['routes'][0]['legs'][0]['steps']
       if not steps or len(steps) > 2048:
         raise ValueError('invalid route step count')
@@ -276,25 +302,30 @@ class RouteEngine:
         geometry.append(converted)
         step.setdefault('bannerInstructions', [])
         step.setdefault('duration_typical', None)
+      self.progress = Progress([[(c.latitude, c.longitude) for c in step] for step in geometry])
       self.route, self.route_geometry = steps, geometry
       self.nav_destination, self.step_idx = destination, 0
       if self.pending_waypoints:
         self.params.remove('NavDestinationWaypoints')
+      self.reset_recompute_limits()
+      self.tell('ready')
       self.send_route()
+      if self.last_position is not None:
+        self.progress.update(self.last_position.latitude, self.last_position.longitude, self.last_bearing)
     except (ValueError, KeyError, TypeError, IndexError):
       cloudlog.warning('navd: invalid route response')
+      self.tell('no_route')
 
   def send_instruction(self):
     msg = messaging.new_message('navInstruction', valid=True)
-    #print("navd_navInstruction")
     if self.step_idx is None:
       msg.valid = False
       self.pm.send('navInstruction', msg)
       return
-    #print("navd_navInstruction")
+    self.step_idx = min(self.progress.step, len(self.route) - 1)
     step = self.route[self.step_idx]
     geometry = self.route_geometry[self.step_idx]
-    along_geometry = distance_along_geometry(geometry, self.last_position)
+    along_geometry = min(self.progress.in_step, step['distance'])
     distance_to_maneuver_along_geometry = step['distance'] - along_geometry
 
     # Banner instructions are for the following maneuver step, don't use empty last step
@@ -351,17 +382,15 @@ class RouteEngine:
     msg.navInstruction.timeRemaining = total_time
     msg.navInstruction.timeRemainingTypical = total_time_typical
 
-    # Speed limit
-    closest_idx, closest = min(enumerate(geometry), key=lambda p: p[1].distance_to(self.last_position))
-    if closest_idx > 0:
-      # If we are not past the closest point, show previous
-      if along_geometry < distance_along_geometry(geometry, geometry[closest_idx]):
-        closest = geometry[closest_idx - 1]
-
-    if ('maxspeed' in closest.annotations) and self.localizer_valid:
-      msg.navInstruction.speedLimit = closest.annotations['maxspeed']
-      print(closest.annotations)
-
+    # Posted limit of the piece of road we are on
+    done = 0.
+    for i, point in enumerate(geometry[:-1]):
+      way = point.distance_to(geometry[i + 1])
+      if along_geometry <= done + way or i == len(geometry) - 2:
+        if 'maxspeed' in point.annotations:
+          msg.navInstruction.speedLimit = point.annotations['maxspeed']
+        break
+      done += way
 
     # Speed limit sign type
     if 'speedLimitSign' in step:
@@ -372,21 +401,15 @@ class RouteEngine:
 
     self.pm.send('navInstruction', msg)
 
-    # Transition to next route segment
-    if distance_to_maneuver_along_geometry < -MANEUVER_TRANSITION_THRESHOLD:
-      if self.step_idx + 1 < len(self.route):
-        self.step_idx += 1
-        self.reset_recompute_limits()
-      else:
-        cloudlog.warning("Destination reached")
-        print("Destination reached")
-
-        # Clear route if driving away from destination
-        dist = self.nav_destination.distance_to(self.last_position)
-        if dist > REROUTE_DISTANCE:
-          self.params.remove("NavDestination")
-          self.params_memory.remove('NavDestinationTemporary')
-          self.clear_route()
+    # There: we stopped at the end of the route, or went on beyond it
+    left, speed = self.progress.total - self.progress.along, self.speed()
+    if left < ARRIVED and speed is not None and speed < .3 or left < 1. and self.progress.distance > PASSED:
+      cloudlog.warning("navd: destination reached")
+      self.params.remove("NavDestination")
+      self.params_memory.remove('NavDestinationTemporary')
+      self.clear_route()
+      self.reset_recompute_limits()
+      self.tell('arrived')
 
   def send_route(self):
     coords = []
@@ -411,6 +434,7 @@ class RouteEngine:
     self.route = None
     self.route_geometry = None
     self.step_idx = None
+    self.progress = None
     self.nav_destination = None
     if had_route:
       self.send_route()
@@ -422,29 +446,9 @@ class RouteEngine:
   def should_recompute(self):
     if self.step_idx is None or self.route is None:
       return True
+    # Close to the destination the car park or the other side of the road is no reason for another route
+    return self.progress.lost and self.progress.total - self.progress.along > 2 * ARRIVED
 
-    # Don't recompute in last segment, assume destination is reached
-    if self.step_idx == len(self.route) - 1:
-      return False
-
-    # Compute closest distance to all line segments in the current path
-    min_d = REROUTE_DISTANCE + 1
-    path = self.route_geometry[self.step_idx]
-    for i in range(len(path) - 1):
-      a = path[i]
-      b = path[i + 1]
-
-      if a.distance_to(b) < 1.0:
-        continue
-
-      min_d = min(min_d, minimum_distance(a, b, self.last_position))
-
-    if min_d > REROUTE_DISTANCE:
-      self.reroute_counter += 1
-    else:
-      self.reroute_counter = 0
-    return self.reroute_counter > REROUTE_COUNTER_MIN
-    # TODO: Check for going wrong way in segment
 
 def main():
   pm = messaging.PubMaster(['navInstruction', 'navRouteNavd'])

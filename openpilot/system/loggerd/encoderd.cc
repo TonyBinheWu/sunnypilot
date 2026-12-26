@@ -28,6 +28,8 @@ static std::string carrot_vision_profile() {
   if (text.size() > 65536) return "standard";
   std::string error;
   const auto value = json11::Json::parse(text, error)["vision_stream_resolution"].string_value();
+  // "source" is the recorded video itself, see road_video.py. This encoder then only serves browsers that cannot show it.
+  if (error.empty() && value == "source") return "720";
   return error.empty() && (value == "360" || value == "540" || value == "720") ? value : "standard";
 }
 

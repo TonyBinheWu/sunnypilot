@@ -20,11 +20,13 @@ import {
   installDriveVisionLeafFacades,
 } from "../features/drive/contents/vision/index.js";
 
+import {installDirectVision} from '../features/drive/contents/vision/direct/direct_video.js';
 import {createDrivingScene3D} from '../features/drive/contents/vision/hud/scene_3d.js';
 const target = globalThis;
 // The outer cockpit reuses this loaded renderer for its compact preview.
 target.CarrotCreateDrivingScene3D=createDrivingScene3D;
 installAndroidVision(target);
+installDirectVision(target);
 const catalog = validateDriveContentCatalog(contentCatalogSource);
 
 // Classic realtime consumers load after this bundle. Install the shared

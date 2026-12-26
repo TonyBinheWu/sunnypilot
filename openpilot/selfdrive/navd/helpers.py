@@ -24,10 +24,6 @@ class Coordinate:
     self.longitude = longitude
     self.annotations: Dict[str, float] = {}
 
-  @classmethod
-  def from_mapbox_tuple(cls, t: Tuple[float, float]) -> Coordinate:
-    return cls(t[1], t[0])
-
   def as_dict(self) -> Dict[str, float]:
     return {'latitude': self.latitude, 'longitude': self.longitude}
 

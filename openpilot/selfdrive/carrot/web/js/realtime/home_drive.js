@@ -1473,12 +1473,13 @@ window.HomeDrive = (() => {
       return Boolean(sourceKey);
     }
 
-    const stream = sourceVideoEl.srcObject || null;
-    if (sourceVideoEl !== videoEl && videoEl.srcObject !== stream) {
+    const direct = window.CarrotVisionDirect?.streamOf(videoEl) || null;
+    const stream = direct || sourceVideoEl.srcObject || null;
+    if (!direct && sourceVideoEl !== videoEl && videoEl.srcObject !== stream) {
       videoEl.srcObject = stream;
     }
 
-    const activeStream = (sourceVideoEl === videoEl ? sourceVideoEl : videoEl).srcObject || stream;
+    const activeStream = direct || (sourceVideoEl === videoEl ? sourceVideoEl : videoEl).srcObject || stream;
     if (_roadCameraStreamState.stream !== activeStream) {
       _roadCameraStreamState = {
         stream: activeStream,
@@ -1497,6 +1498,7 @@ window.HomeDrive = (() => {
   }
 
   function hasLiveVideoTrack(video) {
+    if (window.CarrotVisionDirect?.streamOf(video)) return true;
     const stream = video?.srcObject;
     if (!stream || stream.active === false) return false;
     if (typeof stream.getVideoTracks !== "function") return true;
@@ -1520,7 +1522,7 @@ window.HomeDrive = (() => {
   function isRoadCameraFrameRenderable(video) {
     const recordedReplay = replayRenderBridge.isActive();
     if (!video) return false;
-    if (!recordedReplay && (!video.srcObject || !hasLiveVideoTrack(video))) return false;
+    if (!recordedReplay && !hasLiveVideoTrack(video)) return false;
     const videoWidth = Number(video.videoWidth || 0);
     const videoHeight = Number(video.videoHeight || 0);
     if (videoWidth < MIN_ROAD_VIDEO_WIDTH || videoHeight < MIN_ROAD_VIDEO_HEIGHT) return false;
@@ -1767,6 +1769,10 @@ window.HomeDrive = (() => {
       buildRibbon: roadOverlayProjection.buildRibbon,
       smoothRibbon: roadOverlayProjection.smoothRibbon,
       buildBandPolygon: roadOverlayProjection.buildBandPolygon,
+      projectPoint: projectPointPrecise,
+      samplePathY: roadOverlayProjection.samplePathY,
+      samplePathZ: roadOverlayProjection.samplePathZ,
+      circlePolygon: roadOverlayProjection.circlePolygon,
       getSceneMaxDistance,
       getPathMaxDistance,
       getPathLengthIndex: roadOverlayProjection.getPathLengthIndex,

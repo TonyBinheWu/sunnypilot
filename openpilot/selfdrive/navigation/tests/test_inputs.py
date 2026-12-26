@@ -57,9 +57,9 @@ def test_unknown_tbt_does_not_become_straight_and_distance_is_finite():
     assert not navigation_input([NS(type='turn', modifier='right', distance=distance)], 0).any()
 
 
-def test_source_priority_no_route_mixing_and_disconnect_resumes_saved_mapbox():
+def test_source_priority_no_route_mixing_and_disconnect_resumes_saved_route():
   source = RouteSource()
-  source.mapbox = ((37., 127.), (37.1, 127.1))
+  source.own = ((37., 127.), (37.1, 127.1))
   source.legacy = ((38., 128.), (38.1, 128.1))
   assert source.select(False)[0]['latitude'] == 37.
   assert source.select(True)[0]['latitude'] == 38.

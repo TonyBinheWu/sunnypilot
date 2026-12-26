@@ -292,7 +292,6 @@ Generated from `openpilot/selfdrive/carrot_settings.json`.
 
 #### 네트워크·지도
 
-- [맵박스 스타일](https://github.com/ajouatom/openpilot/wiki/KO-%EB%A7%B5%EB%B0%95%EC%8A%A4-%EC%8A%A4%ED%83%80%EC%9D%BC) — `MapboxStyle`
 - [부팅시 핫스팟켜기](https://github.com/ajouatom/openpilot/wiki/KO-%EB%B6%80%ED%8C%85%EC%8B%9C-%ED%95%AB%EC%8A%A4%ED%8C%9F%EC%BC%9C%EA%B8%B0) — `HotspotOnBoot`
 
 #### 사운드
@@ -595,7 +594,6 @@ Per-setting pages generated from the current settings catalog.
 
 #### Network & Map
 
-- [MapboxStyle](https://github.com/ajouatom/openpilot/wiki/EN-MapboxStyle) — `MapboxStyle`
 - [Enable HotSpot(0)](https://github.com/ajouatom/openpilot/wiki/EN-Enable-HotSpot%280%29) — `HotspotOnBoot`
 
 #### Sound
@@ -898,7 +896,6 @@ Per-setting pages generated from the current settings catalog.
 
 #### 网络与地图
 
-- [Mapbox 样式](https://github.com/ajouatom/openpilot/wiki/ZH-Mapbox-%E6%A0%B7%E5%BC%8F) — `MapboxStyle`
 - [开启热点 (0)](https://github.com/ajouatom/openpilot/wiki/ZH-%E5%BC%80%E5%90%AF%E7%83%AD%E7%82%B9-%280%29) — `HotspotOnBoot`
 
 #### 声音
@@ -1201,7 +1198,6 @@ Per-setting pages generated from the current settings catalog.
 
 #### 網路與地圖
 
-- [Mapbox 樣式](https://github.com/ajouatom/openpilot/wiki/ZH-TW-Mapbox-%E6%A8%A3%E5%BC%8F) — `MapboxStyle`
 - [開啟熱點 (0)](https://github.com/ajouatom/openpilot/wiki/ZH-TW-%E9%96%8B%E5%95%9F%E7%86%B1%E9%BB%9E-%280%29) — `HotspotOnBoot`
 
 #### 聲音

@@ -62,6 +62,7 @@ const RTP_FRAME_HISTORY = new Map();
 const RTP_FRAME_HISTORY_LIMIT = 96;
 let PRESENTED_VIDEO_FRAME_ID = null;
 let LAST_PRESENTED_RTP_TIMESTAMP = null;
+let DIRECT_FRAME_PRESENTED = false;
 
 function publishPresentedFrame(detail = {}) {
   const frame = presentedRoadFrame(PRESENTED_VIDEO_FRAME_ID);
@@ -70,7 +71,7 @@ function publishPresentedFrame(detail = {}) {
     frameId: Number.isFinite(PRESENTED_VIDEO_FRAME_ID) ? PRESENTED_VIDEO_FRAME_ID : null,
     cameraTimestampEof: frame?.timestampEof ?? null,
     clockMappingConfidence: frame?.confidence ?? "unmapped",
-    imageMapping: LAST_PRESENTED_RTP_TIMESTAMP !== null && RTP_FRAME_HISTORY.get(LAST_PRESENTED_RTP_TIMESTAMP) === PRESENTED_VIDEO_FRAME_ID ? "rtp" : "approximate",
+    imageMapping: DIRECT_FRAME_PRESENTED || LAST_PRESENTED_RTP_TIMESTAMP !== null && RTP_FRAME_HISTORY.get(LAST_PRESENTED_RTP_TIMESTAMP) === PRESENTED_VIDEO_FRAME_ID ? "rtp" : "approximate",
   }) || null;
 }
 
@@ -95,7 +96,11 @@ function notePresentedVideoFrame(metadata) {
   const rawRtpTimestamp = Number(metadata?.rtpTimestamp);
   const rtpTimestamp = Number.isFinite(rawRtpTimestamp) ? (rawRtpTimestamp >>> 0) : null;
   LAST_PRESENTED_RTP_TIMESTAMP = rtpTimestamp;
-  if (rtpTimestamp != null && RTP_FRAME_HISTORY.has(rtpTimestamp)) {
+  DIRECT_FRAME_PRESENTED = Boolean(window.CarrotVisionDirect?.active);
+  if (DIRECT_FRAME_PRESENTED && Number.isFinite(Number(metadata?.mediaTime))) {
+    // The recorded video carries the number of the road frame as its time
+    PRESENTED_VIDEO_FRAME_ID = Math.round(Number(metadata.mediaTime) / 0.05);
+  } else if (rtpTimestamp != null && RTP_FRAME_HISTORY.has(rtpTimestamp)) {
     PRESENTED_VIDEO_FRAME_ID = RTP_FRAME_HISTORY.get(rtpTimestamp);
   } else {
     // requestVideoFrameCallback.rtpTimestamp is optional. mediaTime remains a
@@ -196,6 +201,7 @@ function resetFrameSynchronization() {
   RTP_FRAME_HISTORY.clear();
   PRESENTED_VIDEO_FRAME_ID = null;
   LAST_PRESENTED_RTP_TIMESTAMP = null;
+  DIRECT_FRAME_PRESENTED = false;
 }
 
 window.CarrotVisionFrameSync = {

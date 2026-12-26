@@ -487,7 +487,7 @@
     min-height: 40px;
   }
 
-  /* Form dialogs (stream key, mapbox token, device actions, …) render as the
+  /* Form dialogs (stream key, device actions, …) render as the
      SAME centered floating card as every other dialog — no full-width bottom
      sheet jammed onto the keyboard. They inherit the mobile card sheet above
      (side margins, all corners rounded, full border) and the right-aligned

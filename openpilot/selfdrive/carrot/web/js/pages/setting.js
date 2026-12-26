@@ -3366,7 +3366,6 @@ async function renderItems(group, options = {}) {
   scheduleSettingOverflowSync(itemsBox);
   window.CarrotSettingsExtensions?.sync?.({ group, detailMode, detailName, root: itemsBox });
   // Legacy panels are migrated into CarrotSettingsExtensions in later phases.
-  window.CarrotMapboxTokenSettings?.sync?.();
   syncSettingLiveRefresh();
 
   if (pendingSettingFocus?.group === group) {

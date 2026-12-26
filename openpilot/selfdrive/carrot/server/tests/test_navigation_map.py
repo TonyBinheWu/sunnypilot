@@ -1,5 +1,6 @@
 import asyncio
 import json
+import time
 from contextlib import asynccontextmanager
 from types import SimpleNamespace as NS
 
@@ -31,10 +32,9 @@ def test_destination_lifecycle_and_validation(monkeypatch, temporary_params):
     async with TestClient(TestServer(app)) as client:
       response = await client.post('/api/navigation/destination', json={'latitude': 37., 'longitude': 127., 'place_name': '<script>name</script>'})
       assert response.status == 200
-      assert json.loads(temporary_params['NavDestinationTemporary'])['place_name'] == '<script>name</script>'
-      assert 'NavDestinationTemporary' not in values
+      saved = json.loads(values['NavDestination'])  # kept when the car is turned off for a break
+      assert saved['place_name'] == '<script>name</script>' and abs(saved['time'] - time.time()) < 60 and not temporary_params
       assert response.headers['Cache-Control'] == 'no-store'
-      assert values['NavDestination'] == ''
       response = await client.get('/api/navigation/destination')
       assert response.headers['Cache-Control'] == 'no-store'
       assert (await response.json())['destination']['latitude'] == 37.
@@ -55,7 +55,9 @@ def test_navigation_page_is_served():
       response = await client.get('/navigation')
       assert response.status == 200
       assert response.headers['Cache-Control'] == 'no-store'
-      assert 'navigation_map.js?v=' in await response.text()
+      assert 'navigator.js?v=' in await response.text()
+      # The classic cockpit keeps its page
+      assert 'navigation_map.js?v=' in await (await client.get('/navigation?classic=1')).text()
   asyncio.run(run())
 
 
@@ -102,36 +104,15 @@ def test_missing_preview_explains_service_state(monkeypatch, tmp_path, onroad, r
   assert demand.exists()
 
 
-@pytest.mark.parametrize('country', ['', 'tw'])
-def test_search_reads_fragmented_response_and_keeps_token_server_side(monkeypatch, country):
-  monkeypatch.setattr(navigation, 'get_param_value', lambda key, default: 'pk.private-test')
-  payload = json.dumps({'features': [{'geometry': {'coordinates': [121., 25.]},
-    'properties': {'full_address': 'Test destination', 'feature_type': 'address',
-                   'coordinates': {'accuracy': 'interpolated'}, 'match_code': {'confidence': 'medium'}}}]}).encode()
-  async def chunks(_):
-    for i in range(0, len(payload), 7):
-      yield payload[i:i + 7]
-  @asynccontextmanager
-  async def get(url, **kwargs):
-    assert url == 'https://api.mapbox.com/search/geocode/v6/forward'
-    params = kwargs['params']
-    assert params['access_token'] == 'pk.private-test' and params['permanent'] == 'false'
-    assert params['autocomplete'] == 'false'
-    assert params['q'] == '臺北測試路1號'
-    assert params.get('country', '') == country
-    assert params['language'] == 'zh-Hant'
-    yield NS(status=200, content=NS(iter_chunked=chunks))
+def test_search_without_data_says_so_and_asks_nobody(monkeypatch):
+  monkeypatch.setattr(navigation.places, 'installed', lambda: None)
+
   async def run():
-    app = web.Application(); app['http'] = NS(get=get); navigation.register(app)
+    app = web.Application()
+    navigation.register(app)  # there is no client session for the internet
     async with TestClient(TestServer(app)) as client:
-      response = await client.get('/api/navigation/search', params={'q':'臺北測試路１號','country':country,'language':'zh-Hant'})
-      body = await response.text()
-      assert response.status == 200 and 'pk.private-test' not in body
-      assert response.headers['Cache-Control'] == 'no-store'
-      result = json.loads(body)['results'][0]
-      assert result['latitude'] == 25. and result['permanent'] is False
-      assert result['feature_type'] == 'address' and result['accuracy'] == 'interpolated' and result['match_confidence'] == 'medium'
-      assert (await client.get('/api/navigation/search?q=Seoul')).status == 429
+      response = await client.get('/api/navigation/search', params={'q': '臺北測試路１號', 'country': 'tw', 'language': 'zh-Hant'})
+      assert response.status == 409 and (await response.json())['code'] == 'no_data'
   asyncio.run(run())
 
 
@@ -149,7 +130,8 @@ def test_paid_and_invalid_queries_never_read_credentials_or_call_an_upstream(mon
 def test_favorites_crud_persistence_and_navigation(monkeypatch, tmp_path, temporary_params):
   path = tmp_path / 'favorites.json'
   monkeypatch.setattr(navigation, 'CARROT_NAVIGATION_FAVORITES_PATH', str(path))
-  monkeypatch.setattr(navigation, 'set_param_value', lambda *args: None)
+  values = {}
+  monkeypatch.setattr(navigation, 'set_param_value', values.__setitem__)
   async def run():
     app = web.Application(); navigation.register(app)
     async with TestClient(TestServer(app)) as client:
@@ -158,12 +140,12 @@ def test_favorites_crud_persistence_and_navigation(monkeypatch, tmp_path, tempor
       response = await client.post('/api/navigation/favorites', json=place)
       assert response.status == 200 and response.headers['Cache-Control'] == 'no-store'
       identifier = (await response.json())['favorites'][0]['id']
-      assert not temporary_params  # Saving does not start navigation.
+      assert not values  # Saving does not start navigation.
       renamed = dict(place, name='公司')
       assert (await client.put('/api/navigation/favorites/' + identifier, json=renamed)).status == 200
       changed = dict(place, name='公司', query='新竹市新地址')
       assert (await client.put('/api/navigation/favorites/' + identifier, json=changed)).status == 200
-      assert not temporary_params
+      assert not values
       assert 'latitude' not in path.read_text() and 'longitude' not in path.read_text() and 'permanent' not in path.read_text()
     # A new application instance reads the same persisted favorite.
     app = web.Application(); navigation.register(app)
@@ -171,18 +153,18 @@ def test_favorites_crud_persistence_and_navigation(monkeypatch, tmp_path, tempor
       saved = (await (await client.get('/api/navigation/favorites')).json())['favorites']
       assert len(saved) == 1 and saved[0]['name'] == '公司' and saved[0]['query'] == '新竹市新地址'
       assert (await client.post('/api/navigation/favorites/' + identifier + '/destination')).status == 409
-      assert not temporary_params
+      assert not values
       response = await client.get('/api/navigation/favorites/' + identifier + '/query')
       assert response.status == 200 and await response.json() == {'query':'新竹市新地址','requires_selection':True}
-      assert not temporary_params  # Opening a favorite cannot activate navigation.
+      assert not values  # Opening a favorite cannot activate navigation.
       assert (await client.post('/api/navigation/destination',json={'latitude':24.,'longitude':120.,'place_name':'新竹市新地址'})).status == 200
-      active = json.loads(temporary_params['NavDestinationTemporary'])
+      active = json.loads(values['NavDestination'])
       assert active['latitude'] == 24. and active['place_name'] == '新竹市新地址'
       assert (await client.delete('/api/navigation/favorites/' + identifier)).status == 200
-      assert json.loads(temporary_params['NavDestinationTemporary']) == active  # Deleting a favorite does not end a drive.
+      assert json.loads(values['NavDestination']) == active  # Deleting a favorite does not end a drive.
       assert (await client.get('/api/navigation/favorites/' + identifier + '/query')).status == 404
       assert (await client.delete('/api/navigation/destination')).status == 200
-      assert not temporary_params
+      assert values['NavDestination'] == ''
       assert (await (await client.get('/api/navigation/favorites')).json()) == {'favorites': []}
   asyncio.run(run())
 

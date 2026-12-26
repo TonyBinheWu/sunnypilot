@@ -1,0 +1,40 @@
+// The route as it lies on the road in front of the car, for the arrows on the live picture. Display only.
+const LENGTH=170,STEP=2;                     // m
+const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a)),clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
+
+/** The place on the route, only on a part that runs our way. points: [north, east] in metres. */
+export function onRoute(points,{north,east,heading}){
+  let best=null;
+  for(let i=1;i<points.length;i++){
+    const a=points[i-1],b=points[i],n=b[0]-a[0],e=b[1]-a[1],size=n*n+e*e;if(size<.01)continue;
+    const t=clamp(((north-a[0])*n+(east-a[1])*e)/size,0,1),gap=Math.hypot(a[0]+n*t-north,a[1]+e*t-east),off=Math.abs(wrap(Math.atan2(e,n)-heading));
+    const cost=gap+(off>1.75?1000:off>.9?15:0);
+    if(!best||cost<best.cost)best={cost,gap,i,t};
+  }
+  return best&&best.gap<30&&best.cost<100?best:null;
+}
+/**
+ * {x: [ahead], y: [to the right], turn} in metres from the car, or null. to: metres to the next turn.
+ * GPS does not know our lane, so the route begins under the car and only its shape and direction are taken from the map.
+ */
+export function arRoute(points,view,to=null){
+  if(!view||!Array.isArray(points)||points.length<2)return null;
+  const at=onRoute(points,view);if(!at)return null;
+  const a=points[at.i-1],b=points[at.i],line=[[a[0]+(b[0]-a[0])*at.t,a[1]+(b[1]-a[1])*at.t]];
+  let length=0;
+  for(let i=at.i;i<points.length&&length<LENGTH;i++){
+    const last=line.at(-1),n=points[i][0]-last[0],e=points[i][1]-last[1],way=Math.hypot(n,e);
+    if(way<.01)continue;
+    const count=Math.ceil(way/STEP);for(let k=1;k<=count&&length+way*(k-1)/count<LENGTH;k++)line.push([last[0]+n*k/count,last[1]+e*k/count]);
+    length+=way;
+  }
+  if(line.length<3)return null;
+  // A few degrees between the car and the road are the compass, not a turn
+  const mark=line[Math.min(line.length-1,5)],road=Math.atan2(mark[1]-line[0][1],mark[0]-line[0][0]),off=wrap(view.heading-road),real=Math.sign(off)*Math.max(0,Math.abs(off)-.07);
+  const c=Math.cos(road+real),s=Math.sin(road+real),x=[],y=[],along=[0];
+  for(let i=0;i<line.length;i++){
+    const n=line[i][0]-line[0][0],e=line[i][1]-line[0][1];x.push(n*c+e*s);y.push(e*c-n*s);
+    if(i)along.push(along[i-1]+Math.hypot(line[i][0]-line[i-1][0],line[i][1]-line[i-1][1]));
+  }
+  return {x,y,along,turn:Number.isFinite(to)&&to>=0&&to<=along.at(-1)?to:null};
+}

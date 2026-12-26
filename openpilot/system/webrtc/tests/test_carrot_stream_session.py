@@ -135,6 +135,34 @@ class TestCarrotStreamSession:
     replacement.start.assert_called_once()
     assert streams == {replacement.identifier: replacement}
 
+  @pytest.mark.parametrize("allowed,takeover,left", [("2", False, ["a", "new"]), ("1", True, ["new"]), ("2", True, ["a", "new"]), ("9", False, ["a", "new"])])
+  def test_more_viewers_when_the_driver_allows_them(self, mocker, allowed, takeover, left):
+    owner = self._stream_session(mocker, "a")
+    owner.client_key = "client:a"
+    owner.run_task = SimpleNamespace(done=lambda: False)
+    owner.stream.peer_connection.connectionState = "connected"
+    new = self._stream_session(mocker, "new")
+    streams = {"a": owner}
+    mocker.patch.object(webrtcd, "_carrot_vision_params", SimpleNamespace(get_int=lambda _key: int(allowed)))
+    mocker.patch.object(carrot_session, "CarrotStreamSession", return_value=new)
+    request = self._stream_request(mocker, streams, client_id="b", device_id="b", takeover=takeover)
+    assert self.loop.run_until_complete(carrot_session.get_stream(request)).status == 200
+    assert list(streams) == left
+
+  def test_a_full_device_refuses_or_replaces_the_oldest(self, mocker):
+    streams = {}
+    for name in ("a", "b"):
+      streams[name] = self._stream_session(mocker, name)
+      streams[name].client_key = f"client:{name}"
+      streams[name].run_task = SimpleNamespace(done=lambda: False)
+      streams[name].stream.peer_connection.connectionState = "connected"
+    mocker.patch.object(webrtcd, "_carrot_vision_params", SimpleNamespace(get_int=lambda _key: 2))
+    mocker.patch.object(carrot_session, "CarrotStreamSession", return_value=self._stream_session(mocker, "c"))
+    with pytest.raises(web.HTTPConflict):
+      self.loop.run_until_complete(carrot_session.get_stream(self._stream_request(mocker, streams, client_id="c", device_id="c")))
+    self.loop.run_until_complete(carrot_session.get_stream(self._stream_request(mocker, streams, client_id="c", device_id="c", takeover=True)))
+    assert list(streams) == ["b", "c"]
+
   def test_same_device_replaces_previous_tab_and_attempt(self, mocker):
     owner = self._stream_session(mocker, "owner")
     owner.client_key = "client:viewer-device"

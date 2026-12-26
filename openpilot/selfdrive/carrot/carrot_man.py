@@ -407,7 +407,7 @@ class CarrotMan:
       try:
         self.sm.update(0)
         if self.sm.updated['navRouteNavd']:
-          self.route_source.mapbox = route_coordinates(self.sm['navRouteNavd'].coordinates) if self.sm.valid['navRouteNavd'] else ()
+          self.route_source.own = route_coordinates(self.sm['navRouteNavd'].coordinates) if self.sm.valid['navRouteNavd'] else ()
         carrot_navi_service_active = self.sm.alive['carrotNavi'] and self.sm.valid['carrotNavi']
         carrot_navi = parse_carrot_navi_control(self.sm['carrotNavi']) if carrot_navi_service_active else None
         self._select_navigation_route(carrot_navi)
@@ -1292,7 +1292,7 @@ class CarrotMan:
     if not selected:
       route = route_coordinates(coords)
       if from_navd:
-        self.route_source.mapbox = route
+        self.route_source.own = route
       else:
         self.route_source.legacy = route
       return

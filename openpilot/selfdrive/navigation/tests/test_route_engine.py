@@ -9,17 +9,20 @@ from openpilot.selfdrive.navd.helpers import Coordinate, coordinate_from_param
 
 
 @pytest.fixture
-def engine(monkeypatch):
-  values = {'MapboxPublicKey': 'pk.test', 'NavDestination': json.dumps({'latitude': 37.01, 'longitude': 127.01})}
-  params = NS(get=values.get, remove=lambda key: values.pop(key, None))
+def engine(monkeypatch, tmp_path):
+  values = {'NavDestination': json.dumps({'latitude': 37.01, 'longitude': 127.01})}
+  params = NS(get=values.get, put=values.__setitem__, remove=lambda key: values.pop(key, None))
   temporary = {}
   memory = NS(get=temporary.get, remove=lambda key: temporary.pop(key, None))
+  monkeypatch.setattr(navd, 'STATE_PATH', tmp_path / 'state.json')
   monkeypatch.setattr(navd, 'Params', lambda path=None: memory if path == '/dev/shm/params' else params)
   published = []
-  engine = navd.RouteEngine(None, NS(send=lambda name, value: published.append((name, value))))
+  sm = type('SM', (dict,), {})(carState=NS(vEgo=0.))
+  sm.valid, sm.alive = {'carState': True}, {'carState': True}
+  engine = navd.RouteEngine(sm, NS(send=lambda name, value: published.append((name, value))))
   engine.last_position = Coordinate(37., 127.)
+  monkeypatch.setattr(engine.offline, 'available', lambda: True)
   engine.temporary_values = temporary
-  engine.refresh_token()
   yield engine, values, published
   engine.executor.shutdown(wait=True)
 
@@ -33,8 +36,8 @@ def response():
 def pending(engine):
   engine.pending = Future()
   engine.pending_destination = Coordinate(37.01, 127.01)
-  engine.pending_token = 'pk.test'
   engine.pending_waypoints = ''
+  engine.pending_plan = engine.plan_from_params()
 
 
 def test_pending_network_never_blocks_or_emits_old_instructions(engine):
@@ -49,7 +52,7 @@ def test_pending_network_never_blocks_or_emits_old_instructions(engine):
   assert engine.route_geometry[0][0].annotations['maxspeed'] == pytest.approx(50 / 3.6)
 
 
-@pytest.mark.parametrize('change', ['destination', 'clear', 'key', 'waypoints'])
+@pytest.mark.parametrize('change', ['destination', 'clear', 'waypoints'])
 def test_late_result_is_discarded_after_user_changes(engine, change):
   engine, values, published = engine
   pending(engine)
@@ -58,9 +61,6 @@ def test_late_result_is_discarded_after_user_changes(engine, change):
     values['NavDestination'] = json.dumps({'latitude': 38., 'longitude': 128.})
   elif change == 'clear':
     values['NavDestination'] = ''
-  elif change == 'key':
-    values['MapboxPublicKey'] = 'pk.new'
-    engine.refresh_token()
   else:
     values['NavDestinationWaypoints'] = '[[127,37]]'
   engine.poll_route()
@@ -109,26 +109,135 @@ def test_temporary_destination_rejects_late_route_response(engine, change):
   assert engine.route is None and not published
 
 
-def test_arrival_clears_temporary_destination_without_restarting_route(engine, monkeypatch):
+def test_arrival_ends_the_navigation(engine):
   engine, values, _ = engine
-  values['NavDestination'] = ''
-  engine.temporary_values['NavDestinationTemporary'] = json.dumps({'latitude': 37.01, 'longitude': 127.01})
+  engine.temporary_values['NavDestinationTemporary'] = values['NavDestination']
   pending(engine)
   engine.pending.set_result(response())
   engine.poll_route()
-  engine.last_position = Coordinate(37.02, 127.02)
-  monkeypatch.setattr(navd, 'distance_along_geometry', lambda *args: 150.)
+  engine.last_position = Coordinate(37.00999, 127.00999)
+  engine.sm['carState'].vEgo = 5.
+  engine.follow()
   engine.send_instruction()
-  assert not engine.temporary_values
-  assert engine.destination_from_params() == (None, None)
+  assert engine.route is not None               # still rolling
+  engine.sm['carState'].vEgo = 0.
+  engine.send_instruction()
+  assert engine.route is None and not engine.temporary_values and engine.destination_from_params() == (None, None)
+  assert engine.state == 'arrived'
   engine.recompute_route()
   assert engine.route is None and engine.pending is None
 
 
-@pytest.mark.parametrize('offline,token,used', [({'routes': [1]}, 'pk', 'offline'), (None, 'pk', 'mapbox'), (None, '', None)])
-def test_roads_on_the_device_come_before_mapbox(monkeypatch, offline, token, used):
-  engine = navd.RouteEngine.__new__(navd.RouteEngine)
-  engine.offline = NS(route=lambda points, bearing, language: offline)
-  monkeypatch.setattr(engine, 'request_route', lambda url, params: 'mapbox', raising=False)
-  result = engine.find_route([[1, 2], [3, 4]], None, 'zh-CHT', 'url', {'access_token': token})
-  assert result == {'offline': offline, 'mapbox': 'mapbox', None: None}[used]
+def test_guidance_goes_on_in_a_tunnel(engine, monkeypatch):
+  engine, values, published = engine
+  pending(engine)
+  engine.pending.set_result(response())
+  engine.poll_route()
+  clock = [100.]
+  monkeypatch.setattr(navd.time, 'monotonic', lambda: clock[0])
+  engine.follow()
+  engine.sm['carState'].vEgo = 20.
+  clock[0] += 3.
+  assert engine.coast() and engine.progress.along == pytest.approx(60., abs=.1)
+  engine.send_instruction()
+  assert published[-1][1].valid and published[-1][1].navInstruction.maneuverDistance == pytest.approx(40., abs=1)
+  values['NavDestination'] = ''                 # ended by the driver meanwhile
+  assert not engine.coast()
+  engine.sm.valid['carState'] = False
+  assert not engine.coast()
+
+
+def test_leaving_the_route_asks_for_another_one(engine, monkeypatch):
+  engine, _, _ = engine
+  asked = []
+  monkeypatch.setattr(engine.offline, 'route', lambda *a: asked.append(a) or response())
+  pending(engine)
+  engine.pending.set_result(response())
+  engine.poll_route()
+  engine.recompute_route()
+  assert engine.pending is None
+  engine.last_position = Coordinate(37.002, 126.999)
+  engine.last_bearing = None
+  engine.sm['carState'].vEgo = 10.
+  engine.follow()
+  engine.recompute_route()
+  assert engine.state == 'searching' and engine.route is not None  # the old guidance stays until the new one is there
+  engine.pending.result(5)
+  engine.poll_route()
+  assert engine.state == 'ready' and len(asked) == 1 and asked[0][0][0] == (126.999, 37.002)
+
+
+def test_reasons_for_no_route_are_told(engine, monkeypatch):
+  engine, values, _ = engine
+  monkeypatch.setattr(engine.offline, 'available', lambda: False)
+  engine.recompute_route()
+  assert json.loads(navd.STATE_PATH.read_text()) == {'state': 'no_data'}
+  pending(engine)
+  engine.pending.set_result(None)
+  engine.poll_route()
+  assert engine.state == 'no_route'
+  values['NavDestination'] = ''
+  engine.recompute_route()
+  assert engine.state == 'idle'
+
+
+@pytest.mark.parametrize('age,kept', [(60, True), (11 * 3600, True), (13 * 3600, False), (-3600, False), (None, True)])
+def test_a_destination_survives_a_break_but_not_the_night(engine, age, kept):
+  engine, values, _ = engine
+  place = json.loads(values['NavDestination'])
+  if age is not None:
+    place['time'] = navd.time.time() - age
+  values['NavDestination'] = json.dumps(place)
+  engine.drop_old_destination()
+  assert ('NavDestination' in values) == kept
+
+
+def choose(values, **more):
+  values['NavDestination'] = json.dumps({**json.loads(values['NavDestination']), **more})
+
+
+def ready(engine):
+  pending(engine)
+  engine.pending.set_result(response())
+  engine.poll_route()
+
+
+def test_the_chosen_way_and_stops_are_asked_for(engine, monkeypatch):
+  engine, values, _ = engine
+  asked = []
+  monkeypatch.setattr(engine.offline, 'route', lambda *a: asked.append(a) or response())
+  ready(engine)
+  choose(values, route='free', stops=[{'latitude': 37.004, 'longitude': 127.004, 'place_name': 'x'}])
+  engine.recompute_route()
+  assert engine.route is not None and engine.state == 'searching'   # the old one is driven until the new one is there
+  engine.pending.result(5)
+  engine.poll_route()
+  assert asked[0][0][1] == (127.004, 37.004) and asked[0][3:] == ('free', True) and engine.plan == ('free', ((127.004, 37.004),))
+  engine.recompute_route()
+  assert engine.pending is None and len(asked) == 1
+
+
+def test_a_stop_is_done_after_it_was_reached(engine, monkeypatch):
+  engine, values, _ = engine
+  monkeypatch.setattr(engine.offline, 'route', lambda *a: response())
+  stops = [{'latitude': 37.004, 'longitude': 127.004, 'place_name': 'x'}, {'latitude': 37.008, 'longitude': 127.008, 'place_name': 'y'}]
+  choose(values, stops=stops)
+  ready(engine)
+  engine.pass_stops()
+  assert len(json.loads(values['NavDestination'])['stops']) == 2
+  engine.last_position = Coordinate(37.0041, 127.0041)
+  engine.pass_stops()
+  assert json.loads(values['NavDestination'])['stops'] == stops[1:] and engine.plan == ('fast', ((127.008, 37.008),))
+  engine.recompute_route()
+  assert engine.pending is None                                     # and the route stays as it is
+  for lat in (37.007, 37.0079, 37.0110):                            # passed on the road beside it
+    engine.last_position = Coordinate(lat, 127.0094)
+    engine.pass_stops()
+  assert json.loads(values['NavDestination'])['stops'] == []
+
+
+@pytest.mark.parametrize('more', [{'route': 'fastest'}, {'stops': [{'latitude': 1}]}, {'stops': 5}, {'stops': [{'latitude': 1., 'longitude': 1.}] * 9}])
+def test_a_damaged_choice_is_the_fastest_way(engine, more):
+  engine, values, _ = engine
+  choose(values, **more)
+  assert engine.plan_from_params() == ('fast', ())

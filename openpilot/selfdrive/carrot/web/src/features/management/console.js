@@ -8,6 +8,7 @@ import { FULL_BRANDS, attentionChecks, harnessChoices, modelRows, modelSummary, 
 
 const SECTIONS = [["car", "car-front"], ["model", "boxes"], ["maps", "signpost-split"], ["screen", "display"], ["software", "cloud-download"], ["diagnostics", "heart-pulse"], ["advanced", "sliders"]];
 const REGIONS = { taiwan: "TW", "south-korea": "KR", andorra: "AD", luxembourg: "LU" };
+const NAV_BUSY = { downloading: "navDownloading", verifying: "navVerifying" };
 const MAP_BUSY = { downloading: "mapDownloading", uploading: "mapUploading", verifying: "mapVerifying" };
 const NAMES = new Set(SECTIONS.map(([name]) => name));
 const WIDE = "(min-width: 700px), (min-width: 560px) and (max-height: 480px)";
@@ -111,6 +112,21 @@ export function installConsole(page, { navigate, toggleTheme }) {
     h("div", { class: "tc-bar" + (percent == null ? " tc-bar--busy" : "") }, h("i", { style: percent == null ? "" : `width:${percent}%` })));
   const parked = () => state.vehicle?.offroad === true;
   const parkedNote = () => state.vehicle === null ? note(t("offline"), "warn") : state.vehicle && !parked() ? note(t("needOff"), "warn") : null;
+
+  function navigationData(megabytes) {
+    const n = state.navigation;
+    if (!n) return null;
+    const busy = NAV_BUSY[n.stage];
+    return card(h("h3", {}, t("navData")),
+      h("div", { class: "tc-row" }, h("strong", { class: "tc-headline", ...(n.ready ? { "data-tone": "good" } : {}) }, t(n.ready ? "navReady" : "navNone")),
+        busy ? n.stage === "downloading" && action(t("cancel"), cancelNavigation)
+          : action(t(n.ready ? "mapUpdate" : "navDownload"), () => void downloadNavigation(), { primary: !n.ready, disabled: state.busy })),
+      busy && progress(t(busy) + (n.total ? ` · ${megabytes(n.received)} / ${megabytes(n.total)}` : ""), n.total && n.stage !== "verifying" ? Math.floor(100 * n.received / n.total) : null),
+      !busy && n.stage !== "idle" && note(t("map_" + n.stage), "bad"),
+      n.bytes > 0 && fact(t("mapInstalled"), megabytes(n.bytes)),
+      n.built && fact(t("navBuilt"), new Date(n.built).toLocaleDateString(document.documentElement.lang || undefined)),
+      note(t("navHelp")));
+  }
 
   function profiles() {
     const value = state.profiles;
@@ -232,6 +248,7 @@ export function installConsole(page, { navigate, toggleTheme }) {
         card(h("div", { class: "tc-row" }, h("span", {}, t("mapImport"), h("small", {}, t("mapImportHelp"))), action(t("mapImport"), () => file.click(), { disabled: Boolean(busy) || state.busy }), file),
           h("a", { class: "tc-row tc-row--link", href: "https://download.geofabrik.de/asia/taiwan.html", target: "_blank", rel: "noopener noreferrer" }, h("span", {}, t("mapSource"), h("small", {}, "Geofabrik")), h("b", { class: "tc-chevron", "aria-hidden": "true" }))),
         window.setWebSettingByKey && card(h("h3", {}, t("mapScene")), segments(t("mapScene"), [[true, t("on")], [false, t("off")]], scene, value => void setScene(value), state.busy)),
+        navigationData(megabytes),
         note("© OpenStreetMap contributors"),
       ];
     },
@@ -438,6 +455,22 @@ export function installConsole(page, { navigate, toggleTheme }) {
     if (!data?.stage) throw new Error(String(response.status));
     state.maps = data;
   }
+  async function navigationRequest(method) {
+    const response = await fetch("/api/navigation/data", { method, credentials: "same-origin", cache: "no-store",
+      ...(method === "POST" ? { headers: { "Content-Type": "application/json" }, body: "{}" } : {}) });
+    const data = await response.json().catch(() => null);
+    if (!data?.stage) throw new Error(String(response.status));
+    state.navigation = data;
+  }
+  async function downloadNavigation() {
+    if (!await confirm(t("confirmNav"), t("navData"), t("navDownload"))) return;
+    await guarded(() => navigationRequest("POST").catch(() => toast(t("offline"), "error")));
+    restart();
+  }
+  async function cancelNavigation() {
+    await navigationRequest("DELETE").catch(() => toast(t("offline"), "error"));
+    render();
+  }
   async function downloadMap(country, name) {
     if (!await confirm(t("confirmMap", { name }), t("maps"), t("mapDownload"))) return;
     await guarded(() => mapRequest("", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ country }) })
@@ -540,8 +573,11 @@ export function installConsole(page, { navigate, toggleTheme }) {
       if (!state.models) state.models = catalog?.models?.length ? catalog.models : undefined;
     },
     async maps() {
-      const version = generation, maps = await quiet("/api/navigation/offline", controller?.signal);
-      if (version === generation) state.maps = maps;
+      const version = generation, signal = controller?.signal;
+      const [maps, navigation] = await Promise.all([quiet("/api/navigation/offline", signal), quiet("/api/navigation/data", signal)]);
+      if (version !== generation) return;
+      state.maps = maps;
+      state.navigation = navigation;
     },
     async software() {
       const version = generation;
@@ -607,7 +643,7 @@ export function installConsole(page, { navigate, toggleTheme }) {
     if (!section) return;
     title.textContent = t(section);
     const inputs = { car: [v, state.values, state.profiles], model: [v?.offroad, state.values.RoadEdgeLaneChange, state.values.SunnyLaneTurn, state.values.SunnyLaneTurnKph, state.library?.selector && { ...state.library.selector, runtime: null }, state.models?.length, state.library === null],
-      maps: [state.maps, state.country, window.getWebSettingByKey?.("vision_osm_world")], screen: [state.values?.DeviceType, state.values?.RainbowMode], software: [v, state.values, state.git, state.updating], diagnostics: [state.info, state.resources, state.checks], advanced: [v?.offroad, v?.brand, state.steering, state.draft, state.bandDraft, state.bandRow] }[section];
+      maps: [state.maps, state.navigation, state.country, window.getWebSettingByKey?.("vision_osm_world")], screen: [state.values?.DeviceType, state.values?.RainbowMode], software: [v, state.values, state.git, state.updating], diagnostics: [state.info, state.resources, state.checks], advanced: [v?.offroad, v?.brand, state.steering, state.draft, state.bandDraft, state.bandRow] }[section];
     if (!changed("pane", [section, state.busy, document.documentElement.lang, window.LANG, inputs]) && !force) return;
     // Polling must not take the focus, search text or scroll position away.
     const focus = body.contains(document.activeElement) ? [...body.querySelectorAll("button,a,input,select,summary")].indexOf(document.activeElement) : -1;

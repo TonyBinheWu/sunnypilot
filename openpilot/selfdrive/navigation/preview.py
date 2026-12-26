@@ -12,6 +12,15 @@ STATUS_PATH = Path('/dev/shm/carrot_nav_status.json')
 VIEW_PATH = Path('/dev/shm/carrot_nav_view.json')
 
 
+def turn_after(maneuvers, distance, within=1500.):
+  """The turn that follows soon after the next one: {type, modifier, distance between them}, or None."""
+  for m in maneuvers:
+    gap = float(m.distance) - distance
+    if gap > 5. and str(m.modifier) not in ('straight', '', 'none') or gap > 5. and str(m.type) == 'arrive':
+      return {'type': str(m.type)[:40], 'modifier': str(m.modifier)[:40], 'distance': gap} if gap <= within else None
+  return None
+
+
 def write_navigation_view(route, gps, route_id, *, instruction=None, path=VIEW_PATH, now=None):
   """Read-only UI copy of the exact active navRoute, never a model input.
 
@@ -34,6 +43,7 @@ def write_navigation_view(route, gps, route_id, *, instruction=None, path=VIEW_P
       payload['instruction'].update(text=str(instruction.maneuverPrimaryText)[:256], modifier=str(instruction.maneuverModifier)[:40])
       if kind := getattr(instruction, 'maneuverType', ''):
         payload['instruction']['type'] = str(kind)[:40]
+      payload['instruction']['then'] = turn_after(getattr(instruction, 'allManeuvers', []), distances[0])
   temporary = path.with_suffix('.tmp')
   temporary.write_text(json.dumps(payload, allow_nan=False, separators=(',', ':')), encoding='utf-8')
   os.replace(temporary, path)

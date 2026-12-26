@@ -1,0 +1,394 @@
+// The cockpit's words. Written in Traditional Chinese in the page, translated when shown: zh-tw | en | zh | ko
+const ROWS=`地圖|Map|地图|지도
+駕駛視覺|Drive|驾驶视觉|주행 화면
+實況|Live|实况|실시간
+音樂|Music|音乐|음악
+行程|Trips|行程|주행
+車況|Vehicle|车况|차량
+方向燈|Signals|转向灯|방향지시등
+設定|Settings|设置|설정
+設定 |Set|设置|설정
+未啟用|Off|未启用|꺼짐
+要去哪裡？|Where to?|要去哪里？|어디로 갈까요?
+抵達|Arrival|到达|도착
+連線中|Connecting|连接中|연결 중
+C4 已連線|C4 connected|C4 已连接|C4 연결됨
+C3X 已連線|C3X connected|C3X 已连接|C3X 연결됨
+車機 已連線|Device connected|车机 已连接|장치 연결됨
+C4 連線中斷|C4 disconnected|C4 连接中断|C4 연결 끊김
+C3X 連線中斷|C3X disconnected|C3X 连接中断|C3X 연결 끊김
+車機 連線中斷|Device disconnected|车机 连接中断|장치 연결 끊김
+隧道中|In a tunnel|隧道中|터널
+GPS 訊號中斷|No GPS signal|GPS 信号中断|GPS 신호 없음
+等待 GPS 定位|Waiting for GPS|等待 GPS 定位|GPS 대기 중
+等待車機連線|Waiting for the device|等待车机连接|장치 연결 대기 중
+返回|Back|返回|뒤로
+廣角|Wide|广角|광각
+車機|Device|车机|장치
+儲存|Save|保存|저장
+開啟鏡頭影像|Turn on the camera picture|开启镜头影像|카메라 영상 켜기
+正在取得影像…|Getting the picture…|正在获取影像…|영상을 가져오는 중…
+車機的鏡頭影像尚未開啟|The camera picture is turned off on the device|车机的镜头影像尚未开启|장치의 카메라 영상이 꺼져 있습니다
+車機畫面在行駛時顯示|The device's screen is shown while driving|车机画面在行驶时显示|장치 화면은 주행 중에 표시됩니다
+等待即時影像…|Waiting for the live picture…|等待实时影像…|실시간 영상 대기 중…
+已開啟，鏡頭準備中…|Turned on, the camera is getting ready…|已开启，镜头准备中…|켰습니다. 카메라 준비 중…
+車機沒有確認，請重試|The device did not confirm. Try again|车机没有确认，请重试|장치가 확인하지 않았습니다. 다시 시도하세요
+轉向與車速控制中|Steering and speed active|转向与车速控制中|조향·속도 제어 중
+轉向控制中|Steering active|转向控制中|조향 제어 중
+車速控制中|Speed active|车速控制中|속도 제어 중
+左側有車|Vehicle on the left|左侧有车|왼쪽에 차량
+右側有車|Vehicle on the right|右侧有车|오른쪽에 차량
+關閉|Close|关闭|닫기
+開|On|开|켬
+關|Off|关|끔
+個人化|Personalise|个性化|개인 설정
+全部設定|All settings|全部设置|전체 설정
+車機顯示|Device screen|车机显示|장치 화면
+動態 3D|3D scene|动态 3D|3D 장면
+攝影機|Camera|摄像头|카메라
+模型感知|Model view|模型感知|모델 인식
+實景 3D|Real 3D|实景 3D|실사 3D
+點一下切換，車機幾秒內更新|Tap to switch. The device follows in a few seconds|点一下切换，车机几秒内更新|눌러서 전환하면 몇 초 안에 반영됩니다
+正在切換…|Switching…|正在切换…|전환 중…
+已設定，車機幾秒內更新|Set. The device follows in a few seconds|已设置，车机几秒内更新|설정했습니다. 몇 초 안에 반영됩니다
+行車畫面圖示大小|Icon sizes on the driving screen|行车画面图标大小|주행 화면 아이콘 크기
+無法讀取車機設定，請確認連線|Cannot read the device's settings. Check the connection|无法读取车机设置，请确认连接|장치 설정을 읽을 수 없습니다. 연결을 확인하세요
+駕駛|Driver|驾驶员|운전자
+每位駕駛有自己的版面，存在車機，換手機也能沿用|Each driver has a layout, kept on the device for every phone|每位驾驶员有自己的版面，存在车机，换手机也能沿用|운전자별 화면을 장치에 저장해 다른 휴대폰에서도 씁니다
+這台螢幕|This screen|这块屏幕|이 화면
+＋ 新增|＋ Add|＋ 新增|＋ 추가
+改名|Rename|改名|이름 변경
+刪除|Delete|删除|삭제
+確定刪除|Delete now|确定删除|삭제 확인
+取消|Cancel|取消|취소
+駕駛名稱|Driver's name|驾驶员名称|운전자 이름
+駕駛已達上限|No more drivers can be added|驾驶员已达上限|더 추가할 수 없습니다
+請輸入名稱|Enter a name|请输入名称|이름을 입력하세요
+這位駕駛已被刪除|This driver was deleted|这位驾驶员已被删除|삭제된 운전자입니다
+車機儲存空間不足|The device's storage is full|车机存储空间不足|장치 저장 공간이 부족합니다
+沒有儲存，請確認車機連線|Not saved. Check the connection to the device|没有保存，请确认车机连接|저장되지 않았습니다. 장치 연결을 확인하세요
+版面|Layout|版面|화면 구성
+簡潔字大按鈕少，完整資訊最多|Simple has large text and few buttons, Full shows the most|简洁字大按钮少，完整信息最多|간단은 글자가 크고 버튼이 적으며, 전체는 정보가 가장 많습니다
+簡潔|Simple|简洁|간단
+標準|Standard|标准|표준
+完整|Full|完整|전체
+編輯卡片位置|Arrange the cards|编辑卡片位置|카드 배치 편집
+在地圖上拖曳卡片，點一下換大小|Drag the cards on the map, tap to change the size|在地图上拖动卡片，点一下换大小|지도 위에서 카드를 끌고, 누르면 크기가 바뀝니다
+編輯|Edit|编辑|편집
+停妥後可以編輯|Can be edited when the car stands|停稳后可以编辑|정차 후 편집할 수 있습니다
+拖曳換位置，點一下換大小|Drag to move, tap to resize|拖动换位置，点一下换大小|끌어서 이동, 눌러서 크기 변경
+恢復原位|Reset|恢复原位|초기화
+完成|Done|完成|완료
+首頁卡片|Cards|首页卡片|홈 카드
+這台車讀不到的項目不會出現|What this car does not report is not shown|这台车读不到的项目不会出现|차량이 제공하지 않는 항목은 표시되지 않습니다
+抵達時間|Arrival|到达时间|도착 시간
+電量／油量|Battery / fuel|电量／油量|배터리 / 연료
+電量|Battery|电量|배터리
+油量|Fuel|油量|연료
+發動時|when started|启动时|시동 시
+胎壓|Tyres|胎压|타이어
+胎壓 psi|Tyres psi|胎压 psi|타이어 psi
+胎壓 bar|Tyres bar|胎压 bar|타이어 bar
+胎壓 kPa|Tyres kPa|胎压 kPa|타이어 kPa
+小電瓶|12 V battery|小电瓶|12V 배터리
+本次行程|This trip|本次行程|이번 주행
+上次行程|Last trip|上次行程|지난 주행
+本週|This week|本周|이번 주
+時間|Time|时间|시각
+這台車沒有資料|Not reported by this car|这台车没有数据|차량 정보 없음
+下方按鈕|Buttons|下方按钮|하단 버튼
+依點選順序排列，最多 6 個，設定固定保留|In the order you tap them, 6 at most. Settings always stays|按点选顺序排列，最多 6 个，设置固定保留|누른 순서대로 최대 6개, 설정은 항상 표시됩니다
+方向燈按鈕只支援部分現代／起亞，按下去等同撥方向燈，可能開始變道|Signal buttons work on some Hyundai / Kia only. A press counts like the lever and can start a lane change|转向灯按钮只支持部分现代／起亚，按下去等同拨转向灯，可能开始变道|방향지시등 버튼은 일부 현대·기아만 지원하며, 레버와 같아 차로 변경이 시작될 수 있습니다
+開啟時顯示|Start with|打开时显示|시작 화면
+車速位置|Speed on the|车速位置|속도 위치
+左邊|Left|左边|왼쪽
+右邊|Right|右边|오른쪽
+車速大小|Speed size|车速大小|속도 크기
+主題色|Colour|主题色|강조 색
+藍|Blue|蓝|파랑
+青|Teal|青|청록
+紫|Purple|紫|보라
+橘|Orange|橙|주황
+紅|Red|红|빨강
+灰|Grey|灰|회색
+盲點與方向燈|Blind spots and signals|盲点与转向灯|사각지대와 방향지시등
+旁邊有車時，那一側邊緣亮黃色|The edge turns amber when a vehicle is beside you|旁边有车时，那一侧边缘亮黄色|옆에 차량이 있으면 해당 가장자리가 노랗게 켜집니다
+導航語音|Spoken turns|导航语音|음성 안내
+用這台裝置的聲音唸出轉彎|This phone or box speaks the turns|用这台设备的声音念出转弯|이 기기의 음성으로 안내합니다
+這個 App 或瀏覽器沒有語音功能|This app or browser has no voices|这个 App 或浏览器没有语音功能|이 앱이나 브라우저는 음성을 지원하지 않습니다
+試聽|Listen|试听|듣기
+實況路面箭頭|Turn arrows on the road|实况路面箭头|도로 위 회전 화살표
+快到轉彎時畫在車道上，只是顯示|Drawn on the lane before a turn, display only|快到转弯时画在车道上，仅供显示|회전 전에 차로 위에 표시만 합니다
+實況也顯示卡片|Cards on the live picture|实况也显示卡片|실시간 화면에도 카드 표시
+可同時觀看實況|Live picture on|可同时观看实况|동시 시청
+每多一台，車機負擔會增加|Every further screen is more work for the device|每多一台，车机负担会增加|화면이 늘수록 장치 부하가 커집니다
+1 台|1 screen|1 台|1대
+2 台|2 screens|2 台|2대
+3 台|3 screens|3 台|3대
+語言|Language|语言|언어
+跟手機|Phone's|跟手机|휴대폰 설정
+單位|Units|单位|단위
+跟車機|Device's|跟车机|장치 설정
+胎壓單位|Tyre pressure in|胎压单位|타이어 단위
+日夜配色|Day and night|日夜配色|주간·야간
+白天|Day|白天|주간
+夜晚|Night|夜晚|야간
+跟隨車機的環境亮度|Follows the light at the device|跟随车机的环境亮度|장치 주변 밝기를 따릅니다
+車機未提供亮度，暫依時間切換|No light reading, changes by the clock|车机未提供亮度，暂按时间切换|밝기 정보가 없어 시간에 따라 바뀝니다
+警示同步|Alert sync|警示同步|경고 동기화
+車機的接手與注意提示同時顯示在這裡|Takeover and attention warnings of the device also appear here|车机的接管与注意提示同时显示在这里|장치의 인수·주의 경고를 여기에도 표시합니다
+上路後自動開啟實況|Open Live when driving starts|上路后自动开启实况|주행 시작 시 실시간 열기
+車機開始行車時進入全畫面，每趟一次|Full screen when a drive starts, once per drive|车机开始行车时进入全画面，每趟一次|주행이 시작되면 한 번 전체 화면으로 엽니다
+實況畫質|Live quality|实况画质|실시간 화질
+原始直接使用行車錄影的影像，最清楚也最省車機；停頓時請選標準|Original is the device's own recording: the clearest and the least work for it. Choose Standard if it stalls|原始直接使用行车录像的影像，最清楚也最省车机；停顿时请选标准|원본은 장치의 녹화 영상을 그대로 보내 가장 선명하고 부하가 적습니다. 끊기면 표준을 선택하세요
+原始|Original|原始|원본
+順暢|Smooth|流畅|부드럽게
+高畫質|High|高画质|고화질
+正在設定…|Setting…|正在设置…|설정 중…
+已設定，下次開啟實況時套用|Set, used the next time Live opens|已设置，下次打开实况时应用|설정했습니다. 다음에 열 때 적용됩니다
+無法讀取，請確認車機連線|Cannot read. Check the connection to the device|无法读取，请确认车机连接|읽을 수 없습니다. 장치 연결을 확인하세요
+實況角落的小地圖|Small map on Live|实况角落的小地图|실시간 화면의 작은 지도
+點一下小地圖回到全畫面地圖|Tap it for the whole map|点一下小地图回到全画面地图|누르면 전체 지도로 돌아갑니다
+文字大小|Text size|文字大小|글자 크기
+小|S|小|작게
+中|M|中|보통
+大|L|大|크게
+特大|XL|特大|아주 크게
+邊緣留白|Margin|边缘留白|가장자리 여백
+畫面被車上螢幕切到時加大|Larger when the car's screen cuts the edges|画面被车上屏幕切到时加大|차량 화면이 가장자리를 자르면 늘리세요
+無|None|无|없음
+可用畫面|Usable screen|可用画面|사용 가능한 화면
+舊版座艙|Earlier cockpit|旧版座舱|이전 콕핏
+Live View、車燈環視與駐車模型|Live View, lamps and the parked car|Live View、车灯环视与驻车模型|Live View, 등화와 주차 모델
+開啟|Open|打开|열기
+關閉車機|Turn off the device|关闭车机|장치 끄기
+停妥並排入 P 檔後可用|Available in P|停稳并挂入 P 挡后可用|P단 정차 시 사용할 수 있습니다
+關機|Turn off|关机|끄기
+再按一次確認|Tap again to confirm|再按一次确认|한 번 더 누르세요
+車機正在關機|The device is turning off|车机正在关机|장치를 끄는 중
+車機沒有關機，請到車機上操作|The device did not turn off. Use its own screen|车机没有关机，请在车机上操作|꺼지지 않았습니다. 장치에서 직접 끄세요
+暫時讀不到車況|Vehicle data is not available|暂时读不到车况|차량 정보를 읽을 수 없습니다
+其中輔助駕駛|Of it assisted|其中辅助驾驶|주행 보조
+輔助駕駛累計|Assisted in total|辅助驾驶累计|주행 보조 누적
+胎壓 前|Front tyres|胎压 前|앞 타이어
+胎壓 後|Rear tyres|胎压 后|뒤 타이어
+里程|Distance|里程|거리
+行車時間|Driving time|行车时间|주행 시간
+輔助駕駛|Assisted|辅助驾驶|주행 보조
+上週里程|Last week|上周里程|지난주 거리
+綠色是輔助駕駛的部分。從更新後開始累計，只存在車機。|The green part was assisted. Counted since the update and kept only on the device.|绿色是辅助驾驶的部分。从更新后开始累计，只存在车机。|초록색은 주행 보조입니다. 업데이트 이후부터 집계하며 장치에만 저장됩니다.
+暫時讀不到統計|Statistics are not available|暂时读不到统计|통계를 읽을 수 없습니다
+一|Mon|一|월
+二|Tue|二|화
+三|Wed|三|수
+四|Thu|四|목
+五|Fri|五|금
+六|Sat|六|토
+日|Sun|日|일
+片段|Clips|片段|클립
+行程回放|Replays|行程回放|주행 다시보기
+停車位置|Parked at|停车位置|주차 위치
+記住停車位置|Remember where I parked|记住停车位置|주차 위치 기억
+熄火時記下位置，只存在車機。關閉會刪除位置。|Saved when the car is turned off, kept only on the device. Turning this off deletes it.|熄火时记下位置，只存在车机。关闭会删除位置。|시동을 끌 때 저장하며 장치에만 보관합니다. 끄면 삭제됩니다.
+上次停車|Last parked|上次停车|마지막 주차
+步行導航|Walk there|步行导航|도보 안내
+會在 Google 地圖開啟。離開車子前先開啟，手機離線後就讀不到車機。|Opens in Google Maps. Open it before leaving the car, the device cannot be reached afterwards.|会在 Google 地图打开。离开车子前先打开，手机离线后就读不到车机。|Google 지도에서 열립니다. 차를 떠나기 전에 여세요. 이후에는 장치에 연결할 수 없습니다.
+下次熄火後會顯示位置|Shown after the car is turned off the next time|下次熄火后会显示位置|다음에 시동을 끄면 표시됩니다
+時間不明|Time unknown|时间不明|시간 알 수 없음
+停車後可以播放|Can be played when the car stands|停车后可以播放|정차 후 재생할 수 있습니다
+播放|Play|播放|재생
+下載|Download|下载|다운로드
+再按一次刪除|Tap again to delete|再按一次删除|한 번 더 누르면 삭제
+沒有刪除，請重試|Not deleted. Try again|没有删除，请重试|삭제되지 않았습니다. 다시 시도하세요
+還沒有片段。在實況畫面按「儲存」，會留下前 3 分鐘與後 1 分鐘。|No clips yet. Save on the live picture keeps the last 3 minutes and the next one.|还没有片段。在实况画面按“保存”，会留下前 3 分钟与后 1 分钟。|클립이 없습니다. 실시간 화면에서 저장을 누르면 이전 3분과 이후 1분이 남습니다.
+無法讀取片段，請確認車機連線|Cannot read the clips. Check the connection to the device|无法读取片段，请确认车机连接|클립을 읽을 수 없습니다. 장치 연결을 확인하세요
+這個裝置無法播放，請下載後觀看|This device cannot play it. Download it to watch|这个设备无法播放，请下载后观看|이 기기에서는 재생할 수 없습니다. 내려받아 보세요
+一分鐘一個檔案。座艙 APP 內無法下載時，請用手機瀏覽器開啟|One file per minute. If the cockpit app cannot download, use the phone's browser|一分钟一个文件。座舱 APP 内无法下载时，请用手机浏览器打开|1분마다 파일 하나입니다. 콕핏 앱에서 받을 수 없으면 휴대폰 브라우저로 여세요
+儲存中，約 2 分鐘內完成|Saving, done in about 2 minutes|保存中，约 2 分钟内完成|저장 중, 약 2분 안에 끝납니다
+沒有取得影片|No video was saved|没有取得视频|영상을 얻지 못했습니다
+已標記：前 3 分鐘與後 1 分鐘|Marked: the last 3 minutes and the next one|已标记：前 3 分钟与后 1 分钟|표시함: 이전 3분과 이후 1분
+車機目前沒有在錄影|The device is not recording|车机目前没有在录像|장치가 녹화 중이 아닙니다
+片段已滿，請先刪除舊的|The clips are full. Delete old ones first|片段已满，请先删除旧的|클립이 가득 찼습니다. 오래된 것을 삭제하세요
+車輛設定檔|Saved vehicles|车辆配置|저장된 차량
+請排入 P 檔並停妥後再變更|Shift to P and stop before changing|请挂入 P 挡并停稳后再更改|P단으로 정차한 뒤 변경하세요
+請先停妥車輛|Stop the car first|请先停稳车辆|먼저 정차하세요
+請先解除輔助駕駛|Turn driving assistance off first|请先解除辅助驾驶|먼저 주행 보조를 해제하세요
+這輛車已經儲存過|This vehicle is already saved|这辆车已经保存过|이미 저장된 차량입니다
+儲存的車輛已達上限|No more vehicles can be saved|保存的车辆已达上限|더 저장할 수 없습니다
+車機還沒認出車輛，請先發動一次|The device does not know the vehicle yet. Start it once|车机还没认出车辆，请先启动一次|차량을 아직 인식하지 못했습니다. 한 번 시동하세요
+沒有變更，請再試一次|Nothing was changed. Try again|没有更改，请再试一次|변경되지 않았습니다. 다시 시도하세요
+讀不到車輛設定檔，請確認車機連線|Cannot read the saved vehicles. Check the connection|读不到车辆配置，请确认车机连接|저장된 차량을 읽을 수 없습니다. 연결을 확인하세요
+發現新車，從預設設定開始|New vehicle, starts with the defaults|发现新车，从默认设置开始|새 차량, 기본 설정으로 시작합니다
+儲存這輛車|Save this vehicle|保存这辆车|이 차량 저장
+先發動一次讓車機認出車輛，在 P 檔就能儲存|Start the car once, then it can be saved in P|先启动一次让车机认出车辆，在 P 挡就能保存|한 번 시동해 차량을 인식시키면 P단에서 저장할 수 있습니다
+排入 P 檔並解除輔助駕駛後才能變更|Changes need P and driving assistance off|挂入 P 挡并解除辅助驾驶后才能更改|P단에서 주행 보조를 해제해야 변경할 수 있습니다
+使用中|In use|使用中|사용 중
+套用|Use|应用|적용
+命名並保留|Name and keep|命名并保留|이름 지정 후 유지
+自動切換|Change by itself|自动切换|자동 전환
+還沒有儲存|Not saved yet|还没有保存|아직 저장되지 않음
+車輛名稱|Vehicle name|车辆名称|차량 이름
+◀ 左轉燈|◀ Left|◀ 左转灯|◀ 왼쪽
+右轉燈 ▶|Right ▶|右转灯 ▶|오른쪽 ▶
+每按一次閃 7 下，變道中會亮到變道完成。再按一次關閉，撥桿優先。|Seven flashes per press, during a lane change until it is done. Press again to stop. The lever has priority.|每按一次闪 7 下，变道中会亮到变道完成。再按一次关闭，拨杆优先。|누를 때마다 7회 점멸, 차로 변경 중에는 완료될 때까지 켜집니다. 다시 누르면 꺼지며 레버가 우선합니다.
+按下去等同撥方向燈，可能會開始變道，請先看清楚旁邊。|A press counts like the lever and can start a lane change. Check beside you first.|按下去等同拨转向灯，可能会开始变道，请先看清旁边。|레버와 같아 차로 변경이 시작될 수 있습니다. 먼저 주변을 확인하세요.
+閃爍中|Flashing|闪烁中|점멸 중
+變道中，完成後自動關閉|Changing lanes, turns off when done|变道中，完成后自动关闭|차로 변경 중, 완료되면 꺼집니다
+已關閉|Turned off|已关闭|껐습니다
+已送出|Sent|已发送|보냈습니다
+未能開啟，請到「設定 → 全部設定 → 現代／起亞」查看原因|Not turned on. See Settings → All settings → Hyundai / Kia for the reason|未能开启，请到“设置 → 全部设置 → 现代／起亚”查看原因|켤 수 없습니다. 설정 → 전체 설정 → 현대/기아에서 이유를 확인하세요
+選擇你的座艙|Choose your cockpit|选择你的座舱|콕핏 선택
+之後可以在「設定 → 個人化」修改|Can be changed under Settings → Personalise|之后可以在“设置 → 个性化”修改|설정 → 개인 설정에서 바꿀 수 있습니다
+字大、按鈕少|Large text, few buttons|字大、按钮少|큰 글자, 적은 버튼
+電量、胎壓與常用功能|Battery, tyres and the usual functions|电量、胎压与常用功能|배터리, 타이어와 자주 쓰는 기능
+所有資訊卡片|All cards|所有信息卡片|모든 정보 카드
+開始使用|Start|开始使用|시작
+左急轉|Sharp left|左急转|급좌회전
+右急轉|Sharp right|右急转|급우회전
+靠左|Keep left|靠左|왼쪽 방향
+靠右|Keep right|靠右|오른쪽 방향
+左轉|Turn left|左转|좌회전
+右轉|Turn right|右转|우회전
+直行|Straight on|直行|직진
+迴轉|U-turn|掉头|유턴
+圓環|Roundabout|环岛|회전교차로
+抵達目的地|Destination|到达目的地|목적지 도착
+今天|today|今天|오늘
+公里|km|公里|km
+英里|mi|英里|mi
+分|min|分|분
+趟|trips|趟|회
+GPU 圖示|GPU sign|GPU 图标|GPU 아이콘
+導航頁無法載入，請確認車機連線|The navigation page did not load. Check the connection|导航页无法载入，请确认车机连接|내비게이션을 불러올 수 없습니다. 연결을 확인하세요
+主要功能|Main functions|主要功能|주요 기능
+地圖工具|Map tools|地图工具|지도 도구
+放大|Zoom in|放大|확대
+縮小|Zoom out|缩小|축소
+回到目前位置|Back to the car|回到当前位置|현재 위치로
+實況行駛路徑|Path on the live picture|实况行驶路径|실시간 화면 주행 경로
+控制轉向時，顏色沿著路面往前流動|While steering its colors run along the road|控制转向时，颜色沿着路面往前流动|조향 중 색이 도로를 따라 흐릅니다
+彩虹|Rainbow|彩虹|무지개
+青綠|Green|青绿|청록
+導航|Navigation|导航|내비게이션
+導航地圖|Navigation map|导航地图|내비 지도
+下一個轉彎|Next turn|下一个转弯|다음 회전
+加入最愛|Add to favourites|加入收藏|즐겨찾기 추가
+清除|Clear|清除|지우기
+搜尋|Search|搜索|검색
+搜尋地址、店名|Address or name of a place|搜索地址、店名|주소 또는 장소 이름
+下載導航資料|Download navigation data|下载导航数据|내비게이션 데이터 받기
+地圖資料|Map data|地图数据|지도 데이터
+離線地圖國家|Offline map country|离线地图国家|오프라인 지도 국가
+下載離線地圖|Download offline map|下载离线地图|오프라인 지도 받기
+開始導航|Start|开始导航|안내 시작
+繼續導航|Continue|继续导航|계속 안내
+改走這條路線|Take this route|改走这条路线|이 경로로 변경
+全覽|Overview|全览|전체 경로
+語音|Voice|语音|음성
+沿途|On the way|沿途|경로 주변
+功能|Menu|功能|메뉴
+結束|End|结束|종료
+再按一次|Press again|再按一次|한 번 더
+充電站|Charging|充电站|충전소
+加油站|Fuel|加油站|주유소
+停車場|Parking|停车场|주차장
+超商|Shop|便利店|편의점
+休息站|Rest area|服务区|휴게소
+最快|Fastest|最快|가장 빠름
+不走國道|No freeways|不走高速|고속도로 제외
+距離最短|Shortest|距离最短|최단 거리
+請先下載導航資料|Download the navigation data first|请先下载导航数据|먼저 내비게이션 데이터를 받으세요
+還沒有 GPS 位置，可以先開始，定位後就會規劃路線|No GPS position yet. You can start, the route follows when there is one|还没有 GPS 位置，可以先开始，定位后就会规划路线|아직 GPS 위치가 없습니다. 시작하면 위치를 찾은 뒤 경로를 계산합니다
+找不到路線，請換一個地點|No route there. Choose another place|找不到路线，请换一个地点|경로가 없습니다. 다른 장소를 선택하세요
+車機沒有回應，請確認連線|The device does not answer. Check the connection|车机没有响应，请确认连接|장치가 응답하지 않습니다. 연결을 확인하세요
+沒有完成，請再試一次|That did not work. Try again|没有完成，请再试一次|완료되지 않았습니다. 다시 시도하세요
+點一下設定|Tap to set|点一下设置|눌러서 설정
+選擇住家位置|Choose where home is|选择住家位置|집 위치 선택
+選擇公司位置|Choose where work is|选择公司位置|회사 위치 선택
+加停靠點|Add a stop|加停靠点|경유지 추가
+停靠點|Stop|停靠点|경유지
+移除停靠點|Remove the stop|移除停靠点|경유지 삭제
+沿途加停靠點|Add a stop on the way|沿途加停靠点|경로 주변 경유지 추가
+停車後可以打字搜尋|Typing is possible when parked|停车后可以打字搜索|정차 후 입력할 수 있습니다
+順路|On the way|顺路|경로상
+回家|Home|回家|집
+公司|Work|公司|회사
+最近去過與最愛|Recent and favourites|最近去过与收藏|최근 및 즐겨찾기
+最愛|Favourites|收藏|즐겨찾기
+清除全部最近去過|Clear all recent places|清除全部最近去过|최근 장소 모두 지우기
+目前導航：|Now going to: |目前导航：|현재 안내: 
+正在規劃路線…|Calculating the route…|正在规划路线…|경로 계산 중…
+換目的地|Another destination|换目的地|목적지 변경
+時間依道路速限估算，沒有即時路況。|Times follow the speed limits, there is no live traffic.|时间依道路限速估算，没有实时路况。|시간은 제한속도 기준이며 실시간 교통 정보는 없습니다.
+搜尋中…|Searching…|搜索中…|검색 중…
+找不到，請換個寫法，或加上縣市、路名|Nothing found. Write it another way or add the town|找不到，请换个写法，或加上县市、路名|찾을 수 없습니다. 다르게 입력하거나 도시 이름을 추가하세요
+前方路線旁沒有找到|Nothing beside the route ahead|前方路线旁没有找到|앞쪽 경로 주변에 없습니다
+附近沒有找到|Nothing nearby|附近没有找到|주변에 없습니다
+目前沒有路線|There is no route now|目前没有路线|현재 경로가 없습니다
+車機儲存空間不足。|The device has too little space. |车机储存空间不足。|장치 저장 공간이 부족합니다. 
+目前無法下載，請稍後再試。|It cannot be downloaded now, try later. |目前无法下载，请稍后再试。|지금은 받을 수 없습니다. 나중에 다시 시도하세요. 
+下載未完成，請再試一次。|The download did not finish, try again. |下载未完成，请再试一次。|다운로드가 끝나지 않았습니다. 다시 시도하세요. 
+正在下載導航資料|Downloading the navigation data|正在下载导航数据|내비게이션 데이터 받는 중
+第一次使用需下載搜尋與路線資料（約 200 MB），之後不需要網路。|Searching and routing need their data once (about 200 MB). After that no network is needed.|第一次使用需下载搜索与路线数据（约 200 MB），之后不需要网络。|처음 한 번 검색과 경로 데이터가 필요합니다(약 200 MB). 이후에는 네트워크가 필요 없습니다.
+找不到路線|No route found|找不到路线|경로를 찾을 수 없음
+已抵達|Arrived|已到达|도착
+已抵達目的地|You have arrived|已到达目的地|목적지에 도착했습니다
+等待車機|Waiting for the device|等待车机|장치 대기 중
+接著|Then|接着|다음
+導航語音已開啟|Voice guidance is on|导航语音已开启|음성 안내가 켜졌습니다`.split('\n').map(line=>line.split('|'));
+export const LANGUAGES=Object.freeze(['zh-tw','en','zh','ko']);
+const TABLE={};LANGUAGES.forEach((lang,i)=>{if(i)TABLE[lang]=new Map(ROWS.map(r=>[r[0],r[i]]));});
+/** Texts with something inside. One rule per language in the order en, zh, ko. */
+const RULES=[
+  [/^正在規劃路線：(.*)$/,'Planning the route: $1','正在规划路线：$1','경로 계산 중: $1'],
+  [/^前方 $/,'in ','前方 ','앞 '],
+  [/^剩餘 $/,'Remaining ','剩余 ','남은 거리 '],
+  [/^多 (\d+) 分$/,'+$1 min','多 $1 分','+$1분'],
+  [/^([\d.]+) 公尺$/,'$1 m','$1 米','$1 m'],
+  [/^找不到路線：(.*)$/,'No route found: $1','找不到路线：$1','경로를 찾을 수 없음: $1'],
+  [/^請先下載導航資料：(.*)$/,'Download the navigation data first: $1','请先下载导航数据：$1','먼저 내비게이션 데이터를 받으세요: $1'],
+  [/^抵達 (\d.*)$/,'Arrival $1','到达 $1','도착 $1'],
+  [/^輔助 (\d+)%$/,'$1% assisted','辅助 $1%','보조 $1%'],
+  [/^(\d+) 時 (\d+) 分$/,'$1 h $2 min','$1 小时 $2 分','$1시간 $2분'],
+  [/^(\d+) 分 (\d\d) 秒(.*)$/,'$1:$2$3','$1 分 $2 秒$3','$1분 $2초$3'],
+  [/^([\d.]+) 分$/,'$1 min','$1 分','$1분'],
+  [/^([\d.]+) 公里$/,'$1 km','$1 公里','$1 km'],
+  [/^([\d.]+) 英里$/,'$1 mi','$1 英里','$1 mi'],
+  [/^(\d+) 趟$/,'$1 trips','$1 趟','$1회'],
+  [/^今天 (.*)$/,'Today $1','今天 $1','오늘 $1'],
+  [/^(\d+) %（發動時）$/,'$1 % (when started)','$1 %（启动时）','$1 % (시동 시)'],
+  [/^(.*)，尚未使用$/,'$1, not used yet','$1，尚未使用','$1, 사용 안 함'],
+  [/^P 檔可以新增、改名和刪除，套用另一輛.*$/,'In P vehicles can be added, renamed and deleted. Turn the car off to use another one','P 挡可以新增、改名和删除，应用另一辆车需要先熄火','P단에서 추가·이름 변경·삭제할 수 있습니다. 다른 차량을 적용하려면 시동을 끄세요'],
+];
+export function pickLanguage(choice,languages=[]){
+  if(LANGUAGES.includes(choice))return choice;
+  for(const l of languages){const v=String(l).toLowerCase();if(/^zh-(tw|hk|mo|hant)/.test(v))return 'zh-tw';if(v.startsWith('zh'))return 'zh';if(v.startsWith('ko'))return 'ko';if(v.startsWith('en'))return 'en';}
+  return 'zh-tw';
+}
+export function translate(text,lang){
+  if(lang==='zh-tw'||!text||!TABLE[lang])return text;
+  const own=TABLE[lang].get(text);if(own!==undefined)return own;
+  for(const rule of RULES)if(rule[0].test(text))return text.replace(rule[0],rule[LANGUAGES.indexOf(lang)]);
+  // A turn is told as its word and the street
+  const [word,street]=text.split('　');if(street!==undefined&&TABLE[lang].has(word))return TABLE[lang].get(word)+'　'+street;
+  return text;
+}
+/** The page's own words, translated in place. Can be called again for another language. */
+export function createTranslator(doc,root){
+  let lang='zh-tw';const texts=[],labels=[];
+  const walk=node=>{
+    for(const child of node.childNodes){
+      if(child.nodeType===3){const t=child.nodeValue.trim();if(t&&/[㐀-鿿]/.test(t))texts.push([child,child.nodeValue,t]);}
+      else if(child.nodeType===1){const l=child.getAttribute('aria-label');if(l&&/[㐀-鿿]/.test(l))labels.push([child,l]);walk(child);}
+    }
+  };
+  walk(root);
+  return {get lang(){return lang;},tr:text=>translate(text,lang),
+    use(next){
+      if(next===lang)return false;lang=next;doc.documentElement.lang={'zh-tw':'zh-Hant',zh:'zh-Hans'}[lang]||lang;
+      for(const [node,whole,text] of texts)node.nodeValue=whole.replace(text,()=>translate(text,lang));
+      for(const [node,label] of labels)node.setAttribute('aria-label',translate(label,lang));
+      return true;
+    }};
+}
+export const KNOWN=new Set(ROWS.map(r=>r[0]));

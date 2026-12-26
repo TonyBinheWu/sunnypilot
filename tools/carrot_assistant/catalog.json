@@ -622,8 +622,7 @@
           "en": "Network & Map",
           "zh": "网络与地图",
           "params": [
-            "HotspotOnBoot",
-            "MapboxStyle"
+            "HotspotOnBoot"
           ]
         },
         {
@@ -2009,22 +2008,6 @@
       "cgroup": "启动设置",
       "ctitle": "使用 HDP (CCNC)",
       "cdescr": "1: 使用 APN 时, 2: 始终",
-      "min": 0,
-      "max": 2,
-      "default": 0,
-      "unit": 1
-    },
-    {
-      "group": "시작",
-      "name": "MapboxStyle",
-      "title": "맵박스 스타일",
-      "descr": "0: 기본 배경\n 1: 어두운 배경\n 2: 위성 지도",
-      "egroup": "START",
-      "etitle": "MapboxStyle",
-      "edescr": "0: Default Background, 1: Dark Background, 2: Satellite Map",
-      "cgroup": "启动设置",
-      "ctitle": "Mapbox 样式",
-      "cdescr": "0: 默认背景, 1: 深色背景, 2: 卫星地图",
       "min": 0,
       "max": 2,
       "default": 0,

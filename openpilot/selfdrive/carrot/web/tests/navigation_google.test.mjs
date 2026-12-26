@@ -9,7 +9,7 @@ test('cached Google entry points reject with migration guidance and perform no S
   vm.runInNewContext(code,target);
   const view=target.CarrotNavigationGoogle.create({key:'old-browser-key'});
   for(const call of [()=>view.showMap({}),()=>view.search('臺北車站',{}),()=>view.resolveFavorite({},{})])
-    await assert.rejects(call(),/Mapbox.*OpenStreetMap/);
+    await assert.rejects(call(),/OpenStreetMap/);
   assert.throws(()=>target.CarrotNavigationGoogle.reference({},'家'),/重新載入/);
   view.updateRoute({});view.recenter();
 });

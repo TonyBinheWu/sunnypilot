@@ -13,49 +13,81 @@
 <button type="button" id="cameraSettings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9m4 0h3M4 17h3m4 0h9M15 5v4M9 15v4"/></svg>設定</button></nav></section>
 <p id="cameraToast" role="status" hidden></p>
 <p id="mapNotice" role="status"></p>
+<div id="sideLeft" class="cab-side" aria-hidden="true" hidden><svg viewBox="0 0 24 24"><path d="M10 4 2 12l8 8v-5h12V9H10Z"/></svg></div><div id="sideRight" class="cab-side" aria-hidden="true" hidden><svg viewBox="0 0 24 24"><path d="M14 4l8 8-8 8v-5H2V9h12Z"/></svg></div>
 <div class="cab-stage">
+<div id="cards" aria-label="首頁卡片"></div>
 <div class="cab-top">
 <div class="cab-left"><button type="button" id="turn" aria-label="導航與目的地"><svg viewBox="0 0 24 24" aria-hidden="true" id="turnIcon"></svg><span><b id="turnDistance"></b><span id="turnText">要去哪裡？</span></span></button>
+<p id="then" hidden></p>
 <button type="button" id="vehicle" aria-label="車輛設定檔" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 16v-4l2-5h12l2 5v4Zm0-4h16M7 16v2m10-2v2"/></svg><span></span></button></div>
 <div id="message" role="status" hidden></div>
 <div class="cab-corner"><button type="button" id="link" aria-label="車機連線"><i></i><span id="linkText">連線中</span></button>
 <div id="mapTools" role="group" aria-label="地圖工具"><button type="button" id="zoomIn" aria-label="放大">＋</button><button type="button" id="zoomOut" aria-label="縮小">－</button><button type="button" id="recentre" aria-label="回到目前位置"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 7 17-7-4-7 4Z"/></svg></button></div></div>
 </div>
 <div class="cab-bottom">
-<div id="drive" aria-label="車速"><div class="cab-limits"><span id="limit" aria-label="道路速限" hidden></span><span class="cab-set"><small id="setLabel">未啟用</small><b id="setSpeed">—</b></span></div><div class="cab-speed"><svg id="speedArc" viewBox="0 0 200 118" aria-hidden="true"><path class="cab-arc-track" d="M14 104A86 86 0 1 1 186 104"/><path class="cab-arc-value" pathLength="100" d="M14 104A86 86 0 1 1 186 104"/></svg><b id="speed">—</b><small>km/h</small><span id="gear"></span></div><small id="driveState" role="status"></small></div>
+<div id="drive" aria-label="車速"><div class="cab-limits"><span id="limit" aria-label="道路速限" hidden></span><span class="cab-set"><small id="setLabel">未啟用</small><b id="setSpeed">—</b></span></div><div class="cab-speed"><svg id="speedArc" viewBox="0 0 200 118" aria-hidden="true"><path class="cab-arc-track" d="M14 104A86 86 0 1 1 186 104"/><path class="cab-arc-value" pathLength="100" d="M14 104A86 86 0 1 1 186 104"/></svg><b id="speed">—</b><small id="speedUnit">km/h</small><span id="gear"></span></div><small id="driveState" role="status"></small></div>
 <nav id="dock" aria-label="主要功能">
 <button type="button" data-open="map" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6 9 3l6 3 6-3v15l-6 3-6-3-6 3ZM9 3v15m6-12v15"/></svg>地圖</button>
 <button type="button" data-open="scene"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 21 10 4m7 17L14 4m-2 1v3m0 3v3m0 3v3"/></svg>駕駛視覺</button>
-<button type="button" data-open="camera"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 7h13v11H2Zm13 4 7-4v11l-7-4"/></svg>鏡頭</button>
+<button type="button" data-open="camera"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 7h13v11H2Zm13 4 7-4v11l-7-4"/></svg>實況</button>
 <button type="button" data-open="music"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V6l11-3v12M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0Zm11-3a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z"/></svg>音樂</button>
+<button type="button" data-open="trips"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21a2 2 0 1 0 0-4 2 2 0 0 0 0 4Zm14-14a2 2 0 1 0 0-4 2 2 0 0 0 0 4ZM7 19h8a4 4 0 0 0 0-8H9a3 3 0 0 1 0-6h8"/></svg>行程</button>
+<button type="button" data-open="car"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 16v-4l2-5h12l2 5v4Zm0-4h16M7 16v2m10-2v2"/></svg>車況</button>
+<button type="button" data-open="signal"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6 3 12l6 6v-4h1v-4H9Zm6 0 6 6-6 6v-4h-1v-4h1Z"/></svg>方向燈</button>
 <button type="button" data-open="settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9m4 0h3M4 17h3m4 0h9M15 5v4M9 15v4"/></svg>設定</button>
 </nav>
-<div id="trip" hidden><span><b id="tripArrival"></b><small>抵達</small></span><span><b id="tripTime"></b><small id="tripDistance"></small></span></div>
+<section id="tripBar" aria-label="導航" hidden><span><b id="tripArrival"></b><small>抵達</small></span><span><b id="tripTime"></b><small id="tripWay"></small></span><div role="group" aria-label="導航"><button type="button" id="tripAll"><span>全覽</span></button><button type="button" id="tripVoice" aria-pressed="false"><span>語音</span></button><button type="button" id="tripAlong"><span>沿途</span></button><button type="button" id="tripMore"><span>功能</span></button><button type="button" id="tripEnd"><span>結束</span></button></div></section>
 </div>
 </div>
 <section id="sheet" aria-label="功能面板" hidden><header><h2 id="sheetTitle"></h2><button type="button" id="sheetClose" aria-label="關閉">關閉</button></header>
 <div id="searchPanel" hidden></div>
 <div id="musicPanel" hidden></div>
 <div id="vehiclesPanel" hidden></div>
+<div id="tripsPanel" hidden><div class="cab-segments" id="tripTabs" role="tablist" aria-label="行程"><button type="button" role="tab" data-trip="week">本週</button><button type="button" role="tab" data-trip="clips">片段</button><button type="button" role="tab" data-trip="replay">行程回放</button><button type="button" role="tab" data-trip="parked">停車位置</button></div>
+<div data-trip-page="week"></div><div data-trip-page="clips" hidden></div><div data-trip-page="replay" hidden></div><div data-trip-page="parked" hidden></div></div>
+<div id="signalPanel" hidden><div class="cab-signal-keys"><button type="button" data-side="left" aria-pressed="false">◀ 左轉燈</button><button type="button" data-side="right" aria-pressed="false">右轉燈 ▶</button></div>
+<p id="signalStatus" role="status"></p><p class="cab-caution">按下去等同撥方向燈，可能會開始變道，請先看清楚旁邊。</p><p>每按一次閃 7 下，變道中會亮到變道完成。再按一次關閉，撥桿優先。</p></div>
+<div id="welcomePanel" hidden><p>之後可以在「設定 → 個人化」修改</p><div class="cab-welcome" id="welcomePreset"><button type="button" data-value="simple"><b>簡潔</b><small>字大、按鈕少</small></button><button type="button" data-value="standard"><b>標準</b><small>電量、胎壓與常用功能</small></button><button type="button" data-value="full"><b>完整</b><small>所有資訊卡片</small></button></div>
+<div class="cab-row"><span>上路後自動開啟實況<small>車機開始行車時進入全畫面，每趟一次</small></span><div class="cab-segments" id="welcomeLive" role="group" aria-label="上路後自動開啟實況"><button type="button" data-value="on">開</button><button type="button" data-value="off">關</button></div></div>
+<button type="button" id="welcomeDone">開始使用</button></div>
 <div id="settingsPanel" hidden>
-<div class="cab-segments" id="settingsTabs" role="tablist" aria-label="設定分類"><button type="button" role="tab" data-tab="device">車機</button><button type="button" role="tab" data-tab="cab">座艙</button><button type="button" role="tab" data-tab="car">車況</button><button type="button" role="tab" data-tab="clips">片段</button><button type="button" role="tab" data-tab="all">全部設定</button></div>
+<div class="cab-segments" id="settingsTabs" role="tablist" aria-label="設定分類"><button type="button" role="tab" data-tab="device">車機</button><button type="button" role="tab" data-tab="cab">個人化</button><button type="button" role="tab" data-tab="car">車況</button><button type="button" role="tab" data-tab="all">全部設定</button></div>
 <div data-page="device"><div class="cab-device"><img id="deviceImage" alt="車機目前的畫面" hidden><p id="deviceNotice" role="status">車機畫面在行駛時顯示</p></div>
 <h3>車機顯示</h3><div class="cab-segments" id="deviceView" role="group" aria-label="車機顯示"><button type="button" data-view="0">動態 3D</button><button type="button" data-view="1">攝影機</button><button type="button" data-view="2">模型感知</button><button type="button" data-view="3">實景 3D</button></div><p id="deviceStatus" role="status">點一下切換，車機幾秒內更新</p>
 <h3>行車畫面圖示大小</h3><div id="gpuIcon"></div></div>
 <div data-page="cab" hidden>
-<div class="cab-row"><span>日夜配色<small id="lightSource">跟隨車機的環境亮度</small></span><div class="cab-segments" id="appearance" role="group" aria-label="日夜配色"><button type="button" data-value="device">跟車機</button><button type="button" data-value="light">白天</button><button type="button" data-value="dark">夜晚</button></div></div>
-<div class="cab-row"><span>警示同步<small>車機的接手與注意提示同時顯示在這裡</small></span><div class="cab-segments" id="alerts" role="group" aria-label="警示同步"><button type="button" data-value="on">開</button><button type="button" data-value="off">關</button></div></div>
-<div class="cab-row"><span>上路後自動開啟實況<small>車機開始行車時進入全畫面，每趟一次</small></span><div class="cab-segments" id="autoLive" role="group" aria-label="上路後自動開啟實況"><button type="button" data-value="on">開</button><button type="button" data-value="off">關</button></div></div>
-<div class="cab-row"><span>實況畫質<small id="streamNote">畫面會停頓時選順暢</small></span><div class="cab-segments" id="streamQuality" role="group" aria-label="實況畫質"><button type="button" data-value="360">順暢</button><button type="button" data-value="standard">標準</button><button type="button" data-value="720">高畫質</button></div></div>
-<div class="cab-row"><span>實況角落的小地圖<small>點一下小地圖回到全畫面地圖</small></span><div class="cab-segments" id="cornerMap" role="group" aria-label="實況角落的小地圖"><button type="button" data-value="on">開</button><button type="button" data-value="off">關</button></div></div>
+<div class="cab-row"><span>駕駛<small>每位駕駛有自己的版面，存在車機，換手機也能沿用</small></span><div id="drivers"></div></div>
+<div class="cab-row"><span>版面<small>簡潔字大按鈕少，完整資訊最多</small></span><div class="cab-segments" id="preset" role="group" aria-label="版面"><button type="button" data-value="simple">簡潔</button><button type="button" data-value="standard">標準</button><button type="button" data-value="full">完整</button></div></div>
+<div class="cab-row"><span>編輯卡片位置<small id="editNote">在地圖上拖曳卡片，點一下換大小</small></span><button type="button" id="editCards">編輯</button></div>
+<div class="cab-row"><span>首頁卡片<small>這台車讀不到的項目不會出現</small></span><div class="cab-segments" id="cardChoice" role="group" aria-label="首頁卡片"></div></div>
+<div class="cab-row"><span>下方按鈕<small>依點選順序排列，最多 6 個，設定固定保留</small></span><div class="cab-segments" id="dockChoice" role="group" aria-label="下方按鈕"></div></div>
+<p id="dockNote" class="cab-caution" hidden>方向燈按鈕只支援部分現代／起亞，按下去等同撥方向燈，可能開始變道</p>
+<div class="cab-row"><span>開啟時顯示</span><div class="cab-segments" id="startView" role="group" aria-label="開啟時顯示"><button type="button" data-value="map">地圖</button><button type="button" data-value="scene">駕駛視覺</button><button type="button" data-value="camera">實況</button></div></div>
+<div class="cab-row"><span>主題色</span><div class="cab-segments" id="accent" role="group" aria-label="主題色"><button type="button" data-value="blue">藍</button><button type="button" data-value="teal">青</button><button type="button" data-value="purple">紫</button><button type="button" data-value="orange">橘</button><button type="button" data-value="red">紅</button><button type="button" data-value="grey">灰</button></div></div>
+<div class="cab-row"><span>車速位置</span><div class="cab-segments" id="speedSide" role="group" aria-label="車速位置"><button type="button" data-value="left">左邊</button><button type="button" data-value="right">右邊</button></div></div>
+<div class="cab-row"><span>車速大小</span><div class="cab-segments" id="speedSize" role="group" aria-label="車速大小"><button type="button" data-value="s">小</button><button type="button" data-value="m">中</button><button type="button" data-value="l">大</button></div></div>
 <div class="cab-row"><span>文字大小</span><div class="cab-segments" id="textSize" role="group" aria-label="文字大小"><button type="button" data-value="90">小</button><button type="button" data-value="100">標準</button><button type="button" data-value="120">大</button><button type="button" data-value="140">特大</button></div></div>
+<div class="cab-row"><span>日夜配色<small id="lightSource">跟隨車機的環境亮度</small></span><div class="cab-segments" id="appearance" role="group" aria-label="日夜配色"><button type="button" data-value="device">跟車機</button><button type="button" data-value="light">白天</button><button type="button" data-value="dark">夜晚</button></div></div>
+<div class="cab-row"><span>盲點與方向燈<small>旁邊有車時，那一側邊緣亮黃色</small></span><div class="cab-segments" id="blind" role="group" aria-label="盲點與方向燈"><button type="button" data-value="on">開</button><button type="button" data-value="off">關</button></div></div>
+<div class="cab-row"><span>警示同步<small>車機的接手與注意提示同時顯示在這裡</small></span><div class="cab-segments" id="alerts" role="group" aria-label="警示同步"><button type="button" data-value="on">開</button><button type="button" data-value="off">關</button></div></div>
+<div class="cab-row"><span>導航語音<small id="voiceNote">用這台裝置的聲音唸出轉彎</small></span><div class="cab-segments"><button type="button" id="voiceTest">試聽</button></div><div class="cab-segments" id="voice" role="group" aria-label="導航語音"><button type="button" data-value="on">開</button><button type="button" data-value="off">關</button></div></div>
+<div class="cab-row"><span>上路後自動開啟實況<small>車機開始行車時進入全畫面，每趟一次</small></span><div class="cab-segments" id="autoLive" role="group" aria-label="上路後自動開啟實況"><button type="button" data-value="on">開</button><button type="button" data-value="off">關</button></div></div>
+<div class="cab-row"><span>實況行駛路徑<small>控制轉向時，顏色沿著路面往前流動</small></span><div class="cab-segments" id="pathColor" role="group" aria-label="實況行駛路徑"><button type="button" data-value="rainbow">彩虹</button><button type="button" data-value="plain">青綠</button></div></div>
+<div class="cab-row"><span>實況路面箭頭<small>快到轉彎時畫在車道上，只是顯示</small></span><div class="cab-segments" id="arrows" role="group" aria-label="實況路面箭頭"><button type="button" data-value="on">開</button><button type="button" data-value="off">關</button></div></div>
+<div class="cab-row"><span>實況角落的小地圖<small>點一下小地圖回到全畫面地圖</small></span><div class="cab-segments" id="cornerMap" role="group" aria-label="實況角落的小地圖"><button type="button" data-value="on">開</button><button type="button" data-value="off">關</button></div></div>
+<div class="cab-row"><span>實況也顯示卡片</span><div class="cab-segments" id="liveCards" role="group" aria-label="實況也顯示卡片"><button type="button" data-value="on">開</button><button type="button" data-value="off">關</button></div></div>
+<div class="cab-row"><span>實況畫質<small id="streamNote">原始直接使用行車錄影的影像，最清楚也最省車機；停頓時請選標準</small></span><div class="cab-segments" id="streamQuality" role="group" aria-label="實況畫質"><button type="button" data-value="360">順暢</button><button type="button" data-value="standard">標準</button><button type="button" data-value="720">高畫質</button><button type="button" data-value="source">原始</button></div></div>
+<div class="cab-row"><span>可同時觀看實況<small id="viewersNote">每多一台，車機負擔會增加</small></span><div class="cab-segments" id="viewers" role="group" aria-label="可同時觀看實況"><button type="button" data-value="1">1 台</button><button type="button" data-value="2">2 台</button><button type="button" data-value="3">3 台</button></div></div>
+<div class="cab-row"><span>語言</span><div class="cab-segments" id="language" role="group" aria-label="語言"><button type="button" data-value="auto">跟手機</button><button type="button" data-value="zh-tw">繁體中文</button><button type="button" data-value="en">English</button><button type="button" data-value="zh">简体中文</button><button type="button" data-value="ko">한국어</button></div></div>
+<div class="cab-row"><span>單位</span><div class="cab-segments" id="units" role="group" aria-label="單位"><button type="button" data-value="device">跟車機</button><button type="button" data-value="km">km/h</button><button type="button" data-value="mi">mph</button></div></div>
+<div class="cab-row"><span>胎壓單位</span><div class="cab-segments" id="tyreUnit" role="group" aria-label="胎壓單位"><button type="button" data-value="psi">psi</button><button type="button" data-value="bar">bar</button><button type="button" data-value="kpa">kPa</button></div></div>
 <div class="cab-row"><span>邊緣留白<small>畫面被車上螢幕切到時加大</small></span><div class="cab-segments" id="edge" role="group" aria-label="邊緣留白"><button type="button" data-value="0">無</button><button type="button" data-value="2">2%</button><button type="button" data-value="4">4%</button><button type="button" data-value="7">7%</button></div></div>
 <div class="cab-row"><span>可用畫面</span><b id="screenSize"></b></div>
 <div class="cab-row"><span>舊版座艙<small>Live View、車燈環視與駐車模型</small></span><button type="button" id="classic">開啟</button></div>
 </div>
 <div data-page="car" hidden><div id="carFacts" class="cab-facts"></div><p id="carNote" role="status"></p><div class="cab-row"><span>關閉車機<small id="powerNote">停妥並排入 P 檔後可用</small></span><button type="button" id="powerOff" disabled>關機</button></div></div>
-<div data-page="clips" hidden></div>
 <div data-page="all" hidden></div>
 </div></section>
+<div id="editBar" hidden><span>拖曳換位置，點一下換大小</span><button type="button" id="editReset">恢復原位</button><button type="button" id="editDone">完成</button></div>
 <div id="alert" role="alert" hidden><b></b><span></span></div>
 </div></body></html>

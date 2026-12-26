@@ -35,6 +35,16 @@ def path(tmp_path_factory):
   country.main |= {'忠孝東路四段', '敦化南路一段'}
   country.meeting[7] = {'忠孝東路四段', '敦化南路一段'}
   country.nodes[7] = 25.0413, 121.5490
+  for i in range(30):   # a road to the north with something beside it
+    country.stop({'amenity': 'parking'}, 25.05 + i * .005, 121.5432)
+  country.stop({'amenity': 'charging_station', 'operator': '電'}, 25.0600, 121.5431)
+  country.stop({'amenity': 'charging_station'}, 25.0601, 121.5431)
+  for other in ({'brand': 'Gogoro'}, {'name': 'GoStation'}, {'name': 'ionex 換電站'}, {'motorcar': 'no'}, {'bicycle': 'yes'}):  # not for cars
+    country.stop({'amenity': 'charging_station', **other}, 25.0650, 121.5431)
+  country.stop({'amenity': 'charging_station', 'name': '遠', 'scooter': 'yes', 'motorcar': 'yes'}, 25.0700, 121.6000)
+  country.stop({'amenity': 'parking', 'access': 'private', 'name': '住戶'}, 25.0500, 121.5431)
+  country.stop({'highway': 'services', 'name': '計程車服務站'}, 25.0500, 121.5431)
+  country.stop({'shop': 'convenience', 'name': '小七', 'branch': '忠孝'}, 25.0410, 121.5431)
   target = tmp_path_factory.mktemp('routing') / 'taiwan.places'
   country.write(str(target))
   return target
@@ -122,16 +132,10 @@ def test_crossings_in_either_order(places, query):
 
 
 def test_the_page_searches_without_key_or_network(path, monkeypatch):
-  values, asked = {}, []
+  values = {}
   monkeypatch.setattr(navigation, 'Params', lambda _: NS(get=lambda key: {'latitude': 22.6, 'longitude': 121.} if key == 'LastGPSPosition' else None))
   monkeypatch.setattr(navigation, 'get_param_value', lambda key, default: values.get(key, default))
   monkeypatch.setattr(navigation.places, 'installed', lambda: path)
-
-  async def mapbox(_request, token, query, *_):
-    asked.append((token, query))
-    return web.json_response({'error': 'offline'}, status=502)
-
-  monkeypatch.setattr(navigation, 'mapbox_search', mapbox)
 
   async def run():
     app = web.Application()
@@ -144,19 +148,31 @@ def test_the_page_searches_without_key_or_network(path, monkeypatch):
       found = await ask('中山路5號')
       assert found['source'] == 'offline' and found['results'][0]['place_name'].startswith('高雄市') and found['results'][0]['distance_m'] < 3000
       assert (await ask('不存在的地方'))['results'] == []
-      values['MapboxPublicKey'] = 'pk.test'
-      await ask('台北車站')
-      assert not asked  # found on the device, nothing leaves it
       assert (await ask('忠孝東路四段45號'))['results'][0]['accuracy'] == 'approximate'
-      assert asked == [('pk.test', '忠孝東路四段45號')]
       assert (await (await client.get('/api/navigation/config')).json())['search'] == 'offline'
-      # A damaged file does not stop the online search.
       path.with_name('broken.places').write_bytes(b'nothing')
       monkeypatch.setattr(navigation.places, 'installed', lambda: path.with_name('broken.places'))
-      assert (await client.get('/api/navigation/search', params={'q': '台北車站'})).status == 502
-      assert len(asked) == 2
+      response = await client.get('/api/navigation/search', params={'q': '台北車站'})
+      assert response.status == 409 and (await response.json())['code'] == 'no_data'
   asyncio.run(run())
 
 
 def test_nothing_installed(tmp_path):
   assert installed(tmp_path) is None and installed(tmp_path / 'missing') is None
+
+
+def test_places_nearby_by_kind(places):
+  rows = places.nearby('parking', (25.0501, 121.5430), 3)
+  assert [r['distance_m'] for r in rows] == sorted(r['distance_m'] for r in rows) and len(rows) == 3 and rows[0]['place_name'] == '停車場'
+  assert [r['place_name'] for r in places.nearby('charge', (25.05, 121.543))] == ['充電站', '遠']  # one of two within some metres
+  assert places.nearby('shop', (25.05, 121.543))[0]['place_name'] == '小七 忠孝' and places.nearby('rest', (25.05, 121.543)) == []
+
+
+def test_places_on_the_way(places):
+  route = [(25.04, 121.543), (25.09, 121.543), (25.2, 121.543)]
+  rows = places.along('charge', route)
+  assert [r['place_name'] for r in rows] == ['充電站'] and rows[0]['ahead_m'] == pytest.approx(2236, abs=30)
+  rows = places.along('parking', route)
+  assert len(rows) == 8 and [r['ahead_m'] for r in rows] == sorted(r['ahead_m'] for r in rows)
+  assert rows[0]['ahead_m'] < 1200 and rows[-1]['ahead_m'] > 13000
+  assert places.along('charge', route[::-1])[0]['ahead_m'] > 15000 and places.along('charge', [(25.08, 121.543), (25.2, 121.543)]) == []

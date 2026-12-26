@@ -2,13 +2,11 @@
 import {createCockpitState,telemetry,compactInstruments,SERVICES} from '../features/cockpit/state.js';
 import {createDrivingIntent} from '../features/cockpit/driving_intent.js';
 import {cockpitTraffic} from '../features/cockpit/traffic.js';
-import {tireLabels} from '../features/cockpit/appearance.js';
 import {vehicleLamps} from '../features/cockpit/vehicle_lamps.js';
 import {createRearFraming} from '../features/cockpit/rear_framing.js';
 import {createLocalMedia} from '../features/cockpit/local_media.js';
 import {createVehicleSkinCache,selectedSkin} from '../features/cockpit/vehicle.js';
-import {installNavKeyboard} from '../features/cockpit/nav_keyboard.js';
-import {installWideNavigation,installWidePages} from '../features/cockpit/wide_pages.js';
+import {installWidePages} from '../features/cockpit/wide_pages.js';
 import {createDrivingScene3D} from '../features/drive/contents/vision/hud/scene_3d.js';
 import {createLaneChangePath} from '../features/drive/contents/vision/lane_change_path.js';
 import {signalIndicators} from '../features/drive/contents/vision/hud/traffic_signal.js';
@@ -25,15 +23,31 @@ import {createClips,markText} from '../features/cab/clips.js';
 import {createAutoLive} from '../features/cab/auto_live.js';
 import {createSteadyTracks} from '../features/cockpit/steady_tracks.js';
 import {createVehicles} from '../features/cab/vehicles.js';
+import {CARDS,DOCK,MAX_DOCK} from '../features/cab/preferences.js';
+import {CARD_NAMES,createCards} from '../features/cab/cards.js';
+import * as placing from '../features/cab/placing.js';
+import {isMetric,speedIn,tyre,tyreUnit} from '../features/cab/units.js';
+import {createDrivers} from '../features/cab/drivers.js';
+import {createTrips} from '../features/cab/trips.js';
+import {arRoute} from '../features/cab/ar_route.js';
+import {WorldPose} from '../features/drive/contents/vision/hud/osm_world.js';
+import {TURN_ICONS} from '../features/cab/turn_icons.js';
+import {icon as drawIcon} from '../features/navigator/format.js';
+import {createVoice} from '../features/cab/voice.js';
+import {createSignalKeys,sideView} from '../features/cab/signals.js';
+import {createTranslator,pickLanguage} from '../features/cab/i18n.js';
 
 const $=id=>document.getElementById(id),body=document.body,now=()=>performance.now();
-const state=createCockpitState(),prefs=createCabPreferences(window),skins=createVehicleSkinCache(window);
+const state=createCockpitState(),prefs=createCabPreferences(window,layout=>drivers.save(layout)),skins=createVehicleSkinCache(window);
 const link=createDeviceLink(window,state,SERVICES);
 const intentFeed=createDrivingIntent((...a)=>fetch(...a));
-const write=(node,text)=>{if(node.textContent!==text)node.textContent=text;};
-const ICONS={right:'M6 21V11h13m-5-5 5 5-5 5',left:'M18 21V11H5m5-5-5 5 5 5',straight:'M12 21V4m-6 6 6-6 6 6',uturn:'M17 21V9a5 5 0 0 0-10 0v8m-4-4 4 4 4-4',end:'M6 21V4m0 0h12l-3 4 3 4H6',round:'M12 21v-5m0 0a5 5 0 1 0-5-5m0 0-3-3m3 3 3-3',search:'M15 15l6 6M10 17a7 7 0 1 1 0-14 7 7 0 0 1 0 14Z'};
-Object.assign(ICONS,{'slight-right':'M7 21v-7l10-9m-7 0h7v7','slight-left':'M17 21v-7L7 5m7 0H7v7','sharp-right':'M6 21V8l12 9m-7 0h7v-7','sharp-left':'M18 21V8L6 17m7 0H6v-7'});
+const words=createTranslator(document,$('cab')),tr=words.tr;
+const write=(node,text)=>{const t=tr(text);if(node.textContent!==t)node.textContent=t;};
+let info=null,infoAt=-Infinity;
+const metric=()=>isMetric(prefs.get('units'),info?.metric);
+const ICONS=TURN_ICONS;
 
+let routeState='idle';
 let panel='map',layout=null,paused=false,intent=null,alert=null,night=true,lastFrame=0,lastSlow=0,route={coordinates:[],instruction:null},routeBusy=false,routeNext=0,destination=null;
 const map=createMapHome(document,window,{coast(){
   const car=state.get('carState');
@@ -50,13 +64,33 @@ function openScene(){if(!scene){scene=createDrivingScene3D(document,window,{loca
 function closeScene(){scene?.destroy();scene?.canvas.remove();scene=null;}
 // ---- cameras
 let camera='road',bareWhenLive=false;const autoLive=createAutoLive();
-const cameraFrames=createFramePoller(window,{image:$('cameraImage'),notice:$('cameraNotice'),status:code=>{$('cameraEnable').hidden=code!==403;}}),deviceFrames=createFramePoller(window,{image:$('deviceImage'),notice:$('deviceNotice')});
+const cameraFrames=createFramePoller(window,{image:$('cameraImage'),notice:$('cameraNotice'),tr,status:code=>{$('cameraEnable').hidden=code!==403;}}),deviceFrames=createFramePoller(window,{image:$('deviceImage'),notice:$('deviceNotice'),tr});
 // Still pictures fill the time until the live stream runs, and stay when another screen has it.
 const live=createLiveCamera(document,window,$('cameraLive'),state=>{
   if(camera!=='road'||panel!=='camera')return;
   $('cameraPane').dataset.live=state;
   if(state==='live'){cameraFrames.stop();$('cameraEnable').hidden=true;if(bareWhenLive){bareWhenLive=false;bare(true);}}else cameraFrames.start('road');
-},()=>intentFeed.rainbow());
+},()=>intentFeed.rainbow()||prefs.get('path')==='rainbow'&&state.get('carControl')?.latActive===true,nextTurn,routeOnRoad);
+// ---- where the car is on its route, while the live picture shows the way
+const routePose=new WorldPose();let poseNext=0,poseBusy=false;
+async function readPose(at){
+  if(poseBusy||at<poseNext)return;poseBusy=true;poseNext=at+400;
+  try{routePose.accept((await json('/api/navigation/scene')).pose,now());}catch{routePose.accept(null,now());}finally{poseBusy=false;}
+}
+/** The route in metres from the car for the arrows on the road, close to a turn. */
+function routeOnRoad(){
+  const step=route.instruction,at=now(),speed=state.get('carState')?.vEgo||0;
+  if(prefs.get('arrows')!=='on'||!step||route.coordinates.length<2||!(step.distance>=0&&step.distance<=Math.max(150,speed*11)))return null;
+  void readPose(at);const view=routePose.step(at);if(!view)return null;
+  const side=turnKind(step),found=arRoute(route.coordinates.map(([lon,lat])=>routePose.local(lat,lon)),view,Math.max(0,step.distance-(at-route.at)/1000*speed));
+  return found&&{...found,side:side.endsWith('left')?'left':side.endsWith('right')?'right':''};
+}
+/** The arrow to the side: only close to the turn. */
+function nextTurn(){
+  const step=route.instruction,speed=state.get('carState')?.vEgo||0;
+  if(prefs.get('arrows')!=='on'||!step||!(step.distance>=0&&step.distance<=Math.max(120,speed*9)))return null;
+  const kind=turnKind(step);return kind.endsWith('left')?'left':kind.endsWith('right')?'right':null;
+}
 $('cameraBack').onclick=()=>open('map');$('cameraSettings').onclick=()=>open('settings');
 let toastTimer=0;
 function toast(text){clearTimeout(toastTimer);write($('cameraToast'),text);$('cameraToast').hidden=false;toastTimer=setTimeout(()=>{$('cameraToast').hidden=true;},4000);}
@@ -82,21 +116,26 @@ let media=null,volume=1;
 
 function applyLayout(){
   layout=cabLayout(innerWidth,innerHeight,{edge:Number(prefs.get('edge')),text:Number(prefs.get('text'))});
-  body.dataset.mode=layout.mode;body.dataset.portrait=String(layout.portrait);body.dataset.side=String(layout.side);
+  body.dataset.mode=layout.mode;body.dataset.speed=prefs.get('speed');body.dataset.drive=prefs.get('side');body.dataset.accent=prefs.get('accent');
+  document.documentElement.style.setProperty('--entries',String(prefs.get('dock').length));
+  body.dataset.portrait=String(layout.portrait);body.dataset.side=String(layout.side);
   const root=document.documentElement.style;root.setProperty('--u',layout.unit+'px');root.setProperty('--edge-x',layout.insetX+'px');root.setProperty('--edge-y',layout.insetY+'px');
   write($('screenSize'),`${innerWidth} × ${innerHeight}`);
 }
 addEventListener('resize',applyLayout);
 
 function showMap(){$('mapPane').hidden=panel==='camera'?prefs.get('corner')!=='on':panel==='scene'&&!layout.side;}
-const SHEETS={search:'要去哪裡？',music:'音樂',vehicles:'車輛設定檔',settings:'設定'};
+const SHEETS={search:' ',music:'音樂',trips:'行程',signal:'方向燈',welcome:'選擇你的座艙',vehicles:'車輛設定檔',settings:'設定'};
 function open(next){
+  if(next==='car'){open('settings');openTab('car');return;} // the vehicle page of the settings has its own button
   if(next===panel&&next!=='map')next='map';
+  endEditing();
   panel=next;body.dataset.panel=next;
   $('scenePane').hidden=next!=='scene';$('cameraPane').hidden=next!=='camera';
   showMap();if(next!=='camera'){bareWhenLive=false;$('cameraToast').hidden=true;}
   $('sheet').hidden=!SHEETS[next];write($('sheetTitle'),SHEETS[next]||'');
-  for(const id of ['search','music','vehicles','settings'])$(id+'Panel').hidden=next!==id;
+  $('sheet').dataset.sheetFull='false';
+  for(const id of ['search','music','trips','signal','welcome','vehicles','settings'])$(id+'Panel').hidden=next!==id;
   for(const button of document.querySelectorAll('#dock button')){
     if(button.dataset.open===(next==='search'?'map':next))button.setAttribute('aria-current','page');else button.removeAttribute('aria-current');
   }
@@ -105,30 +144,49 @@ function open(next){
   if(next==='camera')selectCamera(camera);else{cameraFrames.stop();live.stop();}
   if(next==='music'&&!media)openMusic();
   if(next==='vehicles')void vehicles.refresh();else vehicles.close();
-  if(next==='settings')openTab(tab);else{deviceFrames.stop();closeAllSettings();clips.close();}
+  if(next==='settings')openTab(tab);else{deviceFrames.stop();closeAllSettings();}
+  if(next==='trips')trips.open();else trips.close();
+  if(next==='signal')signalKeys.open();else signalKeys.close();
   if(next==='search')openSearch();else closeSearch();
 }
 for(const button of document.querySelectorAll('#dock button'))button.onclick=()=>open(button.dataset.open);
-$('sheetClose').onclick=()=>open('map');$('turn').onclick=()=>open('search');$('link').onclick=()=>{open('settings');openTab('device');};
+$('sheetClose').onclick=()=>open('map');$('turn').onclick=()=>navigate(destination?'overview':'pick');$('link').onclick=()=>{open('settings');openTab('device');};
 
-// ---- destination: the tested navigation page inside the sheet
-let nav=null,navKeys=null;
+// ---- where to go, compare routes and stops on the way: the navigation page over the map
+let nav=null,navView='pick';
+const navigator2=()=>{try{return nav?.contentWindow?.CarrotNavigator||null;}catch{return null;}};
+const driving=()=>{const v=state.get('carState')?.vEgo;return Number.isFinite(v)&&v>.3;};
 function openSearch(){
   if(nav)return;
-  nav=document.createElement('iframe');nav.title='目的地與最愛';nav.src='/navigation';
+  nav=document.createElement('iframe');nav.title='導航';
+  nav.src='/navigation?'+new URLSearchParams({embed:1,view:navView,lang:words.lang,night:night?1:0,units:metric()?'km':'mi',text:prefs.get('text'),moving:driving()?1:0});
   nav.addEventListener('load',()=>{
     try{
-      const d=nav.contentDocument;if(!d?.getElementById('query'))throw Error();
-      nav.contentWindow.CarrotNavigationView?.setCockpitVisible?.(false);
-      for(const href of ['/css/cockpit-navigation.css','/css/cab-navigation.css']){const l=d.createElement('link');l.rel='stylesheet';l.href=href;d.head.append(l);}
-      d.documentElement.classList.toggle('cockpit-night',night);d.documentElement.style.setProperty('--u',layout.unit+'px');
-      d.body.classList.add('search-open');installWideNavigation(d);navKeys=installNavKeyboard(d);navKeys?.open();
-      nav.contentWindow.addEventListener('carrot-navigation-started',()=>{routeNext=0;void refreshDestination();open('map');});
-    }catch{write($('sheetTitle'),'導航頁無法載入，請確認車機連線');}
+      const w=nav.contentWindow;if(!w.document.getElementById('navigator'))throw Error();
+      w.addEventListener('carrot-navigation-started',()=>{routeNext=0;void refreshDestination();open(guideFrom);});
+      w.addEventListener('carrot-navigation-closed',()=>open(guideFrom));
+    }catch{open('map');write($('mapNotice'),'導航頁無法載入，請確認車機連線');}
   });
   $('searchPanel').append(nav);
 }
-function closeSearch(){navKeys?.hide();nav?.remove();nav=navKeys=null;}
+function closeSearch(){nav?.remove();nav=null;navView='pick';}
+// Back to the live picture when the places on the way were asked for there
+let guideFrom='map';
+function navigate(view){guideFrom=panel==='camera'?'camera':'map';if(panel==='search')open('map');navView=view;body.dataset.nav=view;open('search');}
+
+// ---- the bar with the arrival while a route is driven
+for(const [id,name] of [['tripAll','all'],['tripVoice','voice'],['tripAlong','along'],['tripEnd','x'],['tripMore','more'],['tripBack','all']])$(id)?.prepend(drawIcon(document,name));
+let endAsked=-Infinity,menuUntil=-Infinity;
+$('tripAll').onclick=()=>navigate('overview');$('tripAlong').onclick=()=>{if(panel==='search'&&navView==='along')open(guideFrom);else navigate('along');};
+$('tripVoice').onclick=()=>{const on=prefs.get('voice')!=='on';prefs.set('voice',on?'on':'off');if(!on)voice.stop();};
+$('tripMore').onclick=()=>{menuUntil=now()+9000;};
+$('tripEnd').onclick=async()=>{
+  const text=$('tripEnd').querySelector('span');
+  if(now()-endAsked>4000){endAsked=now();write(text,'再按一次');setTimeout(()=>{if(now()-endAsked>=4000)write(text,'結束');},4050);return;}
+  endAsked=-Infinity;write(text,'結束');
+  try{await json('/api/navigation/destination',{method:'DELETE'});destination=null;route={coordinates:[],instruction:null};map.setRoute([],'');voice.stop();routeNext=now()+2500;}
+  catch{toast('車機沒有確認，請重試');}
+};
 
 function openMusic(){media=createLocalMedia($('musicPanel'));}
 const audio=()=>$('musicPanel').querySelector('audio');
@@ -147,8 +205,12 @@ const pages=[...document.querySelectorAll('#settingsPanel [data-page]')];
 async function json(url,options){const r=await fetch(url,{cache:'no-store',...options});const value=await r.json().catch(()=>null);if(!r.ok||value?.ok===false)throw Error(value?.error||String(r.status));return value;}
 const post=(url,value)=>json(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(value)});
 // ---- the saved vehicles, their settings change by themselves at the start of a drive
-const vehicles=createVehicles(document,{button:$('vehicle'),panel:$('vehiclesPanel'),json,post});
-const clips=createClips(document,window,{page:pages.find(p=>p.dataset.page==='clips'),json});
+const vehicles=createVehicles(document,{button:$('vehicle'),panel:$('vehiclesPanel'),json,post,tr});
+const clips=createClips(document,window,{page:document.querySelector('[data-trip-page=clips]'),json,tr});
+const trips=createTrips(document,window,{panel:$('tripsPanel'),tabs:$('tripTabs'),json,post,tr,metric,clips});
+const signalKeys=createSignalKeys(window,{keys:[...document.querySelectorAll('[data-side]')],say:text=>write($('signalStatus'),text),json,post});
+const drivers=createDrivers(window,{prefs,json,post,changed:()=>applyChoices()});
+const voice=createVoice(window);
 $('vehicle').onclick=()=>open('vehicles');
 function openTab(next){
   tab=next;
@@ -157,8 +219,7 @@ function openTab(next){
   $('sheet').dataset.sheetFull=String(next==='all');
   if(next==='device'){deviceFrames.start('device');void loadDevice();}else deviceFrames.stop();
   if(next==='car')void loadCar();
-  if(next==='cab')void loadQuality();
-  if(next==='clips')clips.open();else clips.close();
+  if(next==='cab'){showChoices();void drivers.refresh();void loadQuality();}
   if(next==='all')openAllSettings();else closeAllSettings();
 }
 for(const b of document.querySelectorAll('#settingsTabs button'))b.onclick=()=>openTab(b.dataset.tab);
@@ -184,15 +245,96 @@ for(const b of document.querySelectorAll('#deviceView button'))b.onclick=async()
     showView(saved);write($('deviceStatus'),'已設定，車機幾秒內更新');
   }catch{write($('deviceStatus'),'車機沒有確認，請重試');}
 };
+const groups=[];
 function choice(id,key,changed){
   const group=$(id),show=()=>{for(const b of group.querySelectorAll('button'))b.setAttribute('aria-pressed',String(b.dataset.value===String(prefs.get(key))));};
-  for(const b of group.querySelectorAll('button'))b.onclick=()=>{prefs.set(key,b.dataset.value);show();changed?.();};
-  show();
+  for(const b of group.querySelectorAll('button'))b.onclick=()=>{prefs.set(key,b.dataset.value);showChoices();changed?.();};
+  groups.push(show);
 }
-choice('appearance','appearance');choice('alerts','alerts');choice('textSize','text',applyLayout);choice('edge','edge',applyLayout);choice('autoLive','autolive');choice('cornerMap','corner');
+for(const [id,key] of [['appearance','appearance'],['alerts','alerts'],['autoLive','autolive'],['cornerMap','corner'],['blind','blind'],['arrows','arrows'],['pathColor','path'],['liveCards','livecards'],['units','units'],['tyreUnit','tyre'],['startView','start'],['welcomeLive','autolive']])choice(id,key);
+for(const [id,key] of [['textSize','text'],['edge','edge'],['accent','accent'],['speedSide','side'],['speedSize','speed']])choice(id,key,applyLayout);
+choice('language','lang',applyChoices);choice('voice','voice',()=>{if(prefs.get('voice')==='on')sayExample();else voice.stop();});
+function sayExample(){if(!voice.speak({'zh-tw':'導航語音已開啟',zh:'导航语音已开启',en:'Spoken turns are on',ko:'음성 안내를 켰습니다'}[words.lang],words.lang))write($('voiceNote'),'這個 App 或瀏覽器沒有語音功能');}
+$('voiceTest').onclick=sayExample;
+const toggle=(text,on,run,name)=>{const b=document.createElement('button');b.type='button';b.textContent=text;b.setAttribute('aria-pressed',String(on));if(name)b.dataset.value=name;b.onclick=run;return b;};
+const DOCK_NAMES={map:'地圖',scene:'駕駛視覺',camera:'實況',music:'音樂',trips:'行程',car:'車況',signal:'方向燈'};
+function showChoices(){
+  for(const show of groups)show();
+  for(const id of ['preset','welcomePreset'])for(const b of $(id).querySelectorAll('button')){b.setAttribute('aria-pressed',String(b.dataset.value===prefs.shape));b.onclick=()=>{prefs.preset(b.dataset.value);applyChoices();};}
+  const cards=prefs.get('cards'),dock=prefs.get('dock');
+  $('cardChoice').replaceChildren(...CARDS.map(id=>toggle(tr(CARD_NAMES[id]),cards.includes(id),()=>{prefs.set('cards',cards.includes(id)?cards.filter(x=>x!==id):[...cards,id]);applyChoices();},id)));
+  $('dockChoice').replaceChildren(...DOCK.filter(id=>id!=='settings').map(id=>{
+    const at=dock.indexOf(id),b=toggle((at<0?'':(at+1)+'　')+tr(DOCK_NAMES[id]),at>=0,()=>{const rest=dock.filter(x=>x!=='settings');prefs.set('dock',at>=0?rest.filter(x=>x!==id):[...rest,id]);applyChoices();},id);
+    b.disabled=at<0&&dock.length>=MAX_DOCK;return b;}));
+  $('dockNote').hidden=!dock.includes('signal');
+  showDrivers();
+}
+let driverForm='';
+function showDrivers(){
+  const host=$('drivers'),me=prefs.get('driver'),chosen=drivers.current;
+  if(host.contains(document.activeElement)&&document.activeElement.tagName==='INPUT')return; // a name is being typed
+  const row=document.createElement('div');row.className='cab-segments';
+  row.append(toggle(tr('這台螢幕'),!chosen,()=>drivers.choose('')),...drivers.rows.map(d=>toggle(d.name,d.id===me,()=>drivers.choose(d.id))),toggle(tr('＋ 新增'),false,()=>{driverForm='add';showDrivers();}));
+  const parts=[row];
+  if(driverForm==='add'||driverForm==='rename'){
+    const form=document.createElement('form'),input=document.createElement('input');form.className='cab-name';input.type='text';input.maxLength=24;input.value=driverForm==='rename'?chosen?.name||'':'';input.setAttribute('aria-label',tr('駕駛名稱'));input.placeholder=tr('駕駛名稱');
+    const ok=document.createElement('button');ok.type='submit';ok.textContent=tr('儲存');
+    const kind=driverForm,done=()=>{driverForm='';input.blur();showDrivers();};
+    form.onsubmit=async event=>{event.preventDefault();const name=input.value.trim();if(!name)return;ok.disabled=true;input.blur();driverForm='';if(kind==='add')await drivers.add(name);else await drivers.rename(me,name);showDrivers();};
+    const keys=document.createElement('span');keys.className='cab-keys';keys.append(ok,toggle(tr('取消'),false,done));form.append(input,keys);parts.push(form);
+    setTimeout(()=>input.focus(),0);
+  }else if(chosen){
+    const keys=document.createElement('div');keys.className='cab-segments cab-quiet';
+    keys.append(toggle(tr('改名'),false,()=>{driverForm='rename';showDrivers();}),toggle(tr(driverForm==='remove'?'確定刪除':'刪除'),false,()=>{if(driverForm!=='remove'){driverForm='remove';showDrivers();return;}driverForm='';void drivers.remove(me);}));parts.push(keys);
+  }
+  if(drivers.problem){const p=document.createElement('p');p.textContent=tr(drivers.problem);parts.push(p);}
+  host.replaceChildren(...parts);
+}
+/** After any change of the layout: the words, the buttons in their order and the sizes. */
+function applyChoices(){
+  words.use(pickLanguage(prefs.get('lang'),navigator.languages||[navigator.language]));
+  const dock=prefs.get('dock');
+  for(const id of DOCK){const b=document.querySelector(`#dock [data-open=${id}]`);b.hidden=!dock.includes(id);}
+  $('dock').append(...dock.map(id=>document.querySelector(`#dock [data-open=${id}]`)));
+  applyLayout();write($('sheetTitle'),SHEETS[panel]||'');showMap();
+  if(panel==='settings'||panel==='welcome')showChoices();
+}
+// ---- the cards on the map
+const box=node=>{const r=node.getBoundingClientRect();return {x:r.left,y:r.top,w:r.width,h:r.height};};
+const cards=createCards(document,window,{host:$('cards'),prefs,tr,placing,room(){
+  const x=layout.insetX+18*layout.unit,y=layout.insetY+16*layout.unit,bounds={x,y,w:innerWidth-2*x,h:innerHeight-2*y},u=layout.unit;
+  const taken=['drive','dock','turn','vehicle','link','mapTools',...(panel==='camera'?['mapPane','cameraChoice']:[])].map($).filter(n=>!n.hidden&&n.offsetParent!==null||n.id==='mapPane'&&!n.hidden).map(box).filter(b=>b.w&&b.h);
+  // Our own car and the way ahead of it stay free
+  if(panel!=='camera'){const wide=layout.mode==='wide',cx=innerWidth*(panel==='scene'?.33:wide?.56:.5),cy=innerHeight*(wide?.66:.62);taken.push({x:cx-95*u,y:cy-190*u,w:190*u,h:270*u});}
+  else taken.push({x:innerWidth*.3,y:innerHeight*.28,w:innerWidth*.4,h:innerHeight*.45}); // the vehicle ahead
+  // Places are chosen on the map. On the live picture the cards line up by themselves
+  return {bounds,taken,mode:panel==='camera'?'live':layout.mode,corner:prefs.get('side')==='right'?'left':'right'};
+}});
+function endEditing(){if(cards.editing)edit(false);}
+function edit(on){cards.edit(on);$('editBar').hidden=!on;body.dataset.editing=String(on);}
+$('editCards').onclick=()=>{open('map');edit(true);};
+$('editDone').onclick=()=>edit(false);
+$('editReset').onclick=()=>{prefs.set('places',{});prefs.set('sizes',{});};
+$('welcomeDone').onclick=()=>open('map');
+const waitForInfo=async at=>{infoAt=at;try{info=await json('/api/vehicle/info');}catch{if(at-infoFresh>60000)info=null;return;}infoFresh=at;};
+let infoFresh=-Infinity;
 // The device encodes one stream for all screens. It takes over the size when nobody is watching.
 function showQuality(value){const shown=value==='540'?'standard':value;for(const b of document.querySelectorAll('#streamQuality button'))b.setAttribute('aria-pressed',String(b.dataset.value===shown));}
-async function loadQuality(){try{webSettings=(await json('/api/web_settings')).settings||{};showQuality(webSettings.vision_stream_resolution);}catch{write($('streamNote'),'無法讀取，請確認車機連線');}}
+async function loadQuality(){
+  try{
+    const [web,params]=await Promise.all([json('/api/web_settings'),json('/api/params_bulk?names=CarrotVisionViewers')]);
+    webSettings=web.settings||{};showQuality(webSettings.vision_stream_resolution);showViewers(params.values.CarrotVisionViewers);
+  }catch{write($('streamNote'),'無法讀取，請確認車機連線');}
+}
+function showViewers(value){const n=String(Math.max(1,Math.min(3,Number(value)||1)));for(const b of document.querySelectorAll('#viewers button'))b.setAttribute('aria-pressed',String(b.dataset.value===n));}
+for(const b of document.querySelectorAll('#viewers button'))b.onclick=async()=>{
+  try{
+    await post('/api/param_set',{name:'CarrotVisionViewers',value:Number(b.dataset.value),source:'cockpit'});
+    const saved=(await json('/api/params_bulk?names=CarrotVisionViewers')).values.CarrotVisionViewers;
+    if(String(saved)!==b.dataset.value)throw Error();
+    showViewers(saved);
+  }catch{write($('viewersNote'),'車機沒有確認，請重試');}
+};
 for(const b of document.querySelectorAll('#streamQuality button'))b.onclick=async()=>{
   write($('streamNote'),'正在設定…');
   try{
@@ -222,18 +364,18 @@ function closeAllSettings(){allFrame?.remove();allFrame=null;}
 
 const number=(value,unit,digits=0)=>Number.isFinite(value)?value.toFixed(digits)+' '+unit:'—';
 async function loadCar(){
-  const facts=$('carFacts'),rows=[];
+  const facts=$('carFacts'),rows=[],far=(km,digits=0)=>speedIn(km,metric()).toFixed(digits)+(metric()?' 公里':' 英里');
   try{
     const v=await json('/api/vehicle/info');
-    if(Number.isFinite(v.level))rows.push([v.powertrain==='electric'?'電量':'油量',Math.round(v.level*100)+' %'+(v.level_at_start?'（發動時）':'')]);
+    if(Number.isFinite(v.level))rows.push([v.powertrain==='electric'?'電量':'油量',Math.round(v.level)+' %'+(v.level_at_start?'（發動時）':'')]);
     rows.push(['小電瓶',number(v.voltage,'V',1)]);
-    if(v.distance?.last?.driven)rows.push([v.distance.driving?'本次行程':'上次行程',number(v.distance.last.driven,'公里',1)],['其中輔助駕駛',number(v.distance.last.assisted,'公里',1)]);
-    if(v.distance?.total)rows.push(['輔助駕駛累計',number(v.distance.total.assisted,'公里')]);
+    if(v.distance?.last?.driven)rows.push([v.distance.driving?'本次行程':'上次行程',far(v.distance.last.driven,1)],['其中輔助駕駛',far(v.distance.last.assisted,1)]);
+    if(v.distance?.total)rows.push(['輔助駕駛累計',far(v.distance.total.assisted)]);
     write($('carNote'),'');
   }catch{write($('carNote'),'暫時讀不到車況');}
-  const [fl,fr,rl,rr]=tireLabels(state.get('carState'));
-  if([fl,fr,rl,rr].some(x=>x!=='—'))rows.push(['胎壓 前',fl+'　'+fr],['胎壓 後',rl+'　'+rr]);
-  facts.replaceChildren(...rows.map(([name,value])=>{const d=document.createElement('div'),s=document.createElement('small'),b=document.createElement('b');s.textContent=name;b.textContent=value;d.append(s,b);return d;}));
+  const [fl,fr,rl,rr]=['fl','fr','rl','rr'].map(k=>tyre(state.get('carState')?.tpms?.[k],prefs.get('tyre'))?.text||'—'),unit=' '+tyreUnit(prefs.get('tyre'));
+  if([fl,fr,rl,rr].some(x=>x!=='—'))rows.push(['胎壓 前',fl+'  '+fr+unit],['胎壓 後',rl+'  '+rr+unit]);
+  facts.replaceChildren(...rows.map(([name,value])=>{const d=document.createElement('div'),s=document.createElement('small'),b=document.createElement('b');s.textContent=tr(name);b.textContent=tr(value);d.append(s,b);return d;}));
 }
 let powerAsked=0;
 $('powerOff').onclick=async()=>{
@@ -249,12 +391,13 @@ async function refreshRoute(at){
   routeBusy=true;
   try{
     const value=await json('/api/navigation/route_view');
-    route={coordinates:routeCoordinates(value),instruction:value.instruction||null,id:value.route_id||0};
+    route={coordinates:routeCoordinates(value),instruction:value.instruction||null,id:value.route_id||0,at:now()};
     map.setRoute(route.coordinates,String(route.id));
   }catch{route={coordinates:[],instruction:null};map.setRoute([],'');}
   finally{routeBusy=false;routeNext=now()+(route.coordinates.length?1000:3000);}
 }
-async function refreshDestination(){try{destination=(await json('/api/navigation/destination')).destination;}catch{}}
+async function refreshDestination(){try{const v=await json('/api/navigation/destination');destination=v.destination;routeState=v.route_state||'idle';}catch{}}
+const ROUTE_STATES={no_route:'找不到路線：',no_data:'請先下載導航資料：'};
 
 // ---- gestures on the map
 {
@@ -262,7 +405,7 @@ async function refreshDestination(){try{destination=(await json('/api/navigation
   const c=map.canvas;
   c.addEventListener('pointerdown',e=>{points.set(e.pointerId,[e.clientX,e.clientY]);c.setPointerCapture?.(e.pointerId);span=0;});
   c.addEventListener('pointermove',e=>{
-    const p=points.get(e.pointerId);if(!p||panel==='camera')return;
+    const p=points.get(e.pointerId);if(!p||panel==='camera'||cards.editing)return;
     const next=[e.clientX,e.clientY];
     if(points.size===1)map.turnBy((next[0]-p[0])/innerWidth*2.4,now());
     points.set(e.pointerId,next);
@@ -282,45 +425,64 @@ function slow(at){
   void refreshRoute(at);
   const light=intent?.light,choice=prefs.get('appearance'),hour=new Date().getHours();
   night=choice==='dark'||(choice==='device'&&(light?light.night:hour<6||hour>=18));
-  if(body.classList.contains('night')!==night){body.classList.toggle('night',night);for(const f of [nav,allFrame])try{f?.contentDocument?.documentElement.classList.toggle('cockpit-night',night);}catch{}}
+  if(body.classList.contains('night')!==night){body.classList.toggle('night',night);navigator2()?.setNight(night);try{allFrame?.contentDocument?.documentElement.classList.toggle('cockpit-night',night);}catch{}}
   write($('lightSource'),light?'跟隨車機的環境亮度':'車機未提供亮度，暫依時間切換');
-  const speed=intent?.speedKph??speeds.speedKph,set=intent?.cruiseKph??speeds.cruiseKph,limit=intent?.limitKph??t.limit;
+  const kph=intent?.speedKph??speeds.speedKph,km=metric(),speed=speedIn(kph,km),set=speedIn(intent?.cruiseKph??speeds.cruiseKph,km),limit=speedIn(intent?.limitKph??t.limit,km);
+  write($('speedUnit'),km?'km/h':'mph');
   write($('speed'),Number.isFinite(speed)?String(Math.round(speed)):'—');
   $('speed').dataset.empty=String(!Number.isFinite(speed));
   if(panel==='camera'){
-    const shown=liveCluster(speed,state.get('carControl'));
+    const shown=liveCluster(kph,state.get('carControl'));
     $('speedArc').style.setProperty('--part',String(shown.part));$('drive').dataset.active=String(shown.active);write($('driveState'),shown.text);
   }
-  write($('setLabel'),t.enabled?'設定':'未啟用');write($('setSpeed'),t.enabled&&Number.isFinite(set)?String(Math.round(set)):'—');
+  write($('setLabel'),t.enabled?'設定 ':'未啟用');write($('setSpeed'),t.enabled&&Number.isFinite(set)?String(Math.round(set)):'—');
   document.querySelector('.cab-set').dataset.on=String(t.enabled===true);
   $('limit').hidden=!Number.isFinite(limit);if(Number.isFinite(limit))write($('limit'),String(Math.round(limit)));
   const gear={park:'P',reverse:'R',neutral:'N'}[t.gear]||'';write($('gear'),gear);
   // Navigation
   const step=route.instruction;
   if(step){
-    const kind=turnKind(step);icon(kind);write($('turnDistance'),distanceText(step.distance));write($('turnText'),[TURN_WORDS[kind],step.text].filter(Boolean).join('　'));
-  }else{icon('search');write($('turnDistance'),'');write($('turnText'),destination?'正在規劃路線：'+destination.place_name:'要去哪裡？');}
+    const kind=turnKind(step);icon(kind);write($('turnDistance'),distanceText(step.distance,km));write($('turnText'),[TURN_WORDS[kind],step.text].filter((t,i,all)=>t&&all.indexOf(t)===i).join('　'));
+  }else{icon('search');write($('turnDistance'),'');write($('turnText'),destination?(ROUTE_STATES[routeState]||'正在規劃路線：')+destination.place_name:'要去哪裡？');}
+  const next=step?.then;$('then').hidden=!next;
+  if(next){const k=turnKind(next);if($('then').dataset.kind!==k+words.lang){$('then').dataset.kind=k+words.lang;$('then').innerHTML=`<span></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[k]||ICONS.straight}"/></svg><span></span>`;$('then').firstChild.textContent=tr('接著');$('then').lastChild.textContent=tr(TURN_WORDS[k]);}}
   $('turn').dataset.idle=String(!step);body.dataset.guiding=String(!!step);
-  const trip=tripSummary(step);$('trip').hidden=!trip;
-  if(trip){write($('tripArrival'),trip.arrival);write($('tripTime'),trip.time);write($('tripDistance'),trip.distance);}
+  const trip=tripSummary(step,new Date(),km);
+  // The entries come back for some seconds, and stay on the other views
+  const beside=panel==='search'&&navView==='along',bar=!!trip&&(beside||['map','camera'].includes(panel))&&!cards.editing&&(panel!=='map'||at>menuUntil);
+  $('tripAlong').setAttribute('aria-current',String(beside));
+  $('tripBar').hidden=!bar;body.dataset.trip=String(bar);
+  if(bar){write($('tripArrival'),trip.arrival);write($('tripTime'),trip.time);$('tripWay').textContent=tr('剩餘 ')+tr(trip.distance);$('tripVoice').setAttribute('aria-pressed',String(prefs.get('voice')==='on'));}
+  if(panel==='search')navigator2()?.setMoving(driving());
+  if(at-infoAt>15000)void waitForInfo(at);
+  if(cards.editing&&car?.vEgo>.3)endEditing();
+  cards.render({info,car,trip:bar?null:trip,metric:km,tyreUnit:prefs.get('tyre'),now:new Date()},cards.editing||['map','scene','camera'].includes(panel)&&body.dataset.bare!=='true',panel,panel==='camera'&&prefs.get('livecards')!=='on'?['trip']:null);
+  // Beside us
+  const sides=sideView(car,prefs.get('blind')==='on');
+  for(const [id,side] of [['sideLeft',sides.left],['sideRight',sides.right]]){const n=$(id),show=side.lamp||side.near;n.hidden=!show;if(show){n.dataset.lamp=String(side.lamp);n.dataset.near=String(side.near);}}
+  $('editCards').disabled=car?.vEgo>.3;write($('editNote'),car?.vEgo>.3?'停妥後可以編輯':'在地圖上拖曳卡片，點一下換大小');
+  signalKeys.tick(at);
+  // A new screen is asked once how it should look, but never while the car moves
+  if(prefs.get('welcomed')==='no'&&panel==='map'&&(car?car.vEgo<.1:state.get('deviceState')?.started===false)){prefs.set('welcomed','yes');open('welcome');showChoices();}
   // Warnings of the device come first, then why the car slows down or waits
   alert=deviceAlert(state.get('selfdriveState'));
   const shown=prefs.get('alerts')==='on'?alert:null,full=shown?.level===3;
   $('alert').hidden=!full;if(full){write($('alert').firstElementChild,shown.title);write($('alert').lastElementChild,shown.detail);}
-  const text=shown&&!full?shown:intent?.lane?{level:2,title:intent.lane,detail:''}:SLOWING.test(intent?.reason||'')?{level:1,title:intent.reason,detail:''}:null;
+  const text=shown&&!full?shown:sides.text?{level:2,title:sides.text,detail:''}:intent?.lane?{level:2,title:intent.lane,detail:''}:SLOWING.test(intent?.reason||'')?{level:1,title:intent.reason,detail:''}:null;
   $('message').hidden=!text||full;
   if(text){
-    const key=text.title+'|'+text.detail;
-    if($('message').dataset.key!==key){$('message').dataset.key=key;$('message').replaceChildren(text.title);if(text.detail){const s=document.createElement('small');s.textContent=text.detail;$('message').append(s);}}
+    const key=[text.title,text.detail,words.lang].join('|');
+    if($('message').dataset.key!==key){$('message').dataset.key=key;$('message').replaceChildren(tr(text.title));if(text.detail){const s=document.createElement('small');s.textContent=text.detail;$('message').append(s);}}
     $('message').dataset.level=String(text.level);
   }
+  if(prefs.get('voice')==='on')voice.update(step,{speed:car?.vEgo,lang:words.lang,metric:km,route:route.id,quiet:(alert?.level||0)>=2});
   const status=link.status(at);$('link').dataset.state=status.state;write($('linkText'),light?.tunnel?'隧道中':map.coasting?'GPS 訊號中斷':status.text);
-  if(autoLive(at,{on:prefs.get('autolive')==='on',started:state.get('deviceState')?.started,home:panel==='map'})){open('camera');bareWhenLive=true;}
-  clips.block(Number.isFinite(car?.vEgo)&&car.vEgo>.3);
+  if(autoLive(at,{on:prefs.get('autolive')==='on',started:state.get('deviceState')?.started,home:panel==='map'||panel===prefs.get('start')&&panel==='scene'})){open('camera');bareWhenLive=true;}
+  trips.block(Number.isFinite(car?.vEgo)&&car.vEgo>.3);
   $('powerOff').disabled=!(t.parked===true);
   $('recentre').dataset.moved=String(map.moved);
   const player=audio();
-  if(player){volume=duckedVolume(volume,alert,.1);if(Math.abs(player.volume-volume)>.005)player.volume=volume;}
+  if(player){volume=duckedVolume(volume,alert||(voice.speaking?{level:1}:null),.1);if(Math.abs(player.volume-volume)>.005)player.volume=volume;}
   skins.refresh?.();
   if(at-destinationAt>8000){destinationAt=at;void refreshDestination();void vehicles.refresh();}
 }
@@ -341,7 +503,7 @@ function frame(at){
   lastFrame=at;
   const car=state.get('carState'),model=state.get('modelV2'),tracks=traffic(at),ratio=Math.min(devicePixelRatio||1,1.5);
   if(!$('mapPane').hidden){
-    const box=$('mapPane').getBoundingClientRect(),u=layout.unit,wide=layout.mode==='wide',beside=panel==='scene',corner=panel==='camera',sheet=!$('sheet').hidden;
+    const box=$('mapPane').getBoundingClientRect(),u=layout.unit,wide=layout.mode==='wide',beside=panel==='scene',corner=panel==='camera',sheet=!$('sheet').hidden&&panel!=='search';
     const place=corner?{x:.5,y:.72}:{x:beside?.5:sheet&&wide?(panel==='music'?.36:.87):wide?.56:.5,y:beside?.72:wide?.66:.62};
     const lead=state.get('radarState')?.leadOne;
     const ready=map.render(at,{width:box.width,height:box.height,ratio,tracks,model,night,speed:car?.vEgo||0,lead:lead?.status&&lead.radar?'radar:'+lead.radarTrackId:null,brake:car?.brakeLights===true,place,
@@ -358,15 +520,18 @@ function frame(at){
 }
 
 function resume(){if(!paused&&lastFrame)return;paused=false;link.resume();routeNext=0;if(panel==='camera')selectCamera(camera);if(panel==='settings'&&tab==='device')deviceFrames.start('device');lastFrame=1;requestAnimationFrame(frame);}
-function pause(){paused=true;link.pause();intentFeed.clear();cameraFrames.stop();live.stop();deviceFrames.stop();}
+function pause(){paused=true;link.pause();voice.stop();intentFeed.clear();cameraFrames.stop();live.stop();deviceFrames.stop();}
 document.addEventListener('visibilitychange',()=>{if(document.hidden)pause();else{paused=true;resume();}});
 addEventListener('pagehide',event=>{pause();if(!event.persisted){closeScene();map.dispose();media?.dispose();}});
 addEventListener('pageshow',event=>{if(event.persisted){paused=true;resume();}});
 // What the Android app expects of this page
 window.CarrotCockpit={layoutVersion:23,pause,resume(){paused=true;resume();},back(){
-  if(panel==='search'&&navKeys?.back())return true;
+  if(panel==='search'){if(navigator2()?.back())return true;open(guideFrom);return true;}
   if(body.dataset.bare==='true'){bare(false);return true;}
+  if(cards.editing){edit(false);return true;}
   if(panel!=='map'){open('map');return true;}
   return false;
 }};
-applyLayout();open('map');void refreshDestination();resume();
+applyChoices();open('map');void refreshDestination();void drivers.refresh();
+if(prefs.get('start')!=='map')open(prefs.get('start'));
+resume();

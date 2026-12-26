@@ -6,14 +6,21 @@
       "kind": "bundle",
       "source": "src/entries/cockpit.js",
       "path": "js/generated/cockpit.js",
-      "hash": "3b1e851f3d302b1bb573ba01cceb4b63ee0958e3dea00dc924bcbd3dd47a8db3"
+      "hash": "353ef763f48ab1c801618418fb81f61ed695bf8ac9730be7748f27afbefa91d4"
     },
     {
       "id": "app.cab",
       "kind": "bundle",
       "source": "src/entries/cab.js",
       "path": "js/generated/cab.js",
-      "hash": "fdfa4ec8941641237598ba672b96bb0df99dcfe5ad5b5b09b1bf045ded6434bf"
+      "hash": "e58fbe043a3d4bc3b0443e8a3e1ef28682d5cdd677817346ef64a77a33b97f08"
+    },
+    {
+      "id": "app.navigator",
+      "kind": "bundle",
+      "source": "src/entries/navigator.js",
+      "path": "js/generated/navigator.js",
+      "hash": "5bb900ce550598fa4a533276cc76a1a5925c6c429c27a98b5fb2e4a38b9f2d7c"
     },
     {
       "id": "navigation.offline",
@@ -55,7 +62,7 @@
       "kind": "bundle",
       "source": "src/entries/drive.js",
       "path": "js/generated/drive.js",
-      "hash": "ed5fbd2d5a76998dcb7e0e4887ffa3fe7f5ae318240a3145658c30172ef3ac72"
+      "hash": "f244cbf32cc406a6e31d4e160d6b99e319107f218c92c13ea6b447ca058b40b8"
     },
     {
       "id": "replay.runtime",
@@ -76,7 +83,7 @@
       "kind": "bundle",
       "source": "src/entries/tools.js",
       "path": "js/generated/tools.js",
-      "hash": "a18128074a0074f15ff64ee5e614fa50dbcd0b9522bcbc7072a0c68f30bba606"
+      "hash": "b35391cfb161d13fe4f3c3eb0025631070769c94f7ab4a646d7cce982e947527"
     },
     {
       "id": "logs.runtime",
@@ -153,7 +160,7 @@
       "kind": "bundle",
       "source": "src/entries/settings.css",
       "path": "css/generated/settings.css",
-      "hash": "6b55fe6efaee1a6c0721d5b1d447194224622a78269a9fd41d60b965e80bec03"
+      "hash": "b33979d1276934c7147036bc01fef903a121d527d4f47f24f4638d5177b607ff"
     },
     {
       "id": "tools.styles",

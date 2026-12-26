@@ -1,34 +1,27 @@
-"""Search and destination page, and the shared nav-model preview. Places come from the device first, then from Mapbox."""
+"""Search and destination page, and the shared nav-model preview. Places and routes come from OpenStreetMap data on the device."""
 import asyncio
+import contextlib
 import json
 import math
-from dataclasses import dataclass, field
 from pathlib import Path
 import time
 import unicodedata
 
-import aiohttp
 from aiohttp import web
 
 from openpilot.common.params import Params
+from .navigation_plan import SAVED
 from ..config import WEB_DIR, CARROT_NAVIGATION_FAVORITES_PATH
 from ..services.navigation_favorites import FavoritesFull, NavigationFavorites, google_reference, query_reference
 from ..services.static_assets import fingerprint_static_asset
 from ..services.params import get_param_value, set_param_value
+from openpilot.selfdrive.navd.offline_route import MAX_STOPS, STATE_PATH as ROUTE_STATE, STYLES, network
 from openpilot.selfdrive.navigation import places
 from openpilot.selfdrive.navigation.preview import PREVIEW_PATH, VIEW_PATH, WEB_DEMAND_PATH, preview_fresh, preview_reason
 
-MAX_RESPONSE = 1024 * 1024
 OFFLINE_TIMEOUT = 5.
 
 
-@dataclass
-class SearchState:
-  lock: asyncio.Lock = field(default_factory=asyncio.Lock)
-  next_request: float = 0.
-
-
-SEARCH_STATE = web.AppKey('navigation_search', SearchState)
 FAVORITES = web.AppKey('navigation_favorites', NavigationFavorites)
 
 
@@ -41,9 +34,18 @@ def destination(value):
   return {'latitude': lat, 'longitude': lon, 'place_name': str(value.get('place_name', 'Destination'))[:256]}
 
 
+def plan_of(value):
+  """The way and the stops that belong to a destination."""
+  stops = value.get('stops') or []
+  if not isinstance(stops, list) or len(stops) > MAX_STOPS:
+    raise ValueError('invalid stops')
+  return {'route': value.get('route') if value.get('route') in STYLES else 'fast', 'stops': [destination(s) for s in stops]}
+
+
 async def page(request):
-  html = Path(WEB_DIR, 'navigation.html').read_text(encoding='utf-8')
-  for asset in ('/css/navigation-guidance.css', '/js/generated/offline-map.js', '/js/pages/navigation_zh_tw.js', '/js/pages/navigation_osm.js', '/js/pages/navigation_map.js'):
+  # The classic cockpit keeps its page
+  html = Path(WEB_DIR, 'navigation.html' if request.query.get('classic') == '1' else 'navigator.html').read_text(encoding='utf-8')
+  for asset in ('/css/navigator.css', '/js/generated/navigator.js', '/css/navigation-guidance.css', '/js/generated/offline-map.js', '/js/pages/navigation_zh_tw.js', '/js/pages/navigation_osm.js', '/js/pages/navigation_map.js'):
     fingerprint = fingerprint_static_asset(WEB_DIR, asset)
     if fingerprint:
       html = html.replace(f'"{asset}"', f'"{asset}?v={fingerprint}"')
@@ -52,7 +54,7 @@ async def page(request):
 
 async def map_config(_request):
   return web.json_response({'provider': 'openstreetmap', 'basemaps': ['openstreetmap'],
-                            'search': 'offline' if places.installed() else 'mapbox', 'routing': 'mapbox', 'model': 'mapsd',
+                            'search': 'offline', 'routing': 'offline', 'model': 'mapsd',
                             'osm_tile_url': 'https://tile.openstreetmap.org/{z}/{x}/{y}.png'},
                            headers={'Cache-Control': 'no-store'})
 
@@ -101,85 +103,56 @@ async def search(request):
   country, language = request.query.get('country', ''), request.query.get('language', '')
   if country not in ('', 'tw') or language not in ('', 'en', 'ko', 'zh', 'zh-Hant'):
     return web.json_response({'error': 'Invalid search region or language.'}, status=400)
-  token, found = str(get_param_value('MapboxPublicKey', '') or '').strip(), []
   path = places.installed()
-  if path:
-    try:
-      found = await asyncio.wait_for(asyncio.to_thread(offline_search, path, query), OFFLINE_TIMEOUT)
-    except (places.sqlite3.Error, places.zlib.error, places.struct.error, OSError, ValueError, TimeoutError):
-      path = None  # unusable or of another version
-  # A house number the map does not have is worth asking for. Everything else stays on the device.
-  if path and (not token or found and any(place['accuracy'] != 'approximate' for place in found)):
-    return web.json_response({'results': found, 'source': 'offline'}, headers={'Cache-Control': 'no-store'})
-  response = await mapbox_search(request, token, query, country, language)
-  if found and response.status != 200:
-    return web.json_response({'results': found, 'source': 'offline'}, headers={'Cache-Control': 'no-store'})
-  return response
+  if path is None:
+    return web.json_response({'error': 'Download the navigation data first.', 'code': 'no_data'}, status=409)
+  try:
+    found = await asyncio.wait_for(asyncio.to_thread(offline_search, path, query), OFFLINE_TIMEOUT)
+  except TimeoutError:
+    return web.json_response({'error': 'Search took too long. Try again.'}, status=503)
+  except (places.sqlite3.Error, places.zlib.error, places.struct.error, OSError, ValueError):
+    return web.json_response({'error': 'The navigation data is damaged. Download it again.', 'code': 'no_data'}, status=409)
+  return web.json_response({'results': found, 'source': 'offline'}, headers={'Cache-Control': 'no-store'})
 
 
-async def mapbox_search(request, token, query, country, language):
-  if not token:
-    return web.json_response({'error': 'Set the Mapbox Public key in Settings → Network.'}, status=409)
-  state = request.app[SEARCH_STATE]
-  if state.lock.locked() or time.monotonic() < state.next_request:
-    return web.json_response({'error': 'Please wait before searching again.'}, status=429)
-  async with state.lock:
-    state.next_request = time.monotonic() + 1.
-    try:
-      params = {'q': query, 'access_token': token, 'limit': '5', 'autocomplete': 'false', 'permanent': 'false'}
-      if country:
-        params['country'] = country
-      if language:
-        params['language'] = language
-      async with request.app['http'].get('https://api.mapbox.com/search/geocode/v6/forward', params=params,
-                                         timeout=aiohttp.ClientTimeout(total=8)) as response:
-        if response.status != 200:
-          return web.json_response({'error': f'Mapbox search failed (HTTP {response.status}).'}, status=502)
-        body = bytearray()
-        async for chunk in response.content.iter_chunked(65536):
-          body.extend(chunk)
-          if len(body) > MAX_RESPONSE:
-            raise ValueError('oversized response')
-        results = []
-        for feature in json.loads(body).get('features', [])[:5]:
-          lon, lat = feature['geometry']['coordinates'][:2]
-          properties = feature.get('properties', {})
-          metadata = {'feature_type': str(properties.get('feature_type', ''))[:32],
-                      'accuracy': str((properties.get('coordinates') or {}).get('accuracy', ''))[:32],
-                      'match_confidence': str((properties.get('match_code') or {}).get('confidence', ''))[:32]}
-          results.append(dict(destination({'latitude': lat, 'longitude': lon,
-                                           'place_name': properties.get('full_address') or properties.get('name') or query}),
-                              permanent=False, **metadata))
-        return web.json_response({'results': results, 'source': 'mapbox'}, headers={'Cache-Control': 'no-store'})
-    except (aiohttp.ClientError, TimeoutError, ValueError, KeyError, TypeError, IndexError, AttributeError):
-      return web.json_response({'error': 'Mapbox search is unavailable.'}, status=502)
+def route_state():
+  """What navd says about the route: idle, searching, ready, no_route, no_data or arrived."""
+  try:
+    return str(json.loads(ROUTE_STATE.read_text(encoding='utf-8'))['state'])[:16]
+  except (OSError, ValueError, KeyError, TypeError):
+    return 'idle'
 
 
 async def get_destination(request):
   try:
     value = Params('/dev/shm/params').get('NavDestinationTemporary') or get_param_value('NavDestination', '')
-    current = destination(json.loads(value)) if value else None
+    saved = json.loads(value) if value else None
+    current = {**destination(saved), **plan_of(saved)} if saved else None
   except (ValueError, KeyError, TypeError, OverflowError):
     current = None
   return web.json_response({'destination': current, 'map_ready': preview_fresh() and preview_reason() == 'ready',
-                            'key_configured': bool(get_param_value('MapboxPublicKey', ''))},
+                            'route_state': route_state(), 'data': {'search': places.installed() is not None, 'routes': network() is not None}},
                            headers={'Cache-Control': 'no-store'})
 
 
 async def set_destination(request):
   try:
-    value = destination(await request.json())
+    body = await request.json()
+    value = {**destination(body), **plan_of(body)}
   except (ValueError, KeyError, TypeError, OverflowError):
     return web.json_response({'error': 'Invalid destination.'}, status=400)
   activate_destination(value)
+  with contextlib.suppress(OSError):  # the list of recent places is no reason not to go
+    if body.get('remember', True):
+      request.app[SAVED].visited(destination(body))
   return web.json_response({'destination': value}, headers={'Cache-Control': 'no-store'})
 
 
 def activate_destination(value):
-  # Keep the active destination in RAM. Manager clears it when the drive ends.
-  set_param_value('NavDestination', '')
+  # Kept over a stop: the guidance goes on when the car is started again. navd drops it at the destination or after twelve hours.
+  set_param_value('NavDestination', json.dumps({**value, 'time': int(time.time())}, ensure_ascii=False))  # noqa: TID251 - compared after a restart
   set_param_value('NavDestinationWaypoints', '')
-  Params('/dev/shm/params').put('NavDestinationTemporary', json.dumps(value, ensure_ascii=False))
+  Params('/dev/shm/params').remove('NavDestinationTemporary')
 
 
 async def favorites(request):
@@ -260,10 +233,11 @@ async def preview(request):
 
 
 def register(app):
-  from . import offline_basemap, parking
+  from . import navigation_data, navigation_plan, offline_basemap, parking
   offline_basemap.register(app)
+  navigation_data.register(app)
   parking.register(app)
-  app[SEARCH_STATE] = SearchState()
+  navigation_plan.register(app, destination, position)
   app[FAVORITES] = NavigationFavorites(CARROT_NAVIGATION_FAVORITES_PATH)
   app.router.add_get('/navigation', page)
   app.router.add_get('/api/navigation/config', map_config)

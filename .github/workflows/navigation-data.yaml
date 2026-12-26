@@ -1,0 +1,42 @@
+name: Navigation data
+# Roads and addresses of Taiwan from OpenStreetMap, for searching and routing on the device without a network or a key.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 19 3 * *'
+  push:
+    branches: [carrot-wip]
+    paths: ['tools/osm_navigation/**', '.github/workflows/navigation-data.yaml']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: navigation-data
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install pyvalhalla==3.9.3 osmium==4.4.0 zstandard==0.23.0
+      - name: Download the map
+        run: curl -fL --retry 5 --retry-delay 20 -A 'CarrotPilot-navigation-data' -o taiwan.osm.pbf https://download.geofabrik.de/asia/taiwan-latest.osm.pbf
+      - name: Build
+        run: |
+          built=$(python -c "import osmium; h=osmium.io.Reader('taiwan.osm.pbf').header(); print((h.get('osmosis_replication_timestamp') or '')[:10])")
+          python -m tools.osm_navigation.build_package taiwan.osm.pbf out --built "${built:-$(date -u +%F)}"
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view navigation-data >/dev/null 2>&1 || gh release create navigation-data --prerelease --target "$GITHUB_SHA" --title 'Navigation data' \
+            --notes 'Taiwan roads and addresses for the offline navigation. Data © OpenStreetMap contributors, ODbL. https://www.openstreetmap.org/copyright'
+          # The list comes last: it names the files with their checksums
+          gh release upload navigation-data out/*.zst --clobber
+          gh release upload navigation-data out/navigation-taiwan.json --clobber

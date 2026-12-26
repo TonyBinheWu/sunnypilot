@@ -48,7 +48,7 @@ def _man():
   return man
 
 
-def test_7714_overrides_mapbox_and_tombstone_does_not_mix_sources():
+def test_7714_overrides_our_route_and_tombstone_does_not_mix_sources():
   man = _man()
   man.send_routes([{'latitude': 36., 'longitude': 126.}], from_navd=True)
   man._select_navigation_route(_control())
@@ -64,18 +64,18 @@ def test_7714_overrides_mapbox_and_tombstone_does_not_mix_sources():
 
 def test_legacy_route_does_not_overwrite_saved_destination_and_clears():
   man = _man()
-  man.params.values['NavDestination'] = 'saved mapbox destination'
+  man.params.values['NavDestination'] = 'saved destination'
   man.handle_route([{'x': 126.9, 'y': 37.4}, {'x': 127., 'y': 37.5}])
   man.external_active = True
   man._select_navigation_route(None)
   assert man.navi_points == [(126.9, 37.4), (127., 37.5)]
-  assert man.params.values['NavDestination'] == 'saved mapbox destination'
+  assert man.params.values['NavDestination'] == 'saved destination'
   man.handle_route([])
   man._select_navigation_route(None)
   assert man.sent_routes[-1] == []
 
 
-def test_late_mapbox_route_does_not_replace_external_route():
+def test_late_own_route_does_not_replace_external_route():
   man = _man()
   man._select_navigation_route(_control())
   man.send_routes([{'latitude': 36., 'longitude': 126.}], from_navd=True)

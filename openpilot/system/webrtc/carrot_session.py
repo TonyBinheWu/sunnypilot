@@ -15,6 +15,7 @@ _STREAM_IDENTIFIER_PATTERN = re.compile(r"[^a-zA-Z0-9._:-]+")
 CARROT_STREAM_NEGOTIATION_TIMEOUT_SEC = 12.0
 CARROT_STREAM_DISCONNECTED_GRACE_SEC = 3.0
 CARROT_STREAM_PRUNE_INTERVAL_SEC = 1.0
+MAX_VIEWERS = 3
 
 
 def normalize_stream_identifier(value: Any) -> str:
@@ -120,6 +121,14 @@ class CarrotStreamSession(webrtcd.StreamSession):
 
       if cleanup_cancelled:
         raise asyncio.CancelledError
+
+
+def allowed_viewers() -> int:
+  """The picture is encoded once for all, but every viewer costs its own packets. One unless the driver allows more."""
+  try:
+    return max(1, min(MAX_VIEWERS, int(webrtcd._carrot_vision_params.get_int("CarrotVisionViewers"))))
+  except Exception:
+    return 1
 
 
 def sync_camera_request(stream_dict):
@@ -282,6 +291,8 @@ async def get_stream(request: web.Request):
                         body.tab_id or "-", body.attempt_id or "-", body.takeover,
                         [getattr(old, "identifier", "?") for old in old_sessions])
 
+    # With room for one more nobody has to leave. A takeover replaces the oldest viewers that are too many.
+    foreign_sessions = foreign_sessions[:max(0, len(foreign_sessions) + 1 - allowed_viewers())]
     if road_requested and foreign_sessions and not body.takeover:
       webrtcd.webrtcd_log("warning", "Carrot Vision stream rejected busy owner=%s requester=%s",
                           [getattr(session, "identifier", "?") for session in foreign_sessions], client_key)

@@ -64,9 +64,10 @@ async function page(responses, language = "en", handleApi = null, search = "") {
     document: { documentElement: {}, hidden: false, getElementById: element, createElement: makeElement },
     localStorage: { getItem: () => language }, navigator: {}, location: {search}, URLSearchParams,
     URL: { createObjectURL: () => `blob:${++blobs}`, revokeObjectURL: (url) => revoked.push(url) },
-    setTimeout: (callback) => timers.push(callback),
+    setTimeout: (callback) => timers.push(callback), clearTimeout() {},
     fetch: async (url, options) => {
-      if (url.endsWith('/config')) return {ok:true,json:async()=>({provider:'mapbox',google_key:''})};
+      if (url.endsWith('/navigation/data')) return {ok:true,json:async()=>({ready:true,stage:'idle'})};
+      if (url.endsWith('/config')) return {ok:true,json:async()=>({provider:'openstreetmap'})};
       if (handleApi && !url.endsWith('map.png')) {
         const result = await handleApi(url, options || {});
         return {ok: !result.error, json: async () => result};
@@ -103,12 +104,11 @@ test('approximate single address and multiple addresses still require a location
     p.element('query').value='待確認地址';await p.element('form').trigger('submit');assert.equal(writes,0);assert.equal(p.element('results').children.length,results.length);
   }
 });
-test("keys without a route show destination instructions instead of a black image", async () => {
+test("no route shows destination instructions instead of a black image", async () => {
   const p = await page([{ status: 200, reason: "route" }]);
   assert.equal(p.element("map").hidden, true);
   assert.equal(p.element("mapStatus").hidden, false);
   assert.match(p.element("mapStatus").textContent, /select a destination below/);
-  assert.match(p.element("mapStatus").textContent, /Saving keys alone/);
   assert.equal(p.blobs(), 0);
 });
 

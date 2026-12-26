@@ -3,6 +3,7 @@
 street    one row for every street, lane and alley of a district with its house numbers as a compressed list
 place     shops, stations, sights and other named places; key holds every spelling
 crossing  where two named roads meet
+stop      where one stops on the way: charging, parking, convenience shops, rest areas and fuel, also those without a name
 """
 import math
 import os
@@ -14,7 +15,8 @@ import unicodedata
 import zlib
 
 ROOT = Path(os.environ.get('CARROT_ROUTING_DIR', '/data/media/0/carrot/routing'))
-VERSION = '1'
+VERSION = '2'
+CATEGORIES = ('charge', 'parking', 'shop', 'rest', 'fuel')
 NUMBER = struct.Struct('<HHhh')  # house number, second number, north and east of the middle of the street in 1e-5 degrees
 DIGITS = {c: str(i) for i, c in enumerate('〇一二三四五六七八九')}
 CITY = re.compile(r'(?:台灣省|福建省)?([^\d縣市]{2}[縣市])')
@@ -202,6 +204,69 @@ class Places:
         tier = 0. if key == text or key == longest and len(terms) > 1 else 1.2 if key.startswith(longest) else 2.4
         result.append(self.row(lat, lon, f'{name}，{area}' if area else name, 'poi', tier, rank, exact=key == text))
     return result
+
+
+  # ---- places by what they are, not by name
+
+  def nearby(self, kind, near, limit=8):
+    lat, lon = near
+    for reach in (.01, .04, .16, .64):  # degrees
+      rows = self.db.execute('SELECT name, area, lat, lon FROM stop WHERE kind = ? AND lat BETWEEN ? AND ? AND lon BETWEEN ? AND ? LIMIT 5000',
+                             (kind, lat - reach, lat + reach, lon - reach, lon + reach)).fetchall()
+      if len(rows) >= limit or reach > .5:
+        break
+    ordered = sorted((metres(lat, lon, r[2], r[3]), *r) for r in rows)
+    return [{'place_name': name, 'area': area, 'latitude': y, 'longitude': x, 'distance_m': round(away)} for away, name, area, y, x in ordered[:limit]]
+
+  def along(self, kind, route, limit=8, beside=350., reach=150_000.):
+    """Places beside the way ahead. route: [(lat, lon)] from the car on. The nearest to the route in each part of it."""
+    found, done = {}, 0.
+    pieces, piece, length = [], [route[0]], 0.
+    for a, b in zip(route, route[1:], strict=False):
+      way = metres(*a, *b)
+      piece.append(b)
+      length += way
+      if length > 4000.:
+        pieces.append((done, piece))
+        done, length, piece = done + length, 0., [b]
+      if done > reach:
+        break
+    if len(piece) > 1:
+      pieces.append((done, piece))
+    margin = beside / 100_000.
+    for begin, points in pieces:
+      lats, lons = [p[0] for p in points], [p[1] for p in points]
+      for name, area, lat, lon in self.db.execute('SELECT name, area, lat, lon FROM stop WHERE kind = ? AND lat BETWEEN ? AND ? AND lon BETWEEN ? AND ? LIMIT 400',
+                                                  (kind, min(lats) - margin, max(lats) + margin, min(lons) - margin, max(lons) + margin)):
+        ahead, away, at = beyond(points, lat, lon)
+        if away <= beside and begin + ahead > 200. and away < found.get((lat, lon), {}).get('away_m', math.inf):
+          found[lat, lon] = {'place_name': name, 'area': area, 'latitude': lat, 'longitude': lon, 'ahead_m': round(begin + ahead), 'away_m': round(away), 'at': at}
+    rows = sorted(found.values(), key=lambda r: r['ahead_m'])
+    if len(rows) <= limit:
+      return rows
+    # The next ones, and then one in each part of the rest
+    first, rest = rows[:limit // 2], rows[limit // 2:]
+    low, high, parts = rest[0]['ahead_m'], rest[-1]['ahead_m'] + 1, {}
+    for row in rest:
+      part = int((row['ahead_m'] - low) / (high - low) * (limit - len(first)))
+      if part not in parts or row['away_m'] < parts[part]['away_m']:
+        parts[part] = row
+    return first + [parts[p] for p in sorted(parts)]
+
+
+def beyond(points, lat, lon):
+  """(metres along the line, metres beside it, index of the point after it) of the nearest place on a line."""
+  east, done, best = math.cos(math.radians(lat)), 0., (0., math.inf, 1)
+  for i, (a, b) in enumerate(zip(points, points[1:], strict=False), 1):
+    n, e = b[0] - a[0], (b[1] - a[1]) * east
+    size = n * n + e * e
+    t = min(1., max(0., ((lat - a[0]) * n + (lon - a[1]) * east * e) / size)) if size else 0.
+    way = math.sqrt(size) * 111195
+    away = math.hypot(lat - a[0] - t * n, (lon - a[1]) * east - t * e) * 111195
+    if away < best[1]:
+      best = (done + t * way, away, i)
+    done += way
+  return best
 
 
 def installed(root=ROOT):

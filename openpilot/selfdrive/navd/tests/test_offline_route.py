@@ -29,7 +29,7 @@ class Actor:
                                  {'speed_limit': 255, 'begin_shape_index': 1, 'end_shape_index': 2}, {'begin_shape_index': 2, 'end_shape_index': 3}]})
 
 
-def test_answer_matches_what_navd_reads_from_mapbox():
+def test_answer_has_what_navd_reads():
   actor = Actor()
   leg = r.compute(actor, [[121.5, 25.0], [121.502, 25.0], [121.502, 25.001]], 359.6, 'zh-CHT')['routes'][0]['legs'][0]
   assert leg['annotation']['maxspeed'] == [{'speed': 50, 'unit': 'km/h'}, {'unknown': True}, {'unknown': True}]

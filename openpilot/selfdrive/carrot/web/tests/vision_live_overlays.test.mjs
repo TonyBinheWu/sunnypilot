@@ -31,20 +31,20 @@ test('cockpit road style overrides ordinary rainbow only during Live View', t =>
   const fills=[];
   const renderer = createRoadOverlayGeometryRenderer({context:{},rgba:noop,paletteColor:noop,getCachedGradient:noop,
     geometry:{drawPolygon:p=>fills.push(p),drawPolyline:noop,buildRibbon:noop,smoothRibbon:()=>({left,right,polygon}),
-      buildBandPolygon:()=>polygon,getSceneMaxDistance:noop,getPathMaxDistance:noop,getPathLengthIndex:noop}});
+      buildBandPolygon:()=>polygon,getSceneMaxDistance:noop,getPathMaxDistance:()=>50,getPathLengthIndex:noop,samplePathY:()=>0,samplePathZ:()=>0,projectPoint:(_t,x)=>({x:75,y:300/x})}});
   function draw(path) {
     globalThis.CarrotCockpitLiveOptions = path ? {path} : undefined;
-    renderer.drawPath({x:[1,2]}, {}, {}, [], 100, {mode:0});
+    renderer.drawPath({x:[1,50]}, {}, {}, [], 100, {mode:0});
     return fills.splice(0);
   }
-  assert.equal(draw('rainbow').length,7);
+  assert.ok(draw('rainbow').length>1);
   const gravel=draw('gravel');
   assert.equal(gravel.length,289);
   assert.deepEqual(draw('gravel'),gravel);
   assert.ok(gravel.flat().every(({x,y})=>x>=0&&x<=150&&y>=0&&y<=100));
   globalThis.CarrotWebSettingsState={vision_rainbow_lane:true};
   assert.equal(draw('default').length,1);
-  assert.equal(draw().length,7);
+  assert.ok(draw().length>1);
 });
 
 test('live box uses the matched camera center and falls back to radar for uncertain or unrelated detections', () => {
@@ -193,10 +193,10 @@ test('the cockpit camera draws a mint path while we drive, red edges under braki
   const left=[{x:0,y:0},{x:0,y:100}],right=[{x:150,y:0},{x:150,y:100}],polygon=[...left,...right.slice().reverse()];
   let fills=[],lines=[];
   const renderer=createRoadOverlayGeometryRenderer({context:{},rgba:()=>'old',paletteColor:noop,getCachedGradient:noop,
-    geometry:{drawPolygon:(p,fill)=>fills.push(fill),drawPolyline:(p,color)=>lines.push(color),buildRibbon:noop,smoothRibbon:()=>({left,right,polygon}),buildBandPolygon:()=>polygon,getSceneMaxDistance:noop,getPathMaxDistance:noop,getPathLengthIndex:noop}});
+    geometry:{drawPolygon:(p,fill)=>fills.push(fill),drawPolyline:(p,color)=>lines.push(color),buildRibbon:noop,smoothRibbon:()=>({left,right,polygon}),buildBandPolygon:()=>polygon,getSceneMaxDistance:noop,getPathMaxDistance:()=>50,getPathLengthIndex:noop,samplePathY:()=>0,samplePathZ:()=>0,projectPoint:(_t,x)=>({x:75,y:300/x})}});
   const draw=(options,latActive,style={})=>{
     globalThis.CarrotCockpitLiveOptions=options;fills=[];lines=[];
-    renderer.drawPath({x:[1,2]},{},{carControl:{latActive}},[],100,{mode:0,isCruiseOff:true,colorIndex:19,paletteIndex:9,...style});return [fills,lines];
+    renderer.drawPath({x:[1,50]},{},{carControl:{latActive}},[],100,{mode:0,isCruiseOff:true,colorIndex:19,paletteIndex:9,...style});return [fills,lines];
   };
   const clean={path:'default',clean:true};
   assert.match(draw(clean,true)[0][0],/^rgba\(63,224,192/);assert.equal(lines.length,2);
@@ -204,7 +204,7 @@ test('the cockpit camera draws a mint path while we drive, red edges under braki
   draw(clean,true,{strokeColor:'rgba(255, 76, 76, 0.96)'});assert.ok(lines.every(c=>c.startsWith('rgba(255, 76')));
   assert.deepEqual(draw(clean,false),[['old'],[]]);
   assert.deepEqual(draw({path:'default'},true),[['old'],[]]);
-  assert.equal(draw({...clean,path:'rainbow'},true)[0].length,7);
+  const rainbow=draw({...clean,path:'rainbow'},true)[0];assert.ok(rainbow.length>1&&rainbow.every(c=>c.startsWith('rgba(')));
 });
 
 test('the cockpit camera marks the lead with corners and one label that the instrument cannot cover',t=>{

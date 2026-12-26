@@ -64,9 +64,10 @@ export function editNavText(value,start,end,text,max,action='insert'){
   return result.length<=max?{value:result,cursor:start+text.length}:null;
 }
 
-export function installNavKeyboard(doc){
+/** host: where the keys go on the new page. It has no favourites form and tells itself when keys are shown. */
+export function installNavKeyboard(doc,{host=null,changed=()=>{}}={}){
   const get=id=>doc.getElementById(id);
-  const query=get('query'),sheet=get('ccRoutes')?.parentElement;
+  const query=get('query'),sheet=host||get('ccRoutes')?.parentElement;
   if(!sheet||!query)return null;
   const win=doc.defaultView;
   const name=get('favoriteName'),address=get('favoriteQuery'),editor=get('favoriteForm');
@@ -87,7 +88,7 @@ export function installNavKeyboard(doc){
   const quick=node('div','nav-quick');
   for(const word of ['停車場','加油站','充電站','便利商店','車站','醫院'])quick.append(button(word,'place'));
   const browse=button('我的最愛與導航','hide',null,'nav-browse');
-  get('ccRoutes').append(quick,browse);
+  get('ccRoutes')?.append(quick,browse);
   const notice=node('details','nav-notice');
   notice.append(node('summary','','注音字表授權'),node('small','',lexicon.credits));
   get('mapConfig').append(notice);
@@ -136,13 +137,13 @@ export function installNavKeyboard(doc){
     if(field!==input){reset();mode='zh';}
     field=input;
     sheet.dataset.keypad=input===query?'search':'favorite';
-    pad.hidden=false;
+    pad.hidden=false;changed(true);
     renderGrid();
     field.focus({preventScroll:true});
     if(field!==query)field.scrollIntoView({block:'nearest'});
   }
   function hide(){
-    const previous=field;field=null;reset();pad.hidden=true;
+    const previous=field;field=null;reset();pad.hidden=true;changed(false);
     delete sheet.dataset.keypad;
     previous?.blur();
   }
@@ -212,7 +213,7 @@ export function installNavKeyboard(doc){
     el.addEventListener('pointerdown',e=>{if(e.target.closest('button'))e.preventDefault();});
     el.addEventListener('click',onKey);
   }
-  for(const input of [query,name,address]){
+  for(const input of [query,name,address].filter(Boolean)){
     input.readOnly=true;
     input.setAttribute('inputmode','none');
     input.setAttribute('autocomplete','off');
@@ -232,16 +233,16 @@ export function installNavKeyboard(doc){
       if(text){e.preventDefault();run('type',text.replace(/[\r\n]+/g,' '));}
     });
   }
-  query.placeholder='輸入地點或地址';
+  if(!host)query.placeholder='輸入地點或地址';
   query.setAttribute('aria-label','目的地');
   get('form').addEventListener('submit',e=>{
     if(field===query&&buffer&&!commit()){e.preventDefault();e.stopImmediatePropagation();return;}
     if(query.value.trim().length>=2)hide();
   },true);
-  editor.addEventListener('submit',e=>{
+  editor?.addEventListener('submit',e=>{
     if(field&&field!==query&&buffer&&!commit()){e.preventDefault();e.stopImmediatePropagation();}
   },true);
-  new win.MutationObserver(()=>{
+  if(editor)new win.MutationObserver(()=>{
     if(editor.hidden){if(field&&field!==query)hide();}
     else if(doc.body.classList.contains('search-open')&&field!==name&&field!==address)show(name);
   }).observe(editor,{attributes:true,attributeFilter:['hidden']});

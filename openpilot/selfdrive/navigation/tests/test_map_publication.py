@@ -23,7 +23,6 @@ def test_map_producer_revokes_route_on_failed_frame_then_recovers(monkeypatch, f
   monkeypatch.setattr(mapsd.os, 'sched_getaffinity', lambda _: {0}, raising=False)
   monkeypatch.setattr(mapsd.os, 'SCHED_OTHER', 0, raising=False)
   monkeypatch.setattr(mapsd.os, 'sched_param', lambda _: None, raising=False)
-  monkeypatch.delenv('MAPBOX_TOKEN', raising=False)
 
   class SM(dict):
     def update(self, _):

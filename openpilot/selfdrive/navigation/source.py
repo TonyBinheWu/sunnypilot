@@ -1,8 +1,8 @@
 """Bounded route ownership shared by the external navigation bridges.
 
 An external TBT session owns navigation even when it has no geometry. Mixing
-its instruction with a saved Mapbox route would give the model contradictory
-inputs. Mapbox geometry is retained separately for resumption after disconnect.
+its instruction with a route of our own would give the model contradictory
+inputs. Our own geometry is retained separately for resumption after disconnect.
 """
 import math
 
@@ -24,7 +24,7 @@ def coordinates(points):
 
 class RouteSource:
   def __init__(self):
-    self.mapbox = ()
+    self.own = ()
     self.legacy = ()
     self.selected = None
     self.external_was_active = False
@@ -39,7 +39,7 @@ class RouteSource:
       # A disconnected sender must provide its route again on reconnect.
       if self.external_was_active:
         self.legacy = ()
-      choice = ('mapbox', self.mapbox)
+      choice = ('own', self.own)
     self.external_was_active = external_active or v2 is not None
     if choice == self.selected:
       return None

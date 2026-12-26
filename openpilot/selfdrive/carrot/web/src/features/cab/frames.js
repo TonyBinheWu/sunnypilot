@@ -1,8 +1,8 @@
 // Still pictures of a camera or of the device's own screen, one after the other and only while they are looked at.
 const TEXTS={start:'正在取得影像…',403:'車機的鏡頭影像尚未開啟',204:'車機畫面在行駛時顯示',wait:'等待即時影像…'};
-export function createFramePoller(target,{image,notice,status=()=>{}}){
+export function createFramePoller(target,{image,notice,status=()=>{},tr=text=>text}){
   let source=null,request=null,timer=null,url=null,frameId='';
-  const say=text=>{if(notice.textContent!==text)notice.textContent=text;};
+  const say=text=>{const t=tr(text);if(notice.textContent!==t)notice.textContent=t;};
   function clear(){image.hidden=true;image.removeAttribute('src');if(url)target.URL.revokeObjectURL(url);url=null;frameId='';}
   function stop(){source=null;request?.abort();request=null;target.clearTimeout(timer);clear();say('');}
   async function next(){

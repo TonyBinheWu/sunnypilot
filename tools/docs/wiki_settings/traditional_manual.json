@@ -394,10 +394,6 @@
       "englishHash": "e1c6254ce6495de6209adacfe986650ab10b0f167d2330b1128bfe255b3faf1c",
       "manual": "<!-- CARROT:MANUAL:BEGIN MapTurnSpeedFactor -->\n<!-- CARROT:REVIEW reviewed-for=\"\" -->\n<!-- CARROT:SECTION:BEGIN BEHAVIOR -->\n### 運作方式\n\n數值越小，沿路線降低的速度越多。\n\n- **調高：** 減少導航轉彎時的減速。\n- **調低：** 增加依導航路線進行的減速。\n<!-- CARROT:SECTION:END BEHAVIOR -->\n\n<!-- CARROT:SECTION:BEGIN USAGE -->\n### 使用方式\n\n在相同彎道與路線導引條件下，每次調整一項，比較入彎前的目標及過彎速度。\n<!-- CARROT:SECTION:END USAGE -->\n\n<!-- CARROT:SECTION:BEGIN REFERENCE -->\n### 補充說明\n\n<!-- CARROT:NOTICE level=\"NOTE\" -->\n> [!NOTE]\n> 此設定僅在已連接依路線提供的轉彎資訊時生效。\n<!-- CARROT:NOTICE:END -->\n\n[相關英文操作指南](https://github.com/ajouatom/openpilot/blob/carrot-wip/docs/user/en/speed-deceleration.md)\n<!-- CARROT:SECTION:END REFERENCE -->\n<!-- CARROT:MANUAL:END MapTurnSpeedFactor -->"
     },
-    "MapboxStyle": {
-      "englishHash": "b13fe2d6bc014a27e05e6a7ce379caff353525397e0d437a28cb667c0c2a9050",
-      "manual": "<!-- CARROT:MANUAL:BEGIN MapboxStyle -->\n<!-- CARROT:REVIEW reviewed-for=\"\" -->\n<!-- CARROT:SECTION:BEGIN BEHAVIOR -->\n### 運作方式\n\n選定值會依下列方式改變行為。\n\n- `0` — 預設背景\n- `1` — 深色背景\n- `2` — 衛星地圖\n<!-- CARROT:SECTION:END BEHAVIOR -->\n\n<!-- CARROT:SECTION:BEGIN USAGE -->\n### 使用方式\n\n有網路連線時變更，並於下次連線或開啟地圖時確認。\n<!-- CARROT:SECTION:END USAGE -->\n<!-- CARROT:MANUAL:END MapboxStyle -->"
-    },
     "MaxAngleFrames": {
       "englishHash": "f98637bb01cceb22e4ccecc0c2eca160f4543a67642ed2fa37afc56bdce0af05",
       "manual": "<!-- CARROT:MANUAL:BEGIN MaxAngleFrames -->\n<!-- CARROT:REVIEW reviewed-for=\"\" -->\n<!-- CARROT:SECTION:BEGIN BEHAVIOR -->\n### 運作方式\n\n調整大轉向角時允許連續送出的轉向請求影格數。\n\n- **調高：** 允許在大轉向角度下維持轉向請求的週期數更多。\n- **調低：** 較早停止請求，以避免 EPS 故障。\n<!-- CARROT:SECTION:END BEHAVIOR -->\n\n<!-- CARROT:SECTION:BEGIN USAGE -->\n### 使用方式\n\n僅在支援車輛上，每次調整一項，並於下次行車時確認轉向或原廠 SCC 行為。\n<!-- CARROT:SECTION:END USAGE -->\n\n<!-- CARROT:SECTION:BEGIN REFERENCE -->\n### 補充說明\n\n<!-- CARROT:NOTICE level=\"CAUTION\" -->\n> [!CAUTION]\n> 與車輛控制配置不符的數值，可能改變轉向或原廠 SCC 行為。\n<!-- CARROT:NOTICE:END -->\n<!-- CARROT:SECTION:END REFERENCE -->\n<!-- CARROT:MANUAL:END MaxAngleFrames -->"

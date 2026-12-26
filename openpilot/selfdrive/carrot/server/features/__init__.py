@@ -12,7 +12,6 @@ from . import (
   egpu_model,
   environment_model,
   intro,
-  mapbox_tokens,
   navigation,
   params,
   screenrecord,
@@ -56,6 +55,8 @@ def register_all(app: web.Application) -> None:
   vehicle.register(app)
   from . import vehicle_info
   vehicle_info.register(app)
+  from . import cab
+  cab.register(app)  # after vehicle_info, which tells when the car is turned off
   from . import vehicle_settings
   vehicle_settings.register(app)
   from . import steering_settings
@@ -71,6 +72,8 @@ def register_all(app: web.Application) -> None:
   intro.register(app)
   carrot_navi.register(app)
   stream.register(app)
+  from . import road_video
+  road_video.register(app)
   support_terminal.register(app)
   ws.register(app)
   settings.register(app)
@@ -90,7 +93,6 @@ def register_all(app: web.Application) -> None:
   screenrecord.register(app)
   tools.register(app)
   xiaoge.register(app)
-  mapbox_tokens.register(app)
   navigation.register(app)
   vision_test.register(app)
   vision_diag.register(app)

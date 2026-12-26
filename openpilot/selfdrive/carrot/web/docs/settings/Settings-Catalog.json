@@ -1,6 +1,6 @@
 {
   "catalogCommit": "10126d3589ceeaeac3423a4bb5eed36a27a346d6",
-  "contentHash": "bbcd2517a9d1f1dc781ff89ea2a542d70eb02db437732baa8575b0c10eec81f6",
+  "contentHash": "1d80a1f3f99451f1112a21000cef6e0bb5b2496c12cae8f7b9918e32d6ef1778",
   "generatedAt": "2026-11-12T00:00:00Z",
   "locales": [
     "ko",
@@ -428,10 +428,6 @@
     "EN-Map-curve-assist.md": {
       "bytes": 1192,
       "hash": "97f16fe01946b5a89d3722e10485896267faffd55197f10f7d77f4f9a8e593c6"
-    },
-    "EN-MapboxStyle.md": {
-      "bytes": 1600,
-      "hash": "f4935ce8433533bff94389ce4298f3ac80ab91ac48605a1c4a6d1bd1eff33bb9"
     },
     "EN-MaxAngleFrames(89).md": {
       "bytes": 2311,
@@ -1045,10 +1041,6 @@
       "bytes": 2354,
       "hash": "98268d5d061c436e6b17e1103cff790fab75ecd8581234922781927fe0b07012"
     },
-    "KO-맵박스-스타일.md": {
-      "bytes": 1664,
-      "hash": "88c1fdd312e2d5a7e9552852b0c03d0704e67001fb06cc5676190c9ecba1d85e"
-    },
     "KO-모델-desire-자동깜박이(시험).md": {
       "bytes": 5031,
       "hash": "d20d6173ac629e8c1d8f42ac2bfa693484bb60465a0398b429f9ad245f9eb758"
@@ -1434,8 +1426,8 @@
       "hash": "cf252cd5e267e23e89b3ed9a3beb8339cca6e3f5708b9d9e9da208a15c8d423f"
     },
     "Settings-Catalog.md": {
-      "bytes": 117930,
-      "hash": "b203cda0a79bd82b90c7a2e512bdbc0441492a84e076c64e5cb9a4f4353cc652"
+      "bytes": 117471,
+      "hash": "6cadd577005f2028bc7b559124b5da98abab7b228360238678ccb5275b03838e"
     },
     "ZH-ATC-自动转向控制.md": {
       "bytes": 2106,
@@ -1500,10 +1492,6 @@
     "ZH-LFA-按钮模式(0).md": {
       "bytes": 1191,
       "hash": "040ed62edf6423c723a7483bb21f854aa8dd13e51a0a152dc1da5f1df070743e"
-    },
-    "ZH-Mapbox-样式.md": {
-      "bytes": 1102,
-      "hash": "d7d7eb45c2c12a0720fe486ef21708757e95aa3bc147d61cc97cb691947693c8"
     },
     "ZH-NNFF-扭矩控制.md": {
       "bytes": 1451,
@@ -1604,10 +1592,6 @@
     "ZH-TW-LFA-按鈕模式(0).md": {
       "bytes": 1783,
       "hash": "a874fbb3e87262516d24ebc372000e9f88e6589bf0fe797a0cf02cb4db31a8a4"
-    },
-    "ZH-TW-Mapbox-樣式.md": {
-      "bytes": 1474,
-      "hash": "5e337274d39f73be2d170f0b4d244ab6acb6b11baa40da7a85306a4912e345a4"
     },
     "ZH-TW-NNFF-扭矩控制.md": {
       "bytes": 1460,
@@ -2864,7 +2848,7 @@
   },
   "review": {
     "current": 30,
-    "needs_review": 148
+    "needs_review": 147
   },
   "schemaVersion": 1,
   "settings": {
@@ -6277,37 +6261,6 @@
       },
       "reviewStatus": "current",
       "semanticHash": "e08aa7e7e006ddb909a0060571a3f7983d6c70f1249f7f29cc42c19e87f3451a"
-    },
-    "MapboxStyle": {
-      "group": "SYS_NET",
-      "locales": {
-        "en": {
-          "anchor": "MapboxStyle",
-          "factsHash": "44db0f54c717c3cc29a8b9ab7478a19ed752e6bcfef7f6aaa52b8663008ac71f",
-          "page": "EN-MapboxStyle.md",
-          "reviewStatus": "current"
-        },
-        "ko": {
-          "anchor": "MapboxStyle",
-          "factsHash": "35e7111409b4724d83e7584e2b0e0ecc6e32d15cf5a98bb65825a6e29ada04ab",
-          "page": "KO-맵박스-스타일.md",
-          "reviewStatus": "current"
-        },
-        "zh": {
-          "anchor": "MapboxStyle",
-          "factsHash": "80908bd5680d717abfc45061dbb73ce5b78e3700182be5ba3cd1f30db100dcc5",
-          "page": "ZH-Mapbox-样式.md",
-          "reviewStatus": "needs_review"
-        },
-        "zh-tw": {
-          "anchor": "MapboxStyle",
-          "factsHash": "399297432d01c6e22098cc41a5b3377775e016ddb7ef821c02c8c7aeca8ef650",
-          "page": "ZH-TW-Mapbox-樣式.md",
-          "reviewStatus": "needs_review"
-        }
-      },
-      "reviewStatus": "needs_review",
-      "semanticHash": "4fa181aa8b1ee134ff859a4de7be4d66b9ab4e4a0dbaef9ee15a589c4024141e"
     },
     "MaxAngleFrames": {
       "group": "VEH_AUX",

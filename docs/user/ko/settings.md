@@ -519,7 +519,7 @@ Carrot Vision에는 `carrot_settings.json` 카탈로그와 별도로 **AR 표시
 | 중분류 | 파라미터 | 용도 |
 |---|---|---|
 | 녹화·전원 | `RecordRoadCam`, `MaxTimeOffroadMin` | 도로 카메라 저장과 시동 OFF 후 자동 전원 종료 시간 |
-| 네트워크·지도 | `HotspotOnBoot`, `MapboxStyle` | 부팅 시 핫스팟과 지도 배경 스타일 |
+| 네트워크·지도 | `HotspotOnBoot` | 부팅 시 핫스팟 |
 | 사운드 | `SoundLanguageSetting`, `SoundLanguageVolume`, `SoundVolumeAdjust`, `SoundVolumeAdjustEngage` | 안내음 언어와 내비게이션·일반·인게이지 볼륨 |
 | 소프트웨어 | `SoftwareMenu` | Carrot Web의 소프트웨어 메뉴 활성화 |
 
@@ -582,11 +582,11 @@ Carrot Vision에는 `carrot_settings.json` 카탈로그와 별도로 **AR 표시
 
 ### carrot-wip의 Nav 지도와 목적지
 
-Carrot Web의 **도구 → Nav Map / 내비 지도**에서 지도를 보고 목적지를 검색·선택하거나 취소합니다. **설정 → 네트워크 → Mapbox**에 Public 키를 먼저 등록하세요. Secret 키는 이 기능에 필요하지 않습니다. 목적지는 재시작 후에도 유지하며, 외부 네비가 연결되어 있으면 외부 TBT와 경로를 우선합니다. 외부 경로가 없을 때 저장된 Mapbox 경로를 섞어 쓰지 않습니다.
+Carrot Web의 **도구 → Nav Map / 내비 지도**에서 지도를 보고 목적지를 검색·선택하거나 취소합니다. 계정이나 키는 필요하지 않습니다. 목적지는 재시작 후 최대 12시간 유지되고 도착하면 끝나며, 외부 네비가 연결되어 있으면 외부 TBT와 경로를 우선합니다. 외부 경로가 없을 때 자체 경로를 섞어 쓰지 않습니다.
 
-검색 자료와 도로망이 장치(`/data/media/0/carrot/routing`)에 있으면 네트워크와 키 없이 검색과 경로 계산이 됩니다. 대만의 주소, 상점, 역, 도로, 교차로를 찾을 수 있습니다. 지도에 없는 번지는 가장 가까운 번지를 추정 위치로 표시하며, Mapbox 키가 있으면 온라인에서 찾습니다.
+검색과 경로 계산은 OpenStreetMap 자료와 Valhalla로 장치에서 실행됩니다. **내비게이션 데이터 받기**를 한 번 누르세요(약 200 MB, 대만만). 주차 중 무제한 네트워크에서는 자동으로 받습니다. 이후에는 네트워크가 필요 없고 검색어도 밖으로 나가지 않습니다. 실시간 교통 정보는 없습니다. 대만의 주소, 상점, 역, 도로, 교차로를 찾을 수 있습니다. 지도에 없는 번지는 가장 가까운 번지를 추정 위치로 표시합니다.
 
-지도는 onroad에서 위치와 안내가 유효할 때 생성됩니다. USB 화면은 `ClusterHudScreenMode=7`로 주행 화면 오른쪽에 같은 이미지를 표시합니다. N16 Nav는 eGPU와 Jetson 모두에서 내비 경로 입력을 사용합니다. Flip Flop, Light speed, Light speed 2는 NOO를 지원하지 않으며 내부 CD210과 운전자 감시 모델은 별도로 유지됩니다. Mapbox 검색·경로·타일은 네트워크와 사용 가능한 계정/키가 필요하며, 저장 가능한 검색 결과를 요청하므로 Permanent Geocoding 권한이 필요합니다. [설계·검증 범위](../../nav_model_integration_20261012.md)를 참고하세요.
+지도는 onroad에서 위치와 안내가 유효할 때 생성됩니다. USB 화면은 `ClusterHudScreenMode=7`로 주행 화면 오른쪽에 같은 이미지를 표시합니다. N16 Nav는 eGPU와 Jetson 모두에서 내비 경로 입력을 사용합니다. Flip Flop, Light speed, Light speed 2는 NOO를 지원하지 않으며 내부 CD210과 운전자 감시 모델은 별도로 유지됩니다. 출발 전에 세 경로(가장 빠름, 고속도로 제외, 최단 거리)를 비교하고 경유지를 5곳까지 추가할 수 있습니다. 주행 중에는 경로 주변 장소와 추가 시간을 보여 주며 입력은 할 수 없습니다. 조종석의 실시간 화면은 회전 가까이에서 도로 위에 화살표를 그리며, 지도와 GPS에 따른 참고용입니다. [설계·검증 범위](../../nav_model_integration_20261012.md)를 참고하세요.
 # 앞차 브레이크등 관찰 (시험)
 
 > 86e498fa3 버전으로 복원된 eGPU 설정에는 Chestnut 12 V 정격 입력 창이 없습니다. 펌웨어 검사에서는 custom ed4e39b7-CLEAN만 허용합니다.

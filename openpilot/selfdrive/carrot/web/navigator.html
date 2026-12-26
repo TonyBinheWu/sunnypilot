@@ -1,0 +1,19 @@
+<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>導航</title>
+<link rel="stylesheet" href="/js/vendor/leaflet/leaflet.css"><link rel="stylesheet" href="/css/navigator.css">
+<script src="/js/vendor/leaflet/leaflet.js" defer></script><script src="/js/pages/navigation_zh_tw.js" defer></script><script src="/js/generated/offline-map.js" defer></script><script src="/js/generated/navigator.js" defer></script></head>
+<body class="search-open" data-view="pick"><div id="navigator">
+<section id="driveMap" aria-label="導航地圖" hidden></section>
+<section id="planMap" aria-label="地圖"></section>
+<div id="drive" hidden><button type="button" id="turn" aria-label="下一個轉彎"><svg viewBox="0 0 24 24" aria-hidden="true" id="turnIcon"></svg><span><b id="turnDistance"></b><span id="turnText"></span></span></button><p id="then" hidden></p></div>
+<p id="mapNotice" role="status"></p>
+<section id="panel" aria-label="導航">
+<header id="head" hidden><button type="button" id="back" aria-label="返回"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 5-7 7 7 7"/></svg></button><span><h1 id="title"></h1><small id="subtitle"></small></span><button type="button" id="star" aria-label="加入最愛" aria-pressed="false" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 4 2.500 5.200 5.700.8-4.100 4 1 5.700-5.100-2.700-5.100 2.700 1-5.700-4.100-4 5.700-.8z"/></svg></button></header>
+<form id="form" role="search"><button type="button" id="formBack" aria-label="返回" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 5-7 7 7 7"/></svg></button><svg id="searchIcon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input id="query" type="search" maxlength="200" autocomplete="off" enterkeyhint="search" placeholder="搜尋地址、店名"><button type="button" id="clearQuery" aria-label="清除" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button><button type="submit" id="search" hidden>搜尋</button></form>
+<div id="dataCard" hidden><p id="dataText" role="status"></p><button type="button" id="dataButton">下載導航資料</button></div>
+<p id="status" role="status" hidden></p>
+<div id="content"></div>
+<details id="mapConfig" hidden><summary>地圖資料</summary><div><label for="offlineCountry" id="offlineCountryLabel">離線地圖國家</label><select id="offlineCountry"></select><button type="button" id="downloadOfflineMap">下載離線地圖</button><p id="offlineMapStatus" role="status"></p><p id="attribution"></p></div></details>
+<footer id="foot" hidden><p id="footNote"></p><button type="button" id="go">開始導航</button></footer>
+</section>
+<section id="bar" aria-label="行程" hidden><span><b id="arrival"></b><small>抵達</small></span><span><b id="left"></b><small id="leftWay"></small></span><nav><button type="button" id="barAll">全覽</button><button type="button" id="barVoice" aria-pressed="false">語音</button><button type="button" id="barAlong">沿途</button><button type="button" id="barEnd">結束</button></nav></section>
+</div></body></html>

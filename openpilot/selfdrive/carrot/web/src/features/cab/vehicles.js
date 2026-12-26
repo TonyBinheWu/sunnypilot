@@ -12,9 +12,9 @@ export function vehicleView(value){
     note:!rows.length&&!save?'先發動一次讓車機認出車輛，在 P 檔就能儲存':!manage?'排入 P 檔並解除輔助駕駛後才能變更':!parked&&rows.some(r=>!r.active)?'P 檔可以新增、改名和刪除，套用另一輛車需要熄火':value.auto?'發動時認出車輛，會自動套用它的設定':'自動切換已關閉'};
 }
 
-export function createVehicles(document,{button,panel,json,post}){
+export function createVehicles(document,{button,panel,json,post,tr=text=>text}){
   let value,shown='',busy=false,naming=null,removing=null,problem='';
-  const make=(tag,props={},...children)=>{const n=document.createElement(tag);Object.assign(n,props);n.append(...children);return n;};
+  const make=(tag,props={},...children)=>{const n=document.createElement(tag);Object.assign(n,props);if(props.textContent&&!props.raw)n.textContent=tr(props.textContent);n.append(...children);return n;};
   const key=(text,onclick,disabled=false)=>make('button',{type:'button',textContent:text,onclick,disabled});
   async function send(body){
     if(busy)return;
@@ -23,7 +23,7 @@ export function createVehicles(document,{button,panel,json,post}){
     busy=false;await refresh();draw();
   }
   function nameField(id,text){
-    const input=make('input',{type:'text',value:text,maxLength:40});input.setAttribute('aria-label','車輛名稱');
+    const input=make('input',{type:'text',value:text,maxLength:40});input.setAttribute('aria-label',tr('車輛名稱'));
     const save=()=>input.value.trim()&&void send(id?{action:'rename',id,name:input.value}:{action:'save',name:input.value});
     input.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)save();};
     const row=make('div',{className:'cab-row cab-name'},input,make('span',{className:'cab-keys'},key('儲存',save,busy),key('取消',()=>{naming=null;draw();})));
@@ -32,9 +32,9 @@ export function createVehicles(document,{button,panel,json,post}){
   }
   function draw(){
     const v=vehicleView(value);
-    button.hidden=!v.label;button.querySelector('span').textContent=v.label;button.dataset.attention=String(Boolean(v.attention));
+    button.hidden=!v.label;button.querySelector('span').textContent=tr(v.label);button.dataset.attention=String(Boolean(v.attention));
     if(panel.hidden){shown='';return;}
-    const signature=JSON.stringify([value,busy,naming,removing,problem]);
+    const signature=JSON.stringify([value,busy,naming,removing,problem,tr('套用')]);
     if(signature===shown)return;
     shown=signature;
     const off=v.locked||busy,rows=v.rows.map(r=>naming===r.id?nameField(r.id,r.name):make('div',{className:'cab-row'},

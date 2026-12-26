@@ -10,7 +10,7 @@ from openpilot.selfdrive.navd.helpers import Coordinate
 @pytest.mark.parametrize('step_index,expected', [(0, [100., 300., 600.]), (1, [0., 200., 500.]),
                                                (2, [-200., 0., 300.])])
 @pytest.mark.parametrize('arrival_banner', [False, True])
-def test_real_cereal_serializes_mapbox_maneuver_distances(step_index, expected, arrival_banner):
+def test_real_cereal_serializes_maneuver_distances(step_index, expected, arrival_banner):
   engine = RouteEngine.__new__(RouteEngine)
   engine.route = []
   engine.route_geometry = []
@@ -21,7 +21,8 @@ def test_real_cereal_serializes_mapbox_maneuver_distances(step_index, expected, 
     engine.route_geometry.append([Coordinate(37. + index * .01, 127.), Coordinate(37.01 + index * .01, 127.)])
   engine.step_idx = step_index
   engine.last_position = engine.route_geometry[step_index][0]
-  engine.localizer_valid = False
+  engine.progress = SimpleNamespace(step=step_index, in_step=0., total=600., along=0., distance=0.)
+  engine.sm = SimpleNamespace(valid={'carState': False})
   published = []
   engine.pm = SimpleNamespace(send=lambda service, message: published.append((service, message.to_bytes())))
 

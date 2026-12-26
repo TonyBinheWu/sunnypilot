@@ -1,0 +1,2 @@
+export const TURN_ICONS=Object.freeze({right:'M6 21V11h13m-5-5 5 5-5 5',left:'M18 21V11H5m5-5-5 5 5 5',straight:'M12 21V4m-6 6 6-6 6 6',uturn:'M17 21V9a5 5 0 0 0-10 0v8m-4-4 4 4 4-4',end:'M6 21V4m0 0h12l-3 4 3 4H6',round:'M12 21v-5m0 0a5 5 0 1 0-5-5m0 0-3-3m3 3 3-3',search:'M15 15l6 6M10 17a7 7 0 1 1 0-14 7 7 0 0 1 0 14Z',
+  'slight-right':'M7 21v-7l10-9m-7 0h7v7','slight-left':'M17 21v-7L7 5m7 0H7v7','sharp-right':'M6 21V8l12 9m-7 0h7v-7','sharp-left':'M18 21V8L6 17m7 0H6v-7'});

@@ -1,4 +1,5 @@
 import { drawGravelRibbon } from "./gravel_ribbon.js";
+import { drawArRoute } from "./ar_arrows.js";
 import { drawRainbowRibbon } from "./rainbow_ribbon.js";
 /* ============================================================================
  * CARROT VISION GRAPHICS - DO NOT CHANGE CASUALLY
@@ -140,9 +141,9 @@ export function createRoadOverlayGeometryRenderer(options = {}) {
     }
   }
 
-  function drawPathRibbon(ribbon, style, canvasHeight, surface) {
+  function drawPathRibbon(ribbon, style, canvasHeight, surface, project = null, reach = 70) {
     if (!ribbon.polygon.length) return;
-    if ((surface === "rainbow" && drawRainbowRibbon(geometry, ribbon, rgba)) ||
+    if ((surface === "rainbow" && drawRainbowRibbon(geometry, ribbon, { context, project, reach, now: performance.now(), gpu: isPerformanceActive() })) ||
         (surface === "gravel" && drawGravelRibbon(geometry, ribbon, rgba))) {
       if (style.emphasisStroke) geometry.drawPolygon(ribbon.polygon, 'rgba(0,0,0,0)', style.strokeColor, 2);
       return;
@@ -227,6 +228,39 @@ export function createRoadOverlayGeometryRenderer(options = {}) {
     return PATH_HALF_WIDTH * widthRatio;
   }
 
+  // The next turn of the route: arrows on the road from our lane to the side of the turn, where the cockpit's
+  // instrument does not cover them. Display only, for the cockpit's live picture.
+  function drawTurnArrows(ribbon, turn, canvasHeight) {
+    const side = turn === "left" ? -1 : turn === "right" ? 1 : 0;
+    const { left, right } = ribbon;
+    const count = Math.min(left.length, right.length) - 1;
+    if (!side || count < 1) return;
+    const far = left[count].y, near = Math.min(left[0].y, canvasHeight);
+    if (!(near - far > 24)) return;
+    // Points of the path are close together far ahead, so the place is found by its height in the picture
+    const y = near + (far - near) * 0.66;
+    let i = 0;
+    while (i < count - 1 && left[i + 1].y > y) i += 1;
+    const t = clamp((left[i].y - y) / Math.max(0.001, left[i].y - left[i + 1].y), 0, 1);
+    const at = (edge) => edge[i].x + (edge[i + 1].x - edge[i].x) * t;
+    const lane = Math.abs(at(right) - at(left));
+    // Upright, so that they read as arrows on a wide screen and on a phone alike
+    const size = clamp(lane * 0.17, 14, canvasHeight * 0.06);
+    const begin = (side > 0 ? at(right) : at(left)) + side * size * 0.9;
+    for (let n = 0; n < 3; n += 1) {
+      const x = begin + side * size * 1.25 * n;
+      const shape = [[0, -1], [0.55, -1], [1.25, 0], [0.55, 1], [0, 1], [0.7, 0]];
+      geometry.drawPolygon(shape.map(([u, v]) => ({ x: x + side * size * u, y: y + size * v })), "rgba(255,255,255,0.94)", "rgba(11,60,110,0.85)", 2);
+    }
+  }
+
+  // Arrows along the route when it is known, otherwise only to the side of the next turn
+  function drawGuidance(calibTransform, pathData, ribbon, canvasHeight) {
+    const options = globalThis.CarrotCockpitLiveOptions;
+    if (options.route && drawArRoute(geometry, calibTransform, options.route, pathData, pathZOffset, canvasHeight, options.path === "rainbow")) return;
+    drawTurnArrows(ribbon, options.turn, canvasHeight);
+  }
+
   function drawPath(pathData, model, overlayState, calibTransform, canvasHeight, style) {
     if (!pathData || !Array.isArray(pathData.x) || !pathData.x.length) return;
     const sceneMaxDistance = geometry.getSceneMaxDistance(model, overlayState);
@@ -252,10 +286,18 @@ export function createRoadOverlayGeometryRenderer(options = {}) {
     const steering = overlayState?.carControl?.latActive === true;
     if (clean && surface === "default" && (steering || !style?.isCruiseOff)) {
       drawCleanPath(ribbon, style?.strokeColor);
+      drawGuidance(calibTransform, pathData, ribbon, canvasHeight);
       return;
     }
-    drawPathRibbon(ribbon, style, canvasHeight, surface);
-    if (clean) return;
+    const reach = geometry.getPathMaxDistance(sceneMaxDistance);
+    const project = typeof geometry.projectPoint === "function"
+      ? (x) => geometry.projectPoint(calibTransform, x, geometry.samplePathY(pathData, x), geometry.samplePathZ(pathData, x) + pathZOffset)
+      : null;
+    drawPathRibbon(ribbon, style, canvasHeight, surface, project, Math.min(reach, finiteNumber(pathData.x[pathData.x.length - 1], reach)));
+    if (clean) {
+      drawGuidance(calibTransform, pathData, ribbon, canvasHeight);
+      return;
+    }
     if (Number.isFinite(pathData.laneChangeFrame)) {
       const {left, right} = ribbon;
       const count = left.length - 1;

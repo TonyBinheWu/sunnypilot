@@ -61,7 +61,7 @@ Formosa 座艙讓平板、手機或 Android 車機透過 Wi-Fi 連接 C3X／C4�
 
 車機與網頁／APK 駕駛視覺新增變道預告、進度及完成狀態。觀察跨線並在目標車道穩定置中後，結束此次模型變道意圖；資料不足則標示「完成未確認」。預告不代打方向燈或啟動轉向。[繁中詳細說明與確認條件](docs/LANE_CHANGE_NOTICES.zh-TW.md)。
 
-座艙依提供的示意圖改為[Formosa 分區與字體排版](tools/carrot_android/FORMOSA_REFERENCE_LAYOUT.zh-TW.md)，駕駛視覺下方已移除重複的聲音卡片。觀看地圖採 [OSM、搜尋／模型維持 Mapbox](docs/NAVIGATION_MAPBOX_OSM.zh-TW.md)；新錄製的攝影機 H.264／HEVC 影片加入[同步車況 SEI](tools/carrot_android/DRIVING_SEI.zh-TW.md)，既有 0.6.0 APK 可沿用。
+座艙依提供的示意圖改為[Formosa 分區與字體排版](tools/carrot_android/FORMOSA_REFERENCE_LAYOUT.zh-TW.md)，駕駛視覺下方已移除重複的聲音卡片。觀看地圖採 [OpenStreetMap，搜尋與路線也在車機內完成](docs/NAVIGATION_OSM.zh-TW.md)；新錄製的攝影機 H.264／HEVC 影片加入[同步車況 SEI](tools/carrot_android/DRIVING_SEI.zh-TW.md)，既有 0.6.0 APK 可沿用。
 
 網頁與 APK 的行車記錄回放可直接顯示 SEI 車況，跟隨影片時間同步；播放控制列閒置時自動收起，輕觸即可叫出。啟用 [`HotspotOnBoot`（SIM 行動網路分享）](docs/HOTSPOT_ON_BOOT.zh-TW.md)後，SIM 數據連線就緒時自動啟動既有熱點，供已連線裝置上網。
 
@@ -126,9 +126,9 @@ APK 經建置、測試與簽章驗證；尚未在實體手機或實車驗證。i
 
 ## 導航地圖與我的最愛
 
-APK 與網頁的「導航地圖／Navigation」支援命名最愛、地址新增／編輯／刪除及點一下名稱導航。最愛儲存在車機，重新啟動與一般更新後保留；「清除 Mapbox 目的地」已改為 **結束當前導航**。更新車機並重新開啟導航頁即可使用，既有 0.2.16 APK 可沿用。[繁中操作指南與 Mapbox 地址儲存條件](docs/CARROT_MOBILE.zh-TW.md#導航地圖與目的地)。
+APK 與網頁的「導航地圖／Navigation」支援命名最愛、地址新增／編輯／刪除及點一下名稱導航。最愛儲存在車機，重新啟動與一般更新後保留；按 **結束當前導航** 清除目的地。更新車機並重新開啟導航頁即可使用，既有 0.2.16 APK 可沿用。[繁中操作指南](docs/CARROT_MOBILE.zh-TW.md#導航地圖與目的地)。
 
-導航採用 **Mapbox 搜尋／路徑＋OpenStreetMap 離線地圖**，尚未安裝離線圖資時使用線上 OSM；Google 圖層、Places 搜尋及金鑰入口已移除。舊 Google 最愛保留名稱，可明確重新搜尋並選定地址。[繁中設定與舊最愛轉換指南](docs/NAVIGATION_MAPBOX_OSM.zh-TW.md)。
+導航全部使用開源方案：**OpenStreetMap 圖資、車機內的離線搜尋、Valhalla 路線規劃**，不需要帳號或金鑰。搜尋與路線資料（約 200 MB，臺灣）下載一次後不需要網路；底圖尚未安裝時使用線上 OSM。舊 Google 最愛保留名稱，可明確重新搜尋並選定地址。[繁中設定與舊最愛轉換指南](docs/NAVIGATION_OSM.zh-TW.md)。
 
 ### 台灣離線地圖
 
@@ -136,7 +136,7 @@ APK 與網頁的「導航地圖／Navigation」支援命名最愛、地址新增
 
 1. 車機連上網際網路後，在網頁或座艙 APK 開啟「導航」，展開「地圖與搜尋來源」，按「下載台灣離線地圖」。座艙版先點「搜尋目的地／最愛」即可看到這個選單。
 2. 下載完成後，畫面會顯示圖資大小與安裝日期。台灣全區圖資約 175 MiB，車機會另外預留 512 MiB 可用空間。日後可在同一處按「更新台灣離線地圖」。
-3. 行動網路中斷時，讓手機或車用盒子保持連到車機的區域網路，即可平移、縮放台灣地圖，並查看車機仍提供的目前位置及既有路線。地址搜尋與新路線規劃仍需連網使用 Mapbox。
+3. 行動網路中斷時，讓手機或車用盒子保持連到車機的區域網路，即可平移、縮放台灣地圖，並查看車機仍提供的目前位置及既有路線。裝好導航資料後，地址搜尋與新路線規劃也不需要網路。
 
 圖資儲存在車機，網頁與 APK 共用。更新中斷時會保留已安裝的版本。台灣向量底圖由 Geofabrik 提供，地圖資料來自 OpenStreetMap 貢獻者。[台灣圖資](https://download.geofabrik.de/asia/taiwan.html) · [地圖授權](https://www.openstreetmap.org/copyright)
 

@@ -525,7 +525,7 @@ The 12 system settings cover recording, power, network, maps, sound, and softwar
 | Group | Parameters | Purpose |
 |---|---|---|
 | Recording and power | `RecordRoadCam`, `MaxTimeOffroadMin` | Road-camera storage and delayed shutdown |
-| Network and map | `HotspotOnBoot`, `MapboxStyle` | Boot hotspot and map background style |
+| Network and map | `HotspotOnBoot` | Boot hotspot |
 | Sound | `SoundLanguageSetting`, `SoundLanguageVolume`, `SoundVolumeAdjust`, `SoundVolumeAdjustEngage` | Prompt language and navigation, general and engagement volume |
 | Software | `SoftwareMenu` | Carrot Web software-menu availability |
 
@@ -563,11 +563,11 @@ See the Wiki [Tuning introduction](https://github.com/ajouatom/openpilot/wiki/Gu
 
 ### Nav map and destinations on carrot-wip
 
-Open **Tools ? Nav Map / ?? ??** in Carrot Web to view the map, search/select a destination, or clear it. Register a Public key under **Settings ? Network ? Mapbox** first; this feature does not need a Secret key. Destinations survive restart. A connected external navigator owns both TBT and route; a missing external route is never replaced with saved Mapbox geometry.
+Open **Tools ? Nav Map / ?? ??** in Carrot Web to view the map, search/select a destination, or clear it. No account or key is needed. A destination survives a restart for up to 12 hours and ends on arrival. A connected external navigator owns both TBT and route; a missing external route is never replaced with our own route.
 
-Search and routes work without a network or a key when their data is on the device (`/data/media/0/carrot/routing`). House numbers, shops, stations, streets and crossings of Taiwan are covered. A house number the map does not have shows the nearest one and is marked as approximate; with a Mapbox key it is looked up online instead.
+Search and routing run on the device with OpenStreetMap data and Valhalla. Tap **Download navigation data** once (about 200 MB, Taiwan only); it also downloads by itself when parked on an unmetered network. After that no network is needed and no query leaves the device. There is no live traffic. House numbers, shops, stations, streets and crossings of Taiwan are covered. A house number the map does not have shows the nearest one and is marked as approximate.
 
-The map is generated onroad with usable position and guidance. USB screen mode `ClusterHudScreenMode=7` displays the same image beside the driving view, on the right. N16 Nav uses navigation inputs on both eGPU and Jetson. Flip Flop, Light speed and Light speed 2 do not support NOO; the internal CD210 and driver-monitoring model are independent. Mapbox search, directions and tiles require network access and a suitable account/key. Search requests use Permanent Geocoding so selected destinations can be saved. See [design and validation limits](../../nav_model_integration_20261012.md).
+The map is generated onroad with usable position and guidance. USB screen mode `ClusterHudScreenMode=7` displays the same image beside the driving view, on the right. N16 Nav uses navigation inputs on both eGPU and Jetson. Flip Flop, Light speed and Light speed 2 do not support NOO; the internal CD210 and driver-monitoring model are independent. Three routes (fastest, no freeways, shortest) can be compared before the start, with up to five stops; while driving the cockpit lists places beside the route with the time they cost and accepts no typing. The live view of the cockpit draws arrows on the road close to a turn; they follow the map and GPS and are only a hint. See [design and validation limits](../../nav_model_integration_20261012.md).
 # Lead brake lamp observation (trial)
 
 > The restored 86e498fa3 eGPU settings do not include the Chestnut 12 V rating dialog. The firmware check accepts only custom ed4e39b7-CLEAN.

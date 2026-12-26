@@ -1,0 +1,45 @@
+// Spoken turns with the voices of this phone or box. Display and sound only, the car is not controlled.
+import {turnKind} from './route.js';
+const LOCALE={'zh-tw':'zh-TW',zh:'zh-CN',en:'en-US',ko:'ko-KR'};
+const WORDS={
+  'zh-tw':{left:'左轉',right:'右轉','slight-left':'靠左行駛','slight-right':'靠右行駛','sharp-left':'左急轉','sharp-right':'右急轉',uturn:'迴轉',round:'進入圓環',end:'抵達目的地',m:'公尺',km:'公里',ft:'英尺',mi:'英里',say:(d,w,r)=>d+w+(r?'，進入'+r:''),far:d=>'前方'+d+'，',now:''},
+  zh:{left:'左转',right:'右转','slight-left':'靠左行驶','slight-right':'靠右行驶','sharp-left':'左急转','sharp-right':'右急转',uturn:'掉头',round:'进入环岛',end:'到达目的地',m:'米',km:'公里',ft:'英尺',mi:'英里',say:(d,w,r)=>d+w+(r?'，进入'+r:''),far:d=>'前方'+d+'，',now:''},
+  en:{left:'turn left',right:'turn right','slight-left':'keep left','slight-right':'keep right','sharp-left':'turn sharp left','sharp-right':'turn sharp right',uturn:'make a U-turn',round:'enter the roundabout',end:'you will arrive at your destination',m:' metres',km:' kilometres',ft:' feet',mi:' miles',say:(d,w,r)=>d+w+(r?' onto '+r:''),far:d=>'In '+d+', ',now:'Now '},
+  ko:{left:'좌회전입니다',right:'우회전입니다','slight-left':'왼쪽 방향입니다','slight-right':'오른쪽 방향입니다','sharp-left':'급좌회전입니다','sharp-right':'급우회전입니다',uturn:'유턴입니다',round:'회전교차로입니다',end:'목적지에 도착합니다',m:' 미터',km:' 킬로미터',ft:' 피트',mi:' 마일',say:(d,w,r)=>d+w,far:d=>d+' 앞 ',now:'잠시 후 '}};
+/** 0 nothing yet, 1 early, 2 soon, 3 now. By time, so that it is early enough on a highway too. */
+export function stage(distance,speed){
+  if(!Number.isFinite(distance)||distance<0)return 0;
+  const v=Math.max(5,Number.isFinite(speed)?speed:0);
+  return distance<=Math.max(25,v*3)?3:distance<=Math.max(90,v*11)?2:distance<=Math.max(300,v*32)?1:0;
+}
+function spokenDistance(metres,w,metric){
+  if(!metric){const feet=metres*3.28084;return feet<1000?Math.max(50,Math.round(feet/50)*50)+w.ft:(Math.round(metres/160.9344)/10)+w.mi;}
+  return metres<950?Math.max(10,Math.round(metres/(metres<200?10:50))*(metres<200?10:50))+w.m:(Math.round(metres/100)/10)+w.km;
+}
+export function sentence(step,level,lang='zh-tw',metric=true){
+  const w=WORDS[lang]||WORDS.en,kind=turnKind(step);if(!w[kind])return '';
+  return w.say(level===3?w.now:w.far(spokenDistance(step.distance,w,metric)),w[kind],kind==='end'?'':String(step.text||'').split(/[\/;,]/)[0].trim().slice(0,40)).trim();
+}
+export function createVoice(target){
+  let turn='',said=0,last=Infinity;
+  const engine=()=>target.speechSynthesis&&typeof target.SpeechSynthesisUtterance==='function'?target.speechSynthesis:null;
+  function speak(text,lang){
+    const e=engine();if(!e||!text)return false;
+    const u=new target.SpeechSynthesisUtterance(text);u.lang=LOCALE[lang]||lang;
+    const own=(e.getVoices?.()||[]).find(v=>v.lang?.replace('_','-').toLowerCase().startsWith(u.lang.slice(0,2).toLowerCase())&&(u.lang.length<5||v.lang.replace('_','-').toLowerCase()===u.lang.toLowerCase()));
+    if(own)u.voice=own;
+    e.cancel();e.speak(u);return true;
+  }
+  return {speak,get available(){return !!engine();},get speaking(){return engine()?.speaking===true;},
+    stop(){turn='';said=0;last=Infinity;engine()?.cancel();},
+    /** Says each part of a turn once. quiet: a warning of the device is on, nothing may talk over it. */
+    update(step,{speed,lang,metric,route,quiet=false}){
+      if(!step||!Number.isFinite(step.distance)){turn='';said=0;last=Infinity;return '';}
+      const id=[route,step.type,step.modifier,step.text].join('|');
+      if(id!==turn||step.distance>last+150){turn=id;said=0;}
+      last=step.distance;
+      const level=stage(step.distance,speed);if(level<=said)return '';
+      if(quiet){engine()?.cancel();return '';}
+      said=level;const text=sentence(step,level,lang,metric);speak(text,lang);return text;
+    }};
+}

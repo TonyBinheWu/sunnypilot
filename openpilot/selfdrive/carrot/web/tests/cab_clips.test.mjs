@@ -29,7 +29,7 @@ test('the new choices have safe defaults and the page has their controls',()=>{
   const prefs=createCabPreferences({localStorage:{getItem:()=>null,setItem(){}}});
   assert.equal(prefs.get('autolive'),'off');assert.equal(prefs.get('corner'),'on');
   const html=read('cab.html');for(const id of ['cameraSave','cameraToast','autoLive','cornerMap'])assert.ok(html.includes(`id="${id}"`),id);
-  assert.match(html,/data-tab="clips"/);assert.match(html,/data-page="clips"/);
+  assert.match(html,/data-trip="clips"/);assert.match(html,/data-trip-page="clips"/);
   // Warnings lie over the corner map
   assert.match(read('css/cab.css'),/\[data-panel=camera\] \.cab-stage\{z-index:4\}/);
   assert.match(read('css/cab.css'),/\[data-panel=camera\] #mapPane\{z-index:1/);

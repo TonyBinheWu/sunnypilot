@@ -758,6 +758,7 @@ function rtcMarkOwnershipBusy(message = "") {
 
 function rtcHasLiveTrack() {
   const video = getRtcVideoElement();
+  if (window.CarrotVisionDirect?.streamOf(video)) return true;
   const stream = video?.srcObject;
   if (!stream) return false;
   // MediaStream.active can remain false while ICE/DTLS is still completing and
@@ -934,7 +935,7 @@ function rtcCanResumeWithoutReconnect() {
 }
 
 function rtcNudgePlayback(pc, video, reason = "decode stalled while RTP advances") {
-  if (!video?.srcObject || !rtcConnectionLooksLive(pc) || !rtcHasLiveTrack()) return;
+  if (!(video?.srcObject || pc?.direct) || !rtcConnectionLooksLive(pc) || !rtcHasLiveTrack()) return;
   const now = Date.now();
   if (now - RTC_FREEZE_STATE.lastPlaybackNudgeAtMs < 2500) return;
   RTC_FREEZE_STATE.lastPlaybackNudgeAtMs = now;
@@ -1297,6 +1298,56 @@ async function fetchWithTimeout(url, options = {}, timeoutMs = RTC_STREAM_FETCH_
 let _rtcConnecting = false;
 let RTC_CONNECTING_TRANSACTION = null;
 
+// The recorded video of the device instead of the encoded stream. False: this screen or moment cannot show it.
+async function rtcConnectDirect(transaction, attemptId, takeover) {
+  const video = getRtcVideoElement();
+  let pc = null;
+  try {
+    pc = await window.CarrotVisionDirect.open({
+      video,
+      device: RTC_DEVICE_ID,
+      takeover,
+      signal: transaction.signal,
+      ended(reason) {
+        if (!pc || RTC_PC !== pc || !shouldRunCarrotVisionRealtime()) return;
+        rtcTrace("direct_ended", { reason }, pc);
+        rtcRecover("dead", `direct video ${reason}`, { pc, rtcState: "closed" });
+      },
+    });
+  } catch (error) {
+    rtcAssertCurrentTransaction(transaction, null, "direct video");
+    if (error?.busy) throw new CarrotVisionStreamBusyError(error.message);
+    rtcTrace("direct_unavailable", { reason: error?.message || String(error) }, null);
+    return false;
+  }
+  pc.__carrotTrackSeen = true;
+  pc.__carrotCreatedAtMs = Date.now();
+  pc.__carrotAttemptId = attemptId;
+  pc.__carrotRtcGeneration = transaction.generation;
+  pc.__carrotTransaction = transaction;
+  try {
+    rtcAssertCurrentTransaction(transaction, null, "direct video");
+  } catch (error) {
+    pc.close();
+    throw error;
+  }
+  RTC_PC = pc;
+  RTC_CONNECTION_TRANSACTIONS.markActive(transaction);
+  rtcSetOwnershipBlocked(false, "", "direct video accepted");
+  RTC_FAIL_COUNT = 0;
+  rtcResetFreezeWatchdog();
+  rtcClearVideoHold();
+  setCarrotVisionPhase(CARROT_VISION_PHASE.FIRST_FRAME_WAITING, {
+    reason: "direct video",
+    rtc: { state: "connected", pending: false, pcLabel: rtcPcLabel(pc), trackSeen: true, liveTrack: true },
+    updateRtcStatus: false,
+  });
+  rtcArmFirstFrameTimeout(RTC_INITIAL_FRAME_TIMEOUT_MS, pc);
+  startRtcPerfPolling(true);
+  requestCarrotVisionRender();
+  return true;
+}
+
 async function rtcConnectOnce(options = {}) {
   const force = Boolean(options.force);
   const takeover = options.takeover === true;
@@ -1356,6 +1407,11 @@ async function rtcConnectOnce(options = {}) {
         rtc: { state: "connecting", pending: false, liveTrack: false, pcLabel: "none", trackSeen: false },
         updateRtcStatus: false,
       });
+    }
+
+    if (window.CarrotVisionDirect?.wanted()) {
+      if (await rtcConnectDirect(transaction, attemptId, takeover)) return;
+      rtcAssertCurrentTransaction(transaction, null, "direct video unavailable");
     }
 
     pc = new RTCPeerConnection({

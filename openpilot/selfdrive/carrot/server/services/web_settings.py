@@ -460,7 +460,7 @@ WEB_SETTINGS_SPEC: List[_Field] = [
   _Field("device_icons_linked", "bool", True),
   # Compatibility: old Google selections normalize to the shared native map.
   # Deprecated browser keys are deliberately absent from the client schema.
-  _Field("navigation_map_provider", "enum", "mapbox", choices={"mapbox"}, hidden=True),
+  _Field("navigation_map_provider", "enum", "openstreetmap", choices={"openstreetmap"}, hidden=True),
   _Field("web_lab_enabled", "bool", False),
   _Field("vision_presentation", "enum", "tesla", choices={"carrot", "live_view", "tesla", "bev"}),
   _Field("vision_custom_metrics", "bool", False),
@@ -478,7 +478,7 @@ WEB_SETTINGS_SPEC: List[_Field] = [
   _Field("vision_bev_grid", "bool", True),
   _Field("vision_bev_details", "bool", True),
   _Field("recording_quota_percent", "enum", "0", choices={str(x) for x in range(0, 100, 10)}),
-  _Field("vision_stream_resolution", "enum", "standard", choices={"standard", "360", "540", "720"}),
+  _Field("vision_stream_resolution", "enum", "standard", choices={"standard", "360", "540", "720", "source"}),
   _Field("vision_render_quality", "enum", "auto", choices={"auto", "low", "standard", "high"}),
   _Field("vision_fullscreen_default", "bool", False),
   _Field("carrot_navi_fullscreen_on_tap", "bool", False),

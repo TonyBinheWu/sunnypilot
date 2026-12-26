@@ -2,6 +2,7 @@
 
 Read-only towards the car. Distances are integrated from the measured speed and kept on the device.
 """
+import datetime
 import math
 from pathlib import Path
 import threading
@@ -16,6 +17,8 @@ MAX_GAP = 2.          # s between two speeds that may be joined
 CONTROL_AGE = .5      # s
 SAVE_INTERVAL = 30.
 LIVE_AGE = 10.        # s
+DAYS = 70             # days kept for the week overviews
+CLOCK_SET = datetime.date(2025, 1, 1)  # before that the device does not know the time yet
 
 
 def assisted(lat_active, long_active, enabled, stock_long):
@@ -45,10 +48,24 @@ def _distances(value):
   return {key: number(key) for key in ('driven', *KINDS)}
 
 
+def _days(value):
+  result = {}
+  for day, row in value.items() if isinstance(value, dict) else ():
+    try:
+      datetime.date.fromisoformat(day)
+      numbers = {k: float(row[k]) for k in ('driven', 'assisted', 'seconds', 'trips')}
+    except (ValueError, TypeError, KeyError):
+      continue
+    if all(math.isfinite(n) and n >= 0 for n in numbers.values()):
+      result[day] = numbers
+  return dict(sorted(result.items())[-DAYS:])
+
+
 class DistanceLog:
   """Totals of all assisted driving, and the last trip. A trip lasts from starting the car to turning it off."""
-  def __init__(self, path):
+  def __init__(self, path, today=datetime.date.today):
     self.path = Path(path)
+    self.today = today
     saved = read_json(self.path)
     saved = saved if isinstance(saved, dict) else {}
     self.total = _distances(saved.get('total'))
@@ -58,6 +75,8 @@ class DistanceLog:
     level = saved.get('level')
     self.level = float(level) if type(level) in (int, float) and 0 < level <= 1 else None
     self.car = saved.get('car') if isinstance(saved.get('car'), str) else ''
+    self.days = _days(saved.get('days'))
+    self.counted = saved.get('counted') is True  # the current trip is one of the day's trips
     self.previous = None
     self.dirty = False
     self.saved = -math.inf
@@ -66,7 +85,7 @@ class DistanceLog:
     """The start time identifies a trip, so a restarted server continues it. 0 means the car is off."""
     if started and started != self.trip_id:
       self._finish()
-      self.trip, self.trip_id, self.dirty = _distances(None), started, True
+      self.trip, self.trip_id, self.counted, self.dirty = _distances(None), started, False, True
     elif not started and self.trip_id:
       self._finish()
       self.trip, self.trip_id, self.dirty = _distances(None), 0, True
@@ -93,8 +112,35 @@ class DistanceLog:
           log['driven'] += distance
           if kind:
             log[kind] += distance
+        self._count(dt, distance, kind)
         self.dirty |= distance > 0
     self.previous = (stamp, speed)
+
+  def _count(self, dt, distance, kind):
+    day = self.today()
+    if day < CLOCK_SET or not distance:
+      return
+    row = self.days.setdefault(day.isoformat(), dict.fromkeys(('driven', 'assisted', 'seconds', 'trips'), 0.))
+    row['driven'] += distance
+    row['seconds'] += dt
+    row['assisted'] += distance if kind else 0.
+    if not self.counted and self.trip['driven'] >= MIN_TRIP:
+      row['trips'] += 1
+      self.counted = True
+    while len(self.days) > DAYS:
+      del self.days[min(self.days)]
+
+  def week(self, back=0):
+    """Monday to Sunday, this week or an earlier one. Seconds only count while the car moves."""
+    today = self.today()
+    monday = today - datetime.timedelta(days=today.weekday() + 7 * back)
+    rows = []
+    for i in range(7):
+      day = (monday + datetime.timedelta(days=i)).isoformat()
+      row = self.days.get(day, {})
+      rows.append({'date': day, 'driven': round(row.get('driven', 0.) / 1000, 1), 'assisted': round(row.get('assisted', 0.) / 1000, 1),
+                   'minutes': round(row.get('seconds', 0.) / 60), 'trips': int(row.get('trips', 0))})
+    return rows
 
   def observe(self, car, level):
     if car and car != self.car:
@@ -107,7 +153,7 @@ class DistanceLog:
       return
     self.saved = time.monotonic() if now is None else now
     atomic_json(self.path, {'version': 1, 'total': self.total, 'last': self.last, 'trip': self.trip, 'trip_id': self.trip_id,
-                            'level': self.level, 'car': self.car})
+                            'level': self.level, 'car': self.car, 'days': self.days, 'counted': self.counted})
     self.dirty = False
 
   def snapshot(self):
@@ -117,7 +163,7 @@ class DistanceLog:
     current = self.trip['driven'] >= MIN_TRIP
     total = km(self.total)
     del total['driven']  # only assisted driving counts
-    return {'last': km(self.trip if current else self.last), 'driving': current, 'total': total}
+    return {'last': km(self.trip if current else self.last), 'driving': current, 'total': total, 'week': self.week(), 'before': self.week(1)}
 
 
 class VehicleInfo:
@@ -125,6 +171,7 @@ class VehicleInfo:
     self.log = DistanceLog(path)
     self.battery_path = Path(path).with_name(battery_level.PATH.name)
     self.lock = threading.Lock()
+    self.on_parked = []  # called from this thread when the car was turned off
     self.stop = threading.Event()
     self.thread = None
     self.volts, self.volts_at = None, -math.inf
@@ -190,8 +237,12 @@ class VehicleInfo:
             self.configure(raw)
         sm.update(0)
         with self.lock:
+          before = self.log.trip_id
           self.update(sm, now)
           driving = self.log.trip_id
+        if before and not driving:
+          for tell in self.on_parked:
+            tell()
       except Exception:
         driving = False  # a full disk or damaged message must not end the thread
       self.stop.wait(.1 if driving else .5)

@@ -19,9 +19,9 @@
   $("searchTitle").textContent = tr("목적지 검색", "Find a destination");
   $("search").textContent = tr("검색", "Search");
   $("clear").textContent = tr("현재 내비게이션 종료", "End current navigation");
-  $("note").textContent = tr("키 등록 후 목적지를 검색하고 선택하세요. 선택한 위치는 현재 주행 세션에만 사용되며, 주행이 끝나거나 장치가 재시작되면 지워집니다. 경로 지도는 주행 화면이 켜져 있고 현재 위치와 안내 경로가 있을 때 표시됩니다. 외부 내비 안내가 우선이며, 연결이 끝나면 현재 주행의 Mapbox 목적지를 사용합니다.", "After saving your Public key, search for and select a destination. The selected place is used only for the current drive and is cleared when the drive ends or the device restarts. The route map needs the driving screen, a current position and route guidance. External navigation takes priority; the current drive's Mapbox destination resumes after it disconnects.");
+  $("note").textContent = tr("경로 지도는 주행 화면이 켜져 있고 현재 위치와 안내 경로가 있을 때 표시됩니다. 목적지는 시동을 껐다 켜도 이어지며 도착하거나 12시간이 지나면 지워집니다. 외부 내비 안내가 우선입니다.", "The route map needs the driving screen, a current position and route guidance. The destination stays when the car is started again, until you arrive or twelve hours have passed. External navigation takes priority.");
   $('mapConfigTitle').textContent=tr('지도와 검색 소스','Map sources and search');
-  $('mapSourceNote').textContent=tr('모든 지도는 OpenStreetMap입니다. 설치된 오프라인 지도를 먼저 사용합니다. 장치에 검색 자료와 도로망이 있으면 검색과 경로도 네트워크 없이 처리하고, 없으면 Mapbox를 사용합니다.','All maps use OpenStreetMap and prefer the installed offline map. Search and routes also work offline when their data is on the device, otherwise they use Mapbox.');
+  $('mapSourceNote').textContent=tr('지도, 검색과 경로는 모두 OpenStreetMap이며 장치 안에서 처리합니다. 검색어와 목적지는 외부로 보내지 않습니다.','Maps, search and routes all use OpenStreetMap and are handled on the device. Searches and destinations are not sent anywhere.');
   const osm=globalThis.CarrotNavigationOsm?.start({tr,isVisible:mapVisible});
   async function api(path, options) {
     let response, value;
@@ -33,11 +33,28 @@
     } catch (_) { throw new Error(tr("서버에 연결할 수 없습니다. 연결을 확인하고 다시 시도하세요.", "Unable to reach the server. Check your connection and try again.")); }
     finally {if(deadline!==null)clearTimeout(deadline);}
     if (!response.ok) {
-      const error = value.error?.startsWith("Mapbox search failed") ? "Mapbox search is unavailable." : value.error;
-      throw new Error(tr(error, error) || `HTTP ${response.status}`);
+      if (value.code === 'no_data') void showData();
+      throw new Error(tr(value.error, value.error) || `HTTP ${response.status}`);
     }
     return value;
   }
+  // ---- searching and routing need their data on the device
+  let dataTimer=null;
+  async function showData(start=false){
+    clearTimeout(dataTimer);
+    const box=$('navData'),text=$('navDataText'),button=$('navDataButton');if(!box)return;
+    try{
+      const response=await fetch('/api/navigation/data',{cache:'no-store',...(start?{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}:{})});
+      if(!response.ok)throw Error();
+      const s=await response.json(),busy=['downloading','verifying'].includes(s.stage),mb=n=>Math.round(n/1e6)+' MB';
+      box.hidden=s.ready&&!busy;button.hidden=busy;button.disabled=false;
+      const problem={space:tr('장치 저장 공간이 부족합니다.','Not enough free space on the device.'),unavailable:tr('지금은 데이터를 받을 수 없습니다. 나중에 다시 시도하세요.','The data cannot be downloaded now. Try again later.'),failed:tr('다운로드가 끝나지 않았습니다. 다시 시도하세요.','The download did not finish. Try again.')}[s.stage];
+      text.textContent=busy?tr('내비게이션 데이터를 받는 중','Downloading the navigation data')+(s.total?` ${mb(s.received)} / ${mb(s.total)}`:'')
+        :[problem,tr('처음 사용할 때 검색과 경로 데이터를 받아야 합니다(약 200 MB). 이후에는 네트워크가 필요 없습니다.','Searching and routing need their data once (about 200 MB). After that no network is needed.')].filter(Boolean).join(' ');
+      if(busy)dataTimer=setTimeout(()=>void showData(),1500);
+    }catch{button.disabled=false;}
+  }
+  if($('navDataButton')){$('navDataButton').textContent=tr('내비게이션 데이터 받기','Download navigation data');$('navDataButton').addEventListener('click',()=>{$('navDataButton').disabled=true;void showData(true);});void showData();}
   let mapReady = false;
   let currentPlace = null, savedPlaces = [], editingId = null, deletePending = null;
   let savingEditor = false, searchVersion = 0, currentSearchQuery = '';
@@ -54,7 +71,7 @@
   $('searchRegion').options[0].textContent = tr('대만', 'Taiwan');
   $('searchRegion').options[1].textContent = tr('전 세계', 'Worldwide');
   $('favoritesNote').textContent = tr('이름과 직접 입력한 주소만 저장합니다. 즐겨찾기를 누르면 검색 결과에서 위치를 선택한 후 안내를 시작합니다.', 'Save a name and your own address text. Tap a favorite, then select a search result to navigate.');
-  $('storageNote').textContent = tr('저장과 편집은 주소 API를 호출하지 않습니다. 안내할 때만 임시 검색을 사용합니다. 무료 한도 초과 시 요금이 발생할 수 있습니다. 영구 지오코딩은 사용하지 않습니다.', 'Saving and editing do not call an address API. Temporary search runs only when navigating. Usage above the free allowance may be billed. Permanent geocoding is disabled.');
+  $('storageNote').textContent = tr('검색과 경로 계산은 장치 안에서 이루어지며 비용이 없습니다. 입력한 내용은 밖으로 전송되지 않습니다.', 'Search and routing run on the device, free of charge. What you enter is not sent anywhere.');
   $('favoriteSearch').hidden = true;
   const endLabel=$('clear').textContent;
   function destinationAction(){
@@ -236,8 +253,8 @@
         if (response.status !== 200 && response.status !== 204) throw new Error("waiting");
         const reasons = {
           ready: tr("Nav 모델 지도 · 실시간 경로", "Nav model map · Live route"),
-          tiles: tr("지도 데이터를 받지 못했습니다. Mapbox 키와 네트워크를 확인하세요.", "Map data unavailable. Check your Mapbox key and network."),
-          route: tr("아래에서 목적지를 검색·선택하거나 외부 네비의 안내를 시작하세요. 키 등록만으로는 경로 지도가 표시되지 않습니다.", "Search for and select a destination below, or start external navigation guidance. Saving keys alone does not display a route map."),
+          tiles: tr("지도 데이터를 받지 못했습니다. 오프라인 지도를 설치하거나 네트워크를 확인하세요.", "Map data unavailable. Install the offline map or check the network."),
+          route: tr("아래에서 목적지를 검색·선택하거나 외부 네비의 안내를 시작하세요.", "Search for and select a destination below, or start external navigation guidance."),
           offroad: tr("차량의 주행 화면이 켜지면 경로 지도를 표시합니다. 먼저 아래에서 목적지를 선택하세요.", "The route map is available when the vehicle's driving screen is active. Select a destination below first."),
           waiting: tr("지도 서비스를 기다리는 중입니다. 목적지와 현재 위치를 확인하세요.", "Waiting for the map service. Check your destination and current position."),
           position: tr("현재 GPS 위치를 기다리는 중입니다.", "Waiting for a current GPS position."),

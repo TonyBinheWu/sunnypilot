@@ -52,6 +52,8 @@ def test_display_choices_are_validated_and_persist_independently(tmp_path, monke
   assert settings['web_text_scale'] == '150'
   assert settings['vision_stream_resolution'] == '360'
   assert settings['vision_render_quality'] == 'high'
+  web_settings.update_web_settings({'vision_stream_resolution': 'source'})
+  assert web_settings.read_web_settings()['vision_stream_resolution'] == 'source'
   web_settings.update_web_settings({'web_text_scale': '9999', 'vision_stream_resolution': '../1080', 'vision_render_quality': 'bad'})
   settings = web_settings.read_web_settings()
   assert settings['web_text_scale'] == '100'

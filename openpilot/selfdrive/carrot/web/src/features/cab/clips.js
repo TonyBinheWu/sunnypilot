@@ -11,13 +11,13 @@ export function clipRow(clip){
 }
 
 /** page: where the list lives. moving(): no video while the car drives. */
-export function createClips(doc,target,{page,json}){
+export function createClips(doc,target,{page,json,tr=text=>text}){
   const list=doc.createElement('div'),note=doc.createElement('p'),video=doc.createElement('video');
   note.setAttribute('role','status');video.controls=true;video.playsInline=true;video.hidden=true;video.className='cab-clip-video';
   page.append(video,note,list);
   let playing=null,part=0,timer=null,open=false,blocked=false,asked='',generation=0;
-  const say=text=>{if(note.textContent!==text)note.textContent=text;};
-  const button=(text,run)=>{const b=doc.createElement('button');b.type='button';b.textContent=text;b.onclick=run;return b;};
+  const say=text=>{const t=tr(text);if(note.textContent!==t)note.textContent=t;};
+  const button=(text,run)=>{const b=doc.createElement('button');b.type='button';b.textContent=tr(text);b.onclick=run;return b;};
   function stop(){playing=null;video.pause();video.removeAttribute('src');video.load();video.hidden=true;}
   function load(index,begin=true){
     part=index;const p=playing.parts[index];
@@ -30,7 +30,7 @@ export function createClips(doc,target,{page,json}){
   function show(clips){
     list.replaceChildren(...clips.map(clip=>{
       const row=clipRow(clip),div=doc.createElement('div'),name=doc.createElement('span'),small=doc.createElement('small'),keys=doc.createElement('div');
-      div.className='cab-row';keys.className='cab-segments';small.textContent=row.note;name.append(row.title,small);
+      div.className='cab-row';keys.className='cab-segments';small.textContent=tr(row.note);name.append(row.title,small);
       if(row.ready){
         const play=button('播放',()=>{if(blocked)return;playing=clip;video.hidden=false;say(row.title);load(0);page.scrollIntoView?.({block:'start'});});play.disabled=blocked;play.dataset.play='';
         const save=button('下載',()=>{clip.parts.forEach((p,i)=>target.setTimeout(()=>{const a=doc.createElement('a');a.href=p.url+'?download=1';a.download='';doc.body.append(a);a.click();a.remove();},i*600));say('一分鐘一個檔案。座艙 APP 內無法下載時，請用手機瀏覽器開啟');});

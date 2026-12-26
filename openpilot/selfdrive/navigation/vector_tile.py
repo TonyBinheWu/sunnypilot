@@ -128,7 +128,7 @@ def decode_roads(data: bytes) -> list[Road]:
           raise ValueError("MVT tag index out of bounds")
         properties[keys[tags[i]]] = values[tags[i + 1]]
       if name in ('road', 'streets'):
-        # Mapbox Streets v8 uses class/structure instead of Protomaps kind.
+        # Older tiles use class/structure instead of Protomaps kind.
         # Keep the training renderer's widths, intensities and bridge ordering.
         detail = properties.get('kind' if name == 'streets' else 'class', '')
         if detail in ('motorway', 'trunk', 'primary', 'motorway_link', 'trunk_link', 'primary_link'):

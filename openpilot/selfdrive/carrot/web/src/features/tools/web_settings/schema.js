@@ -79,6 +79,7 @@ const WEB_SETTINGS_GROUPS = [
           { value: "standard", label: "540p" },
           { value: "360", label: "360p" },
           { value: "720", label: "720p" },
+          { value: "source", labelKey: "vision_stream_source" },
         ],
       },
       {

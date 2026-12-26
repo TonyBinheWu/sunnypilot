@@ -7,6 +7,7 @@ Needs the osmium package. Data: OpenStreetMap contributors, ODbL.
 import argparse
 from collections import Counter, defaultdict
 import os
+import re
 import sqlite3
 
 from openpilot.selfdrive.navigation.places import HOUSE, VERSION, normal, pack
@@ -29,6 +30,39 @@ def kind_of(tags):
   return next(((k, tags[k]) for k in KINDS if k in tags), None)
 
 
+SCOOTERS = re.compile(r'gogoro|go ?station|ionex|e-?moving|eready|kymco|睿能|光陽|光阳|機車|机车|換電|换电|電池交換|自行車|腳踏車|單車|youbike', re.IGNORECASE)
+
+
+def for_cars(tags):
+  """Most charging stations of Taiwan in the map change the batteries of scooters."""
+  if tags.get('motorcar') in ('yes', 'designated'):
+    return True
+  if tags.get('motorcar') == 'no' or SCOOTERS.search(' '.join(tags.get(k, '') for k in ('name', 'name:zh', 'name:en', 'brand', 'brand:en', 'operator', 'network', 'description'))):
+    return False
+  return not any(tags.get(k) in ('yes', 'designated') for k in ('scooter', 'motorcycle', 'moped', 'bicycle', 'small_electric_vehicle'))
+
+
+def stop_of(tags):
+  """(kind, name) of a place where one stops on the way, or None. Many have no name."""
+  if tags.get('access') in ('private', 'no') or tags.get('disused') == 'yes':
+    return None
+  name = tags.get('name:zh-Hant') or tags.get('name') or tags.get('brand') or tags.get('operator') or ''
+  if tags.get('amenity') == 'charging_station':
+    if not for_cars(tags):
+      return None
+    return 'charge', name or '充電站'
+  if tags.get('amenity') == 'parking' and tags.get('parking') not in ('street_side', 'lane'):
+    return 'parking', name or '停車場'
+  if tags.get('shop') == 'convenience' and name:
+    branch = tags.get('branch', '')
+    return 'shop', f'{name} {branch}' if branch and branch not in name else name
+  if tags.get('amenity') == 'fuel':
+    return 'fuel', name or '加油站'
+  if tags.get('highway') in ('services', 'rest_area') and name and not re.search('計程車|公車|客運', name):
+    return 'rest', name
+  return None
+
+
 def number_of(text):
   match = HOUSE.search(normal(text))
   return (int(match[1]), int(match[2] or match[3] or 0)) if match and match.start() == 0 else None
@@ -43,6 +77,7 @@ class Country:
   def __init__(self):
     self.streets = defaultdict(dict)   # (area, street) -> {(number, second): (lat, lon)}
     self.places = {}                   # (name, cell) -> (name, spellings, rank, lat, lon)
+    self.stops = {}                    # (kind, cell) -> (name, lat, lon)
     self.areas = defaultdict(Counter)  # (size, cell) -> areas
     self.meeting = defaultdict(set)    # node -> road names
     self.main = set()
@@ -55,6 +90,14 @@ class Country:
       self.streets[area, street].setdefault(number, (lat, lon))
       for size in CELLS:
         self.areas[size, round(lat / size), round(lon / size)][area] += 1
+
+  def stop(self, tags, lat, lon):
+    if found := stop_of(tags):
+      kind, name = found
+      # The same car park as a point and as an area is one. The longer name says more.
+      key = kind, round(lat / .0004), round(lon / .0004)
+      if len(name) > len(self.stops.get(key, ('',))[0]):
+        self.stops[key] = name[:60], lat, lon
 
   def place(self, tags, lat, lon):
     kind = kind_of(tags)
@@ -112,6 +155,7 @@ class Country:
       CREATE TABLE street(key TEXT, area TEXT, name TEXT, lat REAL, lon REAL, numbers BLOB);
       CREATE TABLE place(id INTEGER PRIMARY KEY, name TEXT, area TEXT, lat REAL, lon REAL, rank REAL);
       CREATE TABLE placekey(key TEXT, id INTEGER, PRIMARY KEY(key, id)) WITHOUT ROWID;
+      CREATE TABLE stop(kind TEXT, name TEXT, area TEXT, lat REAL, lon REAL);
       CREATE TABLE crossing(akey TEXT, bkey TEXT, area TEXT, a TEXT, b TEXT, lat REAL, lon REAL);''')
     db.execute('INSERT INTO meta VALUES (?, ?)', ('version', VERSION))
     for (area, street), numbers in self.streets.items():
@@ -121,10 +165,11 @@ class Country:
       db.execute('INSERT INTO place VALUES (?,?,?,?,?,?)', (i, name, self.area_at(lat, lon), round(lat, 6), round(lon, 6), rank))
       db.executemany('INSERT OR IGNORE INTO placekey VALUES (?,?)', ((s, i) for s in spellings))
     db.executemany('INSERT INTO crossing VALUES (?,?,?,?,?,?,?)', ((normal(a), normal(b), area, a, b, round(lat, 6), round(lon, 6)) for area, a, b, lat, lon in self.crossings()))
-    db.executescript('CREATE INDEX street_key ON street(key); CREATE INDEX crossing_key ON crossing(akey);')
+    db.executemany('INSERT INTO stop VALUES (?,?,?,?,?)', ((kind, name, self.area_at(lat, lon), round(lat, 6), round(lon, 6)) for (kind, *_), (name, lat, lon) in sorted(self.stops.items())))
+    db.executescript('CREATE INDEX stop_kind ON stop(kind, lat); CREATE INDEX street_key ON street(key); CREATE INDEX crossing_key ON crossing(akey);')
     db.commit()
     db.execute('VACUUM')
-    counts = {t: db.execute(f'SELECT count(*) FROM {t}').fetchone()[0] for t in ('street', 'place', 'placekey', 'crossing')}  # noqa: S608 - fixed names
+    counts = {t: db.execute(f'SELECT count(*) FROM {t}').fetchone()[0] for t in ('street', 'place', 'placekey', 'crossing', 'stop')}  # noqa: S608 - fixed names
     db.close()
     return counts | {'house numbers': sum(map(len, self.streets.values()))}
 
@@ -148,7 +193,7 @@ def read(path):
         continue
       lat, lon = o.location.lat, o.location.lon
     elif o.is_area():
-      if 'name' not in o.tags and 'addr:housenumber' not in o.tags:
+      if 'name' not in o.tags and 'addr:housenumber' not in o.tags and o.tags.get('amenity') not in ('parking', 'charging_station', 'fuel'):
         continue
       points = [(n.lat, n.lon) for ring in o.outer_rings() for n in ring if n.location.valid()]
       if not points:
@@ -161,6 +206,7 @@ def read(path):
       country.address(tags, lat, lon)
     if 'name' in tags:
       country.place(tags, lat, lon)
+    country.stop(tags, lat, lon)
   return country
 
 

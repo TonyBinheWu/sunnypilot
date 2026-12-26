@@ -14,12 +14,11 @@ from openpilot.selfdrive.navigation.preview import write_navigation_view
 
 def test_old_google_settings_migrate_to_native_map_and_do_not_expose_browser_keys():
   value = web_settings.sanitize_web_settings({})
-  assert value['navigation_map_provider'] == 'mapbox' and 'navigation_google_key' not in value
+  assert value['navigation_map_provider'] == 'openstreetmap' and 'navigation_google_key' not in value
   value = web_settings.sanitize_web_settings({'navigation_map_provider': 'google', 'navigation_google_key': 'old-browser-key-0000000000'})
-  assert value['navigation_map_provider'] == 'mapbox' and 'navigation_google_key' not in value
-  assert 'MapboxPublicKey' not in value
+  assert value['navigation_map_provider'] == 'openstreetmap' and 'navigation_google_key' not in value
   config = json.loads(asyncio.run(navigation.map_config(None)).text)
-  assert config == {'provider': 'openstreetmap', 'basemaps': ['openstreetmap'], 'search': 'mapbox', 'routing': 'mapbox', 'model': 'mapsd',
+  assert config == {'provider': 'openstreetmap', 'basemaps': ['openstreetmap'], 'search': 'offline', 'routing': 'offline', 'model': 'mapsd',
                     'osm_tile_url': 'https://tile.openstreetmap.org/{z}/{x}/{y}.png'}
   assert all(field['key'] != 'navigation_google_key' for field in web_settings.web_settings_client_spec())
 
@@ -53,7 +52,14 @@ def test_ui_instruction_copy_is_bounded_and_removed_when_no_fresh_instruction(tm
   instruction=NS(maneuverPrimaryText='台灣測試路',maneuverModifier='left',maneuverDistance=230,distanceRemaining=4500,timeRemaining=370)
   write_navigation_view([[121.,25.],[121.1,25.1]],NS(latitude=25.,longitude=121.),4,instruction=instruction,path=path)
   value=json.loads(path.read_text())
-  assert value['instruction']==dict(text='台灣測試路',modifier='left',distance=230.,remaining_m=4500.,remaining_s=370.)
+  assert value['instruction']==dict(text='台灣測試路',modifier='left',distance=230.,remaining_m=4500.,remaining_s=370.,then=None)
+  turns=[NS(type='turn',modifier='left',distance=230.),NS(type='new name',modifier='straight',distance=400.),NS(type='turn',modifier='right',distance=630.)]
+  instruction.allManeuvers=turns
+  write_navigation_view([[121.,25.],[121.1,25.1]],NS(latitude=25.,longitude=121.),4,instruction=instruction,path=path)
+  assert json.loads(path.read_text())['instruction']['then']==dict(type='turn',modifier='right',distance=400.)
+  turns[2].distance=9000.  # too far away to prepare for
+  write_navigation_view([[121.,25.],[121.1,25.1]],NS(latitude=25.,longitude=121.),4,instruction=instruction,path=path)
+  assert json.loads(path.read_text())['instruction']['then'] is None
   write_navigation_view([],None,0,instruction=instruction,path=path)
   assert json.loads(path.read_text())['instruction'] is None
   assert json.loads(path.read_text())['coordinates'] == []
