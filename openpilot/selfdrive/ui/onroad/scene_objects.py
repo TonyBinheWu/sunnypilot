@@ -136,6 +136,37 @@ def project(box, size, inverse, height):
   return None
 
 
+STOP_SIGN = .65  # m across, usual in towns
+
+
+def place_sign(box, frame):
+  """Forward and right in m from the apparent size: the sign is not on the ground."""
+  x, y, w, h = box
+  across = max(w * frame.size[0], h * frame.size[1])
+  if frame.inverse is None or not frame.focal_length or across < 6 or min(x, y) <= 0 or x + w >= 1:
+    return None
+  ray = frame.inverse @ ((x + w/2) * frame.size[0], (y + h/2) * frame.size[1], 1.)
+  if not np.isfinite(ray).all() or ray[0] <= 0:
+    return None
+  forward = STOP_SIGN * frame.focal_length / across
+  lateral = forward * ray[1] / ray[0]
+  return (float(forward), float(lateral)) if 3 <= forward <= 45 and abs(lateral) <= 14 else None
+
+
+def read_stop_signs(now, path=None):
+  """(exposure, ((forward, right), ...)) of the latest picture, or (None, ())."""
+  try:
+    with (path or PACKET).open('rb') as f:
+      packet = json.loads(f.read(32768))
+    packet = visible_packet(packet, now, camera_clock())
+    if fresh_packet(packet, now, camera_clock()):
+      return packet['eof'] * 1e-9, tuple((float(d), float(y)) for d, y in packet.get('stopSigns', ())[:4]
+                                         if 3 <= d <= 45 and abs(y) <= 14)
+  except (OSError, ValueError, TypeError, KeyError, AttributeError):
+    pass
+  return None, ()
+
+
 def fresh_packet(packet, now, boot):
   return (0 <= now - packet['eof'] * 1e-9 < .65
           and ('bootEof' not in packet or 0 <= boot - packet['bootEof'] * 1e-9 < .65))
@@ -326,6 +357,7 @@ class LensFrame:
   standstill: bool = False
   paint_masks: tuple = ()
   signal_boxes: tuple = ()
+  stop_signs: tuple = ()
   image_detections: int = 0
   signal_count: int = 0
   preview_requested: bool = False
@@ -471,7 +503,8 @@ class Lens:
       frame.signals = self.signal_tracker.update(frame, frame.signal_boxes)
     # A suspended signal has no ground contact. Keep it out of ground object
     # tracking, body classification and the OEM cluster object feed.
-    detections = [(kind, box) for kind, box in detections if kind != 'traffic light']
+    frame.stop_signs = tuple(p for kind, box in detections if kind == 'stop sign' and (p := place_sign(box, frame)) is not None)
+    detections = [(kind, box) for kind, box in detections if kind not in ('traffic light', 'stop sign')]
     frame.paint_masks = tuple(box for _, box in detections)
     if self.subtypes is not None:
       detections = self.subtypes.refine(frame, detections, unscored)
@@ -558,6 +591,9 @@ def combine(observations):
             'sources': {f.name: [f.frame, f.boot_eof] for f, _, _ in current}, 'objects': objects[:24], 'unplaced': unplaced}
   if depth_pairs:
     packet['depthPairs'] = depth_pairs
+  signs = next((s for f, _, _ in current if (s := getattr(f, 'stop_signs', ()))), ())
+  if signs:
+    packet['stopSigns'] = signs[:4]
   requested = [f.name for f, _, _ in current if getattr(f, 'preview_requested', False)]
   if requested:
     packet['previewLenses'] = requested

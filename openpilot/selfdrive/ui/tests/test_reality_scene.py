@@ -120,6 +120,7 @@ def test_ego_flash_edges_refresh_without_a_new_driving_model_frame(monkeypatch):
   monkeypatch.setattr(reality_scene.time, "monotonic", lambda: now[0])
   for draw in ("draw_rectangle_gradient_v", "draw_texture_pro"):
     monkeypatch.setattr(rl, draw, lambda *args: None)
+  monkeypatch.setattr(reality_scene.scene_ground.Glow, "draw", lambda *args: None)
   submitted = []
   def record_fan(points, count, color):
     assert rl.ffi.typeof(points) == rl.ffi.typeof("Vector2 *")
@@ -139,10 +140,10 @@ def test_ego_flash_edges_refresh_without_a_new_driving_model_frame(monkeypatch):
   state.sm.recv_frame["carState"] += 1
   state.sm.logMonoTime["carState"] = int(now[0] * 1e9)
   scene.draw(rect, state)
-  assert len(scene.faces) == 4
+  assert len(scene.faces) == 4 and len(scene.accents) == 1  # the light of the brake lamps on the road
   now[0] += .51
   scene.draw(rect, state)
-  assert not scene.faces
+  assert not scene.faces and not scene.accents
 
 
 def test_chase_uses_signed_rear_positions_and_suppresses_duplicates():
@@ -551,10 +552,10 @@ def test_c4_split_map_rejects_previous_route_and_expired_images(monkeypatch):
 def test_strip_batching_preserves_gaps_winding_and_optional_path_outline():
   from openpilot.selfdrive.ui.onroad.reality_scene import RoadStrip
   line = Obj(x=[0, 5, 10, 15, 20, 25, 21, 22], y=[0, 0, 1, float('nan'), 3, 3, 2, 2])
-  model = Obj(position=line, laneLines=[], laneLineProbs=[], leadsV3=[])
+  model = Obj(position=line, laneLines=[], laneLineProbs=[], roadEdges=[], roadEdgeStds=[], leadsV3=[])
   scene = RealityScene(next(iter(defaults()['devices'].values())))
   rect = rl.Rectangle(0, 0, 536, 240)
-  paths = scene.geometry(rect, model, None)
+  paths = scene.geometry(rect, model, None, model_only=True)
   assert [len(strip.vertices) for strip in paths] == [6, 4, 4]
   for strip in paths:
     assert isinstance(strip, RoadStrip)
@@ -562,7 +563,7 @@ def test_strip_batching_preserves_gaps_winding_and_optional_path_outline():
     for i in range(2, len(points)):
       a, b, c = (points[i-2], points[i-1], points[i]) if not i % 2 else (points[i-1], points[i-2], points[i])
       assert (b.x-a.x)*(c.y-a.y) < (b.y-a.y)*(c.x-a.x)
-  detailed = scene.geometry(rect, model, None, detailed=True)
+  detailed = scene.geometry(rect, model, None, detailed=True, model_only=True)
   assert len(detailed) == 3 * len(paths)
   for base, left, right in zip(paths, detailed[3:6], detailed[6:], strict=True):
     for i in range(0, len(base.vertices), 2):
@@ -577,7 +578,7 @@ def test_seven_continuous_model_lines_use_seven_draws():
   scene = RealityScene(next(iter(defaults()['devices'].values())))
   from openpilot.selfdrive.ui.onroad.reality_scene import RoadStrip
   strips = [f for f in scene.geometry(rl.Rectangle(0, 0, 536, 240), model, None) if isinstance(f, RoadStrip)]
-  assert len(strips) == 7 and sum(len(s.vertices) for s in strips) == 462
+  assert len(strips) == 6 and len(scene.accents) == 3 and sum(len(s.vertices) for s in strips) == 396
 
 
 def test_c4_moves_back_for_a_close_follower_and_returns_later():

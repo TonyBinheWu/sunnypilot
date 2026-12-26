@@ -19,7 +19,7 @@ BINS = (30.0, 60.0, 95.0)        # m, from there on one shade closer to the haze
 HAZE = (0.0, 0.28, 0.55, 0.8)
 CLEAR = 6.0                      # m around the car without buildings, a fix is not that good
 PATH = 3.5                       # m beside the planned path
-NIGHT = {'haze': 0x142A41, 'water': 0x1D4C70, 'green': 0x28504A, 'curb': 0x5B7080, 'road': 0x34444F, 'wall': 0x4A637A, 'side': 0x3B5268}
+NIGHT = {'haze': 0x0F1114, 'water': 0x1B2C3B, 'green': 0x20271F, 'curb': 0x5E6369, 'road': 0x1D2024, 'wall': 0x4B4F55, 'side': 0x33363B}
 DAY = {'haze': 0xC2D3DC, 'water': 0x5C94BE, 'green': 0x6E9676, 'curb': 0xA6B5BF, 'road': 0x55656F, 'wall': 0xB4C2CC, 'side': 0x9BABB8}
 
 

@@ -1,5 +1,6 @@
 """Read-only perspective display of current model, lead and navigation messages."""
 
+from functools import partial
 from itertools import chain, islice
 from math import cos, hypot, isfinite, sin, tanh
 import json
@@ -13,6 +14,7 @@ from openpilot.selfdrive.controls.radar_constants import RADAR_TO_CAMERA
 from opendbc.car.hyundai.rear_scan import SURROUND_X
 from openpilot.selfdrive.ui.driving_intent import CornerVehicles, RadarVehicles, corner_observations, driving_intent, parking_sectors
 from openpilot.selfdrive.ui.onroad.lane_change_path import LaneChangePath
+from openpilot.selfdrive.ui.onroad import scene_ground
 from openpilot.selfdrive.ui.onroad.scene_guard import guarded
 from openpilot.selfdrive.ui.onroad.scene_hold import SceneHold
 from openpilot.selfdrive.ui.onroad.scene_radar_classes import RadarClasses
@@ -30,6 +32,9 @@ from openpilot.selfdrive.ui.vehicle_headings import Headings, radar_targets
 
 import numpy as np
 import pyray as rl
+
+
+PATH_COLOR = 0x38CFC6  # of the layout profile, until somebody chooses another one
 
 
 class RoadStrip(NamedTuple):
@@ -447,7 +452,9 @@ class RealityScene:
     self.handover = SideHandover()
     self.hold = SceneHold()
     self.lenses = ()
-    self.rainbow = False
+    self.rainbow = self.steering = False
+    self.sides, self.accents = scene_ground.Sides(), ()
+    self.stop_signs, self.signs, self.sign_packet = scene_ground.StopSigns(), (), (None, ())
     self.named = ()  # the camera's objects as they are shown
     self.headings = Headings()
     self.framing = CompactFraming(self.COMPACT_SETBACK if compact_chase else 0.)
@@ -536,12 +543,13 @@ class RealityScene:
       if lane_time > 0 and 0 <= now - lane_time < .35 and abs(sm.logMonoTime["modelV2"] * 1e-9 - lane_time) < .2:
         lane_codes = (None, car.leftLaneLine, car.rightLaneLine, None)
     if now >= self.next_objects or 0 < self.surface_expiry <= now:
-      from openpilot.selfdrive.ui.onroad.scene_objects import read_scene, signal_hint
+      from openpilot.selfdrive.ui.onroad.scene_objects import read_scene, read_stop_signs, signal_hint
       from openpilot.selfdrive.ui.onroad.scene_occupancy import read_surface
       surface = read_surface(now)
       self.objects, self.junction, self.unplaced, self.signals, self.scene_exposure, self.lenses = read_scene(
         now, include_signals=True, with_stamp=True, with_lenses=True, surface=surface)
       self.signal_hint, ttl = signal_hint(sm, now, state.started_frame)
+      self.sign_packet = read_stop_signs(now)
       self.hint_until = now + ttl/1000
       surface = surface.display(now)
       self.cells, self.surface_expiry = surface.cells, surface.expires
@@ -588,6 +596,8 @@ class RealityScene:
       objects = (*objects, *((kind, d + RADAR_TO_CAMERA, y, None) for kind, d, y, *_ in beside))
     else:
       beside = ()
+    self.signs = () if model_only or not car_ok else self.stop_signs.update(
+      *self.sign_packet, sm["carState"].vEgo, turn_rate(sm["carState"].vEgo, sm["carState"].steeringAngleDeg), now)
     # Drop path accents on eco, invalid telemetry or recovery.
     detailed = bool(model_ok and car_ok and not model_only and not getattr(state, 'device_scene_eco', False)
                     and getattr(state, 'egpu_label', None) and getattr(getattr(state, 'model_transition', None), 'current', None) == 'usbGpu')
@@ -595,7 +605,8 @@ class RealityScene:
     lift = 1.2 if self.light.inside else 4.  # below the ceiling of a tunnel
     # The same switch and condition as on the camera view.
     self.rainbow = bool(not model_only and car_ok and getattr(state, 'rainbow_path', False) and getattr(state, 'lat_active', False))
-    guard = (self.rainbow, lift, model_only, model_ok, radar_ok, car_ok, lamps, self.objects, class_keys, self.junction, self.cells,
+    self.steering = bool(car_ok and getattr(state, 'lat_active', False))
+    guard = (self.rainbow, self.steering, round(self.light.value, 1), len(self.signs), lift, model_only, model_ok, radar_ok, car_ok, lamps, self.objects, class_keys, self.junction, self.cells,
              self.surface_points, self.surface_bands, self.signals, self.signal_hint, self.ego_art,
              self.ego_scale, self.zoom, rect.x, rect.y, rect.width, rect.height, state.started_frame, len(rear), bool(self.corners),
              len(beside), len(self.standing), lane_codes, self.paint, detailed)
@@ -625,8 +636,8 @@ class RealityScene:
       int(area.y),
       int(area.width),
       int(area.height),
-      tint(mix(0xCFE3EE, 0x0B1B30, self.light.value)),
-      low := tint(mix(0x9FB3C0, 0x294359, self.light.value)),
+      tint(mix(*scene_ground.SKY[0], self.light.value)),
+      low := tint(mix(*scene_ground.SKY[1], self.light.value)),
     )
     if not (self.light.inside and not self.light.leaving):
       self.world.draw()
@@ -638,7 +649,14 @@ class RealityScene:
       path = (sm["modelV2"].position.x, sm["modelV2"].position.y) if model_ok else None
       self.tunnel.shape(self.world_camera(rect, self.rendered_setback), span, self.light.travel, self.light.value, self.light.dark, path)
     self.tunnel.draw(area, low)
-    for item in self.faces:
+    accents = iter((*self.accents, (len(self.faces), None)))
+    place_at, accent = next(accents)
+    for index, item in enumerate(chain(self.faces, (None,))):
+      while accent is not None and place_at <= index:
+        accent.draw(self.font or rl.get_font_default())
+        place_at, accent = next(accents)
+      if item is None:
+        break
       if isinstance(item, RainbowRoad):
         item.draw(now)
       elif isinstance(item, VehicleStamp):
@@ -745,6 +763,7 @@ class RealityScene:
     continued = self.lane_markings.update(model if close_view else None)
     self.opening = road_opening(model) if (model_only or close_view) and model is not None else None
     faces = []
+    self.accents = accents = []  # (how many faces lie below it, what to draw)
 
     # Standalone snapshots frame their observations. The live view supplies its session framing.
     if setback is None:
@@ -843,6 +862,8 @@ class RealityScene:
           # Map centerline ribbons have illustrative width independent of observed road edges.
           dx, dz = 2.2*(z2-z1)/span, -2.2*(x2-x1)/span
           face('lane', [(x1-dx,z1-dz,0),(x1+dx,z1+dz,0),(x2+dx,z2+dz,0),(x2-dx,z2-dz,0)], tint(0x576B82))
+    night = 1. if model_only else self.light.value
+    road_color = tint(mix(*scene_ground.ROAD, night))
     if model is not None:
       if self.tilt and not model_only:
         # The view reaches behind the car, where nothing is measured: continue the lane positions beside it.
@@ -850,7 +871,7 @@ class RealityScene:
                  if 0 <= std < .5 and len(e.x) and abs(e.y[0]) <= 30]
         if len(sides) == 2 and sides[0][1] < sides[1][1] and max(sides[0][0], sides[1][0]) < 5:
           (zl, xl), (zr, xr) = sides
-          face('lane', [(xl, -REAR_ROAD, 0), (xr, -REAR_ROAD, 0), (xr, max(zr, 0), 0), (xl, max(zl, 0), 0)], tint(0x425563))
+          face('lane', [(xl, -REAR_ROAD, 0), (xr, -REAR_ROAD, 0), (xr, max(zr, 0), 0), (xl, max(zl, 0), 0)], road_color)
           for z, x in sides:
             ribbon('lane', ((-REAR_ROAD, x), (max(z, .1), x)), .09, 85, low=-REAR_ROAD)
         for line, prob in zip(model.laneLines, model.laneLineProbs, strict=False):
@@ -867,8 +888,14 @@ class RealityScene:
           pair = [(xl, zl, 0), (xr, zr, 0)]
           if previous and zl > previous[0][1] and zr > previous[1][1]:
             in_opening = self.opening and self.opening[0] <= (zl + zr) / 2 <= self.opening[1]
-            face("lane", previous + pair[::-1], tint(0x466D72 if in_opening else 0x425563))
+            face("lane", previous + pair[::-1], tint(0x3C6266) if in_opening else road_color)
           previous = pair
+      if not model_only:
+        for side, edge, solid in zip((-1, 1), getattr(model, 'roadEdges', ()), self.sides.update(model), strict=False):
+          beside = scene_ground.ground(edge, side, solid, near_z + .5, camera_z, partial(screen_xy, 'lane'),
+                                       mix(*scene_ground.GROUND, night), mix(*scene_ground.CURB, night))
+          if beside is not None:
+            accents.append((len(faces), beside))
       guides = {i for i, p in enumerate(model.laneLineProbs) if p > .5}
       guides.update(4+i for i, std in enumerate(getattr(model, "roadEdgeStds", ())) if 0 <= std < .5)
       strokes = ()
@@ -886,8 +913,14 @@ class RealityScene:
                              lambda x, z: screen_xy('path', x, z, 0.)) if self.rainbow else None
       if flowing is not None:
         faces.append(flowing)
-      else:
+      elif model_only:
         ribbon("path", zip(model.position.x, path_y, strict=False), 1.65, 132)
+      else:
+        chosen = v['path_color'] if v['path_color'] != PATH_COLOR else scene_ground.BEAM_ON if self.steering else scene_ground.BEAM_OFF
+        shine = scene_ground.beam(model.position.x, path_y, 1.65 * v['path_size'] / 200, EGO_Z + 3.4 * size * length if car_ok else near_z, camera_z,
+                                  partial(screen_xy, 'path'), chosen, .82 if self.steering else .5)
+        if shine is not None:
+          accents.append((len(faces), shine))
       if path_y is not source_y:
         width = .72 * v['path_size'] / 100
         for tip in np.arange(3 + (getattr(model, 'frameId', 0) % 20)*.175, min(46., model.position.x[-1]), 3.5):
@@ -895,7 +928,7 @@ class RealityScene:
           for dx in (-width, width):
             face('path', [(front, tip, .04), (back+dx, tip-1, .04), (back+dx, tip-1.55, .04),
                           ((front+back)/2, tip-.55, .04)], tint(0xB7ECFF, alpha=190))
-      if detailed and flowing is None:
+      if detailed and flowing is None and model_only:
         # Both edges stay inside the existing projected path band.
         for side in (-1, 1):
           ribbon('path', zip(model.position.x, path_y, strict=False), .065, 175, 0xAEF3EA, side * .79 * v['path_size'] / 100)
@@ -991,11 +1024,18 @@ class RealityScene:
       a, b = a + ahead, b + ahead
       face('vehicle', [(x-.035, a, h), (x+.035, a, h), (y+.035, b, k), (y-.035, b, k)], tint(0x9C78CA, alpha=145))
     actors.extend(('occupancy', z + ahead, x, up, 0.) for z, x, up in self.cells)
+    actors.extend(('stop sign', d + ahead, x, None, 0.) for d, x in self.signs if d + ahead >= near_z)
     if car_ok:
       actors.append(('ego', ego_z, 0.0, None, 0.))
+      if lamps[0] and not model_only:
+        accents.append((len(faces), scene_ground.brake_glow(ego_z, .94 * size * width, partial(screen_xy, 'vehicle'))))
     for kind, z, x, attribute, measured in sorted(actors, key=lambda item: -item[1]):
       if kind == 'signal':
         draw_signal_head(face, z, x, *attribute, camera_z)
+        continue
+      if kind == 'stop sign':
+        lettering = scene_ground.stop_sign(face, screen_xy, z, x, night)
+        accents.append((len(faces), lettering))
         continue
       if kind == 'occupancy':
         # Estimated front surfaces on a one-metre grid.

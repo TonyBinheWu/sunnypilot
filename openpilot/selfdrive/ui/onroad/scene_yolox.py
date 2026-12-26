@@ -21,6 +21,7 @@ GPU_THRESHOLD = .35
 QUALITY_MODEL = MODEL.with_name("yolox_s.onnx")
 QUALITY_SHA256 = "c5c2d13e59ae883e6af3b45daea64af4833a4951c92d116ec270d9ddbe998063"
 NAMES = {0: "person", 1: "bicycle", 2: "car", 3: "motorcycle", 5: "bus", 7: "truck", 9: "traffic light"}
+SCENE_NAMES = {**NAMES, 11: "stop sign"}  # only the 3D scene's own detector places it
 DISPLAY_CLASS_COLUMNS = tuple(5 + label for label in NAMES)
 VEHICLES = frozenset((2, 5, 7))
 SIGNAL_DIP = .03   # rad a signal's lower edge may be below the horizon, for a road that falls away
@@ -28,17 +29,18 @@ ROAD_RISE = .04    # rad a road user's feet may be above the horizon, for a road
 MEASURABLE = .035  # rad below the horizon from which the ground distance is good enough to size a box, about 35 m
 WIDTHS = {"person": (.15, 2.), "bicycle": (.2, 3.), "motorcycle": (.25, 3.5), "car": (.9, 7.), "truck": (1.2, 16.), "bus": (1.2, 16.)}
 SCOOTER = 1.       # m, a free-standing "car" narrower than this and taller than wide is a scooter from behind
-SCENE_STRONG = {"traffic light": .75}  # neon signs look like signals, one with a readable lamp needs no more than the others
+SCENE_STRONG = {"stop sign": .65, "traffic light": .75}  # neon signs look like signals, one with a readable lamp needs no more than the others
 
 
-def decode(output, grids, strides, threshold=.5, *, include_signals=False):
+def decode(output, grids, strides, threshold=.5, *, include_signals=False, names=NAMES):
   predictions = output[0]
   if predictions.shape != (len(grids), 85):
     raise ValueError("unexpected YOLOX output")
   # A displayed winner also wins among the display classes. Rule out rows
   # by that score before doing an 80-class argmax, which copies strided data.
-  display_scores = predictions[:, DISPLAY_CLASS_COLUMNS[0]].copy()
-  for column in DISPLAY_CLASS_COLUMNS[1:]:
+  columns = DISPLAY_CLASS_COLUMNS if names is NAMES else tuple(5 + label for label in names)
+  display_scores = predictions[:, columns[0]].copy()
+  for column in columns[1:]:
     np.maximum(display_scores, predictions[:, column], out=display_scores)
   display_scores *= predictions[:, 4]
   rows = np.flatnonzero((display_scores >= threshold) & (display_scores <= 1))
@@ -48,15 +50,15 @@ def decode(output, grids, strides, threshold=.5, *, include_signals=False):
     predictions, grids, strides = predictions[rows], grids[rows], strides[rows]
   labels = predictions[:, 5:].argmax(axis=1)
   scores = predictions[:, 4] * predictions[np.arange(len(labels)), 5 + labels]
-  result = decode_candidates(predictions[:, :4], scores, labels, grids, strides, threshold)
+  result = decode_candidates(predictions[:, :4], scores, labels, grids, strides, threshold, names)
   return result if include_signals else [d for d in result if d['kind'] != 'traffic light']
 
 
-def decode_candidates(boxes, scores, labels, grids, strides, threshold):
+def decode_candidates(boxes, scores, labels, grids, strides, threshold, names=NAMES):
   indices = np.flatnonzero((scores >= threshold) & (scores <= 1))
   if not len(indices):
     return []
-  indices = indices[np.isin(labels[indices], list(NAMES))]
+  indices = indices[np.isin(labels[indices], list(names))]
   indices = indices[np.argsort(-scores[indices], kind="stable")]
   centers = (boxes[indices, :2] + grids[indices]) * strides[indices]
   sizes = np.exp(np.clip(boxes[indices, 2:4], -12, 8)) * strides[indices]
@@ -80,7 +82,7 @@ def decode_candidates(boxes, scores, labels, grids, strides, threshold):
         continue
     keep.append(i)
     heads += int(kind == 9)
-    result.append({"kind": NAMES[labels[index]], "score": float(scores[index]),
+    result.append({"kind": names[labels[index]], "score": float(scores[index]),
                    "box": [float(v) for v in (*mins[i], *maxs[i])]})
     if len(result) == 36:
       break
@@ -171,7 +173,10 @@ def believable(detections, frame):
       continue
     ray = inverse @ (u * width, foot * height, 1.)
     down = ray[2] / np.hypot(ray[0], ray[1])  # below the horizon is positive
-    if kind == "traffic light":
+    if kind == "stop sign":
+      if not .6 < w * width / max(1e-6, h * height) < 1.5:
+        continue  # an octagon from the front
+    elif kind == "traffic light":
       if down > SIGNAL_DIP:
         continue
     elif down < -ROAD_RISE:
@@ -289,7 +294,8 @@ class YoloDetector:
   def infer(self, image, threshold=None):
     batch = np.ascontiguousarray(image.transpose(2, 0, 1)[None], dtype=np.float32)
     out, = self.session.run(None, {"images": batch})
-    return decode(out, self.grid, self.strides, self.threshold if threshold is None else threshold, include_signals=True)
+    return decode(out, self.grid, self.strides, self.threshold if threshold is None else threshold, include_signals=True,
+                  names=SCENE_NAMES if self.side == SCENE_INPUT else NAMES)
 
   def detect_frame(self, frame):
     started = time.monotonic()

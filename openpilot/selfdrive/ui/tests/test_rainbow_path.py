@@ -90,7 +90,7 @@ def test_the_3d_path_flows_only_while_steering(monkeypatch):
     scene.rainbow = True
     faces = scene.geometry(rect, model, None)
     road, = [f for f in faces if isinstance(f, RainbowRoad)]
-    assert not any(isinstance(f, RainbowRoad) for f in plain) and len(faces) == len(plain) and len(road.rows) == SLICES + 1
+    assert not any(isinstance(f, RainbowRoad) for f in plain) and len(faces) == len(plain) + 1 and not scene.accents and len(road.rows) == SLICES + 1
   drawn, points = [], []
   for name in ('rl_set_texture', 'rl_begin', 'rl_end'):
     monkeypatch.setattr(rl, name, lambda *_: None)
