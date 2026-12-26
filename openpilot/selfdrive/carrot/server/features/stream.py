@@ -103,8 +103,8 @@ async def cockpit_camera_context(app):
     if buf is None or not 0 <= camera_clock() - client.timestamp_eof * 1e-9 < .35:
       release()
       return None
-    image = resized_bgr(buf, *preview_size(buf.width, buf.height))
-    ok, jpg = cv2.imencode(".jpg", image, [cv2.IMWRITE_JPEG_QUALITY, 76])
+    image = resized_bgr(buf, *preview_size(buf.width, buf.height, 960))
+    ok, jpg = cv2.imencode(".jpg", image, [cv2.IMWRITE_JPEG_QUALITY, 82])
     return jpg.tobytes() if ok else None
 
   async def preview(request):

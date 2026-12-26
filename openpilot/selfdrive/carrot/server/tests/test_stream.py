@@ -66,7 +66,7 @@ def test_camera_preview_uses_selected_lens_and_rejects_stale_frames(monkeypatch,
     monkeypatch.setitem(sys.modules, name, SimpleNamespace(**attrs))
 
   stub("msgq.visionipc", VisionIpcClient=Camera, VisionStreamType=SimpleNamespace(VISION_STREAM_WIDE_ROAD="wide", VISION_STREAM_ROAD="road"))
-  stub("openpilot.selfdrive.ui.onroad.scene_objects", preview_size=lambda w,h:(w,h), resized_bgr=lambda *args:None)
+  stub("openpilot.selfdrive.ui.onroad.scene_objects", preview_size=lambda w,h,limit=640:(w,h), resized_bgr=lambda *args:None)
   stub("openpilot.sunnypilot.formosalink.cameras", camera_clock=lambda:10)
   stub("cv2", IMWRITE_JPEG_QUALITY=1, imencode=lambda *args:(True, memoryview(b"jpeg")))
   async def run():

@@ -32,9 +32,9 @@ def anchors():
   return np.array(values, dtype=np.float32)
 
 
-def preview_size(width, height):
+def preview_size(width, height, limit=640):
   # NV12 chroma is sampled at half resolution in both dimensions.
-  scale = min(1., 640 / max(width, height))
+  scale = min(1., limit / max(width, height))
   return max(2, 2*round(width*scale/2)), max(2, 2*round(height*scale/2))
 
 
