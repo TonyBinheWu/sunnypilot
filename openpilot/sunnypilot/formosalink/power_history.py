@@ -24,7 +24,7 @@ class PowerHistory:
     info = snapshot['info']
     power, mv = info.get('egpu_bridge_w'), info.get('egpu_bridge_mv')
     valid = (info.get('health_valid') is True and info.get('driving_source') == 'usbGpu'
-             and type(power) in (int, float) and 0 < power < 105 and type(mv) is int and 11400 <= mv <= 16000)
+             and type(power) in (int, float) and 0 < power < 105 and type(mv) is int and 11000 <= mv <= 16000)
     if not valid and not self.active:
       return
     now = snapshot['sampled_at']
@@ -48,7 +48,7 @@ class PowerHistory:
         points = db.execute('SELECT stamp, watts, mv, smu, socket FROM bridge LEFT JOIN readings USING(scope, stamp) ' +
                             'WHERE scope=? ORDER BY stamp', (self.scope,)).fetchall()
       self.active = bool(points)
-      if points and all(type(w) in (int, float) and 0 < w < 105 and type(v) is int and 11400 <= v <= 16000
+      if points and all(type(w) in (int, float) and 0 < w < 105 and type(v) is int and 11000 <= v <= 16000
                         and type(t) in (int, float) and 0 <= now - t <= WINDOW_SECONDS for t, w, v, _, _ in points):
         # Resend a timestamped window. The server replaces its per-device snapshot,
         # so retries never append duplicates or replace a live metric with history.

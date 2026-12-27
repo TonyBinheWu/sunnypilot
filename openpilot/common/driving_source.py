@@ -49,7 +49,7 @@ def worker_metrics(now, *, path=None, alive=None):
       if type(v) not in (int, float) or not low <= v <= high:
         raise ValueError("invalid GPU metric")
       return v
-    data = {"egpu_bridge_w": metric("bridge_w", 0, 105), "egpu_bridge_mv": metric("bridge_mv", 11400, 16000),
+    data = {"egpu_bridge_w": metric("bridge_w", 0, 105), "egpu_bridge_mv": metric("bridge_mv", 11000, 16000),
             "egpu_ppt_w": metric("ppt_w", 1, 90), "egpu_worker_percent": metric("worker_busy", 0, 100)}
     if 'hotspot_c' in row:
       data.update(egpu_hotspot_c=metric('hotspot_c', 1, 89), egpu_memory_temp_c=metric('memory_c', 1, 89),

@@ -394,12 +394,30 @@ def test_late_check_preserves_first_latch_and_reports_stage_times(tmp_path, monk
   assert marker.read_bytes().endswith(b':late check')
 
 
+@pytest.mark.parametrize('car_name,flags,cutoff', [('TOYOTA_RAV4_TSS2', 1305, 11000), ('TOYOTA_RAV4_TSS2', 1304, 11400), ('TOYOTA_COROLLA_TSS2', 1305, 11400)])
+def test_only_the_rav4_hybrid_has_the_lowest_cutoff(monkeypatch, car_name, flags, cutoff):
+  from openpilot.cereal import car
+  raw = car.CarParams.new_message(brand='toyota', carFingerprint=car_name, flags=flags).to_bytes()
+  params = SimpleNamespace(Params=lambda: SimpleNamespace(get=lambda key: raw))
+  monkeypatch.setitem(sys.modules, 'openpilot.common.params', params)
+  guard.min_mv.cache_clear()
+  try:
+    assert guard.min_mv() == cutoff
+    assert guard.panda_min_mv() == (10500 if cutoff == 11000 else cutoff)
+    # The native watchdog has to accept every cutoff, or the eGPU does not start
+    source = Path(guard.__file__).with_name('chestnut_watch.c').read_text(encoding='utf-8')
+    assert f'minimum_mv < {guard.RAV4_HYBRID_MIN_MV} ' in source
+  finally:
+    guard.min_mv.cache_clear()
+
+
 @pytest.mark.parametrize('brand,cutoff', [('toyota', 11400), ('hyundai', 11900), ('', 11900), (None, 11900), (b'damaged', 11900)])
 def test_only_toyota_has_the_lower_cutoff(monkeypatch, brand, cutoff):
   from openpilot.cereal import car
-  from openpilot.common import params
   raw = brand if type(brand) is bytes or brand is None else car.CarParams.new_message(brand=brand).to_bytes()
-  monkeypatch.setattr(params, 'Params', lambda: SimpleNamespace(get=lambda key: raw if key == 'CarParamsPersistent' else None))
+  # Not every check has the compiled params
+  params = SimpleNamespace(Params=lambda: SimpleNamespace(get=lambda key: raw if key == 'CarParamsPersistent' else None))
+  monkeypatch.setitem(sys.modules, 'openpilot.common.params', params)
   guard.min_mv.cache_clear()
   try:
     assert guard.min_mv() == cutoff

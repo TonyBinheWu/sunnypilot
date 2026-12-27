@@ -20,6 +20,7 @@ MAX_GAP = .050
 DERATED_W = 85
 MIN_MV = 11900
 TOYOTA_MIN_MV = 11400  # chosen by the owner: these cars often supply less. The current limit stays the one of 12 V.
+RAV4_HYBRID_MIN_MV = 11000  # chosen by the owner for the eGPU at the lighter socket, the lowest any car gets (PCIe allows 12 V - 8 %)
 BRIDGE_BUDGET_UW = 105_000_000  # provisional 150 W x 70%, never inferred from vehicle fingerprint
 DERATE_UW = 100_000_000
 SAMPLE_TIMEOUT_MS = 5
@@ -30,15 +31,24 @@ METER_MAX_AGE_NS = 50_000_000
 def min_mv() -> int:
   """The cutoff of this car, read once per process. Every doubt keeps the normal one."""
   try:
-    from openpilot.cereal import car, messaging
+    from openpilot.cereal import car
     from openpilot.common.params import Params
     params = Params()
     raw = params.get('CarParams') or params.get('CarParamsPersistent')  # the worker may start before the car is known
-    if raw and messaging.log_from_bytes(raw, car.CarParams).brand == 'toyota':  # Lexus as well
-      return TOYOTA_MIN_MV
+    if raw:
+      with car.CarParams.from_bytes(raw) as CP:
+        if CP.brand == 'toyota':  # Lexus as well
+          hybrid = CP.flags & 1  # ToyotaFlags.HYBRID
+          return RAV4_HYBRID_MIN_MV if CP.carFingerprint == 'TOYOTA_RAV4_TSS2' and hybrid else TOYOTA_MIN_MV
   except Exception:
     pass
   return MIN_MV
+
+
+def panda_min_mv() -> int:
+  """The Panda of the RAV4 hybrid reads 0.5 V under the supply, from its own 0.6 ohm cable at 0.85 A."""
+  limit = min_mv()
+  return limit - 500 if limit == RAV4_HYBRID_MIN_MV else limit
 
 
 def power_limit():
@@ -215,7 +225,7 @@ def auxiliary_low(sm, now_ns):
   if not sm.valid[key] or not 0 < sm.logMonoTime[key] <= now_ns or now_ns - sm.logMonoTime[key] > 1_000_000_000:
     return False
   state = sm[key]
-  return str(state.pandaType) != 'unknown' and state.voltage < min_mv()
+  return str(state.pandaType) != 'unknown' and state.voltage < panda_min_mv()
 
 
 BOARD_CEILING_UW = 150_000_000

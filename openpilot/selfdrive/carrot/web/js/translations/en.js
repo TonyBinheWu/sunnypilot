@@ -372,7 +372,7 @@ window.CarrotTranslations.register("en", {
     egpu_model_waiting_power: "Waiting for eGPU power",
     egpu_model_waiting_power_detail: "The eGPU is found, but its 12V supply is off or not yet stable. The internal model is in use; the eGPU model loads by itself once the supply stays on.",
     egpu_model_low_voltage: "eGPU stopped: vehicle voltage too low",
-    egpu_model_low_voltage_detail: "The 12 V supply fell below 11.9 V (11.4 V on Toyota and Lexus), so the eGPU was switched off to protect it and the internal model is in use. With at least 13 V (12.7 V on the RAV4 hybrid) for 30 seconds, the car in P and driving assistance off, it comes back by itself, up to 3 times until the device restarts. If this happens when the car stops, have the 12 V battery and the charging system checked.",
+    egpu_model_low_voltage_detail: "The 12 V supply fell below 11.9 V (11.4 V on Toyota and Lexus, 11 V on the RAV4 Hybrid), so the eGPU was switched off to protect it and the internal model is in use. With at least 13 V (12.7 V on the RAV4 hybrid) for 30 seconds, the car in P and driving assistance off, it comes back by itself, up to 3 times until the device restarts. If this happens when the car stops, have the 12 V battery and the charging system checked.",
     egpu_model_not_detected: "eGPU not detected",
     egpu_model_not_detected_detail: "The device cannot see the eGPU, so the internal model is in use. Check that the eGPU has power and its USB cable is fully seated. If it still does not appear, turn the car off until the eGPU loses power, then start again.",
     egpu_model_slow_usb: "eGPU USB connection too slow",

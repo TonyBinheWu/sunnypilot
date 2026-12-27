@@ -29,7 +29,7 @@ export function powerSeries(info, domain = 'bridge') {
   const points = [], values = [];
   let lastTime = null;
   for (let i = 0; i < times.length; i++) {
-    if ((i && times[i] <= times[i-1]) || !Number.isFinite(mv[i]) || mv[i] < 11400 || mv[i] > 16000) return null;
+    if ((i && times[i] <= times[i-1]) || !Number.isFinite(mv[i]) || mv[i] < 11000 || mv[i] > 16000) return null;
     if (domain !== 'bridge' && watts[i] === null) continue;
     if (!Number.isFinite(watts[i]) || watts[i] < 0 || watts[i] > ceiling ||
         (domain === 'bridge' && (watts[i] === 0 || watts[i] === ceiling))) return null;

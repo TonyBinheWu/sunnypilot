@@ -388,7 +388,7 @@ window.CarrotTranslations.register("ko", {
     egpu_model_waiting_power: "eGPU 전원 대기 중",
     egpu_model_waiting_power_detail: "eGPU는 감지되었지만 12V 전원이 꺼져 있거나 아직 안정되지 않았습니다. 내부 모델을 사용하며 전원이 안정되면 eGPU 모델을 자동으로 불러옵니다.",
     egpu_model_low_voltage: "차량 전압이 낮아 eGPU 중지됨",
-    egpu_model_low_voltage_detail: "차량 12V 전압이 11.9V(토요타·렉서스는 11.4V) 아래로 떨어져 보호를 위해 eGPU를 끄고 내부 모델을 사용합니다. P단에서 주행 보조가 꺼져 있고 전압이 30초 동안 13V(RAV4 하이브리드는 12.7V) 이상이면 자동으로 다시 사용합니다(기기를 다시 시작하기 전까지 최대 3회). 정차할 때마다 발생하면 12V 배터리와 충전 장치를 점검하세요.",
+    egpu_model_low_voltage_detail: "차량 12V 전압이 11.9V(토요타·렉서스는 11.4V, RAV4 하이브리드는 11V) 아래로 떨어져 보호를 위해 eGPU를 끄고 내부 모델을 사용합니다. P단에서 주행 보조가 꺼져 있고 전압이 30초 동안 13V(RAV4 하이브리드는 12.7V) 이상이면 자동으로 다시 사용합니다(기기를 다시 시작하기 전까지 최대 3회). 정차할 때마다 발생하면 12V 배터리와 충전 장치를 점검하세요.",
     egpu_model_not_detected: "eGPU가 감지되지 않음",
     egpu_model_not_detected_detail: "기기에서 eGPU를 찾을 수 없어 내부 모델을 사용합니다. eGPU 전원과 USB 케이블 연결을 확인하세요. 계속 감지되지 않으면 eGPU 전원이 꺼질 때까지 시동을 끈 뒤 다시 시동하세요.",
     egpu_model_slow_usb: "eGPU USB 연결 속도 부족",
