@@ -1,4 +1,5 @@
 // The cockpit's home: a whole-screen map with five entries. Everything else is loaded when it is opened.
+import {createAppUpdate,parkedNow} from '../features/cab/app_update.js';
 import {createCockpitState,telemetry,compactInstruments,SERVICES} from '../features/cockpit/state.js';
 import {createDrivingIntent} from '../features/cockpit/driving_intent.js';
 import {cockpitTraffic} from '../features/cockpit/traffic.js';
@@ -464,6 +465,8 @@ function slow(at){
   signalKeys.tick(at);
   // A new screen is asked once how it should look, but never while the car moves
   if(prefs.get('welcomed')==='no'&&panel==='map'&&(car?car.vEgo<.1:state.get('deviceState')?.started===false)){prefs.set('welcomed','yes');open('welcome');showChoices();}
+  const parked=parkedNow(car,state.get('deviceState'));
+  $('appUpdate').hidden=!(panel==='map'&&!cards.editing&&appUpdate.due(parked));
   // Warnings of the device come first, then why the car slows down or waits
   alert=deviceAlert(state.get('selfdriveState'));
   const shown=prefs.get('alerts')==='on'?alert:null,full=shown?.level===3;
@@ -486,6 +489,8 @@ function slow(at){
   skins.refresh?.();
   if(at-destinationAt>8000){destinationAt=at;void refreshDestination();void vehicles.refresh();}
 }
+const appUpdate=createAppUpdate(window);
+$('appLater').onclick=$('appOpen').onclick=()=>{appUpdate.later();$('appUpdate').hidden=true;};
 let destinationAt=-Infinity;
 const SLOWING=/減速|煞|停|接近|切入|號誌|彎|限速|測速|路口/;
 
@@ -531,7 +536,7 @@ window.CarrotCockpit={layoutVersion:23,pause,resume(){paused=true;resume();},bac
   if(cards.editing){edit(false);return true;}
   if(panel!=='map'){open('map');return true;}
   return false;
-}};
+},updateAllowed:()=>state.get('carState')||state.get('deviceState')?.started===false?parkedNow(state.get('carState'),state.get('deviceState'))?'yes':'driving':'wait'};
 applyChoices();open('map');void refreshDestination();void drivers.refresh();
 if(prefs.get('start')!=='map')open(prefs.get('start'));
 resume();

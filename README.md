@@ -18,11 +18,11 @@
 
 ## Formosa 座艙
 
-**[下載 Formosa 座艙 0.8.7 APK](https://github.com/TonyBinheWu/sunnypilot/releases/download/carrot-cockpit-tw-v0.8.7/CarrotCockpit-TW-0.8.7.apk)** · [SHA-256](https://github.com/TonyBinheWu/sunnypilot/releases/download/carrot-cockpit-tw-v0.8.7/SHA256SUMS.txt) · [GitHub 發行頁](https://github.com/TonyBinheWu/sunnypilot/releases/tag/carrot-cockpit-tw-v0.8.7) · [座艙專屬操作手冊](tools/carrot_android/COCKPIT.md)
+**[下載 Formosa 座艙 0.8.8 APK](https://github.com/TonyBinheWu/sunnypilot/releases/download/carrot-cockpit-tw-v0.8.8/CarrotCockpit-TW-0.8.8.apk)** · [SHA-256](https://github.com/TonyBinheWu/sunnypilot/releases/download/carrot-cockpit-tw-v0.8.8/SHA256SUMS.txt) · [GitHub 發行頁](https://github.com/TonyBinheWu/sunnypilot/releases/tag/carrot-cockpit-tw-v0.8.8) · [座艙專屬操作手冊](tools/carrot_android/COCKPIT.md)
 
-**Android 8.0 以上 · 繁體中文測試版 · 版本代碼 23**
+**Android 8.0 以上 · 繁體中文測試版 · 版本代碼 24**
 
-Formosa 座艙讓平板、手機或 Android 車機透過 Wi-Fi 連接 C3X／C4。座艙介面由車機提供，**已安裝 0.8.7 的使用者不必重裝 APK**，更新並重新啟動車機後，重新開啟 App 就會看到新版。座艙版可與 [CarrotAssist 繁中](#carrotassist-繁中) 並存，各自保存連線設定。需要手機語音指令時，請選用 CarrotAssist。
+Formosa 座艙讓平板、手機或 Android 車機透過 Wi-Fi 連接 C3X／C4。座艙介面由車機提供，更新並重新啟動車機後，重新開啟 App 就會看到新版介面。座艙版可與 [CarrotAssist 繁中](#carrotassist-繁中) 並存，各自保存連線設定。需要手機語音指令時，請選用 CarrotAssist。
 
 ![座艙新版首頁：全畫面地圖、轉彎提示、車速、胎壓與電量](tools/carrot_android/screenshots/cockpit-home-20261227.jpg)
 
@@ -48,6 +48,8 @@ Formosa 座艙讓平板、手機或 Android 車機透過 Wi-Fi 連接 C3X／C4�
 **使用前請注意**　路面箭頭、盲點提示與警示只供參考，請以實際道路、標誌、車機與車輛的警示為準。新版座艙、導航與「原始」畫質已通過電腦端測試，**尚未完成實車驗證**。
 
 **舊版座艙**　原本的雙格首頁、Live View、車燈環視與駐車模型保留在「設定 → 個人化 → 舊版座艙」。[實況與自訂介面的詳細說明](docs/CARROT_MOBILE.zh-TW.md#座艙的實況畫面)
+
+**APK 0.8.8 更新**　有新版時，App 會在停車打 P 檔時自動詢問是否更新，按「現在更新」就會下載、核對並開啟 Android 安裝畫面，不必再到網頁下載。選「稍後」會隔天再問。使用 0.8.7 時，更新並重新啟動車機後，座艙首頁會在停車時提示：點「前往更新」，再選「檢查更新」或「安裝更新」。
 
 **APK 0.8.7 更新（舊版座艙的滑動操作）**　從首頁向左拖曳可預覽應用程式，向右拖曳可回到首頁。座艙會在觸碰時要求 Android 立即傳遞移動事件。回到前景時會恢復因切到背景而中斷、尚未找到裝置的搜尋。手動停止與裝置選擇會保留。請一併更新並重新啟動 C3X／C4。
 

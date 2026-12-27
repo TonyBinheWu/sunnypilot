@@ -1,5 +1,9 @@
 // The cockpit's words. Written in Traditional Chinese in the page, translated when shown: zh-tw | en | zh | ko
-const ROWS=`地圖|Map|地图|지도
+const ROWS=`座艙 APP 有新版|A new cockpit app is available|座舱 APP 有新版|콕핏 앱 새 버전이 있습니다
+點「前往更新」，再選「檢查更新」或「安裝更新」。之後有新版時 APP 會自動詢問。|Tap Open update, then Check for updates or Install update. After this, the app asks by itself.|点“前往更新”，再选“检查更新”或“安装更新”。之后有新版时 APP 会自动询问。|‘업데이트 열기’를 누른 뒤 ‘업데이트 확인’ 또는 ‘새 버전 설치’를 선택하세요. 이후에는 앱이 자동으로 물어봅니다.
+稍後|Later|稍后|나중에
+前往更新|Open update|前往更新|업데이트 열기
+地圖|Map|地图|지도
 駕駛視覺|Drive|驾驶视觉|주행 화면
 實況|Live|实况|실시간
 音樂|Music|音乐|음악

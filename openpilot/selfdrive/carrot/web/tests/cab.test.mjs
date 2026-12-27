@@ -127,7 +127,7 @@ test('the page has every part its script uses, all entries, and what the Android
   for(const [,id] of entry.matchAll(/\$\('([A-Za-z]+)'\)/g))assert.ok(ids.has(id),id);
   assert.deepEqual([...html.matchAll(/data-open="([a-z]+)"/g)].map(m=>m[1]),['map','scene','camera','music','trips','car','signal','settings']);
   assert.match(entry,/window\.CarrotCockpit=\{layoutVersion:(2[2-9]|[3-9]\d),pause,/);
-  assert.match(entry,/back\(\)/);
+  assert.match(entry,/back\(\)/);assert.match(entry,/updateAllowed:/);
   // The old pages are only loaded when they are opened
   assert.doesNotMatch(html,/<iframe/);
   assert.match(html,/viewport-fit=cover/);
