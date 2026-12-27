@@ -18,6 +18,11 @@ public final class UpdatePolicy {
     if (next <= current || next > Integer.MAX_VALUE || version == null || !version.matches("[0-9]+\\.[0-9]+\\.[0-9]+") || hash == null || !hash.matches("[a-fA-F0-9]{64}")) return false;
     return ("https://github.com/TonyBinheWu/sunnypilot/releases/download/carrot-assist-tw-v"+version+"/CarrotAssist-TW-"+version+".apk").equals(url);
   }
+  public static final long CHECK_MS = 6*3600000L, LATER_MS = 24*3600000L;
+  /** A version the user put off is offered again after a day. A newer one is offered at once. */
+  public static boolean offerNow(long code, long laterCode, long laterAt, long now) {
+    return code != laterCode || now < laterAt || now-laterAt >= LATER_MS;
+  }
   public static boolean downloadHost(String url) {
     try {
       URI uri = new URI(url); String host = uri.getHost();

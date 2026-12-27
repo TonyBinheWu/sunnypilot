@@ -27,6 +27,13 @@ public class UpdatePolicyTest {
     check(UpdatePolicy.manifest("me.shind0.carrotweb.tw").equals(UpdatePolicy.MANIFEST));
     check(UpdatePolicy.downloadHost("https://release-assets.githubusercontent.com/a?signature=b"));
     for(String bad:new String[]{"http://github.com/a","https://github.com.evil.test/a","https://evil@github.com/a","https://github.com:7000/a","file:///tmp/a","https://127.0.0.1/a"}) check(!UpdatePolicy.downloadHost(bad));
+    long day=24*3600000L;
+    check(UpdatePolicy.offerNow(24,0,0,5*day));
+    check(!UpdatePolicy.offerNow(24,24,5*day,5*day+1));
+    check(!UpdatePolicy.offerNow(24,24,5*day,6*day-1));
+    check(UpdatePolicy.offerNow(24,24,5*day,6*day));
+    check(UpdatePolicy.offerNow(25,24,5*day,5*day+1));
+    check(UpdatePolicy.offerNow(24,24,5*day,4*day));
     System.out.println("Update policy checks passed: "+checks);
   }
 }

@@ -33,10 +33,17 @@ public final class AppUpdater {
   private final Runnable openTextSize;
   private final Runnable openDiagnostics;
   private final ExecutorService worker = Executors.newSingleThreadExecutor();
-  private boolean busy, awaitingPermission, destroyed;
+  /** Answers "yes", "driving", "wait" or, for a device page without this check, "unknown". */
+  public interface Parked { void ask(android.webkit.ValueCallback<String> answer); }
+  private static final long PROMPT_MS = 15000;
+  private final Parked parked;
+  private final android.os.Handler ui = new android.os.Handler(android.os.Looper.getMainLooper());
+  private final Runnable prompt = this::prompt, watch = this::watch, recheck = this::recheck;
+  private boolean busy, awaitingPermission, destroyed, started, failed, hinted;
+  private AlertDialog offered;
   private JSONObject available;
   private File pending;
-  public AppUpdater(Activity activity, SharedPreferences preferences, Runnable openSpeechSetup, Runnable openTextSize, Runnable openDiagnostics) { this.activity=activity; this.preferences=preferences; this.openSpeechSetup=openSpeechSetup; this.openTextSize=openTextSize; this.openDiagnostics=openDiagnostics; }
+  public AppUpdater(Activity activity, SharedPreferences preferences, Runnable openSpeechSetup, Runnable openTextSize, Runnable openDiagnostics, Parked parked) { this.parked=parked; this.activity=activity; this.preferences=preferences; this.openSpeechSetup=openSpeechSetup; this.openTextSize=openTextSize; this.openDiagnostics=openDiagnostics; }
   private void toast(String message) { if (!destroyed) Toast.makeText(activity,message,Toast.LENGTH_LONG).show(); }
   private String appLabel() { return UpdatePolicy.cockpit(activity.getPackageName()) ? "Formosa 座艙" : "CarrotAssist"; }
   private PackageInfo installed() throws Exception { return activity.getPackageManager().getPackageInfo(activity.getPackageName(), flags()); }
@@ -104,7 +111,8 @@ public final class AppUpdater {
   public void check(boolean manual) {
     if (busy || destroyed) return;
     long elapsed = System.currentTimeMillis()-preferences.getLong("update_checked",0);
-    if (!manual && elapsed>=0 && elapsed<6*3600000L) return;
+    if (!manual && elapsed>=0 && elapsed<UpdatePolicy.CHECK_MS && started) return;
+    started=true;
     busy=true;
     worker.execute(()->{
       JSONObject next=null; String error=null;
@@ -120,11 +128,55 @@ public final class AppUpdater {
       } catch (Exception failure) { error=UiText.get("업데이트 정보를 확인하지 못했어요. 인터넷 연결을 확인해 주세요.", "Could not check for updates. Check your Internet connection."); }
       final JSONObject result=next; final String message=error;
       activity.runOnUiThread(()->{
-        busy=false; if (destroyed) return; available=result;
+        busy=false; if (destroyed) return; failed=message!=null; if (!failed) available=result;
         if (message!=null) { if (manual) toast(message); }
-        else if (available!=null) { if (manual) offer(); else toast(UiText.get("CarrotAssist 새 버전이 있어요. 상단 기기 이름을 눌러 업데이트하세요.", "A CarrotAssist update is available. Tap the device name at the top to update.")); }
+        else if (available!=null) { if (manual) offer(); else { ui.removeCallbacks(prompt); ui.post(prompt); } }
         else if (manual) toast(UiText.get("현재 최신 버전입니다.", "You are up to date."));
       });
+    });
+  }
+  private void recheck() {
+    ui.removeCallbacks(recheck);
+    check(false);
+    // The box may get its Internet connection minutes after the app has started.
+    ui.postDelayed(recheck, failed ? 300000L : 1800000L);
+  }
+  private void later() {
+    if (available!=null) preferences.edit().putLong("update_later_code",available.optLong("version_code")).putLong("update_later_at",System.currentTimeMillis()).apply();
+  }
+  /** Asks by itself about a new version, but never over the driving picture of a moving car. */
+  private void prompt() {
+    ui.removeCallbacks(prompt);
+    if (available==null || busy || destroyed || offered!=null || awaitingPermission) return;
+    if (!UpdatePolicy.offerNow(available.optLong("version_code"),preferences.getLong("update_later_code",0),preferences.getLong("update_later_at",0),System.currentTimeMillis())) return;
+    parked.ask(answer -> {
+      if (destroyed || available==null || busy || offered!=null) return;
+      if ("yes".equals(answer)) ask();
+      else if ("unknown".equals(answer)) {
+        if (!hinted) toast(UpdatePolicy.cockpit(activity.getPackageName()) ? UiText.get("새 버전이 있어요. 주차 후 앱 정보에서 업데이트하세요.", "An update is available. When parked, press Back on the home screen and choose the update.")
+          : UiText.get("CarrotAssist 새 버전이 있어요. 상단 기기 이름을 눌러 업데이트하세요.", "A CarrotAssist update is available. Tap the device name at the top to update."));
+        hinted=true;
+      }
+      if (!"yes".equals(answer)) { ui.removeCallbacks(prompt); ui.postDelayed(prompt,PROMPT_MS); }
+    });
+  }
+  private void ask() {
+    String current="";
+    try { current=installed().versionName; } catch (Exception ignored) {}
+    offered=new AlertDialog.Builder(activity).setTitle(UiText.format("%s 새 버전 %s", "%s %s is available", appLabel(), available.optString("version")))
+      .setMessage(UiText.format("현재 버전은 %s입니다. 지금 업데이트할까요?\n\n설치 중 앱이 종료됩니다. 주차 중에 진행하세요.", "You have version %s. Update now?\n\nThe app closes during installation. Please stay parked.", current))
+      .setPositiveButton(UiText.get("지금 업데이트", "Update now"),(d,w)->{ later(); download(); })
+      .setNegativeButton(UiText.get("나중에", "Later"),(d,w)->later()).setOnCancelListener(d->later())
+      .setOnDismissListener(d->{ offered=null; ui.removeCallbacks(watch); }).show();
+    ui.postDelayed(watch,1000);
+  }
+  /** Takes the question away when the car drives off. It comes back at the next stop. */
+  private void watch() {
+    if (offered==null || destroyed) return;
+    parked.ask(answer -> {
+      if (offered==null || destroyed) return;
+      if ("driving".equals(answer)) { offered.dismiss(); ui.removeCallbacks(prompt); ui.postDelayed(prompt,PROMPT_MS); }
+      else { ui.removeCallbacks(watch); ui.postDelayed(watch,1000); }
     });
   }
   private void offer() {
@@ -175,10 +227,12 @@ public final class AppUpdater {
       activity.startActivity(intent); pending=null;
     } catch (Exception error) { pending=null; toast(UiText.get("설치 화면을 열지 못했어요. 앱 정보에서 다시 확인해 주세요.", "Could not open the installer. Try again from app information.")); }
   }
+  public void pause() { ui.removeCallbacks(prompt); ui.removeCallbacks(recheck); }
   public void resume() {
+    recheck(); prompt();
     if (awaitingPermission) { awaitingPermission=false; if (activity.getPackageManager().canRequestPackageInstalls()) install(); else toast(UiText.get("설치 권한이 허용되지 않아 업데이트를 중단했어요.", "Update stopped because installation permission was not allowed.")); }
   }
-  public void close() { destroyed=true; worker.shutdownNow(); }
+  public void close() { destroyed=true; ui.removeCallbacksAndMessages(null); if (offered!=null) offered.dismiss(); worker.shutdownNow(); }
   private static void transfer(String address, java.io.OutputStream output, int maximum) throws Exception {
     for(int redirects=0;redirects<5;redirects++) {
       if (!UpdatePolicy.downloadHost(address)) throw new Exception("Untrusted update host");

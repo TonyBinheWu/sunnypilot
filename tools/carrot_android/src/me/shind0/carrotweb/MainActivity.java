@@ -142,7 +142,7 @@ public final class MainActivity extends Activity {
     if (!UpdatePolicy.cockpit(getPackageName())) speechSetup = new SpeechSetup(this);
     diagnostics = new AppDiagnostics(this, () -> currentAddress == null ? preferences.getString("last_address", "") : currentAddress,
       this::startSearch, this::manualAddress, () -> showSpeechSetup(""), this::openDeviceDiagnosis);
-    updater = new AppUpdater(this, preferences, () -> showSpeechSetup(""), this::showTextSize, diagnostics::open);
+    updater = new AppUpdater(this, preferences, () -> showSpeechSetup(""), this::showTextSize, diagnostics::open, this::askParked);
     if (!UpdatePolicy.cockpit(getPackageName())) welcome = new VoiceWelcome(this);
     if (!UpdatePolicy.cockpit(getPackageName())) phoneVoice = new PhoneVoice(this, new PhoneVoice.Listener() {
       public void status(String text) { title.setText(text); if (!phoneVoice.listening()) phoneSession = false; }
@@ -213,7 +213,6 @@ public final class MainActivity extends Activity {
     }
     setContentView(root);
     startSearch();
-    updater.check(false);
   }
   static void initializeVoiceMode(SharedPreferences preferences) {
     // Preserve the launch mode of an existing installation before discovery records its first address.
@@ -790,6 +789,13 @@ public final class MainActivity extends Activity {
     return "(location.origin===" + JSONObject.quote("http://" + currentAddress + ":7000") +
       " && !document.hidden && (" + expression + "))";
   }
+  private void askParked(android.webkit.ValueCallback<String> answer) {
+    if (!foregroundActivity || recovering) { answer.onReceiveValue("wait"); return; }
+    if (currentAddress == null || pageLoadFailed) { answer.onReceiveValue(scanning ? "wait" : "yes"); return; }
+    if (web == null || !pageReady) { answer.onReceiveValue("wait"); return; }
+    web.evaluateJavascript(onDevicePage("typeof window.CarrotCockpit?.updateAllowed!=='function'?'unknown':window.CarrotCockpit.updateAllowed()"),
+      value -> answer.onReceiveValue(value == null ? "wait" : value.replace("\"", "")));
+  }
   private void showSpeechSetup(String reason) {
     preferences.edit().putBoolean("voice_setup_manual_restart", true).apply();
     if (phoneVoice != null) phoneVoice.resetSupport();
@@ -1112,7 +1118,7 @@ public final class MainActivity extends Activity {
     if (UpdatePolicy.cockpit(getPackageName()) && web!=null && currentAddress!=null)
       web.evaluateJavascript(onDevicePage("window.CarrotCockpit?."+action+"()"),null);
   }
-  @Override protected void onPause() { cancelDeviceReconnect(); if(web!=null)web.setKeepScreenOn(false); cockpitLifecycle("pause"); foregroundActivity = false; if (diagnostics!=null) diagnostics.pause(); resetVisionHost(); if (phoneVoice!=null) phoneVoice.resetSupport(); if (speechSetup!=null) speechSetup.pause(); stopPhoneVoice(); if(welcome!=null)welcome.cancel(); ui.removeCallbacks(tryAutoVoice); cancelVoiceCheck(); super.onPause(); }
+  @Override protected void onPause() { if (updater!=null) updater.pause(); cancelDeviceReconnect(); if(web!=null)web.setKeepScreenOn(false); cockpitLifecycle("pause"); foregroundActivity = false; if (diagnostics!=null) diagnostics.pause(); resetVisionHost(); if (phoneVoice!=null) phoneVoice.resetSupport(); if (speechSetup!=null) speechSetup.pause(); stopPhoneVoice(); if(welcome!=null)welcome.cancel(); ui.removeCallbacks(tryAutoVoice); cancelVoiceCheck(); super.onPause(); }
   // A visible secondary display can accept a Live View tap after onPause.
   // Suspend again when it actually leaves the screen.
   @Override protected void onStop() { cockpitLifecycle("pause"); checkAfterBackground=true; if (scanning) { stopSearch(); resumeDiscovery = found.isEmpty() && !choosing; if (status!=null) status.setText(UiText.get("검색이 중단됐어요. 다시 검색을 눌러 주세요.", "Search paused. Tap Search again.")); } super.onStop(); }

@@ -15,6 +15,10 @@ public final class UiText {
     TRADITIONAL.put("Direct listening handles lane requests and turn signal settings. Repeat questions in the default assistant. Turn off direct listening to start in the assistant overlay.\n\nInstall updates while parked.", "直接聆聽支援繁體中文搜尋與修改設定、變換車道及調整巡航速度。其他問題請向預設助手重述。關閉直接聆聽後，會啟動助手浮動視窗。\n\n請停車後安裝更新。");
     TRADITIONAL.put("Check for updates", "檢查更新");
     TRADITIONAL.put("Install update", "安裝更新");
+    TRADITIONAL.put("%s %s is available", "%s 有新版 %s");
+    TRADITIONAL.put("You have version %s. Update now?\n\nThe app closes during installation. Please stay parked.", "目前版本是 %s，要現在更新嗎？\n\n安裝時 App 會關閉，請在停車時進行。");
+    TRADITIONAL.put("Update now", "現在更新");
+    TRADITIONAL.put("An update is available. When parked, press Back on the home screen and choose the update.", "座艙 App 有新版。停車後在首頁按返回鍵，即可選擇更新。");
     TRADITIONAL.put("Copy ChatGPT instructions", "複製 ChatGPT 自訂指示");
     TRADITIONAL.put("Close", "關閉");
     TRADITIONAL.put("Custom instructions copied", "已複製自訂指示");

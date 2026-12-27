@@ -32,6 +32,9 @@ public final class UiTextTest {
       if (!"允許範圍為 1 至 100。".equals(UiText.format("%s..%s", "Allowed range is %s to %s.", 1, 100))) {
         throw new AssertionError("Formatted status lost its values");
       }
+      if (!"Formosa 座艙 有新版 0.8.8".equals(UiText.format("%s 새 버전 %s", "%s %s is available", "Formosa 座艙", "0.8.8"))) {
+        throw new AssertionError("Update question missing");
+      }
     } finally {
       Locale.setDefault(previous);
     }
