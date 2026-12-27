@@ -22,6 +22,7 @@ from openpilot.common.transformations.camera import DEVICE_CAMERAS
 from openpilot.system.camerad.cameras.nv12_info import get_nv12_info
 from openpilot.common.transformations.model import get_warp_matrix
 from openpilot.selfdrive.controls.lib.desire_helper import DesireHelper
+from openpilot.selfdrive.car.nav_signal import pick_maneuver, route_go_ahead
 from openpilot.selfdrive.controls.lib.desire_lib.boundary_observer import BoundaryObserver
 from openpilot.selfdrive.controls.lib.desire_lib.tesla_turn import turn_signal_context
 from openpilot.selfdrive.controls.lib.drive_helpers import get_accel_from_plan, smooth_value, get_curvature_from_plan
@@ -543,7 +544,8 @@ def main(demo=False):
   # messaging
   pm = PubMaster(["modelV2", "drivingModelData", "cameraOdometry"])
   sm = SubMaster(["deviceState", "carState", "roadCameraState", "liveCalibration", "driverMonitoringState", "carControl",
-                  "selfdriveState", "livePose", "liveDelay", "carrotMan", "radarState", "navInstructionCarrot", "navRoute", "mapRenderState"])
+                  "selfdriveState", "livePose", "liveDelay", "carrotMan", "radarState", "navInstructionCarrot", "navRoute", "mapRenderState",
+                  "navInstruction", "customReservedRawData1"])
 
   publish_state = PublishState()
   params = Params()
@@ -592,6 +594,7 @@ def main(demo=False):
                     tesla_auto_signals=CP.brand == "tesla" and bool(CP.flags & TeslaFlags.AUTO_TURN_SIGNALS),
                     boundary_indicator_supported=CP.carFingerprint == 'HYUNDAI_IONIQ_5_PE')
   boundary_observer = BoundaryObserver(cloudlog.event) if DH.boundary_indicator_supported else None
+  route_lit, route_lit_time, route_side = "", 0., None  # our nav signal (customReservedRawData1)
   nav_input = MapInput()
   lane_advisory = LaneChangeAdvisory()
 
@@ -809,13 +812,27 @@ def main(demo=False):
             corner_sm['liveTracks'], corner_sm.logMonoTime['liveTracks'], now_ns,
             indicator_valid and sm['carState'].canValid and not sm['carState'].canTimeout and
             corner_sm.valid['liveTracks'] and corner_sm.alive['liveTracks'])
+        try:
+          if sm.updated['customReservedRawData1']:
+            # Shared with the xiaoge blindspot-source JSON: only b"left"/b"right"/b"" count.
+            payload = bytes(sm['customReservedRawData1'])
+            route_lit = payload.decode() if payload in (b'left', b'right', b'') else ""
+            route_lit_time = sm.recv_time['customReservedRawData1']
+          cs_route = sm['carState']
+          route_side = route_go_ahead(route_lit, indicator_now - route_lit_time,
+                                      pick_maneuver(sm, indicator_now), v_ego,
+                                      sm['carControl'].latActive,
+                                      bool(cs_route.leftBlinker or cs_route.rightBlinker or cs_route.blinkerLever),
+                                      route_side)
+        except Exception:
+          route_side = None
         DH.update(sm['carState'], modelv2_send.modelV2, sm['carControl'].latActive, lane_change_prob, sm['carrotMan'], sm['radarState'],
                   indicator_valid=indicator_valid, indicator_curvature=sm['carControl'].actuators.curvature,
                   indicator_yaw_rate=indicator_yaw_rate,
                   assistant_valid=indicator_valid and sm.valid['radarState'] and sm.alive['radarState'] and
                   0 <= indicator_now-sm.recv_time['radarState'] < .35,
                   turn_hold_allowed=turn_hold_allowed, turn_pose=turn_pose, radar_turn_sides=radar_turn_sides,
-                  small_model=not inference_usbgpu)
+                  small_model=not inference_usbgpu, route_signal=route_side)
       modelv2_send.modelV2.meta.laneChangeState = DH.lane_change_state
       modelv2_send.modelV2.meta.laneChangeDirection = DH.lane_change_direction
       modelv2_send.modelV2.meta.desireLog = DH.desireLog #carrot

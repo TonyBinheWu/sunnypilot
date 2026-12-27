@@ -2,6 +2,9 @@
 import math
 
 from openpilot.selfdrive.car.drive_indicator import DriveIndicator, LONGEST
+from openpilot.selfdrive.car.nav_signal import (NavSignalController, PARAM as NAV_PARAM, PHONE_PARAM,
+                                                STATUS_PARAM as NAV_STATUS_PARAM, TEST_PARAM as NAV_TEST_PARAM,
+                                                parse_phone_value, pick_maneuver)
 from openpilot.selfdrive.car.parked_indicator import ParkedIndicator, DURATION, FLASH_COUNT
 
 from opendbc.car.hyundai.spas import Session, PatchSequence, frame, SPAS
@@ -64,6 +67,14 @@ class SpasSignals:
     self.driver_count = 0
     self.driver_active = False
     self.status = 'disabled' if not self.enabled else 'waiting_stock'
+    # Adapted nav/phone turn signals (nav_signal.py). Only fed to the session when the
+    # CanfdBlinkerKick path is enabled; web/worker lamps stay unmasked, nav/phone are masked.
+    self.nav = NavSignalController()
+    self.nav_failed = False
+    self.nav_test_pending = None
+    self.nav_test_stamp = None
+    self.nav_test_side = None
+    self.nav_status_text = None
 
   @staticmethod
   def can_health(pandas):
@@ -112,6 +123,66 @@ class SpasSignals:
             else:
               self.driver_count = 0
 
+  def stalk_side(self, now):
+    """Driver stalk side from the raw 0x3C1 frame, '' neutral, None unknown/stale."""
+    if self.driver_data is None or not 0 <= now-self.driver_at < .5 or len(self.driver_data) != 8:
+      return None
+    left, right = bool(self.driver_data[3] & 0x40), bool(self.driver_data[4] & 0x01)
+    return 'left' if left and not right else 'right' if right and not left else ''
+
+  def mask_car_state(self, cs, now):
+    """Snapshot raw lamps, then keep our own nav/phone lamp out of carState before publish."""
+    if not self.enabled:
+      return
+    try:
+      if getattr(cs, 'turnLampPhaseValid', False):
+        phase = str(cs.turnLampState)
+        self.nav.observe_lamps(phase in ('left', 'both'), phase in ('right', 'both'))
+      else:
+        self.nav.observe_lamps(cs.leftBlinker, cs.rightBlinker)
+      self.nav.mask.update(cs, self.stalk_side(now) or None, now)
+    except Exception:
+      self.nav_failed = True
+
+  def _nav_status(self, text):
+    if text != self.nav_status_text:
+      self.nav_status_text = text
+      try:
+        self.params.put(NAV_STATUS_PARAM, text)
+      except Exception:
+        pass
+
+  def _read_nav_params(self):
+    """Ev6NavSignal (default on) / Ev6PhoneSignal / Ev6NavSignalTest, kick path only."""
+    try:
+      self.nav.enabled = bool(self.params.get_bool(NAV_PARAM))
+      self.nav.phone.value = parse_phone_value(self.params.get(PHONE_PARAM))
+      test = self.params.get_int(NAV_TEST_PARAM)
+    except Exception:
+      self.nav_failed = True  # e.g. staged update with the previous param registry: fail safe off
+      return
+    if test:
+      try:
+        self.params.put_int(NAV_TEST_PARAM, 0)
+      except Exception:
+        try:
+          self.params.remove(NAV_TEST_PARAM)
+        except Exception:
+          pass
+      if test in (1, 2):
+        self.nav_test_pending = 'left' if test == 1 else 'right'
+      else:
+        self._nav_status(f'invalid test {test}: use 1 left, 2 right')
+
+  @staticmethod
+  def _can_errors(sm):
+    try:
+      states = [getattr(p, f'canState{i}') for p in sm['pandaStates'] for i in range(3)] \
+        if 'pandaStates' in sm.valid and sm.valid['pandaStates'] else []
+      return (sum(s.totalErrorCnt for s in states), sum(s.busOffCnt for s in states)) if states else None
+    except Exception:
+      return None
+
   def finish_web_test(self, cs, now, guard_valid):
     if self.web_feedback_stamp is None:
       return
@@ -133,6 +204,9 @@ class SpasSignals:
         # Wait through a full EV6 blink period with the lamp dark, and for fresh OEM traffic.
         return
     confirmed = complete and not reason
+    if self.web_feedback_stamp == self.nav_test_stamp:
+      self._nav_status(f"{self.nav_test_side}: {'done' if confirmed else reason or 'lamp_feedback_missing'}")
+      self.nav_test_stamp = self.nav_test_side = None
     self.web_indicator.finish(self.web_feedback_stamp, confirmed, reason, flashes=self.web_flashes, stock_restored=confirmed)
     self.web_feedback_stamp = None
 
@@ -143,16 +217,20 @@ class SpasSignals:
 
   def start_drive(self, tap, cs, now, healthy, continuous):
     """Returns why a press while driving is refused. The Panda checks the lever, the stock messages and the handover itself."""
+    # A web press outranks our own nav/phone signal: it may preempt that session (the
+    # session restores stock first, then the web request is fed; see the preempt shim).
+    preempting = self.nav.session_source is not None and self.session.state != 'idle'
     checks = (
       (str(cs.gearShifter) == 'drive', 'not_in_drive'),
       (cs.canValid, 'controller_or_can_not_ready'),
       (self.driver_count >= 3 and 0 <= now-self.driver_at < .5, 'stalk_data_not_ready'),
       (not self.driver_override, 'driver_override'),
-      (self.session.state == 'idle' and self.web_feedback_stamp is None, 'spas_session_busy'),
-      (self.session.stock_ready(now), 'stock_spas_not_ready'),
-      (self.session.stock_available(now), 'stock_conflict'),
-      (self.session.stock_direction == 0 and not (cs.leftBlinker or cs.rightBlinker), 'indicator_active'),
-      (getattr(cs, 'turnLampPhaseValid', False) and str(cs.turnLampState) == 'dark', 'lamp_feedback_missing'),
+      ((self.session.state == 'idle' or preempting) and self.web_feedback_stamp is None, 'spas_session_busy'),
+      (self.session.stock_ready(now) or preempting, 'stock_spas_not_ready'),
+      (self.session.stock_available(now) or preempting, 'stock_conflict'),
+      (self.session.stock_direction == 0 and not (cs.leftBlinker or cs.rightBlinker)
+       and (preempting or self.nav.mask.side is None), 'indicator_active'),
+      ((getattr(cs, 'turnLampPhaseValid', False) and str(cs.turnLampState) == 'dark') or preempting, 'lamp_feedback_missing'),
       (healthy and continuous, 'control_state_not_ready'),
     )
     reason = next((code for passed, code in checks if not passed), None)
@@ -171,7 +249,10 @@ class SpasSignals:
     if 'modelV2' in sm.valid and sm.valid['modelV2'] and sm.alive['modelV2'] and 0 <= now-sm.recv_time['modelV2'] < .35:
       meta = sm['modelV2'].meta
       lane = str(meta.laneChangeState), str(meta.laneChangeDirection)
-    return self.drive.update(now, str(cs.turnLampState) if getattr(cs, 'turnLampPhaseValid', False) else 'unknown', lane)
+    lamp = str(cs.turnLampState) if getattr(cs, 'turnLampPhaseValid', False) else 'unknown'
+    if self.nav.session_source is not None and self.session.request != self.drive.request:
+      lamp = 'dark'  # still our nav/phone lamp while that session restores, not the driver's
+    return self.drive.update(now, lamp, lane)
 
   def update(self, cs, sm, now, initialized, controller_frame=None):
     if not self.enabled:
@@ -193,7 +274,14 @@ class SpasSignals:
         self.web_feedback_stamp = None
       self.end_drive('kick_disabled')
       self.status = 'kick_disabled'
-      return self.session.update(now, healthy=False)
+      self.nav.enabled = False
+      self.nav.phone.stop()
+      sends = self.session.update(now, healthy=False)
+      try:
+        self.nav.note_session(self.session.state, self.session.request, self.session.direction, self.session.reason, now)
+      except Exception:
+        self.nav_failed = True
+      return sends
     if self.worker is None and initialized and now >= self.worker_retry:
       try:
         self.worker = Process('blink_source.py', 'spas')
@@ -206,7 +294,8 @@ class SpasSignals:
     if self.kick and self.session.state == 'idle' and not self.web_active:
       healthy = healthy and self.session.stock_direction == 0 and not (cs.leftBlinker or cs.rightBlinker)
     stalks = (cs.leftBlinkerStalkCount, cs.rightBlinkerStalkCount)
-    override = bool(cs.blinkerLever or (cs.leftBlinker and cs.rightBlinker) or self.stalks is not None and stalks != self.stalks)
+    stalk_pressed = bool(cs.blinkerLever or (self.stalks is not None and stalks != self.stalks))
+    override = bool(stalk_pressed or (cs.leftBlinker and cs.rightBlinker))
     self.stalks = stalks
     if override:
       self.driver_override = True
@@ -215,13 +304,30 @@ class SpasSignals:
     if now >= self.settings_at:
       setting = 0 if self.kick else self.params.get_int('CanfdBlinkerTest')
       tap = self.web_indicator.take(now)
-      if tap is not None and self.drive is not None:
+      synthetic = False
+      if self.kick and not self.nav_failed:
+        self._read_nav_params()
+        if self.nav_test_pending is not None:
+          side, self.nav_test_pending = self.nav_test_pending, None
+          if tap is not None or self.drive is not None:
+            self._nav_status(f'{side}: not started, busy')
+          elif self.nav.phone.pushed is not None or self.nav.session_source == 'phone':
+            self.nav.phone.stop()
+            self._nav_status(f'{side}: phone stopped, set the test again')
+          else:
+            # Reuse the parked web-button path (all its guards, 7 flashes) for the P test.
+            tap, synthetic = (now, side), True
+            self.nav_test_stamp, self.nav_test_side = now, side
+      if tap is not None and self.drive is not None and not synthetic:
         # Any press while it flashes turns it off
         self.end_drive('pressed_again')
         self.web_indicator.reply(tap[0], True, mode='off')
         tap = None
-      elif tap is not None and str(cs.gearShifter) != 'park' and setting == self.test_setting == 0 and self.test_request is None:
+      elif tap is not None and not synthetic and str(cs.gearShifter) != 'park' and setting == self.test_setting == 0 and self.test_request is None:
         reason = self.start_drive(tap, cs, now, healthy, continuous)
+        if reason is None:
+          self.nav.wish.finish()  # web outranks nav/phone for this maneuver
+          self.nav.phone.stop()
         self.web_indicator.reply(tap[0], reason is None, reason, gear=str(cs.gearShifter), mode='drive')
         tap = None
       web_request = tap is not None and setting == self.test_setting == 0 and self.test_request is None
@@ -260,13 +366,15 @@ class SpasSignals:
             (not self.driver_override, 'driver_override'),
             (self.session.stock_ready(now), 'stock_spas_not_ready'),
             (self.session.stock_available(now), 'stock_conflict'),
-            (self.session.stock_direction == 0 and not (cs.leftBlinker or cs.rightBlinker), 'indicator_active'),
+            (self.session.stock_direction == 0 and not (cs.leftBlinker or cs.rightBlinker)
+             and self.nav.mask.side is None, 'indicator_active'),
             (getattr(cs, 'turnLampPhaseValid', False) and str(cs.turnLampState) == 'dark', 'lamp_feedback_missing'),
             (now >= self.direct_cooldown, 'test_cooldown'),
           )
           reason = next((code for passed, code in checks if not passed), None)
           accepted = accepted and reason is None
         if accepted:
+          self.nav.phone.stop()  # parked test outranks phone; no relight after the test
           self.web_active = web_request
           self.test_serial += 1
           self.test_request = f'park:{self.test_serial}'
@@ -299,6 +407,10 @@ class SpasSignals:
           self.lamp_confirmed = False
       if tap is not None:
         self.web_indicator.reply(tap[0], bool(web_request and accepted), reason, setting=setting, gear=str(cs.gearShifter))
+        if synthetic:
+          self._nav_status(f"{tap[1]}: {'test started' if web_request and accepted else 'not started, ' + str(reason or 'rejected')}")
+          if not (web_request and accepted):
+            self.nav_test_stamp = self.nav_test_side = None
       self.test_setting = setting
       self.settings_at = now+.1
     record = self.worker.latest() if self.worker is not None else None
@@ -315,16 +427,38 @@ class SpasSignals:
         taps = [e for e in taps if isinstance(e, dict) and fresh(e.get('time'), now, .4)]
         if taps:
           request, direction = taps[-1].get('id'), taps[-1].get('direction')
+    source = 'worker' if request else None
+    if self.kick and not self.nav_failed:
+      try:
+        cc = sm['carControl']
+        stalk = self.stalk_side(now)
+        nav_source, nav_side, nav_request = self.nav.update(
+          now, maneuver=pick_maneuver(sm, now), steering_deg=getattr(cs, 'steeringAngleDeg', 0.),
+          gear=str(cs.gearShifter), lat_active=bool(cc.latActive), op_enabled=bool(cc.enabled),
+          can_valid=bool(cs.canValid), stalk_side=stalk or None,
+          stalk_pressed=stalk_pressed or bool(stalk), stalk_fresh=stalk is not None,
+          can_errors=self._can_errors(sm))
+        if self.drive is not None or self.test_request is not None:
+          self.nav.phone.stop()  # web/test outrank phone; a press during them does not queue
+          if nav_source == 'phone':
+            nav_source = nav_side = nav_request = None
+        if self.session.state == 'failed':
+          self.nav.given_up = True
+          nav_source = nav_side = nav_request = None
+        if nav_source is not None:
+          source, direction, request = nav_source, nav_side, nav_request  # nav/phone outrank worker
+      except Exception:
+        self.nav_failed = True
     if self.drive is not None:
       reason = self.drive_ends(cs, sm, now, healthy, continuous)
       if reason is None:
-        request, direction = self.drive.request, self.drive.side
+        source, request, direction = 'web', self.drive.request, self.drive.side
         if self.drive.report != self.drive_report:
           self.drive_report = self.drive.report
           self.web_indicator.progress(self.drive_report)
       else:
         self.end_drive(reason)
-        request = direction = None
+        source = request = direction = None
     web_guard_valid = False
     if self.test_request is not None:
       cc, ss = sm['carControl'], sm['selfdriveState']
@@ -347,9 +481,9 @@ class SpasSignals:
               self.test_until = now
           self.web_lit = lamp == self.test_direction
       if now < self.test_until and (self.web_active or self.test_setting != 0):
-        request, direction = self.test_request, self.test_direction
+        source, request, direction = 'test', self.test_request, self.test_direction
       else:
-        request = direction = None
+        source = request = direction = None
     if self.test_setting in (17, 18) or self.trial_stalk is not None:
       allowed = (self.test_setting in (17, 18) and self.test_request is not None and request == self.test_request and
                  healthy and continuous and not self.driver_override and self.trial_stalk is not None and
@@ -381,10 +515,34 @@ class SpasSignals:
     direct = self.test_request is not None and self.test_direct
     # A selected parked direct test never falls through to automatic/UDS intent.
     parked_selected = direct or self.test_setting >= 5 or now < self.direct_cooldown
-    sends = self.session.update(now, healthy=healthy, request=None if parked_selected else request,
-                                direction=None if parked_selected else direction,
-                                duration=DURATION if self.web_active else LONGEST if self.drive is not None else 3. if self.test_request is not None else 300., driver_override=self.driver_override)
-    if self.drive is not None and self.session.request != self.drive.request:
+    feed_request, feed_direction = (None, None) if parked_selected else (request, direction)
+    if source in ('nav', 'phone') and self.session.state == 'idle':
+      # Only present the request when the session can actually start it: presenting it
+      # while a gate fails would consume the session's changed-request edge.
+      stalk = self.stalk_side(now)
+      if not (healthy and continuous and not self.driver_override and stalk == ''
+              and not any(self.nav.lamps) and self.nav.mask.side is None
+              and self.session.stock_available(now) and self.session.stock_direction == 0):
+        feed_request = feed_direction = None
+    if source in ('nav', 'phone', 'web') and self.session.state not in ('idle', 'failed') \
+        and (feed_request != self.session.request or feed_direction != self.session.direction):
+      # Preempt a lower-priority session: feed nothing until it has restored stock and is
+      # idle, then the desired request starts on a fresh changed-request edge.
+      feed_request = feed_direction = None
+      if self.drive is not None:
+        self.drive.started = now  # lamp-feedback timers start once the web request is fed
+    duration = (DURATION if self.web_active else LONGEST if self.drive is not None else
+                3. if self.test_request is not None else 60. if source == 'phone' else 300.)
+    sends = self.session.update(now, healthy=healthy, request=feed_request,
+                                direction=feed_direction, duration=duration,
+                                driver_override=self.driver_override)
+    if self.kick and not self.nav_failed:
+      try:
+        self.nav.note_session(self.session.state, self.session.request, self.session.direction,
+                              self.session.reason, now)
+      except Exception:
+        self.nav_failed = True
+    if self.drive is not None and self.session.state == 'active' and self.session.request != self.drive.request:
       self.end_drive('spas_session_busy')
     if self.web_active:
       self.finish_web_test(cs, now, web_guard_valid)
@@ -431,7 +589,9 @@ class SpasSignals:
     self.status = ('parked_direct' if direct_active else 'parked_direct_ended') if direct else self.session.reason or self.session.state
     if self.worker is not None and now >= self.feedback_at:
       self.worker.send({'stamp': now, 'accepted_id': self.session.request if self.session.state == 'active' else None,
-                        'available': healthy and not self.test_setting and (self.session.stock_available(now) or self.session.state == 'active'),
+                        'available': healthy and not self.test_setting and source not in ('nav', 'phone')
+                        and self.nav.session_source is None
+                        and (self.session.stock_available(now) or self.session.state == 'active'),
                         'state': 'driver_override' if self.driver_override else 'ready' if self.session.state == 'active' else 'waiting'})
       self.feedback_at = now+.05
     if self.test_request is not None and self.web_feedback_stamp is None and self.session.state in ('idle', 'failed') and now >= self.test_until:

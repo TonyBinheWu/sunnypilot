@@ -26,7 +26,7 @@ CLEARER = .03      # a saved vehicle has to fit this much better than the others
 # recording and driver monitoring.
 KEYS = tuple("""
 CarSelected3 CanfdHDA2 HyundaiCameraSCC IsLdwsCar CommaPedalEnabled EnableRadarTracks RadarTrackFlip EnableCornerRadar CanfdHdaFreeway AlphaLongitudinalEnabled
-HyundaiCanfdClusterDirectTx HyundaiShowStockSigns KiaClusterSceneObjects SorentoHudThreeLane CanfdBlinkerKick CanfdBlinkerKickMode
+HyundaiCanfdClusterDirectTx HyundaiShowStockSigns KiaClusterSceneObjects SorentoHudThreeLane CanfdBlinkerKick Ev6NavSignal CanfdBlinkerKickMode
 CanfdBlinkerControl DisableMinSteerSpeed SpeedFromPCM MaxAngleFrames MuteDoor MuteSeatbelt HapticFeedbackWhenSpeedCamera TeslaWakeOnCAN
 TeslaAutoTurnSignals TeslaAutoSpeedLimit TeslaCanTrafficStop TeslaManualLaneSignals TeslaModelDesireSignals TeslaModelPathSignals
 AlwaysLateral DisengageOnAccelerator ExperimentalMode LongitudinalPersonality LongitudinalPersonalityMax

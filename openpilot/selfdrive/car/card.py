@@ -93,8 +93,10 @@ class Car:
     self.can_sock = messaging.sub_sock('can', timeout=20)
     self.sm = messaging.SubMaster(['pandaStates', 'carControl', 'onroadEvents', 'carrotMan', 'longitudinalPlan',
                                    'radarState', 'modelV2', 'drivingModelData', 'customReservedRawData0',
-                                   'liveParameters', 'livePose', 'selfdriveState', 'lateralPlan'])
-    self.pm = messaging.PubMaster(['sendcan', 'carState', 'carParams', 'carOutput', 'customReservedRawData1'])
+                                   'liveParameters', 'livePose', 'selfdriveState', 'lateralPlan',
+                                   'navInstructionCarrot', 'navInstruction'])
+    self.pm = messaging.PubMaster(['sendcan', 'carState', 'carParams', 'carOutput', 'customReservedRawData1',
+                                   'customReservedRawData2'])
 
     self.can_rcv_cum_timeout_counter = 0
 
@@ -199,6 +201,8 @@ class Car:
     self.spas_signals = SpasSignals(self.CP, self.params)
     self.spas_signal_status = None
     self.spas_signal_log_at = 0.
+    self.nav_showing_prev = ""
+    self.nav_publish_frame = 0
 
     if self.CP.secOcRequired:
       # Copy user key if available
@@ -296,6 +300,9 @@ class Car:
     self.CI.CS.speedcam_v_cruise = self.driver_set_speed.v_cruise_kph
     CS = self.CI.update(can_list)
     self.spas_signals.observe(can_list, time.monotonic())
+    # Our own nav/phone lamp must not reach carState consumers (no lane change/desire from it);
+    # the driver stalk side and hazards pass. Raw phase stays in turnLampState for feedback.
+    self.spas_signals.mask_car_state(CS, time.monotonic())
     if self.CP.brand == 'mock':
       CS = self.mock_carstate.update(CS)
     ci_done_ns = time.monotonic_ns()
@@ -411,9 +418,32 @@ class Car:
     self.pm.send('carOutput', co_send)
 
     now_ns = time.monotonic_ns()
+    # Nav signal sharing of customReservedRawData1: while our nav lamp is actually lit it
+    # carries b"left"/b"right" at 10 Hz (modeld go-ahead) and the xiaoge source JSON below
+    # is held; b"" once when it goes out, then the JSON resumes. Consumers must ignore the
+    # other payload shape. customReservedRawData2 carries who-signals status JSON at 10 Hz.
+    nav_showing = ""
+    if self.spas_signals.kick and not self.spas_signals.nav_failed:
+      try:
+        nav_showing = self.spas_signals.nav.showing()
+        self.nav_publish_frame += 1
+        if nav_showing and self.nav_publish_frame % 10 == 0 or nav_showing != self.nav_showing_prev:
+          payload = nav_showing.encode()
+          nav_msg = messaging.new_message("customReservedRawData1", size=len(payload), valid=True)
+          nav_msg.customReservedRawData1 = payload
+          self.pm.send("customReservedRawData1", nav_msg)
+        if self.nav_publish_frame % 10 == 0:
+          payload = json.dumps(self.spas_signals.nav.status_dict(), separators=(",", ":")).encode()
+          status_msg = messaging.new_message("customReservedRawData2", size=len(payload), valid=True)
+          status_msg.customReservedRawData2 = payload
+          self.pm.send("customReservedRawData2", status_msg)
+      except Exception:
+        self.spas_signals.nav_failed = True
+        nav_showing = ""
+    self.nav_showing_prev = nav_showing
     sources = self.xiaoge_blindspot_sources
-    if sources != self.xiaoge_blindspot_sources_published or \
-       now_ns - self.xiaoge_blindspot_sources_published_ns >= XIAOGE_SOURCE_HEARTBEAT_NS:
+    if not nav_showing and (sources != self.xiaoge_blindspot_sources_published or
+       now_ns - self.xiaoge_blindspot_sources_published_ns >= XIAOGE_SOURCE_HEARTBEAT_NS):
       payload = json.dumps({
         "type": "xiaogeBlindspotSources",
         "version": 1,
@@ -451,6 +481,8 @@ class Car:
                        request=signal.session.request, direction=signal.session.direction,
                        left=CS.leftBlinker, right=CS.rightBlinker, hold=signal.hold_value,
                        trial=signal.test_setting, trial_status=signal.status,
+                       nav_by=signal.nav.session_source, nav_showing=signal.nav.showing(),
+                       nav_given_up=signal.nav.given_up, nav_failed=signal.nav_failed,
                        restored_ack=signal.session.restore_ack, stock_resumed=signal.session.stock_resumed)
         self.spas_signal_status = signal.status
         self.spas_signal_log_at = time.monotonic()+1.
