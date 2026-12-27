@@ -54,6 +54,7 @@ static int64_t stamp, deadline;
 static int lock_fd;
 static void *bridge;
 static transfer_fn transfer;
+static int last_mv;  // diagnostics of the sampling thread only
 static int min_mv, cutoff_uw, timeout_ms, gap_ms;
 static const char *trip_path;
 
@@ -161,6 +162,8 @@ static void stop_worker(const char *reason, int64_t elapsed) {
             sampling && release ? (long long)(((lookup ? lookup : now) - release) / 1000) : -1LL,
             sampling && lookup ? (long long)((now - lookup) / 1000) : -1LL,
             cpu_start > 0 && cpu_end >= cpu_start ? (long long)((cpu_end - cpu_start) / 1000) : -1LL);
+  } else if (!strcmp(reason, "bridge voltage") || !strcmp(reason, "high voltage")) {
+    dprintf(2, "Chestnut watchdog: %s (%lld us) %d mV\n", reason, (long long)(elapsed / 1000), last_mv);
   } else {
     dprintf(2, "Chestnut watchdog: %s (%lld us)\n", reason, (long long)(elapsed / 1000));
   }
@@ -258,6 +261,7 @@ static const char *poll_bridge(int64_t *elapsed) {
   int64_t lookup = now_ns();
   checked = lookup;
   int mv = data[0] | (data[1] << 8);
+  last_mv = mv;
   int ma = (int16_t)(data[2] | (data[3] << 8));
   if (data[4]) return "supply fault";
   if (mv > 16000) return "high voltage";  // never cleared like a low one

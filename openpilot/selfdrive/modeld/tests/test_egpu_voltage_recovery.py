@@ -8,7 +8,8 @@ from openpilot.selfdrive.modeld.tests.test_egpu_recovery import Clock
 
 class Car:
   """Supply readings and Park, with a watch that is polled once a second instead of by its thread."""
-  def __init__(self, tmp_path, reason='Panda voltage'):
+  def __init__(self, tmp_path, reason='Panda voltage', limits=recovery.DEFAULT_LIMITS):
+    self.limits = limits
     self.clock, self.panda, self.bridge, self.state = Clock(), 14300, 14100, {}
     self.trip, self.count, self.reason = tmp_path / 'trip', tmp_path / 'count.json', reason
     self.running, self.watches = True, 0
@@ -25,7 +26,7 @@ class Car:
       finished = property(lambda _: not car.running)
 
     self.watches += 1
-    self.current = Watch(lambda: self.read('panda'), lambda: self.read('bridge'), self.clock, start=False)
+    self.current = Watch(lambda: self.read('panda'), lambda: self.read('bridge'), self.clock, start=False, limits=self.limits)
     return self.current
 
   def read(self, name):
@@ -145,3 +146,48 @@ def test_real_reader_thread_ends():
   watch.cancel.set()
   watch.thread.join(5)
   assert watch.finished
+
+
+def test_only_the_rav4_hybrid_has_other_limits():
+  from types import SimpleNamespace
+  assert recovery.car_limits(SimpleNamespace(carFingerprint='TOYOTA_RAV4_TSS2', flags=1305)) == recovery.RAV4_HYBRID
+  for name, flags in (('TOYOTA_RAV4_TSS2', 1304), ('TOYOTA_COROLLA_TSS2', 1305), ('KIA_EV6', 1)):
+    assert recovery.car_limits(SimpleNamespace(carFingerprint=name, flags=flags)) == recovery.Limits() == (13000, 13000, 0)
+
+
+# Panda in mV once per second, from the drive in which a RAV4 hybrid lost its eGPU: charging, then not.
+RAV4_CHARGING = (13145, 13156, 13112, 13090, 12936, 12969, 13013, 13068, 12969, 13101, 13002, 13134, 13123, 13112, 13167,
+                 13002, 13112, 13079, 13002, 13035, 13035, 13134, 13123, 13090, 13068, 12980, 12914, 13035, 13068, 13101)
+RAV4_FALLING = (12980, 12947, 12760, 12848, 12518, 12573, 12551, 12320, 12287, 12199, 12111, 11759, 11781, 11528, 11572, 11396)
+
+
+def replay(car, values):
+  for value in values:
+    car.panda = car.bridge = value
+    if car.drive(1):
+      return True
+  return False
+
+
+def test_rav4_hybrid_recovers_with_its_normal_charging_voltage(tmp_path):
+  (tmp_path / 'other').mkdir()
+  car, other = Car(tmp_path, limits=recovery.RAV4_HYBRID), Car(tmp_path / 'other')
+  car.running = other.running = False
+  assert replay(car, RAV4_CHARGING * 2) and not replay(other, RAV4_CHARGING * 20)
+
+
+def test_rav4_hybrid_stays_off_while_the_voltage_is_gone(tmp_path):
+  car = Car(tmp_path, limits=recovery.RAV4_HYBRID)
+  car.running = False
+  assert not replay(car, RAV4_CHARGING[:15] + RAV4_FALLING + (11400,) * 200) and car.trip.exists()
+
+
+@pytest.mark.parametrize('dip,seconds,kept', [(12300, 5, True), (12300, 6, False), (12299, 1, False), (None, 1, False)])
+def test_rav4_hybrid_keeps_the_wait_only_through_a_short_dip(tmp_path, dip, seconds, kept):
+  car = Car(tmp_path, limits=recovery.RAV4_HYBRID)
+  car.running = False
+  car.drive(20)
+  car.bridge = dip
+  car.drive(seconds)
+  assert (car.current.stable_since is not None) == kept
+  assert not car.current.ready

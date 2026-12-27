@@ -3,17 +3,21 @@
 The 11.9 V cutoff and its latch are unchanged. Only a low voltage can be cleared here, and only
 when Panda and the bridge both read a charging supply for 30 s, in Park with driving assistance
 off. Every other trip stays until the device restarts. A supply that keeps dropping gets three
-tries per boot, so a weak battery is not loaded again and again.
+tries per boot, so a weak battery is not loaded again and again. A car whose charging supply is
+known to read lower gets its own Limits; the cutoff is the same for every car.
 
 Panda and USB are read by a background thread, never by modeld's frame loop.
 """
+from functools import partial
 import json
 from pathlib import Path
 import threading
 import time
+from typing import NamedTuple
 
 from openpilot.common.egpu_diagnostics import LOW_VOLTAGE, WATCHDOG_TRIP, watchdog_reason
 from openpilot.common.egpu_recovery_status import write_status
+from openpilot.common.swaglog import cloudlog
 from openpilot.selfdrive.modeld.egpu_events import log_event
 from openpilot.selfdrive.modeld.egpu_power_wait import parked
 
@@ -23,7 +27,27 @@ STABLE_SECONDS = 30.
 POLL_SECONDS = 1.
 MAX_GAP = 3.          # longer without a reading starts the 30 s again
 LIMIT = 3
+LOG_SECONDS = 15.
 COUNT = Path('/dev/shm/carrot-egpu-voltage-recoveries.json')
+
+
+class Limits(NamedTuple):
+  floor_mv: int = RECOVERED_MV
+  dip_mv: int = RECOVERED_MV  # a short dip down to here does not start the 30 s again
+  dip_seconds: float = 0.
+
+
+DEFAULT_LIMITS = Limits()
+# Its Panda reads 12.9 to 13.2 V while the car is charging, about 0.3 V under the supply because
+# of the 0.6 ohm cable, so 30 s without a reading below 13.0 V never came.
+RAV4_HYBRID = Limits(12700, 12300, 5.)
+
+
+def car_limits(CP) -> Limits:
+  from opendbc.car.toyota.values import CAR, ToyotaFlags
+  if CP.carFingerprint == CAR.TOYOTA_RAV4_TSS2 and CP.flags & ToyotaFlags.HYBRID:
+    return RAV4_HYBRID
+  return DEFAULT_LIMITS
 
 
 def low_voltage_trip():
@@ -62,12 +86,14 @@ def panda_reader():
   return read
 
 
-def charging(mv) -> bool:
-  return mv is not None and RECOVERED_MV <= mv <= MAX_MV
+def within(mv, floor) -> bool:
+  return mv is not None and floor <= mv <= MAX_MV
 
 
 class VoltageWatch:
-  def __init__(self, panda=None, bridge=bridge_voltage, clock=time.monotonic, wait=None, start=True):
+  def __init__(self, panda=None, bridge=bridge_voltage, clock=time.monotonic, wait=None, start=True, limits=DEFAULT_LIMITS):
+    self.limits = limits
+    self.panda_mv = self.bridge_mv = self.good_at = self.logged = None
     self.panda, self.bridge, self.clock = panda, bridge, clock
     self.cancel = threading.Event()
     self.wait = wait or self.cancel.wait
@@ -79,14 +105,22 @@ class VoltageWatch:
   def poll(self):
     try:
       # Panda first: while it is low the bridge is left alone.
-      good = charging(self.panda()) and charging(self.bridge())
+      self.panda_mv = self.bridge_mv = None
+      self.panda_mv = self.panda()
+      if within(self.panda_mv, self.limits.dip_mv):
+        self.bridge_mv = self.bridge()
     except Exception:
-      good = False
+      pass
     now = self.clock()
-    if not good:
+    values = (self.panda_mv, self.bridge_mv)
+    if self.last is not None and now - self.last > MAX_GAP:
       self.stable_since = None
-    elif self.stable_since is None or now - self.last > MAX_GAP:
-      self.stable_since = now
+    if all(within(mv, self.limits.floor_mv) for mv in values):
+      self.good_at = now
+      if self.stable_since is None:
+        self.stable_since = now
+    elif not all(within(mv, self.limits.dip_mv) for mv in values) or self.good_at is None or now - self.good_at > self.limits.dip_seconds:
+      self.stable_since = None
     self.last = now
 
   def _work(self):
@@ -99,12 +133,15 @@ class VoltageWatch:
       self.panda = panda_reader()
     while not self.cancel.is_set():
       self.poll()
+      if self.logged is None or self.last - self.logged >= LOG_SECONDS:
+        self.logged = self.last
+        cloudlog.warning(f"eGPU voltage wait: panda={self.panda_mv} mV, eGPU={self.bridge_mv} mV, needs {self.limits.floor_mv} mV")
       self.wait(POLL_SECONDS)
 
   @property
   def ready(self):
     since, last = self.stable_since, self.last
-    return since is not None and self.clock() - last < MAX_GAP and last - since >= STABLE_SECONDS
+    return since is not None and self.clock() - last < MAX_GAP and last - since >= STABLE_SECONDS and self.good_at == last
 
   @property
   def finished(self):
@@ -112,7 +149,9 @@ class VoltageWatch:
 
 
 class VoltageRecovery:
-  def __init__(self, clock=time.monotonic, watch=VoltageWatch, trip=WATCHDOG_TRIP, count_path=COUNT, tripped=low_voltage_trip):
+  def __init__(self, clock=time.monotonic, watch=None, trip=WATCHDOG_TRIP, count_path=COUNT, tripped=low_voltage_trip,
+               limits=DEFAULT_LIMITS):
+    watch = watch or partial(VoltageWatch, limits=limits)
     self.clock, self.watch_factory, self.trip, self.count_path, self.tripped = clock, watch, trip, count_path, tripped
     self.watch = None
     self.exhausted = recoveries(count_path) >= LIMIT
@@ -120,7 +159,7 @@ class VoltageRecovery:
       log_event('voltage_wait_stopped', reason='too many recoveries in this boot', active_model='internal')
     else:
       self.watch = watch()
-      log_event('voltage_wait', active_model='internal', requires='13 V for 30s, Park and assistance off')
+      log_event('voltage_wait', active_model='internal', requires=f'{limits.floor_mv / 1000:g} V for 30s, Park and assistance off')
 
   def tick(self, sm) -> bool:
     """True once the latch is gone. The caller then restarts modeld, which loads the eGPU as at any ignition."""
