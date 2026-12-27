@@ -7,6 +7,7 @@ import struct
 import time
 import threading
 from enum import Enum
+from functools import cache
 from pathlib import Path
 from typing import NamedTuple
 
@@ -18,10 +19,26 @@ TRIP = Path('/dev/shm/carrot-chestnut-power-trip')
 MAX_GAP = .050
 DERATED_W = 85
 MIN_MV = 11900
+TOYOTA_MIN_MV = 11400  # chosen by the owner: these cars often supply less. The current limit stays the one of 12 V.
 BRIDGE_BUDGET_UW = 105_000_000  # provisional 150 W x 70%, never inferred from vehicle fingerprint
 DERATE_UW = 100_000_000
 SAMPLE_TIMEOUT_MS = 5
 METER_MAX_AGE_NS = 50_000_000
+
+
+@cache
+def min_mv() -> int:
+  """The cutoff of this car, read once per process. Every doubt keeps the normal one."""
+  try:
+    from openpilot.cereal import car, messaging
+    from openpilot.common.params import Params
+    params = Params()
+    raw = params.get('CarParams') or params.get('CarParamsPersistent')  # the worker may start before the car is known
+    if raw and messaging.log_from_bytes(raw, car.CarParams).brand == 'toyota':  # Lexus as well
+      return TOYOTA_MIN_MV
+  except Exception:
+    pass
+  return MIN_MV
 
 
 def power_limit():
@@ -87,7 +104,7 @@ class MeterReading(NamedTuple):
     if (type(rated_w) is not int or rated_w not in (150, 180) or
         not all(type(v) is int for v in self) or self.sample_ns <= 0 or
         not 0 <= now_ns - self.sample_ns < METER_MAX_AGE_NS or
-        not MIN_MV <= self.voltage_mv <= 16000 or self.current_ma <= 0):
+        not min_mv() <= self.voltage_mv <= 16000 or self.current_ma <= 0):
       raise PowerFault('stale or invalid socket measurement')
     if previous is not None and self != previous and self.sample_ns <= previous.sample_ns:
       raise PowerFault('inconsistent socket sample sequence')
@@ -198,7 +215,7 @@ def auxiliary_low(sm, now_ns):
   if not sm.valid[key] or not 0 < sm.logMonoTime[key] <= now_ns or now_ns - sm.logMonoTime[key] > 1_000_000_000:
     return False
   state = sm[key]
-  return str(state.pandaType) != 'unknown' and state.voltage < MIN_MV
+  return str(state.pandaType) != 'unknown' and state.voltage < min_mv()
 
 
 BOARD_CEILING_UW = 150_000_000
@@ -218,7 +235,7 @@ def bridge_power_uw(mv, ma, fault, *, direct=None):
     raise PowerFault('supply fault')
   if type(mv) is int and mv > 16000:
     raise PowerFault('voltage above qualified window')
-  if type(mv) is not int or mv < MIN_MV:
+  if type(mv) is not int or mv < min_mv():
     raise PowerFault('voltage outside qualified window')
   budget = BRIDGE_BUDGET_UW if direct is None else board_budget_uw(direct)
   # Never spend the current reserve by drawing more amps at lower voltages.
@@ -398,7 +415,7 @@ class NativeBridgeWatchdog:
     self._mv, self._ma = ctypes.c_int(), ctypes.c_int()
     self._args = ctypes.byref(self._mv), ctypes.byref(self._ma)
     if self.lib.chestnut_start(owner_usb_fd(link), self.lib.chestnut_status, os.fsencode(USBGPU_BUS_LOCK_PATH), os.fsencode(TRIP),
-                               MIN_MV, board_budget_uw(direct) - 5_000_000, SAMPLE_TIMEOUT_MS, round(MAX_GAP*1000)):
+                               min_mv(), board_budget_uw(direct) - 5_000_000, SAMPLE_TIMEOUT_MS, round(MAX_GAP*1000)):
       raise PowerFault('native watchdog unavailable')
     deadline = time.monotonic() + MAX_GAP
     while self._read() is None:

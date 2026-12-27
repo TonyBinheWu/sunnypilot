@@ -402,7 +402,7 @@ void chestnut_snapshot_times(int64_t *enter, int64_t *events, int64_t *done) {
 
 int chestnut_start(void *handle, transfer_fn fn, const char *bus, const char *trip,
                    int minimum_mv, int limit_uw, int timeout, int gap) {
-  if (bridge || !handle || !fn || !bus || !trip || minimum_mv < 11900 ||
+  if (bridge || !handle || !fn || !bus || !trip || minimum_mv < 11400 ||
       limit_uw <= 0 || limit_uw > 115000000 || timeout <= 0 || timeout > 5 || gap <= 0 || gap > 50) return -1;
   lock_fd = open(bus, O_CREAT | O_RDWR | O_CLOEXEC | O_NOFOLLOW, 0666);
   if (lock_fd < 0) return -1;

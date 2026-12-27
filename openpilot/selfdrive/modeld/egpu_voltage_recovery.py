@@ -1,10 +1,10 @@
 """Use the eGPU again after the vehicle voltage that stopped it has recovered.
 
-The 11.9 V cutoff and its latch are unchanged. Only a low voltage can be cleared here, and only
+The cutoff (11.9 V, Toyota 11.4 V) and its latch are unchanged. Only a low voltage can be cleared here, and only
 when Panda and the bridge both read a charging supply for 30 s, in Park with driving assistance
 off. Every other trip stays until the device restarts. A supply that keeps dropping gets three
 tries per boot, so a weak battery is not loaded again and again. A car whose charging supply is
-known to read lower gets its own Limits; the cutoff is the same for every car.
+known to read lower gets its own Limits.
 
 Panda and USB are read by a background thread, never by modeld's frame loop.
 """

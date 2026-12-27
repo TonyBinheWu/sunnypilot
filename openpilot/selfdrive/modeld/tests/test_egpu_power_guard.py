@@ -392,3 +392,22 @@ def test_late_check_preserves_first_latch_and_reports_stage_times(tmp_path, monk
   assert marker.read_bytes().endswith(b':late check')
   guard.latch_trip(guard.PowerFault('supply fault'))
   assert marker.read_bytes().endswith(b':late check')
+
+
+@pytest.mark.parametrize('brand,cutoff', [('toyota', 11400), ('hyundai', 11900), ('', 11900), (None, 11900), (b'damaged', 11900)])
+def test_only_toyota_has_the_lower_cutoff(monkeypatch, brand, cutoff):
+  from openpilot.cereal import car
+  from openpilot.common import params
+  raw = brand if type(brand) is bytes or brand is None else car.CarParams.new_message(brand=brand).to_bytes()
+  monkeypatch.setattr(params, 'Params', lambda: SimpleNamespace(get=lambda key: raw if key == 'CarParamsPersistent' else None))
+  guard.min_mv.cache_clear()
+  try:
+    assert guard.min_mv() == cutoff
+    assert guard.bridge_power_uw(cutoff, 1000, False)
+    with pytest.raises(guard.PowerFault):
+      guard.bridge_power_uw(cutoff - 1, 1000, False)
+    # Less voltage must not allow more current
+    with pytest.raises(guard.PowerFault):
+      guard.bridge_power_uw(cutoff, guard.board_budget_uw(150) // 12000, False, direct=150)
+  finally:
+    guard.min_mv.cache_clear()
