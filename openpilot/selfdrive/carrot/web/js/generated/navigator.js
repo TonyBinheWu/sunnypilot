@@ -19,6 +19,8 @@
 C4 已連線|C4 connected|C4 已连接|C4 연결됨
 C3X 已連線|C3X connected|C3X 已连接|C3X 연결됨
 車機 已連線|Device connected|车机 已连接|장치 연결됨
+車機連線中斷|Device disconnected|车机连接中断|장치 연결 끊김
+畫面可能已停住，請看車機螢幕與路況|The picture may stand still. Look at the device and the road|画面可能已停住，请看车机屏幕与路况|화면이 멈췄을 수 있습니다. 장치 화면과 도로를 확인하세요
 C4 連線中斷|C4 disconnected|C4 连接中断|C4 연결 끊김
 C3X 連線中斷|C3X disconnected|C3X 连接中断|C3X 연결 끊김
 車機 連線中斷|Device disconnected|车机 连接中断|장치 연결 끊김

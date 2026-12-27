@@ -14,7 +14,7 @@ export function createDeviceLink(target,state,services){
     try{ws=new target.WebSocket(`${protocol==='https:'?'wss':'ws'}://${host}/ws/compact_state?services=${services.join(',')}`);}catch{again();return;}
     socket=ws;ws.binaryType='arraybuffer';opened=now();
     const mine=()=>socket===ws&&running;
-    guard=target.CarrotCompactConnection.watch(ws,()=>{if(mine())again();},{active:mine});
+    guard=target.CarrotCompactConnection.watch(ws,()=>{if(mine())again();},{active:mine,ping:1500,silent:5000});
     ws.onmessage=event=>{
       if(!mine())return;
       try{

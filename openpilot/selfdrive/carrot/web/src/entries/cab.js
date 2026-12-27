@@ -18,6 +18,7 @@ import {deviceAlert,duckedVolume} from '../features/cab/alerts.js';
 import {distanceText,routeCoordinates,tripSummary,turnKind,TURN_WORDS} from '../features/cab/route.js';
 import {createCabPreferences} from '../features/cab/preferences.js';
 import {createDeviceLink} from '../features/cab/device_link.js';
+import {createDayNight,keepRoute} from '../features/cab/steady_link.js';
 import {createFramePoller} from '../features/cab/frames.js';
 import {createLiveCamera,liveCluster} from '../features/cab/live.js';
 import {createClips,markText} from '../features/cab/clips.js';
@@ -41,7 +42,7 @@ import {createTranslator,pickLanguage} from '../features/cab/i18n.js';
 const $=id=>document.getElementById(id),body=document.body,now=()=>performance.now();
 const state=createCockpitState(),prefs=createCabPreferences(window,layout=>drivers.save(layout)),skins=createVehicleSkinCache(window);
 const link=createDeviceLink(window,state,SERVICES);
-const intentFeed=createDrivingIntent((...a)=>fetch(...a));
+const intentFeed=createDrivingIntent((...a)=>fetch(...a)),dayNight=createDayNight();
 const words=createTranslator(document,$('cab')),tr=words.tr;
 const write=(node,text)=>{const t=tr(text);if(node.textContent!==t)node.textContent=t;};
 let info=null,infoAt=-Infinity;
@@ -390,12 +391,18 @@ $('powerOff').onclick=async()=>{
 async function refreshRoute(at){
   if(routeBusy||at<routeNext)return;
   routeBusy=true;
+  const asked=destination,late=new AbortController(),timer=setTimeout(()=>late.abort(),5000);
+  let answer=null;
   try{
-    const value=await json('/api/navigation/route_view');
-    route={coordinates:routeCoordinates(value),instruction:value.instruction||null,id:value.route_id||0,at:now()};
-    map.setRoute(route.coordinates,String(route.id));
-  }catch{route={coordinates:[],instruction:null};map.setRoute([],'');}
-  finally{routeBusy=false;routeNext=now()+(route.coordinates.length?1000:3000);}
+    const value=await json('/api/navigation/route_view',{signal:late.signal});
+    answer={coordinates:routeCoordinates(value),instruction:value.instruction||null,id:value.route_id||0};
+  }catch{}
+  try{
+    // Ended meanwhile: the answer still has the old route
+    if(asked&&!destination)return;
+    route=keepRoute(route,answer,now(),!!destination);
+    map.setRoute(route.coordinates,route.coordinates.length?String(route.id):'');
+  }finally{clearTimeout(timer);routeBusy=false;routeNext=now()+(route.coordinates.length?1000:3000);}
 }
 async function refreshDestination(){try{const v=await json('/api/navigation/destination');destination=v.destination;routeState=v.route_state||'idle';}catch{}}
 const ROUTE_STATES={no_route:'找不到路線：',no_data:'請先下載導航資料：'};
@@ -424,10 +431,10 @@ function slow(at){
   const t=telemetry(state),speeds=compactInstruments(state,at),car=state.get('carState');
   intentFeed.update(!document.hidden);intent=intentFeed.read();
   void refreshRoute(at);
-  const light=intent?.light,choice=prefs.get('appearance'),hour=new Date().getHours();
-  night=choice==='dark'||(choice==='device'&&(light?light.night:hour<6||hour>=18));
+  const light=intent?.light,shade=dayNight(at,{choice:prefs.get('appearance'),light,hour:new Date().getHours()}),status=link.status(at);
+  night=shade.night;
   if(body.classList.contains('night')!==night){body.classList.toggle('night',night);navigator2()?.setNight(night);try{allFrame?.contentDocument?.documentElement.classList.toggle('cockpit-night',night);}catch{}}
-  write($('lightSource'),light?'跟隨車機的環境亮度':'車機未提供亮度，暫依時間切換');
+  write($('lightSource'),shade.known?'跟隨車機的環境亮度':'車機未提供亮度，暫依時間切換');
   const kph=intent?.speedKph??speeds.speedKph,km=metric(),speed=speedIn(kph,km),set=speedIn(intent?.cruiseKph??speeds.cruiseKph,km),limit=speedIn(intent?.limitKph??t.limit,km);
   write($('speedUnit'),km?'km/h':'mph');
   write($('speed'),Number.isFinite(speed)?String(Math.round(speed)):'—');
@@ -444,7 +451,7 @@ function slow(at){
   const step=route.instruction;
   if(step){
     const kind=turnKind(step);icon(kind);write($('turnDistance'),distanceText(step.distance,km));write($('turnText'),[TURN_WORDS[kind],step.text].filter((t,i,all)=>t&&all.indexOf(t)===i).join('　'));
-  }else{icon('search');write($('turnDistance'),'');write($('turnText'),destination?(ROUTE_STATES[routeState]||'正在規劃路線：')+destination.place_name:'要去哪裡？');}
+  }else{icon('search');write($('turnDistance'),'');write($('turnText'),destination?status.state==='ok'?(ROUTE_STATES[routeState]||'正在規劃路線：')+destination.place_name:'等待車機連線':'要去哪裡？');}
   const next=step?.then;$('then').hidden=!next;
   if(next){const k=turnKind(next);if($('then').dataset.kind!==k+words.lang){$('then').dataset.kind=k+words.lang;$('then').innerHTML=`<span></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[k]||ICONS.straight}"/></svg><span></span>`;$('then').firstChild.textContent=tr('接著');$('then').lastChild.textContent=tr(TURN_WORDS[k]);}}
   $('turn').dataset.idle=String(!step);body.dataset.guiding=String(!!step);
@@ -471,15 +478,17 @@ function slow(at){
   alert=deviceAlert(state.get('selfdriveState'));
   const shown=prefs.get('alerts')==='on'?alert:null,full=shown?.level===3;
   $('alert').hidden=!full;if(full){write($('alert').firstElementChild,shown.title);write($('alert').lastElementChild,shown.detail);}
-  const text=shown&&!full?shown:sides.text?{level:2,title:sides.text,detail:''}:intent?.lane?{level:2,title:intent.lane,detail:''}:SLOWING.test(intent?.reason||'')?{level:1,title:intent.reason,detail:''}:null;
+  // The picture can stand still or show an old warning while the link is down
+  const cut=status.state==='lost'&&['camera','scene'].includes(panel)?{level:2,title:'車機連線中斷',detail:'畫面可能已停住，請看車機螢幕與路況'}:null;
+  const text=cut||(shown&&!full)?cut||shown:sides.text?{level:2,title:sides.text,detail:''}:intent?.lane?{level:2,title:intent.lane,detail:''}:SLOWING.test(intent?.reason||'')?{level:1,title:intent.reason,detail:''}:null;
   $('message').hidden=!text||full;
   if(text){
     const key=[text.title,text.detail,words.lang].join('|');
-    if($('message').dataset.key!==key){$('message').dataset.key=key;$('message').replaceChildren(tr(text.title));if(text.detail){const s=document.createElement('small');s.textContent=text.detail;$('message').append(s);}}
+    if($('message').dataset.key!==key){$('message').dataset.key=key;$('message').replaceChildren(tr(text.title));if(text.detail){const s=document.createElement('small');s.textContent=tr(text.detail);$('message').append(s);}}
     $('message').dataset.level=String(text.level);
   }
   if(prefs.get('voice')==='on')voice.update(step,{speed:car?.vEgo,lang:words.lang,metric:km,route:route.id,quiet:(alert?.level||0)>=2});
-  const status=link.status(at);$('link').dataset.state=status.state;write($('linkText'),light?.tunnel?'隧道中':map.coasting?'GPS 訊號中斷':status.text);
+  $('link').dataset.state=status.state;write($('linkText'),light?.tunnel?'隧道中':map.coasting?'GPS 訊號中斷':status.text);
   if(autoLive(at,{on:prefs.get('autolive')==='on',started:state.get('deviceState')?.started,home:panel==='map'||panel===prefs.get('start')&&panel==='scene'})){open('camera');bareWhenLive=true;}
   trips.block(Number.isFinite(car?.vEgo)&&car.vEgo>.3);
   $('powerOff').disabled=!(t.parked===true);

@@ -1,0 +1,26 @@
+// What the screen keeps through the short gaps of a weak wireless link.
+const STEADY=3000,KNOWN=600000,HELD=10000; // ms
+
+/** Day or night. A gap keeps what the device said last, and another answer has to last before the colours change. */
+export function createDayNight(){
+  let light=null,shown=null,chosen=null,told=false,since=null;
+  return (at,{choice,light:said,hour})=>{
+    if(said)light={night:said.night===true,at};
+    const known=light!==null&&at-light.at<KNOWN;
+    const want=choice==='dark'||choice==='device'&&(known?light.night:hour<6||hour>=18);
+    // At once: the driver's choice, the first answer of the device, and the dark of a tunnel
+    const now=shown===null||choice!==chosen||known&&!told||said?.tunnel===true&&want;
+    chosen=choice;told=known;
+    if(want===shown)since=null;
+    else if(now){shown=want;since=null;}
+    else{since??=at;if(at-since>=STEADY){shown=want;since=null;}}
+    return {night:shown,known};
+  };
+}
+
+/** The route to show after an answer, null when none came. A gap does not end the guidance, a new route replaces it at once. */
+export function keepRoute(before,answer,at,wanted){
+  if(answer?.coordinates.length)return {...answer,at};
+  if(wanted&&before.coordinates.length&&at-before.at<HELD)return before;
+  return {coordinates:[],instruction:null};
+}
