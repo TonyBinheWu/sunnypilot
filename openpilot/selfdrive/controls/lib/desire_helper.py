@@ -106,6 +106,7 @@ class DesireHelper:
     self.auto_turn_signal_lane_change = False
     self.blinker_hold_direction = LaneChangeDirection.none  # modelV2.meta.laneChangeBlinkerHold
     self.lever_turn = False  # modelV2.meta.leverTurn: the turn desire comes from a latched lever
+    self.route_turn_direction = None  # 'left'/'right' when our nav signal authorizes the turn
     self.tesla_auto_signals = tesla_auto_signals
     self.auto_signal_direction = LaneChangeDirection.none
     self.auto_signal_request_id = 0
@@ -413,7 +414,7 @@ class DesireHelper:
   # ─────────────────────────────────────────────
   def update(self, carstate, modeldata, lateral_active, lane_change_prob, carrotMan, radarState, *,
              indicator_valid=False, indicator_curvature=None, assistant_valid=False, turn_hold_allowed=False, turn_pose=None,
-             indicator_yaw_rate=None, radar_turn_sides=None, small_model=True):
+             indicator_yaw_rate=None, radar_turn_sides=None, small_model=True, route_signal=None):
     self.frame += 1
     self.small_model = small_model
     sunny_lane_turn = self.lane_turn_selected and small_model
@@ -876,6 +877,24 @@ class DesireHelper:
       hold = self.queued_lane_change
     self.blinker_hold_direction = {BLINKER_LEFT: LaneChangeDirection.left,
                                    BLINKER_RIGHT: LaneChangeDirection.right}.get(hold, LaneChangeDirection.none)
+
+    # Our own nav turn signal (masked out of carState) as the go-ahead for that turn at the
+    # junction: turn desire only, never the lane-change FSM. modeld latches route_signal
+    # (<=30 m, lit lamp); re-check the safety conditions here. Driver/ATC keep priority.
+    self.route_turn_direction = None
+    try:
+      route_blinker = BLINKER_LEFT if route_signal == 'left' else BLINKER_RIGHT if route_signal == 'right' else BLINKER_NONE
+      if (route_blinker and lateral_active and v_ego < 32 * CV.KPH_TO_MS and carstate.canValid
+          and str(getattr(carstate, 'gearShifter', '')) == 'drive' and not trailer_maneuver_blocked
+          and driver_st == BLINKER_NONE and stalk_press == BLINKER_NONE
+          and not (atc_enabled and atc_st != route_blinker)
+          and self.lane_change_state == LaneChangeState.off and self.maneuver_type != 'lane_change'
+          and self.desire_disable_count == 0 and self.turn_disable_count == 0 and self.enable_turn_desires):
+        self.maneuver_type = 'turn'
+        self.turn_direction = TurnDirection.turnLeft if route_signal == 'left' else TurnDirection.turnRight
+        self.route_turn_direction = route_signal
+    except Exception:
+      self.route_turn_direction = None
 
     # final desire
     if self.turn_direction != TurnDirection.none:

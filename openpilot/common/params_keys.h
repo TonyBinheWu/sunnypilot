@@ -348,6 +348,10 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"CanfdBlinkerKickMode", {PERSISTENT, INT, "0"}},
     {"CanfdBlinkerControl", {PERSISTENT, BOOL, "0"}},
     {"CanfdBlinkerTest", {CLEAR_ON_MANAGER_START, INT, "0"}},
+    {"Ev6NavSignal", {PERSISTENT, BOOL, "1"}},  // automatic turn signals for route turns (needs CanfdBlinkerKick)
+    {"Ev6NavSignalTest", {CLEAR_ON_MANAGER_START, INT, "0"}},  // in P: 1 left, 2 right
+    {"Ev6NavSignalStatus", {CLEAR_ON_MANAGER_START, STRING}},
+    {"Ev6PhoneSignal", {CLEAR_ON_MANAGER_START, JSON}},  // phone turn-signal buttons {side, id, time}
     {"CanfdDebug", {PERSISTENT, INT, "0"}},
 
     {"SoundVolumeAdjust", {PERSISTENT, INT, "100"}},
