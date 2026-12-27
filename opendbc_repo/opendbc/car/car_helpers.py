@@ -10,7 +10,7 @@ from opendbc.car.fingerprints import eliminate_incompatible_cars, all_legacy_fin
 from opendbc.car.fw_versions import ObdCallback, get_fw_versions_ordered, get_present_ecus, match_fw_to_car
 from opendbc.car.hyundai import harness
 from opendbc.car.hyundai.hyundaicanfd import CanBus as HyundaiCanBus
-from opendbc.car.hyundai.values import CAMERA_SCC_CAR, CANFD_CAR, CANFD_RADAR_SCC_CAR, CANFD_UNSUPPORTED_LONGITUDINAL_CAR, UNSUPPORTED_LONGITUDINAL_CAR
+from opendbc.car.hyundai.values import CAR as HYUNDAI, CAMERA_SCC_CAR, CANFD_CAR, CANFD_RADAR_SCC_CAR, CANFD_UNSUPPORTED_LONGITUDINAL_CAR, UNSUPPORTED_LONGITUDINAL_CAR
 from opendbc.car.mock.values import CAR as MOCK
 from opendbc.car.selected_car import get_selected_car_platform
 from opendbc.car.values import BRANDS
@@ -23,6 +23,8 @@ from openpilot.common.vehicle_settings import StartOfDrive
 
 
 FRAME_FINGERPRINT = 100  # 1s
+# Selected by hand, these follow the owner's own Alpha longitudinal switch. That switch warns that stock AEB is lost.
+MANUAL_ALPHA_CAR = {HYUNDAI.HYUNDAI_CUSTIN_1ST_GEN}
 
 
 def format_git_source(remote: str | None, branch: str | None) -> str:
@@ -239,6 +241,8 @@ def get_car(can_recv: CanRecvCallable, can_send: CanSendCallable, set_obd_multip
   CarInterface = interfaces[candidate]
   params = Params()
   auto_long = apply_vehicle_profile(params, get_brand(candidate)) and auto_long
+  if source == CarParams.FingerprintSource.fixed and candidate in MANUAL_ALPHA_CAR:
+    auto_long = False  # the automatic setup declines a car selected by hand, its owner's own switch decides
   # Resolve the current fingerprint and harness before asking for optional longitudinal.
   def get_params() -> CarParams:
     return CarInterface.get_params(candidate, fingerprints, car_fw, alpha_long_allowed and not auto_long, is_release, docs=False)

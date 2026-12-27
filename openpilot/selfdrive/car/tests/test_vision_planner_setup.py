@@ -39,6 +39,27 @@ def test_auto_setup(monkeypatch, case, provider, calls):
   assert requested == calls
 
 
+@pytest.mark.parametrize("by_hand,allowed,long", [(True, True, True), (True, False, False), (False, False, True)])
+def test_custin_selected_by_hand_follows_its_own_switch(monkeypatch, by_hand, allowed, long):
+  car = helpers.HYUNDAI.HYUNDAI_CUSTIN_1ST_GEN
+  params = Mock()
+  params.get.return_value = ""
+  params.get_bool.side_effect = lambda key: key == "OpenpilotEnabledToggle"
+  params.get_int.return_value = 0
+  monkeypatch.setattr(helpers, "Params", lambda: params)
+  source = helpers.CarParams.FingerprintSource.fixed if by_hand else helpers.CarParams.FingerprintSource.fw
+  monkeypatch.setattr(helpers, "fingerprint", lambda *a, **kw: (car, {}, "", [], source, True))
+
+  def get_params(candidate, fingerprint, fw, alpha, release, docs):
+    return SimpleNamespace(carFingerprint=candidate, brand="hyundai", alphaLongitudinalAvailable=True,
+                           dashcamOnly=False, openpilotLongitudinalControl=alpha)
+
+  interface = Mock(side_effect=lambda cp: cp)
+  interface.get_params = get_params
+  monkeypatch.setitem(helpers.interfaces, car, interface)
+  assert helpers.get_car(None, None, None, allowed, False, auto_long=True).openpilotLongitudinalControl is long
+
+
 @pytest.mark.parametrize("saved_mode", [-1, 0, 1, 2, 3, 4, 99])
 def test_trip_always_uses_blended_planning(saved_mode):
   params = Mock()

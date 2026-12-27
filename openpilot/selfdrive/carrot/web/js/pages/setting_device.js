@@ -53,6 +53,7 @@ function getLocalDeviceGroupParamNames(groupId) {
   if (groupId === "Developer") {
     return [
       "SunnyAutoLongitudinal",
+      "CarSelected3",
       ...DEVICE_DEVELOPER_TOGGLES.map((entry) => entry.param),
       "GithubUsername",
       "GithubSshKeys",
@@ -563,7 +564,9 @@ function plannerManagedLabel() {
 function renderDeviceDeveloperItems(values) {
   let html = renderSshKeysRow(values.SshKeyStatus || values.GithubUsername || "", Boolean(values.GithubSshKeys));
   DEVICE_DEVELOPER_TOGGLES.forEach((toggle) => {
-    if (Number(values.SunnyAutoLongitudinal) === 1 && toggle.param === "AlphaLongitudinalEnabled") {
+    // This vehicle follows its own switch when it was selected by hand, see get_car.
+    const byHand = values.CarSelected3 === "Hyundai Custin 2023";
+    if (Number(values.SunnyAutoLongitudinal) === 1 && toggle.param === "AlphaLongitudinalEnabled" && !byHand) {
       html += renderDeviceInfoRow(getUIText(toggle.labelKey, toggle.defaultLabel), plannerManagedLabel());
       return;
     }

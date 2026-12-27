@@ -88,6 +88,7 @@ DEVICE_SETTING_GROUPS: tuple[tuple[str, tuple[tuple[str, Any], ...]], ...] = (
   )),
   ("Developer", (
     ("SunnyAutoLongitudinal", False),
+    ("CarSelected3", ""),
     ("AdbEnabled", False),
     ("SshEnabled", False),
     ("JoystickDebugMode", False),
