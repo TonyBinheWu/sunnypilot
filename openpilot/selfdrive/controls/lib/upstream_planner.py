@@ -58,8 +58,8 @@ def map_curve_cap(sm):
   if not sm.all_checks(['carrotMan']):
     return None
   stamp, road = sm.logMonoTime['modelV2'], sm['carrotMan']
-  if (road.routeCurveKph > 0 and 0 < road.positionFixMonoTime and 0 <= stamp - road.positionFixMonoTime < 2e9 and
-      0 <= stamp - sm.logMonoTime['carrotMan'] < 2e9):
+  if (road.routeCurveKph > 0 and 0 < road.positionFixMonoTime and -150e6 <= stamp - road.positionFixMonoTime < 2e9 and
+      -150e6 <= stamp - sm.logMonoTime['carrotMan'] < 2e9):
     return road.routeCurveKph * CV.KPH_TO_MS
   return None
 

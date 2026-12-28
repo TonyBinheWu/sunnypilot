@@ -100,6 +100,7 @@ class RouteEngine:
   def tell(self, state):
     """Why there is or is not a route, for the screens."""
     if state != self.state:
+      cloudlog.warning(f"navd: {self.state} -> {state}")
       self.state = state
       try:
         temporary = STATE_PATH.with_suffix('.tmp')
@@ -244,6 +245,10 @@ class RouteEngine:
       self.recompute_countdown = 2**self.recompute_backoff
       # Longer and longer pauses until we follow a route for a while. With a route at hand they stay short.
       self.recompute_backoff = min(3 if self.route is not None else 6, self.recompute_backoff + 1)
+      # Without a position: only what the log needs to tell why a route was asked for again
+      p = self.progress
+      cloudlog.warning(f"navd: new route, had one {self.route is not None}, off {p.off if p else 0}, wrong way {p.wrong if p else 0}, "
+                       f"beside {p.distance if p else 0.:.0f} m, driven {p.along if p else 0.:.0f} m, pause {self.recompute_countdown} s")
       self.calculate_route(new_destination)
     else:
       self.recompute_countdown = max(0, self.recompute_countdown - 1)

@@ -4,6 +4,7 @@ import {createTranslator,pickLanguage} from '../features/cab/i18n.js';
 import {createMapHome} from '../features/cab/map_home.js';
 import {distanceText,routeCoordinates,tripSummary,turnKind,TURN_WORDS} from '../features/cab/route.js';
 import {TURN_ICONS} from '../features/cab/turn_icons.js';
+import {keepRoute} from '../features/cab/steady_link.js';
 import {createVoice} from '../features/cab/voice.js';
 import {installNavKeyboard} from '../features/cockpit/nav_keyboard.js';
 import {KINDS,ROUTE_NAMES,far,icon,minutes,nameOf,onlyPlace,routeNote,samePlace} from '../features/navigator/format.js';
@@ -248,14 +249,14 @@ $('dataButton').onclick=()=>{$('dataButton').disabled=true;void data(true);};
 // ---- guidance on this page: the same map as in the cockpit
 let map=null,route={coordinates:[],instruction:null},paused=false,lastFrame=0,voiceOn=false;const voice=createVoice(window),follow={next:0,busy:false,state:''};
 try{voiceOn=localStorage.getItem('carrot-navigation-voice')==='on';}catch{}
-const ROUTE_STATES={no_route:'找不到路線',no_data:'請先下載導航資料',searching:'正在規劃路線…',external:'其他導航 App 使用中，這裡的導航暫停',arrived:'已抵達',idle:'等待車機'};
+const ROUTE_STATES={ready:'沿路線行駛',no_route:'找不到路線',no_data:'請先下載導航資料',searching:'正在規劃路線…',external:'其他導航 App 使用中，這裡的導航暫停',arrived:'已抵達',idle:'等待車機'};
 async function followRoute(at){
   if(follow.busy||at<follow.next)return;follow.busy=true;
   try{
-    const value=await json('/api/navigation/route_view');route={coordinates:routeCoordinates(value),instruction:value.instruction||null,id:value.route_id||0};
+    const value=await json('/api/navigation/route_view');route=keepRoute(route,{coordinates:routeCoordinates(value),instruction:value.instruction||null,id:value.route_id||0},at,!!active);
     map?.setRoute(route.coordinates,String(route.id));
-    if(!route.instruction){const d=await json('/api/navigation/destination');follow.state=d.route_state;active=d.destination;if(!active&&view==='drive'){if(follow.state==='arrived')status('已抵達目的地');open('pick');void refresh();}}
-  }catch{route={coordinates:[],instruction:null};follow.state='offline';}
+    if(!value.instruction){const d=await json('/api/navigation/destination');follow.state=d.route_state;active=d.destination;if(!active)route=keepRoute(route,null,at,false);if(!active&&view==='drive'){if(follow.state==='arrived')status('已抵達目的地');open('pick');void refresh();}}
+  }catch{route=keepRoute(route,null,at,!!active);follow.state='offline';}
   finally{follow.busy=false;follow.next=now()+1000;}
 }
 function guide(){

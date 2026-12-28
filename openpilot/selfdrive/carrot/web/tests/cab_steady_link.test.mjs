@@ -31,6 +31,10 @@ test('the guidance stays through a gap and ends with the destination or after a 
   assert.equal(keepRoute(route,null,5000,true),route);assert.equal(keepRoute(route,empty,5000,true),route);
   assert.deepEqual(keepRoute(route,null,5000,false),none);assert.deepEqual(keepRoute(route,empty,11000,true),none);
   assert.equal(keepRoute(route,{...answer,id:4},5000,true).id,4);
+  // The next turn is missing for a moment, as after another calculation: it stays, but not for long
+  const turn={distance:300},told=keepRoute(none,{...answer,instruction:turn},1000,true),gap=keepRoute(told,{...answer,instruction:null,id:5},3000,true);
+  assert.equal(gap.instruction,turn);assert.equal(gap.id,5);
+  assert.equal(keepRoute(gap,{...answer,instruction:null,id:5},5500,true).instruction,null);
 });
 
 test('automatic follows the light outside, not the colours chosen for the device',()=>{

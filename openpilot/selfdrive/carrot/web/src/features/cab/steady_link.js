@@ -1,5 +1,5 @@
 // What the screen keeps through the short gaps of a weak wireless link.
-const STEADY=3000,KNOWN=600000,HELD=10000; // ms
+const STEADY=3000,KNOWN=600000,HELD=10000,TURN_HELD=4000; // ms
 
 /** Day or night. A gap keeps what the device said last, and another answer has to last before the colours change. */
 export function createDayNight(){
@@ -21,7 +21,11 @@ export function createDayNight(){
 
 /** The route to show after an answer, null when none came. A gap does not end the guidance, a new route replaces it at once. */
 export function keepRoute(before,answer,at,wanted){
-  if(answer?.coordinates.length)return {...answer,at};
+  // Right after another calculation, or when the device is busy, the next turn is missing for a moment. The way on is still known.
+  if(answer?.coordinates.length){
+    const told=answer.instruction?at:before.toldAt??-Infinity;
+    return {...answer,instruction:answer.instruction||(at-told<TURN_HELD?before.instruction:null)||null,at,toldAt:told};
+  }
   if(wanted&&before.coordinates.length&&at-before.at<HELD)return before;
   return {coordinates:[],instruction:null};
 }

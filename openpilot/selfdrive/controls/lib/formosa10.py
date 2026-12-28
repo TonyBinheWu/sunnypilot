@@ -14,6 +14,7 @@ from openpilot.common.realtime import DT_MDL
 from openpilot.selfdrive.controls.lib import upstream_planner
 from openpilot.selfdrive.controls.lib.autospeed import get_cruise_accel
 from openpilot.selfdrive.controls.lib.camera_limit import CameraLimit
+from openpilot.selfdrive.controls.lib.highway_hold import HighwayHold
 from openpilot.selfdrive.controls.lib.longcontrol import LongCtrlState
 from openpilot.selfdrive.controls.lib.sunny_cruise_planner import SunnyCruisePlanner, near_stop_prediction
 from openpilot.selfdrive.controls.lib.upstream_mpc.long_mpc import LongitudinalPlanSource, get_T_FOLLOW
@@ -95,6 +96,8 @@ class FormosaPlanner(SunnyCruisePlanner):
     self.camera_limit = 0
     self.curve_speed = CurveSpeed(dt)
     self.accel_boost = AccelBoost(dt)
+    self.highway = HighwayHold(dt)
+    self.model_step = 0.
 
   def update(self, sm):
     cs, model = sm['carState'], sm['modelV2']
@@ -147,6 +150,10 @@ class FormosaPlanner(SunnyCruisePlanner):
                                  self.CP.longitudinalActuatorDelay + DT_MDL)
     curve = self.curve_speed.update(model, sm['liveParameters'].roll)
     model_accel = self.accel_boost.update(sm, model.action.desiredAcceleration + curve, curve, personality)
+    hold = self.highway.update(sm, self.leads, curve, self.t_follow, v_cruise, active and not reset and self.motion_usable and not controls.forceDecel)
+    # The wish is met gently and given up at once
+    self.model_step = 0. if hold is None else min(max(0., hold - model_accel), self.model_step + .3 * self.dt)
+    model_accel += self.model_step
     self.a_cruise = get_cruise_accel(v_cruise, self.v_desired_filter.x, self.a_cruise, previous, self.dt,
                                      force_decel=controls.forceDecel)
     candidates = [(follow, self.mpc.source, should_stop(v_ego, follow)),
@@ -163,7 +170,7 @@ class FormosaPlanner(SunnyCruisePlanner):
     target, self.plan_source, _ = min(candidates, key=lambda c: c[0])
     self.output_should_stop = any(stop for _, _, stop in candidates)
     self.longitudinal_mode = 'autospeed' if active else ''
-    self.speed_reason = {LongitudinalPlanSource.cruise: ceiling_reason, LongitudinalPlanSource.e2e: 'e2eCurve' if curve < 0. else 'e2e',
+    self.speed_reason = {LongitudinalPlanSource.cruise: ceiling_reason, LongitudinalPlanSource.e2e: 'e2eCurve' if curve < 0. else 'cruiseRamp' if self.model_step > 0. else 'e2e',
                          LongitudinalPlanSource.lead0: 'lead0', LongitudinalPlanSource.lead1: 'lead1'}[self.plan_source]
     gas = model.meta.disengagePredictions.gasPressProbs[1]
     self.allow_throttle, upper = model_throttle_limit(sm, v_ego, gas, ACCEL_MAX)

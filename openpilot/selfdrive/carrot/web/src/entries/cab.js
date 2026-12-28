@@ -417,7 +417,7 @@ async function refreshRoute(at){
   }finally{clearTimeout(timer);routeBusy=false;routeNext=now()+(route.coordinates.length?1000:3000);}
 }
 async function refreshDestination(){try{const v=await json('/api/navigation/destination');destination=v.destination;routeState=v.route_state||'idle';}catch{}}
-const ROUTE_STATES={no_route:'找不到路線：',no_data:'請先下載導航資料：',external:'其他導航使用中，暫停：'};
+const ROUTE_STATES={ready:'導航中：',no_route:'找不到路線：',no_data:'請先下載導航資料：',external:'其他導航使用中，暫停：'};
 
 // ---- gestures on the map
 {

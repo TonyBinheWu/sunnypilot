@@ -182,3 +182,97 @@ def test_corner_support_must_match_same_vision_object(monkeypatch):
   assert matched_prediction(model, lead).x[0] == pytest.approx(25.52)
   model.leadsV3[0].y = [3.5]
   assert matched_prediction(model, lead) is None
+
+
+def highway(monkeypatch, frames=200, limit=110, change=None, exp=True):
+  """An empty highway on which the model is content with 25 m/s. Returns the planner, the inputs and the last plan."""
+  pl, sm = scenario(monkeypatch)
+  sm['selfdriveState'].experimentalMode = exp
+  sm['carrotMan'].nRoadLimitSpeed = limit
+  sm['modelV2'].action.desiredAcceleration = 0.
+  for _ in range(frames):
+    advance(sm)
+    if change is not None:
+      change(sm)
+    plan = publish(pl, sm).longitudinalPlan
+  return pl, sm, plan
+
+
+@pytest.mark.parametrize('exp', [True, False])
+def test_returns_to_the_set_speed_on_an_empty_highway(monkeypatch, exp):
+  pl, sm, plan = highway(monkeypatch, exp=exp)
+  assert .35 < plan.aTarget < .65 and plan.speedConstraint == 'cruiseRamp'
+  # Gently, and given up at once when the model wants to slow down
+  sm['modelV2'].action.desiredAcceleration = -.4
+  advance(sm)
+  assert publish(pl, sm).longitudinalPlan.aTarget < -.3
+  sm['modelV2'].action.desiredAcceleration = 0.
+  previous = None
+  for _ in range(39):
+    advance(sm)
+    assert publish(pl, sm).longitudinalPlan.speedConstraint == 'e2e'
+  for _ in range(20):
+    advance(sm)
+    target = publish(pl, sm).longitudinalPlan.aTarget
+    assert previous is None or target - previous < .03
+    previous = target
+
+
+def test_never_above_the_posted_limit_or_the_shown_set_speed(monkeypatch):
+  def fast(sm):
+    sm['carState'].vEgo = 30.8
+  assert highway(monkeypatch, change=fast)[0].model_step == 0.
+  def shown(sm):  # 110 in the cluster are 104 km/h
+    sm['carState'].vEgo, sm['carState'].vCluRatio = 29.1, .945
+  assert highway(monkeypatch, change=shown)[0].model_step == 0.
+
+
+def test_a_road_report_just_after_the_model_counts(monkeypatch):
+  def later(sm):
+    sm.logMonoTime['carrotMan'] += 30_000_000
+  assert highway(monkeypatch, change=later)[0].model_step > 0.
+  def old(sm):
+    sm.logMonoTime['carrotMan'] -= 3_000_000_000
+  assert highway(monkeypatch, change=old)[0].model_step == 0.
+
+
+def lead(distance, speed, accel=0.):
+  def change(sm):
+    o = sm['radarState'].leadOne
+    o.status, o.dRel, o.vRel, o.vLead, o.vLeadK, o.aLeadK, o.modelProb = True, distance, speed, 25. + speed, 25. + speed, accel, .9
+  return change
+
+
+def model(**values):
+  def change(sm):
+    m = sm['modelV2']
+    for key, value in values.items():
+      if key == 'gas':
+        m.meta.disengagePredictions.gasPressProbs = [value] * 2
+      elif key == 'brake':
+        m.meta.disengagePredictions.brakePressProbs = [value] * 2
+      elif key == 'end':
+        m.velocity.x = [25.] * (len(m.position.t) - 1) + [value]
+      elif key == 'yaw':
+        m.orientationRate.z = [value] * len(m.position.t)
+      elif key == 'accel':
+        m.action.desiredAcceleration = value
+      else:
+        m.action.shouldStop = value
+  return change
+
+
+@pytest.mark.parametrize('case', [lead(110., -3.), lead(38., 0.), lead(90., 0., -1.), model(accel=-.2), model(stop=True), model(gas=.5), model(brake=.2),
+                                  model(end=20.), model(yaw=.08)])
+def test_the_model_and_leads_keep_the_last_word(monkeypatch, case):
+  pl, _, plan = highway(monkeypatch, change=case)
+  assert pl.model_step == 0. and plan.speedConstraint != 'cruiseRamp'
+
+
+@pytest.mark.parametrize('limit', [0, 30, 80, 200])
+def test_only_where_the_map_knows_a_highway(monkeypatch, limit):
+  assert highway(monkeypatch, limit=limit)[0].model_step == 0.
+
+
+def test_follows_a_lead_that_drives_away(monkeypatch):
+  assert highway(monkeypatch, change=lead(100., 2.))[0].model_step > 0.

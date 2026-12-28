@@ -333,6 +333,7 @@ GPU 圖示|GPU sign|GPU 图标|GPU 아이콘
 最愛|Favourites|收藏|즐겨찾기
 清除全部最近去過|Clear all recent places|清除全部最近去过|최근 장소 모두 지우기
 目前導航：|Now going to: |目前导航：|현재 안내: 
+沿路線行駛|Follow the route|沿路线行驶|경로를 따라 주행
 正在規劃路線…|Calculating the route…|正在规划路线…|경로 계산 중…
 換目的地|Another destination|换目的地|목적지 변경
 時間依道路速限估算，沒有即時路況。|Times follow the speed limits, there is no live traffic.|时间依道路限速估算，没有实时路况。|시간은 제한속도 기준이며 실시간 교통 정보는 없습니다.
@@ -357,6 +358,7 @@ const TABLE={};LANGUAGES.forEach((lang,i)=>{if(i)TABLE[lang]=new Map(ROWS.map(r=
 /** Texts with something inside. One rule per language in the order en, zh, ko. */
 const RULES=[
   [/^正在規劃路線：(.*)$/,'Planning the route: $1','正在规划路线：$1','경로 계산 중: $1'],
+  [/^導航中：(.*)$/,'On the way: $1','导航中：$1','안내 중: $1'],
   [/^前方 $/,'in ','前方 ','앞 '],
   [/^剩餘 $/,'Remaining ','剩余 ','남은 거리 '],
   [/^多 (\d+) 分$/,'+$1 min','多 $1 分','+$1분'],
