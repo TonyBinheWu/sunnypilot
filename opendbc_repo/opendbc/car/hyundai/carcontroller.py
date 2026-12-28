@@ -801,6 +801,7 @@ class CarController(CarControllerBase):
             left_lane_warning, right_lane_warning, self.enable_corner_radar, stopping,
             self.canfd_debug, self.paddle_mode, hud_lateral=hud_lateral, now_nanos=now_nanos, show_stock_signs=self.show_stock_signs,
             corners=corners, changing=changing, sorento_hud_three_lane=self.sorento_hud_three_lane, hda_freeway=self.hda_freeway, assist=assist,
+            nav_lamp=nav_lamp if CC.longActive else 0,
           ))
           if hda2:
             can_sends.extend(hyundaicanfd.create_adrv_messages(self.CP, self.packer, self.CAN, self.frame,

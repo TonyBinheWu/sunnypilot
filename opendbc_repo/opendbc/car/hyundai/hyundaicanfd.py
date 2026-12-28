@@ -461,7 +461,7 @@ def _ev9_animation(CS, CC, now, stock):
   return change
 
 
-def create_ev9_hud(packer, CS, CAN, CC, now):
+def create_ev9_hud(packer, CS, CAN, CC, now, nav_lamp=0):
   stock = ev9_hud_stock(CS, now)
   if not stock:
     return []
@@ -474,6 +474,7 @@ def create_ev9_hud(packer, CS, CAN, CC, now):
     values["LFA_ICON"] = 2 if active else 1 if standby else 0
   if stock["LKA_ICON"] in (0, 3, 4):
     values["LKA_ICON"] = 4 if active else 3 if standby else 0
+  values["NAV_ICON"] = stock["NAV_ICON"] or nav_lamp
   _apply_driver_monitoring_alert(values, hud, stock)
   warning = (out.stockFcw or out.stockAeb or str(hud.visualAlert) != "none" or stock["BACKGROUND"] in (4, 6)
              or stock["FCA_ICON"] or stock["FCA_ALT_ICON"] or stock["FCA_IMAGE"]
@@ -1693,7 +1694,8 @@ HDA_INFO_FREEWAY = {"LinkClass": 1, "Frwinfo": 0, "SpeedUnit": 1, "SPEED_LIMIT":
 def create_ccnc_messages(CP, packer, CAN, frame, CC, CS, hud_control,
                          disp_angle, left_lane_warning, right_lane_warning,
                          enable_corner_radar, stopping, canfd_debug, paddle_mode, hud_lateral=None, now_nanos=0, show_stock_signs=True,
-                         corners=None, changing=0, sorento_hud_three_lane=False, hda_freeway=False, assist=0):
+                         corners=None, changing=0, sorento_hud_three_lane=False, hda_freeway=False, assist=0, nav_lamp=0):
+  # nav_lamp: the ccNC clusters light NAV by NAV_ICON of the HUD frame, NSCCOper alone leaves it dark there. 1 grey, 2 green.
   ret = []
   interlock_active = longitudinal_interlock_active(CS)
 
@@ -1782,10 +1784,12 @@ def create_ccnc_messages(CP, packer, CAN, frame, CC, CS, hud_control,
       if guarded_scene and not _fresh_display_radar(radar, now_nanos):
         radar = None
       if ev9_display:
-        ret.extend(create_ev9_hud(packer, CS, CAN, CC, now_nanos))
+        ret.extend(create_ev9_hud(packer, CS, CAN, CC, now_nanos, nav_lamp))
       elif sorento_hud and CS.adrv_0x161 is not None:
         cruise = _cluster_cruise_display(CS, CC, hud_control, _display_lead(radar))
         edits = _sorento_hud_edits(sorento_hud, cruise, CS, CC, hud_control, target_lane, sorento_change, lane_curve, centering, now_nanos)
+        if nav_lamp and not sorento_hud["NAV_ICON"]:
+          edits["NAV_ICON"] = nav_lamp
         if sorento_hud_three_lane and CP.openpilotLongitudinalControl:
           _sorento_standby_hud(edits, sorento_hud, CS, CC, now_nanos)
         ret.append(_patch_cluster_frame(packer, CAN.ECAN, camera, "ADRV_0x161", 0x161, sorento_hud, edits))
@@ -1794,6 +1798,7 @@ def create_ccnc_messages(CP, packer, CAN, frame, CC, CS, hud_control,
         values = copy.copy(CS.adrv_0x161)
         rx_counter = values.pop("COUNTER", None)
         values.update(_cluster_cruise_display(CS, CC, hud_control, _display_lead(radar)))
+        values["NAV_ICON"] = max(values["NAV_ICON"], nav_lamp)
         values["BACKGROUND"] = _select_cluster_background(
           CC.enabled, lat_active, CS.paddle_button_prev > 0, paddle_mode, turning=desire in (1, 2),
         )
@@ -1883,7 +1888,7 @@ def create_ccnc_messages(CP, packer, CAN, frame, CC, CS, hud_control,
         if cluster_display:
           # Preserve the OEM icon state, including standby and cancellation.
           _white_observed_lanes(values, lane_stock, CS, hud_control, now_nanos)
-          values["NAV_ICON"] = lane_stock.get("NAV_ICON", 0)
+          values["NAV_ICON"] = lane_stock.get("NAV_ICON", 0) or (nav_lamp if ioniq_display else 0)
           for key in ("LCA_LEFT_ICON", "LCA_RIGHT_ICON", "LCA_LEFT_ARROW", "LCA_RIGHT_ARROW"):
             values[key] = stock.get(key, 0)
         _apply_driver_monitoring_alert(values, hud_control, CS.adrv_0x161)

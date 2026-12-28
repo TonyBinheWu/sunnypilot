@@ -149,3 +149,24 @@ def test_nav_without_camera_waits_for_a_silent_ecu(ecu_reports):
     car.cp.update([now, [packer.make_can_msg('SCC_CONTROL', 0, {})]])
   frame, _ = fd.create_acc_control(packer, NS(ECAN=0), True, 0., -.2, False, False, 80., NS(leadDistanceBars=2), 1., 2., car, now_nanos=now, nav_lamp=2)
   assert decoded([frame], 'SCC_CONTROL')['NSCCOper'] == (0 if ecu_reports else 2)
+
+
+@pytest.mark.parametrize('car,flags', [(CAR.KIA_EV9, HyundaiFlags.CANFD_HDA2), (CAR.KIA_EV9, 0), (CAR.KIA_SORENTO_2024, 0),
+                                       (CAR.HYUNDAI_SANTAFE_MX5, 0), (CAR.KIA_SPORTAGE_5TH_GEN, 0)])
+@pytest.mark.parametrize('stock,lamp,route,expected', [(0, 0, 0, 0), (0, 1, 0, 1), (0, 2, 0, 2), (4, 1, 0, None)])
+def test_the_nav_letters_of_the_ccnc_clusters(monkeypatch, car, flags, stock, lamp, route, expected):
+  """A speed limit alone lights them, as on the clusters that listen to SCC_CONTROL."""
+  monkeypatch.setattr(fd, 'Params', lambda: NS(get_int=lambda key: 0, get=lambda key: '0'))
+  packer, camera, now = CANPacker('hyundai_canfd_generated'), CANParser('hyundai_canfd_generated', [('ADRV_0x161', 0)], 2), 10 * SECOND
+  camera.update([now, [packer.make_can_msg('ADRV_0x161', 2, {'NAV_ICON': stock})]])
+  cs = NS(adrv_0x161=dict(camera.vl['ADRV_0x161']), adrv_0x200=None, ccnc_0x162=None, adrv_0x1ea=None, cp_cam=camera, modelV2=None, cp_bsm=None,
+          lfahda_cluster=None, cruise_buttons_msg=None, is_metric=True, paddle_button_prev=0, softHoldActive=0, trailer_connected=False,
+          out=structs.CarState(canValid=True), radarState=None)
+  cc = structs.CarControl(enabled=True, longActive=True)
+  cp = NS(flags=HyundaiFlags.CAMERA_SCC | HyundaiFlags.CANFD | flags, carFingerprint=car, openpilotLongitudinalControl=True)
+  shown, plain = (decoded(fd.create_ccnc_messages(cp, packer, NS(ECAN=0, CAM=2), 5, cc, cs, cc.hudControl, 0, False, False, 0, False, 0, 0,
+                                                  now_nanos=now, nav_lamp=x), 'ADRV_0x161') for x in (lamp, 0))
+  if expected is not None:
+    assert shown['NAV_ICON'] == expected
+  assert shown['NAV_ICON'] >= plain['NAV_ICON']
+  assert {k for k in shown if shown[k] != plain[k]} <= {'NAV_ICON', 'CHECKSUM', 'COUNTER'}
