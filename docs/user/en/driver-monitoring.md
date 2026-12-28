@@ -133,3 +133,7 @@ With **lat2v (Nvidia)** selected, the driver-facing monitoring process continues
 On a C4 using Chinese, the caption translator starts once lat2v supplies stable trajectories. The display shows the explanation for the trajectory currently in use.
 
 The optional FormosaPilot 1.0 speed sign reader uses the forward road camera. It does not use the driver camera or change attention alerts. Keep checking the applicable signs yourself.
+
+## Collision warning behind a vehicle that stops hard
+
+While openpilot controls the speed, it also compares what the car really does with what is needed. If a vehicle ahead stops hard and, after 0.8 seconds of reaction, more than 4 m/s² would be needed to avoid it, the full-screen **BRAKE!** alert with its sound appears. The camera has to see a vehicle where the radar reports one, so a radar echo alone does not raise it. When the brakes already follow the request, the warning can stay silent. It is no emergency brake and does not see every hazard: watch the road and brake yourself.

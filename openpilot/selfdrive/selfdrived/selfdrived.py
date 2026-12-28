@@ -25,6 +25,7 @@ from openpilot.selfdrive.selfdrived.helpers import ExcessiveActuationCheck
 from openpilot.selfdrive.selfdrived.state import StateMachine
 from openpilot.selfdrive.selfdrived.impact_detector import ImpactDetector
 from openpilot.selfdrive.selfdrived.vehicle_faults import VehicleFaultMonitor
+from openpilot.selfdrive.controls.lib.late_braking_warning import LateBrakingWarning
 from openpilot.selfdrive.controls.lib.radar_only_warning import RadarOnlyWarning
 from openpilot.selfdrive.carrot.radar_motion.timing import front_radar_distance_delay_s
 from openpilot.selfdrive.selfdrived.alertmanager import AlertManager, set_offroad_alert
@@ -149,6 +150,7 @@ class SelfdriveD:
     self.recalibrating_seen = False
     self.dm_lockout_set = self.params.get_bool("DriverTooDistracted")
     self.cutin_audio_tracker = CutinAlertTracker()
+    self.late_braking_warning = LateBrakingWarning()
     self.radar_only_warning = RadarOnlyWarning(front_radar_distance_delay_s(self.CP))
     self.car_state_time_s = 0.0
     self.dm_uncertain_alerted = False
@@ -562,7 +564,10 @@ class SelfdriveD:
     stock_long_is_braking = self.enabled and not self.CP.openpilotLongitudinalControl and CS.aEgo < -1.25
     model_fcw = self.sm['modelV2'].meta.hardBrakePredicted and not CS.brakePressed and not stock_long_is_braking
     planner_fcw = self.sm['longitudinalPlan'].fcw and self.enabled
-    if (planner_fcw or model_fcw) and not self.CP.notCar:
+    # Neither of them compares the request with what the car really does
+    late_fcw = self.late_braking_warning.update_live(self.car_state_time_s if REPLAY else time.monotonic(), CS, self.sm,
+                                                     self.enabled and self.CP.openpilotLongitudinalControl)
+    if (planner_fcw or model_fcw or late_fcw) and not self.CP.notCar:
       self.events.add(EventName.fcw)
 
     # TODO: fix simulator
