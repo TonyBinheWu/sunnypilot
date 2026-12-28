@@ -357,7 +357,14 @@ Force-sensor trends do not establish loss of hand contact or driver consent to h
 
 With openpilot longitudinal control engaged, the planner combines the model acceleration and stop request, the lead-vehicle MPC and the cruise-speed ceiling. The driving personality selects the following time. Vision curve, map curve and speed-limit assistance are available under Daily Driving. The vehicle interface supplies actuator delay and stop calibration. The previous speed/deceleration and PID panels have been removed.
 
-In blended mode, AutoSpeed uses the cruise setting as a ceiling. The planner can slow before a bend using the model’s predicted path, even with **Vision curve assist** off. Turn this option on to apply the same curve assistance in ACC on the next drive. Lead-vehicle braking and stop requests still take priority.
+In blended mode, AutoSpeed uses the cruise setting as a ceiling. The planner can slow a little before a bend using the model’s predicted path, even with both options below off. Lead-vehicle braking and stop requests still take priority.
+
+**Vision curve assist** (SCC-V, `SunnyVisionCurve`) and **Map curve assist** (SCC-M, `SunnyMapCurve`) slow the car earlier before a bend. Both are off by default, apply from the next drive and act only while the small model on the device drives, not with an external GPU or Jetlink model. They need openpilot longitudinal control. Find them under **Daily driving**, under **Map sources and search** on the web navigation page, and under **Map data** in the destination search of the cockpit.
+
+- SCC-V starts when the model predicts at least 1.3 m/s² of lateral acceleration ahead and aims for about 2 m/s² in the bend.
+- SCC-M uses the bends of the navigation route. Without a route it uses the road the car is on, up to 600 m ahead, from the installed offline map. It needs a recent GPS position and does nothing where the road is unclear, such as beside a viaduct or at a fork.
+
+Neither asks for more than 1.2 m/s² of braking or raises the set speed. Both pause while you press the gas or brake. The radius of a bend is an estimate, so be ready to slow down yourself.
 
 At standstill, a model or MPC stop request holds the stopping state. Once both release, a pressed brake, active soft hold or a standstill request from factory cruise still prevents departure. A vehicle using factory longitudinal control follows its own restart rules. The driver must watch each signal, crossing and lead vehicle.
 

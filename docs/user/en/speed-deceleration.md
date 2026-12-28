@@ -4,12 +4,19 @@
 
 With openpilot longitudinal control engaged, the planner combines the model acceleration and stop request, the lead-vehicle MPC and the cruise-speed ceiling. The driving personality selects the following time. Vision curve, map curve and speed-limit assistance are available under Daily Driving. The vehicle interface supplies actuator delay and stop calibration. The previous speed/deceleration and PID panels have been removed.
 
+**Vision curve assist** (SCC-V, `SunnyVisionCurve`) and **Map curve assist** (SCC-M, `SunnyMapCurve`) slow the car earlier before a bend. Both are off by default, apply from the next drive and act only while the small model on the device drives, not with an external GPU or Jetlink model. They need openpilot longitudinal control. Find them under **Daily driving**, under **Map sources and search** on the web navigation page, and under **Map data** in the destination search of the cockpit.
+
+- SCC-V starts when the model predicts at least 1.3 m/s² of lateral acceleration ahead and aims for about 2 m/s² in the bend.
+- SCC-M uses the bends of the navigation route. Without a route it uses the road the car is on, up to 600 m ahead, from the installed offline map. It needs a recent GPS position and does nothing where the road is unclear, such as beside a viaduct or at a fork.
+
+Neither asks for more than 1.2 m/s² of braking or raises the set speed. Both pause while you press the gas or brake. The radius of a bend is an estimate, so be ready to slow down yourself.
+
 At standstill, a model or MPC stop request holds the stopping state. Once both release, a pressed brake, active soft hold or a standstill request from factory cruise still prevents departure. A vehicle using factory longitudinal control follows its own restart rules. The driver must watch each signal, crossing and lead vehicle.
 
 [Related driving settings](cruise-gap.md)
 
 ## FormosaPilot 1.0
 
-Park and select **Daily driving → Cruise speed planner → FormosaPilot 1.0 · Autospeed** for the next drive. Existing choices remain available. With openpilot longitudinal control, Autospeed compares model acceleration, lead following and the cruise ceiling every frame. It uses its own curve preview and does not switch via DEC or add map or sunny curve limits. Invalid radar data prevents a valid fused plan. Factory cruise stays with the vehicle.
+Park and select **Daily driving → Cruise speed planner → FormosaPilot 1.0 · Autospeed** for the next drive. Existing choices remain available. With openpilot longitudinal control, Autospeed compares model acceleration, lead following and the cruise ceiling every frame. It uses its own curve preview and does not switch via DEC. SCC-V and SCC-M also apply here when they are on and the small model drives. Invalid radar data prevents a valid fused plan. Factory cruise stays with the vehicle.
 
 **Camera speed sign ceiling** is off by default. In metric mode, the C3X or C4 road camera must observe an approaching numeric sign repeatedly. A confirmed lower sign can reduce the planned ceiling. The original set speed is unchanged. Setting cruise at or below the cap or disengaging clears the cap. A higher sign alone cannot accelerate the vehicle. Misreads, missed signs and signs for adjacent roads are possible. Use only for closed-course evaluation and verify the applicable limit yourself.
