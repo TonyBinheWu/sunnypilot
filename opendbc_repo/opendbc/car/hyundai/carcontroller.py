@@ -791,7 +791,7 @@ class CarController(CarControllerBase):
           changing, nav_lamp = 0, 0
         if not CC.latActive:
           changing = 0
-        assist = self.lane_change_lamp.update(CS, CC, now_nanos) if self.ev6_adas_display else 0
+        assist = self.lane_change_lamp.update(CS, CC, now_nanos)
         self.hyundai_jerk.make_jerk(self.CP, CS, accel, actuators, hud_control)
         self.hyundai_jerk.check_carrot_cruise(CC, CS, hud_control, stopping, accel, actuators.aTarget)
 
@@ -828,7 +828,7 @@ class CarController(CarControllerBase):
               CC.cruiseControl.override, set_speed_in_units, hud_control,
               self.hyundai_jerk.jerk_u, self.hyundai_jerk.jerk_l, CS, self.canfd_stopping,
               accel_value_last=self.accel_value_last,
-              ev6_display=self.ev6_adas_display, now_nanos=now_nanos, nav_lamp=nav_lamp if self.ev6_mode0_display and CC.longActive else 0,
+              ev6_display=self.ev6_adas_display, now_nanos=now_nanos, nav_lamp=nav_lamp if (self.ev6_mode0_display or not self.ev6_adas_display) and CC.longActive else 0,
             )
             can_sends.append(msg)
             self.accel_last = accel

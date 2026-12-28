@@ -735,7 +735,9 @@ def create_acc_control_scc2(packer, CAN, enabled, accel_value_last, accel, stopp
     stock = _fresh_cluster_rx(getattr(CS, "cp_cam", None), "SCC_CONTROL", 0x1A0, now_nanos) if CS.out.canValid else {}
     braking_object = stop_controller is not None and values["ACCMode"] == 1 and values["StopReq"] == 1
     _copy_ev6_scc_display(values, stock, braking_object=braking_object)
-    _show_ev6_nav(values, stock, getattr(CS, "cp_cam", None), now_nanos, nav_lamp)
+    _show_nav_lamp(values, stock, getattr(CS, "cp_cam", None), now_nanos, nav_lamp)
+  elif nav_lamp and CS.out.canValid and values["NSCCOnOff"] != 3:  # 3: reported as invalid
+    _show_nav_lamp(values, CS.scc_control, None, now_nanos, nav_lamp)
 
   # OEM SCC_ObjSta=2 denotes an object controllable longitudinally. During a
   # final stop request, also promote a receding real lead from state 1. Keep
@@ -798,7 +800,11 @@ def create_acc_control(packer, CAN, enabled, accel_last, accel, stopping, gas_ov
     stock = _fresh_cluster_rx(parser, "SCC_CONTROL", 0x1A0, now_nanos) if CS.out.canValid else {}
     _copy_ev6_scc_display(values, stock)
     if CS.out.canValid and not stock and not values["StopReq"]:  # here the ECU still owns the lamp while it reports
-      _show_ev6_nav(values, stock, parser, now_nanos, nav_lamp)
+      _show_nav_lamp(values, stock, parser, now_nanos, nav_lamp)
+  elif nav_lamp and CS.out.canValid:
+    parser = getattr(CS, "cp", None)
+    if not _fresh_cluster_rx(parser, "SCC_CONTROL", 0x1A0, now_nanos):  # never beside an ECU that still reports
+      _show_nav_lamp(values, {}, parser, now_nanos, nav_lamp)
   return packer.make_can_msg("SCC_CONTROL", CAN.ECAN, values), values["aReqValue"]
 
 
@@ -886,7 +892,7 @@ def _fresh_cluster_rx(parser, name, address, now_nanos=None):
   return {}
 
 
-def _show_ev6_nav(values, stock, parser, now, lamp):
+def _show_nav_lamp(values, stock, parser, now, lamp):
   """Only fills the dark NAV lamp of the ADAS ECU. Its own ready, active and error states stay."""
   if lamp and values["ACCMode"] in (1, 2) and not values["NSCCOper"] and (stock or _ev6_indicator_fallback_allowed(parser, "SCC_CONTROL", now)):
     values.update(NSCCOper=lamp, NSCCOnOff=2)
@@ -1151,7 +1157,7 @@ def create_adrv_messages(CP, packer, CAN, frame, corner_parser=None, *, now_nano
     if frame % 5 == 0:
       values = {
         #'HDA_MODE1': 0x8,
-        'HDA_MODE2': 0x1,
+        'HDA_MODE2': max(1, assist),
         #'SET_ME_1C': 0x1c,
         'SET_ME_FF': 0xff,
         #'SET_ME_TMP_F': 0xf,
@@ -1902,7 +1908,8 @@ def create_ccnc_messages(CP, packer, CAN, frame, CC, CS, hud_control,
           hold = {1:0, 2:3, 3:4}[external_hold]
         if sorento_display:
           ret.extend(_ev6_three_lane_message(packer, CAN.ECAN, camera, now_nanos, None, hold=hold, camera=True,
-                                             changing=sorento_change, show_check=True, lane_curve=lane_curve, scene_slots=scene_slots))
+                                             changing=sorento_change, show_check=True, lane_curve=lane_curve, scene_slots=scene_slots,
+                                             assist=assist))
         elif cluster_display:
           ret.extend(_ev6_three_lane_message(packer, CAN.ECAN, cluster_camera, now_nanos,
                                              corners if enable_corner_radar > 0 else None, hold=hold, camera=True, changing=changing,
@@ -1912,6 +1919,8 @@ def create_ccnc_messages(CP, packer, CAN, frame, CC, CS, hud_control,
           rx_counter = values.pop("COUNTER", None)
           values['LEFT_BLINK_HOLD'] = 1 if hold == 3 else 0
           values['RIGHT_BLINK_HOLD'] = 1 if hold == 4 else 0
+          if assist and not values["HDA_MODE2"] and not values["AUTOLANECHANGE_MSG"]:
+            values["HDA_MODE2"] = assist
           if ev9_display:
             # Preserve the existing physical lamp hold above, independent of the display.
             source = _fresh_cluster_rx(camera, "ADRV_0x1ea", 0x1ea, now_nanos)

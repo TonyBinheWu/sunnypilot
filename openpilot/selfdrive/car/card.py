@@ -166,7 +166,9 @@ class Car:
         except (OSError, KeyError) as exc:
           cloudlog.warning(f"Kia display corner radar DBC unavailable: {exc}")
     self.nav_lamp = NavLamp()
-    self.ev6_cluster_display = not self.CP.passive and getattr(self.CI.CC, 'hda2_cluster_display', False)
+    # Lane change animation of the HDA2 clusters and the NAV lamp of every CAN-FD car whose speed we control
+    self.cluster_lamps = (not self.CP.passive and self.CP.brand == 'hyundai' and self.CP.openpilotLongitudinalControl
+                          and bool(self.CP.flags & HyundaiFlags.CANFD))
     self.sorento_nav = None
     if (not self.CP.passive and self.CP.carFingerprint == HYUNDAI.KIA_SORENTO_2024
         and self.CP.openpilotLongitudinalControl and self.CP.flags & HyundaiFlags.CAMERA_SCC):
@@ -545,7 +547,7 @@ class Car:
         CC.leftBlinker = CC.rightBlinker = False
         CC.assistantLaneSignalId = ''
         CC = CC.as_reader()
-      if self.ev6_cluster_display:
+      if self.cluster_lamps:
         panda_index = self.CI.CC.CAN.offset // 4
         changing, nav_active = executing_indicators(self.sm, CS, CC, now_nanos, panda_index, pcm_cruise=self.CP.pcmCruise)
         self.CI.CC.ev6_indicator_tick = (now_nanos, changing, self.nav_lamp.update(self.sm, CC, now_nanos, nav_active))

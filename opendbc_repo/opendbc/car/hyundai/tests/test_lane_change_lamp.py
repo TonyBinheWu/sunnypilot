@@ -3,7 +3,9 @@ from types import SimpleNamespace as NS
 import pytest
 
 from opendbc.can import CANPacker, CANParser
+from opendbc.car import structs
 from opendbc.car.hyundai import hyundaicanfd as fd
+from opendbc.car.hyundai.values import CAR, HyundaiFlags
 
 SECOND = 1_000_000_000
 
@@ -84,5 +86,66 @@ def test_nav_only_fills_the_dark_lamp_of_the_ecu(oper, onoff, mode, lamp, expect
   stock = dict(NSCCOper=oper, NSCCOnOff=onoff) if seen else {}
   fd._copy_ev6_scc_display(values, stock)
   silent = NS(ts_nanos={}, vl={})
-  fd._show_ev6_nav(values, stock, silent, 10 * SECOND, lamp)
+  fd._show_nav_lamp(values, stock, silent, 10 * SECOND, lamp)
   assert values['NSCCOper'] == (expected if seen else lamp if mode else 0)
+
+
+def decoded(messages, name):
+  address = fd_address(name)
+  parser = CANParser('hyundai_canfd_generated', [(name, 0)], 0)
+  parser.update([SECOND, [m for m in messages if m[0] == address]])
+  return parser.vl[name]
+
+
+def fd_address(name):
+  return CANPacker('hyundai_canfd_generated').dbc.name_to_msg[name].address
+
+
+@pytest.mark.parametrize('car', [CAR.KIA_EV9, CAR.KIA_SPORTAGE_5TH_GEN, CAR.HYUNDAI_SANTAFE_MX5, CAR.KIA_SORENTO_2024])
+@pytest.mark.parametrize('stock,message,assist,expected', [(0, 0, 2, 2), (0, 0, 1, 1), (0, 0, 0, 0), (1, 0, 2, 1), (5, 0, 2, 5), (0, 3, 2, 0)])
+def test_the_lane_change_lamp_of_other_camera_cars(monkeypatch, car, stock, message, assist, expected):
+  monkeypatch.setattr(fd, 'Params', lambda: NS(get_int=lambda key: 0, get=lambda key: '0'))
+  packer, camera, now = CANPacker('hyundai_canfd_generated'), CANParser('hyundai_canfd_generated', [('ADRV_0x1ea', 0)], 2), 10 * SECOND
+  camera.update([now, [packer.make_can_msg('ADRV_0x1ea', 2, {'HDA_MODE2': stock, 'AUTOLANECHANGE_MSG': message})]])
+  cs = NS(adrv_0x161=None, adrv_0x200=None, ccnc_0x162=None, adrv_0x1ea=dict(camera.vl['ADRV_0x1ea']), cp_cam=camera, modelV2=None,
+          lfahda_cluster=None, cruise_buttons_msg=None, is_metric=True, paddle_button_prev=0, softHoldActive=0, trailer_connected=False,
+          out=structs.CarState(canValid=True), radarState=None)
+  cc = structs.CarControl()
+  flags = HyundaiFlags.CAMERA_SCC | HyundaiFlags.CANFD
+  messages = fd.create_ccnc_messages(NS(flags=flags, carFingerprint=car, openpilotLongitudinalControl=True), packer, NS(ECAN=0, CAM=2), 5, cc, cs,
+                                     cc.hudControl, 0, False, False, 0, False, 0, 0, now_nanos=now, assist=assist)
+  assert decoded(messages, 'ADRV_0x1ea')['HDA_MODE2'] == expected
+  assert cs.adrv_0x1ea['HDA_MODE2'] == stock  # the received state decides about the main button
+
+
+@pytest.mark.parametrize('assist,expected', [(0, 1), (1, 1), (2, 2)])
+def test_the_lane_change_lamp_beside_a_silent_ecu(assist, expected):
+  cp = NS(flags=HyundaiFlags.CANFD_HDA2, carFingerprint=CAR.KIA_EV9, openpilotLongitudinalControl=True)
+  messages = fd.create_adrv_messages(cp, CANPacker('hyundai_canfd_generated'), NS(ECAN=0), 5, assist=assist)
+  assert decoded(messages, 'ADRV_0x1ea')['HDA_MODE2'] == expected
+
+
+def cruise(oper=0, onoff=2, **out):
+  return NS(scc_control={'COUNTER': 1, 'NSCCOper': oper, 'NSCCOnOff': onoff, 'InfoDisplay': 0}, softHoldActive=0, paddle_button_prev=0,
+            out=NS(**{**dict(aEgo=0., vEgo=15., brakeHoldActive=False, parkingBrake=False, canValid=True, cruiseState=NS(available=True, standstill=False)), **out}))
+
+
+@pytest.mark.parametrize('oper,onoff,lamp,valid,expected', [(0, 2, 2, True, 2), (0, 2, 1, True, 1), (0, 2, 0, True, 0), (1, 2, 2, True, 1),
+                                                            (3, 2, 2, True, 3), (0, 3, 2, True, 0), (0, 2, 2, False, 0)])
+def test_nav_of_other_camera_cars(oper, onoff, lamp, valid, expected):
+  frames = [fd.create_acc_control_scc2(CANPacker('hyundai_canfd_generated'), NS(ECAN=0), True, 0., -.2, False, False, 80., NS(leadDistanceBars=2),
+                                       NS(carrot_cruise=0, jerk_u=1., jerk_l=2.), cruise(oper, onoff, canValid=valid), nav_lamp=x)[0] for x in (lamp, 0)]
+  shown, plain = (dict(decoded([frame], 'SCC_CONTROL')) for frame in frames)
+  assert shown['NSCCOper'] == expected
+  assert {k for k in shown if shown[k] != plain[k]} <= {'NSCCOper', 'NSCCOnOff', 'CHECKSUM'}  # speed control is untouched
+
+
+@pytest.mark.parametrize('ecu_reports', [True, False])
+def test_nav_without_camera_waits_for_a_silent_ecu(ecu_reports):
+  packer, now = CANPacker('hyundai_canfd_generated'), 10 * SECOND
+  car = cruise()
+  car.cp = CANParser('hyundai_canfd_generated', [('SCC_CONTROL', 0)], 0)
+  if ecu_reports:
+    car.cp.update([now, [packer.make_can_msg('SCC_CONTROL', 0, {})]])
+  frame, _ = fd.create_acc_control(packer, NS(ECAN=0), True, 0., -.2, False, False, 80., NS(leadDistanceBars=2), 1., 2., car, now_nanos=now, nav_lamp=2)
+  assert decoded([frame], 'SCC_CONTROL')['NSCCOper'] == (0 if ecu_reports else 2)
