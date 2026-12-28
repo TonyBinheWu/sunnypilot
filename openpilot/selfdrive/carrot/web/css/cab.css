@@ -51,8 +51,7 @@ body:not(.night) .cab-street-names span{color:#2a3b48;text-shadow:0 0 3px #fff,0
 [data-mode=tall] #dock{order:3;width:100%;justify-content:space-between}[data-mode=tall] #dock button{flex:1;width:auto}[data-mode=tall] .cab-stage{padding:calc(16*var(--u))}
 [data-mode=tall] .cab-top{flex-wrap:wrap}[data-mode=tall] .cab-left{max-width:72%}[data-mode=tall] #turn{max-width:100%;padding:calc(12*var(--u)) calc(18*var(--u))}[data-mode=tall] #turn svg{width:calc(54*var(--u));height:calc(54*var(--u))}[data-mode=tall] #turn b{font-size:calc(42*var(--u))}[data-mode=tall] #turnText{font-size:calc(22*var(--u))}
 [data-mode=tall] #message{order:3;width:100%;font-size:calc(24*var(--u))}[data-mode=tall] #message[data-level="2"]{font-size:calc(40*var(--u))}[data-portrait=true] #linkText{max-width:calc(96*var(--u));overflow:hidden;text-overflow:ellipsis}
-/* The camera and the 3D view beside the map on wide screens */
-[data-panel=scene][data-side=true] #scenePane{right:35%}[data-panel=scene][data-side=true] #mapPane{left:65%;border-left:3px solid var(--line)}[data-panel=scene][data-side=true] #mapPane::after{background:none}
+/* The camera */
 #cameraPane{background:#05080b}#cameraImage{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}#cameraLive iframe{position:absolute;inset:0;width:100%;height:100%;border:0;pointer-events:none}
 #cameraPane[data-live=live] #cameraImage{display:none}
 .cab-camera-note{z-index:2;display:flex;flex-direction:column;align-items:center;gap:calc(14*var(--u));max-width:70%}.cab-camera-note #cameraNotice{max-width:none;margin:0}#cameraEnable{min-height:max(48px,calc(64*var(--u)));padding:0 calc(30*var(--u));border-radius:calc(16*var(--u));background:var(--blue);color:#fff;font-size:max(15px,calc(25*var(--u)))}#cameraEnable[hidden]{display:none}

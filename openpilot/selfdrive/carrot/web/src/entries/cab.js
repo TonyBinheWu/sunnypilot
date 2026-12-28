@@ -24,6 +24,7 @@ import {createLiveCamera,liveCluster} from '../features/cab/live.js';
 import {createClips,markText} from '../features/cab/clips.js';
 import {createAutoLive} from '../features/cab/auto_live.js';
 import {createSteadyTracks} from '../features/cockpit/steady_tracks.js';
+import {parkVehicles} from '../features/cockpit/parked.js';
 import {createVehicles} from '../features/cab/vehicles.js';
 import {CARDS,DOCK,MAX_DOCK} from '../features/cab/preferences.js';
 import {CARD_NAMES,createCards} from '../features/cab/cards.js';
@@ -62,7 +63,7 @@ $('mapPane').append(map.canvas,map.tags);
 
 // ---- 3D view, only while it is open
 let scene=null;const rear=createRearFraming(),scenePath=createLaneChangePath();
-function openScene(){if(!scene){scene=createDrivingScene3D(document,window,{localScene:true});$('scenePane').prepend(scene.canvas);}}
+function openScene(){if(!scene){scene=createDrivingScene3D(document,window,{localScene:true,look:'device'});$('scenePane').prepend(scene.canvas);}}
 function closeScene(){scene?.destroy();scene?.canvas.remove();scene=null;}
 // ---- cameras
 let camera='road',bareWhenLive=false;const autoLive=createAutoLive();
@@ -120,13 +121,13 @@ function applyLayout(){
   layout=cabLayout(innerWidth,innerHeight,{edge:Number(prefs.get('edge')),text:Number(prefs.get('text'))});
   body.dataset.mode=layout.mode;body.dataset.speed=prefs.get('speed');body.dataset.drive=prefs.get('side');body.dataset.accent=prefs.get('accent');
   document.documentElement.style.setProperty('--entries',String(prefs.get('dock').length));
-  body.dataset.portrait=String(layout.portrait);body.dataset.side=String(layout.side);
+  body.dataset.portrait=String(layout.portrait);
   const root=document.documentElement.style;root.setProperty('--u',layout.unit+'px');root.setProperty('--edge-x',layout.insetX+'px');root.setProperty('--edge-y',layout.insetY+'px');
   write($('screenSize'),`${innerWidth} × ${innerHeight}`);
 }
 addEventListener('resize',applyLayout);
 
-function showMap(){$('mapPane').hidden=panel==='camera'?prefs.get('corner')!=='on':panel==='scene'&&!layout.side;}
+function showMap(){$('mapPane').hidden=panel==='camera'?prefs.get('corner')!=='on':panel==='scene';}
 const SHEETS={search:' ',music:'音樂',trips:'行程',signal:'方向燈',welcome:'選擇你的座艙',vehicles:'車輛設定檔',settings:'設定'};
 function open(next){
   if(next==='car'){open('settings');openTab('car');return;} // the vehicle page of the settings has its own button
@@ -317,7 +318,7 @@ const cards=createCards(document,window,{host:$('cards'),prefs,tr,placing,room()
   const x=layout.insetX+18*layout.unit,y=layout.insetY+16*layout.unit,bounds={x,y,w:innerWidth-2*x,h:innerHeight-2*y},u=layout.unit;
   const taken=['drive','dock','turn','vehicle','link','mapTools',...(panel==='camera'?['mapPane','cameraChoice']:[])].map($).filter(n=>!n.hidden&&n.offsetParent!==null||n.id==='mapPane'&&!n.hidden).map(box).filter(b=>b.w&&b.h);
   // Our own car and the way ahead of it stay free
-  if(panel!=='camera'){const wide=layout.mode==='wide',cx=innerWidth*(panel==='scene'?.33:wide?.56:.5),cy=innerHeight*(wide?.66:.62);taken.push({x:cx-95*u,y:cy-190*u,w:190*u,h:270*u});}
+  if(panel!=='camera'){const wide=layout.mode==='wide',cx=innerWidth*(panel==='scene'?.5:wide?.56:.5),cy=innerHeight*(wide?.66:.62);taken.push({x:cx-95*u,y:cy-190*u,w:190*u,h:270*u});}
   else taken.push({x:innerWidth*.3,y:innerHeight*.28,w:innerWidth*.4,h:innerHeight*.45}); // the vehicle ahead
   // Places are chosen on the map. On the live picture the cards line up by themselves
   return {bounds,taken,mode:panel==='camera'?'live':layout.mode,corner:prefs.get('side')==='right'?'left':'right'};
@@ -520,7 +521,7 @@ const SLOWING=/減速|煞|停|接近|切入|號誌|彎|限速|測速|路口/;
 const steady=createSteadyTracks();
 function traffic(at){
   const stamps={modelV2:state.stamp('modelV2'),radarState:state.stamp('radarState'),carState:state.stamp('carState')};
-  return steady(cockpitTraffic(state.get('modelV2'),state.get('radarState'),stamps,at,[],state.get('carState'),intent?.corners,intent?.sceneObjects??null,intentFeed.signals().signalHeads,intent?.headings,intent?.standingRadar),at);
+  return parkVehicles(steady(cockpitTraffic(state.get('modelV2'),state.get('radarState'),stamps,at,[],state.get('carState'),intent?.corners,intent?.sceneObjects??null,intentFeed.signals().signalHeads,intent?.headings,intent?.standingRadar),at),intentFeed.spaces());
 }
 function frame(at){
   if(paused||document.hidden)return;
@@ -531,19 +532,19 @@ function frame(at){
   lastFrame=at;
   const car=state.get('carState'),model=state.get('modelV2'),tracks=traffic(at),ratio=Math.min(devicePixelRatio||1,1.5);
   if(!$('mapPane').hidden){
-    const box=$('mapPane').getBoundingClientRect(),u=layout.unit,wide=layout.mode==='wide',beside=panel==='scene',corner=panel==='camera',sheet=!$('sheet').hidden&&panel!=='search';
-    const place=corner?{x:.5,y:.72}:{x:beside?.5:sheet&&wide?(panel==='music'?.36:.87):wide?.56:.5,y:beside?.72:wide?.66:.62};
+    const box=$('mapPane').getBoundingClientRect(),u=layout.unit,wide=layout.mode==='wide',corner=panel==='camera',sheet=!$('sheet').hidden&&panel!=='search';
+    const place=corner?{x:.5,y:.72}:{x:sheet&&wide?(panel==='music'?.36:.87):wide?.56:.5,y:wide?.66:.62};
     const lead=state.get('radarState')?.leadOne;
     const ready=map.render(at,{width:box.width,height:box.height,ratio,tracks,model,night,speed:car?.vEgo||0,lead:lead?.status&&lead.radar?'radar:'+lead.radarTrackId:null,brake:car?.brakeLights===true,place,
-      keep:corner?{left:0,right:0,top:box.height,bottom:0}:beside?{left:8,right:8,top:100*u,bottom:120*u}:{left:wide?330*u:10,right:120*u,top:wide?90*u:140*u,bottom:(wide?130:230)*u}});
+      keep:corner?{left:0,right:0,top:box.height,bottom:0}:{left:wide?330*u:10,right:120*u,top:wide?90*u:140*u,bottom:(wide?130:230)*u}});
     $('mapPane').dataset.ready=String(ready);
     write($('mapNotice'),ready||panel==='camera'?'':link.status(at).state==='ok'?'等待 GPS 定位':'等待車機連線');
   }else write($('mapNotice'),'');
   if(scene){
-    const box=$('scenePane').getBoundingClientRect(),preview={model,radar:state.get('radarState'),tracks,signals:signalIndicators(intentFeed.signals()),spaces:intentFeed.spaces(),displayPath:scenePath(model)};
-    // The buttons cover the lower edge: a vehicle behind has to be seen above them.
+    const box=$('scenePane').getBoundingClientRect(),preview={model,radar:state.get('radarState'),tracks,signals:signalIndicators(intentFeed.signals()),spaces:intentFeed.spaces(),displayPath:scenePath(model),steering:state.get('carControl')?.latActive===true};
+    // The buttons cover the lower edge: our own car and a vehicle behind have to be seen above them.
     const points=rear(tracks,at),skin=selectedSkin(skins.current(),'auto');
-    scene.render(Math.round(box.width*ratio),Math.round(box.height*ratio),preview,{night,rainbow:intentFeed.rainbow(),skin,lamps:vehicleLamps(car,!car,at,skin.id),view:{bottomFraction:layout.mode==='tall'?.24:.17*Math.min(1,-(points[0]?.x||0)/8),...(points.length?{roadOverview:true,rearPoints:points}:{roadOverview:true})}});
+    scene.render(Math.round(box.width*ratio),Math.round(box.height*ratio),preview,{night,rainbow:intentFeed.rainbow(),skin,lamps:vehicleLamps(car,!car,at,skin.id),view:{bottomFraction:layout.mode==='tall'?.24:.17,roadOverview:true,pitch:34,distance:10.5,...(points.length?{rearPoints:points}:{})}});
   }
 }
 

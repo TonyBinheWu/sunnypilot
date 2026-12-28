@@ -8,6 +8,5 @@ export function cabLayout(width,height,{edge=0,text=100}={}){
   // Larger text only as far as the bottom row still fits
   const fits=mode==='wide'?w/(1240*unit):w/((ratio>=1?1000:540)*unit);
   const u=unit*clamp(scale,.8,Math.max(1,fits));
-  return {mode,portrait:ratio<1,unit:Math.round(u*1000)/1000,insetX:Math.round(width*inset),insetY:Math.round(height*inset),
-    side:mode==='wide'&&w>=900*unit};
+  return {mode,portrait:ratio<1,unit:Math.round(u*1000)/1000,insetX:Math.round(width*inset),insetY:Math.round(height*inset)};
 }

@@ -9,4 +9,6 @@ export function displayX(x,kind='car',{ego=1,other=1}={}){
   if(x<=touching)return x-touching-reach;
   return reach*(1-2*x/touching); // beside us: pass smoothly from one end to the other
 }
-export const displayed=(object,options)=>({...object,x:displayX(object.x,object.kind,options)});
+/** One in a parking space: its middle is known, it stands on the drawn space. */
+export const parkedX=(x,ego=1)=>x+EGO/2*ego;
+export const displayed=(object,options)=>({...object,x:object.parked?parkedX(object.x,options?.ego):displayX(object.x,object.kind,options)});

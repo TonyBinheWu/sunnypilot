@@ -126,7 +126,8 @@ def _scene_status(state):
   from opendbc.car.moving_contacts import turn_rate
   from openpilot.selfdrive.ui.onroad.scene_hold import SceneHold
   from openpilot.selfdrive.ui.onroad.scene_objects import cockpit_classifications, signal_hint
-  from openpilot.selfdrive.ui.onroad.scene_parking import ParkingSpaces, nearest_free, occupied
+  from openpilot.selfdrive.ui.onroad.scene_parked import ParkingLot, merged
+  from openpilot.selfdrive.ui.onroad.scene_parking import ParkingSpaces
   from openpilot.selfdrive.ui.onroad.scene_radar_classes import RadarClasses
   from openpilot.selfdrive.ui.scc_lead_monitor import SccLeadMonitor
   from openpilot.selfdrive.ui.side_handover import SideHandover, gather
@@ -212,16 +213,17 @@ def _scene_status(state):
   display['parkingSpaces'] = []
   if car is not None:
     speed = -car.vEgo if car.gearShifter == 'reverse' else car.vEgo
-    found = state.setdefault('parking_spaces', ParkingSpaces()).update(now, speed, turn_rate(speed, car.steeringAngleDeg))
-    vehicles = [(row[1], row[2]) for row in (*display['sceneObjects'], *display['radarSceneObjects']) if row[0] != 'person']
-    vehicles += [(d + RADAR_TO_CAMERA, y) for d, y, *_ in display['corners']] + (
-      [(lead.dRel + RADAR_TO_CAMERA, -lead.yRel) for lead in (radar.leadOne, radar.leadTwo) if lead.status] if radar is not None else [])
-    taken = {number for number, corners in found.items() if occupied(corners, vehicles)}
-    nearest = nearest_free(found, taken)
+    turn = turn_rate(speed, car.steeringAngleDeg)
+    found = state.setdefault('parking_spaces', ParkingSpaces()).update(now, speed, turn)
+    vehicles = [(row[0], row[1], row[2], row[3]) for row in (*display['sceneObjects'], *display['radarSceneObjects']) if row[0] != 'person']
+    vehicles += [('car', d + RADAR_TO_CAMERA, y, None) for d, y, *_ in display['corners']] + (
+      [('car', lead.dRel + RADAR_TO_CAMERA, -lead.yRel, None) for lead in (radar.leadOne, radar.leadTwo)
+       if lead.status and lead.radarTrackId not in standing] if radar is not None else [])
+    lot, _ = state.setdefault('parking_lot', ParkingLot()).arrange(found, merged(vehicles), now, speed, turn)
     display['reversing'] = speed < 0
-    # [number, corners from the camera, 0 marked, 1 a vehicle was seen in it, 2 the nearest without one]
-    display['parkingSpaces'] = [[number, [[round(x, 2), round(y, 2)] for x, y in corners], 1 if number in taken else 2 if number == nearest else 0]
-                                for number, corners in found.items()]
+    # [number, corners from the camera, 0 marked, 1 taken, 2 the nearest free one, 3 free, kind and angle of the vehicle that stands in it]
+    display['parkingSpaces'] = [[number, [[round(x, 2), round(y, 2)] for x, y in row.corners], row.state,
+                                 [row.vehicle[0], round(row.vehicle[3], 3)] if row.vehicle else None] for number, row in lot.items()]
   return display
 
 

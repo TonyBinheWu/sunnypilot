@@ -19,6 +19,7 @@ import {signalIndicators} from '../features/drive/contents/vision/hud/traffic_si
 import {createLaneChangePath} from '../features/drive/contents/vision/lane_change_path.js';
 import {cockpitTraffic} from '../features/cockpit/traffic.js';
 import {createSteadyTracks} from '../features/cockpit/steady_tracks.js';
+import {parkVehicles} from '../features/cockpit/parked.js';
 import {trackingReport} from '../features/drive/contents/vision/hud/perception_scene.js';
 import {combineParking,vehicleParkingSource} from '../features/drive/contents/vision/hud/vehicle_parking.js';
 import {parkingObservation,PARKING_VIEW} from '../features/drive/contents/vision/hud/parking_environment.js';
@@ -893,7 +894,7 @@ function render(){
   $('sceneTurn').hidden=!cue;
   $('sceneTurn').textContent=cue;
   const parkingAssist=coreWindow()?.CarrotWebSettingsState?.vision_parking_assist===true;
-  const preview={model:t.parked&&!parkingAssist?null:model,radar,tracks:steadyTracks(cockpitTraffic(model,radar,{modelV2:state.stamp('modelV2'),radarState:state.stamp('radarState'),carState:state.stamp('carState')},at,[],car,intent?.corners,intent?.sceneObjects ?? null,drivingIntent.signals().signalHeads,intent?.headings,intent?.standingRadar),at)};
+  const preview={model:t.parked&&!parkingAssist?null:model,radar,tracks:parkVehicles(steadyTracks(cockpitTraffic(model,radar,{modelV2:state.stamp('modelV2'),radarState:state.stamp('radarState'),carState:state.stamp('carState')},at,[],car,intent?.corners,intent?.sceneObjects ?? null,drivingIntent.signals().signalHeads,intent?.headings,intent?.standingRadar),at),parkingAssist?[]:drivingIntent.spaces())};
   const camera=t.parked&&parkingAssist?{...PARKING_VIEW}:null,night=document.body.classList.contains('night');
   vehicleParking.update(!!camera&&coreWindow()?.__CARROT_BOOTSTRAP__?.vehicleParkingScene===true&&!document.hidden&&!paused);
   const observed=vehicleParking.sample();

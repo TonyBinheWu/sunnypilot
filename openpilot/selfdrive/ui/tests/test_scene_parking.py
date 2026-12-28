@@ -104,13 +104,6 @@ def test_screen_moves_with_the_car_and_survives_gaps(tmp_path):
   assert screen.update(16.1, 1., 0.) == {}
 
 
-def test_nearest_space_without_a_vehicle():
-  spaces = {n: [(x, 3.), (x, 8.), (x + 2.5, 8.), (x + 2.5, 3.)] for n, x in ((1, 2.), (2, 5.), (3, 20.))}
-  taken = {n for n, c in spaces.items() if sp.occupied(c, [(2.6, 4.)])}
-  assert taken == {1} and sp.nearest_free(spaces, taken) == 2
-  assert sp.nearest_free(spaces, {1, 2}) is None
-
-
 def test_only_at_low_speed_with_a_valid_car(tmp_path):
   class SM(dict):
     valid = alive = {'carState': True, 'livePose': True}

@@ -25,7 +25,8 @@ from openpilot.selfdrive.ui.onroad.scene_signals import SignalDirection
 from openpilot.selfdrive.ui.signal_hold import SignalHold, main_color
 from openpilot.selfdrive.ui.onroad.scene_light import SceneLight
 from openpilot.selfdrive.ui.onroad import scene_models
-from openpilot.selfdrive.ui.onroad.scene_parking import ParkingSpaces, nearest_free, occupied
+from openpilot.selfdrive.ui.onroad.scene_parked import FREE, NEAREST, TAKEN, ParkingLot
+from openpilot.selfdrive.ui.onroad.scene_parking import ParkingSpaces
 from openpilot.selfdrive.ui.onroad.scene_steady import SteadyActors
 from openpilot.selfdrive.ui.onroad.scene_tunnel import TunnelView, mix
 from openpilot.selfdrive.ui.onroad.scene_world import WorldView
@@ -469,10 +470,11 @@ class RealityScene:
     self.solids, self.own, self.solid_signals = (), None, ()
     self.steady = SteadyActors()
     self.parking, self.spaces = ParkingSpaces(), {}
+    self.lot, self.lot_motion = ParkingLot(), None  # which vehicle stands in which space
     self.low = 0.            # 1: the raised view has come down below the ceiling of a tunnel
     self.last_draw = None
     self.speed = 0.
-    self.free = None         # (right, forward) of the space marked with a P
+    self.free = []           # (right, forward, nearest) of the free spaces, each has a P on the ground
     self.stop_signs, self.signs, self.sign_packet = scene_ground.StopSigns(), (), (None, ())
     self.named = ()  # the camera's objects as they are shown
     self.headings = Headings()
@@ -652,13 +654,14 @@ class RealityScene:
       beside = ()
     self.signs = () if model_only or not car_ok else self.stop_signs.update(
       *self.sign_packet, sm["carState"].vEgo, turn_rate(sm["carState"].vEgo, sm["carState"].steeringAngleDeg), now)
-    self.spaces = {}
+    self.spaces, self.lot_motion = {}, None
     self.speed = 0.
     if car_ok and not model_only:
       car = sm["carState"]
       self.speed = car.vEgo
       speed = -car.vEgo if getattr(car, 'gearShifter', None) == 'reverse' else car.vEgo
-      self.spaces = self.parking.update(now, speed, turn_rate(speed, car.steeringAngleDeg))
+      self.lot_motion = speed, turn_rate(speed, car.steeringAngleDeg)
+      self.spaces = self.parking.update(now, *self.lot_motion)
     # Drop path accents on eco, invalid telemetry or recovery.
     detailed = bool(model_ok and car_ok and not model_only and not getattr(state, 'device_scene_eco', False)
                     and getattr(state, 'egpu_label', None) and getattr(getattr(state, 'model_transition', None), 'current', None) == 'usbGpu')
@@ -675,7 +678,7 @@ class RealityScene:
              len(beside), len(self.standing), lane_codes, self.paint, detailed)
     key = (sm.recv_frame["modelV2"] if model_ok else -1, sm.recv_frame["radarState"] if radar_ok else -1, rear, frame, setback)
     period = 1 / (12 if getattr(state, "device_scene_eco", False) else 20)
-    if guard != self.geometry_guard or ((key != self.key or self.steady.busy or self.spaces) and now - self.last_geometry >= period):
+    if guard != self.geometry_guard or ((key != self.key or self.steady.busy or self.spaces or self.lot.added) and now - self.last_geometry >= period):
       self.tilt, self.lift = 0. if model_only else self.framing.tilt, lift
       self.faces = self.geometry(rect, sm["modelV2"] if model_ok else None, sm["radarState"] if radar_ok else None,
                                  car_ok, lamps, rear, objects, model_only, setback=setback, lane_codes=lane_codes, detailed=detailed, now=now)
@@ -719,13 +722,13 @@ class RealityScene:
         vertices, color = item
         draw = rl.draw_triangle_strip if isinstance(item, RoadStrip) else rl.draw_triangle_fan
         draw(rl.ffi.addressof(vertices, 0), len(vertices), color)
+    if self.free and not model_only and not self.real_shown:
+      self.draw_free(rect)
     if self.raised and (self.solids or self.own or self.solid_signals):
       camera_z, camera_height = self.chase_camera(rect, self.rendered_setback)
       to_screen = scene_models.screen(rect, camera_z, camera_height, self.horizon,
                                       self.style['vehicle_x'] / 100, self.style['vehicle_y'] / 100)
       self.solid.draw(to_screen, self.solids, self.own, self.solid_signals, self.light.value, camera_z)
-    if self.free is not None and self.spaces and not model_only and not self.real_shown:
-      self.draw_free(rect)
     if getattr(state, "device_scene_dim", False):
       rl.draw_rectangle_rec(area, tint(0x0B1815, alpha=66))
     if not close_view and (model_only or (self.named and not self.raised) or self.unplaced):
@@ -1113,10 +1116,23 @@ class RealityScene:
     if raised and now is not None:
       rows = self.steady.update(known, now)
       known, opacity, moving = [row[:4] for row in rows], [row[4] for row in rows], [row[5] + self.speed > 2. for row in rows]
-    if not real:
-      self.draw_spaces(face, ribbon, ahead, [(d + RADAR_TO_CAMERA, x) for kind, d, x, _ in known if kind != 'person'], night)
+    self.free, parked = [], {}
+    if not real and now is not None and self.lot_motion is not None:
+      standing = [i for i, row in enumerate(known) if row[0] != 'person' and not moving[i]]
+      rows, drawn = self.lot.arrange(self.spaces, [(known[i][0], known[i][1] + RADAR_TO_CAMERA, *known[i][2:]) for i in standing], now, *self.lot_motion)
+      self.draw_spaces(face, ahead, rows, night)
+      parked = {standing[i] for i in drawn}
     self.seen_vehicles = tuple((d + RADAR_TO_CAMERA, x, *((.35, 1.8, .4) if kind == 'person' else TRAFFIC_STYLE[kind][:3])) for kind, d, x, _ in known if d > 0)
+    if parked:
+      known, opacity, moving = ([value for i, value in enumerate(values) if i not in parked] for values in (known, opacity, moving))
     actors = [(kind, self.placed(d, kind, heading) if car_ok else d + RADAR_TO_CAMERA, x, heading, d) for kind, d, x, heading in known]
+    if not real and now is not None and self.lot_motion is not None:  # in the middle of their spaces
+      for row in rows.values():
+        if row.vehicle is not None:
+          kind, z, x, heading = row.vehicle
+          actors.append((kind, z + ahead, x, heading, z - RADAR_TO_CAMERA))
+          opacity.append(1.)
+          moving.append(False)
     if raised:
       for (kind, z, x, heading, d), shown, rides in zip(actors, opacity, moving, strict=True):
         if z > near_z - 2.:
@@ -1225,37 +1241,32 @@ class RealityScene:
 
   def draw_free(self, rect):
     camera_z, _ = self.chase_camera(rect, self.rendered_setback)
-    x, z = self.free
-    if z - camera_z < 6:
-      return
-    (px, py), = self.world_camera(rect, self.rendered_setback)[2](np.array([[x, z, 1.5]]))
-    radius = max(rect.height * .022, rect.width * .74 / (z - camera_z) * .7)
-    font = self.font or rl.get_font_default()
     from openpilot.system.ui.lib.text_measure import measure_text_cached
-    size = measure_text_cached(font, 'P', int(radius * 1.5))
-    rl.draw_circle_v(rl.Vector2(px, py), radius, tint(0x2F6BFF))
-    rl.draw_text_ex(font, 'P', rl.Vector2(px - size.x / 2, py - size.y / 2), int(radius * 1.5), 0, rl.WHITE)
+    font = self.font or rl.get_font_default()
+    for x, z, nearest in self.free:
+      if z - camera_z < 6:
+        continue
+      (px, py), = self.world_camera(rect, self.rendered_setback)[2](np.array([[x, z, .2]]))
+      radius = max(rect.height * .016, rect.width * .74 / (z - camera_z) * .7) * (1. if nearest else .72)
+      size = measure_text_cached(font, 'P', int(radius * 1.5))
+      rl.draw_circle_v(rl.Vector2(px, py), radius, tint(0x2F6BFF, alpha=255 if nearest else 200))
+      rl.draw_text_ex(font, 'P', rl.Vector2(px - size.x / 2, py - size.y / 2), int(radius * 1.5), 0, rl.WHITE)
 
-  def draw_spaces(self, face, ribbon, ahead, vehicles, night):
-    """Painted parking spaces. Blue: the nearest one in which no vehicle was recognized."""
-    self.free = None
-    if not self.spaces:
-      return
-    taken = {number for number, corners in self.spaces.items() if occupied(corners, vehicles)}
-    nearest = nearest_free(self.spaces, taken)
+  def draw_spaces(self, face, ahead, rows, night):
+    """Parking spaces. Blue: free as far as the cameras saw, the nearest one filled."""
     line = mix(0x6F767D, 0x9AA3AB, night)
-    for number, corners in sorted(self.spaces.items(), key=lambda item: item[0] == nearest):
-      here = number == nearest
-      points = [(y, x + ahead) for x, y in corners]
-      if here:
-        self.free = sum(x for x, _ in points) / 4, sum(z for _, z in points) / 4
-      face('lane', [(x, z, .01) for x, z in points], tint(0x2F6BFF if here else line, alpha=95 if here else 22 if number in taken else 45))
+    for row in sorted(rows.values(), key=lambda row: (row.state == FREE, row.state == NEAREST)):
+      here, free = row.state == NEAREST, row.state in (NEAREST, FREE)
+      points = [(y, x + ahead) for x, y in row.corners]
+      if free:
+        self.free.append((sum(x for x, _ in points) / 4, sum(z for _, z in points) / 4, here))
+      face('lane', [(x, z, .01) for x, z in points], tint(0x2F6BFF if free else line, alpha=95 if here else 42 if free else 22 if row.state == TAKEN else 45))
       for (x0, z0), (x1, z1) in zip(points, points[1:] + points[:1], strict=True):
         span = hypot(x1 - x0, z1 - z0)
         if span > .1:
           a, b = .07 * (z1 - z0) / span, .07 * (x1 - x0) / span
           face('lane', [(x0 - a, z0 + b, .02), (x0 + a, z0 - b, .02), (x1 + a, z1 - b, .02), (x1 - a, z1 + b, .02)],
-               tint(0x3F7BFF if here else line, alpha=255 if here else 120 if number in taken else 210))
+               tint(0x3F7BFF if free else line, alpha=255 if here else 190 if free else 165 if row.state == TAKEN else 210))
 
   def update_map(self, state, now, *, split=False):
     sm = state.sm

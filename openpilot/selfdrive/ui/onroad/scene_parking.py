@@ -515,23 +515,3 @@ class ParkingSpaces:
       return
     self.stamp, self.packet_at = stamp, stamp
     self.shown = {number: {'target': corners, 'corners': self.shown.get(number, {}).get('corners', corners)} for number, corners in found.items()}
-
-
-def inside(corners, x, y):
-  result = False
-  for (a, b), (c, d) in zip(corners, corners[1:] + corners[:1], strict=True):
-    if (b > y) != (d > y) and x < (c - a) * (y - b) / (d - b) + a:
-      result = not result
-  return result
-
-
-def occupied(corners, vehicles):
-  """vehicles: (forward to the near end, right). True once one of them is recognized in the space."""
-  corners = list(corners)
-  return any(inside(corners, x + deeper, y) for x, y in vehicles for deeper in (.4, 1.2, 2.2))
-
-
-def nearest_free(spaces, taken):
-  """The number of the closest space in which no vehicle was recognized, within 12 m."""
-  best = min(((hypot(sum(x for x, _ in c) / 4, sum(y for _, y in c) / 4), n) for n, c in spaces.items() if n not in taken), default=(99., None))
-  return best[1] if best[0] < 12. else None

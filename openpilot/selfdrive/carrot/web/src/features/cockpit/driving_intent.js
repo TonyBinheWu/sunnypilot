@@ -66,7 +66,8 @@ export function createDrivingIntent(fetchStatus, now = () => performance.now()) 
     if (!(age >= 0 && age < 2500) || !Array.isArray(lights.data.parkingSpaces)) return [];
     const driven = Number.isFinite(lights.data.speedKph) && !lights.data.reversing ? lights.data.speedKph / 3.6 * Math.min(age, 600) / 1000 : 0;
     return lights.data.parkingSpaces.slice(0, 24).filter(row => Array.isArray(row?.[1]) && row[1].length === 4 && row[1].every(p => Array.isArray(p) && p.every(Number.isFinite)))
-      .map(([id, corners, state]) => ({id, state: state === 1 ? 'taken' : state === 2 ? 'nearest' : 'marked', corners: corners.map(([x, y]) => [x - driven, y])}));
+      .map(([id, corners, state, vehicle]) => ({id, state: ['marked', 'taken', 'nearest', 'free'][state] || 'marked',
+        ...(typeof vehicle?.[0] === 'string' && Number.isFinite(vehicle[1]) ? {vehicle: {kind: vehicle[0], heading: vehicle[1]}} : {}), corners: corners.map(([x, y]) => [x - driven, y])}));
   }
   return {update, read, clear, rainbow, signals, spaces};
 }

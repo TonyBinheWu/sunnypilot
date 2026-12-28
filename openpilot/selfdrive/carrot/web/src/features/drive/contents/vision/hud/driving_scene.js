@@ -205,7 +205,7 @@ export function drawDrivingScene(ctx,width,height,scene,{rainbow=false,text,draw
   }
   if(!camera?.parking)for(const space of (scene.spaces||[]).slice(0,24)){
     const corners=spaceCorners(space.corners,camera?.skinScale?.[0]||1),outline=corners&&parkingOutline(corners);
-    if(outline)fillTriangles(outline,space.state==='nearest'?'#2f6bff':'#8b9298');
+    if(outline)fillTriangles(outline,['nearest','free'].includes(space.state)?'#2f6bff':'#8b9298');
   }
   for(const slot of (scene.parking||[]).slice(0,12)){
     const outline=parkingOutline(slot.corners);
