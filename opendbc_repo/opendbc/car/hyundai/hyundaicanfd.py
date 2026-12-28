@@ -959,6 +959,9 @@ def _fill_cluster_scene(values, stock, slots, *, ccnc, other_stock=None, generat
     values.update({detect: _CCNC_SCENE_TYPES[kind] if ccnc else 1, d_key: distance, y_key: lateral})
 
 
+V_CRUISE_UNSET = 255  # as in the driving software
+
+
 class LaneChangeLamp:
   """HDA_MODE2, the lane change icon between the steering wheel and the lane icon: 0 dark, 1 grey while we steer,
   2 green while a lane change with the blinker is possible."""
@@ -1419,6 +1422,9 @@ def _cluster_cruise_display(CS, CC, hud_control, display_lead):
   values = {}
   values["SETSPEED"] = (6 if hdp_active else 3 if cruise_enabled else 1) if main_enabled else 0
   values["SETSPEED_HUD"] = (5 if hdp_active else 3 if cruise_enabled else 1) if main_enabled else 0
+  if not cruise_enabled and getattr(CS.out, "vCruise", 0) == V_CRUISE_UNSET:
+    # Until the driver has set a speed, hud_control carries the limit of the road or the curve. That is no set speed.
+    values["SETSPEED"] = values["SETSPEED_HUD"] = 0
 
   set_speed_in_units = hud_control.setSpeed * (CV.MS_TO_KPH if CS.is_metric else CV.MS_TO_MPH)
   values["vSetDis"] = int(set_speed_in_units + 0.5)

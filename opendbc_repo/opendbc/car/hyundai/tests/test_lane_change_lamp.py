@@ -170,3 +170,12 @@ def test_the_nav_letters_of_the_ccnc_clusters(monkeypatch, car, flags, stock, la
     assert shown['NAV_ICON'] == expected
   assert shown['NAV_ICON'] >= plain['NAV_ICON']
   assert {k for k in shown if shown[k] != plain[k]} <= {'NAV_ICON', 'CHECKSUM', 'COUNTER'}
+
+
+@pytest.mark.parametrize('v_cruise,enabled,shown', [(255., False, 0), (80., False, 1), (80., True, 3), (255., True, 3)])
+def test_no_set_speed_before_the_driver_has_set_one(monkeypatch, v_cruise, enabled, shown):
+  monkeypatch.setattr(fd, 'Params', lambda: NS(get=lambda key: '0'))
+  out = structs.CarState(canValid=True, vCruise=v_cruise)
+  out.cruiseState.available = True
+  values = fd._cluster_cruise_display(NS(out=out, is_metric=True), structs.CarControl(enabled=enabled), structs.CarControl().hudControl, None)
+  assert values['SETSPEED'] == values['SETSPEED_HUD'] == shown and values['HDA_ICON'] == (2 if enabled else 1)
