@@ -29,7 +29,7 @@ import ipaddress
 import openpilot.cereal.messaging as messaging
 from openpilot.common.realtime import Ratekeeper, set_core_affinity
 from openpilot.common.params import Params, ParamKeyType
-from openpilot.system.hardware import PC, TICI
+from openpilot.system.hardware import TICI
 from openpilot.selfdrive.navd.helpers import Coordinate
 from openpilot.selfdrive.navigation.source import RouteSource, coordinates as route_coordinates
 from openpilot.common.constants import CV
@@ -394,6 +394,19 @@ class CarrotMan:
           return None
 
 
+  def get_device_ip(self):
+    """Our address, without a name lookup: resolving our own host name waits 30 s for an answer
+    on a Wi-Fi without internet, and the navigation loop stands still that long."""
+    local_ip = self.get_local_ip()
+    found = [(name, addr.address) for name, addresses in psutil.net_if_addrs().items() for addr in addresses
+             if addr.family == socket.AF_INET and not addr.address.startswith("127.")]
+    # Phones and browsers reach us over Wi-Fi or a cable, not over the mobile network.
+    nearby = [address for name, address in found if not name.startswith(("wwan", "rmnet", "ppp"))]
+    if local_ip in nearby or not nearby:
+      return local_ip
+    return nearby[0]
+
+
   # 브로드캐스트 메시지 전송
   def broadcast_version_info(self):
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -430,10 +443,7 @@ class CarrotMan:
           next_broadcast_time = now + (BROADCAST_REMOTE_INTERVAL if remote_addr is not None else BROADCAST_INTERVAL)
           try:
             self.broadcast_ip = self.get_broadcast_address() if remote_addr is None else remote_addr[0]
-            if not PC:
-              ip_address = socket.gethostbyname(socket.gethostname())
-            else:
-              ip_address = self.get_local_ip()
+            ip_address = self.get_device_ip()
             if ip_address is None:
               raise OSError(errno.ENETUNREACH, "Network is unreachable")
             if ip_address != self.ip_address:
@@ -486,6 +496,9 @@ class CarrotMan:
             queue_carrot_exception_tmux_send("broadcast_version_info")
 
         rk.keep_time()
+        if rk.remaining < -1.:
+          # Go on at 20 Hz after a long wait. Catching up would run minutes of frames at full speed.
+          rk = Ratekeeper(20, print_delay_threshold=None)
         frame += 1
       except Exception as e:
         print(f"broadcast_version_info error...: {e}")

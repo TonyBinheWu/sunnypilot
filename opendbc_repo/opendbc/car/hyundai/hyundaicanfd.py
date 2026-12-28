@@ -1796,6 +1796,11 @@ def create_ccnc_messages(CP, packer, CAN, frame, CC, CS, hud_control,
         edits = _sorento_hud_edits(sorento_hud, cruise, CS, CC, hud_control, target_lane, sorento_change, lane_curve, centering, now_nanos)
         if nav_lamp and not sorento_hud["NAV_ICON"]:
           edits["NAV_ICON"] = nav_lamp
+        if assist and CS.adrv_0x1ea is None:
+          # Without the three-lane frame there is no HDA_MODE2: use the icon of each side in this frame.
+          for side, blind in (("LEFT", CS.out.leftBlindspot), ("RIGHT", CS.out.rightBlindspot)):
+            if not sorento_hud[f"LCA_{side}_ICON"]:
+              edits[f"LCA_{side}_ICON"] = 1 if blind else assist
         if sorento_hud_three_lane and CP.openpilotLongitudinalControl:
           _sorento_standby_hud(edits, sorento_hud, CS, CC, now_nanos)
         ret.append(_patch_cluster_frame(packer, CAN.ECAN, camera, "ADRV_0x161", 0x161, sorento_hud, edits))

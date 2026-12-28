@@ -179,3 +179,19 @@ def test_no_set_speed_before_the_driver_has_set_one(monkeypatch, v_cruise, enabl
   out.cruiseState.available = True
   values = fd._cluster_cruise_display(NS(out=out, is_metric=True), structs.CarControl(enabled=enabled), structs.CarControl().hudControl, None)
   assert values['SETSPEED'] == values['SETSPEED_HUD'] == shown and values['HDA_ICON'] == (2 if enabled else 1)
+
+
+@pytest.mark.parametrize('frame_1ea', [False, True])
+@pytest.mark.parametrize('stock,assist,blind,expected', [(0, 0, False, (0, 0)), (0, 1, False, (1, 1)), (0, 2, False, (2, 2)), (0, 2, True, (1, 2)), (4, 2, False, (4, 2))])
+def test_the_lane_change_icons_of_a_sorento_without_the_three_lane_frame(monkeypatch, frame_1ea, stock, assist, blind, expected):
+  monkeypatch.setattr(fd, 'Params', lambda: NS(get_int=lambda key: 0, get=lambda key: '0'))
+  packer, camera, now = CANPacker('hyundai_canfd_generated'), CANParser('hyundai_canfd_generated', [('ADRV_0x161', 0), ('ADRV_0x1ea', 0)], 2), 10 * SECOND
+  camera.update([now, [packer.make_can_msg('ADRV_0x161', 2, {'LCA_LEFT_ICON': stock}), packer.make_can_msg('ADRV_0x1ea', 2, {})]])
+  cs = NS(adrv_0x161=dict(camera.vl['ADRV_0x161']), adrv_0x200=None, ccnc_0x162=None, adrv_0x1ea=dict(camera.vl['ADRV_0x1ea']) if frame_1ea else None,
+          cp_cam=camera, modelV2=None, cp_bsm=None, lfahda_cluster=None, cruise_buttons_msg=None, is_metric=True, paddle_button_prev=0, softHoldActive=0,
+          trailer_connected=False, out=structs.CarState(canValid=True, leftBlindspot=blind), radarState=None)
+  cc = structs.CarControl(enabled=True, latActive=True, longActive=True)
+  cp = NS(flags=HyundaiFlags.CAMERA_SCC | HyundaiFlags.CANFD, carFingerprint=CAR.KIA_SORENTO_2024, openpilotLongitudinalControl=True)
+  shown = decoded(fd.create_ccnc_messages(cp, packer, NS(ECAN=0, CAM=2), 5, cc, cs, cc.hudControl, 0, False, False, 0, False, 0, 0,
+                                          now_nanos=now, assist=assist), 'ADRV_0x161')
+  assert (shown['LCA_LEFT_ICON'], shown['LCA_RIGHT_ICON']) == ((stock, 0) if frame_1ea else expected)
