@@ -556,3 +556,68 @@ def test_dec_acc_converges_to_cruise_ceiling(monkeypatch):
     cs.vEgo += cs.aEgo * planner.dt
     assert cs.vEgo * 3.6 <= cs.vCruise + 1e-5
   assert cs.vEgo * 3.6 == pytest.approx(cs.vCruise, abs=.1)
+
+
+def custin(monkeypatch, *, setup="", car="HYUNDAI_CUSTIN_1ST_GEN"):
+  monkeypatch.setattr(module, "Params", lambda: NS(get_bool=lambda _: False))
+  cp = NS(openpilotLongitudinalControl=True, longitudinalActuatorDelay=.2, visionPlannerSetup=setup, carFingerprint=car,
+          steerRatio=17., wheelbase=3.055, radarUnavailable=True)
+  sm = inputs()
+  sm["selfdriveState"].experimentalMode = False
+  model = sm["modelV2"]
+  model.action.desiredAcceleration, model.action.shouldStop, model.action.desiredCurvature = -.8, False, 0.
+  model.orientationRate.z = [0.] * len(model.orientationRate.z)
+  sm["liveParameters"].roll = sm["liveParameters"].angleOffsetDeg = 0.
+  sm["carState"].steeringAngleDeg, sm["carState"].vCluRatio = 0., 0.
+  return module.LongitudinalPlanner(cp, init_v=25., sunny=True), sm
+
+
+def run(planner, sm, frames=60):
+  for _ in range(frames):
+    planner.update(sm)
+  return planner.output_a_target
+
+
+def test_custin_holds_the_set_speed_against_a_mild_model_slowdown(monkeypatch):
+  planner, sm = custin(monkeypatch)
+  assert run(planner, sm) > 0. and planner.longitudinal_mode == "acc"
+  sm["selfdriveState"].experimentalMode = True
+  assert run(planner, sm) == pytest.approx(-.8) and planner.speed_reason == "e2e"
+
+
+@pytest.mark.parametrize("setup,car", [("alpha", "HYUNDAI_CUSTIN_1ST_GEN"), ("", "KIA_EV6")])
+def test_other_setups_keep_following_the_model(monkeypatch, setup, car):
+  planner, sm = custin(monkeypatch, setup=setup, car=car)
+  assert run(planner, sm) == pytest.approx(-.8) and planner.longitudinal_mode == "blended"
+
+
+def test_custin_settles_at_the_speed_of_the_cluster(monkeypatch):
+  planner, sm = custin(monkeypatch)
+  cs = sm["carState"]
+  cs.vCruise, cs.vCluRatio, cs.vEgo = 70., .92, 57. / 3.6
+  for _ in range(1200):
+    planner.update(sm)
+    cs.aEgo = planner.output_a_target
+    cs.vEgo += cs.aEgo * planner.dt
+  assert cs.vEgo * 3.6 == pytest.approx(70. * .92, abs=.5)
+
+
+def test_custin_keeps_firm_braking_stops_and_leads(monkeypatch):
+  planner, sm = custin(monkeypatch)
+  run(planner, sm)
+  action = sm["modelV2"].action
+  action.desiredAcceleration = -1.6
+  assert run(planner, sm, 1) == pytest.approx(-1.6)  # at once
+  action.desiredAcceleration = -1.2
+  assert run(planner, sm, 1) == pytest.approx(-1.2)  # no flapping around the threshold
+  action.desiredAcceleration = -.5
+  assert -1.2 < run(planner, sm, 1) < -1.  # released on the cruise ramp
+  assert run(planner, sm) > 0.
+  action.shouldStop = True
+  assert run(planner, sm, 1) <= -.5 + 1e-6 and planner.output_should_stop
+  action.shouldStop = False
+  run(planner, sm)
+  lead = sm["radarState"].leadOne
+  lead.status, lead.dRel, lead.vLead, lead.vLeadK, lead.vRel, lead.aLeadTau = True, 20., 7., 7., -18., 1.5
+  assert run(planner, sm, 1) <= -.5 + 1e-6  # the model at once
+  assert run(planner, sm, 10) < -2. and planner.speed_reason == "lead0"

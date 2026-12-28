@@ -27,6 +27,9 @@ from openpilot.common.swaglog import cloudlog
 CONTROL_N_T_IDX = ModelConstants.T_IDXS[:CONTROL_N]
 MAX_RADAR_AGE_NS = 150_000_000
 CLEAR_ROAD_CONFIRM_NS = 500_000_000
+# Cars whose owner keeps the experimental mode switch: off means cruise and lead control, as upstream.
+PLAIN_CRUISE_CARS = ('HYUNDAI_CUSTIN_1ST_GEN',)
+MODEL_BRAKE_ENTER, MODEL_BRAKE_EXIT = -1.5, -1.  # m/s², a firm request of the model is still honored
 
 
 # Adapted from commaai/openpilot 88d47a473. The fork has a different delay helper.
@@ -120,6 +123,9 @@ class LongitudinalPlanner:
     self.dec = None
     self.previous_model_stamp = 0
     self.longitudinal_mode = ''
+    self.plain_cruise = (sunny and getattr(CP, 'carFingerprint', '') in PLAIN_CRUISE_CARS
+                         and not getattr(CP, 'visionPlannerSetup', ''))
+    self.model_braking = False
     self.CP = CP
     self.mpc = LongitudinalMpc(dt=dt, formosa10=True) if formosa10 else LongitudinalMpc(dt=dt)
     self.fcw = False
@@ -205,6 +211,25 @@ class LongitudinalPlanner:
       return None
     return acc_comfort_limit(self.CP, cs.vEgo, cs.steeringAngleDeg - sm['liveParameters'].angleOffsetDeg)
 
+  def plain_cruise_limit(self, sm, direct, curve_offset):
+    """Comfort limit while the driver's set speed rules, None while the model has a say.
+
+    The model keeps its stop request, firm braking, sharp curves and leads being approached. Its mild
+    slowdowns, which it can request without end on an empty dark road, no longer lower the set speed."""
+    if not (self.plain_cruise and direct) or sm['selfdriveState'].experimentalMode:
+      self.model_braking = False
+      return None
+    action = sm['modelV2'].action
+    self.model_braking = action.desiredAcceleration <= (MODEL_BRAKE_EXIT if self.model_braking else MODEL_BRAKE_ENTER)
+    if self.model_braking or action.shouldStop or curve_offset < 0. or self.leads.leadCutInRisk.status:
+      return None
+    cs = sm['carState']
+    # The MPC can need a few frames to brake for a new lead: near or quickly approached ones count for both.
+    if any(lead.status and lead.vRel < -.5 and lead.dRel < max(STOP_DISTANCE + self.t_follow * cs.vEgo, -6. * lead.vRel)
+           for lead in (self.leads.leadOne, self.leads.leadTwo)):
+      return None
+    return acc_comfort_limit(self.CP, cs.vEgo, cs.steeringAngleDeg - sm['liveParameters'].angleOffsetDeg)
+
   def update(self, sm):
     v_ego = sm['carState'].vEgo
     if self.vision_only or self.sunny:
@@ -229,6 +254,8 @@ class LongitudinalPlanner:
     self.ceiling_available = math.isfinite(raw_ceiling) and 0 <= raw_ceiling < V_CRUISE_UNSET
     self.cruise_target = min(raw_ceiling, V_CRUISE_MAX) if self.ceiling_available else 0.
     v_cruise = self.cruise_target * CV.KPH_TO_MS if self.ceiling_available else v_ego
+    if self.plain_cruise and self.ceiling_available and .8 < sm['carState'].vCluRatio < 1.:
+      v_cruise *= sm['carState'].vCluRatio  # the driver sets the speed shown in the cluster, which reads higher
     ceiling_reason = 'cruise'
     if self.sunny:
       v_cruise, ceiling_reason = assisted_ceiling(sm, v_cruise, self.map_curve, self.speed_limit)
@@ -319,6 +346,10 @@ class LongitudinalPlanner:
           self.curve_speed.reset()
         if direct:
           self.longitudinal_mode = 'decAcc' if acc_limit is not None else 'decBlended'
+      if acc_limit is None:
+        acc_limit = self.plain_cruise_limit(sm, direct, curve_offset)
+        if acc_limit is not None:
+          self.longitudinal_mode = 'acc'
       opening = (eligible and self.leads.leadOne.status and v_ego > 5. and v_cruise - v_ego > 2.
                  and 0. < output_a_target_e2e < 0.6 and curve_offset == 0.
                  and abs(model.action.desiredCurvature) * v_ego**2 < 1.)
@@ -371,7 +402,7 @@ class LongitudinalPlanner:
     self.output_should_stop = any(should_stop for _, _, should_stop in candidates)
     if acc_limit is not None and output_a_target > acc_limit:
       output_a_target, self.speed_reason = acc_limit, 'accComfort'
-    if acc_limit is not None or (previous_mode == 'decAcc' and self.longitudinal_mode == 'decBlended'):
+    if acc_limit is not None or (previous_mode in ('acc', 'decAcc') and self.longitudinal_mode in ('blended', 'decBlended')):
       rise_limit = a_prev + np.interp(v_ego, J_CRUISE_BP, J_CRUISE_VALS) * self.dt
       if output_a_target > rise_limit:
         output_a_target, self.speed_reason = rise_limit, 'cruiseRamp'

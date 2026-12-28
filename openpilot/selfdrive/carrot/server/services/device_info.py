@@ -75,6 +75,7 @@ DEVICE_SETTING_GROUPS: tuple[tuple[str, tuple[tuple[str, Any], ...]], ...] = (
   )),
   ("Toggles", (
     ("SunnyAutoLongitudinal", False),
+    ("CarSelected3", ""),
     ("OpenpilotEnabledToggle", False),
     ("ExperimentalMode", False),
     ("ExperimentalModeConfirmed", False),

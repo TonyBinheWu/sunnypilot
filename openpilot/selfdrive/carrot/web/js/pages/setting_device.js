@@ -528,7 +528,7 @@ function renderDeviceGroupItems(groupId, values) {
 function renderDeviceToggleItems(values) {
   let html = "";
   DEVICE_TOGGLES.forEach((toggle) => {
-    if (Number(values.SunnyAutoLongitudinal) === 1 && toggle.param === "ExperimentalMode") {
+    if (Number(values.SunnyAutoLongitudinal) === 1 && toggle.param === "ExperimentalMode" && !ownsLongitudinalSwitches(values)) {
       html += renderDeviceInfoRow(getUIText(toggle.labelKey, toggle.defaultLabel), plannerManagedLabel());
       return;
     }
@@ -556,6 +556,11 @@ function renderDeviceToggleItems(values) {
   return html;
 }
 
+// This vehicle follows its own switches when it was selected by hand, see get_car.
+function ownsLongitudinalSwitches(values) {
+  return values.CarSelected3 === "Hyundai Custin 2023";
+}
+
 function plannerManagedLabel() {
   return String(LANG).startsWith("zh") ? "由駕駛規劃器依車型管理" :
     LANG === "ko" ? "주행 플래너 자동 설정" : "Managed by driving planner";
@@ -564,9 +569,7 @@ function plannerManagedLabel() {
 function renderDeviceDeveloperItems(values) {
   let html = renderSshKeysRow(values.SshKeyStatus || values.GithubUsername || "", Boolean(values.GithubSshKeys));
   DEVICE_DEVELOPER_TOGGLES.forEach((toggle) => {
-    // This vehicle follows its own switch when it was selected by hand, see get_car.
-    const byHand = values.CarSelected3 === "Hyundai Custin 2023";
-    if (Number(values.SunnyAutoLongitudinal) === 1 && toggle.param === "AlphaLongitudinalEnabled" && !byHand) {
+    if (Number(values.SunnyAutoLongitudinal) === 1 && toggle.param === "AlphaLongitudinalEnabled" && !ownsLongitudinalSwitches(values)) {
       html += renderDeviceInfoRow(getUIText(toggle.labelKey, toggle.defaultLabel), plannerManagedLabel());
       return;
     }
