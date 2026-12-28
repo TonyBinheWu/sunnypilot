@@ -17,6 +17,7 @@ from openpilot.selfdrive.controls.lib.cruise_coasting import no_coasting_lead
 from openpilot.selfdrive.controls.lib.curve_speed import CurveSpeed
 from openpilot.selfdrive.controls.lib.longcontrol import LongCtrlState
 from openpilot.selfdrive.controls.radar_constants import RADAR_TO_CAMERA
+from openpilot.selfdrive.controls.lib.smart_curves import SmartCurves, small_model
 from openpilot.selfdrive.controls.lib.sunny_longitudinal import DynamicExperimentalControl, acc_comfort_limit
 from openpilot.selfdrive.controls.lib.upstream_mpc.long_mpc import LongitudinalMpc, LongitudinalPlanSource, STOP_DISTANCE, get_T_FOLLOW
 from openpilot.selfdrive.controls.lib.upstream_mpc.long_mpc import T_IDXS as T_IDXS_MPC
@@ -28,7 +29,7 @@ CONTROL_N_T_IDX = ModelConstants.T_IDXS[:CONTROL_N]
 MAX_RADAR_AGE_NS = 150_000_000
 CLEAR_ROAD_CONFIRM_NS = 500_000_000
 # Cars whose owner keeps the experimental mode switch: off means cruise and lead control, as upstream.
-PLAIN_CRUISE_CARS = ('HYUNDAI_CUSTIN_1ST_GEN',)
+PLAIN_CRUISE_CARS = ('HYUNDAI_CUSTIN_1ST_GEN', 'HYUNDAI_TUCSON_4TH_GEN')
 MODEL_BRAKE_ENTER, MODEL_BRAKE_EXIT = -1.5, -1.  # m/s², a firm request of the model is still honored
 
 
@@ -52,15 +53,22 @@ def model_throttle_limit(sm, v_ego, probability, upper):
   return False, min(upper, np.interp(v_ego, [2.5, 5.], [upper, max(ACCEL_MIN, coast)]))
 
 
+def map_curve_cap(sm):
+  """Speed in m/s that the map allows for the bends ahead, None without a current position."""
+  if not sm.all_checks(['carrotMan']):
+    return None
+  stamp, road = sm.logMonoTime['modelV2'], sm['carrotMan']
+  if (road.routeCurveKph > 0 and 0 < road.positionFixMonoTime and 0 <= stamp - road.positionFixMonoTime < 2e9 and
+      0 <= stamp - sm.logMonoTime['carrotMan'] < 2e9):
+    return road.routeCurveKph * CV.KPH_TO_MS
+  return None
+
+
 def assisted_ceiling(sm, cruise, map_curve, speed_limit):
   reason = 'cruise'
   stamp = sm.logMonoTime['modelV2']
-  if map_curve and sm.all_checks(['carrotMan']):
-    road = sm['carrotMan']
-    cap = road.routeCurveKph * CV.KPH_TO_MS
-    if (0 < road.positionFixMonoTime and 0 <= stamp - road.positionFixMonoTime < 2e9 and
-        0 <= stamp - sm.logMonoTime['carrotMan'] < 2e9 and 0 < cap < cruise):
-      cruise, reason = cap, 'mapCurve'
+  if map_curve and (cap := map_curve_cap(sm)) is not None and cap < cruise:
+    cruise, reason = cap, 'mapCurve'
   if speed_limit and sm.all_checks(['navInstruction']):
     cap = sm['navInstruction'].speedLimit
     if 0 <= stamp - sm.logMonoTime['navInstruction'] < 2e9 and 0 < cap < cruise:
@@ -120,6 +128,7 @@ class LongitudinalPlanner:
       self.vision_curve = settings.get_bool("SunnyVisionCurve")
       self.map_curve = settings.get_bool("SunnyMapCurve")
       self.speed_limit = settings.get_bool("SunnySpeedLimit")
+    self.smart_curves = SmartCurves(dt)
     self.dec = None
     self.previous_model_stamp = 0
     self.longitudinal_mode = ''
@@ -211,6 +220,12 @@ class LongitudinalPlanner:
       return None
     return acc_comfort_limit(self.CP, cs.vEgo, cs.steeringAngleDeg - sm['liveParameters'].angleOffsetDeg)
 
+  def curve_request(self, sm, active):
+    """SCC-V and SCC-M, only for the small model on the device. The large models slow down by themselves."""
+    cs = sm['carState']
+    return self.smart_curves.update(sm, self.output_a_target, vision=self.vision_curve, map_cap=map_curve_cap(sm) if self.map_curve else None,
+                                    enabled=(self.vision_curve or self.map_curve) and active and not (cs.gasPressed or cs.brakePressed or cs.standstill))
+
   def plain_cruise_limit(self, sm, direct, curve_offset):
     """Comfort limit while the driver's set speed rules, None while the model has a say.
 
@@ -258,7 +273,7 @@ class LongitudinalPlanner:
       v_cruise *= sm['carState'].vCluRatio  # the driver sets the speed shown in the cluster, which reads higher
     ceiling_reason = 'cruise'
     if self.sunny:
-      v_cruise, ceiling_reason = assisted_ceiling(sm, v_cruise, self.map_curve, self.speed_limit)
+      v_cruise, ceiling_reason = assisted_ceiling(sm, v_cruise, self.map_curve and small_model(sm), self.speed_limit)
     if sm['controlsState'].forceDecel:
       v_cruise = 0.0
 
@@ -382,13 +397,17 @@ class LongitudinalPlanner:
     if not clear_road:
       candidates.insert(0, (output_a_target_mpc, self.mpc.source, output_should_stop_mpc))
 
+    curve_request = self.curve_request(sm, direct) if self.sunny else None
+    if curve_request is not None:
+      candidates.append((curve_request[0], LongitudinalPlanSource.cruise, False))
+
     output_a_target, self.plan_source, _ = min(candidates, key=lambda c: c[0])
     self.speed_reason = {LongitudinalPlanSource.lead0: 'lead0', LongitudinalPlanSource.lead1: 'lead1',
                          LongitudinalPlanSource.cruise: 'cruise', LongitudinalPlanSource.e2e: 'e2e'}[self.plan_source]
     if self.plan_source == LongitudinalPlanSource.cruise and sm['controlsState'].forceDecel:
       self.speed_reason = 'forceDecel'
     elif self.speed_reason == 'cruise':
-      self.speed_reason = ceiling_reason
+      self.speed_reason = curve_request[1] if curve_request is not None and curve_request[0] < self.a_cruise else ceiling_reason
     elif self.plan_source == LongitudinalPlanSource.e2e and recovery > 0.:
       self.speed_reason = 'openingLead'
     elif self.plan_source == LongitudinalPlanSource.e2e and curve_offset < 0:

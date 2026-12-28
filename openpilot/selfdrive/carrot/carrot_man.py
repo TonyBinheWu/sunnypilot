@@ -36,6 +36,7 @@ from openpilot.common.constants import CV
 
 from openpilot.selfdrive.carrot.carrot_serv import CarrotServ
 from openpilot.selfdrive.carrot.curve_speed import VisionCurveSpeed, curve_speed
+from openpilot.selfdrive.navigation.road_ahead import RoadReader
 from openpilot.selfdrive.carrot.carrot_navi_control import CarrotNaviControl, parse_carrot_navi_control
 from openpilot.selfdrive.carrot.server.services.web_settings import read_web_settings
 from openpilot.selfdrive.carrot.web_upload import (
@@ -331,6 +332,7 @@ class CarrotMan:
     self.remote_addr = None
 
     self.vision_curve_speed = VisionCurveSpeed()
+    self.road_ahead = RoadReader()
     self.carrot_curve_speed_params()
 
     self.is_running = True
@@ -415,6 +417,9 @@ class CarrotMan:
         remote_ip = remote_addr[0] if remote_addr is not None else ""
         vturn_speed = self.carrot_curve_speed(self.sm)
         coords, distances, route_speed = self.carrot_navi_route()
+        if not self.carrot_serv.route_curve_kph and self.sm.valid['carState']:
+          # Without a route, the road the car is on. The file is only there with the map curve speed switched on.
+          self.carrot_serv.route_curve_kph = self.road_ahead.cap_kph(self.sm['carState'].vEgo, time.monotonic())
 
         #print("coords=", coords)
         #print("curvatures=", curvatures)

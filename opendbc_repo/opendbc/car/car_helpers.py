@@ -25,6 +25,7 @@ from openpilot.common.vehicle_settings import StartOfDrive
 FRAME_FINGERPRINT = 100  # 1s
 # Selected by hand, these follow the owner's own Alpha longitudinal switch. That switch warns that stock AEB is lost.
 MANUAL_ALPHA_CAR = {HYUNDAI.HYUNDAI_CUSTIN_1ST_GEN}
+MANUAL_ALPHA_NAMES = {"Hyundai Tucson 2022"}  # one entry of a platform that other model years share
 
 
 def format_git_source(remote: str | None, branch: str | None) -> str:
@@ -241,7 +242,7 @@ def get_car(can_recv: CanRecvCallable, can_send: CanSendCallable, set_obd_multip
   CarInterface = interfaces[candidate]
   params = Params()
   auto_long = apply_vehicle_profile(params, get_brand(candidate)) and auto_long
-  if source == CarParams.FingerprintSource.fixed and candidate in MANUAL_ALPHA_CAR:
+  if source == CarParams.FingerprintSource.fixed and (candidate in MANUAL_ALPHA_CAR or selected_car in MANUAL_ALPHA_NAMES):
     auto_long = False  # the automatic setup declines a car selected by hand, its owner's own switch decides
   # Resolve the current fingerprint and harness before asking for optional longitudinal.
   def get_params() -> CarParams:

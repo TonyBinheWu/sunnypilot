@@ -8,11 +8,6 @@ import android.content.Context;
 import android.content.res.Configuration;
 import android.content.SharedPreferences;
 import android.graphics.Color;
-import android.net.ConnectivityManager;
-import android.net.LinkAddress;
-import android.net.LinkProperties;
-import android.net.Network;
-import android.net.NetworkCapabilities;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
@@ -39,12 +34,8 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import org.json.JSONObject;
 import java.net.HttpURLConnection;
-import java.net.Inet4Address;
-import java.net.InterfaceAddress;
-import java.net.NetworkInterface;
 import java.net.URL;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -108,10 +99,6 @@ public final class MainActivity extends Activity {
   private static final class Device {
     final String address, name;
     Device(String address, String name) { this.address = address; this.name = name; }
-  }
-  private static final class Target {
-    final String address; final DeviceProbe probe;
-    Target(String address, DeviceProbe probe) { this.address = address; this.probe = probe; }
   }
   @Override protected void attachBaseContext(Context base) {
     int percent = DisplayPolicy.normalize(base.getSharedPreferences("carrot-web", MODE_PRIVATE).getInt("native_text_scale",100));
@@ -333,7 +320,7 @@ public final class MainActivity extends Activity {
   }
   private void startSearch() {
     prepareSearchScreen();
-    List<Target> targets = targets();
+    List<LocalDevices.Target> targets = targets();
     if (targets.isEmpty()) { resumeDiscovery = true; status.setText(UiText.get("검색할 Wi-Fi를 찾지 못했어요. 연결을 확인하거나 주소를 입력해 주세요.", "No Wi-Fi network found. Check the connection or enter an IP address.")); progress.setVisibility(View.GONE); return; }
     started = SystemClock.elapsedRealtime(); scanning = true; final int token = generation;
     workers = Executors.newFixedThreadPool(32); AtomicInteger cursor = new AtomicInteger();
@@ -341,7 +328,7 @@ public final class MainActivity extends Activity {
       while (token == generation && SystemClock.elapsedRealtime()-started < DiscoveryPolicy.LIMIT_MS) {
         int index = cursor.getAndIncrement();
         if (index >= targets.size()) break;
-        Target target = targets.get(index);
+        LocalDevices.Target target = targets.get(index);
         if (target.probe.verify(target.address)) {
           String name = UiText.get("당근파일럿", "CarrotPilot");
           try { JSONObject response = new JSONObject(target.probe.get(target.address,"/api/params_bulk?names=CarName",8192));
@@ -357,11 +344,11 @@ public final class MainActivity extends Activity {
     // Repeat a finite sweep when nothing was found; newly booted devices can appear.
     scheduleRetry(token,targets,5000);
   }
-  private void scheduleRetry(int token,List<Target> targets,long delay) {
+  private void scheduleRetry(int token,List<LocalDevices.Target> targets,long delay) {
     ui.postDelayed(() -> {
       if (token != generation || !scanning || SystemClock.elapsedRealtime()-started >= DiscoveryPolicy.LIMIT_MS) return;
       if (workers instanceof java.util.concurrent.ThreadPoolExecutor && ((java.util.concurrent.ThreadPoolExecutor)workers).getActiveCount() == 0) {
-        for (Target target : targets) {
+        for (LocalDevices.Target target : targets) {
           if (found.containsKey(target.address)) continue;
           workers.execute(() -> {
             if (token != generation || SystemClock.elapsedRealtime()-started >= DiscoveryPolicy.LIMIT_MS) return;
@@ -395,28 +382,7 @@ public final class MainActivity extends Activity {
     row.setGravity(Gravity.START | Gravity.CENTER_VERTICAL); row.setPadding(dp(14),dp(12),dp(14),dp(12));
     devices.addView(row,new LinearLayout.LayoutParams(-1,fontRowHeight(82)));
   }
-  private List<Target> targets() {
-    LinkedHashMap<String,Target> out = new LinkedHashMap<>();
-    ConnectivityManager manager = (ConnectivityManager)getSystemService(CONNECTIVITY_SERVICE);
-    try {
-      for (Network network : manager.getAllNetworks()) {
-        NetworkCapabilities caps = manager.getNetworkCapabilities(network); LinkProperties props = manager.getLinkProperties(network);
-        if (caps == null || props == null || !caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) || caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) continue;
-        DeviceProbe probe = new DeviceProbe(url -> (HttpURLConnection)network.openConnection(url)); probes.add(probe);
-        for (LinkAddress address : props.getLinkAddresses()) if (address.getAddress() instanceof Inet4Address) appendTargets(out,address.getAddress().getHostAddress(),address.getPrefixLength(),probe);
-      }
-      // A phone hosting a hotspot has no Wi-Fi client Network for its AP interface.
-      for (NetworkInterface iface : Collections.list(NetworkInterface.getNetworkInterfaces())) {
-        if (!iface.isUp() || iface.isLoopback() || !iface.getName().matches("(?i)(wlan|wifi|swlan|ap|softap|eth).*")) continue;
-        DeviceProbe probe = new DeviceProbe(url -> (HttpURLConnection)url.openConnection()); probes.add(probe);
-        for (InterfaceAddress address : iface.getInterfaceAddresses()) if (address.getAddress() instanceof Inet4Address) appendTargets(out,address.getAddress().getHostAddress(),address.getNetworkPrefixLength(),probe);
-      }
-    } catch (Exception ignored) {}
-    return new ArrayList<>(out.values());
-  }
-  private void appendTargets(Map<String,Target> out,String self,int prefix,DeviceProbe probe) {
-    for (String ip : DiscoveryPolicy.targets(self,prefix,preferences.getString("last_address",""))) if (!out.containsKey(ip)) out.put(ip,new Target(ip,probe));
-  }
+  private List<LocalDevices.Target> targets() { return LocalDevices.targets(this,preferences.getString("last_address",""),probes); }
   private void manualAddress() {
     resumeDiscovery = false;
     boolean resumeScanOnCancel = scanning;
@@ -524,14 +490,7 @@ public final class MainActivity extends Activity {
           if (!cockpitAssets || request.isForMainFrame() || !"GET".equals(request.getMethod())) return null;
           Uri uri = request.getUrl();
           if (!isCurrent(uri)) return null;
-          String path = CockpitModels.asset(uri.getEncodedPath());
-          if (path == null) return null;
-          try {
-            return new android.webkit.WebResourceResponse(path.endsWith(".glb") ? "model/gltf-binary" : "application/octet-stream",
-                null, 200, "OK", Collections.singletonMap("Cache-Control", "no-store"), getAssets().open(path));
-          } catch (java.io.IOException missing) {
-            return new android.webkit.WebResourceResponse("text/plain", "UTF-8", 404, "Missing local mesh", null, null);
-          }
+          return CockpitAssets.response(MainActivity.this,uri);
         }
 
         @Override public boolean shouldOverrideUrlLoading(WebView view,WebResourceRequest request) {

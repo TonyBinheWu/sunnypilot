@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Keeps the map around the car and the car's place on it ready for the device's 3D scene. Display only, no network."""
+"""Keeps the map around the car and the car's place on it ready for the device's 3D scene, and the bends of the road
+ahead for the map curve speed. No network."""
 import json
 import os
 import time
@@ -8,7 +9,7 @@ from pathlib import Path
 
 import numpy as np
 
-from openpilot.selfdrive.navigation import scene_pose
+from openpilot.selfdrive.navigation import road_ahead, scene_pose
 from openpilot.selfdrive.navigation.scene_world import Surroundings
 
 SHM = Path('/dev/shm')
@@ -41,10 +42,15 @@ class Gatherer:
   """Gathers the surroundings beside the position. The first look at a city tile takes seconds on the device's small cores."""
   def __init__(self, surroundings, write=write_world):
     self.surroundings, self.write = surroundings, write
+    self.road = road_ahead.RoadAhead(lambda x, y, now: surroundings._tile(x, y, now))
+    self.scene, self.curves = True, False
     self.pool, self.job, self.next = ThreadPoolExecutor(1, thread_name_prefix='scene-world'), None, 0.0
 
-  def _gather(self, lat, lon, now):
-    world = self.surroundings.update(lat, lon, now)
+  def _gather(self, pose, now):
+    if self.curves:  # first, the car waits for it
+      row = {'time': pose['time'], 'bends': self.road.update(pose['lat'], pose['lon'], pose['heading'], now)}
+      write(road_ahead.FILE, lambda f: f.write(json.dumps(row).encode()))
+    world = self.surroundings.update(pose['lat'], pose['lon'], now) if self.scene else None
     if world is not None:
       self.write(world)
 
@@ -59,11 +65,12 @@ class Gatherer:
         raise job.exception()
     if now >= self.next:
       self.next = now + 1
-      self.job = self.pool.submit(self._gather, pose['lat'], pose['lon'], now)
+      self.job = self.pool.submit(self._gather, dict(pose), now)
 
 
 def main():
   from openpilot.cereal import messaging
+  from openpilot.common.params import Params
   from openpilot.common.swaglog import cloudlog
   from openpilot.selfdrive.carrot.server.config import CARROT_DATA_DIR, CARROT_WEB_SETTINGS_PATH
   from openpilot.selfdrive.navigation.helpers import gps_course, latest_gps_source
@@ -72,16 +79,17 @@ def main():
   cores = os.sched_getaffinity(0) & {0, 1, 2, 3}
   if cores:
     os.sched_setaffinity(0, cores)
-  for path in (WORLD, POSE):
+  for path in (WORLD, POSE, road_ahead.FILE):
     path.unlink(missing_ok=True)
   sm = messaging.SubMaster(list(scene_pose.SERVICES))
   heading, gatherer = scene_pose.Heading(), Gatherer(Surroundings(Path(CARROT_DATA_DIR) / 'maps'))
-  enabled, next_check = True, 0.0
+  params, enabled, next_check = Params(), True, 0.0
   while True:
     started = time.monotonic()
     if started >= next_check:
-      enabled, next_check = wanted(CARROT_WEB_SETTINGS_PATH), started + 3
-      if not enabled:
+      gatherer.scene, gatherer.curves = wanted(CARROT_WEB_SETTINGS_PATH), params.get_bool('SunnyMapCurve')
+      enabled, next_check = gatherer.scene or gatherer.curves, started + 3
+      if not gatherer.scene:
         POSE.unlink(missing_ok=True)
     if not enabled:
       time.sleep(1)
@@ -91,7 +99,8 @@ def main():
       pose = scene_pose.sample(sm, heading, latest_gps_source, gps_course)
       if pose is not None:
         text = json.dumps(pose).encode()
-        write(POSE, lambda f, text=text: f.write(text))
+        if gatherer.scene:
+          write(POSE, lambda f, text=text: f.write(text))
         gatherer.update(pose, started)
     except Exception:  # the scene also works without a map
       cloudlog.exception('sceneworldd')

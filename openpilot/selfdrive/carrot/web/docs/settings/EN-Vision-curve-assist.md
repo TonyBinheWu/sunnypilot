@@ -13,10 +13,10 @@
 
 `SunnyVisionCurve`
 
-Blended mode slows for model-predicted curves by default. Enable this option to allow curve slowing in ACC as well. Takes effect on the next drive.
+SCC-V. While the small model on the device drives, slow down before a curve it predicts. Not used with an external GPU model. Takes effect on the next drive.
 
 <!-- CARROT:AUTO:BEGIN SunnyVisionCurve -->
-<!-- CARROT:AUTO:SOURCE facts="16dc58f2a2e431911b7ad2a306bfa73a42a797f50342d1d04702ee6d3e590070" semantic="1425aaa6068c6344ba99fb3498891033b387160e60bb111a4084a293c7fff7e3" review="needs_review" -->
+<!-- CARROT:AUTO:SOURCE facts="46b049e069596f0698a3606282e06833ba3dd4467f15270de3ec7c38bf127ebd" semantic="ad6c1089daa71cb62ccd95d188a2610cc776ceb298fb8f6453afe65e6e740deb" review="needs_review" -->
 <!-- CARROT:SECTION:BEGIN OVERVIEW -->
 - **Type:** Toggle
 - **Default:** `0`

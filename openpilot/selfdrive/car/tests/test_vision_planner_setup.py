@@ -60,6 +60,32 @@ def test_custin_selected_by_hand_follows_its_own_switch(monkeypatch, by_hand, al
   assert helpers.get_car(None, None, None, allowed, False, auto_long=True).openpilotLongitudinalControl is long
 
 
+@pytest.mark.parametrize("name,allowed,setup,long", [
+  ("Hyundai Tucson 2022", True, "", True), ("Hyundai Tucson 2022", False, "", False),
+  ("Hyundai Tucson 2023-24", True, "stock", False),
+])
+def test_tucson_2022_selected_by_hand_follows_its_own_switches(monkeypatch, name, allowed, setup, long):
+  car = helpers.HYUNDAI.HYUNDAI_TUCSON_4TH_GEN
+  params = Mock()
+  params.get.side_effect = lambda key, *a, **k: name if key == "CarSelected3" else ""
+  params.get_bool.side_effect = lambda key: key == "OpenpilotEnabledToggle"
+  params.get_int.return_value = 0
+  monkeypatch.setattr(helpers, "Params", lambda: params)
+  monkeypatch.setattr(helpers, "StartOfDrive", lambda _: Mock(seen=lambda *a: False))
+  monkeypatch.setattr(helpers, "check_canfd_harness", lambda cp, *a: cp)
+  monkeypatch.setattr(helpers, "fingerprint", lambda *a, **kw: (car, {}, "", [], helpers.CarParams.FingerprintSource.fw, True))
+
+  def get_params(candidate, fingerprint, fw, alpha, release, docs):
+    return SimpleNamespace(carFingerprint=candidate, brand="hyundai", alphaLongitudinalAvailable=True,
+                           dashcamOnly=False, openpilotLongitudinalControl=alpha, visionPlannerSetup="")
+
+  interface = Mock(side_effect=lambda cp: cp)
+  interface.get_params = get_params
+  monkeypatch.setitem(helpers.interfaces, car, interface)
+  cp = helpers.get_car(None, None, None, allowed, False, auto_long=True)
+  assert (cp.carFingerprint, cp.visionPlannerSetup, cp.openpilotLongitudinalControl) == (car, setup, long)
+
+
 @pytest.mark.parametrize("saved_mode", [-1, 0, 1, 2, 3, 4, 99])
 def test_trip_always_uses_blended_planning(saved_mode):
   params = Mock()

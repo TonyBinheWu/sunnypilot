@@ -152,6 +152,11 @@ class FormosaPlanner(SunnyCruisePlanner):
     candidates = [(follow, self.mpc.source, should_stop(v_ego, follow)),
                   (self.a_cruise, LongitudinalPlanSource.cruise, should_stop(v_ego, self.a_cruise)),
                   (model_accel, LongitudinalPlanSource.e2e, model.action.shouldStop)]
+    curve_request = self.curve_request(sm, active and not reset)
+    if curve_request is not None and curve_request[0] < self.a_cruise:
+      candidates.append((curve_request[0], LongitudinalPlanSource.cruise, False))
+      if ceiling_reason != 'forceDecel':
+        ceiling_reason = curve_request[1]
     if not all(math.isfinite(a) for a, _, _ in candidates):
       self.invalidate()
       return

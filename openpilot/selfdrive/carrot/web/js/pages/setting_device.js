@@ -558,7 +558,7 @@ function renderDeviceToggleItems(values) {
 
 // This vehicle follows its own switches when it was selected by hand, see get_car.
 function ownsLongitudinalSwitches(values) {
-  return values.CarSelected3 === "Hyundai Custin 2023";
+  return ["Hyundai Custin 2023", "Hyundai Tucson 2022"].includes(values.CarSelected3);
 }
 
 function plannerManagedLabel() {

@@ -127,9 +127,9 @@ def driving_scene_objects(started: bool, params: Params, CP: car.CarParams) -> b
 
 
 def scene_world(started: bool, params: Params, CP: car.CarParams) -> bool:
-  """The map under the device's 3D scene."""
+  """The map under the device's 3D scene and the bends of the road for the map curve speed."""
   device_type = HARDWARE.get_device_type()
-  return started and device_type in ('tizi', 'mici') and scene_shown(params, device_type)
+  return started and device_type in ('tizi', 'mici') and (params.get_bool('SunnyMapCurve') or scene_shown(params, device_type))
 
 
 def scene_shown(params: Params, device_type: str) -> bool:

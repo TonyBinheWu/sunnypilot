@@ -13,10 +13,10 @@
 
 `SunnyMapCurve`
 
-模型与跟车协同模式，下次行程生效。根据有效定位及导航路线曲率降低目标速度。
+SCC-M。由设备内置小模型驾驶时，在导航路线或离线地图的弯道前提前减速。需要有效定位，下次行程生效。
 
 <!-- CARROT:AUTO:BEGIN SunnyMapCurve -->
-<!-- CARROT:AUTO:SOURCE facts="8d1f7cd0f9de0175bcdaef9ab2c5b770982e0e80273dcb7c4f6687390435c6f6" semantic="23a5fd23adcec8bfb16ab0a1530d7c481e68c90d70453bb67deffb96fa48e8b5" review="needs_review" -->
+<!-- CARROT:AUTO:SOURCE facts="bc39ab945a7fdfdff689a26116c782bd54614fa3c464fee25e6a34d42c271dce" semantic="e2a365a93ba359880f1bdeaa01db0733ed3d14ed04825854166bdd024b140941" review="needs_review" -->
 <!-- CARROT:SECTION:BEGIN OVERVIEW -->
 - **类型:** 开关
 - **默认值:** `0`

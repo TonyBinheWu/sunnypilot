@@ -23,6 +23,8 @@ public class UpdatePolicyTest {
     check(!UpdatePolicy.validFor("unknown",1,2,"0.2.0",url,hash));
     check(!UpdatePolicy.validFor(cockpit,2,2,"0.1.0",cockpitUrl,hash));
     check(!UpdatePolicy.validFor(cockpit,1,2,"0.1.0",cockpitUrl+"?x",hash));
+    check(UpdatePolicy.cockpit(cockpit+".dev") && !UpdatePolicy.cockpit(cockpit+".other"));
+    check(!UpdatePolicy.validFor(cockpit+".dev",1,2,"0.1.0",cockpitUrl,hash));
     check(!UpdatePolicy.manifest(cockpit).equals(UpdatePolicy.MANIFEST));
     check(UpdatePolicy.manifest("me.shind0.carrotweb.tw").equals(UpdatePolicy.MANIFEST));
     check(UpdatePolicy.downloadHost("https://release-assets.githubusercontent.com/a?signature=b"));

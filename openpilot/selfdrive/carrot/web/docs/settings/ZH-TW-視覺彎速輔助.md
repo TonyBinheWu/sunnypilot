@@ -13,10 +13,10 @@
 
 `SunnyVisionCurve`
 
-混合模式預設會依模型預測的彎道減速。開啟後，ACC 跟車模式也能使用彎道減速。下次行程生效。
+SCC-V。由車機內建小模型駕駛時，在模型預測的彎道前提前減速。外接 GPU 模型不使用。下次行程生效。
 
 <!-- CARROT:AUTO:BEGIN SunnyVisionCurve -->
-<!-- CARROT:AUTO:SOURCE facts="69b8a77b3668230873fa041f25f225397c2d7368f73c06055b2f7537a7607521" semantic="1425aaa6068c6344ba99fb3498891033b387160e60bb111a4084a293c7fff7e3" review="needs_review" -->
+<!-- CARROT:AUTO:SOURCE facts="ae8d645735c827f0d8b39a8f777fc554a97d766ccaa2c1f9c83c6e1c5d405d6c" semantic="ad6c1089daa71cb62ccd95d188a2610cc776ceb298fb8f6453afe65e6e740deb" review="needs_review" -->
 <!-- CARROT:SECTION:BEGIN OVERVIEW -->
 - **型別:** 開關
 - **預設值:** `0`

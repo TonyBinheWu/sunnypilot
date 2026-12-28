@@ -6,6 +6,9 @@ on:
     paths:
       - 'tools/carrot_android/src/**'
       - 'tools/carrot_android/res/**'
+      - 'tools/carrot_android/src-car/**'
+      - 'tools/carrot_android/res-car/**'
+      - 'tools/carrot_android/car-libs/**'
       - 'tools/carrot_android/tests/**'
       - 'tools/carrot_android/AndroidManifest.xml'
       - 'tools/carrot_android/AndroidManifest.cockpit.xml'

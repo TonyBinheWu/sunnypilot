@@ -229,6 +229,19 @@ def test_a_slow_look_at_the_map_does_not_hold_up_the_position():
   gatherer.pool.shutdown()
 
 
+def test_bends_are_written_without_the_scene(tmp_path, monkeypatch):
+  monkeypatch.setattr(sceneworldd.road_ahead, 'FILE', tmp_path / 'road.json')
+  (x, y), data = city()
+  tiles, written = {(x, y): scene_world.Tile(data, x, y)}, []
+  gatherer = sceneworldd.Gatherer(NS(_tile=lambda i, j, now: tiles.get((i, j))), written.append)
+  gatherer.scene, gatherer.curves = False, True
+  gatherer.update({'lat': LAT, 'lon': LON, 'heading': 0., 'time': 5.}, 5.)
+  gatherer.job.result(5)
+  gatherer.pool.shutdown()
+  row = json.loads((tmp_path / 'road.json').read_text())
+  assert row['time'] == 5. and row['bends'] == [] and gatherer.road.path is not None and not written
+
+
 def test_no_tunnel_is_judged_from_an_estimated_place(tmp_path, world):
   scene = files(tmp_path, world, 100., estimated=True)
   assert draw(scene, 100.) and not scene.located and scene.tunnel is None
@@ -243,8 +256,10 @@ def test_switch_of_the_map_page(tmp_path):
 
 def test_worker_runs_only_with_the_device_scene(monkeypatch):
   from openpilot.system.manager import process_config
-  shown = NS(get=lambda *a, **k: 2)
+  shown, hidden = (NS(get=lambda *a, view=view, **k: view, get_bool=lambda _: False) for view in (2, 1))
+  curves = NS(get=lambda *a, **k: 1, get_bool=lambda key: key == 'SunnyMapCurve')
   for device, view_setting, started, expected in (('mici', shown, True, True), ('tizi', shown, True, True), ('tici', shown, True, False),
-                                                  ('mici', shown, False, False), ('mici', NS(get=lambda *a, **k: 1), True, False)):
+                                                  ('mici', shown, False, False), ('mici', hidden, True, False),
+                                                  ('mici', curves, True, True), ('mici', curves, False, False)):
     monkeypatch.setattr(process_config.HARDWARE, 'get_device_type', lambda device=device: device)
     assert process_config.scene_world(started, view_setting, None) is expected

@@ -1,4 +1,5 @@
 import {vectorLayer} from '../features/cockpit/offline_vector_tiles.js';
+import {createCurveSwitches} from '../features/navigator/curve_switches.js';
 
 function start({tr,onChange}){
   const button=document.getElementById('downloadOfflineMap'),label=document.getElementById('offlineMapStatus');
@@ -39,7 +40,8 @@ function start({tr,onChange}){
   }
   if(button)button.onclick=()=>refresh(true);
   const details=document.getElementById('mapConfig');
-  details?.addEventListener('toggle',()=>{if(details.open)void refresh();});
+  const curves=details?.dataset.curves===undefined?null:createCurveSwitches(document,details,tr);
+  details?.addEventListener('toggle',()=>{if(details.open){void refresh();void curves?.refresh();}});
   function stop(){closed=true;clearTimeout(poll);request?.abort();}
   return {refresh,stop,info:()=>info,layer(L){return vectorLayer(L,info);}};
 }

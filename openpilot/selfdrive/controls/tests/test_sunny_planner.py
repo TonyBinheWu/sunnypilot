@@ -493,6 +493,7 @@ def test_dec_drops_acc_when_clear_road_evidence_is_lost(monkeypatch, fault):
 @pytest.mark.parametrize("assist,source", [("SunnyMapCurve", "mapCurve"), ("SunnySpeedLimit", "speedLimit")])
 def test_dec_respects_optional_speed_assists(monkeypatch, assist, source):
   sm = highway_inputs()
+  sm["modelV2"].actionModelSource = "internal"  # the map curve is for the small model only
   planner = sunny_planner(monkeypatch, dec=True, assist=assist)
   for _ in range(40):
     sm["carrotMan"].positionFixMonoTime = sm.logMonoTime["modelV2"]
@@ -578,8 +579,9 @@ def run(planner, sm, frames=60):
   return planner.output_a_target
 
 
-def test_custin_holds_the_set_speed_against_a_mild_model_slowdown(monkeypatch):
-  planner, sm = custin(monkeypatch)
+@pytest.mark.parametrize("car", ["HYUNDAI_CUSTIN_1ST_GEN", "HYUNDAI_TUCSON_4TH_GEN"])
+def test_custin_and_tucson_hold_the_set_speed_against_a_mild_model_slowdown(monkeypatch, car):
+  planner, sm = custin(monkeypatch, car=car)
   assert run(planner, sm) > 0. and planner.longitudinal_mode == "acc"
   sm["selfdriveState"].experimentalMode = True
   assert run(planner, sm) == pytest.approx(-.8) and planner.speed_reason == "e2e"

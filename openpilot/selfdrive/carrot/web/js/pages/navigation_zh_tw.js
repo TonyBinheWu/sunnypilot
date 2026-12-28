@@ -1,5 +1,13 @@
 "use strict";
 globalThis.CarrotNavigationZhTw = Object.freeze({
+  "SCC-V Vision curve speed": "SCC-V 視覺彎道減速",
+  "SCC-M Map curve speed": "SCC-M 地圖彎道減速",
+  "Slows down before a bend the driving model sees.": "駕駛模型看到前方彎道時提前減速。",
+  "Slows down before a bend on the offline map, also without a route.": "依離線地圖的前方彎道提前減速，沒有設定導航也會作用。",
+  "Only while the small model on the device drives. Applies from the next drive.": "只在車機內建的小模型駕駛時作用，下次行程生效。",
+  "The device did not confirm the change. Try again.": "車機沒有確認，請再試一次。",
+  "On": "開",
+  "Off": "關",
   "The route map needs the driving screen, a current position and route guidance. The destination stays when the car is started again, until you arrive or twelve hours have passed. External navigation takes priority.": "車機的行車畫面開啟，且有目前位置與路線時，才會顯示路線地圖。中途熄火後再發動會繼續導航，抵達或超過 12 小時後清除目的地。外部導航優先。",
   "Maps, search and routes all use OpenStreetMap and are handled on the device. Searches and destinations are not sent anywhere.": "地圖、搜尋和路線都使用 OpenStreetMap，並在車機內處理。搜尋文字和目的地不會傳到外部。",
   "Map data unavailable. Install the offline map or check the network.": "無法取得地圖資料，請安裝離線地圖或檢查網路。",

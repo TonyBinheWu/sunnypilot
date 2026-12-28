@@ -185,6 +185,7 @@ Generated from `openpilot/selfdrive/carrot_settings.json`.
 
 - [정차 SPAS 깜박이 시험](https://github.com/ajouatom/openpilot/wiki/KO-%EC%A0%95%EC%B0%A8-SPAS-%EA%B9%9C%EB%B0%95%EC%9D%B4-%EC%8B%9C%ED%97%98) — `CanfdBlinkerTest`
 - [Panda/SPAS 방향지시등 출력](https://github.com/ajouatom/openpilot/wiki/KO-Panda-SPAS-%EB%B0%A9%ED%96%A5%EC%A7%80%EC%8B%9C%EB%93%B1-%EC%B6%9C%EB%A0%A5) — `CanfdBlinkerKick`
+- [경로 회전 자동 방향지시등](https://github.com/ajouatom/openpilot/wiki/KO-%EA%B2%BD%EB%A1%9C-%ED%9A%8C%EC%A0%84-%EC%9E%90%EB%8F%99-%EB%B0%A9%ED%96%A5%EC%A7%80%EC%8B%9C%EB%93%B1) — `Ev6NavSignal`
 - [Panda/SPAS 송신 방식](https://github.com/ajouatom/openpilot/wiki/KO-Panda-SPAS-%EC%86%A1%EC%8B%A0-%EB%B0%A9%EC%8B%9D) — `CanfdBlinkerKickMode`
 - [CAN-FD SPAS 깜박이 사용(시험)](https://github.com/ajouatom/openpilot/wiki/KO-CAN-FD-SPAS-%EA%B9%9C%EB%B0%95%EC%9D%B4-%EC%82%AC%EC%9A%A9%28%EC%8B%9C%ED%97%98%29) — `CanfdBlinkerControl`
 - [HDP 사용(CCNC)](https://github.com/ajouatom/openpilot/wiki/KO-HDP-%EC%82%AC%EC%9A%A9%28CCNC%29) — `HDPuse`
@@ -487,6 +488,7 @@ Per-setting pages generated from the current settings catalog.
 
 - [Parked SPAS indicator test](https://github.com/ajouatom/openpilot/wiki/EN-Parked-SPAS-indicator-test) — `CanfdBlinkerTest`
 - [Panda/SPAS indicator output](https://github.com/ajouatom/openpilot/wiki/EN-Panda-SPAS-indicator-output) — `CanfdBlinkerKick`
+- [Automatic turn signals for route turns](https://github.com/ajouatom/openpilot/wiki/EN-Automatic-turn-signals-for-route-turns) — `Ev6NavSignal`
 - [Panda/SPAS send mode](https://github.com/ajouatom/openpilot/wiki/EN-Panda-SPAS-send-mode) — `CanfdBlinkerKickMode`
 - [CAN-FD SPAS indicators (trial)](https://github.com/ajouatom/openpilot/wiki/EN-CAN-FD-SPAS-indicators-%28trial%29) — `CanfdBlinkerControl`
 - [Use HDP(CCNC)](https://github.com/ajouatom/openpilot/wiki/EN-Use-HDP%28CCNC%29) — `HDPuse`
@@ -789,6 +791,7 @@ Per-setting pages generated from the current settings catalog.
 
 - [Parked SPAS indicator test](https://github.com/ajouatom/openpilot/wiki/ZH-Parked-SPAS-indicator-test) — `CanfdBlinkerTest`
 - [Panda/SPAS 转向灯输出](https://github.com/ajouatom/openpilot/wiki/ZH-Panda-SPAS-%E8%BD%AC%E5%90%91%E7%81%AF%E8%BE%93%E5%87%BA) — `CanfdBlinkerKick`
+- [路线转弯自动转向灯](https://github.com/ajouatom/openpilot/wiki/ZH-%E8%B7%AF%E7%BA%BF%E8%BD%AC%E5%BC%AF%E8%87%AA%E5%8A%A8%E8%BD%AC%E5%90%91%E7%81%AF) — `Ev6NavSignal`
 - [Panda/SPAS 发送方式](https://github.com/ajouatom/openpilot/wiki/ZH-Panda-SPAS-%E5%8F%91%E9%80%81%E6%96%B9%E5%BC%8F) — `CanfdBlinkerKickMode`
 - [CAN-FD SPAS indicators (trial)](https://github.com/ajouatom/openpilot/wiki/ZH-CAN-FD-SPAS-indicators-%28trial%29) — `CanfdBlinkerControl`
 - [使用 HDP (CCNC)](https://github.com/ajouatom/openpilot/wiki/ZH-%E4%BD%BF%E7%94%A8-HDP-%28CCNC%29) — `HDPuse`
@@ -1091,6 +1094,7 @@ Per-setting pages generated from the current settings catalog.
 
 - [Parked SPAS indicator test](https://github.com/ajouatom/openpilot/wiki/ZH-TW-Parked-SPAS-indicator-test) — `CanfdBlinkerTest`
 - [Panda/SPAS 方向燈輸出](https://github.com/ajouatom/openpilot/wiki/ZH-TW-Panda-SPAS-%E6%96%B9%E5%90%91%E7%87%88%E8%BC%B8%E5%87%BA) — `CanfdBlinkerKick`
+- [路線轉彎自動方向燈](https://github.com/ajouatom/openpilot/wiki/ZH-TW-%E8%B7%AF%E7%B7%9A%E8%BD%89%E5%BD%8E%E8%87%AA%E5%8B%95%E6%96%B9%E5%90%91%E7%87%88) — `Ev6NavSignal`
 - [Panda/SPAS 發送方式](https://github.com/ajouatom/openpilot/wiki/ZH-TW-Panda-SPAS-%E7%99%BC%E9%80%81%E6%96%B9%E5%BC%8F) — `CanfdBlinkerKickMode`
 - [CAN-FD SPAS indicators (trial)](https://github.com/ajouatom/openpilot/wiki/ZH-TW-CAN-FD-SPAS-indicators-%28trial%29) — `CanfdBlinkerControl`
 - [使用 HDP (CCNC)](https://github.com/ajouatom/openpilot/wiki/ZH-TW-%E4%BD%BF%E7%94%A8-HDP-%28CCNC%29) — `HDPuse`

@@ -27,7 +27,7 @@
       "kind": "bundle",
       "source": "src/entries/offline_map.js",
       "path": "js/generated/offline-map.js",
-      "hash": "f38c60780aa1903186fc0f9d0e0bfdafa2564830820ff2563f718104f21941fe"
+      "hash": "d5720b060e235a80c10dc007b7f9edcd40c4a68e6d5f5a24eadd1b9d62e7f353"
     },
     {
       "id": "tools.intersection",

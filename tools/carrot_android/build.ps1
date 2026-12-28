@@ -1,6 +1,7 @@
 [CmdletBinding(DefaultParameterSetName='Debug')]
 param(
   [switch]$Cockpit,
+  [Parameter(ParameterSetName='Debug')][switch]$TestPackage,
   [string]$Sdk = "$env:LOCALAPPDATA\Android\Sdk",
   [string]$BuildTools = "35.0.0",
   [string]$Platform = "android-36",
@@ -62,15 +63,64 @@ Assert-Exit 'Local voice checks'
 Assert-Exit 'Compile Chinese voice checks'
 & $javaExe -cp $testClasses me.shind0.carrotweb.ChineseVoiceTest
 Assert-Exit 'Chinese voice checks'
+& $javacExe -encoding UTF-8 -d $testClasses (Join-Path $sourceRoot 'src/me/shind0/carrotweb/CarGesture.java') (Join-Path $sourceRoot 'tests/CarGestureTest.java')
+Assert-Exit 'Compile car gesture checks'
+& $javaExe -cp $testClasses CarGestureTest
+Assert-Exit 'Car gesture checks'
 
-$sources = @(Get-ChildItem -LiteralPath (Join-Path $sourceRoot 'src') -Filter '*.java' -Recurse | ForEach-Object FullName)
-& $javacExe -source 8 -target 8 -encoding UTF-8 -bootclasspath "$platformJar;$(Join-Path $bin 'core-lambda-stubs.jar')" -d $classes @sources
-Assert-Exit 'Compile Android app'
+$aapt = Join-Path $bin 'aapt2.exe'
 $resources = Join-Path $buildRoot 'resources.zip'
-& (Join-Path $bin 'aapt2.exe') compile --dir (Join-Path $sourceRoot 'res') -o $resources
+& $aapt compile --dir (Join-Path $sourceRoot 'res') -o $resources
 Assert-Exit 'Compile resources'
 $unsigned = Join-Path $buildRoot 'unsigned.apk'
-$manifestName = if ($Cockpit) { 'AndroidManifest.cockpit.xml' } else { 'AndroidManifest.xml' }
+$manifest = Join-Path $sourceRoot $(if ($Cockpit) { 'AndroidManifest.cockpit.xml' } else { 'AndroidManifest.xml' })
+$linkArgs = @()
+$libraryJars = @()
+$sourceFolders = @((Join-Path $sourceRoot 'src'))
+if ($TestPackage) {
+  if (!$Cockpit) { throw 'The test package is a cockpit' }
+  # Installs beside the released cockpit, which has another signing key
+  $text = [IO.File]::ReadAllText($manifest).Replace('me.shind0.carrotweb.tw.cockpit','me.shind0.carrotweb.tw.cockpit.dev').Replace('android:label="Formosa ','android:label="TEST Formosa ')
+  $manifest = Join-Path $buildRoot 'AndroidManifest.xml'
+  [IO.File]::WriteAllText($manifest,$text)
+  $linkArgs += '--debug-mode'
+}
+if ($Cockpit) {
+  # Android Auto: the official libraries, checked against the hashes in car-libs/libraries.txt
+  $libraryCache = Join-Path $sourceRoot 'build\car-libs'
+  $unpacked = Join-Path $buildRoot 'car-libs'
+  New-Item -ItemType Directory -Force $libraryCache,$unpacked | Out-Null
+  $packages = @()
+  Add-Type -AssemblyName System.IO.Compression.FileSystem
+  foreach ($line in Get-Content -Encoding utf8 (Join-Path $sourceRoot 'car-libs\libraries.txt')) {
+    if (!$line -or $line.StartsWith('#')) { continue }
+    $hash,$url = $line -split '\s+',2
+    $file = Join-Path $libraryCache ($url -split '/')[-1]
+    if (!(Test-Path -LiteralPath $file) -or (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash -ne $hash) {
+      & curl.exe -fsSL --retry 3 -o $file $url
+      Assert-Exit "Download $url"
+      if ((Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash -ne $hash) { Remove-Item -LiteralPath $file; throw "Library hash mismatch: $url" }
+    }
+    if ($file.EndsWith('.jar')) { $libraryJars += $file; continue }
+    $name = [IO.Path]::GetFileNameWithoutExtension($file)
+    $folder = Join-Path $unpacked $name
+    [System.IO.Compression.ZipFile]::ExtractToDirectory($file,$folder)
+    if (Test-Path "$folder\classes.jar") { Move-Item "$folder\classes.jar" "$unpacked\$name.jar"; $libraryJars += "$unpacked\$name.jar" }
+    $packages += ([xml](Get-Content -Raw -Encoding utf8 "$folder\AndroidManifest.xml")).manifest.package
+    if ((Test-Path "$folder\res") -and (Get-ChildItem "$folder\res" -Recurse -File)) {
+      & $aapt compile --dir "$folder\res" -o "$unpacked\$name.zip"
+      Assert-Exit "Compile resources of $name"
+      $linkArgs += @('-R',"$unpacked\$name.zip")
+    }
+  }
+  $carResources = Join-Path $buildRoot 'car-resources.zip'
+  & $aapt compile --dir (Join-Path $sourceRoot 'res-car') -o $carResources
+  Assert-Exit 'Compile car resources'
+  $generated = Join-Path $buildRoot 'generated'
+  New-Item -ItemType Directory -Force $generated | Out-Null
+  $linkArgs += @('-R',$carResources,'--auto-add-overlay','--java',$generated,'--custom-package','me.shind0.carrotweb','--extra-packages',($packages -join ':'))
+  $sourceFolders += @((Join-Path $sourceRoot 'src-car'),$generated)
+}
 $assetArgs = @()
 if ($Cockpit) {
   $webAssets = Join-Path $sourceRoot '../../openpilot/selfdrive/carrot/web/assets'
@@ -89,14 +139,33 @@ if ($Cockpit) {
   # jar uses forward slashes, matching Android AssetManager paths.
   $assetArgs = @('-C', $buildRoot, 'assets')
 }
-& (Join-Path $bin 'aapt2.exe') link -I $platformJar --manifest (Join-Path $sourceRoot $manifestName) --min-sdk-version 26 --target-sdk-version 36 -o $unsigned $resources
+& $aapt link -I $platformJar --manifest $manifest --min-sdk-version 26 --target-sdk-version 36 -o $unsigned @linkArgs $resources
 Assert-Exit 'Link APK'
+# A file for the list of sources: they no longer fit on a Windows command line
+$sourceList = Join-Path $buildRoot 'sources.txt'
+[IO.File]::WriteAllLines($sourceList,@($sourceFolders | ForEach-Object { Get-ChildItem -LiteralPath $_ -Filter '*.java' -Recurse } | ForEach-Object { '"' + $_.FullName.Replace('\','/') + '"' }))
+$classPath = @($libraryJars + $classes) -join ';'
+& $javacExe -source 8 -target 8 -encoding UTF-8 -bootclasspath "$platformJar;$(Join-Path $bin 'core-lambda-stubs.jar')" -classpath $classPath -d $classes "@$sourceList"
+Assert-Exit 'Compile Android app'
 $classJar = Join-Path $buildRoot 'classes.jar'
 & $jarExe cf $classJar -C $classes .
 Assert-Exit 'Package classes'
-& (Join-Path $bin 'd8.bat') --lib $platformJar --min-api 26 --output $dex $classJar
+if ($Cockpit) {
+  # R8 leaves out what the app does not use of the libraries
+  $rules = @(Join-Path $sourceRoot 'car-libs\shrink.pro') + @(Get-ChildItem $unpacked -Filter 'proguard.txt' -Recurse | ForEach-Object FullName)
+  $ruleArgs = @($rules | ForEach-Object { '--pg-conf'; $_ })
+  & $javaExe -cp (Join-Path $bin 'lib\d8.jar') com.android.tools.r8.R8 --release --lib $platformJar --min-api 26 --output $dex @ruleArgs $classJar @libraryJars
+} else {
+  & (Join-Path $bin 'd8.bat') --lib $platformJar --min-api 26 --output $dex $classJar
+}
 Assert-Exit 'Dex app'
-& $jarExe uf $unsigned -C $dex classes.dex @assetArgs
+$dexArgs = @(Get-ChildItem $dex -Filter 'classes*.dex' | ForEach-Object { '-C'; $dex; $_.Name })
+if ($Cockpit) {
+  # The car library reads its version from this file and does not answer the car without it
+  if (!(Test-Path (Join-Path $dex 'car-app-api.level'))) { throw 'Missing car-app-api.level' }
+  $dexArgs += @('-C',$dex,'car-app-api.level')
+}
+& $jarExe uf $unsigned @dexArgs @assetArgs
 Assert-Exit 'Add dex'
 $aligned = Join-Path $buildRoot 'aligned.apk'
 & (Join-Path $bin 'zipalign.exe') -f -p 4 $unsigned $aligned

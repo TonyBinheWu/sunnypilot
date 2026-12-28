@@ -15,6 +15,7 @@ from openpilot.common.realtime import DT_MDL
 from openpilot.selfdrive.car.cruise import V_CRUISE_MAX, V_CRUISE_UNSET
 from openpilot.selfdrive.controls.lib.autospeed import get_cruise_accel
 from openpilot.selfdrive.controls.lib.longcontrol import LongCtrlState
+from openpilot.selfdrive.controls.lib.smart_curves import small_model
 from openpilot.selfdrive.controls.lib.sunny_longitudinal import DynamicExperimentalControl, acc_comfort_limit, dec_coast_limit
 from openpilot.selfdrive.controls.lib.upstream_mpc.long_mpc import STOP_DISTANCE, LongitudinalPlanSource, get_T_FOLLOW
 from openpilot.selfdrive.controls.lib.upstream_planner import (
@@ -157,7 +158,7 @@ class SunnyCruisePlanner(LongitudinalPlanner):
     if not self.accept_inputs(sm, upper, near_stop):
       return
     if self.ceiling_available:
-      v_cruise, ceiling_reason = assisted_ceiling(sm, self.cruise_target * CV.KPH_TO_MS, self.map_curve, self.speed_limit)
+      v_cruise, ceiling_reason = assisted_ceiling(sm, self.cruise_target * CV.KPH_TO_MS, self.map_curve and small_model(sm), self.speed_limit)
     else:
       v_cruise, ceiling_reason = v_ego, 'cruiseUnset'
     if controls.forceDecel:
@@ -229,6 +230,10 @@ class SunnyCruisePlanner(LongitudinalPlanner):
         target, self.plan_source = self.a_cruise, LongitudinalPlanSource.cruise
     else:
       self.a_cruise = float(np.clip(cs.aEgo, ACCEL_MIN, ACCEL_MAX))
+    curve_request = self.curve_request(sm, active and not reset)
+    if curve_request is not None and curve_request[0] < target:
+      target, self.plan_source = curve_request[0], LongitudinalPlanSource.cruise
+      ceiling_reason = curve_request[1]
     self.longitudinal_mode = ('decBlended' if blended else 'decAcc') if dec_active else 'blended' if blended else 'acc'
     if not active:
       self.longitudinal_mode = ''

@@ -13,10 +13,10 @@
 
 `SunnyMapCurve`
 
-Model + following planner, next drive. Lower the target using matched route curvature and a recent position fix.
+SCC-M. While the small model on the device drives, slow down before a curve of the route or, without one, of the road on the offline map. Needs a recent position. Takes effect on the next drive.
 
 <!-- CARROT:AUTO:BEGIN SunnyMapCurve -->
-<!-- CARROT:AUTO:SOURCE facts="6489f3ef66e6938b530862b72201b3de8f6b0a1c5da683c3201b411202aaa622" semantic="23a5fd23adcec8bfb16ab0a1530d7c481e68c90d70453bb67deffb96fa48e8b5" review="needs_review" -->
+<!-- CARROT:AUTO:SOURCE facts="4d05e6f4d018f3055f382cec333198cff37dd82207ffd5d7d20e947ddaac4688" semantic="e2a365a93ba359880f1bdeaa01db0733ed3d14ed04825854166bdd024b140941" review="needs_review" -->
 <!-- CARROT:SECTION:BEGIN OVERVIEW -->
 - **Type:** Toggle
 - **Default:** `0`

@@ -1,6 +1,6 @@
 {
   "catalogCommit": "10126d3589ceeaeac3423a4bb5eed36a27a346d6",
-  "contentHash": "1d80a1f3f99451f1112a21000cef6e0bb5b2496c12cae8f7b9918e32d6ef1778",
+  "contentHash": "f4d8ddf7376ca65858feb0f116dc8acafe622e460492c00662d9c4010fb7f192",
   "generatedAt": "2026-11-12T00:00:00Z",
   "locales": [
     "ko",
@@ -60,6 +60,10 @@
     "EN-Automatic-Alpha-longitudinal-setup.md": {
       "bytes": 1349,
       "hash": "c4575667ef343e9c9293aecb39f0a9fac7938522b7f85a85bcdd2dcd9276b0d5"
+    },
+    "EN-Automatic-turn-signals-for-route-turns.md": {
+      "bytes": 1264,
+      "hash": "8eb90c1eb6fdd5cd957f7e88c522a0195e442dd6182ac9becc747778937b943f"
     },
     "EN-Automatic-turn-signals.md": {
       "bytes": 3829,
@@ -426,8 +430,8 @@
       "hash": "6efb1f9fb932a2297ff641304efa21b0a87da4d072b9d4c38410db504bb0ddfa"
     },
     "EN-Map-curve-assist.md": {
-      "bytes": 1192,
-      "hash": "97f16fe01946b5a89d3722e10485896267faffd55197f10f7d77f4f9a8e593c6"
+      "bytes": 1274,
+      "hash": "14e023090f1810f1e6d2c428041aff731107f212b5fca8c6dfcb3f1e5fce9f7c"
     },
     "EN-MaxAngleFrames(89).md": {
       "bytes": 2311,
@@ -666,8 +670,8 @@
       "hash": "c46bd05a181d3716e0cf9f2b9a2c6f8228d3ec62822c87bf88499153bd732735"
     },
     "EN-Vision-curve-assist.md": {
-      "bytes": 1260,
-      "hash": "9afca8f4bf8da103d9535762b16fca01840927a6cdff9f0b05dacfd64c6fdd79"
+      "bytes": 1270,
+      "hash": "7d242318046c6d05b370eff896a8d67a1dcde450080d44b1bf6933da73073a55"
     },
     "EN-_CustomSteerDeltaDown(0).md": {
       "bytes": 2343,
@@ -953,6 +957,10 @@
       "bytes": 2081,
       "hash": "8d09c360825eeff404bfa780b4720062c87ddd57bb1b5d1a97d8c71f5a3df09a"
     },
+    "KO-경로-회전-자동-방향지시등.md": {
+      "bytes": 1340,
+      "hash": "01709d3a498f90f964e1480ec4fb8718f02bd7f94253d37f850c3c98a876c41b"
+    },
     "KO-경로AR표시(0).md": {
       "bytes": 1660,
       "hash": "9d12e8bd4bca668865ac0f9aaba6472314ab06a141c99b1f77d61d58b4f9b00a"
@@ -1070,8 +1078,8 @@
       "hash": "19d89a45ebfe076e63dfee15f6c0ab3b8d05e8f83baf4ff4bed6748e750d691a"
     },
     "KO-비전-커브-감속.md": {
-      "bytes": 1345,
-      "hash": "1b61b800020403a433340e1766d081305640e3098dddb72a099b069ac3939454"
+      "bytes": 1337,
+      "hash": "8b7b7b20ad1ff465a694e8bd0bdc00da62fff538d04152f438449eac4102b8bd"
     },
     "KO-사운드-언어.md": {
       "bytes": 1670,
@@ -1250,8 +1258,8 @@
       "hash": "9923a3f653f9e8829fb43d0ef5d2c714468a9c89146ca6edf2f9d8241bb2fa54"
     },
     "KO-지도-커브-감속.md": {
-      "bytes": 1250,
-      "hash": "aa4baa34e0bc17ccee1c75ad815f64ce61a4a632986fc75d1241f18edc7c7b32"
+      "bytes": 1309,
+      "hash": "b90aee611ad850d817fdf1d8c80a859e1e7392ea6f2637254c79ac25d816c79d"
     },
     "KO-차로-중앙-유지.md": {
       "bytes": 1214,
@@ -1426,8 +1434,8 @@
       "hash": "cf252cd5e267e23e89b3ed9a3beb8339cca6e3f5708b9d9e9da208a15c8d423f"
     },
     "Settings-Catalog.md": {
-      "bytes": 117471,
-      "hash": "6cadd577005f2028bc7b559124b5da98abab7b228360238678ccb5275b03838e"
+      "bytes": 118192,
+      "hash": "1105aa635306faef100ffb6ca6a875d0026e953a62ca0a8153c6b8a70a443f96"
     },
     "ZH-ATC-自动转向控制.md": {
       "bytes": 2106,
@@ -1722,8 +1730,8 @@
       "hash": "3b8d8278f532e1f9cad8371e745d61304f18769848e12e0b98e3381f0098cea7"
     },
     "ZH-TW-地圖彎速輔助.md": {
-      "bytes": 1222,
-      "hash": "5363fd617470d03d5312ebd24fae38f0b6e79629c36faf0e2a58a38e983ebfc4"
+      "bytes": 1251,
+      "hash": "e6afa0bb3eb6a8d0e979c79ed656ba7251c4c0067da32bc144a501ca4440a7ec"
     },
     "ZH-TW-外部-HUD-主題(0).md": {
       "bytes": 1492,
@@ -2002,8 +2010,8 @@
       "hash": "1aed6fded8ffc64fc17bdbc367e9662388f3e9aad8526b3025e555de77b0f608"
     },
     "ZH-TW-視覺彎速輔助.md": {
-      "bytes": 1265,
-      "hash": "64ca22b15a784e03086b2c6b4a3c1c12d589c381835db4af2b5fb67b8c11716f"
+      "bytes": 1271,
+      "hash": "b19fbbcee214808c0ae4c3bdd93aedc460ab8681ccfabf4eaddfa0eb38275afb"
     },
     "ZH-TW-解除最小轉向速度限制.md": {
       "bytes": 1949,
@@ -2048,6 +2056,10 @@
     "ZH-TW-超速照相觸感反饋-(0).md": {
       "bytes": 2005,
       "hash": "5a8c2357528cc356bd321500b5e89f590b57743be19cbfe1121c763e3e4defd0"
+    },
+    "ZH-TW-路線轉彎自動方向燈.md": {
+      "bytes": 1241,
+      "hash": "063ce4cacaa7fbf8eb4de18496a2315b6d55c07de018f6244ee96d5a9e452641"
     },
     "ZH-TW-車道偏移左右修正(0).md": {
       "bytes": 1604,
@@ -2334,8 +2346,8 @@
       "hash": "ce9ba4f0ebee735d494b2a9ab65f2f0a0bee9cb556dc6a2cd61b78873969f7b7"
     },
     "ZH-地图弯速辅助.md": {
-      "bytes": 1216,
-      "hash": "ebbbf3046dc6aec20a947c31376d7ded7f05afe683b4cc59ae881b97a59a0734"
+      "bytes": 1248,
+      "hash": "fd62ccfa1f16082e1797522749cb57324e671daa682604fbd06be42e3a8fbcf2"
     },
     "ZH-声音语言.md": {
       "bytes": 1140,
@@ -2710,8 +2722,8 @@
       "hash": "c1fe4e8387bcd03cff50e716779ea941c151c673b17d9da0fd3e03646a40e84d"
     },
     "ZH-视觉弯速辅助.md": {
-      "bytes": 1265,
-      "hash": "b5e254dab40ea172be28cc1ac54cc5e957bdb81ae4ef72a033e0a757a58af508"
+      "bytes": 1268,
+      "hash": "a4539b5aba6050e28b22edb0bf0bfc2eea88f12c6ab311d713991ceb52bfd3b1"
     },
     "ZH-解除最小转向速度限制.md": {
       "bytes": 1205,
@@ -2736,6 +2748,10 @@
     "ZH-超速照相触感反馈-(0).md": {
       "bytes": 1314,
       "hash": "0659a348c92e5dae6effbd02903356d5695e44c216f0f9d8052b5e414dd7d462"
+    },
+    "ZH-路线转弯自动转向灯.md": {
+      "bytes": 1238,
+      "hash": "b90a982c3aa39f0e15a1d0b5e2ead8622fd2eeab467f877f6168168e5814f2d3"
     },
     "ZH-车道偏移左右修正(0).md": {
       "bytes": 1177,
@@ -2848,7 +2864,7 @@
   },
   "review": {
     "current": 30,
-    "needs_review": 147
+    "needs_review": 148
   },
   "schemaVersion": 1,
   "settings": {
@@ -5021,6 +5037,37 @@
       },
       "reviewStatus": "needs_review",
       "semanticHash": "a2d6709d044e3aacb335d848b72d628aafa6c2d589d192f21503a5f1ff16476d"
+    },
+    "Ev6NavSignal": {
+      "group": "VEH_CANFD",
+      "locales": {
+        "en": {
+          "anchor": "Ev6NavSignal",
+          "factsHash": "0731fc73a41853b0268390f5bc69d7792407c295863ee7f88518c612889a9600",
+          "page": "EN-Automatic-turn-signals-for-route-turns.md",
+          "reviewStatus": "needs_review"
+        },
+        "ko": {
+          "anchor": "Ev6NavSignal",
+          "factsHash": "35d8e262b27e97a4246ad384f0bcbdbf4c7c54ef31cd90799911826c7cd8fd9c",
+          "page": "KO-경로-회전-자동-방향지시등.md",
+          "reviewStatus": "needs_review"
+        },
+        "zh": {
+          "anchor": "Ev6NavSignal",
+          "factsHash": "7c5a261ff469da4ee1cf55fd28f95ae5c9ef544adf12941f8673e556c63160ec",
+          "page": "ZH-路线转弯自动转向灯.md",
+          "reviewStatus": "needs_review"
+        },
+        "zh-tw": {
+          "anchor": "Ev6NavSignal",
+          "factsHash": "2915ad4ea44ea752a9ee2f36c094d1b47256dd08d8d1b8a54b7cfe11f8005ed6",
+          "page": "ZH-TW-路線轉彎自動方向燈.md",
+          "reviewStatus": "needs_review"
+        }
+      },
+      "reviewStatus": "needs_review",
+      "semanticHash": "d7f65943276264d8dd14728fd8e7b39c8e6ed5a89afc863db11a862f42d5ae24"
     },
     "Ev6ServoLearning": {
       "group": "STEER_FEEL",
@@ -7972,31 +8019,31 @@
       "locales": {
         "en": {
           "anchor": "SunnyMapCurve",
-          "factsHash": "6489f3ef66e6938b530862b72201b3de8f6b0a1c5da683c3201b411202aaa622",
+          "factsHash": "4d05e6f4d018f3055f382cec333198cff37dd82207ffd5d7d20e947ddaac4688",
           "page": "EN-Map-curve-assist.md",
           "reviewStatus": "needs_review"
         },
         "ko": {
           "anchor": "SunnyMapCurve",
-          "factsHash": "d371cd82fba00cf1bdb4dad72ac4497ce49355f671811a0b22bce694579b9715",
+          "factsHash": "6a87b68970208d1a0ff5fa20e1179c6de7cdafe29440077d9a9a6876085d8a92",
           "page": "KO-지도-커브-감속.md",
           "reviewStatus": "needs_review"
         },
         "zh": {
           "anchor": "SunnyMapCurve",
-          "factsHash": "8d1f7cd0f9de0175bcdaef9ab2c5b770982e0e80273dcb7c4f6687390435c6f6",
+          "factsHash": "bc39ab945a7fdfdff689a26116c782bd54614fa3c464fee25e6a34d42c271dce",
           "page": "ZH-地图弯速辅助.md",
           "reviewStatus": "needs_review"
         },
         "zh-tw": {
           "anchor": "SunnyMapCurve",
-          "factsHash": "5b8c3f3dfc035a4db396242f47c71404099fefe4669ff6ded422f38267fb47dc",
+          "factsHash": "574206371867f48f4a2bf1950d49b7ee0a5fcbd45882a36361b6b0616a6c79ed",
           "page": "ZH-TW-地圖彎速輔助.md",
           "reviewStatus": "needs_review"
         }
       },
       "reviewStatus": "needs_review",
-      "semanticHash": "23a5fd23adcec8bfb16ab0a1530d7c481e68c90d70453bb67deffb96fa48e8b5"
+      "semanticHash": "e2a365a93ba359880f1bdeaa01db0733ed3d14ed04825854166bdd024b140941"
     },
     "SunnySpeedLimit": {
       "group": "DAILY_DRIVING",
@@ -8034,31 +8081,31 @@
       "locales": {
         "en": {
           "anchor": "SunnyVisionCurve",
-          "factsHash": "16dc58f2a2e431911b7ad2a306bfa73a42a797f50342d1d04702ee6d3e590070",
+          "factsHash": "46b049e069596f0698a3606282e06833ba3dd4467f15270de3ec7c38bf127ebd",
           "page": "EN-Vision-curve-assist.md",
           "reviewStatus": "needs_review"
         },
         "ko": {
           "anchor": "SunnyVisionCurve",
-          "factsHash": "7c05ab823e39062ff3cfe2d90fcc8797b3379ec8d889ecbab19e06ce3865938c",
+          "factsHash": "5f7d89080e6d3f18b0d4eade48c682332b7c130e756b8c5e7cb6d958cef4c411",
           "page": "KO-비전-커브-감속.md",
           "reviewStatus": "needs_review"
         },
         "zh": {
           "anchor": "SunnyVisionCurve",
-          "factsHash": "4ed28eb2a4ab9ac38f954a0902a6fc148f7cde34e5a3d64333b7a5593c310326",
+          "factsHash": "ce0ac584d1dbd7726b71cbb9b44198da605fa144ce18db043a5782b644c6387b",
           "page": "ZH-视觉弯速辅助.md",
           "reviewStatus": "needs_review"
         },
         "zh-tw": {
           "anchor": "SunnyVisionCurve",
-          "factsHash": "69b8a77b3668230873fa041f25f225397c2d7368f73c06055b2f7537a7607521",
+          "factsHash": "ae8d645735c827f0d8b39a8f777fc554a97d766ccaa2c1f9c83c6e1c5d405d6c",
           "page": "ZH-TW-視覺彎速輔助.md",
           "reviewStatus": "needs_review"
         }
       },
       "reviewStatus": "needs_review",
-      "semanticHash": "1425aaa6068c6344ba99fb3498891033b387160e60bb111a4084a293c7fff7e3"
+      "semanticHash": "ad6c1089daa71cb62ccd95d188a2610cc776ceb298fb8f6453afe65e6e740deb"
     },
     "TeslaAutoSpeedLimit": {
       "group": "TESLA_FEATURES",

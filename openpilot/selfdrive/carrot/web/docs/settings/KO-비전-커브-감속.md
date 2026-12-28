@@ -13,10 +13,10 @@
 
 `SunnyVisionCurve`
 
-블렌디드 모드는 모델이 예측한 커브에 맞춰 기본으로 감속합니다. 이 옵션을 켜면 ACC에서도 커브 감속을 사용할 수 있습니다. 다음 주행부터 적용됩니다.
+SCC-V. 기기 내장 소형 모델로 주행할 때 모델이 예측한 커브 전에 미리 감속합니다. 외장 GPU 모델에는 적용되지 않습니다. 다음 주행부터 적용됩니다.
 
 <!-- CARROT:AUTO:BEGIN SunnyVisionCurve -->
-<!-- CARROT:AUTO:SOURCE facts="7c05ab823e39062ff3cfe2d90fcc8797b3379ec8d889ecbab19e06ce3865938c" semantic="1425aaa6068c6344ba99fb3498891033b387160e60bb111a4084a293c7fff7e3" review="needs_review" -->
+<!-- CARROT:AUTO:SOURCE facts="5f7d89080e6d3f18b0d4eade48c682332b7c130e756b8c5e7cb6d958cef4c411" semantic="ad6c1089daa71cb62ccd95d188a2610cc776ceb298fb8f6453afe65e6e740deb" review="needs_review" -->
 <!-- CARROT:SECTION:BEGIN OVERVIEW -->
 - **종류:** 토글
 - **기본값:** `0`

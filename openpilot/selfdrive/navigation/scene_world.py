@@ -114,6 +114,7 @@ class Tile:
   def __init__(self, data, x, y):
     self.origin = np.array([x, y], dtype=float)
     self.roads, self.areas, self.buildings, self.tunnels, starts = [], [], [], [], []
+    self.ways = []  # for road_ahead: line, its box, kind, link, may be driven along and against it
     for number, wire, layer in fields(data):
       if number != 3 or wire != 2:
         continue
@@ -153,6 +154,9 @@ class Tile:
       if half and p.get('rail') is not True:
         for line in _rings(integers(geometry)):
           line = line / extent + self.origin
+          if kind != 'service':
+            self.ways.append((line, line.min(axis=0), line.max(axis=0), kind, p.get('link') is True,
+                              p.get('oneway_reverse') is not True, p.get('oneway') is not True))
           if p.get('tunnel') is True:
             self.tunnels.append((line, half, *(bool((np.abs(end - self.origin - .5) > .498).any()) for end in (line[0], line[-1]))))
             continue

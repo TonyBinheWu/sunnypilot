@@ -13,10 +13,10 @@
 
 `SunnyMapCurve`
 
-모델 + 차간거리 제어에서 다음 주행부터 적용. 유효한 위치와 경로 곡률에 따라 목표 속도를 낮춥니다.
+SCC-M. 기기 내장 소형 모델로 주행할 때 경로 또는 오프라인 지도의 커브 전에 미리 감속합니다. 유효한 위치가 필요하며 다음 주행부터 적용됩니다.
 
 <!-- CARROT:AUTO:BEGIN SunnyMapCurve -->
-<!-- CARROT:AUTO:SOURCE facts="d371cd82fba00cf1bdb4dad72ac4497ce49355f671811a0b22bce694579b9715" semantic="23a5fd23adcec8bfb16ab0a1530d7c481e68c90d70453bb67deffb96fa48e8b5" review="needs_review" -->
+<!-- CARROT:AUTO:SOURCE facts="6a87b68970208d1a0ff5fa20e1179c6de7cdafe29440077d9a9a6876085d8a92" semantic="e2a365a93ba359880f1bdeaa01db0733ed3d14ed04825854166bdd024b140941" review="needs_review" -->
 <!-- CARROT:SECTION:BEGIN OVERVIEW -->
 - **종류:** 토글
 - **기본값:** `0`
