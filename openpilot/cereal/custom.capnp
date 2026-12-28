@@ -285,7 +285,13 @@ struct CameraSpeedSign @0xb86e6369214c01c8 {
   diameter @5 :Float32; # native road-camera crop pixels
 }
 
-struct CustomReserved8 @0xf416ec09499d9d19 {
+struct ParkingRecord @0xf416ec09499d9d19 {
+  # One of the two: a JSON text with the plan or the painted spaces, or a picture.
+  info @0 :Text;
+  camera @1 :Text;  # wide or road
+  frameId @2 :UInt32;
+  timestampEof @3 :UInt64;
+  jpeg @4 :Data;
 }
 
 struct CustomReserved9 @0xa1680744031fdb2d {

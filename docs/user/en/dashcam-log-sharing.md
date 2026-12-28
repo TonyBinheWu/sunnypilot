@@ -121,3 +121,11 @@ Uploaded data may include road video, location and vehicle-state logs, device id
 
 - [Carrot Web User Guide](carrot-web.md)
 - [Understanding Settings](settings.md)
+
+## Recording the car's own parking assistant (RSPA)
+
+Open **RSPA recording** in the console or on the vehicle page of the cockpit app while the car is on. It only listens and never controls the car.
+Marked steps, small pictures of both road cameras and the vehicle and radar messages go into the rlog.
+Stay in the driver's seat with a foot on the brake, in an empty place, with driving assistance off. The buttons work only while the car stands.
+End the recording, turn the car off and download every listed rlog. The files contain your location and pictures, so do not post them publicly.
+A recording ends by itself after 30 minutes.

@@ -126,6 +126,7 @@ _services: dict[str, tuple] = {
   "customReservedRawData2": (True, 0.),
   "cameraSpeedSign": (True, 0., 1),
   "sceneDetectorFrame": (True, 0., 1),
+  "parkingRecord": (True, 0., None, QueueSize.MEDIUM),
 }
 SERVICE_LIST = {name: Service(*vals) for
                 idx, (name, vals) in enumerate(_services.items())}

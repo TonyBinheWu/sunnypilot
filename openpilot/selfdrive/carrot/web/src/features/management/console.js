@@ -309,7 +309,7 @@ export function installConsole(page, { navigate, toggleTheme }) {
       ...steeringCards(),
       card(h("a", { class: "tc-row tc-row--link", href: "/download/params_backup.json", download: "" }, h("span", {}, t("backup")), h("b", { class: "tc-chevron", "aria-hidden": "true" }))),
       card(link(t("allSettings"), t("allSettingsHelp"), "setting"), link(t("tools"), t("toolsHelp"), "tools")),
-      card(link(t("remote"), null, "/remote-screen.html"), link(t("tasks"), null, "/task-manager.html"), link(t("terminal"), null, "terminal")),
+      card(link(t("remote"), null, "/remote-screen.html"), link(t("tasks"), null, "/task-manager.html"), link(t("parkingRecord"), t("parkingRecordHelp"), "/parking-record.html"), link(t("terminal"), null, "terminal")),
     ],
   };
 

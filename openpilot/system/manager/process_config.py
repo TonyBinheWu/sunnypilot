@@ -143,6 +143,11 @@ def scene_shown(params: Params, device_type: str) -> bool:
   return bool(style["scene_style"])
 
 
+def parking_record(started: bool, params: Params, CP: car.CarParams) -> bool:
+  from openpilot.selfdrive.carrot.parking_record import wanted
+  return started and wanted()
+
+
 def ev6_servo_learning(started: bool, params: Params, CP: car.CarParams) -> bool:
   try:
     # With the car off only for a moment, to start over.
@@ -246,6 +251,7 @@ procs = [
   PythonProcess("sceneobjectd", "openpilot.selfdrive.ui.onroad.scene_objects",
                 driving_scene_objects, enabled=TICI, spawn=True),
   PythonProcess("sceneworldd", "openpilot.selfdrive.navigation.sceneworldd", scene_world, enabled=TICI),
+  PythonProcess("parkingrecordd", "openpilot.selfdrive.carrot.parking_record", parking_record, enabled=TICI),
   PythonProcess("mapsd", "openpilot.selfdrive.navigation.mapsd", only_onroad),
   PythonProcess("pandad", "openpilot.selfdrive.pandad.pandad", always_run),
   PythonProcess("paramsd", "openpilot.selfdrive.locationd.paramsd", only_onroad),

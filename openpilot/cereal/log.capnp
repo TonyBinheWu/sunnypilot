@@ -2827,7 +2827,7 @@ struct Event {
     drivingSceneObjects @112 :Custom.DrivingSceneObjects;
     sceneDetectorFrame @113 :Custom.SceneDetectorFrame;
     cameraSpeedSign @114 :Custom.CameraSpeedSign;
-    customReserved8 @115 :Custom.CustomReserved8;
+    parkingRecord @115 :Custom.ParkingRecord;
     customReserved9 @116 :Custom.CustomReserved9;
     customReserved10 @136 :Custom.CustomReserved10;
     customReserved11 @137 :Custom.CustomReserved11;

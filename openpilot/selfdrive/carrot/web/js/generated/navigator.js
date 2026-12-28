@@ -174,6 +174,8 @@ GPS 訊號中斷|No GPS signal|GPS 信号中断|GPS 신호 없음
 舊版座艙|Earlier cockpit|旧版座舱|이전 콕핏
 Live View、車燈環視與駐車模型|Live View, lamps and the parked car|Live View、车灯环视与驻车模型|Live View, 등화와 주차 모델
 開啟|Open|打开|열기
+RSPA 錄製|RSPA recording|RSPA 录制|RSPA 녹화
+把原廠停車輔助的動作錄進 rlog|Record the car's own parking assistant in the rlog|把原厂停车辅助的动作录进 rlog|순정 주차 보조 동작을 rlog에 기록
 關閉車機|Turn off the device|关闭车机|장치 끄기
 停妥並排入 P 檔後可用|Available in P|停稳并挂入 P 挡后可用|P단 정차 시 사용할 수 있습니다
 關機|Turn off|关机|끄기

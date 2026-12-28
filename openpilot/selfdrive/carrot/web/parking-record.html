@@ -1,0 +1,10 @@
+<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>RSPA 錄製 · Carrot</title><link rel="stylesheet" href="/device-tools.css?v=3"><script src="/js/shared/device_tool_theme.js"></script><script type="module" src="/js/shared/raylib_surfaces.mjs"></script>
+<link rel="stylesheet" href="/css/management.css"><link rel="stylesheet" href="/css/console.css"><link rel="stylesheet" href="/css/documents.css">
+<style>.step{padding:16px 0;border-top:1px solid var(--dt-line)}.step h3{margin:0 0 4px;font-size:20px}.step p{margin:0 0 12px}.keys{display:flex;flex-wrap:wrap;gap:10px}.keys button,#main{min-height:52px;padding:0 20px;font-size:18px}.step[data-result=done] h3::after{content:"　已完成";color:var(--dt-accent)}.step[data-result=unavailable] h3::after{content:"　無法使用";color:var(--dt-muted)}.step[data-result=aborted] h3::after{content:"　已取消";color:var(--dt-muted)}.step[data-result=running] h3::after{content:"　錄製中";color:var(--dt-accent)}button:disabled{opacity:.45}#files a{display:block;padding:12px 0}</style></head>
+<body><main><nav><a href="/#tools" id="back">裝置工具</a></nav><header><h1>RSPA 錄製</h1></header>
+<p>錄下原廠停車輔助的動作。步驟標記、前方兩顆鏡頭的縮圖、雷達和車輛訊號都會寫進 rlog。這裡只記錄，不會控制車子。</p>
+<section><h2>開始之前</h2><p>找空曠、沒有人的地方。人坐在駕駛座，腳放在煞車上，不要啟用輔助駕駛，也不要使用車機的方向燈按鈕。紀錄含有位置和影像，請不要公開張貼。</p>
+<p id="status" role="status">讀取車機中…</p><button id="main" class="primary" disabled>開始錄製</button></section>
+<section id="steps" hidden><h2>照順序做，做不到的可以跳過</h2><p>每一步都在車子停住時按，車子移動時按鈕不能按。</p><div id="list"></div></section>
+<section id="files" hidden><h2>要傳的 rlog</h2><p id="filesNote"></p><div id="links"></div></section>
+</main><script type="module" src="/parking-record.js"></script></body></html>

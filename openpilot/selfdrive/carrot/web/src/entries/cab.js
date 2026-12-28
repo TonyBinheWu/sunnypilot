@@ -356,6 +356,7 @@ for(const b of document.querySelectorAll('#streamQuality button'))b.onclick=asyn
   }catch{write($('streamNote'),'車機沒有確認，請重試');}
 };
 $('classic').onclick=()=>{location.href='/cockpit?classic=1';};
+$('parkingRecord').onclick=()=>{location.href='/parking-record.html';};
 function openAllSettings(){
   if(allFrame)return;
   allFrame=document.createElement('iframe');allFrame.title='全部設定';allFrame.src='/?cockpit_embed=1';

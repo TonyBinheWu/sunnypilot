@@ -258,6 +258,8 @@ const TEXT = {
   toolsHelp: ["語言、藍牙、校正、版本管理與還原", "语言、蓝牙、校准、版本管理与还原", "Language, Bluetooth, calibration, versions and restore", "언어, 블루투스, 보정, 버전 관리, 복원"],
   remote: ["遠端螢幕", "远程屏幕", "Remote screen", "원격 화면"],
   tasks: ["工作管理員", "任务管理器", "Task manager", "작업 관리자"],
+  parkingRecord: ["RSPA 錄製", "RSPA 录制", "RSPA recording", "RSPA 녹화"],
+  parkingRecordHelp: ["把原廠停車輔助的動作錄進 rlog", "把原厂停车辅助的动作录进 rlog", "Record the car's own parking assistant in the rlog", "순정 주차 보조 동작을 rlog에 기록"],
   terminal: ["終端機", "终端", "Terminal", "터미널"],
 };
 
