@@ -364,3 +364,41 @@ def test_classic_can_jerk_limits_are_unchanged():
 
   assert controller.jerk_u == pytest.approx(0.5)
   assert controller.jerk_l == pytest.approx(1.0)
+
+
+def ramp(requests, *, planned_jerk=-0.1, state=LongCtrlState.pid, aware=True):
+  """aReqValue for one request per frame of 10 ms, sent every second frame."""
+  controller, value, values = build_jerk_controller(), 0.0, []
+  cp = SimpleNamespace(flags=HyundaiFlags.CANFD | HyundaiFlags.CAMERA_SCC)
+  cs = SimpleNamespace(out=SimpleNamespace(aEgo=0.0, brakePressed=False, gasPressed=False))
+  for i, accel in enumerate(requests):
+    controller.make_jerk(cp, cs, accel, SimpleNamespace(longControlState=state, jerk=planned_jerk), None, value_last=value if aware else None)
+    if i % 2 == 0:
+      value = apply_accel_jerk_limit(accel, value, controller.jerk_u, controller.jerk_l)
+    values.append(value)
+  return values
+
+
+# aReqRaw every 0.1 s behind a truck that stops hard from 42 km/h, EV6 route 1f1 segment 27
+EMERGENCY = [-.21, -.3, -.52, -.8, -1.21, -1.43, -1.93, -2.32, -2.67, -2.81, -3.17, -3.34, -3.48, -3.59, -3.71, -3.81, -3.88, -3.93, -3.97, -4.]
+
+
+def test_canfd_emergency_braking_is_not_held_back():
+  requests = [accel for accel in EMERGENCY for _ in range(10)]
+  before, now = ramp(requests, aware=False), ramp(requests)
+  assert before[130] > -1.6            # as recorded: -1.45 while -3.5 was requested
+  assert now[130] < -2.6 and now[160] < -3.6
+  assert all(value >= accel - 1e-6 for value, accel in zip(now, requests, strict=True))  # never harder than requested
+  assert max(a - b for a, b in zip(now, now[1:], strict=False)) <= 3.7 * .02 + 1e-6
+
+
+def test_canfd_comfort_braking_and_release_are_unchanged():
+  gentle = [-1.2 * min(1., i / 100) for i in range(300)]
+  assert ramp(gentle) == ramp(gentle, aware=False)
+  release = [-3.] * 200 + [-3. + .02 * i for i in range(120)]
+  assert ramp(release, planned_jerk=.5)[200:] == pytest.approx([max(r, -3.) for r in ramp(release, planned_jerk=.5)[200:]])
+  controller = build_jerk_controller()
+  cp = SimpleNamespace(flags=HyundaiFlags.CANFD)
+  cs = SimpleNamespace(out=SimpleNamespace(aEgo=-3., brakePressed=False, gasPressed=False))
+  controller.make_jerk(cp, cs, -2., SimpleNamespace(longControlState=LongCtrlState.pid, jerk=.5), None, value_last=-3.)
+  assert controller.jerk_l == pytest.approx(1.)

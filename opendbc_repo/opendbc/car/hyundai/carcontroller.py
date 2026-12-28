@@ -60,6 +60,10 @@ CANFD_JERK_RELEASE_THRESHOLD = 0.1
 # toward this stock-like feedforward only after measured under-deceleration.
 CANFD_JERK_LOWER_ACCEL_BP = [0.0, 0.8, 1.2, 1.5, 2.0, 2.5, 3.2]
 CANFD_JERK_LOWER_LIMIT_V = [1.2, 1.2, 1.2, 1.7, 3.0, 3.3, 3.7]
+# A firm request must not wait for that proof. The planner reports how fast its own plan changes, which stays near zero while
+# every new plan starts at a harder deceleration: behind an emergency stop aReqValue then crept to -4 m/s^2 at 1 m/s^3, about
+# 0.7 s after the factory SCC in the same second. The factory raises its limit with the request, as in the table above.
+CANFD_FIRM_BRAKING = -1.5
 
 vibrate_intervals = [
   (0.0, 0.5),
@@ -792,7 +796,7 @@ class CarController(CarControllerBase):
         if not CC.latActive:
           changing = 0
         assist = self.lane_change_lamp.update(CS, CC, now_nanos)
-        self.hyundai_jerk.make_jerk(self.CP, CS, accel, actuators, hud_control)
+        self.hyundai_jerk.make_jerk(self.CP, CS, accel, actuators, hud_control, value_last=self.accel_value_last)
         self.hyundai_jerk.check_carrot_cruise(CC, CS, hud_control, stopping, accel, actuators.aTarget)
 
         if True: #not camera_scc:
@@ -1129,7 +1133,8 @@ class HyundaiJerk:
     if self.carrot_cruise == 0:
       self.carrot_cruise_accel = CS.out.aEgo
 
-  def make_jerk(self, CP, CS, accel, actuators, hud_control):
+  def make_jerk(self, CP, CS, accel, actuators, hud_control, value_last=None):
+    """value_last: aReqValue of the last frame."""
     canfd = bool(CP.flags & HyundaiFlags.CANFD)
     jerk_u_min = CANFD_JERK_UPPER_MIN if canfd else self.jerk_u_min
     if actuators.longControlState == LongCtrlState.stopping:
@@ -1174,6 +1179,9 @@ class HyundaiJerk:
           filtered_tracking_error = self.jerk_error_filter.set_all(0.0)
 
         self.jerk_u, self.jerk_l = calculate_canfd_jerk_limits(accel, self.jerk, filtered_tracking_error)
+        if (value_last is not None and actuators.longControlState == LongCtrlState.pid and accel <= CANFD_FIRM_BRAKING
+            and accel < value_last + 0.05):  # not while the request is released
+          self.jerk_l = max(self.jerk_l, float(np.interp(-accel, CANFD_JERK_LOWER_ACCEL_BP, CANFD_JERK_LOWER_LIMIT_V)))
         self.cb_upper = self.cb_lower = 0.0
       else:
         self.jerk_u = min(max(self.jerk_u_min, self.jerk * 2.0), jerk_max_u)
