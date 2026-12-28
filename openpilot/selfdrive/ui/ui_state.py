@@ -264,6 +264,7 @@ class UIState:
     self.driving_scene_view = view if view in (0, 1, 2, 3) else -1
     self.device_scene_eco = self.params.get_bool("DeviceSceneEco")
     self.device_scene_dim = self.params.get_bool("DeviceSceneDim")
+    self.device_scene_light = self.params.get("DeviceSceneLight", return_default=True) or 0
     self.show_model_view = self.params.get_int("ShowModelView")
     self.rainbow_path = self.params.get_bool("RainbowMode")
     self.share_data = self.params.get_bool("ShareData")

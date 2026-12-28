@@ -28,11 +28,14 @@ class TogglesLayoutMici(NavScroller):
 
     self._scene_view = BigMultiToggle(tr("Driving view"), [tr("3D scene"), tr("Camera"), tr("3D model"), tr("Real 3D")],
                                      select_callback=lambda value: ui_state.params.put("DrivingSceneView", self._scene_view._options.index(value)))
+    self._scene_light = BigMultiToggle(tr("Day and night colors"), [tr("Automatic"), tr("Day"), tr("Night")],
+                                      select_callback=lambda value: ui_state.params.put("DeviceSceneLight", self._scene_light._options.index(value)))
     lane_center = BigParamControl(tr("Lane centering"), "SunnyLaneCenter")
     lane_turn = BigParamControl(tr("Low-speed signaled turns"), "SunnyLaneTurn")
     self._scroller.add_widgets([
       lane_center, lane_turn,
       self._scene_view,
+      self._scene_light,
       self._personality_toggle,
       self._experimental_btn,
       is_metric_toggle,
@@ -95,6 +98,7 @@ class TogglesLayoutMici(NavScroller):
   def _update_toggles(self):
     ui_state.update_params()
     self._scene_view.set_value(self._scene_view._options[max(0, ui_state.driving_scene_view)])
+    self._scene_light.set_value(self._scene_light._options[ui_state.device_scene_light if ui_state.device_scene_light in (1, 2) else 0])
 
     # CP gating for experimental mode
     if ui_state.CP is not None:

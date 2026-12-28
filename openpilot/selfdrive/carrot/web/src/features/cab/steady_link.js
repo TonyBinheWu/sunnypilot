@@ -5,7 +5,8 @@ const STEADY=3000,KNOWN=600000,HELD=10000; // ms
 export function createDayNight(){
   let light=null,shown=null,chosen=null,told=false,since=null;
   return (at,{choice,light:said,hour})=>{
-    if(said)light={night:said.night===true,at};
+    // The light outside, not the colours the driver chose for the device
+    if(said)light={night:(said.ambient??said.night)===true,at};
     const known=light!==null&&at-light.at<KNOWN;
     const want=choice==='dark'||choice==='device'&&(known?light.night:hour<6||hour>=18);
     // At once: the driver's choice, the first answer of the device, and the dark of a tunnel

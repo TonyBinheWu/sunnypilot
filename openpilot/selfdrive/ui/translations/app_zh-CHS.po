@@ -2318,3 +2318,18 @@ msgstr "现在可以保存这辆车，应用另一辆车需要熄火"
 
 msgid "Shift to P and disengage first"
 msgstr "请先挂入 P 挡并解除辅助驾驶"
+
+msgid "Day and night colors"
+msgstr "日夜配色"
+
+msgid "Automatic"
+msgstr "自动"
+
+msgid "Day"
+msgstr "白天"
+
+msgid "Night"
+msgstr "夜晚"
+
+msgid "Colors of the 3D scene. Automatic follows the light the camera sees outside."
+msgstr "3D 画面的配色。自动会按镜头看到的环境亮度切换。"

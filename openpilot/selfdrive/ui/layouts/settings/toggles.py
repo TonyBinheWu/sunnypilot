@@ -117,6 +117,12 @@ class TogglesLayout(Widget):
       buttons=[lambda: tr("3D scene"), lambda: tr("Camera"), lambda: tr("3D model"), lambda: tr("Real 3D")], button_width=190,
       callback=lambda i: self._params.put("DrivingSceneView", i), selected_index=max(0, ui_state.driving_scene_view),
     )
+    self._scene_light = multiple_button_item(
+      lambda: tr("Day and night colors"), lambda: tr("Colors of the 3D scene. Automatic follows the light the camera sees outside."),
+      buttons=[lambda: tr("Automatic"), lambda: tr("Day"), lambda: tr("Night")], button_width=190,
+      callback=lambda i: self._params.put("DeviceSceneLight", i),
+      selected_index=ui_state.device_scene_light if ui_state.device_scene_light in (1, 2) else 0,
+    )
     self._toggles = {}
     self._locked_toggles = set()
     for param, (title, desc, icon, needs_restart) in self._toggle_defs.items():
@@ -151,7 +157,7 @@ class TogglesLayout(Widget):
         self._toggles["LongitudinalPersonality"] = self._long_personality_setting
 
     self._update_experimental_mode_icon()
-    self._scroller = Scroller([self._scene_view, *self._toggles.values()], line_separator=True, spacing=0)
+    self._scroller = Scroller([self._scene_view, self._scene_light, *self._toggles.values()], line_separator=True, spacing=0)
 
     ui_state.add_engaged_transition_callback(self._update_toggles)
 
@@ -170,6 +176,7 @@ class TogglesLayout(Widget):
   def _update_toggles(self):
     ui_state.update_params()
     self._scene_view.action_item.set_selected_button(max(0, ui_state.driving_scene_view))
+    self._scene_light.action_item.set_selected_button(ui_state.device_scene_light if ui_state.device_scene_light in (1, 2) else 0)
 
     e2e_description = tr(
       "<h4>Autospeed</h4><br>" +

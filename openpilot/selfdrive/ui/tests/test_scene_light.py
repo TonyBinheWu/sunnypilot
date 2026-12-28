@@ -86,13 +86,30 @@ def test_the_cockpit_app_follows_what_the_device_shows(tmp_path):
   path, scene = tmp_path / 'light.json', Drive(NIGHT, on_map=False).run(1.)
   assert read_light(5., path) is None
   scene.share(5., path)
-  assert read_light(5.5, path) == {'night': True, 'tunnel': False}
+  assert read_light(5.5, path) == {'night': True, 'tunnel': False, 'ambient': True}
   assert read_light(9., path) is None  # the device shows something else now
   scene.inside = True
   scene.share(5.6, path)               # a change does not wait
-  assert read_light(5.7, path) == {'night': True, 'tunnel': True}
+  assert read_light(5.7, path) == {'night': True, 'tunnel': True, 'ambient': True}
   path.write_text('[')
   assert read_light(5.7, path) is None
+
+
+def test_the_driver_chooses_the_colours_and_the_app_still_knows_the_light(tmp_path):
+  from openpilot.selfdrive.ui.onroad.scene_light import read_light
+  path, scene, now = tmp_path / 'light.json', SceneLight(), 0.
+  def run(light, choice, seconds=6.):
+    nonlocal now
+    for _ in range(round(seconds * 20)):
+      now += .05
+      scene.update(1, now, light, 10., choice=choice)
+    scene.share(now, path)
+    return scene.night, read_light(now, path)['ambient']
+  assert run(DAY, scene.ALWAYS_NIGHT, .05) == (True, False)
+  assert run(DAY, scene.ALWAYS_NIGHT) == (True, False)
+  assert run(NIGHT, scene.ALWAYS_DAY) == (False, True)
+  assert run(NIGHT, scene.AUTO) == (True, True)
+  assert run(DAY, scene.AUTO) == (False, False)
 
 
 def camera(points):

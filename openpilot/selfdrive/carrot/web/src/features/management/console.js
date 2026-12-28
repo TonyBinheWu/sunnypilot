@@ -260,9 +260,11 @@ export function installConsole(page, { navigate, toggleTheme }) {
         device: () => state.values?.DeviceType,
         labels: { title: t("gpuIconOnly"), wheel: t("wheelIcon"), both: t("bothIcons"), together: t("iconsTogether"), apart: t("iconsApart"), smaller: t("less"), larger: t("more"), reset: t("reset"), saved: t("gpuIconSaved"), failed: t("saveFailed"), note: t("gpuIconHelp") },
       });
+      const light = { 0: 0, 1: 1, 2: 2 }[state.values.DeviceSceneLight];
       const flowing = { 1: true, true: true, 0: false, false: false }[state.values.RainbowMode];
       return [card(h("h3", {}, t("gpuIcon")), control.element),
-        flowing === undefined ? null : card(h("h3", {}, t("rainbowPath")), segments(t("rainbowPath"), [[true, t("on")], [false, t("off")]], flowing, value => void saveRainbow(value), state.busy), note(t("rainbowPathHelp")))];
+        flowing === undefined ? null : card(h("h3", {}, t("rainbowPath")), segments(t("rainbowPath"), [[true, t("on")], [false, t("off")]], flowing, value => void saveRainbow(value), state.busy), note(t("rainbowPathHelp"))),
+        light === undefined ? null : card(h("h3", {}, t("dayNight")), segments(t("dayNight"), [[0, t("dayNightAuto")], [1, t("dayNightDay")], [2, t("dayNightNight")]], light, value => void saveLight(value), state.busy), note(t("dayNightHelp")))];
     },
     software() {
       const update = updateState(state.git);
@@ -420,6 +422,11 @@ export function installConsole(page, { navigate, toggleTheme }) {
     catch { toast(t("saveFailed"), "error"); }
     await loadVehicle();
   });
+  const saveLight = value => guarded(async () => {
+    try { await request("/api/param_set", { body: { name: "DeviceSceneLight", value } }); toast(t("saved"), "success"); }
+    catch { toast(t("saveFailed"), "error"); }
+    await loadVehicle();
+  });
   const saveAssist = (name, value) => guarded(async () => {
     try { await request("/api/param_set", { body: { name, value } }); state.turnDraft = null; toast(t("assistSaved"), "success"); }
     catch { toast(t("saveFailed"), "error"); }
@@ -553,7 +560,7 @@ export function installConsole(page, { navigate, toggleTheme }) {
   async function loadVehicle() {
     const version = generation, signal = controller?.signal;
     const [vehicle, profiles, params] = await Promise.all([quiet("/api/vehicle/summary", signal), quiet("/api/vehicle/settings", signal),
-      quiet("/api/params_bulk?names=CarName,CarSelected3,GitBranch,GitCommit,GitCommitDate,Version,DeviceType,MaxTimeOffroadMin,LanguageSetting,RoadEdgeLaneChange,SunnyLaneTurn,SunnyLaneTurnKph,RainbowMode", signal)]);
+      quiet("/api/params_bulk?names=CarName,CarSelected3,GitBranch,GitCommit,GitCommitDate,Version,DeviceType,MaxTimeOffroadMin,LanguageSetting,RoadEdgeLaneChange,SunnyLaneTurn,SunnyLaneTurnKph,RainbowMode,DeviceSceneLight", signal)]);
     if (version !== generation) return;
     state.vehicle = vehicle;
     state.profiles = profiles;
@@ -643,7 +650,7 @@ export function installConsole(page, { navigate, toggleTheme }) {
     if (!section) return;
     title.textContent = t(section);
     const inputs = { car: [v, state.values, state.profiles], model: [v?.offroad, state.values.RoadEdgeLaneChange, state.values.SunnyLaneTurn, state.values.SunnyLaneTurnKph, state.library?.selector && { ...state.library.selector, runtime: null }, state.models?.length, state.library === null],
-      maps: [state.maps, state.navigation, state.country, window.getWebSettingByKey?.("vision_osm_world")], screen: [state.values?.DeviceType, state.values?.RainbowMode], software: [v, state.values, state.git, state.updating], diagnostics: [state.info, state.resources, state.checks], advanced: [v?.offroad, v?.brand, state.steering, state.draft, state.bandDraft, state.bandRow] }[section];
+      maps: [state.maps, state.navigation, state.country, window.getWebSettingByKey?.("vision_osm_world")], screen: [state.values?.DeviceType, state.values?.RainbowMode, state.values?.DeviceSceneLight], software: [v, state.values, state.git, state.updating], diagnostics: [state.info, state.resources, state.checks], advanced: [v?.offroad, v?.brand, state.steering, state.draft, state.bandDraft, state.bandRow] }[section];
     if (!changed("pane", [section, state.busy, document.documentElement.lang, window.LANG, inputs]) && !force) return;
     // Polling must not take the focus, search text or scroll position away.
     const focus = body.contains(document.activeElement) ? [...body.querySelectorAll("button,a,input,select,summary")].indexOf(document.activeElement) : -1;

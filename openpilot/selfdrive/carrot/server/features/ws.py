@@ -115,7 +115,7 @@ def _scene_light(state, sm, now):
     return None
   light = state.setdefault('scene_light', SceneLight())
   light.update(1, now, max(100. - sm['wideRoadCameraState'].exposureValPercent, 0.), 0.)
-  return {'night': light.night, 'tunnel': False}
+  return {'night': light.night, 'tunnel': False, 'ambient': light.night}
 
 
 def _scene_status(state):
@@ -129,6 +129,7 @@ def _scene_status(state):
   from openpilot.selfdrive.ui.onroad.scene_radar_classes import RadarClasses
   from openpilot.selfdrive.ui.scc_lead_monitor import SccLeadMonitor
   from openpilot.selfdrive.ui.side_handover import SideHandover, gather
+  from openpilot.selfdrive.ui.signal_hold import SignalHold
   from openpilot.selfdrive.ui.vehicle_headings import Headings, radar_targets
 
   if 'scene_sm' not in state:
@@ -148,6 +149,14 @@ def _scene_status(state):
   rows, display['sceneTtlMs'], display['signalHeads'], display['signalTtlMs'], stamp, lenses = cockpit_classifications(
     now, with_stamp=True, with_lenses=True)
   display['signalHint'], display['signalHintTtlMs'] = signal_hint(sm, now)
+  # The same memory as on the device: one picture without the light does not switch it off.
+  car = sm['carState'] if fresh(sm, 'carState', .5, now) and sm['carState'].canValid and not sm['carState'].canTimeout else None
+  planner = 0
+  if fresh(sm, 'longitudinalPlan', .5, now) and not sm['longitudinalPlan'].signalDetectionSuspended:
+    planner = sm['longitudinalPlan'].trafficState
+  display['signalHeads'], display['signalHint'], display['signalLamp'] = state.setdefault('signal_hold', SignalHold()).update(
+    now, tuple(display['signalHeads']), display['signalHint'], planner, *((car.vEgo, turn_rate(car.vEgo, car.steeringAngleDeg)) if car else ()))
+  display['signalTtlMs'] = display['signalHintTtlMs'] = 700
   if 'radar_classes' not in state:
     state['radar_classes'] = RadarClasses()
   display['sceneObjects'], display['radarSceneObjects'] = state['radar_classes'].resolve(sm, rows, stamp, now)
@@ -159,7 +168,6 @@ def _scene_status(state):
   display['rainbow'] = state['rainbow'] and fresh(sm, 'carControl', .5, now) and sm['carControl'].latActive
   display['corners'] = display['headings'] = ()
   display['parkingSectors'] = ()
-  car = sm['carState'] if fresh(sm, 'carState', .5, now) and sm['carState'].canValid and not sm['carState'].canTimeout else None
   radar = sm['radarState'] if fresh(sm, 'radarState', .5, now) else None
   standing = state.setdefault('radar_vehicles', RadarVehicles()).standing(radar, car, now)
   display['standingRadar'] = sorted(standing)

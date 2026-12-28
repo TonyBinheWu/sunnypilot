@@ -22,6 +22,7 @@ from openpilot.selfdrive.ui.onroad.scene_rainbow import RainbowRoad, rainbow_roa
 from openpilot.selfdrive.ui.onroad.scene_spacing import place
 from openpilot.selfdrive.ui.onroad.scene_road_paint import WHITE, YELLOW, LaneChangeMarkings, changing_lanes, current_paint, lane_change_paint, read_paint
 from openpilot.selfdrive.ui.onroad.scene_signals import SignalDirection
+from openpilot.selfdrive.ui.signal_hold import SignalHold, main_color
 from openpilot.selfdrive.ui.onroad.scene_light import SceneLight
 from openpilot.selfdrive.ui.onroad.scene_tunnel import TunnelView, mix
 from openpilot.selfdrive.ui.onroad.scene_world import WorldView
@@ -438,8 +439,10 @@ class RealityScene:
     self.objects = self.junction = self.unplaced = self.cells = ()
     self.surface_points = self.surface_bands = ()
     self.surface_expiry = 0.
-    self.signals = ()
-    self.signal_hint = None
+    self.signals = self.signal_rows = ()
+    self.signal_hint = self.new_hint = None
+    self.signal_hold = SignalHold()
+    self.signal_seen = None  # what the camera recognizes right now
     self.hint_until = 0.
     self.next_objects = 0.
     self.corners = ()
@@ -506,6 +509,21 @@ class RealityScene:
     """Light instruments, also over the camera's picture."""
     return self.real_shown or self.light.night
 
+  def update_signals(self, sm, state, now, car_ok):
+    """A recognized traffic light stays while single pictures miss it."""
+    rows, hint = self.signal_rows, self.new_hint if now < self.hint_until else None
+    if rows and not (car_ok and sm["carState"].standstill and abs(sm["carState"].vEgo) < .1):
+      driving = car_ok and sm["carState"].gearShifter == 'drive'
+      rows = tuple(row for row in rows if not isinstance(row, SignalDirection) or
+                   row.reference == 'hud' or (driving and row.reference == 'bearing'))
+    planner, speed, turn = 0, 0., 0.
+    if fresh(state, "longitudinalPlan", .5, now) and not getattr(sm["longitudinalPlan"], 'signalDetectionSuspended', False):
+      planner = int(getattr(sm["longitudinalPlan"], 'trafficState', 0))
+    if car_ok:
+      speed, turn = sm["carState"].vEgo, turn_rate(sm["carState"].vEgo, sm["carState"].steeringAngleDeg)
+    self.signal_seen = main_color(rows) or ('unknown' if hint else None)
+    self.signals, self.signal_hint, _ = self.signal_hold.update(now, rows, hint, planner, speed, turn)
+
   @guarded
   def draw(self, rect, state, model_only=False):
     now = time.monotonic()
@@ -557,7 +575,7 @@ class RealityScene:
       surface = read_surface(now)
       self.objects, self.junction, self.unplaced, self.signals, self.scene_exposure, self.lenses = read_scene(
         now, include_signals=True, with_stamp=True, with_lenses=True, surface=surface)
-      self.signal_hint, ttl = signal_hint(sm, now, state.started_frame)
+      self.signal_rows, (self.new_hint, ttl) = self.signals, signal_hint(sm, now, state.started_frame)
       self.sign_packet = read_stop_signs(now)
       self.hint_until = now + ttl/1000
       surface = surface.display(now)
@@ -569,14 +587,7 @@ class RealityScene:
           self.cells = ()
       self.paint_packet = read_paint() if close_view and model_ok else (0, ())
       self.next_objects = now + .1
-    if now >= self.hint_until:
-      self.signal_hint = None
-    if self.signals:
-      stopped = car_ok and sm["carState"].standstill and abs(sm["carState"].vEgo) < .1
-      if not stopped:
-        driving = car_ok and sm["carState"].gearShifter == 'drive'
-        self.signals = tuple(row for row in self.signals if not isinstance(row, SignalDirection) or
-                             row.reference == 'hud' or (driving and row.reference == 'bearing'))
+    self.update_signals(sm, state, now, car_ok)
     self.paint = current_paint(self.paint_packet, sm["modelV2"].timestampEof) if close_view and model_ok else ()
     self.update_appearance(now)
     if not model_only and self.vehicle_texture is None:
@@ -630,7 +641,8 @@ class RealityScene:
       self.geometry_guard, self.last_geometry = guard, now
     eco = getattr(state, "device_scene_eco", False)
     self.light.update(state.started_frame, now, getattr(state, "light_sensor", -1), sm["carState"].vEgo if car_ok else 0.,
-                      self.world.tunnel if self.show_world and not model_only else None, self.world.located)
+                      self.world.tunnel if self.show_world and not model_only else None, self.world.located,
+                      getattr(state, 'device_scene_light', 0))
     if not model_only:
       self.light.share(now)
     night = self.light.night
@@ -1222,6 +1234,7 @@ def draw_scene_instruments(rect, state, hud, *, pane=None, scene=None, **shown):
   if scene is not None:
     shown.setdefault('night', scene.night)
     shown.setdefault('lead', lead_distance(state, now))
+    shown['seen'] = shown.get('seen') or scene.signal_seen
     shown.update(rear=scene.far_rear, credit=bool(scene.world.runs and not scene.real_shown))
   s = scene_hud.scale(rect)
   lane = hud.draw(rect, state, data, pane=pane, **shown)

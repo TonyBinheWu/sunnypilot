@@ -227,8 +227,8 @@ function openTab(next){
 for(const b of document.querySelectorAll('#settingsTabs button'))b.onclick=()=>openTab(b.dataset.tab);
 async function loadDevice(){
   try{
-    const [params,web]=await Promise.all([json('/api/params_bulk?names=DrivingSceneView,DeviceType'),json('/api/web_settings')]);
-    webSettings=web.settings||{};showView(Number(params.values.DrivingSceneView));
+    const [params,web]=await Promise.all([json('/api/params_bulk?names=DrivingSceneView,DeviceSceneLight,DeviceType'),json('/api/web_settings')]);
+    webSettings=web.settings||{};showView(Number(params.values.DrivingSceneView));showLight(Number(params.values.DeviceSceneLight));
     link.device=params.values.DeviceType;
     if(!gpuIcon){
       gpuIcon=createGpuIconControl(document,{labels:{title:'GPU 圖示',wheel:'方向盤圖示',both:'GPU 與方向盤圖示',together:'一起縮放',apart:'分開縮放',smaller:'縮小',larger:'放大',reset:'恢復 100%',saved:'車機已套用',failed:'車機未回應，請重試',note:'拖動時車機上的圖示會跟著變'},
@@ -246,6 +246,16 @@ for(const b of document.querySelectorAll('#deviceView button'))b.onclick=async()
     if(saved!==value)throw Error();
     showView(saved);write($('deviceStatus'),'已設定，車機幾秒內更新');
   }catch{write($('deviceStatus'),'車機沒有確認，請重試');}
+};
+function showLight(value){for(const b of document.querySelectorAll('#deviceLight button'))b.setAttribute('aria-pressed',String(Number(b.dataset.light)===value));}
+for(const b of document.querySelectorAll('#deviceLight button'))b.onclick=async()=>{
+  const value=Number(b.dataset.light);write($('lightStatus'),'正在切換…');
+  try{
+    await post('/api/param_set',{name:'DeviceSceneLight',value,source:'cockpit'});
+    const saved=Number((await json('/api/params_bulk?names=DeviceSceneLight')).values.DeviceSceneLight);
+    if(saved!==value)throw Error();
+    showLight(saved);write($('lightStatus'),'已設定，車機幾秒內更新');
+  }catch{write($('lightStatus'),'車機沒有確認，請重試');}
 };
 const groups=[];
 function choice(id,key,changed){
@@ -426,6 +436,7 @@ $('zoomIn').onclick=()=>map.zoomBy(1.35);$('zoomOut').onclick=()=>map.zoomBy(1/1
 
 // ---- ten times a second: numbers and texts
 let iconShown='';
+const LAMP_NAMES={red:'紅燈',yellow:'黃燈',green:'綠燈'};
 function icon(kind){if(kind===iconShown)return;iconShown=kind;$('turnIcon').innerHTML=`<path d="${ICONS[kind]||ICONS.straight}"/>`;}
 function slow(at){
   const t=telemetry(state),speeds=compactInstruments(state,at),car=state.get('carState');
@@ -434,7 +445,7 @@ function slow(at){
   const light=intent?.light,shade=dayNight(at,{choice:prefs.get('appearance'),light,hour:new Date().getHours()}),status=link.status(at);
   night=shade.night;
   if(body.classList.contains('night')!==night){body.classList.toggle('night',night);navigator2()?.setNight(night);try{allFrame?.contentDocument?.documentElement.classList.toggle('cockpit-night',night);}catch{}}
-  write($('lightSource'),shade.known?'跟隨車機的環境亮度':'車機未提供亮度，暫依時間切換');
+  write($('lightSource'),prefs.get('appearance')!=='device'?'固定配色':shade.known?'依車外亮度自動切換':'車機未提供亮度，暫依時間切換');
   const kph=intent?.speedKph??speeds.speedKph,km=metric(),speed=speedIn(kph,km),set=speedIn(intent?.cruiseKph??speeds.cruiseKph,km),limit=speedIn(intent?.limitKph??t.limit,km);
   write($('speedUnit'),km?'km/h':'mph');
   write($('speed'),Number.isFinite(speed)?String(Math.round(speed)):'—');
@@ -446,6 +457,8 @@ function slow(at){
   write($('setLabel'),t.enabled?'設定 ':'未啟用');write($('setSpeed'),t.enabled&&Number.isFinite(set)?String(Math.round(set)):'—');
   document.querySelector('.cab-set').dataset.on=String(t.enabled===true);
   $('limit').hidden=!Number.isFinite(limit);if(Number.isFinite(limit))write($('limit'),String(Math.round(limit)));
+  const lamp=intentFeed.signals().signalLamp,lit=Object.hasOwn(LAMP_NAMES,lamp);$('lamp').hidden=!lit;
+  if(lit&&$('lamp').dataset.color!==lamp+words.lang){$('lamp').dataset.color=lamp+words.lang;$('lamp').dataset.lamp=lamp;$('lamp').setAttribute('aria-label',tr(LAMP_NAMES[lamp]));}
   const gear={park:'P',reverse:'R',neutral:'N'}[t.gear]||'';write($('gear'),gear);
   // Navigation
   const step=route.instruction;
@@ -506,7 +519,7 @@ const SLOWING=/減速|煞|停|接近|切入|號誌|彎|限速|測速|路口/;
 const steady=createSteadyTracks();
 function traffic(at){
   const stamps={modelV2:state.stamp('modelV2'),radarState:state.stamp('radarState'),carState:state.stamp('carState')};
-  return steady(cockpitTraffic(state.get('modelV2'),state.get('radarState'),stamps,at,[],state.get('carState'),intent?.corners,intent?.sceneObjects??null,intent?.signalHeads,intent?.headings,intent?.standingRadar),at);
+  return steady(cockpitTraffic(state.get('modelV2'),state.get('radarState'),stamps,at,[],state.get('carState'),intent?.corners,intent?.sceneObjects??null,intentFeed.signals().signalHeads,intent?.headings,intent?.standingRadar),at);
 }
 function frame(at){
   if(paused||document.hidden)return;
@@ -526,7 +539,7 @@ function frame(at){
     write($('mapNotice'),ready||panel==='camera'?'':link.status(at).state==='ok'?'等待 GPS 定位':'等待車機連線');
   }else write($('mapNotice'),'');
   if(scene){
-    const box=$('scenePane').getBoundingClientRect(),preview={model,radar:state.get('radarState'),tracks,signals:signalIndicators(intent),displayPath:scenePath(model)};
+    const box=$('scenePane').getBoundingClientRect(),preview={model,radar:state.get('radarState'),tracks,signals:signalIndicators(intentFeed.signals()),displayPath:scenePath(model)};
     // The buttons cover the lower edge: a vehicle behind has to be seen above them.
     const points=rear(tracks,at),skin=selectedSkin(skins.current(),'auto');
     scene.render(Math.round(box.width*ratio),Math.round(box.height*ratio),preview,{night,rainbow:intentFeed.rainbow(),skin,lamps:vehicleLamps(car,!car,at,skin.id),view:{bottomFraction:layout.mode==='tall'?.24:.17*Math.min(1,-(points[0]?.x||0)/8),...(points.length?{roadOverview:true,rearPoints:points}:{roadOverview:true})}});

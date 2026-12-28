@@ -311,7 +311,8 @@ class HudRenderer(Widget):
       lane_shown = draw_scene_instruments(
         rect, ui_state, self._scene_hud, scene=self.scene, night=self.theme.night, gear=self._get_gear_text(),
         gap=displayed_gap(ui_state.sm, time.monotonic(), ui_state.started_frame), engaged=self._engaged,
-        overriding=ui_state.status == UIStatus.OVERRIDE, signal_state=1 if 1 in states else 2 if 2 in states else 0,
+        overriding=ui_state.status == UIStatus.OVERRIDE, signal_state=int(ui_state.sm['longitudinalPlan'].trafficState),
+        seen='red' if 1 in states else 'green' if 2 in states else None,
         alert=self.alert_shown, picking=self.picking)
       sm = ui_state.sm
       car_state = sm['carState']

@@ -875,7 +875,7 @@ function render(){
     $('kiaLimit').textContent=speedValue(intent?.limitKph);
     $('kiaGear').textContent=validCar?$('gear').textContent:'—';
     const stamps={carState:stamp,modelV2:state.stamp('modelV2'),radarState:state.stamp('radarState')};
-    const traffic=cockpitTraffic(model,radar,stamps,now,[],car,intent?.corners,intent?.sceneObjects ?? null,intent?.signalHeads,intent?.headings,intent?.standingRadar);
+    const traffic=cockpitTraffic(model,radar,stamps,now,[],car,intent?.corners,intent?.sceneObjects ?? null,drivingIntent.signals().signalHeads,intent?.headings,intent?.standingRadar);
     const freshModel=!model?._sourceInvalid && Number.isFinite(stamps.modelV2) && now>=stamps.modelV2 && now-stamps.modelV2<=500;
     const night=document.body.classList.contains('night');
     const road=freshModel?model:null;
@@ -883,7 +883,7 @@ function render(){
     const steer=liveCar&&skin.id==='sorento'
       ? cockpitHudPayload(state,true,frameWindow?.CarrotHudDataBridge,intent)?.measuredRoadWheelDeg : null;
     kiaRenderer.render(frameWindow,traffic,road,liveCar,skin,lights,night,
-      frameWindow&&!replaying(frameWindow)?stamp:null,signalIndicators(intent),steer);
+      frameWindow&&!replaying(frameWindow)?stamp:null,signalIndicators(drivingIntent.signals()),steer);
   }
   const c=$('scene'),r=previewBounds;
   if(!r.width||!r.height||visibleCore()==='vision'){vehicleParking.update(false);preview3d?.pause();return;}
@@ -893,7 +893,7 @@ function render(){
   $('sceneTurn').hidden=!cue;
   $('sceneTurn').textContent=cue;
   const parkingAssist=coreWindow()?.CarrotWebSettingsState?.vision_parking_assist===true;
-  const preview={model:t.parked&&!parkingAssist?null:model,radar,tracks:steadyTracks(cockpitTraffic(model,radar,{modelV2:state.stamp('modelV2'),radarState:state.stamp('radarState'),carState:state.stamp('carState')},at,[],car,intent?.corners,intent?.sceneObjects ?? null,intent?.signalHeads,intent?.headings,intent?.standingRadar),at)};
+  const preview={model:t.parked&&!parkingAssist?null:model,radar,tracks:steadyTracks(cockpitTraffic(model,radar,{modelV2:state.stamp('modelV2'),radarState:state.stamp('radarState'),carState:state.stamp('carState')},at,[],car,intent?.corners,intent?.sceneObjects ?? null,drivingIntent.signals().signalHeads,intent?.headings,intent?.standingRadar),at)};
   const camera=t.parked&&parkingAssist?{...PARKING_VIEW}:null,night=document.body.classList.contains('night');
   vehicleParking.update(!!camera&&coreWindow()?.__CARROT_BOOTSTRAP__?.vehicleParkingScene===true&&!document.hidden&&!paused);
   const observed=vehicleParking.sample();
@@ -908,7 +908,7 @@ function render(){
   if(previewOwner!==factory){releasePreview();if(factory){
     previewOwner=factory;preview3d=factory(document,coreWindow(),{localScene:true});$('scene-surface').appendChild(preview3d.canvas);
   }}
-  preview.signals=signalIndicators(intent);
+  preview.signals=signalIndicators(drivingIntent.signals());
   preview.displayPath=previewPath(camera?null:preview.model);
   const rearPoints=rearFraming(preview.tracks,at);
   const previewCamera=camera||(rearPoints.length?{roadOverview:true,rearPoints}:null);

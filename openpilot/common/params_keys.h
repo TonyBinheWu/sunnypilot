@@ -363,6 +363,7 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"DrivingSceneView", {PERSISTENT, INT, "-1"}},
     {"DeviceSceneEco", {PERSISTENT, BOOL, "0"}},
     {"DeviceSceneDim", {PERSISTENT, BOOL, "0"}},
+    {"DeviceSceneLight", {PERSISTENT, INT, "0"}},  // 0: by the light outside, 1: day, 2: night
     {"SunnyLaneCenter", {PERSISTENT, BOOL, "0"}},
     {"SunnyLaneTurn", {PERSISTENT, BOOL, "0"}},
     {"SunnyLaneTurnKph", {PERSISTENT, INT, "32"}},

@@ -1,6 +1,6 @@
 // One read-only feed for the cockpit's 3D preview and its embedded WebGL view.
 export function createDrivingIntent(fetchStatus, now = () => performance.now()) {
-  let pending = null, last = null, started = -Infinity, flowing = {on: false, at: -Infinity};
+  let pending = null, last = null, started = -Infinity, lights = null, flowing = {on: false, at: -Infinity};
   const turn = angle => Math.atan2(Math.sin(angle), Math.cos(angle));
   // The directions of the vehicles arrive five times a second, turn smoothly from one to the next.
   function headings(sample, age) {
@@ -12,7 +12,7 @@ export function createDrivingIntent(fetchStatus, now = () => performance.now()) 
   }
   function clear() {
     pending?.abort();
-    pending = last = null;
+    pending = last = lights = null;
     started = -Infinity;
   }
   function update(visible) {
@@ -28,6 +28,7 @@ export function createDrivingIntent(fetchStatus, now = () => performance.now()) 
         if (pending !== request) return;
         const shown = last ? new Map(headings(last, now() - last.received).map(row => [row[3], row[2]])) : null;
         last = data && !request.signal.aborted ? {data, at, received: now(), before: shown} : null;
+        if (last) lights = {data, at};
         if (last) flowing = {on: data.rainbow === true, at: last.received};
       }).catch(() => { if (pending === request) last = null; })
       .finally(() => { clearTimeout(timeout); if (pending === request) pending = null; });
@@ -50,7 +51,16 @@ export function createDrivingIntent(fetchStatus, now = () => performance.now()) 
   }
   /** Whether the path flows in rainbow colors. A late answer does not change its color. */
   const rainbow = () => flowing.on && now() - flowing.at < 3000;
-  return {update, read, clear, rainbow};
+  /** The traffic lights as the device keeps them. They stay through a late answer, the ones on the road come nearer meanwhile. */
+  function signals() {
+    const age = lights ? now() - lights.at : Infinity;
+    if (!(age >= 0 && age < 2500)) return {signalHeads: [], signalHint: null, signalLamp: null};
+    const {signalHeads, signalHint, signalLamp, speedKph} = lights.data, driven = Number.isFinite(speedKph) ? speedKph / 3.6 * age / 1000 : 0;
+    return {signalHeads: (Array.isArray(signalHeads) ? signalHeads : []).filter(row => Array.isArray(row))
+      .map(row => Number.isFinite(row[0]) ? [row[0] - driven, ...row.slice(1)] : row),
+      signalHint: signalHint ?? null, signalLamp: signalLamp ?? null};
+  }
+  return {update, read, clear, rainbow, signals};
 }
 
 export function intentText(data, showSignals=true) {

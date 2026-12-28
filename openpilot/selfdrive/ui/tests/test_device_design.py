@@ -40,7 +40,7 @@ def test_view_switch_tap_drag_alert_and_release(compact, width, height, monkeypa
 def test_display_page_reopens_saved_values_and_checks_vehicle_state_at_release(monkeypatch, w, h):
   monkeypatch.setattr(design, "caption", Mock())
   monkeypatch.setattr(design, "tile", Mock())
-  values = {"IsMetric": True, "DrivingSceneView": -1, "DeviceSceneEco": False, "DeviceSceneDim": False}
+  values = {"IsMetric": True, "DrivingSceneView": -1, "DeviceSceneEco": False, "DeviceSceneDim": False, "DeviceSceneLight": 0}
   params = Mock()
   params.get.side_effect = lambda key, **kwargs: values[key]
   params.get_bool.return_value = False
@@ -49,8 +49,8 @@ def test_display_page_reopens_saved_values_and_checks_vehicle_state_at_release(m
   page = design.DisplaySettings(state)
   page.show_event()
   page._render(rl.Rectangle(20, 30, w, h))
-  assert len(page.targets) == 6 + len(design.VIEW_NAMES)
-  for key, index in (("DrivingSceneView", 2), ("DeviceSceneEco", 1), ("DeviceSceneDim", 1), ("IsMetric", 0)):
+  assert len(page.targets) == 9 + len(design.VIEW_NAMES)
+  for key, index in (("DrivingSceneView", 2), ("DeviceSceneLight", 2), ("DeviceSceneEco", 1), ("DeviceSceneDim", 1), ("IsMetric", 0)):
     box = page.targets[key, index]
     pos = rl.Vector2(box.x + box.width/2, box.y + box.height/2)
     page._handle_mouse_press(pos)

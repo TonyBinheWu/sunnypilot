@@ -254,7 +254,8 @@ def signal_hint(sm, now, started_frame=None):
     plan = sm[service]
     age = now - sm.logMonoTime[service]*1e-9
     if 0 <= age < .5 and not getattr(plan, 'signalDetectionSuspended', False):
-      color = {1: 'red', 2: 'green'}.get(getattr(plan, 'trafficState', 0), 'unknown')
+      # The planner reports 2 on every free road, that is no traffic light by itself.
+      color = {1: 'red', 2: 'green' if observation else 'unknown'}.get(getattr(plan, 'trafficState', 0), 'unknown')
       if color != 'unknown':
         ttl = .5-age
   if ttl <= 0:

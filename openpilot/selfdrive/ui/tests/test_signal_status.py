@@ -72,15 +72,18 @@ def test_c4_navigation_lamp_replaces_counter_with_pause(display):
   assert rl.draw_circle.call_args.args[:3] == (124, 200, 24)
 
 
-def test_c4_model_lamp_switches_immediately_and_does_not_fade_green(display):
+def test_c4_model_lamp_clears_after_a_pause_and_then_stays_through_gaps(display):
+  from openpilot.selfdrive.ui.signal_hold import LampMemory
   module, rl, ui = display
+  clock = [0.]
   ns = methods(ROOT/'mici/onroad/traffic_light.py', {'_update_state', '_render'},
-               dict(ui_state=ui, rl=rl, SIDE_PANEL_WIDTH=80,
+               dict(ui_state=ui, rl=rl, SIDE_PANEL_WIDTH=80, time=NS(monotonic=lambda: clock[0]),
                     signal_detection_paused=module.signal_detection_paused,
                     draw_signal_pause=module.draw_signal_pause, signal_assist_status=module.signal_assist_status,
                     draw_signal_assist=module.draw_signal_assist, draw_circle_gradient=Mock()))
+  ui.sm['carState'] = NS(vEgo=10.)
   filt = NS(x=.6, update=Mock())
-  renderer = NS(_current_state=1, _green_start_time=None, _alpha_filter=filt,
+  renderer = NS(_current_state=1, _memory=LampMemory(), _alpha_filter=filt,
                 _radius=24, rect=NS(x=0, y=0, width=540, height=960))
   ns['_update_state'](renderer)
   assert renderer._current_state == 3 and filt.x == 1.
@@ -91,6 +94,16 @@ def test_c4_model_lamp_switches_immediately_and_does_not_fade_green(display):
   ui.sm['longitudinalPlan'].trafficState = 0
   ns['_update_state'](renderer)
   assert renderer._current_state == 0 and filt.x == 0.
+  ui.sm['longitudinalPlan'].trafficState = 1
+  ns['_update_state'](renderer)
+  assert renderer._current_state == 1 and filt.update.call_args.args == (1.,)
+  ui.sm['longitudinalPlan'].trafficState, clock[0] = 0, 2.
+  ns['_update_state'](renderer)
+  assert renderer._current_state == 1 and filt.update.call_args.args == (1.,)
+  for clock[0] in (3.5, 5.2):
+    ns['_update_state'](renderer)
+  assert filt.update.call_args.args == (0.,)
+
 
 @pytest.mark.parametrize('color,action,expected', [(1, 0, (255,75,75,255)), (2,0,(60,255,120,255)),
   (3,0,(255,185,40,255)), (0,1,(160,165,170,255)), (1,2,(255,75,75,255)), (2,3,(60,255,120,255))])

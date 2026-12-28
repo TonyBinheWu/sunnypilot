@@ -190,3 +190,16 @@ test('the rainbow path keeps its color while an answer is late', async () => {
   data={rainbow:true};await poll();assert.equal(feed.rainbow(),true);
   data={rainbow:false};now+=300;await poll();assert.equal(feed.rainbow(),false);
 });
+
+test('the traffic light stays through late answers and comes nearer', async () => {
+  let now=1000,data={speedKph:36,signalLamp:'red',signalHeads:[[30,1,5,true,'red',.2],['bearing',.1,.1,true,'red',.2]],signalTtlMs:75};
+  const feed=createDrivingIntent(async()=>data?{ok:true,json:async()=>data}:{ok:false},()=>now);
+  const poll=async()=>{feed.update(true);for(let i=0;i<4;i++)await nextTick();};
+  assert.deepEqual(feed.signals(),{signalHeads:[],signalHint:null,signalLamp:null});
+  await poll();data=null;now+=1000;await poll();
+  assert.equal(feed.read(),null);
+  assert.equal(feed.signals().signalLamp,'red');
+  assert.deepEqual(feed.signals().signalHeads.map(row=>row[0]),[20,'bearing']);
+  now+=1600;assert.equal(feed.signals().signalLamp,null);
+  data={signalLamp:null,signalHeads:[]};await poll();assert.equal(feed.signals().signalLamp,null);
+});

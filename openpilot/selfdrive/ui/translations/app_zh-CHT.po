@@ -3372,3 +3372,18 @@ msgstr "現在可以儲存這輛車，套用另一輛車需要熄火"
 
 msgid "Shift to P and disengage first"
 msgstr "請先排入 P 檔並解除輔助駕駛"
+
+msgid "Day and night colors"
+msgstr "日夜配色"
+
+msgid "Automatic"
+msgstr "自動"
+
+msgid "Day"
+msgstr "白天"
+
+msgid "Night"
+msgstr "夜晚"
+
+msgid "Colors of the 3D scene. Automatic follows the light the camera sees outside."
+msgstr "3D 畫面的配色。自動會依鏡頭看到的環境亮度切換。"

@@ -32,3 +32,9 @@ test('the guidance stays through a gap and ends with the destination or after a 
   assert.deepEqual(keepRoute(route,null,5000,false),none);assert.deepEqual(keepRoute(route,empty,11000,true),none);
   assert.equal(keepRoute(route,{...answer,id:4},5000,true).id,4);
 });
+
+test('automatic follows the light outside, not the colours chosen for the device',()=>{
+  const shade=createDayNight();
+  assert.equal(shade(0,{choice:'device',light:{night:true,tunnel:false,ambient:false},hour:12}).night,false);
+  assert.equal(createDayNight()(0,{choice:'device',light:{night:false,tunnel:false,ambient:true},hour:12}).night,true);
+});

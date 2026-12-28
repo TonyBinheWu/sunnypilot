@@ -2386,3 +2386,18 @@ msgstr "지금 이 차량을 저장할 수 있습니다. 다른 차량 적용은
 
 msgid "Shift to P and disengage first"
 msgstr "먼저 P단에 두고 주행 보조를 해제하세요"
+
+msgid "Day and night colors"
+msgstr "주간·야간 색상"
+
+msgid "Automatic"
+msgstr "자동"
+
+msgid "Day"
+msgstr "주간"
+
+msgid "Night"
+msgstr "야간"
+
+msgid "Colors of the 3D scene. Automatic follows the light the camera sees outside."
+msgstr "3D 화면의 색상입니다. 자동은 카메라가 보는 바깥 밝기를 따릅니다."

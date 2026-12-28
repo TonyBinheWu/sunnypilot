@@ -139,7 +139,14 @@ GPS 訊號中斷|No GPS signal|GPS 信号中断|GPS 신호 없음
 日夜配色|Day and night|日夜配色|주간·야간
 白天|Day|白天|주간
 夜晚|Night|夜晚|야간
-跟隨車機的環境亮度|Follows the light at the device|跟随车机的环境亮度|장치 주변 밝기를 따릅니다
+依車外亮度自動切換|Follows the light outside|按车外亮度自动切换|차량 밖 밝기에 따라 바뀝니다
+固定配色|Always these colors|固定配色|색상 고정
+車機日夜配色|Device day and night|车机日夜配色|장치 주간·야간
+自動會依車外亮度切換|Automatic follows the light outside|自动会按车外亮度切换|자동은 차량 밖 밝기를 따릅니다
+紅燈|Red light|红灯|빨간불
+黃燈|Yellow light|黄灯|노란불
+綠燈|Green light|绿灯|초록불
+自動|Auto|自动|자동
 車機未提供亮度，暫依時間切換|No light reading, changes by the clock|车机未提供亮度，暂按时间切换|밝기 정보가 없어 시간에 따라 바뀝니다
 警示同步|Alert sync|警示同步|경고 동기화
 車機的接手與注意提示同時顯示在這裡|Takeover and attention warnings of the device also appear here|车机的接管与注意提示同时显示在这里|장치의 인수·주의 경고를 여기에도 표시합니다

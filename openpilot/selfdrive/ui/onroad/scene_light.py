@@ -29,14 +29,18 @@ def read_light(now, path=SHARED):
   try:
     value = json.loads(path.read_bytes())
     if 0 <= now - value['time'] < SHARED_AGE:
-      return {key: value[key] is True for key in ('night', 'tunnel')}
+      # 'ambient' is the light outside, also while the driver has chosen the colours of the device
+      return {**{key: value[key] is True for key in ('night', 'tunnel')}, 'ambient': value.get('ambient', value['night']) is True}
   except (OSError, ValueError, KeyError, TypeError):
     pass
   return None
 
 
 class SceneLight:
+  AUTO, ALWAYS_DAY, ALWAYS_NIGHT = 0, 1, 2  # parameter DeviceSceneLight
+
   def __init__(self):
+    self.choice = self.AUTO
     self.shared, self.shared_at = None, -inf
     self.session = None
     self.value = 1.       # 0 day, 1 night
@@ -54,7 +58,7 @@ class SceneLight:
     self.gloom = self.light = self.away = self.seen = self.entered = None
 
   def share(self, now, path=SHARED):
-    state = {'night': self.night, 'tunnel': self.inside}
+    state = {'night': self.night, 'tunnel': self.inside, 'ambient': self.ambient}
     if state == self.shared and 0 <= now - self.shared_at < 1:
       return
     self.shared, self.shared_at = state, now
@@ -64,6 +68,10 @@ class SceneLight:
       os.replace(temporary, path)
     except OSError:
       pass  # display only
+
+  @property
+  def ambient(self):
+    return self.dark is not False or (self.inside and not self.leaving)
 
   @property
   def night(self):
@@ -81,25 +89,27 @@ class SceneLight:
       return max(self.start, 6.), max(self.end, 40.)  # not into it before it gets dark
     return None
 
-  def update(self, session, now, light, speed, hit=None, located=False):
+  def update(self, session, now, light, speed, hit=None, located=False, choice=AUTO):
     """light: 100 - exposure in percent, negative when unknown. hit: (start, end, sure) from the map."""
     if session != self.session or self.last is None or now < self.last:
       self.session = session
       self._reset()
       self.last = now
+      self.value = {self.ALWAYS_DAY: 0., self.ALWAYS_NIGHT: 1.}.get(choice, self.value)
+    self.choice = choice
     dt, self.last = min(now - self.last, .2), now
     exposure = 100. - light if light >= 0 else None
     self.travel = (self.travel + max(0., speed) * dt) % 1200
     if exposure is not None:
       if self.dark is None:
         self.dark = exposure > (DARK + BRIGHT) / 2
-        self.value = float(self.dark)
+        self.value = float(self.dark) if choice == self.AUTO else self.value
       want = exposure > DARK if self.dark is False else exposure >= BRIGHT
       self.since = None if want == self.dark else self.since if self.since is not None else now
       if self.since is not None and now - self.since >= HOLD:
         self.dark, self.since = want, None
     self._tunnel(now, dt, exposure, max(0., speed) * dt, hit, located)
-    target = 1. if self.dark is not False or (self.inside and not self.leaving) else 0.
+    target = {self.ALWAYS_DAY: 0., self.ALWAYS_NIGHT: 1.}.get(choice, float(self.ambient))
     self.value += max(-dt / BLEND, min(dt / BLEND, target - self.value))
 
   @staticmethod

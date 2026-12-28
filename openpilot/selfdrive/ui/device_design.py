@@ -90,6 +90,7 @@ class DisplaySettings(TouchMenu):
     ("DrivingSceneView", "Driving view", VIEW_NAMES),
     ("DeviceSceneEco", "Road updates", ("20 Hz", "12 Hz")),
     ("DeviceSceneDim", "Road brightness", ("Standard", "Dim")),
+    ("DeviceSceneLight", "Day and night colors", ("Automatic", "Day", "Night")),
   )
 
   def __init__(self, state):
@@ -113,7 +114,7 @@ class DisplaySettings(TouchMenu):
           return
       except UnknownKeyName:
         pass
-    if key == "DrivingSceneView":
+    if key in ("DrivingSceneView", "DeviceSceneLight"):
       self.state.params.put(key, index)
     else:
       self.state.params.put_bool(key, bool(index))

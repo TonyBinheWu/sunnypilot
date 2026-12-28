@@ -7,6 +7,7 @@ import time
 import pyray as rl
 
 from openpilot.selfdrive.ui.scc_lead_monitor import ACCELERATING, LOST, MISMATCH
+from openpilot.selfdrive.ui.signal_hold import LAMPS, LampMemory
 from openpilot.system.ui.lib.application import FontWeight, font_fallback, gui_app
 from openpilot.system.ui.lib.multilang import tr, tr_noop
 from openpilot.system.ui.lib.text_measure import measure_text_cached
@@ -193,8 +194,8 @@ def signal(x, y, s, lamp, remain, sm):
   if lamp == 'paused':
     draw_signal_pause(x, y, 15 * s)
     return True
-  if lamp in ('red', 'green'):
-    rl.draw_circle_v(rl.Vector2(x, y), 14 * s, color(RED if lamp == 'red' else GREEN))
+  if lamp in LAMPS:
+    rl.draw_circle_v(rl.Vector2(x, y), 14 * s, color({'red': RED, 'yellow': AMBER, 'green': GREEN}[lamp]))
   elif lamp in ('left', 'right', 'uturn'):
     arrow(x, y, s, lamp, GREEN if lamp != 'uturn' else AMBER)
   if remain:
@@ -204,31 +205,27 @@ def signal(x, y, s, lamp, remain, sm):
 
 
 class SignalState:
-  """Red as long as it is reported, green for a while. Remote countdowns come first."""
-  def __init__(self, green_seconds=None):
-    self.green_seconds = green_seconds
-    self.green_since = None
+  """One steady lamp. Remote countdowns come first."""
+  def __init__(self):
+    self.memory = LampMemory()
 
-  def update(self, state, paused, remote, now):
-    if state != 2 or paused:
-      self.green_since = None
+  def update(self, state, paused, remote, now, seen=None, moving=True):
     if paused:
+      self.memory.reset()
       return 'paused', None
-    if remote and remote.get('lamp') in ('red', 'green', 'left', 'right', 'uturn'):
+    remote = remote if remote and remote.get('lamp') in ('red', 'green', 'left', 'right', 'uturn') else None
+    if remote and remote['lamp'] in LAMPS:
+      seen = remote['lamp']
+    lamp = self.memory.update(now, seen=seen, planner=state, moving=moving)
+    if remote:
       return remote['lamp'], remote.get('remain')
-    if state == 1:
-      return 'red', None
-    if state == 2:
-      self.green_since = now if self.green_since is None else self.green_since
-      if self.green_seconds is None or now - self.green_since <= self.green_seconds:
-        return 'green', None
-    return None, None
+    return lamp if lamp in LAMPS else None, None
 
 
 class SceneHud:
   def __init__(self, compact):
     self.compact = compact
-    self.signals = SignalState(2. if compact else None)
+    self.signals = SignalState()
     self.confidence = 0.
     self.updated = None
 
@@ -243,7 +240,7 @@ class SceneHud:
     return max(0., min(1., self.confidence))
 
   def draw(self, rect, state, data, *, pane=None, night=True, right_night=None, gear='—', gap='—', engaged=False, overriding=False,
-           signal_state=0, remote=None, rear=(), lead=None, alert=False, credit=False, picking=False):
+           signal_state=0, seen=None, remote=None, rear=(), lead=None, alert=False, credit=False, picking=False):
     """rect: the whole screen, pane: its part with the road. data: driving_intent(). Returns whether a lane message is shown."""
     now, sm = time.monotonic(), state.sm
     pane = pane or rect
@@ -283,7 +280,8 @@ class SceneHud:
       shown = right.soft if overriding else right.mint if confidence > .5 else AMBER if confidence > .2 else RED
       rl.draw_rectangle_rounded(rl.Rectangle(edge - 7 * s, top + height * (1 - confidence), 4 * s, height * confidence), 1, 4, color(shown))
     from openpilot.selfdrive.ui.signal_status import signal_detection_paused
-    lamp, remain = self.signals.update(signal_state, signal_detection_paused(sm), remote, now)
+    lamp, remain = self.signals.update(signal_state, signal_detection_paused(sm), remote, now, seen,
+                                        getattr(sm['carState'], 'vEgo', 0.) > .3)
     signal(edge - 36 * s, rect.y + (78 if self.compact else 95) * s, s, lamp, remain, sm)
     if rear and not picking:
       rear_map(pane.x + pane.width - (138 if pane.width == rect.width else 70) * s, bottom - 128 * s, s, rear, right)
