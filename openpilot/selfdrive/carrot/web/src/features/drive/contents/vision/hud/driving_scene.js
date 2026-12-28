@@ -3,6 +3,7 @@ import {displayed} from '../../../../cockpit/spacing.js';
 import {inclinedProjection, parkingDistanceText, parkingObservation, parkingWheelTicks} from './parking_environment.js';
 import {signalModel,signalSlots,drawSignal} from './traffic_signal.js';
 import {roadColors,pathChevrons,nearPathSurface,dashedRibbon,nearPathCar,parkingOutline} from './road_scene_style.js';
+import {spaceCorners} from './parking_spaces.js';
 import {displayHeading,roadModelKind} from './road_model_selection.js';
 import {paintStripes,stripePattern} from './road_paint.js';
 import {drawDetectedMesh} from './object_mesh.js';
@@ -201,6 +202,10 @@ export function drawDrivingScene(ctx,width,height,scene,{rainbow=false,text,draw
       face([[-1,side,-1],[1,side,-1],[1,side,1],[-1,side,1]],'#8093a1');
       face([[-1,-1,1],[-1,1,1],[1,1,1],[1,-1,1]],'#a8bac6');
     }
+  }
+  if(!camera?.parking)for(const space of (scene.spaces||[]).slice(0,24)){
+    const corners=spaceCorners(space.corners,camera?.skinScale?.[0]||1),outline=corners&&parkingOutline(corners);
+    if(outline)fillTriangles(outline,space.state==='nearest'?'#2f6bff':'#8b9298');
   }
   for(const slot of (scene.parking||[]).slice(0,12)){
     const outline=parkingOutline(slot.corners);

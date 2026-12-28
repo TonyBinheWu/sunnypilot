@@ -362,6 +362,7 @@ class LensFrame:
   image_detections: int = 0
   signal_count: int = 0
   preview_requested: bool = False
+  parking: tuple | None = None
 
 
 def resized_bgr(buf, width, height, crop=None):
@@ -409,6 +410,7 @@ class Lens:
     self.previous_frame = self.previous_calibration = None
     self.previous_clocks = None
     self.next_connect = 0.
+    self.parking = None  # ParkingWatch
 
   def _reset_motion(self):
     from openpilot.selfdrive.ui.onroad.scene_flow import CrossingFlow
@@ -452,10 +454,11 @@ class Lens:
     if depth_only:
       return None
     image = resized_bgr(buf, *preview_size(*size))
+    ground = self.parking.picture(buf, inverse, calib[-1], self.name, stamp) if self.parking is not None and not signal_only and calib else None
     source = CameraPixels.capture(buf, frame, boot_eof) if not signal_only and self.subtypes and not self.subtypes.disabled else None
     if buf.frame_id != frame:
       return None
-    return LensFrame(self.name, frame, boot_eof, stamp, image, size, inverse, calib, focal, ego, source, standstill=stopped)
+    return LensFrame(self.name, frame, boot_eof, stamp, image, size, inverse, calib, focal, ego, source, standstill=stopped, parking=ground)
 
   def signal_sample(self, frame, sm, occupancy):
     age = camera_clock() - frame.boot_eof*1e-9
@@ -708,6 +711,10 @@ def main():
   display_pub, params, next_cluster_check = None, Params(), 0.
   lenses = [Lens(name, VisionIpcClient('camerad', stream, True), subtypes, signals=True)
             for name, stream in (('road', VisionStreamType.VISION_STREAM_ROAD), ('wide', VisionStreamType.VISION_STREAM_WIDE_ROAD))]
+  from openpilot.selfdrive.ui.onroad.scene_parking import ParkingWatch
+  parking = ParkingWatch()
+  for lens in lenses:
+    lens.parking = parking
   temporary = PACKET.with_suffix('.tmp')
   previous_pair = None
   next_lens = 0
@@ -735,6 +742,8 @@ def main():
         except KjException:
           pass
     occupancy.poll(started)
+    sm.update(0)
+    parking.tick(sm, time.monotonic())
     if compact and occupancy.enabled:
       sm.update(0)
       primary = sm['modelV2'] if sm.valid['modelV2'] and sm.alive['modelV2'] else None
@@ -773,6 +782,9 @@ def main():
         frame = lens.capture(sm, occupancy)
       if frame is None:
         continue
+      if frame.parking is not None:
+        parking.observe(frame.parking, frame.stamp, time.monotonic())
+        frame.parking = None
       if camera_clock() - frame.boot_eof * 1e-9 >= .65:
         del frame
         continue

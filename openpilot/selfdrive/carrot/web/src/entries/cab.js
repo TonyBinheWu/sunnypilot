@@ -539,7 +539,7 @@ function frame(at){
     write($('mapNotice'),ready||panel==='camera'?'':link.status(at).state==='ok'?'等待 GPS 定位':'等待車機連線');
   }else write($('mapNotice'),'');
   if(scene){
-    const box=$('scenePane').getBoundingClientRect(),preview={model,radar:state.get('radarState'),tracks,signals:signalIndicators(intentFeed.signals()),displayPath:scenePath(model)};
+    const box=$('scenePane').getBoundingClientRect(),preview={model,radar:state.get('radarState'),tracks,signals:signalIndicators(intentFeed.signals()),spaces:intentFeed.spaces(),displayPath:scenePath(model)};
     // The buttons cover the lower edge: a vehicle behind has to be seen above them.
     const points=rear(tracks,at),skin=selectedSkin(skins.current(),'auto');
     scene.render(Math.round(box.width*ratio),Math.round(box.height*ratio),preview,{night,rainbow:intentFeed.rainbow(),skin,lamps:vehicleLamps(car,!car,at,skin.id),view:{bottomFraction:layout.mode==='tall'?.24:.17*Math.min(1,-(points[0]?.x||0)/8),...(points.length?{roadOverview:true,rearPoints:points}:{roadOverview:true})}});

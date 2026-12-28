@@ -909,6 +909,7 @@ function render(){
     previewOwner=factory;preview3d=factory(document,coreWindow(),{localScene:true});$('scene-surface').appendChild(preview3d.canvas);
   }}
   preview.signals=signalIndicators(drivingIntent.signals());
+  preview.spaces=drivingIntent.spaces();
   preview.displayPath=previewPath(camera?null:preview.model);
   const rearPoints=rearFraming(preview.tracks,at);
   const previewCamera=camera||(rearPoints.length?{roadOverview:true,rearPoints}:null);

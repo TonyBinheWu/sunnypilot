@@ -5,10 +5,11 @@ from math import cos, hypot, pi, sin
 import numpy as np
 import pyray as rl
 
-SKY = ((0xD3D9DE, 0x07080A), (0x9FA8AF, 0x191B1F))  # (day, night) at the top and at the bottom
-ROAD = (0x8D959C, 0x14161A)
-GROUND = (0xEEF1F3, 0x9A9EA3)
-CURB = (0xFFFFFF, 0xDADDE0)
+SKY = ((0xE4E8EB, 0x07080A), (0xCDD2D6, 0x191B1F))  # (day, night) at the top and at the bottom
+ROAD = (0xF1F3F5, 0x101114)
+GROUND = (0xB9BFC4, 0x9A9EA3)
+CURB = (0x9AA1A7, 0xDADDE0)
+LINE = 0x868D94  # white paint by day
 BEAM_ON, BEAM_OFF = 0x4C97FF, 0xF2F5F8   # we steer, we do not
 WIDTH = 5.5        # m of ground shown beside the road
 STEP = .15         # m, the height of the curb

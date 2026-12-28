@@ -126,6 +126,7 @@ def _scene_status(state):
   from opendbc.car.moving_contacts import turn_rate
   from openpilot.selfdrive.ui.onroad.scene_hold import SceneHold
   from openpilot.selfdrive.ui.onroad.scene_objects import cockpit_classifications, signal_hint
+  from openpilot.selfdrive.ui.onroad.scene_parking import ParkingSpaces, nearest_free, occupied
   from openpilot.selfdrive.ui.onroad.scene_radar_classes import RadarClasses
   from openpilot.selfdrive.ui.scc_lead_monitor import SccLeadMonitor
   from openpilot.selfdrive.ui.side_handover import SideHandover, gather
@@ -208,6 +209,19 @@ def _scene_status(state):
     beside = handover.update(seen, car.vEgo, (car.leftBlindspot, car.rightBlindspot), now, front_corners=handover.front_corners(tracks, now))
     display['radarSceneObjects'] = [*display['radarSceneObjects'],
                                     *((kind, d + RADAR_TO_CAMERA, y, None, f'handover:{number}', 400, v) for kind, d, y, number, v, _ in beside)]
+  display['parkingSpaces'] = []
+  if car is not None:
+    speed = -car.vEgo if car.gearShifter == 'reverse' else car.vEgo
+    found = state.setdefault('parking_spaces', ParkingSpaces()).update(now, speed, turn_rate(speed, car.steeringAngleDeg))
+    vehicles = [(row[1], row[2]) for row in (*display['sceneObjects'], *display['radarSceneObjects']) if row[0] != 'person']
+    vehicles += [(d + RADAR_TO_CAMERA, y) for d, y, *_ in display['corners']] + (
+      [(lead.dRel + RADAR_TO_CAMERA, -lead.yRel) for lead in (radar.leadOne, radar.leadTwo) if lead.status] if radar is not None else [])
+    taken = {number for number, corners in found.items() if occupied(corners, vehicles)}
+    nearest = nearest_free(found, taken)
+    display['reversing'] = speed < 0
+    # [number, corners from the camera, 0 marked, 1 a vehicle was seen in it, 2 the nearest without one]
+    display['parkingSpaces'] = [[number, [[round(x, 2), round(y, 2)] for x, y in corners], 1 if number in taken else 2 if number == nearest else 0]
+                                for number, corners in found.items()]
   return display
 
 

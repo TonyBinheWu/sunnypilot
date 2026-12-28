@@ -20,7 +20,7 @@ HAZE = (0.0, 0.28, 0.55, 0.8)
 CLEAR = 6.0                      # m around the car without buildings, a fix is not that good
 PATH = 3.5                       # m beside the planned path
 NIGHT = {'haze': 0x0F1114, 'water': 0x1B2C3B, 'green': 0x20271F, 'curb': 0x5E6369, 'road': 0x1D2024, 'wall': 0x4B4F55, 'side': 0x33363B}
-DAY = {'haze': 0xC2D3DC, 'water': 0x5C94BE, 'green': 0x6E9676, 'curb': 0xA6B5BF, 'road': 0x55656F, 'wall': 0xB4C2CC, 'side': 0x9BABB8}
+DAY = {'haze': 0xE2E6E9, 'water': 0xA9C6DB, 'green': 0xC3D2C6, 'curb': 0xA9B0B6, 'road': 0xF1F3F5, 'wall': 0xDADEE2, 'side': 0xC3C9CE}
 
 
 def turn(angle):
