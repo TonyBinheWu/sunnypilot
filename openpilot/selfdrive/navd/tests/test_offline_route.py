@@ -40,6 +40,18 @@ def test_answer_has_what_navd_reads():
   assert len(trace['shape']) == 4  # the shared point between two steps counts once
 
 
+def test_without_a_road_in_our_direction_any_direction_will_do():
+  class OneWay(Actor):
+    def route(self, text):
+      if 'heading' in json.loads(text)['locations'][0]:
+        raise RuntimeError('No suitable edges near location')
+      return super().route(text)
+
+  actor = OneWay()
+  assert r.compute(actor, [[121.5, 25.0], [121.502, 25.001]], 90., 'zh')['routes']
+  assert 'heading_tolerance' not in actor.asked[0]['locations'][0]
+
+
 def test_a_sentence_in_place_of_a_road_name_becomes_a_short_turn():
   steps = [dict(STEPS[0], bannerInstructions=[{'distanceAlongGeometry': 200., 'primary': {'type': 'fork', 'modifier': 'straight', 'text': '在岔路口保持直行。'}}]),
            dict(STEPS[1], maneuver={'instruction': '在岔路口保持直行。'})]

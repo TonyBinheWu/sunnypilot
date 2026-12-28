@@ -161,10 +161,92 @@ def test_leaving_the_route_asks_for_another_one(engine, monkeypatch):
   engine.sm['carState'].vEgo = 10.
   engine.follow()
   engine.recompute_route()
+  assert engine.pending is None                                     # one position alone
+  engine.follow()
+  engine.recompute_route()
   assert engine.state == 'searching' and engine.route is not None  # the old guidance stays until the new one is there
   engine.pending.result(5)
   engine.poll_route()
   assert engine.state == 'ready' and len(asked) == 1 and asked[0][0][0] == (126.999, 37.002)
+
+
+def drive(engine, monkeypatch, *, external=False, active=0, seconds=1):
+  """Some updates of the running engine, as main() makes them."""
+  engine.sm.update = lambda _: None
+  engine.sm.updated = {'managerState': False}
+  engine.sm.valid['carrotMan'] = engine.sm.alive['carrotMan'] = True
+  engine.sm['carrotMan'] = NS(activeCarrot=active, externalNavigation=external)
+  position = NS(latitude=engine.last_position.latitude, longitude=engine.last_position.longitude, course=None)
+  monkeypatch.setattr(engine.position, 'update', lambda *a, **k: position)
+  for _ in range(seconds):
+    if engine.pending is not None:
+      engine.pending.result(5)
+    engine.update()
+
+
+@pytest.mark.parametrize('active', [3, 4, 5, 6])
+def test_zones_and_cameras_of_the_car_do_not_end_the_guidance(engine, monkeypatch, active):
+  engine, _, published = engine
+  asked = []
+  monkeypatch.setattr(engine.offline, 'route', lambda *a: asked.append(a) or response())
+  ready(engine)
+  route = engine.route
+  for number in (active, 0, active, 0):
+    drive(engine, monkeypatch, active=number, seconds=2)
+    assert published[-1][0] == 'navInstruction' and published[-1][1].valid
+  assert engine.route is route and not asked
+
+
+def test_guidance_goes_on_after_another_app_without_a_new_route(engine, monkeypatch):
+  engine, _, published = engine
+  asked = []
+  monkeypatch.setattr(engine.offline, 'route', lambda *a: asked.append(a) or response())
+  ready(engine)
+  drive(engine, monkeypatch, external=True, seconds=3)
+  assert engine.state == 'external' and not published[-1][1].valid
+  drive(engine, monkeypatch)
+  assert engine.state == 'ready' and published[-1][1].valid and not asked
+
+
+def test_car_beside_the_road_does_not_ask_for_the_same_route_again_and_again(engine, monkeypatch):
+  engine, _, _ = engine
+  asked = []
+  monkeypatch.setattr(engine.offline, 'route', lambda *a: asked.append(a) or response())
+  engine.last_position = Coordinate(37.0007, 126.9993)              # about 100 m from the first road
+  for speed in (0., 2.):
+    engine.sm['carState'].vEgo = speed
+    drive(engine, monkeypatch, seconds=60)
+  assert len(asked) == 1 and engine.state == 'ready'
+
+
+def test_new_routes_come_with_growing_pauses_until_one_is_followed(engine, monkeypatch):
+  engine, values, _ = engine
+  asked = []
+  monkeypatch.setattr(engine.offline, 'route', lambda *a: asked.append(a) or None)
+  ready(engine)
+  choose(values, stops=[{'latitude': 1., 'longitude': 1., 'place_name': 'island'}])
+  drive(engine, monkeypatch, seconds=60)
+  assert 2 <= len(asked) <= 10 and engine.route is not None and engine.state == 'no_route'
+  engine.recompute_backoff = 3
+  engine.progress.along = navd.SETTLED + 1.
+  engine.progress.update = lambda *a: None
+  engine.follow()
+  assert engine.recompute_backoff == 0
+
+
+def test_direction_of_a_standing_car_is_not_used(engine, monkeypatch):
+  engine, _, _ = engine
+  clock = [100.]
+  monkeypatch.setattr(navd.time, 'monotonic', lambda: clock[0])
+  position = NS(latitude=37., longitude=127., course=80.)
+  monkeypatch.setattr(engine.position, 'update', lambda *a, **k: position)
+  engine.update_location()
+  position.course, clock[0] = None, 110.
+  engine.update_location()
+  assert engine.last_bearing == 80.                                 # at a red light the car still stands this way
+  clock[0] = 100. + navd.COURSE_AGE + 1.
+  engine.update_location()
+  assert engine.last_bearing is None
 
 
 def test_reasons_for_no_route_are_told(engine, monkeypatch):

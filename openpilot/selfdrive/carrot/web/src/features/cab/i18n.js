@@ -293,6 +293,7 @@ GPU 圖示|GPU sign|GPU 图标|GPU 아이콘
 搜尋地址、店名|Address or name of a place|搜索地址、店名|주소 또는 장소 이름
 下載導航資料|Download navigation data|下载导航数据|내비게이션 데이터 받기
 地圖資料|Map data|地图数据|지도 데이터
+其他導航 App 使用中，這裡的導航暫停|Another navigation app is in use. This one is paused|其他导航 App 使用中，这里的导航暂停|다른 내비 앱 사용 중. 여기 안내는 일시 중지됨
 離線地圖國家|Offline map country|离线地图国家|오프라인 지도 국가
 下載離線地圖|Download offline map|下载离线地图|오프라인 지도 받기
 開始導航|Start|开始导航|안내 시작

@@ -38,8 +38,31 @@ def test_leaving_the_route_is_noticed_soon_and_noise_is_not_leaving():
     p.update(*at(330, east), 90., 14.)
   assert p.lost
   p = corner()
+  p.update(*at(390, 0), 0., 14.)
   p.update(*at(480, 0), 0., 14.)                  # drove straight on, 80 m beside the route
+  assert not p.lost                               # or one bad position
+  p.update(*at(494, 0), 0., 14.)
   assert p.lost
+
+
+def test_a_route_that_begins_far_from_the_car_is_not_left_before_it_was_reached():
+  p = corner()                                    # in a car park 90 m beside the first road
+  for east in (-90, -92, -85, -95, -88, -60, -30, -5):
+    p.update(*at(20, east), 90., 3.)
+    assert not p.lost
+  assert p.joined and p.along == pytest.approx(20, abs=1)
+  p = corner()                                    # but driving away from it is
+  for east in (-90, -100, -118, -132, -146):
+    p.update(*at(20, east), 270., 14.)
+  assert p.lost
+
+
+def test_a_position_that_wanders_at_a_red_light_is_no_way():
+  p = corner()
+  p.update(*at(300, 0), 0., 14.)
+  for east in (40, 70, 90, 45, 60, 80):
+    p.update(*at(300, east), None, 0.)
+  assert not p.lost and p.along == pytest.approx(300, abs=1)
 
 
 def test_the_wrong_direction_is_noticed_and_a_stop_is_not():

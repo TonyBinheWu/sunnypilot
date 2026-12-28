@@ -4,7 +4,8 @@ import math
 
 DEGREE = 111319.49     # m
 OFF_ROUTE = 25.        # m beside the route
-FAR_OFF = 50.          # m, no doubt any more
+FAR_OFF = 25.          # m more, hardly any doubt. Still not from one position alone, a single one can be far off
+MOVING = 1.            # m/s, below it a position that wanders is no way
 WRONG_WAY = 100.       # degrees between our course and the route
 BEHIND, AHEAD = 60., 400.  # m around the last place that are looked at first
 REJOIN = 15.           # m to the route to go on at a later part of it
@@ -35,6 +36,8 @@ class Progress:
     self.along, self.blind = 0., 0.
     self.off = self.wrong = 0       # updates in a row
     self.distance = 0.              # m beside the route
+    # A route begins on the nearest road. From a car park it can be far away until we get there
+    self.joined, self.closest = False, math.inf
 
   def _local(self, point):
     return (point[0] - self.origin[0]) * DEGREE, (point[1] - self.origin[1]) * self.wide
@@ -86,8 +89,14 @@ class Progress:
       self.distance = math.hypot(*p)
       return
     _, self.distance, along, angle = found
-    self.off = self.off + (3 if self.distance > FAR_OFF else 1) if self.distance > OFF_ROUTE else 0
-    self.wrong = self.wrong + 1 if angle is not None and angle > WRONG_WAY and speed > 3. else 0
+    self.joined |= self.distance <= OFF_ROUTE
+    self.closest = min(self.closest, self.distance)
+    limit = OFF_ROUTE if self.joined else self.closest + OFF_ROUTE
+    if self.distance <= limit:
+      self.off = 0
+    elif speed > MOVING:
+      self.off += 2 if self.distance > limit + FAR_OFF else 1
+    self.wrong = self.wrong + 1 if self.joined and angle is not None and angle > WRONG_WAY and speed > 3. else 0
     if self.distance <= OFF_ROUTE:
       self.along = along
 

@@ -50,6 +50,7 @@ struct CarrotMan @0x81c2f05a394cf4af {
 	positionSource @35 :Text;
 	positionHeadingValid @36 :Bool;
   routeCurveKph @37 :Float32; # zero when no matched curve of the route or the road
+  externalNavigation @38 :Bool; # another app guides, not only cameras or zones reported by the car
 }
 
 struct CarrotNaviState @0xaedffd8f31e7b55d {

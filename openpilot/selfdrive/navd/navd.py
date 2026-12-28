@@ -22,6 +22,8 @@ ARRIVED = 40.        # m from the end of the route where stopping means that we 
 PASSED = 25.         # m beyond the end
 KEEP = 12 * 3600.    # s a destination is kept after it was set: a break does not end the navigation, the next day does
 AT_STOP = 45.        # m
+SETTLED = 150.       # m along a new route after which another one may be calculated at once again
+COURSE_AGE = 20.     # s the direction of travel says something about the way the car stands
 NAV_ROUTE_MAX_POINTS = 4096
 
 
@@ -55,7 +57,8 @@ class RouteEngine:
 
     # Get last gps position from params
     self.last_position,_ = coordinate_from_param("LastGPSPosition", self.params)
-    self.last_bearing = None
+    self.last_bearing = None   # direction of travel, None while it is not known
+    self.course_at = -math.inf
 
     self.gps_ok = False
     self.localizer_valid = False
@@ -79,6 +82,7 @@ class RouteEngine:
     self.pending = None
     self.pending_destination = None
     self.pending_plan = None
+    self.wanted_plan = None    # the plan that was asked for last
     self.plan = ('fast', ())   # how the driver wants to go there, and the stops still ahead
     self.resend_at = time.monotonic() + 5.
     self.offline = OfflineRouter()
@@ -157,14 +161,15 @@ class RouteEngine:
       self.send_route()
       self.resend_at = time.monotonic() + 5.
     self.poll_route()
-    if self.sm.valid['carrotMan'] and self.sm.alive['carrotMan'] and self.sm['carrotMan'].activeCarrot > 0:
-      self.was_external = True
+    # Not activeCarrot: that is also set by school zones, speed bumps and cameras that the car itself reports.
+    if self.sm.valid['carrotMan'] and self.sm.alive['carrotMan'] and self.sm['carrotMan'].externalNavigation:
+      if self.gps_ok:
+        self.follow()  # our own route goes on afterwards if we are still on it
+      self.tell('external')
       self.pm.send('navInstruction', messaging.new_message('navInstruction', valid=False))
       return
-    if getattr(self, 'was_external', False):
-      self.was_external = False
-      self.clear_route()
-      self.reset_recompute_limits()
+    if self.state == 'external':
+      self.tell('ready' if self.route is not None else 'searching')
     try:
       if self.gps_ok:
         self.follow()
@@ -182,7 +187,11 @@ class RouteEngine:
     self.localizer_valid = self.gps_ok = gps is not None
     if gps is not None:
       self.last_position = Coordinate(gps.latitude, gps.longitude)
-      self.last_bearing = gps.bearing
+      # The bearing of a standing or slow car is noise. A route in that direction would be left at once.
+      if gps.course is not None:
+        self.last_bearing, self.course_at = gps.course, time.monotonic()
+      elif time.monotonic() - self.course_at > COURSE_AGE:
+        self.last_bearing = None
 
   def speed(self):
     return max(0., float(self.sm['carState'].vEgo)) if self.sm.valid['carState'] and self.sm.alive['carState'] else None
@@ -191,6 +200,8 @@ class RouteEngine:
     self.moved_at = time.monotonic()
     if self.progress is not None:
       self.progress.update(self.last_position.latitude, self.last_position.longitude, self.last_bearing, self.speed() or 0.)
+      if self.progress.along > SETTLED and not self.progress.lost:
+        self.reset_recompute_limits()
 
   def coast(self):
     """In a tunnel the guidance goes on with our own speed. The destination may also be cleared there."""
@@ -224,13 +235,15 @@ class RouteEngine:
         self.reset_recompute_limits()
       should_recompute = True
     elif self.route is not None and self.plan_from_params() != self.plan:
-      if self.pending is None:
+      if self.plan_from_params() != self.wanted_plan:
+        self.wanted_plan = self.plan_from_params()
         self.reset_recompute_limits()  # another way or stop was chosen, the old route stays until the new one is there
       should_recompute = True
 
     if self.pending is None and self.recompute_countdown == 0 and should_recompute:
       self.recompute_countdown = 2**self.recompute_backoff
-      self.recompute_backoff = min(6, self.recompute_backoff + 1)
+      # Longer and longer pauses until we follow a route for a while. With a route at hand they stay short.
+      self.recompute_backoff = min(3 if self.route is not None else 6, self.recompute_backoff + 1)
       self.calculate_route(new_destination)
     else:
       self.recompute_countdown = max(0, self.recompute_countdown - 1)
@@ -253,7 +266,8 @@ class RouteEngine:
     points = [(self.last_position.longitude, self.last_position.latitude), *middle, *stops, (destination.longitude, destination.latitude)]
     self.pending_waypoints = waypoints
     self.pending_destination = destination
-    self.tell('searching')
+    if self.state != 'no_route':  # asked again and again: do not flicker between the two
+      self.tell('searching')
     self.pending = self.executor.submit(self.offline.route, points, self.last_bearing, language, style, bool(stops))
 
   def poll_route(self):
@@ -307,7 +321,6 @@ class RouteEngine:
       self.nav_destination, self.step_idx = destination, 0
       if self.pending_waypoints:
         self.params.remove('NavDestinationWaypoints')
-      self.reset_recompute_limits()
       self.tell('ready')
       self.send_route()
       if self.last_position is not None:

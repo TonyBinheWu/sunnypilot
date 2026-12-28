@@ -88,9 +88,17 @@ def compute(actor, points, bearing, language, style='fast', stops=False):
   if bearing is not None:
     places[0].update(heading=round(bearing) % 360, heading_tolerance=90)
   names = {'zh': 'zh-CN', 'ko': 'ko-KR', 'ja': 'ja-JP'}
-  response = json.loads(actor.route(json.dumps({
-    'locations': places, 'costing': 'auto', 'costing_options': {'auto': STYLES[style]}, 'format': 'osrm', 'shape_format': 'geojson', 'banner_instructions': True,
-    'language': names.get(language[:2], 'en-US'), 'units': 'kilometers'})))
+  def ask():
+    return json.loads(actor.route(json.dumps({
+      'locations': places, 'costing': 'auto', 'costing_options': {'auto': STYLES[style]}, 'format': 'osrm', 'shape_format': 'geojson', 'banner_instructions': True,
+      'language': names.get(language[:2], 'en-US'), 'units': 'kilometers'})))
+  try:
+    response = ask()
+  except Exception:  # noqa: BLE001 - perhaps no road goes on in our direction, then any will do
+    if places[0].pop('heading', None) is None:
+      raise
+    places[0].pop('heading_tolerance')
+    response = ask()
   shape = []
   for step in response['routes'][0]['legs'][0]['steps']:
     shape.extend(step['geometry']['coordinates'][1 if shape else 0:])
