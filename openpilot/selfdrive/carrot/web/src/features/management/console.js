@@ -108,6 +108,10 @@ export function installConsole(page, { navigate, toggleTheme }) {
     group.append(...items);
     return group;
   }
+  // Until the device has answered neither choice is shown as the current one.
+  const curveCard = name => card(h("h3", {}, t(name)),
+    segments(t(name), [[1, t("on")], [0, t("off")]], state.values[name] === undefined ? null : Number(state.values[name]), value => void saveAssist(name, value), state.busy || state.values[name] === undefined),
+    note(t("help_" + name) + " " + t("curvesHelp")));
   const progress = (text, percent) => h("div", { class: "tc-progress", role: "status" }, h("span", {}, text + (percent == null ? "" : " · " + percent + "%")),
     h("div", { class: "tc-bar" + (percent == null ? " tc-bar--busy" : "") }, h("i", { style: percent == null ? "" : `width:${percent}%` })));
   const parked = () => state.vehicle?.offroad === true;
@@ -248,6 +252,7 @@ export function installConsole(page, { navigate, toggleTheme }) {
         card(h("div", { class: "tc-row" }, h("span", {}, t("mapImport"), h("small", {}, t("mapImportHelp"))), action(t("mapImport"), () => file.click(), { disabled: Boolean(busy) || state.busy }), file),
           h("a", { class: "tc-row tc-row--link", href: "https://download.geofabrik.de/asia/taiwan.html", target: "_blank", rel: "noopener noreferrer" }, h("span", {}, t("mapSource"), h("small", {}, "Geofabrik")), h("b", { class: "tc-chevron", "aria-hidden": "true" }))),
         window.setWebSettingByKey && card(h("h3", {}, t("mapScene")), segments(t("mapScene"), [[true, t("on")], [false, t("off")]], scene, value => void setScene(value), state.busy)),
+        ...["SunnyVisionCurve", "SunnyMapCurve"].map(curveCard),
         navigationData(megabytes),
         note("© OpenStreetMap contributors"),
       ];
@@ -560,7 +565,7 @@ export function installConsole(page, { navigate, toggleTheme }) {
   async function loadVehicle() {
     const version = generation, signal = controller?.signal;
     const [vehicle, profiles, params] = await Promise.all([quiet("/api/vehicle/summary", signal), quiet("/api/vehicle/settings", signal),
-      quiet("/api/params_bulk?names=CarName,CarSelected3,GitBranch,GitCommit,GitCommitDate,Version,DeviceType,MaxTimeOffroadMin,LanguageSetting,RoadEdgeLaneChange,SunnyLaneTurn,SunnyLaneTurnKph,RainbowMode,DeviceSceneLight", signal)]);
+      quiet("/api/params_bulk?names=CarName,CarSelected3,GitBranch,GitCommit,GitCommitDate,Version,DeviceType,MaxTimeOffroadMin,LanguageSetting,RoadEdgeLaneChange,SunnyLaneTurn,SunnyLaneTurnKph,RainbowMode,DeviceSceneLight,SunnyVisionCurve,SunnyMapCurve", signal)]);
     if (version !== generation) return;
     state.vehicle = vehicle;
     state.profiles = profiles;
@@ -650,7 +655,7 @@ export function installConsole(page, { navigate, toggleTheme }) {
     if (!section) return;
     title.textContent = t(section);
     const inputs = { car: [v, state.values, state.profiles], model: [v?.offroad, state.values.RoadEdgeLaneChange, state.values.SunnyLaneTurn, state.values.SunnyLaneTurnKph, state.library?.selector && { ...state.library.selector, runtime: null }, state.models?.length, state.library === null],
-      maps: [state.maps, state.navigation, state.country, window.getWebSettingByKey?.("vision_osm_world")], screen: [state.values?.DeviceType, state.values?.RainbowMode, state.values?.DeviceSceneLight], software: [v, state.values, state.git, state.updating], diagnostics: [state.info, state.resources, state.checks], advanced: [v?.offroad, v?.brand, state.steering, state.draft, state.bandDraft, state.bandRow] }[section];
+      maps: [state.maps, state.navigation, state.country, window.getWebSettingByKey?.("vision_osm_world"), state.values.SunnyVisionCurve, state.values.SunnyMapCurve], screen: [state.values?.DeviceType, state.values?.RainbowMode, state.values?.DeviceSceneLight], software: [v, state.values, state.git, state.updating], diagnostics: [state.info, state.resources, state.checks], advanced: [v?.offroad, v?.brand, state.steering, state.draft, state.bandDraft, state.bandRow] }[section];
     if (!changed("pane", [section, state.busy, document.documentElement.lang, window.LANG, inputs]) && !force) return;
     // Polling must not take the focus, search text or scroll position away.
     const focus = body.contains(document.activeElement) ? [...body.querySelectorAll("button,a,input,select,summary")].indexOf(document.activeElement) : -1;

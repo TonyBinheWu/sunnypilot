@@ -359,7 +359,7 @@ With openpilot longitudinal control engaged, the planner combines the model acce
 
 In blended mode, AutoSpeed uses the cruise setting as a ceiling. The planner can slow a little before a bend using the model’s predicted path, even with both options below off. Lead-vehicle braking and stop requests still take priority.
 
-**Vision curve assist** (SCC-V, `SunnyVisionCurve`) and **Map curve assist** (SCC-M, `SunnyMapCurve`) slow the car earlier before a bend. Both are off by default, apply from the next drive and act only while the small model on the device drives, not with an external GPU or Jetlink model. They need openpilot longitudinal control. Find them under **Daily driving**, under **Map sources and search** on the web navigation page, and under **Map data** in the destination search of the cockpit.
+**Vision curve assist** (SCC-V, `SunnyVisionCurve`) and **Map curve assist** (SCC-M, `SunnyMapCurve`) slow the car earlier before a bend. Both are off by default, apply from the next drive and act only while the small model on the device drives, not with an external GPU or Jetlink model. They need openpilot longitudinal control. Find them under **Daily driving**, on the **Offline maps** page of the web home, under **Map sources and search** on the web navigation page, and under **Map data** in the destination search of the cockpit.
 
 - SCC-V starts when the model predicts at least 1.3 m/s² of lateral acceleration ahead and aims for about 2 m/s² in the bend.
 - SCC-M uses the bends of the navigation route. Without a route it uses the road the car is on, up to 600 m ahead, from the installed offline map. It needs a recent GPS position and does nothing where the road is unclear, such as beside a viaduct or at a fork.

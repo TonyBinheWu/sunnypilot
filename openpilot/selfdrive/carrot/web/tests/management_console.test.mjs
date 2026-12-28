@@ -86,6 +86,15 @@ test("the vehicle card fits the car and never guesses a level", () => {
   for (const name of ["lastTrip", "thisTrip"]) assert.ok(CONSOLE_TEXT[name], name);
 });
 
+test("the offline maps page switches both curve assists and reads them back", () => {
+  const source = readFileSync(new URL("../src/features/management/console.js", import.meta.url), "utf8");
+  const page = source.slice(source.indexOf("    maps() {"), source.indexOf("navigationData(megabytes),"));
+  assert.match(page, /\["SunnyVisionCurve", "SunnyMapCurve"\]\.map\(curveCard\)/);
+  assert.match(source, /params_bulk\?names=[^"]*SunnyVisionCurve,SunnyMapCurve/);
+  assert.match(source, /curveCard = name =>[\s\S]{0,400}saveAssist\(name, value\)/);
+  for (const key of ["curvesHelp", "SunnyVisionCurve", "help_SunnyVisionCurve", "SunnyMapCurve", "help_SunnyMapCurve"]) assert.equal(CONSOLE_TEXT[key].length, 4, key);
+});
+
 test("every label exists in the four languages and is used with its values", () => {
   for (const [key, row] of Object.entries(CONSOLE_TEXT)) {
     assert.equal(row.length, 4, key);
