@@ -37,7 +37,7 @@ def create_engine(model, entry, width, height, device):
     raise ValueError('incompatible camera profile')
   if 'state_img_q' in specs and specs['state_img_q'][0][-3:] != shape[-3:]:
     raise ValueError('incompatible camera history')
-  if view in ('sides', 'dual', 'etcw2144') and tuple(jits['output_specs']) != ('outputs', 'next_state_img_q', 'next_state_desire_q', 'next_state_feat_q'):
+  if (big or view in ('sides', 'dual', 'etcw2144')) and tuple(jits['output_specs']) != ('outputs', 'next_state_img_q', 'next_state_desire_q', 'next_state_feat_q'):
     raise ValueError('incompatible ETCW graph')
   if 'fidx' in specs:
     dims, dtype, target = specs['fidx']

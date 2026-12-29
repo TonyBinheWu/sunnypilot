@@ -60,6 +60,7 @@ def test_link_retry_stops_then_preserves_internal_fallback(monkeypatch, tmp_path
   (sunny_models.ETCW_CHOICE, None, None),
   (sunny_models.ETCW_TW, None, None),
   (sunny_models.ETCW_FOVEATED, None, None),
+  (sunny_models.ETCW_COMPACT, None, None),
   (sunny_models.LAT2V_3, None, None),
   (sunny_models.ETCW_DUAL, sunny_models.op10.SCARAB, None),
   (sunny_models.ETCW, None, 'stock'),

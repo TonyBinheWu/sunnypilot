@@ -76,7 +76,7 @@ def test_no_stock_bypass(supply, monkeypatch, error):
 
 
 @pytest.mark.parametrize('worker,key', [(sunny_worker, k) for k in (
-  library.ETCW, library.ETCW_CHOICE, library.LAT2V_3, library.ETCW_TW, library.ETCW_DUAL, library.ETCW_FOVEATED)] +
+  library.ETCW, library.ETCW_CHOICE, library.LAT2V_3, library.ETCW_TW, library.ETCW_DUAL, library.ETCW_FOVEATED, library.ETCW_COMPACT)] +
   [(replay, library.ETCW), (replay, library.ETCW_CHOICE), (replay, library.LAT2V_3)])
 def test_guard_before_driver_and_after_checksum(worker, key, supply, monkeypatch, tmp_path):
   events = []

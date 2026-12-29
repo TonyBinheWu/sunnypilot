@@ -30,6 +30,7 @@ ETCW = 'sunny-28-24-b42fec8f40'
 ETCW_TW = f'{ETCW}-tw-sides-v1'
 ETCW_DUAL = f'{ETCW}-tw-dual-v2'
 ETCW_FOVEATED = f'{ETCW}-pr2144-tw-v1'
+ETCW_COMPACT = f'{ETCW}-compact-v1'
 ETCW_REVISION = 2
 ETCW_CHOICE = f'{ETCW}-r{ETCW_REVISION}'
 LAT2V_3 = 'lat2v-3'
@@ -77,12 +78,14 @@ def catalog():
                         'weight_key': ETCW, 'camera_view': 'dual'}
   entries[ETCW_FOVEATED] = {**entries[ETCW], 'name': 'ETCW Driving Foveated TW 2144 (Experimental)',
                             'weight_key': ETCW, 'camera_view': 'etcw2144'}
+  # The stock pixels of both cameras, picked on the device: 0.4 instead of 3.2 MB per frame over USB on a C4.
+  entries[ETCW_COMPACT] = {**entries[ETCW], 'name': 'ETCW Driving Fast (Experimental)', 'weight_key': ETCW, 'camera_view': 'stock'}
   entries.update(op10.MODELS)
   return entries
 
 
 def is_etcw(key):
-  return key in (ETCW, ETCW_CHOICE, LAT2V_3, ETCW_TW, ETCW_DUAL, ETCW_FOVEATED)
+  return key in (ETCW, ETCW_CHOICE, LAT2V_3, ETCW_TW, ETCW_DUAL, ETCW_FOVEATED, ETCW_COMPACT)
 
 
 def requires_camera_pair(key):

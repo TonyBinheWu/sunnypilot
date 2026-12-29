@@ -21,6 +21,9 @@ chunker_file = File("#openpilot/common/file_chunker.py")
 lenv = env.Clone()
 if arch == 'larch64':
   lenv.SharedLibrary('chestnut_watch', 'chestnut_watch.c', LIBS=['pthread'])
+  map_env = lenv.Clone()
+  map_env.Append(CCFLAGS=['-O3', '-fno-fast-math', '-ffp-contract=off'])
+  map_env.SharedLibrary('stock_map', 'stock_map.c', LIBS=['m'])
 
 tinygrad_root = env.Dir("#").abspath
 tinygrad_files = ["#"+x for x in glob.glob(env.Dir("#tinygrad_repo").relpath + "/**", recursive=True, root_dir=tinygrad_root)

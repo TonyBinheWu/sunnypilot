@@ -30,6 +30,7 @@ C3X 與 C4 需分別在實機上對照同一段同步雙鏡頭資料，記錄實
 | 選項 | 處理器 | 輸入 |
 | --- | --- | --- |
 | ETCW Driving Full View TW Dual (Experimental) | Chestnut RX 9060 | 保留 TW 的廣角，遠角左右各最外側 1/8 逐漸擴展，與原版共用權重。紀錄 ID 為 `sunny-28-24-b42fec8f40-tw-dual-v2` |
+| ETCW Driving Fast (Experimental) | Chestnut RX 9060 | 與原版 ETCW 相同的畫面範圍和權重。改由 C4 先取出模型用到的像素，每幀 USB 傳輸由約 3.2 MB 降為 0.4 MB。紀錄 ID 為 `sunny-28-24-b42fec8f40-compact-v1` |
 | Shredded Cheddar (Speed Limit, Experimental) | 內建 QCOM | 標準雙鏡頭、號誌取樣區與道路速限，單位為 m/s |
 | Medium Medium Medium Kronos (Speed Limit + Radar, Experimental) | 內建 QCOM | 標準雙鏡頭、號誌取樣區與 162 個道路資訊值，包含速限、有效旗標和最多 32 個雷達目標 |
 

@@ -1,4 +1,6 @@
 import os
+import shutil
+import subprocess
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -85,6 +87,70 @@ def test_compact_graph_and_native_input_contract():
     for src, dst in zip(orig['args'], merged['args'], strict=True):
       if src.get('input') == image_slot:
         assert dst['offset'] == 512 and dst['nbytes'] == IMAGE_BYTES and dst['buffer'] == len(header['buffers'])-1
+
+
+def stock_warp(raw, size, matrix):
+  """warp_perspective_tinygrad and frames_to_tensor of compile_modeld.py in float32, for one camera."""
+  from openpilot.system.camerad.cameras.nv12_info import get_nv12_info
+  (w, h), (stride, rows, _, _) = size, get_nv12_info(*size)
+
+  def warp(plane, m, width, height, pitch, columns, lines, step=1):
+    y, x = np.mgrid[:lines, :columns].astype(np.float32)
+    sx, sy, sw = (m[i, 0]*x + m[i, 1]*y + m[i, 2] for i in range(3))
+    column, line = (np.clip(np.rint(v/sw), 0, limit-1).astype(int) for v, limit in ((sx, width), (sy, height)))
+    return plane[line*pitch + column*step]
+
+  luma = warp(raw, matrix, w, h, stride, 512, 256)
+  chroma = matrix * np.array([[1, 1, .5], [1, 1, .5], [2, 2, 1]], np.float32)
+  u, v = (warp(raw[stride*rows + i:], chroma, w//2, h//2, stride, 256, 128, 2) for i in range(2))
+  return np.stack([luma[::2, ::2], luma[1::2, ::2], luma[::2, 1::2], luma[1::2, 1::2], u, v])
+
+
+@pytest.mark.parametrize('size', SENSORS)
+def test_compact_etcw_sends_the_pixels_of_the_stock_warp(size):
+  from openpilot.common import sunny_models
+  from openpilot.selfdrive.modeld.local_gpu_warp import only_sampling_boundary_differences
+  from openpilot.system.camerad.cameras.nv12_info import get_nv12_info
+  entry = sunny_models.catalog()[sunny_models.ETCW_COMPACT]
+  assert entry['sha256'] == sunny_models.catalog()[sunny_models.ETCW]['sha256'] and entry['big']
+  sampler = CameraSampler(*size, view=entry['camera_view'])
+  assert 8 * IMAGE_BYTES < 2 * sampler.length  # what goes over USB
+  rng = np.random.default_rng(3)
+  raw = rng.integers(0, 256, (2, sampler.length), np.uint8)
+  different = 0
+  for rpy in [[0, 0, 0], *rng.uniform([-.03, -.08, -.08], [.03, .08, .08], (12, 3))]:
+    matrices = transforms(size, rpy)
+    actual = np.stack(list(sampler.sample({'img': raw[0], 'big_img': raw[1]}, matrices).values()))
+    expected = np.stack([stock_warp(raw[i], size, m) for i, m in enumerate(matrices.values())])
+    different += np.count_nonzero(actual != expected)
+    # Only pixels exactly between two others may round to the other neighbour.
+    assert only_sampling_boundary_differences(actual, expected, raw.reshape(-1), 0, sampler.length, get_nv12_info(*size), size, list(matrices.values()))
+  assert different < 13 * actual.size * 1e-4
+
+
+@pytest.mark.skipif(not shutil.which('cc'), reason='needs a C compiler')
+def test_native_stock_map_is_the_numpy_map(tmp_path, monkeypatch):
+  from openpilot.sunnypilot.modeld_v2 import tw_view
+  from openpilot.sunnypilot.modeld_v2.foveation import projection_indices
+  source, library = Path(tw_view.STOCK_MAP).with_name('stock_map.c'), tmp_path / 'libstock_map.so'
+  subprocess.run(['cc', '-O3', '-ffp-contract=off', '-Wall', '-Wshadow', '-Werror', '-fPIC', '-shared', str(source), '-o', str(library), '-lm'], check=True)
+  monkeypatch.setattr(tw_view, 'STOCK_MAP', library)
+  tw_view._native_map.cache_clear()
+  try:
+    assert tw_view._native_map() is not None
+    rng = np.random.default_rng(7)
+    for size in SENSORS:
+      angles = [[0, 0, 0], *rng.uniform([-.03, -.08, -.08], [.03, .08, .08], (30, 3)), *rng.uniform(-.6, .6, (10, 3))]
+      for matrix, wide in [(m, bool(i)) for rpy in angles for i, m in enumerate(transforms(size, rpy).values())]:
+        expected, clipped = projection_indices(size, wide, matrix, True, False, None)
+        actual, share = tw_view.stock_indices(size, wide, matrix)
+        np.testing.assert_array_equal(actual, expected)
+        assert share == pytest.approx(clipped) and actual.dtype == np.intp
+    for bad in (np.zeros((3, 3)), np.full((3, 3), np.nan), [[1, 0, 0], [0, 1, 0], [0, -.01, 1]]):
+      with pytest.raises(ValueError):
+        tw_view.stock_indices(size, False, np.array(bad, np.float32))
+  finally:
+    tw_view._native_map.cache_clear()
 
 
 @pytest.mark.parametrize('size', SENSORS)

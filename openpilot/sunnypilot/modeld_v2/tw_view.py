@@ -1,5 +1,7 @@
 """ETCW dual camera sampling. Consume modeld's calibrated matrices including any camera trim."""
+import ctypes
 from functools import lru_cache
+from pathlib import Path
 
 import numpy as np
 
@@ -75,6 +77,32 @@ def _road_feather(width):
   return (feather * (1 - coupling * (rows / 128.)**2)).astype(np.float32)
 
 
+STOCK_MAP = Path(__file__).parents[2] / 'selfdrive/modeld/libstock_map.so'
+
+
+@lru_cache(maxsize=1)
+def _native_map():
+  try:
+    function = ctypes.CDLL(str(STOCK_MAP)).stock_map
+  except (OSError, AttributeError):
+    return None  # not built: NumPy gives the same map, only slower
+  function.argtypes = [ctypes.c_void_p] + [ctypes.c_int] * 4 + [ctypes.c_void_p]
+  return function
+
+
+def stock_indices(size, wide, matrix):
+  """The map of the stock warp, and the share of its pixels outside the camera."""
+  native = _native_map()
+  if native is None:
+    return projection_indices(size, wide, matrix, True, False, None)
+  out = np.empty((6, 128, 256), np.int64)
+  matrix = np.ascontiguousarray(matrix, np.float32)
+  outside = native(matrix.ctypes.data, *size, *get_nv12_info(*size)[:2], out.ctypes.data)
+  if outside < 0:
+    raise ValueError('invalid calibration projection')
+  return out, outside / (256 * 512)
+
+
 class CameraSampler:
   """Cache only the current pair of transforms. Never reuse a frame or a failed projection."""
   def __init__(self, width, height, *, view='sides', light=False):
@@ -102,9 +130,12 @@ class CameraSampler:
         raise ValueError('invalid Full View TW transform')
       key = matrix.tobytes()
       if key != self.keys[i]:
-        indices, clipped = projection_indices(self.size, bool(i), matrix, True, self.view == 'foveated',
-                                              {'dual': dual_view, 'sides': side_view}.get(self.view),
-                                              etcw2144=self.view == 'etcw2144')
+        if self.view == 'stock':
+          indices, clipped = stock_indices(self.size, bool(i), matrix)
+        else:
+          indices, clipped = projection_indices(self.size, bool(i), matrix, True, self.view == 'foveated',
+                                                {'dual': dual_view, 'sides': side_view}.get(self.view),
+                                                etcw2144=self.view == 'etcw2144')
         if clipped >= 1. or (self.view == 'etcw2144' and clipped > .1) or np.linalg.det(matrix.astype(np.float64)) <= 0:
           raise ValueError('invalid Full View TW projection')
         if self.light and not i:
