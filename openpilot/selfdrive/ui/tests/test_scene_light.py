@@ -86,11 +86,12 @@ def test_the_cockpit_app_follows_what_the_device_shows(tmp_path):
   path, scene = tmp_path / 'light.json', Drive(NIGHT, on_map=False).run(1.)
   assert read_light(5., path) is None
   scene.share(5., path)
-  assert read_light(5.5, path) == {'night': True, 'tunnel': False, 'ambient': True}
+  assert read_light(5.5, path) == {'night': True, 'tunnel': False, 'ambient': True, 'outside': True, 'span': None}
   assert read_light(9., path) is None  # the device shows something else now
   scene.inside = True
   scene.share(5.6, path)               # a change does not wait
-  assert read_light(5.7, path) == {'night': True, 'tunnel': True, 'ambient': True}
+  shown = read_light(5.7, path)
+  assert shown['tunnel'] and shown['night'] and shown['ambient']
   path.write_text('[')
   assert read_light(5.7, path) is None
 
@@ -130,3 +131,56 @@ def test_tunnel_drawing_is_finite_and_bounded(span):
   view.shape(None, None, 0., 0., False)
   assert not view.runs
   view.draw(rl.Rectangle(0, 0, 10, 10), rl.WHITE)  # draws nothing
+
+
+def test_the_cockpit_app_gets_the_place_of_the_tunnel(tmp_path):
+  from openpilot.selfdrive.ui.onroad.scene_light import read_light
+  path, drive = tmp_path / 'light.json', Drive(end=inf)
+  scene = drive.run(2.)
+  scene.share(drive.now, path)
+  start, end = read_light(drive.now, path)['span']
+  assert start == pytest.approx(scene.tunnel[0], abs=.1) and end == 400
+  assert read_light(drive.now + .5, path)['span'][0] == pytest.approx(start - 10, abs=.1)  # it comes nearer until the next one
+  drive.run(4., LIT_TUNNEL, position=False)
+  scene.share(drive.now, path)
+  shown = read_light(drive.now, path)
+  assert shown['tunnel'] and shown['span'][0] < 0 and shown['outside'] is False  # daylight waits behind it
+
+
+def test_the_view_swings_around_the_parked_car_and_back():
+  from types import SimpleNamespace as NS
+  from openpilot.selfdrive.ui.onroad import scene_models
+  from openpilot.selfdrive.ui.onroad.scene_park import ParkedView
+
+  def car(gear, speed=0.):
+    return NS(gearShifter=gear, vEgo=speed)
+
+  rect, view = rl.Rectangle(48, 0, 536, 240), ParkedView()
+  camera = {'camera_z': -14., 'camera_height': 7.6, 'horizon': 62., 'left': 0., 'top': 0.}
+  middle = 3.
+  def at(point):
+    x, y, _, w = view.screen(rect, middle=middle, **camera) @ np.array([*point, 1.])
+    return x / w, y / w
+  view.update(car('drive'), .05)
+  assert view.way == 0
+  driving = scene_models.screen(rect, *camera.values())
+  for point in ((0., 0., middle), (1., 1.4, 5.), (-1., .3, .5)):
+    x, y, _, w = driving @ np.array([*point, 1.])
+    assert at(point) == pytest.approx((x / w, y / w))  # it starts as the driving view
+  last = 0.
+  for _ in range(40):
+    view.update(car('park'), .05)
+    assert view.way >= last and all(rect.x < at((x, up, middle + z))[0] < rect.x + rect.width and 0 < at((x, up, middle + z))[1] < rect.height + 4
+                                    for x in (-1, 1) for up in (0, 1.6) for z in (-2.4, 2.4))
+    last = view.way
+  assert view.way == 1 and view.fade == 1
+  assert at((0., .5, middle + 2.3))[1] > at((0., .5, middle - 2.3))[1]  # the front is nearer now
+  view.update(None, .05)
+  assert view.way == 1  # a gap in the car's messages changes nothing
+  for _ in range(10):
+    view.update(car('drive', 1.), .05)
+  assert 0 < view.way < 1
+  view.update(car('drive', 5.), .05)
+  assert view.way == 0
+  view.update(car('park', 3.5), .05)
+  assert view.way == 0

@@ -43,7 +43,7 @@ test('damaged lines and doubtful edges are not drawn',()=>{
 test('the driving view of the cockpit has neither the map beside it nor its streets',()=>{
   const cab=readFileSync(new URL('../src/entries/cab.js',import.meta.url),'utf8');
   assert.match(cab,/createDrivingScene3D\(document,window,\{localScene:true,look:'device'\}\)/);
-  assert.match(cab,/function showMap\(\)\{[^\n]*:panel==='scene';\}/);
+  assert.match(cab,/function showMap\(\)\{[^\n]*:panel==='scene'&&sceneFrames>=SCENE_READY;\}/);
   assert.match(cab,/spaces:intentFeed\.spaces\(\)/);
   assert.match(readFileSync(new URL('../src/features/drive/contents/vision/hud/scene_3d.js',import.meta.url),'utf8'),/look!=='device'\?createOsmWorld/);
 });

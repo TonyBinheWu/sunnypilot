@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 
 from openpilot.selfdrive.navigation import scene_world, sceneworldd
-from openpilot.selfdrive.ui.onroad import scene_world as view
+from openpilot.selfdrive.ui.onroad import scene_place, scene_world as view
 
 LAT, LON = 25.04, 121.54
 
@@ -132,7 +132,7 @@ def test_an_old_or_missing_position_hides_the_map(tmp_path, world):
 
 
 def test_motion_between_fixes_follows_speed_and_turn():
-  pose = view.Pose()
+  pose = scene_place.Pose()
   fix = {'lat': LAT, 'lon': LON, 'heading': 0., 'speed': 10., 'yawRate': 0., 'fix': int(50e9), 'time': 50.}
   first = pose.step(fix, 50.)
   for i in range(1, 11):
@@ -143,9 +143,9 @@ def test_motion_between_fixes_follows_speed_and_turn():
 
 def test_road_shift_moves_the_road_under_the_car():
   ends, half = np.array([[[-10., 6.], [10., 6.]]]), np.array([3.6])
-  assert view.road_shift(ends, half) == pytest.approx(-(6 - (3.6 - 1.33)))
-  assert view.road_shift(np.array([[[0., -10.], [0., 10.]]]), half) == 0
-  assert view.road_shift(ends + [0, 20], half) == 0
+  assert scene_place.road_shift(ends, half) == pytest.approx(-(6 - (3.6 - 1.33)))
+  assert scene_place.road_shift(np.array([[[0., -10.], [0., 10.]]]), half) == 0
+  assert scene_place.road_shift(ends + [0, 20], half) == 0
 
 
 def test_quads_are_cut_at_the_near_plane():
@@ -186,6 +186,12 @@ def test_tunnels_of_the_map_are_joined_and_found_ahead(tmp_path):
   scene = files(tmp_path, world, 100.)
   draw(scene, 100.)
   assert scene.located and scene.tunnel == (pytest.approx(60, abs=2), pytest.approx(400, abs=2), True)
+  place = scene_place.MapPlace(tmp_path / 'w.npz', tmp_path / 'p.json')  # also for a view that does not draw the map
+  place.find(100., None)
+  assert place.located and place.tunnel == (pytest.approx(60, abs=2), pytest.approx(400, abs=2), True)
+  assert set(place.world) == {'origin', 'lines', 'tunnels'}
+  scene.hide()
+  assert not scene.runs and scene.tunnel
   inside = files(tmp_path, world, 100., lat=LAT + 100 / scene_world.DEGREE)
   draw(inside, 100.)
   assert inside.tunnel[0] == pytest.approx(-40, abs=2) and inside.tunnel[1] == pytest.approx(300, abs=2)
@@ -229,12 +235,12 @@ def test_a_slow_look_at_the_map_does_not_hold_up_the_position():
   gatherer.pool.shutdown()
 
 
-def test_bends_are_written_without_the_scene(tmp_path, monkeypatch):
+def test_bends_are_written_with_the_surroundings(tmp_path, monkeypatch):
   monkeypatch.setattr(sceneworldd.road_ahead, 'FILE', tmp_path / 'road.json')
   (x, y), data = city()
   tiles, written = {(x, y): scene_world.Tile(data, x, y)}, []
-  gatherer = sceneworldd.Gatherer(NS(_tile=lambda i, j, now: tiles.get((i, j))), written.append)
-  gatherer.scene, gatherer.curves = False, True
+  gatherer = sceneworldd.Gatherer(NS(_tile=lambda i, j, now: tiles.get((i, j)), update=lambda *a: None), written.append)
+  gatherer.curves = True
   gatherer.update({'lat': LAT, 'lon': LON, 'heading': 0., 'time': 5.}, 5.)
   gatherer.job.result(5)
   gatherer.pool.shutdown()
@@ -247,19 +253,12 @@ def test_no_tunnel_is_judged_from_an_estimated_place(tmp_path, world):
   assert draw(scene, 100.) and not scene.located and scene.tunnel is None
 
 
-def test_switch_of_the_map_page(tmp_path):
-  path = tmp_path / 'settings.json'
-  assert sceneworldd.wanted(path)
-  path.write_text('{"vision_osm_world": false}')
-  assert not sceneworldd.wanted(path)
-
-
-def test_worker_runs_only_with_the_device_scene(monkeypatch):
+def test_worker_runs_on_the_devices_with_a_scene_whatever_they_show(monkeypatch):
   from openpilot.system.manager import process_config
   shown, hidden = (NS(get=lambda *a, view=view, **k: view, get_bool=lambda _: False) for view in (2, 1))
   curves = NS(get=lambda *a, **k: 1, get_bool=lambda key: key == 'SunnyMapCurve')
   for device, view_setting, started, expected in (('mici', shown, True, True), ('tizi', shown, True, True), ('tici', shown, True, False),
-                                                  ('mici', shown, False, False), ('mici', hidden, True, False),
+                                                  ('mici', shown, False, False), ('mici', hidden, True, True),
                                                   ('mici', curves, True, True), ('mici', curves, False, False)):
     monkeypatch.setattr(process_config.HARDWARE, 'get_device_type', lambda device=device: device)
     assert process_config.scene_world(started, view_setting, None) is expected

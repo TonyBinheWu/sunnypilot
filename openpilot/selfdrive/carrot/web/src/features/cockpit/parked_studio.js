@@ -14,13 +14,15 @@ export function createParkedStudio(scene,world,egoPivot,shadow){
     depthTest:false,depthWrite:false,blending:T.CustomBlending,
     blendSrc:T.SrcAlphaFactor,blendDst:T.OneMinusSrcAlphaFactor,
     blendSrcAlpha:T.OneFactor,blendDstAlpha:T.OneMinusSrcAlphaFactor,
-    uniforms:{alpha:{value:0},night:{value:true}},
+    uniforms:{alpha:{value:0},night:{value:true},plain:{value:false},top:{value:new T.Vector3()},low:{value:new T.Vector3()}},
     vertexShader:`varying vec2 v;
     void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}`,
     fragmentShader:`varying vec2 v;
     uniform float alpha;
-    uniform bool night;
+    uniform bool night,plain;
+    uniform vec3 top,low;
     void main(){
+      if(plain){gl_FragColor=vec4(mix(low,top,v.y),alpha);return;}
       vec2 p=v-vec2(.50,.43);
       float pool=exp(-dot(p*vec2(5.,12.),p*vec2(5.,12.)));
       float halo=exp(-dot(p,p)*5.);
@@ -35,10 +37,13 @@ export function createParkedStudio(scene,world,egoPivot,shadow){
   function restore(){
     if(egoPivot.parent===pivot)world.add(egoPivot);
   }
-  function render(renderer,camera,fade,night){
+  // tones: colours of the sky, top and bottom, for a scene without the light of the studio
+  function render(renderer,camera,fade,night,tones=null){
     if(egoPivot.parent!==pivot)pivot.add(egoPivot);
     floor.material.uniforms.alpha.value=fade;
     floor.material.uniforms.night.value=night;
+    floor.material.uniforms.plain.value=!!tones;
+    if(tones){floor.material.uniforms.top.value.set(...tones[0]);floor.material.uniforms.low.value.set(...tones[1]);}
     contact.instanceMatrix.array.set(shadow.instanceMatrix.array.subarray(0,16));
     contact.instanceMatrix.needsUpdate=true;
     renderer.autoClear=true;

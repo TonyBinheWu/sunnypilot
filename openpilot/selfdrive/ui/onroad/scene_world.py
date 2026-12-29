@@ -2,16 +2,11 @@
 
 Neighbors of one color go to raylib as one triangle strip. The motion between fixes and the alignment with the lanes are those of the cockpit's osm_world.js.
 """
-import json
-import math
-from pathlib import Path
-
 import numpy as np
 import pyray as rl
 
-from openpilot.selfdrive.navigation.scene_pose import snapshot
-from openpilot.selfdrive.navigation.scene_world import DEGREE, LAYERS
-from openpilot.selfdrive.ui.onroad.scene_tunnel import locate
+from openpilot.selfdrive.navigation.scene_world import LAYERS
+from openpilot.selfdrive.ui.onroad.scene_place import MapPlace
 
 FAR = 150.0                      # m ahead
 SIDE = 95.0
@@ -23,71 +18,8 @@ NIGHT = {'haze': 0x0F1114, 'water': 0x1B2C3B, 'green': 0x20271F, 'curb': 0x5E636
 DAY = {'haze': 0xE2E6E9, 'water': 0xA9C6DB, 'green': 0xC3D2C6, 'curb': 0xA9B0B6, 'road': 0xF1F3F5, 'wall': 0xDADEE2, 'side': 0xC3C9CE}
 
 
-def turn(angle):
-  return math.atan2(math.sin(angle), math.cos(angle))
-
-
 def mix(a, b, k):
   return rl.Color(*(round((a >> s & 255) * (1 - k) + (b >> s & 255) * k) for s in (16, 8, 0)), 255)
-
-
-class Pose:
-  """Moves with the car between fixes and eases onto each new one."""
-  def __init__(self):
-    self.view = None   # lat, lon, heading
-    self.at = 0.0
-    self.estimated = False   # without a fix at the moment
-
-  @staticmethod
-  def _ahead(view, distance, heading, turned=0.0):
-    middle = heading + turned / 2
-    return (view[0] + math.cos(middle) * distance / DEGREE,
-            view[1] + math.sin(middle) * distance / (DEGREE * math.cos(math.radians(view[0]))), heading + turned)
-
-  def step(self, pose, now):
-    fix = snapshot(pose, now)
-    self.estimated = fix is not None and fix['estimated']
-    if fix is None:
-      self.view = None
-      return None
-    want = self._ahead((fix['lat'], fix['lon']), fix['speed'] * fix['age'], fix['heading'])
-    dt, self.at = min(max(now - self.at, 0.0), .2), now
-    if self.view is not None:
-      moved = self._ahead(self.view, fix['speed'] * dt, self.view[2], fix['yawRate'] * dt)
-      north, east = (want[0] - moved[0]) * DEGREE, (want[1] - moved[1]) * DEGREE * math.cos(math.radians(want[0]))
-      if math.hypot(north, east) <= 15:
-        k = 1 - math.exp(-dt / .5)
-        self.view = (moved[0] + (want[0] - moved[0]) * k, moved[1] + (want[1] - moved[1]) * k,
-                     moved[2] + turn(want[2] - moved[2]) * (1 - math.exp(-dt / .35)))
-        return self.view
-    self.view = want
-    return want
-
-
-def outer_lanes(model):
-  """Leftmost and rightmost lane line just ahead, metres to the right."""
-  near = [float(np.interp(8., line.x, line.y)) for line, prob in zip(model.laneLines, model.laneLineProbs, strict=False) if prob >= .5 and len(line.x) > 1]
-  return (min(near), max(near)) if len(near) > 1 else None
-
-
-def road_shift(ends, half, lanes=None):
-  """Smallest sideways move that puts the car inside the nearest road running its way. ends: (n, 2, 2) forward / right"""
-  a, b = ends[:, 0], ends[:, 1]
-  along = b[:, 0] - a[:, 0]
-  use = ((a[:, 0] <= 0) != (b[:, 0] <= 0)) & (np.abs(along) >= .93 * np.hypot(along, b[:, 1] - a[:, 1]))
-  if not use.any():
-    return 0.0
-  a, b, half, along = a[use], b[use], half[use], along[use]
-  y = a[:, 1] - (b[:, 1] - a[:, 1]) * a[:, 0] / along
-  room = np.maximum(half - 1.33, 0)
-  low, high = -room, room
-  if lanes is not None:
-    low, high = np.maximum(low, lanes[1] - half), np.minimum(high, lanes[0] + half)
-    middle = np.clip((low + high) / 2, -room, room)
-    low, high = np.where(low > high, middle, low), np.where(low > high, middle, high)
-  move = np.clip(y, low, high) - y
-  best = float(move[np.argmin(np.abs(move))])
-  return best if abs(best) < 12 else 0.0
 
 
 def clip_near(quads, near):
@@ -129,36 +61,16 @@ def palette(colors):
 NIGHT_COLORS, DAY_COLORS = palette(NIGHT), palette(DAY)
 
 
-class WorldView:
-  def __init__(self, world=None, pose=None):
-    if world is None or pose is None:
-      from openpilot.selfdrive.navigation import sceneworldd
-      world, pose = world or sceneworldd.WORLD, pose or sceneworldd.POSE
-    self.world_path, self.pose_path = Path(world), Path(pose)
-    self.motion = Pose()
-    self.reset()
+class WorldView(MapPlace):
+  NAMES = None
 
   def reset(self):
-    self.runs = []           # (first point, number of points, color)
-    self.tunnel = None       # the tunnel ahead of or around the car
-    self.located = False     # there is a place on the map to judge that
-    self.points = self.pointer = None
-    self.pose = self.world = self.stamp = None
-    self.next_read = self.next_shape = 0.0
-    self.shift = self.shift_at = 0.0
-    self.motion.view = None
+    super().reset()
+    self.hide()
 
-  def _read(self, now):
-    self.next_read = now + .1
-    try:
-      self.pose = json.loads(self.pose_path.read_bytes())
-      stamp = self.world_path.stat().st_mtime_ns
-      if stamp != self.stamp:
-        with np.load(self.world_path, allow_pickle=False) as data:
-          world = {name: data[name] for name in data.files}
-        self.world, self.stamp = world, stamp
-    except (OSError, ValueError, KeyError, EOFError):
-      self.pose = None
+  def hide(self):
+    self.runs = []           # (first point, number of points, color)
+    self.points = self.pointer = None
 
   def update(self, now, camera, model, *, night, buildings, period=.05):
     """camera: (near, camera_z, transform of (x, z, height) arrays to the screen). Keeps what is to draw."""
@@ -179,27 +91,9 @@ class WorldView:
 
   def _shape(self, now, view, camera, model, night, buildings):
     near, camera_z, to_screen = camera
-    world, (lat, lon, heading) = self.world, view
-    lat0, lon0 = world['origin']
-    north, east = (lat - lat0) * DEGREE, (lon - lon0) * DEGREE * math.cos(math.radians(lat))
-    if math.hypot(north, east) > 190:
+    world, ahead = self.world, self._place(now, view, model)
+    if ahead is None:
       return [], None
-    sine, cosine = math.sin(heading), math.cos(heading)
-
-    def ahead(points):
-      n, e = points[..., 0] - north, points[..., 1] - east
-      return np.stack((n * cosine + e * sine, e * cosine - n * sine), axis=-1)
-
-    lines = world['lines']
-    if len(lines) and model is not None:
-      target = road_shift(ahead(lines[:, :4].reshape(-1, 2, 2)), lines[:, 4], outer_lanes(model))
-      self.shift += (target - self.shift) * (1 - math.exp(-min(max(now - self.shift_at, 0.), 1.) / 1.2))
-      self.shift_at = now
-    tunnels = world.get('tunnels', ())
-    if len(tunnels) and not self.motion.estimated:  # a guessed place does not tell where a tunnel ends
-      self.tunnel = locate(ahead(tunnels[:, :4].reshape(-1, 2, 2)) + (0, self.shift), tunnels[:, 4:],
-                           ahead(lines[:, :4].reshape(-1, 2, 2)) + (0, self.shift) if len(lines) else (), model)
-    self.located = not self.motion.estimated
     parts, shades = [], []
     for i, layer in enumerate(LAYERS):
       place = world['flat_' + layer]

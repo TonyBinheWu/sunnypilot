@@ -16,6 +16,7 @@ import {nightAppearance,readAppearance,setCockpitTextScale,tireLabels} from '../
 import {createKiaRenderer} from '../features/cockpit/kia_cluster.js';
 import {createRearFraming} from '../features/cockpit/rear_framing.js';
 import {signalIndicators} from '../features/drive/contents/vision/hud/traffic_signal.js';
+import {createTunnelMotion} from '../features/cockpit/tunnel.js';
 import {createLaneChangePath} from '../features/drive/contents/vision/lane_change_path.js';
 import {cockpitTraffic} from '../features/cockpit/traffic.js';
 import {createSteadyTracks} from '../features/cockpit/steady_tracks.js';
@@ -704,7 +705,7 @@ window.CarrotLocalVoice=new Proxy({}, {get(_target,key){
   const api=coreWindow()?.CarrotLocalVoice,fn=api?.[key];if(typeof fn!=='function')return undefined;
   return (...args)=>{if(['findSettings','setValue','setResultValue'].includes(key))panel('setting');return fn.apply(api,args);};
 }});
-const previewPath = createLaneChangePath();
+const previewPath = createLaneChangePath(),previewTunnel = createTunnelMotion();
 const drivingIntent = createDrivingIntent((url, options) => fetch(url, options));
 function displayIntent() {
   // A partial planner response can still carry valid object or navigation
@@ -884,7 +885,7 @@ function render(){
     const steer=liveCar&&skin.id==='sorento'
       ? cockpitHudPayload(state,true,frameWindow?.CarrotHudDataBridge,intent)?.measuredRoadWheelDeg : null;
     kiaRenderer.render(frameWindow,traffic,road,liveCar,skin,lights,night,
-      frameWindow&&!replaying(frameWindow)?stamp:null,signalIndicators(drivingIntent.signals()),steer);
+      frameWindow&&!replaying(frameWindow)?stamp:null,signalIndicators(drivingIntent.signals()),steer,intent?.light);
   }
   const c=$('scene'),r=previewBounds;
   if(!r.width||!r.height||visibleCore()==='vision'){vehicleParking.update(false);preview3d?.pause();return;}
@@ -912,6 +913,7 @@ function render(){
   preview.signals=signalIndicators(drivingIntent.signals());
   preview.spaces=drivingIntent.spaces();
   preview.displayPath=previewPath(camera?null:preview.model);
+  const tunnel=previewTunnel(intent?.light,car?.vEgo,at);preview.tunnel=camera?null:tunnel;
   const rearPoints=rearFraming(preview.tracks,at);
   const previewCamera=camera||(rearPoints.length?{roadOverview:true,rearPoints}:null);
   const rendered=!!preview3d?.render(w,h,preview,{night,rainbow:drivingIntent.rainbow(),view:previewCamera,skin,lamps});

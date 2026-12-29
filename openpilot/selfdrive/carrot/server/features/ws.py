@@ -105,17 +105,21 @@ def _cockpit_translations():
 
 
 def _scene_light(state, sm, now):
-  """Day or night as on the device's own screen, else from the same camera. None without either."""
+  """Day, night and tunnel as on the device's own screen, else from the same camera and map. None without either."""
   from openpilot.common.forced_offroad import fresh
-  from openpilot.selfdrive.ui.onroad.scene_light import SceneLight, read_light
+  from openpilot.selfdrive.ui.onroad.scene_light import SceneLight, read_light, shared_span
+  from openpilot.selfdrive.ui.onroad.scene_place import MapPlace
   shown = read_light(now)
   if shown is not None:
     return shown
   if 'wideRoadCameraState' not in sm.valid or not fresh(sm, 'wideRoadCameraState', 2, now):
     return None
   light = state.setdefault('scene_light', SceneLight())
-  light.update(1, now, max(100. - sm['wideRoadCameraState'].exposureValPercent, 0.), 0.)
-  return {'night': light.night, 'tunnel': False, 'ambient': light.night}
+  place = state.setdefault('scene_place', MapPlace())
+  place.find(now, sm['modelV2'] if fresh(sm, 'modelV2', .5, now) else None)
+  speed = sm['carState'].vEgo if fresh(sm, 'carState', .5, now) else 0.
+  light.update(1, now, max(100. - sm['wideRoadCameraState'].exposureValPercent, 0.), speed, place.tunnel, place.located)
+  return {'night': light.night, 'tunnel': light.inside, 'ambient': light.ambient, 'outside': light.outside, 'span': shared_span(light.tunnel)}
 
 
 def _scene_status(state):

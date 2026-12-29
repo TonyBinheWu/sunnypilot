@@ -1,4 +1,5 @@
 import {createParkInteraction} from './park_interaction.js';
+import {createTunnelMotion} from './tunnel.js';
 import {createParkedTransition,bindParkedPanel} from './parked_view.js';
 import {sceneCamera,sceneProjection} from './scene_camera.js';
 import {createRearFraming} from './rear_framing.js';
@@ -122,7 +123,7 @@ export function createKiaRenderer(doc){
   const displayPath=createLaneChangePath();
   const root=doc.getElementById('kiaCluster'),flat=doc.getElementById('kiaRoad');
   const win=doc.defaultView,transition=createParkedTransition();
-  const rearFraming=createRearFraming();
+  const rearFraming=createRearFraming(),tunnelMotion=createTunnelMotion();
   const interaction=createParkInteraction(root,()=>win.performance.now(),schedule);
   const panel=bindParkedPanel(doc,root,interaction);
   const reduced=win.matchMedia?.('(prefers-reduced-motion: reduce)');
@@ -183,6 +184,8 @@ export function createKiaRenderer(doc){
       clusterMesh,parts:pose?.parts,parkFade:step?.fade||0};
     data.displayPath=displayPath(data.model);
     data.signals=clear?[]:sample.signals;
+    const tunnel=tunnelMotion(sample.light,car?.vEgo,time);
+    data.tunnel=clear?null:tunnel;
     const egoMotion=!step&&car?{speed:car.vEgo,reverse:car.gearShifter==='reverse',steer:sample.steer}:{};
     const drawn=!!scene?.render(w,h,data,{night,skin,lamps,view,egoMotion});
     flat.hidden=drawn;
@@ -190,7 +193,7 @@ export function createKiaRenderer(doc){
     if(!drawn)drawKiaCluster(flat,data.tracks,data.model,car,skin,lamps,night,step,view,data.displayPath,data.signals);
     if(step&&(!step.done||pose.moving))schedule();
   }
-  function render(frame,traffic,model,car,skin,lamps,night,stamp,signals=[],steer=null){
+  function render(frame,traffic,model,car,skin,lamps,night,stamp,signals=[],steer=null,light=null){
     for(const [id,on] of [['kiaLeft',lamps.left],['kiaRight',lamps.right],['kiaBrake',lamps.brake]]){
       doc.getElementById(id).hidden=!on;
     }
@@ -205,7 +208,7 @@ export function createKiaRenderer(doc){
       scene.canvas.classList.add('kia-world');
       root.prepend(scene.canvas);
     }
-    sample={traffic,model,car,skin,lamps,night,stamp,signals,steer};
+    sample={traffic,model,car,skin,lamps,night,stamp,signals,steer,light};
     if(animation===null)paint();
   }
   // A backgrounded Android WebView may discard its drawing surface without

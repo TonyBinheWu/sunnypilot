@@ -2,6 +2,7 @@ import * as T from 'three';
 import {preloadTemplates} from '../../../../cockpit/scene_assets.js';
 import {drivingSurface} from '../../../../cockpit/showroom.js';
 import {createParkedStudio} from '../../../../cockpit/parked_studio.js';
+import {belowCeiling,createTunnel} from '../../../../cockpit/tunnel.js';
 import {createClusterBody} from '../../../../cockpit/cluster_body.js';
 import {parkingObservation, parkingDistanceText, parkingWheelTicks} from './parking_environment.js';
 import {createEgoVehicle3D} from '../../../../cockpit/ego_vehicle_3d.js';
@@ -66,7 +67,7 @@ export function createDrivingScene3D(doc,target,{onChange=()=>{},scenery=null,lo
   const surroundings=target.fetch&&look!=='device'?createOsmWorld(target):null,credit=createMapCredit(doc,target,canvas);
   let mapShown=false,mapRaise=0,mapRaiseAt=0,mapFrame=null,mapPainted=0,mapRendered=0,mapGap=33,hudShown=false;
   let renderer=null,failed=false,lost=false,closed=false,scene,world,camera,models,ego,egoKey='',active=false,hud,hudCamera,ground;
-  let studio=null,egoPivot,wheelTicks, proximityMarker=null, distanceSprite=null, distanceLabel='';
+  let studio=null,tunnel=null,egoPivot,wheelTicks, proximityMarker=null, distanceSprite=null, distanceLabel='';
   const clusterBody=createClusterBody();
   const egoModel=createEgoVehicle3D(target,doc,onChange);
   let library=createRoadLibrary(target,doc,onChange);
@@ -187,7 +188,7 @@ export function createDrivingScene3D(doc,target,{onChange=()=>{},scenery=null,lo
     });
   }
   let renderWidth=0,renderHeight=0,lastStats={backend:'not-started',objects:0,classified:0,unknown:0};
-  const dispose=()=>{spaces?.dispose();spaces=null;device?.dispose();device=null;studio?.dispose();studio=null;clusterBody.dispose();distanceSprite?.material.map.dispose();distanceSprite?.material.dispose();distanceSprite=null;distanceLabel='';proximityMarker=null;for(const m of ribbons){m.geometry.dispose();m.material.dispose();}ribbons.length=0;models?.dispose();models=null;scene?.traverse(o=>{if(o.userData?.owned){o.geometry?.dispose();o.material?.dispose();}});renderer?.dispose();renderer=null;discarded+=objectNodes.size+pooled;objectNodes.clear();pool.clear();pooled=0;predictedMesh?.dispose();predictedLine?.dispose();highlightedCar?.dispose();highlightedCar=null;shadow=null;roadCache=null;hudNodes.clear();parkingNodes.length=0;ego=null;renderWidth=renderHeight=0;};
+  const dispose=()=>{spaces?.dispose();spaces=null;tunnel?.dispose();tunnel=null;device?.dispose();device=null;studio?.dispose();studio=null;clusterBody.dispose();distanceSprite?.material.map.dispose();distanceSprite?.material.dispose();distanceSprite=null;distanceLabel='';proximityMarker=null;for(const m of ribbons){m.geometry.dispose();m.material.dispose();}ribbons.length=0;models?.dispose();models=null;scene?.traverse(o=>{if(o.userData?.owned){o.geometry?.dispose();o.material?.dispose();}});renderer?.dispose();renderer=null;discarded+=objectNodes.size+pooled;objectNodes.clear();pool.clear();pooled=0;predictedMesh?.dispose();predictedLine?.dispose();highlightedCar?.dispose();highlightedCar=null;shadow=null;roadCache=null;hudNodes.clear();parkingNodes.length=0;ego=null;renderWidth=renderHeight=0;};
   const contextLost=e=>{e.preventDefault();lost=true;canvas.hidden=true;lastStats={...lastStats,backend:'context-lost'};onChange();};
   const contextRestored=()=>{if(closed)return;lost=false;failed=false;volume?.dispose();volume=null;lastPositions=null;rangeLines=null;lastRanges=null;cloud=null;lastPoints=null;dispose();library.dispose();library=createRoadLibrary(target,doc,onChange);onChange();};
   canvas.addEventListener('webglcontextlost',contextLost);canvas.addEventListener('webglcontextrestored',contextRestored);
@@ -230,6 +231,7 @@ export function createDrivingScene3D(doc,target,{onChange=()=>{},scenery=null,lo
         const node=new T.Mesh(g,new T.MeshBasicMaterial({color:'#e9bf72',side:T.DoubleSide}));node.userData.owned=true;node.frustumCulled=false;world.add(node);parkingNodes.push(node);
       }
       spaces=createParkingSpaces(T,doc);world.add(spaces.group);
+      tunnel=createTunnel();world.add(tunnel.group);
       if(look==='device'){device=createDeviceLook(T);world.add(device.group);ground.visible=false;}
       return true;
     }catch{failed=true;dispose();lastStats={...lastStats,backend:'canvas-fallback'};return false;}
@@ -317,7 +319,7 @@ export function createDrivingScene3D(doc,target,{onChange=()=>{},scenery=null,lo
       let palette=data.cluster && night?
         {sky:'#1c2b37',road:'#13212c',verge:'#1c303c',edge:'#547385',lane:'#a8c2d2',path:'#125758',near:'#166c70',chevron:'#6bd2cc'}:
         device?deviceColors(night):roadColors(night);
-      const mapNow=clock(),mapWanted=!!surroundings&&!view?.parking&&!(data.parkFade>0)&&target.CarrotWebSettingsState?.vision_osm_world!==false
+      const mapNow=clock(),mapWanted=!!surroundings&&!view?.parking&&!(data.parkFade>0)&&!(data.tunnel?.low>0)&&target.CarrotWebSettingsState?.vision_osm_world!==false
         &&target.CarrotVisionReplay?.status?.()?.active!==true;
       const outdoors={...palette,...outdoorColors(night)};
       mapShown=mapWanted&&surroundings.update(mapNow,{model:data.model,palette:outdoors,night,low:quality==='low'});
@@ -330,7 +332,7 @@ export function createDrivingScene3D(doc,target,{onChange=()=>{},scenery=null,lo
       mapRaise+=(raise-mapRaise)*(1-Math.exp(-clamp((mapNow-mapRaiseAt)/1000,0,.3)/.9));mapRaiseAt=mapNow;
       if(mapRaise>.002&&!view?.parking&&!view?.parkOrbit)view={...view,pitch:(finite(view?.pitch)?view.pitch:25)+9*mapRaise,distance:(finite(view?.distance)?view.distance:9)*(1+.55*mapRaise)};
       credit.update(mapShown);
-      const spec=sceneCamera(width,height,{...view,roadOverview:true,skinScale:skin?.scale});camera.fov=spec.fov;camera.aspect=spec.aspect;camera.position.set(...spec.position);camera.lookAt(...spec.target);if(spec.bottomInset>0)camera.setViewOffset(width,spec.viewportHeight,0,0,width,height);
+      const spec=belowCeiling(sceneCamera(width,height,{...view,roadOverview:true,skinScale:skin?.scale}),view?.parking?0:data.tunnel?.low,height>width);camera.fov=spec.fov;camera.aspect=spec.aspect;camera.position.set(...spec.position);camera.lookAt(...spec.target);if(spec.bottomInset>0)camera.setViewOffset(width,spec.viewportHeight,0,0,width,height);
       else camera.clearViewOffset();
       camera.updateProjectionMatrix();renderer.setViewport?.(0,0,width,height);
       if(device)scene.background=device.sky(night);else scene.background.set(palette.sky);
@@ -359,6 +361,7 @@ export function createDrivingScene3D(doc,target,{onChange=()=>{},scenery=null,lo
         volume.position.set(data.environmentMotion?.x||0,data.environmentMotion?.y||0,0);
         volume.rotation.z=data.environmentMotion?.angle||0;
       }
+      const covered=tunnel.update(view?.parking?null:data.tunnel,data.displayPath??data.model?.position,{night});
       const model=data.model, paintKey=JSON.stringify(data.paint??null);
       if(!roadCache||roadCache.model!==model||roadCache.path!==data.displayPath||roadCache.paintKey!==paintKey||roadCache.night!==night||roadCache.rainbow!==rainbow||roadCache.steering!==data.steering||roadCache.map!==mapShown||roadCache.parking!==Boolean(view?.parking)){
         roadCache={model,path:data.displayPath,paintKey,night,rainbow,steering:data.steering,map:mapShown,parking:Boolean(view?.parking)};
@@ -464,9 +467,9 @@ export function createDrivingScene3D(doc,target,{onChange=()=>{},scenery=null,lo
         attr.needsUpdate=true;
       }
       egoPivot.rotation.set(-(egoMotion.attitude?.roll||0),-(egoMotion.attitude?.pitch||0),0,'YXZ');
-      if(data.cluster && data.parkFade>0){
+      if(data.parkFade>0){
         studio??=createParkedStudio(scene,world,egoPivot,shadow);
-        studio.render(renderer,camera,data.parkFade,night);
+        studio.render(renderer,camera,data.parkFade,night,device?.tones(night));
       }else{
         studio?.restore();
         present();
@@ -491,7 +494,7 @@ export function createDrivingScene3D(doc,target,{onChange=()=>{},scenery=null,lo
       for(const [key,node] of hudNodes)if(!imageKeys.has(key)){hud.remove(node);hudNodes.delete(key);}
       hudShown=hudNodes.size>0;presentHud();
       if(mapShown&&surroundings.speed>.3)animateMap();
-      lastStats={backend:'webgl2',parkingObservation:cue,egoModel:detailed?skin.id:cuv?'generic-cuv':skin?.id||'fallback',modelLibrary:library.status,packedTemplates:packed?.size||0,lodCounts,objects:objects.length,classified:objects.filter(o=>o.kind!=='unknown').length,unknown:objects.filter(o=>o.kind==='unknown').length,imageIcons:hudNodes.size,width,height,drawCalls,triangles,allocated,reused,discarded,pooled,geometries:renderer.info.memory?.geometries??null,textures:renderer.info.memory?.textures??null,map:surroundings?{shown:mapShown,...surroundings.snapshot()}:null};canvas.dataset.renderer='webgl2';return true;
+      lastStats={backend:'webgl2',tunnel:covered,parkingObservation:cue,egoModel:detailed?skin.id:cuv?'generic-cuv':skin?.id||'fallback',modelLibrary:library.status,packedTemplates:packed?.size||0,lodCounts,objects:objects.length,classified:objects.filter(o=>o.kind!=='unknown').length,unknown:objects.filter(o=>o.kind==='unknown').length,imageIcons:hudNodes.size,width,height,drawCalls,triangles,allocated,reused,discarded,pooled,geometries:renderer.info.memory?.geometries??null,textures:renderer.info.memory?.textures??null,map:surroundings?{shown:mapShown,...surroundings.snapshot()}:null};canvas.dataset.renderer='webgl2';return true;
     }catch{failed=true;dispose();canvas.hidden=true;lastStats={...lastStats,backend:'canvas-fallback'};return false;}
   },pause(){active=mapShown=false;stopMap();credit.update(false);canvas.hidden=true;},snapshot:()=>({...lastStats,environmentPoints:active&&!lost&&renderer&&lastPoints?lastPoints.length/3:0,environmentRanges:active&&!lost&&renderer&&lastRanges?lastRanges.length/6:0,environmentCells:active&&!lost&&renderer?volume?.count||0:0}),destroy(){closed=true;stopMap();surroundings?.dispose();credit.remove();egoModel.dispose();library.dispose();canvas.removeEventListener('webglcontextlost',contextLost);canvas.removeEventListener('webglcontextrestored',contextRestored);volume?.dispose();dispose();canvas.remove();}};
 }

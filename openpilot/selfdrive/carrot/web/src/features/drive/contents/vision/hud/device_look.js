@@ -84,7 +84,7 @@ export function createDeviceLook(T){
     const texture=new T.DataTexture(data,1,rows);texture.colorSpace=T.SRGBColorSpace;texture.magFilter=texture.minFilter=T.LinearFilter;texture.needsUpdate=true;
     skies.set(night,texture);return texture;
   }
-  return {group,sky,update(model,path,options){
+  return {group,sky,tones:night=>SKY[night?NIGHT:DAY].map(rgb),update(model,path,options){
     // Eased, so that a doubtful edge neither flashes nor vanishes at once
     for(const k of [0,1]){const goal=model?.roadEdgeStds?.length===2?edgeTrust(model.roadEdgeStds[k]):0;trust[k]+=(goal-trust[k])*(goal>trust[k]?.25:.12);}
     const drawn=deviceStrips(model,path,{...options,trust});

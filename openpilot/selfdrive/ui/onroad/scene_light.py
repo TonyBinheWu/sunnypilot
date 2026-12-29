@@ -16,6 +16,7 @@ AWAY = 4.                 # s on the map away from any tunnel
 LONGEST = 1200.           # s
 SHARED = Path('/dev/shm/carrot-scene-light.json')  # what the device's own screen shows, for the cockpit app
 SHARED_AGE = 3.           # s
+SEEN = 400.               # m, further away nothing of a tunnel is drawn
 
 
 def ease(value, target, dt, seconds):
@@ -24,13 +25,23 @@ def ease(value, target, dt, seconds):
   return value + (target - value) * min(1., dt / seconds)
 
 
+def shared_span(tunnel):
+  """Start and end in m ahead without the endless ones, JSON has none."""
+  return None if tunnel is None else [round(max(-SEEN, min(SEEN, v)), 1) for v in tunnel]
+
+
 def read_light(now, path=SHARED):
-  """{'night', 'tunnel'} as on the device's screen, None while that does not show the 3D view."""
+  """{'night', 'tunnel', 'span'} as on the device's screen, None while that does not show the 3D view."""
   try:
     value = json.loads(path.read_bytes())
     if 0 <= now - value['time'] < SHARED_AGE:
       # 'ambient' is the light outside, also while the driver has chosen the colours of the device
-      return {**{key: value[key] is True for key in ('night', 'tunnel')}, 'ambient': value.get('ambient', value['night']) is True}
+      span = value.get('span')
+      if span is not None:  # it came nearer since then
+        moved = float(value.get('speed', 0.)) * (now - value['time'])
+        span = [float(v) - moved for v in span]
+      return {**{key: value[key] is True for key in ('night', 'tunnel')}, 'ambient': value.get('ambient', value['night']) is True,
+              'outside': value.get('outside', value['night']) is True, 'span': span}
   except (OSError, ValueError, KeyError, TypeError):
     pass
   return None
@@ -45,6 +56,7 @@ class SceneLight:
     self.session = None
     self.value = 1.       # 0 day, 1 night
     self.travel = 0.      # m, moves the lamps
+    self.speed = 0.
     self._reset()
 
   def _reset(self):
@@ -59,12 +71,13 @@ class SceneLight:
 
   def share(self, now, path=SHARED):
     state = {'night': self.night, 'tunnel': self.inside, 'ambient': self.ambient}
-    if state == self.shared and 0 <= now - self.shared_at < 1:
+    span = shared_span(self.tunnel)
+    if state == self.shared and 0 <= now - self.shared_at < (1 if span is None else .2):
       return
     self.shared, self.shared_at = state, now
     try:
       temporary = path.with_suffix('.tmp')
-      temporary.write_text(json.dumps({**state, 'time': now}))
+      temporary.write_text(json.dumps({**state, 'outside': self.outside, 'span': span, 'speed': self.speed, 'time': now}))
       os.replace(temporary, path)
     except OSError:
       pass  # display only
@@ -72,6 +85,11 @@ class SceneLight:
   @property
   def ambient(self):
     return self.dark is not False or (self.inside and not self.leaving)
+
+  @property
+  def outside(self):
+    """Whether it is dark in front of the tunnel, also while the camera sees nothing but the tunnel."""
+    return self.usual is None or self.usual > DARK if self.inside else self.dark is not False
 
   @property
   def night(self):
@@ -99,7 +117,8 @@ class SceneLight:
     self.choice = choice
     dt, self.last = min(now - self.last, .2), now
     exposure = 100. - light if light >= 0 else None
-    self.travel = (self.travel + max(0., speed) * dt) % 1200
+    self.speed = max(0., speed)
+    self.travel = (self.travel + self.speed * dt) % 1200
     if exposure is not None:
       if self.dark is None:
         self.dark = exposure > (DARK + BRIGHT) / 2
@@ -159,7 +178,7 @@ class SceneLight:
       self.end = ease(self.end, hit[1], dt, 1.)
     self.light = self._lasting(self.light, now, exposure is not None and exposure < max(BRIGHT / 2, min(BRIGHT, 2 * (self.usual or 0.))))
     self.away = self._lasting(self.away, now, located and hit is None)
-    night = self.usual is None or self.usual > DARK  # entered in the dark: light does not tell where it ends
+    night = self.outside  # entered in the dark: light does not tell where it ends
     bright = self.light is not None and now - self.light >= .3
     if bright:
       self.dark = False  # daylight at the end counts at once

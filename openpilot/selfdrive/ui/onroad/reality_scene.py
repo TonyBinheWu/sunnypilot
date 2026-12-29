@@ -25,6 +25,7 @@ from openpilot.selfdrive.ui.onroad.scene_signals import SignalDirection
 from openpilot.selfdrive.ui.signal_hold import SignalHold, main_color
 from openpilot.selfdrive.ui.onroad.scene_light import SceneLight
 from openpilot.selfdrive.ui.onroad import scene_models
+from openpilot.selfdrive.ui.onroad.scene_park import ParkedView
 from openpilot.selfdrive.ui.onroad.scene_parked import FREE, NEAREST, TAKEN, ParkingLot
 from openpilot.selfdrive.ui.onroad.scene_parking import ParkingSpaces
 from openpilot.selfdrive.ui.onroad.scene_steady import SteadyActors
@@ -483,6 +484,7 @@ class RealityScene:
     self.tilt = 0.
     self.lift = 4.  # m the view rises for a follower
     self.far_rear = ()
+    self.park = ParkedView()
     self.light = SceneLight()
     self.tunnel = TunnelView()
     self.next_tunnel = 0.
@@ -583,6 +585,11 @@ class RealityScene:
       else:
         self.headings.reset()
       self.corner_frame = frame
+    if model_only or not self.raised or self.lane_session != state.started_frame:
+      self.park.reset()
+    else:
+      self.park.update(sm["carState"] if car_ok else None, dt)
+    alone = self.park.fade == 1.  # nothing but our own car
     lamps = ego_lamps(sm["carState"] if car_ok else None)
     rear = rear_points(sm["carState"] if car_ok else None, sm["radarState"] if radar_ok else None, self.corners)
     if not model_only:
@@ -687,16 +694,18 @@ class RealityScene:
       self.geometry_guard, self.last_geometry = guard, now
     eco = getattr(state, "device_scene_eco", False)
     self.light.update(state.started_frame, now, getattr(state, "light_sensor", -1), sm["carState"].vEgo if car_ok else 0.,
-                      self.world.tunnel if self.show_world and not model_only else None, self.world.located,
+                      self.world.tunnel if not model_only else None, self.world.located,
                       getattr(state, 'device_scene_light', 0))
     if not model_only:
       self.light.share(now)
     night = self.light.night
-    if self.show_world and not model_only and not self.real_shown:
+    if self.show_world and not model_only and not self.real_shown and not alone:
       self.world.update(now, self.world_camera(rect, self.rendered_setback), sm["modelV2"] if model_ok else None,
                         night=night, buildings=not eco, period=period)
-    elif self.world.runs:
-      self.world.reset()
+    else:
+      self.world.hide()
+      if not model_only:  # a tunnel is also known while the map is not drawn
+        self.world.find(now, sm["modelV2"] if model_ok else None, period)
     area = self.backdrop or rect
     if self.real_shown:
       self.real.draw(area, rect, self.style, self.chase_camera(rect, self.rendered_setback), self.horizon)
@@ -705,10 +714,12 @@ class RealityScene:
       rl.draw_rectangle_gradient_v(int(area.x), int(area.y), int(area.width), int(area.height * .24), rl.Color(6, 8, 10, 80), rl.Color(6, 8, 10, 0))
     else:
       low = self.draw_background(area)
-      self.draw_world(rect, area, low, sm["modelV2"] if model_ok else None, model_only, now, period)
-    accents = iter((*self.accents, (len(self.faces), None)))
+      if not alone:
+        self.draw_world(rect, area, low, sm["modelV2"] if model_ok else None, model_only, now, period)
+    faces, marks = ((), ()) if alone else (self.faces, self.accents)
+    accents = iter((*marks, (len(faces), None)))
     place_at, accent = next(accents)
-    for index, item in enumerate(chain(self.faces, (None,))):
+    for index, item in enumerate(chain(faces, (None,))):
       while accent is not None and place_at <= index:
         accent.draw(self.font or rl.get_font_default())
         place_at, accent = next(accents)
@@ -722,13 +733,18 @@ class RealityScene:
         vertices, color = item
         draw = rl.draw_triangle_strip if isinstance(item, RoadStrip) else rl.draw_triangle_fan
         draw(rl.ffi.addressof(vertices, 0), len(vertices), color)
-    if self.free and not model_only and not self.real_shown:
+    if self.free and not model_only and not self.real_shown and not alone:
       self.draw_free(rect)
     if self.raised and (self.solids or self.own or self.solid_signals):
       camera_z, camera_height = self.chase_camera(rect, self.rendered_setback)
       to_screen = scene_models.screen(rect, camera_z, camera_height, self.horizon,
                                       self.style['vehicle_x'] / 100, self.style['vehicle_y'] / 100)
-      self.solid.draw(to_screen, self.solids, self.own, self.solid_signals, self.light.value, camera_z)
+      if self.park.way:
+        if not alone:
+          self.solid.draw(to_screen, self.solids, None, self.solid_signals, self.light.value, camera_z)
+        self.draw_parked(rect, area, camera_z, camera_height)
+      else:
+        self.solid.draw(to_screen, self.solids, self.own, self.solid_signals, self.light.value, camera_z)
     if getattr(state, "device_scene_dim", False):
       rl.draw_rectangle_rec(area, tint(0x0B1815, alpha=66))
     if not close_view and (model_only or (self.named and not self.raised) or self.unplaced):
@@ -797,6 +813,16 @@ class RealityScene:
                                  tint(mix(*scene_ground.SKY[0], self.light.value)), low)
     return low
 
+  def draw_parked(self, rect, area, camera_z, camera_height):
+    """The road fades below our own car, which stays the same model the whole way."""
+    top, low = (mix(*pair, self.light.value) for pair in scene_ground.SKY)
+    alpha = round(255 * self.park.fade)
+    rl.draw_rectangle_gradient_v(int(area.x), int(area.y), int(area.width), int(area.height), tint(top, alpha=alpha), tint(low, alpha=alpha))
+    if self.own is not None:
+      middle = self.own[0] + scene_models.OWN_LENGTH / 2 * self.own[2][2]
+      to_screen = self.park.screen(rect, camera_z, camera_height, self.horizon, self.style['vehicle_x'] / 100, self.style['vehicle_y'] / 100, middle)
+      self.solid.draw(to_screen, (), self.own, (), self.light.value, camera_z, front=True)
+
   def draw_world(self, rect, area, low, model, model_only, now, period):
     if not (self.light.inside and not self.light.leaving):
       self.world.draw()
@@ -806,7 +832,7 @@ class RealityScene:
     elif now >= self.next_tunnel or not self.tunnel.runs:
       self.next_tunnel = now + period
       path = (model.position.x, model.position.y) if model is not None else None
-      self.tunnel.shape(self.world_camera(rect, self.rendered_setback), span, self.light.travel, self.light.value, self.light.dark, path)
+      self.tunnel.shape(self.world_camera(rect, self.rendered_setback), span, self.light.travel, self.light.value, self.light.outside, path)
     self.tunnel.draw(area, low)
 
   @property

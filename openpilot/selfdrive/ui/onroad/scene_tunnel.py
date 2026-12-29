@@ -3,7 +3,6 @@
 Its place comes from the installed map, its shape is not measured.
 """
 from functools import cache
-from math import inf
 
 import numpy as np
 import pyray as rl
@@ -38,54 +37,6 @@ def ring_colors(fog, glow):
   slope = mix(wall, roof, .5)
   return tuple(map(tint, (wall, mix(mix(0x35515A, 0xD9F4EC, light), 0x22343A, fog), slope, mix(0xFFF0C4, 0x6E6A58, fog) if lamp > .55 else slope,
                           roof, mix(0x222C34, 0x3A4750, light))))
-
-
-def locate(ends, facts, roads, model):
-  """(start, end, sure) of the tunnel around or ahead of the car in m, or None.
-
-  ends: (n, 2, 2) forward / right, facts: half width, number and open ends of each piece, roads: open roads like ends.
-  Not sure when an open road runs on beside the tunnel: the car may take that one.
-  """
-  ahead = None
-  for number in np.unique(facts[:, 1]):
-    use = facts[:, 1] == number
-    half, flags = float(facts[use, 0].max()), int(facts[use, 2][0])
-    line = np.vstack((ends[use][:, 0], ends[use][-1:, 1]))
-    for points, opened in ((line, (flags & 1, flags & 2)), (line[::-1], (flags & 2, flags & 1))):
-      step = np.diff(points, axis=0)
-      length = np.maximum(np.hypot(step[:, 0], step[:, 1]), 1e-3)
-      at = np.r_[0., np.cumsum(length)]
-      along = -np.sum(points[:-1] * step, axis=1) / length
-      place = np.clip(along, 0, length)
-      nearest = points[:-1] + step * (place / length)[:, None]
-      i = int(np.argmin(np.hypot(nearest[:, 0], nearest[:, 1])))
-      driven = float(at[i] + along[i])
-      hit = None
-      if np.hypot(*nearest[i]) < half + 7 and step[i, 0] > .8 * length[i] and 0 <= driven <= at[-1]:
-        hit = (-inf if opened[0] else -driven, inf if opened[1] else float(at[-1]) - driven)
-        beside = nearest[i]
-      elif not opened[0] and 0 < points[0, 0] < 140:
-        z, x = points[0]
-        path, bend = 0., 0.
-        if model is not None and len(model.position.x) > 1:
-          path, before = np.interp((z, max(z - 8, 0)), model.position.x, model.position.y)
-          bend = (path - before) / 8 if z >= 8 else 0.
-        aligned = (step[0, 0] + bend * step[0, 1]) / (length[0] * np.hypot(1, bend))
-        if abs(x - path) < half + 3 and aligned > .8:
-          hit = (float(z), inf if opened[1] else float(z + at[-1]))
-          k = min(int(np.searchsorted(at, 25.)), len(points) - 1)
-          beside = points[k]
-      if hit is None or ahead is not None and (ahead[0], -ahead[1]) <= (hit[0], -hit[1]):
-        continue
-      sure = True
-      if len(roads):
-        a, d = roads[:, 0] - beside, roads[:, 1] - roads[:, 0]
-        size = np.maximum(np.hypot(d[:, 0], d[:, 1]), 1e-3)
-        t = np.clip(-np.sum(a * d, axis=1) / size ** 2, 0, 1)
-        gap = np.hypot(*(a + d * t[:, None]).T)
-        sure = not ((gap < 14) & (np.abs(d[:, 0]) > .8 * size)).any()
-      ahead = (*hit, sure)
-  return ahead
 
 
 class TunnelView:

@@ -153,16 +153,18 @@ class SolidModels:
   def _mix(self, pair):
     return tuple(a + (b - a) * self.night for a, b in zip(*pair, strict=True))
 
-  def draw(self, to_screen, actors, own, signals, night, camera_z):
+  def draw(self, to_screen, actors, own, signals, night, camera_z, front=False):
     """actors: (kind, z, x, heading, opacity, scale, riding). own: None or (z, art, scale, paint, (brake, left, right)).
-    signals: (z, x, height, horizontal, color, fraction). night: 0 to 1."""
+    signals: (z, x, height, horizontal, color, fraction). night: 0 to 1. front: before everything drawn until now."""
     self.night = night
     rl.rl_draw_render_batch_active()
     # What raylib does with 2D points now, also inside a texture or a scaled window
     clip = cells(rl.rl_get_matrix_projection()) @ cells(rl.rl_get_matrix_modelview()) @ to_screen
     near, far = 1., 260.
     p, q = (far + near) / (far - near), -2 * far * near / (far - near)
-    clip[2] = [0, 0, p, -p * camera_z + q]
+    clip[2] = p * to_screen[3] + (0, 0, 0, q)
+    if front:
+      clip[2] = .05 * clip[2] - .94 * to_screen[3]
     fog = rl.ffi.new('float[4]', (*self._mix(FOG), .9))
     rl.set_shader_value_matrix(self.shader, self.at['clip'], matrix(clip))
     rl.set_shader_value(self.shader, self.at['fog'], fog, rl.ShaderUniformDataType.SHADER_UNIFORM_VEC4)

@@ -17,14 +17,6 @@ WORLD, POSE = SHM / 'carrot_scene_world.npz', SHM / 'carrot_scene_pose.json'
 PERIOD = 0.1
 
 
-def wanted(path):
-  """The switch of the map page. On unless it was turned off."""
-  try:
-    return json.loads(Path(path).read_bytes()).get('vision_osm_world') is not False
-  except (OSError, ValueError, AttributeError):
-    return True
-
-
 def write(path, use):
   """Readers see the old or the new file, never half of one."""
   temporary = path.with_name(path.name + '.tmp')
@@ -43,14 +35,14 @@ class Gatherer:
   def __init__(self, surroundings, write=write_world):
     self.surroundings, self.write = surroundings, write
     self.road = road_ahead.RoadAhead(lambda x, y, now: surroundings._tile(x, y, now))
-    self.scene, self.curves = True, False
+    self.curves = False
     self.pool, self.job, self.next = ThreadPoolExecutor(1, thread_name_prefix='scene-world'), None, 0.0
 
   def _gather(self, pose, now):
     if self.curves:  # first, the car waits for it
       row = {'time': pose['time'], 'bends': self.road.update(pose['lat'], pose['lon'], pose['heading'], now)}
       write(road_ahead.FILE, lambda f: f.write(json.dumps(row).encode()))
-    world = self.surroundings.update(pose['lat'], pose['lon'], now) if self.scene else None
+    world = self.surroundings.update(pose['lat'], pose['lon'], now)
     if world is not None:
       self.write(world)
 
@@ -72,7 +64,7 @@ def main():
   from openpilot.cereal import messaging
   from openpilot.common.params import Params
   from openpilot.common.swaglog import cloudlog
-  from openpilot.selfdrive.carrot.server.config import CARROT_DATA_DIR, CARROT_WEB_SETTINGS_PATH
+  from openpilot.selfdrive.carrot.server.config import CARROT_DATA_DIR
   from openpilot.selfdrive.navigation.helpers import gps_course, latest_gps_source
 
   os.nice(15)
@@ -83,24 +75,18 @@ def main():
     path.unlink(missing_ok=True)
   sm = messaging.SubMaster(list(scene_pose.SERVICES))
   heading, gatherer = scene_pose.Heading(), Gatherer(Surroundings(Path(CARROT_DATA_DIR) / 'maps'))
-  params, enabled, next_check = Params(), True, 0.0
+  params, next_check = Params(), 0.0
   while True:
     started = time.monotonic()
     if started >= next_check:
-      gatherer.scene, gatherer.curves = wanted(CARROT_WEB_SETTINGS_PATH), params.get_bool('SunnyMapCurve')
-      enabled, next_check = gatherer.scene or gatherer.curves, started + 3
-      if not gatherer.scene:
-        POSE.unlink(missing_ok=True)
-    if not enabled:
-      time.sleep(1)
-      continue
+      # The surroundings also tell the tunnels, whether or not a screen draws the map
+      gatherer.curves, next_check = params.get_bool('SunnyMapCurve'), started + 3
     sm.update(0)
     try:
       pose = scene_pose.sample(sm, heading, latest_gps_source, gps_course)
       if pose is not None:
         text = json.dumps(pose).encode()
-        if gatherer.scene:
-          write(POSE, lambda f, text=text: f.write(text))
+        write(POSE, lambda f, text=text: f.write(text))
         gatherer.update(pose, started)
     except Exception:  # the scene also works without a map
       cloudlog.exception('sceneworldd')
