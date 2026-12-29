@@ -10,10 +10,20 @@
   </style>
   <style name="CockpitTheme" parent="android:style/Theme.Material.Light.NoActionBar">
     <item name="android:fontFamily">sans</item>
-    <item name="android:colorAccent">#2867D9</item>
+    <item name="android:colorAccent">#2459B8</item>
     <item name="android:windowLightStatusBar">true</item>
-    <item name="android:statusBarColor">#F5F5F5</item>
+    <item name="android:statusBarColor">#F3F3FA</item>
     <item name="android:navigationBarColor">#090B0F</item>
-    <item name="android:windowBackground">#F5F5F5</item>
+    <item name="android:windowBackground">#F3F3FA</item>
+    <item name="android:alertDialogTheme">@style/CockpitDialog</item>
+  </style>
+  <style name="CockpitDialog" parent="android:style/Theme.Material.Light.Dialog.Alert">
+    <item name="android:colorAccent">#2459B8</item>
+    <item name="android:windowBackground">@drawable/md_dialog</item>
+    <item name="android:buttonBarButtonStyle">@style/CockpitDialogButton</item>
+  </style>
+  <style name="CockpitDialogButton" parent="android:style/Widget.Material.Button.Borderless.Colored">
+    <item name="android:textAllCaps">false</item>
+    <item name="android:textSize">15sp</item>
   </style>
 </resources>

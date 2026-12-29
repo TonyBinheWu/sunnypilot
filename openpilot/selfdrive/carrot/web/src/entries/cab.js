@@ -1,5 +1,6 @@
 // The cockpit's home: a whole-screen map with five entries. Everything else is loaded when it is opened.
 import {createAppUpdate,parkedNow} from '../features/cab/app_update.js';
+import {addSwitches,hasAppSettings,pressChoice,readChoices,settingsLink} from '../features/cab/app_settings.js';
 import {createCockpitState,telemetry,compactInstruments,SERVICES} from '../features/cockpit/state.js';
 import {createDrivingIntent} from '../features/cockpit/driving_intent.js';
 import {cockpitTraffic} from '../features/cockpit/traffic.js';
@@ -94,7 +95,7 @@ function nextTurn(){
   if(prefs.get('arrows')!=='on'||!step||!(step.distance>=0&&step.distance<=Math.max(120,speed*9)))return null;
   const kind=turnKind(step);return kind.endsWith('left')?'left':kind.endsWith('right')?'right':null;
 }
-$('cameraBack').onclick=()=>open('map');$('cameraSettings').onclick=()=>open('settings');
+$('cameraBack').onclick=()=>open('map');$('cameraSettings').onclick=()=>openSettings();
 let toastTimer=0;
 function toast(text){clearTimeout(toastTimer);write($('cameraToast'),text);$('cameraToast').hidden=false;toastTimer=setTimeout(()=>{$('cameraToast').hidden=true;},4000);}
 $('cameraSave').onclick=async()=>{
@@ -152,7 +153,9 @@ function open(next){
   if(next==='signal')signalKeys.open();else signalKeys.close();
   if(next==='search')openSearch();else closeSearch();
 }
-for(const button of document.querySelectorAll('#dock button'))button.onclick=()=>open(button.dataset.open);
+// The app's own screens for the settings lie over this page. A browser and an older app open the panel of the page.
+const appSettings=hasAppSettings(navigator.userAgent),openSettings=()=>{if(appSettings)location.href=settingsLink(night);else open('settings');};
+for(const button of document.querySelectorAll('#dock button'))button.onclick=()=>button.dataset.open==='settings'&&panel!=='settings'?openSettings():open(button.dataset.open);
 $('sheetClose').onclick=()=>open('map');$('turn').onclick=()=>navigate(destination?'overview':'pick');$('link').onclick=()=>{open('settings');openTab('device');};
 
 // ---- where to go, compare routes and stops on the way: the navigation page over the map
@@ -225,7 +228,7 @@ function openTab(next){
   if(next==='cab'){showChoices();void drivers.refresh();void loadQuality();}
   if(next==='all')openAllSettings();else closeAllSettings();
 }
-for(const b of document.querySelectorAll('#settingsTabs button'))b.onclick=()=>openTab(b.dataset.tab);
+for(const b of document.querySelectorAll('#settingsTabs button'))b.onclick=()=>b.dataset.tab==='all'&&appSettings?openSettings():openTab(b.dataset.tab);
 async function loadDevice(){
   try{
     const [params,web]=await Promise.all([json('/api/params_bulk?names=DrivingSceneView,DeviceSceneLight,DeviceType'),json('/api/web_settings')]);
@@ -273,6 +276,7 @@ const toggle=(text,on,run,name)=>{const b=document.createElement('button');b.typ
 const DOCK_NAMES={map:'地圖',scene:'駕駛視覺',camera:'實況',music:'音樂',trips:'行程',car:'車況',signal:'方向燈'};
 function showChoices(){
   for(const show of groups)show();
+  showSwitches();
   for(const id of ['preset','welcomePreset'])for(const b of $(id).querySelectorAll('button')){b.setAttribute('aria-pressed',String(b.dataset.value===prefs.shape));b.onclick=()=>{prefs.preset(b.dataset.value);applyChoices();};}
   const cards=prefs.get('cards'),dock=prefs.get('dock');
   $('cardChoice').replaceChildren(...CARDS.map(id=>toggle(tr(CARD_NAMES[id]),cards.includes(id),()=>{prefs.set('cards',cards.includes(id)?cards.filter(x=>x!==id):[...cards,id]);applyChoices();},id)));
@@ -282,6 +286,9 @@ function showChoices(){
   $('dockNote').hidden=!dock.includes('signal');
   showDrivers();
 }
+const showSwitches=addSwitches(document,$('sheet')),cabPage=document.querySelector('[data-page=cab]');
+const SHOWN={device:()=>{open('settings');openTab('device');},cab:()=>{open('settings');openTab('cab');},car:()=>open('car'),vehicles:()=>open('vehicles'),
+  edit:()=>$('editCards').click(),classic:()=>$('classic').click()};
 let driverForm='';
 function showDrivers(){
   const host=$('drivers'),me=prefs.get('driver'),chosen=drivers.current;
@@ -560,7 +567,11 @@ window.CarrotCockpit={layoutVersion:23,pause,resume(){paused=true;resume();},bac
   if(cards.editing){edit(false);return true;}
   if(panel!=='map'){open('map');return true;}
   return false;
-},updateAllowed:()=>state.get('carState')||state.get('deviceState')?.started===false?parkedNow(state.get('carState'),state.get('deviceState'))?'yes':'driving':'wait'};
+},
+  // For the settings screens of the app
+  choices(){showChoices();void loadQuality();return readChoices(cabPage,tr);},choose:(id,value)=>pressChoice(cabPage,id,value),
+  show(view){if(!Object.hasOwn(SHOWN,view)||view==='edit'&&$('editCards').disabled)return false;if(panel==='settings')open('map');SHOWN[view]();return true;},
+  updateAllowed:()=>state.get('carState')||state.get('deviceState')?.started===false?parkedNow(state.get('carState'),state.get('deviceState'))?'yes':'driving':'wait'};
 applyChoices();open('map');void refreshDestination();void drivers.refresh();
 if(prefs.get('start')!=='map')open(prefs.get('start'));
 resume();

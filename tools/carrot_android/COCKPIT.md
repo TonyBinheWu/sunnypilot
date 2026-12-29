@@ -1,6 +1,8 @@
-# Formosa 座艙 0.8.8 操作手冊
+# Formosa 座艙 0.9.0 操作手冊
 
-**[下載 Formosa 座艙 0.8.8 APK](https://github.com/TonyBinheWu/sunnypilot/releases/download/carrot-cockpit-tw-v0.8.8/CarrotCockpit-TW-0.8.8.apk)** · [SHA-256](https://github.com/TonyBinheWu/sunnypilot/releases/download/carrot-cockpit-tw-v0.8.8/SHA256SUMS.txt) · [GitHub 發行頁](https://github.com/TonyBinheWu/sunnypilot/releases/tag/carrot-cockpit-tw-v0.8.8)
+**[下載 Formosa 座艙 0.9.0 APK](https://github.com/TonyBinheWu/sunnypilot/releases/download/carrot-cockpit-tw-v0.9.0/CarrotCockpit-TW-0.9.0.apk)** · [SHA-256](https://github.com/TonyBinheWu/sunnypilot/releases/download/carrot-cockpit-tw-v0.9.0/SHA256SUMS.txt) · [GitHub 發行頁](https://github.com/TonyBinheWu/sunnypilot/releases/tag/carrot-cockpit-tw-v0.9.0)
+
+**0.9.0 更新**　手機、平板、Android 車盒與 Android Auto 共用這一個 APK。所有設定改為 APP 內的 Android 畫面，不必再開網頁。離線地圖頁加入 SCC-V 與 SCC-M 開關。旋轉螢幕時不再重新連線。
 
 **0.8.8 更新**　有新版時，座艙會自動詢問是否更新，按「現在更新」就會下載、核對並開啟安裝畫面，不必再到網頁下載。只在停車打 P 檔時詢問，選「稍後」隔天再問。0.8.7 以前的版本，更新並重新啟動車機後，座艙首頁會在停車時提示更新步驟。
 
@@ -12,27 +14,46 @@ Formosa 座艙是連接 C3X／C4 的繁體中文 Android App。寬螢幕介面�
 
 ## 新版首頁（介面 23）
 
-更新車機後，原本的 0.8.7 APK 也會直接開啟新版首頁，不必重裝。首頁是整張地圖，底部預設有「地圖、駕駛視覺、實況、音樂、行程、設定」6 個入口，可在「設定 → 個人化」更換。[實況與自訂介面的詳細說明](../../docs/CARROT_MOBILE.zh-TW.md#座艙的實況畫面)
+更新車機後，原本的 0.8.7 APK 也會直接開啟新版首頁，不必重裝。首頁是整張地圖，底部預設有「地圖、駕駛視覺、實況、音樂、行程、設定」6 個入口，可在「設定 → 座艙畫面」更換。[實況與自訂介面的詳細說明](../../docs/CARROT_MOBILE.zh-TW.md#座艙的實況畫面)
 
 - **地圖** 顯示周圍道路、目前路線和車機偵測到的車輛，綠色是正在跟的前車。可雙指縮放、單指旋轉。隧道內沒有 GPS 時，依車速與方向盤角度推算位置，並標示「隧道中」或「GPS 訊號中斷」。
 - **駕駛視覺** 採用和車機相同的簡潔 3D 畫面，全寬顯示道路、周圍車輛、行駛路徑和號誌，不放地圖。路徑在控制轉向時為藍色。車速低於 20 km/h 時會標出偵測到的停車格，停著的車會順著車格方向畫在格內，被車遮住的車格也會補上。藍色「P」是沒有辨識到車輛的空位，最近的一格較亮；灰色是還沒看清楚的車格。車頭朝向通常量不到，預設畫成車頭朝內。僅供顯示，停車前請自行確認。Android Auto 的畫面相同。
-- **日夜配色** 跟隨車機的環境亮度，可在「設定 → 個人化」固定為白天或夜晚。車上螢幕切到邊緣時，在同一頁加大「邊緣留白」。
+- **日夜配色** 跟隨車機的環境亮度，可在「設定 → 座艙畫面」固定為白天或夜晚。車上螢幕切到邊緣時，在同一頁加大「邊緣留白」。
 - **警示同步** 會把車機的接手與注意提示同時顯示在這裡，並調低本頁播放的音樂。警示仍以車機為主，連線中斷時這裡不會顯示。
-- **設定 → 車機** 可看到行駛中的 C3X／C4 畫面，並切換動態 3D、攝影機或模型感知。
-- 舊版座艙（Live View、車燈環視、駐車模型）在「設定 → 個人化 → 舊版座艙」，以下各節的寬螢幕說明適用於舊版。
+- **設定 → 車機螢幕 → 即時畫面與圖示大小** 可看到行駛中的 C3X／C4 畫面，並切換動態 3D、攝影機或模型感知。
+- 舊版座艙（Live View、車燈環視、駐車模型）在「設定 → 座艙畫面 → 舊版座艙」，以下各節的寬螢幕說明適用於舊版。
+
+## 設定
+
+點下方的「設定」開啟。平板與橫向手機分成左右兩欄，Android Auto 使用較大的單欄。日夜配色跟隨座艙。舊版 APK 和瀏覽器仍使用頁內的設定面板。
+
+| 頁面 | 內容 |
+|---|---|
+| 離線地圖與彎道減速 | SCC-V、SCC-M、離線地圖、導航資料 |
+| 座艙畫面 | 版面、卡片、按鈕、主題色、提示、語音、實況、單位與邊緣留白 |
+| 車機螢幕 | 駕駛畫面與日夜配色 |
+| 駕駛模型 | 小模型、大模型與優先順序，熄火後才能更換 |
+| 最愛、駕駛控制、車輛與硬體、顯示、系統 | 車機的全部設定，附說明、範圍與預設值 |
+| 車機維護 | 更新、重新啟動、關機、校正鏡頭、恢復預設值。停妥並排入 P 檔才能使用 |
+| App 與連線 | 選擇車機、文字大小、診斷與 App 更新。Android Auto 上不顯示 |
+
+- **SCC-V** 依車機小模型看到的彎道提前減速。**SCC-M** 依導航路線或離線地圖的彎道提前減速，沒有路線也能用，需要有效定位與離線地圖。兩項預設關閉，只在車機內建的小模型駕駛時作用，下次行程生效。
+- 每次修改後會向車機讀回，只顯示車機確認的值。標示「注意」的項目會影響駕駛行為，請停車後再調整。
+- 搜尋可輸入設定名稱、說明或參數代號。Android Auto 沒有鍵盤，因此不顯示搜尋。
+- 設定檔備份還原、行車記錄、藍牙與終端機等進階工具仍在 Carrot Web。
 
 ## 安裝與連線
 
-1. 將車停妥，更新 [carrot-wip](https://github.com/TonyBinheWu/sunnypilot/tree/carrot-wip) 並重新啟動 C3X／C4。座艙介面從車機的 `/cockpit` 載入，0.8.8 搭配介面 23。車機提供燈光和駐車預覽程式，APK 提供車模，請一併更新。
-2. 在 Android 8.0 以上裝置下載並安裝 `CarrotCockpit-TW-0.8.8.apk`。既有相同簽章的座艙版可直接覆蓋安裝。套件名稱為 `me.shind0.carrotweb.tw.cockpit`，版本代碼 24。
+1. 將車停妥，更新 [carrot-wip](https://github.com/TonyBinheWu/sunnypilot/tree/carrot-wip) 並重新啟動 C3X／C4。座艙介面從車機的 `/cockpit` 載入，0.9.0 搭配介面 23。車機提供燈光和駐車預覽程式，APK 提供車模，請一併更新。
+2. 在 Android 8.0 以上裝置下載並安裝 `CarrotCockpit-TW-0.9.0.apk`。既有相同簽章的座艙版可直接覆蓋安裝。套件名稱為 `me.shind0.carrotweb.tw.cockpit`，版本代碼 26。
 3. 讓 Android 裝置和車機連到同一個 Wi-Fi 或熱點。開啟「Formosa 座艙」，選擇搜尋到的車機，或輸入車機的區域網路 IP。此版本需要本地連線。
 4. 在「顯示設定」選擇「自動分割」。若要查看駐車模型，選擇「Kia 環車儀表」，並在「顯示與字體」確認車型與車色。
 
 ### 核對下載檔
 
-[對應原始碼](https://github.com/TonyBinheWu/sunnypilot/tree/carrot-cockpit-tw-v0.8.8)
+[對應原始碼](https://github.com/TonyBinheWu/sunnypilot/tree/carrot-cockpit-tw-v0.9.0)
 
-在 Windows 的下載資料夾開啟 PowerShell，執行 `Get-FileHash .\CarrotCockpit-TW-0.8.8.apk -Algorithm SHA256`。輸出的雜湊值應與上方 SHA-256 連結中的檢查碼一致，英文字母大小寫可忽略。
+在 Windows 的下載資料夾開啟 PowerShell，執行 `Get-FileHash .\CarrotCockpit-TW-0.9.0.apk -Algorithm SHA256`。輸出的雜湊值應與上方 SHA-256 連結中的檢查碼一致，英文字母大小寫可忽略。
 
 ## 寬螢幕首頁
 
@@ -52,11 +73,11 @@ Formosa 座艙是連接 C3X／C4 的繁體中文 Android App。寬螢幕介面�
 - 支援點按、單指拖曳和雙指縮放。Android Auto 只回報手指移動的距離，拖曳會作用在開啟中的面板，沒有面板時作用在地圖。
 - 右上角的「返回」由 Android Auto 顯示，閒置後會自動隱藏。
 - 手機和 C3X／C4 要在同一個 Wi-Fi 或熱點。畫面會自動連到上次的車機。找到多台時，請停車後先在手機上選擇。
-- 選擇音樂檔、輸入文字和安裝更新請在手機上操作。
+- 點「設定」可修改車機與座艙的設定，手指上下拖曳捲動。選擇音樂檔、輸入文字和安裝 App 更新請在手機上操作。
 - 需要 Android Auto 7.9 以上。Google 規定這類 App 要從 Google Play 等受信任來源安裝，才會出現在實車上，「不明來源」選項對它無效。
 - Android 車盒不需要 Android Auto，直接安裝同一個 APK 即可，操作方式不變。
 
-2026-12-28 以 Galaxy A14 5G（Android 14、Android Auto 18.2）連接電腦上的模擬車機，在 1920 × 720 畫面以模擬車機資料測試過。實車、實際行車資料和 Android 車盒尚未測試。
+2026-12-29 以 Galaxy A14 5G（Android 14、Android Auto 18.2）連接電腦上的模擬車機，在 1920 × 720 畫面以模擬車機資料測試過。實車、實際行車資料和 Android 車盒尚未測試。
 
 ### Android 車盒與 AADisplay
 

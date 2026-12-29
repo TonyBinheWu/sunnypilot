@@ -342,6 +342,8 @@ Download the offline map from **Offline maps** on the web home page. It uses the
 
 `/cockpit`, which the Formosa cockpit app opens, is a full-screen map with a bar of buttons: **Map, Drive, Live, Music, Trips, Settings**. The map shows the streets around the car, the active route, the vehicles the car sees and, in green, the one it follows. It needs the installed offline map or a connection, and a GPS position. Without GPS, as in a tunnel, it continues with the speed and the steering angle for up to 15 minutes and says so.
 
+From app version 0.9.0, **Settings** opens Android screens inside the app, on phones, tablets, Android boxes and Android Auto alike. They cover the cockpit view, the offline map with **SCC-V** and **SCC-M**, the driving models and every device setting with its description, range and default. Each change is read back from the device. Updating, restarting and resetting the device work only while parked in P. Earlier app versions and browsers keep the panel described below. Setting profiles, backups and logs stay in Carrot Web.
+
 - The colors follow the ambient light and tunnels of the C3X or C4. **Settings → Personalise** can fix day or night, set the text size and leave a margin when a car's screen cuts off the edges.
 - Warnings of the device also appear here, a takeover request covers the screen. Music from this page gets quiet meanwhile. The device remains the one that warns; without a connection nothing is repeated here. **Alert sync** turns it off.
 - The gap drawn to the vehicles ahead and behind is the measured one, from bumper to bumper. The lengths of other vehicles are typical ones for their kind.

@@ -13,7 +13,7 @@
       "kind": "bundle",
       "source": "src/entries/cab.js",
       "path": "js/generated/cab.js",
-      "hash": "653416bd81bc0cf726e56eb33241966b0b237b1609c217da7e4c6355f675b397"
+      "hash": "5be82fc52f914c6845fdc953fc547774edade4c9033345c34c213f4c81daa7fb"
     },
     {
       "id": "app.navigator",

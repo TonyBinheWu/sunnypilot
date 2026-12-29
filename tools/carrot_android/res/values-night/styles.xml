@@ -1,0 +1,16 @@
+<resources>
+  <style name="CockpitTheme" parent="android:style/Theme.Material.NoActionBar">
+    <item name="android:fontFamily">sans</item>
+    <item name="android:colorAccent">#AAC7FF</item>
+    <item name="android:windowLightStatusBar">false</item>
+    <item name="android:statusBarColor">#111318</item>
+    <item name="android:navigationBarColor">#090B0F</item>
+    <item name="android:windowBackground">#111318</item>
+    <item name="android:alertDialogTheme">@style/CockpitDialog</item>
+  </style>
+  <style name="CockpitDialog" parent="android:style/Theme.Material.Dialog.Alert">
+    <item name="android:colorAccent">#AAC7FF</item>
+    <item name="android:windowBackground">@drawable/md_dialog</item>
+    <item name="android:buttonBarButtonStyle">@style/CockpitDialogButton</item>
+  </style>
+</resources>

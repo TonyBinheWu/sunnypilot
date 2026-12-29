@@ -67,6 +67,10 @@ Assert-Exit 'Chinese voice checks'
 Assert-Exit 'Compile car gesture checks'
 & $javaExe -cp $testClasses CarGestureTest
 Assert-Exit 'Car gesture checks'
+& $javacExe -encoding UTF-8 -d $testClasses (Join-Path $sourceRoot 'src/me/shind0/carrotweb/SettingRules.java') (Join-Path $sourceRoot 'tests/SettingRulesTest.java')
+Assert-Exit 'Compile setting checks'
+& $javaExe -cp $testClasses SettingRulesTest
+Assert-Exit 'Setting checks'
 
 $aapt = Join-Path $bin 'aapt2.exe'
 $resources = Join-Path $buildRoot 'resources.zip'

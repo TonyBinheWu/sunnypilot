@@ -4,6 +4,9 @@ package me.shind0.carrotweb;
 public final class CockpitLayout {
   private CockpitLayout() {}
 
+  /** Tells the page that this app has its own settings screens, see SettingsHome. */
+  public static final String SETTINGS = " CarrotCockpitSettings/1";
+
   // Percentages follow the actual WebView viewport on rotation, immersive-mode
   // and keyboard resize. Do not depend on dvh support or cache pixel heights.
   // Apps up to 0.8.7 do not set selfUpdate, so the page asks their users to update.

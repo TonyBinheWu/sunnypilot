@@ -155,3 +155,15 @@ body:not(.night) .cab-street-names span{color:#2a3b48;text-shadow:0 0 3px #fff,0
 #appUpdate{position:absolute;z-index:6;left:50%;top:50%;transform:translate(-50%,-50%);width:min(88%,calc(620*var(--u)));padding:calc(28*var(--u));border-radius:calc(24*var(--u));background:rgba(11,17,23,.96);color:#fff;box-shadow:0 calc(8*var(--u)) calc(40*var(--u)) rgba(0,0,0,.45)}#appUpdate[hidden]{display:none}
 #appUpdate b{font-size:calc(34*var(--u))}#appUpdate p{margin:calc(12*var(--u)) 0 calc(22*var(--u));font-size:calc(24*var(--u));line-height:1.5}#appUpdate div{display:flex;justify-content:flex-end;gap:calc(14*var(--u))}
 #appUpdate :is(button,a){min-height:calc(64*var(--u));padding:0 calc(30*var(--u));display:inline-flex;align-items:center;border:0;border-radius:calc(16*var(--u));background:#26323d;color:#fff;font:inherit;font-size:calc(26*var(--u));font-weight:600;text-decoration:none}#appUpdate a{background:#1b5fb8}
+/* Panels like the settings screens of the Android app: Material 3 rows, tonal keys and switches */
+:root{--md-key:#33353a;--md-on:#284777;--md-ink:#d6e3ff;--md-primary:#aac7ff;--md-dot:#0a305f;--md-line:#8e9099;--md-row:rgba(255,255,255,.055)}
+body:not(.night){--md-key:#e2e2e9;--md-on:#d6e3ff;--md-ink:#0b2b5c;--md-primary:#2459b8;--md-dot:#fff;--md-line:#74777f;--md-row:rgba(255,255,255,.8)}
+#sheet{border-radius:calc(28*var(--u))}#sheet h2{font-weight:500}#sheet h3{color:var(--md-primary);font-size:calc(20*var(--u))}
+#sheetClose,.cab-segments button,.cab-row>button,.cab-keys button{border-radius:999px;background:var(--md-key);color:var(--ink)}
+.cab-segments [aria-pressed=true],.cab-segments [aria-selected=true]{background:var(--md-on);color:var(--md-ink);font-weight:600}
+#settingsPanel .cab-row,#welcomePanel .cab-row{border:0;background:var(--md-row);border-radius:calc(6*var(--u));padding:calc(16*var(--u)) calc(22*var(--u));margin-top:calc(3*var(--u))}
+#settingsPanel .cab-row:first-child{border-radius:calc(22*var(--u)) calc(22*var(--u)) calc(6*var(--u)) calc(6*var(--u))}#settingsPanel .cab-row:last-child{border-radius:calc(6*var(--u)) calc(6*var(--u)) calc(22*var(--u)) calc(22*var(--u))}
+.cab-onoff>button[data-value]{display:none}.cab-segments .cab-switch{position:relative;width:calc(76*var(--u));min-width:52px;min-height:0;height:calc(46*var(--u));padding:0;border:2px solid var(--md-line);background:var(--md-key);flex:none}
+.cab-switch::before{content:"";position:absolute;inset:-14px}
+.cab-switch::after{content:"";position:absolute;top:50%;left:calc(10*var(--u));width:calc(22*var(--u));height:calc(22*var(--u));border-radius:50%;background:var(--md-line);transform:translateY(-50%)}
+.cab-segments .cab-switch[aria-checked=true]{background:var(--md-primary);border-color:var(--md-primary)}.cab-switch[aria-checked=true]::after{left:auto;right:calc(6*var(--u));width:calc(32*var(--u));height:calc(32*var(--u));background:var(--md-dot)}

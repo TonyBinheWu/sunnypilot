@@ -28,7 +28,7 @@ final class CockpitCarScreen extends Screen implements DefaultLifecycleObserver 
     @Override public void onSurfaceDestroyed(SurfaceContainer container) { closeView(); }
     @Override public void onClick(float x, float y) { if (view != null) view.tap(x,y); }
     @Override public void onScroll(float distanceX, float distanceY) { if (view != null) view.scroll(distanceX,distanceY); }
-    @Override public void onFling(float velocityX, float velocityY) { if (view != null) view.lift(); }
+    @Override public void onFling(float velocityX, float velocityY) { if (view != null) view.fling(velocityY); }
     @Override public void onScale(float focusX, float focusY, float factor) { if (view != null) view.pinch(focusX,focusY,factor); }
   };
   CockpitCarScreen(CarContext context) { super(context); getLifecycle().addObserver(this); }

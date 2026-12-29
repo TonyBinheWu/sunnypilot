@@ -1,4 +1,5 @@
 <resources>
   <color name="formosa_cockpit_background">#174C9D</color>
   <color name="carrot_icon_background">#FFFFFF</color>
+  <color name="md_dialog">#FFFFFF</color>
 </resources>

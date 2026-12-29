@@ -52,6 +52,9 @@ public final class MainActivity extends Activity {
   private TextView title, status;
   private ProgressBar progress;
   private WebView web;
+  private FrameLayout pageArea;
+  private SettingsHome settingsHome;
+  private Md md;
   private ValueCallback<Uri[]> audioSelection;
   private int audioPickerRequest = 12000;
   private FrameLayout visionFullscreen;
@@ -146,7 +149,10 @@ public final class MainActivity extends Activity {
       public void findSettings(String query) { startSettingAction("findSettings", JSONObject.quote(query)); }
       public void setupRequired(String reason) { showSpeechSetup(reason); }
     });
-    if (UpdatePolicy.cockpit(getPackageName())) { background=Color.rgb(245,245,245);foreground=Color.rgb(23,26,32);accent=Color.rgb(40,103,217); }
+    if (UpdatePolicy.cockpit(getPackageName())) {
+      md = new Md(this,(getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES);
+      background=md.background;foreground=md.ink;accent=md.primary;
+    }
     root = column(); root.setBackgroundColor(background);
     if (android.os.Build.VERSION.SDK_INT >= 30) root.setOnApplyWindowInsetsListener((v,insets) -> {
       android.graphics.Insets b = insets.getInsets((visionImmersive ? 0 : WindowInsets.Type.systemBars()) | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
@@ -185,9 +191,14 @@ public final class MainActivity extends Activity {
       return true;
     });
     visionLayout.setContentDescription(UiText.get("Vision 표시 전환 · 길게 눌러 도구 표시/숨기기", "Switch Vision layout; long press to show or hide tools"));
-    bar.addView(visionLayout,new LinearLayout.LayoutParams(dp(48),fontRowHeight(48)));
+    if (md == null) bar.addView(visionLayout,new LinearLayout.LayoutParams(dp(48),fontRowHeight(48)));
+    else {
+      bar.removeView(search); bar.setPadding(dp(16),dp(4),dp(4),0);
+      bar.addView(md.key("update",UiText.get("다시 검색", "Search again"),v -> startSearch()),new LinearLayout.LayoutParams(dp(48),fontRowHeight(48)));
+      bar.addView(md.key("tune",UiText.get("기기 이름 · 앱 정보와 업데이트 확인", "Device name · App information and updates"),v -> updater.info()),new LinearLayout.LayoutParams(dp(48),fontRowHeight(48)));
+    }
     root.addView(bar);
-    FrameLayout page = new FrameLayout(this);
+    FrameLayout page = new FrameLayout(this); pageArea = page;
     root.addView(page, new LinearLayout.LayoutParams(-1, 0, 1));
     content = column();
     page.addView(content, new FrameLayout.LayoutParams(-1, -1));
@@ -212,8 +223,31 @@ public final class MainActivity extends Activity {
   private int dp(int value) { return Math.round(value * getResources().getDisplayMetrics().density); }
   private LinearLayout column() { LinearLayout v = new LinearLayout(this); v.setOrientation(LinearLayout.VERTICAL); return v; }
   private TextView text(String value,int size) { TextView v = new TextView(this); v.setText(value); v.setTextSize(size); v.setTextColor(foreground); return v; }
-  private Button button(String label,View.OnClickListener listener) { Button b = new Button(this); b.setText(label); b.setAllCaps(false); b.setTextColor(accent); b.setOnClickListener(listener); return b; }
+  private Button button(String label,View.OnClickListener listener) { Button b = new Button(this); b.setText(label); b.setAllCaps(false); b.setTextColor(accent); b.setOnClickListener(listener); if (md != null) md.style(b,1); return b; }
+  /** Android screens for everything the device, the cockpit page and this app can be set to. */
+  private void openSettings(boolean night) {
+    if (currentAddress == null || !pageReady || settingsHome != null) return;
+    settingsHome = new SettingsHome(this,currentAddress,night,false,new SettingsHome.Host() {
+      @Override public void page(String expression, ValueCallback<String> answer) {
+        if (web == null || !pageReady) { answer.onReceiveValue(null); return; }
+        web.evaluateJavascript(onDevicePage(expression),answer);
+      }
+      @Override public void app(String action) {
+        switch (action) {
+          case "find": startSearch(); break;
+          case "address": manualAddress(); break;
+          case "text": showTextSize(); break;
+          case "diagnostics": diagnostics.open(); break;
+          default: updater.check(true);
+        }
+      }
+      @Override public void closed() { settingsHome = null; }
+    });
+    pageArea.addView(settingsHome,new FrameLayout.LayoutParams(-1,-1));
+  }
+  private void closeSettings() { if (settingsHome != null) { settingsHome.close(); settingsHome = null; } }
   private void stopSearch() {
+    closeSettings();
     resumeDiscovery = false;
     cancelDeviceReconnect();
     resetVisionHost();
@@ -313,10 +347,15 @@ public final class MainActivity extends Activity {
     progress = new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal); progress.setIndeterminate(true); results.addView(progress);
     devices = column(); results.addView(devices);
     LinearLayout actions = new LinearLayout(this);
-    actions.addView(button(UiText.get("다시 검색", "Search again"),v -> startSearch()),new LinearLayout.LayoutParams(0,fontRowHeight(52),1));
-    actions.addView(button(UiText.get("주소 직접 입력", "Enter IP address"),v -> manualAddress()),new LinearLayout.LayoutParams(0,fontRowHeight(52),1)); panel.addView(actions);
+    actions.addView(button(UiText.get("다시 검색", "Search again"),v -> startSearch()),actionPlace());
+    actions.addView(button(UiText.get("주소 직접 입력", "Enter IP address"),v -> manualAddress()),actionPlace()); panel.addView(actions);
     panel.addView(button(UiText.get("검색 중단", "Stop search"),v -> { stopSearch(); status.setText(UiText.get("검색을 중단했습니다. 발견된 기기를 선택할 수 있어요.", "Search stopped. You can select a device already found.")); progress.setVisibility(View.GONE); }));
     content.addView(panel,new LinearLayout.LayoutParams(-1,-1));
+  }
+  private LinearLayout.LayoutParams actionPlace() {
+    LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0,fontRowHeight(52),1);
+    if (md != null) p.setMargins(dp(4),dp(4),dp(4),dp(8));
+    return p;
   }
   private void startSearch() {
     prepareSearchScreen();
@@ -380,7 +419,9 @@ public final class MainActivity extends Activity {
     if (found.size()>1) choosing = true;
     Button row = button(device.name+"\n"+device.address+":7000",v -> openDevice(device));
     row.setGravity(Gravity.START | Gravity.CENTER_VERTICAL); row.setPadding(dp(14),dp(12),dp(14),dp(12));
-    devices.addView(row,new LinearLayout.LayoutParams(-1,fontRowHeight(82)));
+    LinearLayout.LayoutParams place = new LinearLayout.LayoutParams(-1,fontRowHeight(82));
+    if (md != null) { row.setBackground(md.touch(md.surface,20,20)); row.setTextColor(md.ink); row.setTextSize(17); row.setGravity(Gravity.START | Gravity.CENTER_VERTICAL); row.setPadding(dp(20),dp(12),dp(20),dp(12)); place.topMargin = dp(8); }
+    devices.addView(row,place);
   }
   private List<LocalDevices.Target> targets() { return LocalDevices.targets(this,preferences.getString("last_address",""),probes); }
   private void manualAddress() {
@@ -443,7 +484,7 @@ public final class MainActivity extends Activity {
       settings.setTextZoom(100);
       settings.setAllowFileAccess(false); settings.setAllowContentAccess(false); settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
       settings.setMediaPlaybackRequiresUserGesture(true); settings.setSupportMultipleWindows(false);
-      settings.setUserAgentString(settings.getUserAgentString()+" CarrotWebAndroid/0.1 CarrotAssistPhone/1");
+      settings.setUserAgentString(settings.getUserAgentString()+" CarrotWebAndroid/0.1 CarrotAssistPhone/1"+(UpdatePolicy.cockpit(getPackageName()) ? CockpitLayout.SETTINGS : ""));
       CookieManager.getInstance().setAcceptThirdPartyCookies(web,false);
       web.setWebChromeClient(new WebChromeClient() {
         @Override public boolean onShowFileChooser(WebView source, ValueCallback<Uri[]> callback, FileChooserParams params) {
@@ -498,7 +539,8 @@ public final class MainActivity extends Activity {
           if ("carrotassist".equals(uri.getScheme())) {
             if (request.isForMainFrame() && request.hasGesture() && view.getUrl()!=null && isCurrent(Uri.parse(view.getUrl()))
                 && UpdatePolicy.cockpit(getPackageName()) && "app".equals(uri.getHost())) {
-              if ("/menu".equals(uri.getPath())) { leaveVisionView(); title.performClick(); }
+              if ("/settings".equals(uri.getPath())) openSettings("1".equals(uri.getQueryParameter("night")));
+              else if ("/menu".equals(uri.getPath())) { leaveVisionView(); title.performClick(); }
               else if ("/voice".equals(uri.getPath())) invokeAssistant();
               return true;
             }
@@ -513,7 +555,7 @@ public final class MainActivity extends Activity {
           return true;
         }
         @Override public void onPageStarted(WebView view,String url,android.graphics.Bitmap icon) {
-          finishAudioSelection(null);
+          finishAudioSelection(null); closeSettings();
           pageLoadFailed = false;
           resetVisionHost();
           hideVisionFullscreen();
@@ -628,7 +670,7 @@ public final class MainActivity extends Activity {
     finishAudioSelection(files.isEmpty() ? null : files.toArray(new Uri[0]));
   }
   private void showDeviceConnectionFailure() {
-    pageLoadFailed=true;pageReady=false;
+    pageLoadFailed=true;pageReady=false;closeSettings();
     if(web!=null)web.setKeepScreenOn(false);resetVisionHost();hideVisionFullscreen();stopPhoneVoice();cancelVoiceCheck();
     if(web!=null)web.stopLoading();
     if(!foregroundActivity||isFinishing())return;
@@ -1082,6 +1124,7 @@ public final class MainActivity extends Activity {
   // Suspend again when it actually leaves the screen.
   @Override protected void onStop() { cockpitLifecycle("pause"); checkAfterBackground=true; if (scanning) { stopSearch(); resumeDiscovery = found.isEmpty() && !choosing; if (status!=null) status.setText(UiText.get("검색이 중단됐어요. 다시 검색을 눌러 주세요.", "Search paused. Tap Search again.")); } super.onStop(); }
   @Override public void onBackPressed() {
+    if (settingsHome != null && settingsHome.back()) return;
     if (visionFullscreen != null) { leaveVisionView(); return; }
     if (UpdatePolicy.cockpit(getPackageName()) && pageReady && web != null && web.getUrl() != null
         && isCurrent(Uri.parse(web.getUrl())) && "/cockpit".equals(Uri.parse(web.getUrl()).getPath())) {
@@ -1096,5 +1139,5 @@ public final class MainActivity extends Activity {
     if(pageLoadFailed){startSearch();return;}
     if (web!=null && currentAddress!=null && web.canGoBack()) web.goBack(); else if (currentAddress!=null) startSearch(); else super.onBackPressed();
   }
-  @Override protected void onDestroy() { finishAudioSelection(null); if (diagnostics!=null) diagnostics.close(); if (speechSetup!=null) speechSetup.close(); if (recovery!=null) recovery.cancel(); stopSearch(); ui.removeCallbacksAndMessages(null); if (updater!=null) updater.close(); if (web!=null) { web.destroy(); web=null; } super.onDestroy(); }
+  @Override protected void onDestroy() { closeSettings(); finishAudioSelection(null); if (diagnostics!=null) diagnostics.close(); if (speechSetup!=null) speechSetup.close(); if (recovery!=null) recovery.cancel(); stopSearch(); ui.removeCallbacksAndMessages(null); if (updater!=null) updater.close(); if (web!=null) { web.destroy(); web=null; } super.onDestroy(); }
 }

@@ -54,6 +54,7 @@ final class CockpitCarView {
   private WebView web;
   private CarGesture gesture;
   private CarLink link;
+  private SettingsHome settingsHome;
   private String address;
   private boolean closed, pressed, pageReady;
   private long pressedAt;
@@ -68,7 +69,7 @@ final class CockpitCarView {
       display = ((DisplayManager)context.getSystemService(Context.DISPLAY_SERVICE)).createVirtualDisplay("formosa-cockpit-car",
         width, height, Math.max(120,dpi), surface, DisplayManager.VIRTUAL_DISPLAY_FLAG_PRESENTATION | DisplayManager.VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY);
       window = new Presentation(context, display.getDisplay(), R.style.CockpitTheme);
-      root = new FrameLayout(window.getContext()); root.setBackgroundColor(Color.rgb(11,22,34));
+      root = new FrameLayout(window.getContext()); root.setBackgroundColor(Color.BLACK);
       notice = new TextView(window.getContext()); notice.setTextColor(Color.WHITE); notice.setTextSize(22); notice.setGravity(Gravity.CENTER);
       notice.setPadding(40,20,40,20);
       root.addView(notice, new FrameLayout.LayoutParams(-1,-1));
@@ -114,7 +115,7 @@ final class CockpitCarView {
     WebSettings settings = page.getSettings(); settings.setJavaScriptEnabled(true); settings.setDomStorageEnabled(true);
     settings.setTextZoom(100); settings.setAllowFileAccess(false); settings.setAllowContentAccess(false);
     settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW); settings.setSupportMultipleWindows(false);
-    settings.setUserAgentString(settings.getUserAgentString()+" CarrotWebAndroid/0.1 CarrotAssistPhone/1");
+    settings.setUserAgentString(settings.getUserAgentString()+" CarrotWebAndroid/0.1 CarrotAssistPhone/1"+CockpitLayout.SETTINGS);
     CookieManager.getInstance().setAcceptThirdPartyCookies(page,false);
     page.setWebChromeClient(new WebChromeClient());
     page.setWebViewClient(new WebViewClient() {
@@ -123,7 +124,12 @@ final class CockpitCarView {
           : CockpitAssets.response(context,request.getUrl());
       }
       // No other site and no other app on the car's screen
-      @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) { return !current(request.getUrl()); }
+      @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+        Uri uri = request.getUrl();
+        if (view == web && request.isForMainFrame() && pageReady && "carrotassist".equals(uri.getScheme()) && "app".equals(uri.getHost()) && "/settings".equals(uri.getPath()))
+          openSettings("1".equals(uri.getQueryParameter("night")));
+        return !current(uri);
+      }
       @Override public void onPageFinished(WebView view, String url) {
         if (view != web || !current(Uri.parse(url))) return;
         pageReady = true; notice.setVisibility(View.GONE);
@@ -145,12 +151,25 @@ final class CockpitCarView {
     root.addView(page,0,new FrameLayout.LayoutParams(-1,-1));
     page.loadUrl("http://"+ip+":7000/cockpit");
   }
+  private void openSettings(boolean night) {
+    if (closed || settingsHome != null) return;
+    settingsHome = new SettingsHome(window.getContext(),address,night,true,new SettingsHome.Host() {
+      @Override public void page(String expression, android.webkit.ValueCallback<String> answer) {
+        if (web == null || !pageReady) { answer.onReceiveValue(null); return; }
+        web.evaluateJavascript("(location.origin===" + JSONObject.quote("http://"+address+":7000") + "?(" + expression + "):null)",answer);
+      }
+      @Override public void app(String action) { /* the car's screen shows none of these */ }
+      @Override public void closed() { settingsHome = null; aim(); }
+    });
+    lift(); root.addView(settingsHome,new FrameLayout.LayoutParams(-1,-1));
+  }
   private void lost() {
     // Leave the callback of the page before the page is destroyed.
     ui.post(() -> { if (!closed) reconnect(); });
   }
   private void dropPage() {
     lift(); ui.removeCallbacks(aim); pageReady = false; address = null;
+    if (settingsHome != null) { settingsHome.close(); settingsHome = null; }
     if (web == null) return;
     WebView old = web; web = null;
     if (root != null) root.removeView(old);
@@ -173,6 +192,7 @@ final class CockpitCarView {
   }
   void scroll(float distanceX, float distanceY) {
     if (closed || !pageReady) return;
+    if (settingsHome != null) { settingsHome.scrollList(distanceY); return; }
     if (!pressed) { pressed = true; gesture.press(); touch(MotionEvent.ACTION_DOWN,gesture.x(),gesture.y()); }
     if (!gesture.drag(distanceX,distanceY)) {
       touch(MotionEvent.ACTION_UP,gesture.x(),gesture.y());
@@ -188,8 +208,9 @@ final class CockpitCarView {
     pressed = false;
     if (web != null) touch(MotionEvent.ACTION_UP,gesture.x(),gesture.y());
   }
+  void fling(float velocityY) { if (settingsHome != null) settingsHome.fling(velocityY); else lift(); }
   void pinch(float x, float y, float factor) {
-    if (closed || !pageReady) return;
+    if (closed || !pageReady || settingsHome != null) return;
     lift();
     int steps = gesture.pinch(factor);
     if (x < 0 || y < 0) { x = width*.5f; y = height*.3f; } // a double tap has no centre on some cars
@@ -207,6 +228,7 @@ final class CockpitCarView {
   /** A drag starts on the open panel, so that lists scroll. Otherwise it starts on the map. */
   private void aim() {
     if (closed || web == null || !pageReady) return;
+    if (settingsHome != null) return;
     final WebView page = web;
     page.evaluateJavascript(PANEL, value -> {
       if (page != web) return;
@@ -218,6 +240,7 @@ final class CockpitCarView {
   }
   void back() {
     if (closed || web == null || !pageReady) return;
+    if (settingsHome != null && settingsHome.back()) return;
     web.evaluateJavascript("(location.origin===" + JSONObject.quote("http://"+address+":7000") + "&&!!window.CarrotCockpit?.back?.())",null);
     ui.removeCallbacks(aim); ui.postDelayed(aim,350);
   }
