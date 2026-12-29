@@ -1,6 +1,7 @@
 """Front-camera YOLOX inference with a common BGR input and source-camera box decoder."""
 import hashlib
 import time
+from contextlib import nullcontext
 from pathlib import Path
 
 import numpy as np
@@ -282,6 +283,7 @@ class YoloDetector:
     self.confirmed = {}
     self.adapt_to_budget = adapt_to_budget
     self.slow_frames = 0
+    self.place = None
 
   def set_preview_size(self, reduced):
     if self.side not in ((256, 160), (192, 128)):
@@ -293,7 +295,9 @@ class YoloDetector:
 
   def infer(self, image, threshold=None):
     batch = np.ascontiguousarray(image.transpose(2, 0, 1)[None], dtype=np.float32)
-    out, = self.session.run(None, {"images": batch})
+    # The session has no threads of its own here: it runs, and is moved, with the calling one.
+    with self.place.inference() if self.place is not None else nullcontext():
+      out, = self.session.run(None, {"images": batch})
     return decode(out, self.grid, self.strides, self.threshold if threshold is None else threshold, include_signals=True,
                   names=SCENE_NAMES if self.side == SCENE_INPUT else NAMES)
 

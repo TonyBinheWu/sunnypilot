@@ -1,4 +1,5 @@
 """Display-only, timestamped ROAD and WIDE_ROAD classifications."""
+from contextlib import contextmanager
 from dataclasses import dataclass
 import json
 import math
@@ -679,12 +680,62 @@ class SceneCpuBudget:
       self.resume_after = max(self.resume_after, finished + max(.55, min(2., duration)))
 
 
+class InferencePlace:
+  """Run a picture on the C4's fast core 4 while that has time left, else on the small ones as before.
+
+  A small core needs about 0.35 s for a picture, which the budget turns into one look per lens in three seconds. Core 4
+  also runs plannerd and radarcan. They are realtime and interrupt this nice 15 work at any point. Both places are
+  timed: the fast core is only used while it really is faster.
+  """
+  CORE = 4
+  SPARE = 12        # percent of the core not in use, this work included
+  GAIN = .8
+  RECHECK = 60.     # s until a place that lost is timed again
+
+  def __init__(self, small, clock=time.monotonic, move=None):
+    self.small, self.clock = small, clock
+    self.move = move or (lambda cores: os.sched_setaffinity(0, cores))
+    self.fast = False
+    self.pictures = 0
+    self.took = {}
+
+  def choose(self, usage, sample_time, now):
+    room = self.CORE < len(usage) and 0 <= now - sample_time < 1.5 and 100 - usage[self.CORE] > self.SPARE
+    fast, small = self.took.get(True), self.took.get(False)
+    if fast and small and fast[0] >= self.GAIN * small[0] and now - fast[1] < self.RECHECK:
+      room = False
+    self.fast = bool(room and small and self.pictures >= 2)  # the first one is slower, the second times the small cores
+
+  @contextmanager
+  def inference(self):
+    fast = self.fast
+    if fast:
+      try:
+        self.move({self.CORE})
+      except OSError:  # the core is off
+        fast = False
+    started = self.clock()
+    try:
+      yield
+    finally:
+      finished = self.clock()
+      if fast:
+        self.move(self.small)
+      before = self.took.get(fast)
+      took = finished - started
+      self.pictures += 1
+      if self.pictures == 2:
+        before = None
+      self.took[fast] = (took if before is None or finished - before[1] >= self.RECHECK else .7 * before[0] + .3 * took, finished)
+
+
 def main():
   import cv2
   from capnp import KjException
   from msgq.visionipc import VisionIpcClient, VisionStreamType
   from openpilot.cereal import car, messaging
   from openpilot.common.params import Params
+  from openpilot.common.quiet_messaging import quiet
   from openpilot.selfdrive.car import kia_cluster_scene
   from openpilot.selfdrive.ui.onroad.scene_junction import JunctionView
   from openpilot.selfdrive.ui.onroad.scene_occupancy import SceneOccupancy
@@ -702,11 +753,14 @@ def main():
   compact = device_type == 'mici'
   budget = SceneCpuBudget(cores or os.sched_getaffinity(0), compact=compact) if device_type in ('tizi', 'mici') else None
   detector, subtypes, junction, occupancy = create_detector(compact=compact), AsyncBodies(), JunctionView(), SceneOccupancy(idle_cores=available_cores if compact else ())
+  place = InferencePlace(cores) if compact and cores and InferencePlace.CORE in available_cores else None
+  if hasattr(detector, 'place'):
+    detector.place = place
   services = ['liveCalibration', 'deviceState', 'roadCameraState', 'wideRoadCameraState',
               'carState', 'livePose', 'gpsLocation', 'gpsLocationExternal']
   watch_model = compact
   next_gpu_check = 0.
-  sm = messaging.SubMaster(services + (['modelV2'] if watch_model else []))
+  sm = quiet(messaging.SubMaster, services + (['modelV2'] if watch_model else []))
   detector_pub = messaging.PubMaster(["sceneDetectorFrame"])
   display_pub, params, next_cluster_check = None, Params(), 0.
   lenses = [Lens(name, VisionIpcClient('camerad', stream, True), subtypes, signals=True)
@@ -727,7 +781,7 @@ def main():
     if device_type == 'tizi' and cores and not watch_model and started >= next_gpu_check:
       next_gpu_check = started + 1.
       if params.get_bool('UsbGpuActive'):
-        sm = messaging.SubMaster(services + ['modelV2'])
+        sm = quiet(messaging.SubMaster, services + ['modelV2'])
         watch_model = True
     if started >= next_cluster_check:
       # CarParams is cleared before each drive and written after fingerprinting.
@@ -798,6 +852,8 @@ def main():
           preview = Preview(cores, c4=compact)
         preview.tick(sm, frame)
       inference_start = time.monotonic()
+      if place is not None:
+        place.choose(sm['deviceState'].cpuUsagePercent, sm.logMonoTime['deviceState'] * 1e-9, inference_start)
       tracks, unplaced = lens.classify(frame, detector)
       if frame.preview_requested:
         sm.update(0)

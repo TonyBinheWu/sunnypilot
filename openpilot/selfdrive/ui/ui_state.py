@@ -6,6 +6,7 @@ from enum import Enum
 from openpilot.cereal import messaging, car, log
 from openpilot.common.filter_simple import FirstOrderFilter
 from openpilot.common.params import Params
+from openpilot.common.quiet_messaging import quiet
 from openpilot.common.swaglog import cloudlog
 from openpilot.common.driving_source import ModelTransition, compact_label, worker_metrics
 from openpilot.common.egpu_recovery_status import read_status as read_egpu_recovery, recovery_badge
@@ -38,7 +39,8 @@ class UIState:
   def _initialize(self):
     self.params = Params()
     self.params_memory = Params("/dev/shm/params")
-    self.sm = messaging.SubMaster(
+    self.sm = quiet(
+      messaging.SubMaster,
       [
         "modelV2",
         "alpamayoSubtitle",

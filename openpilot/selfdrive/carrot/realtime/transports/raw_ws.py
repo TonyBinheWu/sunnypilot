@@ -7,9 +7,9 @@ from typing import Any
 from aiohttp import web
 
 from openpilot.cereal import log
+from openpilot.common.quiet_messaging import quiet
 from openpilot.selfdrive.carrot.realtime.compact_state import (
   CARROT_STATE_SERVICES,
-  COMPACT_BATCH_WINDOW_SECONDS,
   compact_service_interval,
   encode_carrot_state_batch,
   encode_carrot_state_frame,
@@ -34,8 +34,10 @@ class RawWsHub:
   """
 
   SEND_TIMEOUT = 0.75
-  COMPACT_BATCH_WINDOW = COMPACT_BATCH_WINDOW_SECONDS
-  MIN_POLL_SLEEP = 0.002
+  # A pass reads every service that is due or nearly due and sends them together. That is the batch: waiting
+  # another COMPACT_BATCH_WINDOW_SECONDS for more only cost a second wake-up and 6 ms.
+  READ_AHEAD = 0.004
+  MIN_POLL_SLEEP = 0.008
   EMPTY_READ_RETRY = 0.01
   IDLE_SLEEP = 0.03
   IDLE_STOP_SEC = 5.0
@@ -196,10 +198,8 @@ class RawWsHub:
         if self._ws_modes.get(ws) == "compact":
           # Coalesce the services that changed during one display tick. Each
           # service remains latest-only, but one websocket write wakes the
-          # browser once instead of once per cereal service.
-          await asyncio.sleep(self.COMPACT_BATCH_WINDOW)
-          if not pending:
-            continue
+          # browser once instead of once per cereal service. This runs after the
+          # whole pass of the poll loop, so all of them are pending already.
           wire_payload = encode_carrot_state_batch(tuple(pending.values()))
           pending.clear()
         else:
@@ -286,14 +286,14 @@ class RawWsHub:
           # Sockets are conflated, so reading faster than the fixed display
           # cadence only copies samples that are immediately discarded. Read
           # at that cadence and let msgq retain the newest sample in between.
-          if now < self._next_read_time.get(service, 0.0):
+          if now + self.READ_AHEAD < self._next_read_time.get(service, 0.0):
             continue
           interval = self._throttle_interval(service)
 
           sock = self._sockets.get(service)
           if sock is None:
             try:
-              sock = self.messaging.sub_sock(service, conflate=True)
+              sock = quiet(self.messaging.sub_sock, service, conflate=True)
               self._sockets[service] = sock
             except Exception:
               self._next_read_time[service] = now + self.IDLE_SLEEP

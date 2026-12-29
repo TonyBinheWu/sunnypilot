@@ -276,3 +276,56 @@ def test_compact_nano_accepts_upper_strip_lamps_and_people_only_inside_crop():
                                    viewport, transform, overhead=True)
   assert [det['kind'] for det in mapped] == ['traffic light', 'person']
   assert mapped[0]['box'] == full['box']
+
+
+class Cores:
+  """A picture takes a time by core. Follows where the work was put."""
+  def __init__(self, small=.35, fast=.1, used=60):
+    from openpilot.selfdrive.ui.onroad.scene_objects import InferencePlace
+    self.now, self.seconds, self.used, self.at, self.runs = 100., {True: fast, False: small}, used, {0, 1, 2, 3}, []
+    self.place = InferencePlace({0, 1, 2, 3}, clock=lambda: self.now, move=self.move)
+
+  def move(self, cores):
+    self.at = cores
+
+  def pictures(self, count):
+    for _ in range(count):
+      self.place.choose([70, 70, 70, 70, self.used, 60, 90, 40], self.now, self.now)
+      with self.place.inference():
+        fast = self.at == {4}
+        self.runs.append(fast)
+        self.now += self.seconds[fast]
+      assert self.at == {0, 1, 2, 3}
+      self.now += 1.
+    return self.runs[-count:]
+
+
+def test_inference_uses_the_fast_core_after_timing_the_small_ones():
+  cores = Cores()
+  assert cores.pictures(6) == [False, False, True, True, True, True]
+  cores.used = 95
+  assert not any(cores.pictures(3))
+  cores.used = 60
+  assert all(cores.pictures(3))
+
+
+def test_inference_leaves_a_fast_core_that_is_not_faster():
+  runs = Cores(fast=.34).pictures(200)
+  assert 2 <= sum(runs) <= 6  # one try a minute
+
+
+def test_inference_returns_to_the_small_cores_after_an_error_or_without_the_fast_one():
+  cores = Cores()
+  cores.pictures(3)
+  with pytest.raises(ValueError), cores.place.inference():
+    raise ValueError
+  assert cores.at == {0, 1, 2, 3}
+
+  def off(wanted):
+    if wanted == {4}:
+      raise OSError
+    cores.at = wanted
+  cores.place.move = off
+  assert cores.pictures(2) == [False, False]
+  cores.place.choose([70] * 8, cores.now - 2., cores.now)
+  assert not cores.place.fast  # the load is not known

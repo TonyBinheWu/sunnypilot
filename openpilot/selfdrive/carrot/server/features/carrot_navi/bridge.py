@@ -29,7 +29,8 @@ def _is_web_media_stream(kind: str, name: str) -> bool:
 class CarrotNaviWebBridge:
   """Demand-driven Cereal reader coordinating client and media pipeline modules."""
 
-  POLL_SLEEP = 0.004
+  POLL_SLEEP = 0.01        # with a map or picture viewer
+  STATE_POLL_SLEEP = 0.05  # the state alone comes twice a second
   IDLE_CLOSE_SECONDS = 2.0
   SEND_TIMEOUT = 1.0
   MEDIA_QUEUE_SIZE = 12
@@ -348,7 +349,7 @@ class CarrotNaviWebBridge:
           self._error = str(exc)[:256]
           await asyncio.sleep(0.1)
           continue
-        await asyncio.sleep(self.POLL_SLEEP)
+        await asyncio.sleep(self.POLL_SLEEP if self._clients.has_media_clients else self.STATE_POLL_SLEEP)
     finally:
       self._close_sockets()
       async with self._lock:

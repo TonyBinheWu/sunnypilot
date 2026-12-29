@@ -135,7 +135,8 @@ def _scene_status(state):
   from openpilot.selfdrive.ui.vehicle_headings import Headings, radar_targets
 
   if 'scene_sm' not in state:
-    state['scene_sm'] = messaging.SubMaster([*SERVICES, 'radarState', 'wideRoadCameraState'])
+    from openpilot.common.quiet_messaging import quiet
+    state['scene_sm'] = quiet(messaging.SubMaster, [*SERVICES, 'radarState', 'wideRoadCameraState'])
   sm = state['scene_sm']
   sm.update(0)
   now = time.monotonic()
@@ -236,8 +237,9 @@ async def planner_status(request: web.Request) -> web.Response:
   if getattr(request, 'query', {}).get('display') == '1':
     return web.json_response(_scene_status(state), headers={'Cache-Control': 'no-store'})
   if 'sm' not in state:
-    state["sm"] = messaging.SubMaster(["longitudinalPlan", "controlsState", "carControl", "carState", "navRoute",
-                                       "navInstructionCarrot", "mapRenderState"])
+    from openpilot.common.quiet_messaging import quiet
+    state["sm"] = quiet(messaging.SubMaster, ["longitudinalPlan", "controlsState", "carControl", "carState", "navRoute",
+                                              "navInstructionCarrot", "mapRenderState"])
   sm = state["sm"]
   sm.update(0)
   now = time.monotonic()

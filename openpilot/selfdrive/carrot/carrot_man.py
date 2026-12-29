@@ -27,6 +27,7 @@ import requests
 import psutil
 import ipaddress
 import openpilot.cereal.messaging as messaging
+from openpilot.common.quiet_messaging import quiet
 from openpilot.common.realtime import Ratekeeper, set_core_affinity
 from openpilot.common.params import Params, ParamKeyType
 from openpilot.system.hardware import TICI
@@ -313,7 +314,7 @@ class CarrotMan:
     self.params = Params()
     self.params_memory = Params("/dev/shm/params")
     self.gps_location_service = get_gps_location_service(self.params)
-    self.sm = messaging.SubMaster([
+    self.sm = quiet(messaging.SubMaster, [
       'deviceState', 'carState', 'controlsState', 'radarState', 'longitudinalPlan', 'modelV2',
       'selfdriveState', 'carControl', 'navRouteNavd', self.gps_location_service,
       'navInstruction', 'carrotNavi',
