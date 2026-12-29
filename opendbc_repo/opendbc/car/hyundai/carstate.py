@@ -10,7 +10,7 @@ from opendbc.can import CANDefine, CANParser
 from opendbc.car import Bus, create_button_events, structs, DT_CTRL
 from opendbc.car.common.conversions import Conversions as CV
 from opendbc.car.carlog import carlog
-from opendbc.car.hyundai.hyundaicanfd import CanBus, _fresh_cluster_rx, ev9_camera_cluster
+from opendbc.car.hyundai.hyundaicanfd import CanBus, _fresh_cluster_rx, added_paddle_frame, ev9_camera_cluster
 from opendbc.car.hyundai.navi_speedcam import SpeedcamPolicy
 from opendbc.car.hyundai.section_average import DISTANCE_SCALE as SECTION_DISTANCE_SCALE, SectionAverage
 from opendbc.car.hyundai.steering_touch import HyundaiSteeringTouch
@@ -1681,7 +1681,9 @@ class CarState(CarStateBase):
     self._apply_section_average(ret, speedcam_accel_rising, speedcam_gas_tok, speedcam_decel_long_press)
 
     paddle_button = self.paddle_button_prev
-    if self.cruise_btns_msg_canfd == "CRUISE_BUTTONS":
+    if added_paddle_frame(cp.vl[self.cruise_btns_msg_canfd]):
+      pass  # not the driver: keep the paddle as the steering wheel last reported it
+    elif self.cruise_btns_msg_canfd == "CRUISE_BUTTONS":
       paddle_button = 1 if cp.vl["CRUISE_BUTTONS"]["LEFT_PADDLE"] == 1 else 2 if cp.vl["CRUISE_BUTTONS"]["RIGHT_PADDLE"] == 1 else 0
     elif self.gear_msg_canfd == "GEAR":
       paddle_button = 1 if cp.vl["GEAR"]["LEFT_PADDLE"] == 1 else 2 if cp.vl["GEAR"]["RIGHT_PADDLE"] == 1 else 0

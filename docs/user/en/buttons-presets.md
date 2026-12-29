@@ -105,6 +105,8 @@ A **long LFA press** temporarily toggles the speed condition used by lane mode, 
 
 Vehicles that do not report paddle events will not respond. Left and right paddles currently use the same mode behavior.
 
+On Hyundai/Kia CAN-FD cars a paddle press without a checksum and counter is ignored. It does not come from the steering wheel but from something added to the car, such as a module that sets the regenerative braking level. SCC used to drop out for a moment at each of these presses. The car still receives them, so its own regenerative braking message can only be stopped at that module.
+
 ### Common long-press behavior
 
 | Button | Long press |

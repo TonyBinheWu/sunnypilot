@@ -227,3 +227,17 @@ def test_cluster_main_defers_to_driver_buttons(monkeypatch, alt2, button):
   frames = cluster_main_request(monkeypatch, alt2=alt2, driver={"CRUISE_BUTTONS": button})
   assert all(values["CRUISE_BUTTONS"] == (0 if alt2 else button)
              and not values.get("ADAPTIVE_CRUISE_MAIN_BTN", 0) for _, values in frames)
+
+
+def test_added_paddle_frame_is_not_the_driver_and_is_not_forwarded():
+  # KIA_EV9 0000011a--0f4cade7c4, bus 0: wheel frame, frame added by another device, wheel frame.
+  cs = SimpleNamespace(cp=CANParser('hyundai_canfd_generated', [('CRUISE_BUTTONS', 50)], 0),
+                       cruise_btns_msg_canfd='CRUISE_BUTTONS', last_ccnc_buttons_forwarded_ns=0)
+  cs.cruise_buttons_msg = cs.cp.vl['CRUISE_BUTTONS']
+  seen = []
+  for i, data in enumerate(('d170002000010000', '0000002800000000', '7880002000010000', '7880002800010000')):
+    now = 1_000_000_000 + i * 10_000_000
+    cs.cp.update([(now, [(0x1cf, bytes.fromhex(data), 0)])])
+    seen.append((hyundaicanfd.added_paddle_frame(cs.cruise_buttons_msg), hyundaicanfd.new_ccnc_buttons(cs, now)))
+  # The last one is a real press: the wheel's own checksum and counter come with it.
+  assert seen == [(False, True), (True, False), (False, True), (False, True)]

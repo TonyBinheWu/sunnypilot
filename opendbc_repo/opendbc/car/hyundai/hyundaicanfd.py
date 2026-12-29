@@ -1683,13 +1683,23 @@ def create_alt2_adas_button_request(packer, CAN, frame, CC, CS, stopping, *, kee
   return address, bytes(data), bus
 
 
+def added_paddle_frame(buttons):
+  """A paddle press that the steering wheel did not send.
+
+  KIA_EV9 0000011a--0f4cade7c4: something on the car's bus slips 0000002800000000 in between the wheel's own frames,
+  every 0.2 s. It has no checksum and no counter. Taken as the driver's paddle it drops SCC for a moment each time.
+  """
+  return ((buttons.get("LEFT_PADDLE", 0) == 1 or buttons.get("RIGHT_PADDLE", 0) == 1)
+          and buttons.get("_CHECKSUM") == 0 and buttons.get("COUNTER") == 0)
+
+
 def new_ccnc_buttons(CS, now_nanos):
   # Forward a validated physical button sample once. The bus-2 TX echo is not an input.
   stamp = CS.cp.ts_nanos.get(CS.cruise_btns_msg_canfd, {}).get("COUNTER", 0)
   if stamp <= CS.last_ccnc_buttons_forwarded_ns or not 0 <= now_nanos - stamp <= 40_000_000:
     return False
   CS.last_ccnc_buttons_forwarded_ns = stamp
-  return True
+  return not added_paddle_frame(CS.cruise_buttons_msg)
 
 
 # From andy741217/opendbc e833d17b2 (hda-freeway): recorded in a car with a working navigation on a freeway, 41649a0940000100
