@@ -55,13 +55,18 @@ def _finish(address, data, counter):
   return bytes(data)
 
 
+_seen_flags = None
+
+
 def requested(CP):
+  global _seen_flags
   from opendbc.car.hyundai.values import HyundaiExtFlags, HyundaiFlags
   if not (CP.flags & HyundaiFlags.CANFD_HDA2 and CP.openpilotLongitudinalControl):
     return False
   # Camera SCC wiring need not connect the A-CAN. Sending there without a listener would only make bus errors.
-  seen = HyundaiExtFlags.RADAR_GROUP1 | HyundaiExtFlags.RADAR_GROUP3 | HyundaiExtFlags.CORNER_RADAR_OBJECTS_235 | HyundaiExtFlags.CORNER_180_ACAN
-  return not CP.flags & HyundaiFlags.CAMERA_SCC or bool(CP.extFlags & seen)
+  if _seen_flags is None:
+    _seen_flags = int(HyundaiExtFlags.RADAR_GROUP1 | HyundaiExtFlags.RADAR_GROUP3 | HyundaiExtFlags.CORNER_RADAR_OBJECTS_235 | HyundaiExtFlags.CORNER_180_ACAN)
+  return not CP.flags & HyundaiFlags.CAMERA_SCC or bool(CP.extFlags & _seen_flags)
 
 
 def features(longitudinal):

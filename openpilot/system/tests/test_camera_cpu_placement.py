@@ -1,9 +1,10 @@
 """Camera/UI placement contract without importing device drivers or the GUI."""
 import ast
-from enum import StrEnum
+from enum import Enum, StrEnum
 from pathlib import Path
 import re
 import sys
+import time
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -72,7 +73,7 @@ def test_ui_updates_onroad_policy_even_without_a_render(big_ui, device_type, mon
   layout = Mock()
   monkeypatch.setitem(sys.modules, layout_path, SimpleNamespace(**{("MainLayout" if big_ui else "MiciMainLayout"): layout}))
   main = load_definition("openpilot/selfdrive/ui/ui.py", "main", {
-    "TICI": True, "BIG_UI": big_ui, "DisplayScheduler": scheduler,
+    "TICI": True, "BIG_UI": big_ui, "DisplayScheduler": scheduler, "load_driving_view": lambda: None,
     "HARDWARE": SimpleNamespace(get_device_type=lambda: device_type),
     "gc": SimpleNamespace(disable=lambda: events.append("gc_disabled")),
     "set_core_affinity": lambda cores: events.append(tuple(cores)),
@@ -84,6 +85,40 @@ def test_ui_updates_onroad_policy_even_without_a_render(big_ui, device_type, mon
   init_window.assert_called_once_with("UI", font_weights=expected_weights, gpu_only_fonts=True)
   assert events == ["gc_disabled", (0,), "sched_other"]
   assert calls == [False, True, False, True]
+
+
+def test_c4_screen_follows_the_measured_core(monkeypatch):
+  applied, seen = [], []
+  scheduler = SimpleNamespace(core=6, update=lambda onroad, force=False: applied.append((scheduler.core, onroad, force)))
+  model = SimpleNamespace(modelExecutionTime=.042, frameDropPerc=0.)
+
+  class Messages(dict):
+    valid = alive = updated = {"modelV2": True}
+  cores = iter((6, 7, 7, 6))
+
+  def place(now, onroad, model_time, dropped):
+    seen.append((onroad, model_time, dropped))
+    return next(cores)
+  app = SimpleNamespace(init_window=lambda *a, **k: None, render=lambda: iter([True] * 4), set_display_rate=lambda rate: None,
+                        get_active_widget=lambda: None)
+  ui_state = SimpleNamespace(started=True, update=lambda: None, sm=Messages(modelV2=model))
+  monkeypatch.setitem(sys.modules, "openpilot.system.ui.lib.application",
+                      SimpleNamespace(C4_DISPLAY=True, OFFSCREEN=False, RECORD=False, FontWeight=Enum("Fonts", "PRETENDARD NORMAL"), gui_app=app))
+  monkeypatch.setitem(sys.modules, "openpilot.selfdrive.ui.ui_state", SimpleNamespace(ui_state=ui_state))
+  monkeypatch.setitem(sys.modules, "openpilot.selfdrive.ui.impact_dashcam",
+                      SimpleNamespace(ImpactDashcamPrompt=lambda: SimpleNamespace(render=lambda: None)))
+  monkeypatch.setitem(sys.modules, "openpilot.selfdrive.ui.device_screen", SimpleNamespace(DeviceScreen=SimpleNamespace))
+  monkeypatch.setitem(sys.modules, "openpilot.selfdrive.ui.mici.layouts.main", SimpleNamespace(MiciMainLayout=Mock()))
+  main = load_definition("openpilot/selfdrive/ui/ui.py", "main", {
+    "TICI": True, "BIG_UI": False, "DisplayScheduler": lambda *a, **k: scheduler, "load_driving_view": lambda: None,
+    "HARDWARE": SimpleNamespace(get_device_type=lambda: "mici"), "gc": SimpleNamespace(disable=lambda: None),
+    "set_core_affinity": lambda cores: None, "ensure_ui_sched_other": lambda: None, "time": time, "cloudlog": SimpleNamespace(event=None),
+    "C4DisplayRate": lambda: SimpleNamespace(target=lambda *a: 60), "C4UiPlacement": lambda log: SimpleNamespace(update=place),
+  })
+  main()
+  # A move is applied at once, the rest keeps the half-second check.
+  assert applied == [(6, False, True), (6, True, False), (7, True, True), (7, True, False), (6, True, True)]
+  assert seen == [(True, .042, False)] * 4
 
 
 def test_camera_isolated_from_card_and_planner_without_priority_changes():

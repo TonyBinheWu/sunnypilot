@@ -6,7 +6,7 @@ import time
 from openpilot.system.hardware import HARDWARE, TICI
 from openpilot.common.realtime import set_core_affinity
 from openpilot.common.swaglog import cloudlog
-from openpilot.common.display_scheduling import DisplayScheduler
+from openpilot.common.display_scheduling import C4UiPlacement, DisplayScheduler
 from openpilot.selfdrive.ui.carrot_ui_sched import C4DisplayRate, ensure_ui_sched_other
 from openpilot.system.ui.lib.display_layout import uses_big_layout
 
@@ -60,10 +60,20 @@ def main():
                                                   layout.driving_view_visible())
   impact_prompt = ImpactDashcamPrompt()
   display_rate = C4DisplayRate() if C4_DISPLAY and not OFFSCREEN and not RECORD else None
+  placement = C4UiPlacement(log=cloudlog.event) if display_rate is not None and TICI else None
 
   for rendered in gui_app.render():
     ui_state.update()
-    scheduler.update(ui_state.started)
+    if placement is not None:
+      sm = ui_state.sm
+      model_alive = sm.valid["modelV2"] and sm.alive["modelV2"]
+      core = placement.update(time.monotonic(), ui_state.started,
+                              sm["modelV2"].modelExecutionTime if model_alive and sm.updated["modelV2"] else None,
+                              not model_alive or sm["modelV2"].frameDropPerc >= 1)
+      moved, scheduler.core = core != scheduler.core, core
+      scheduler.update(ui_state.started, force=moved)
+    else:
+      scheduler.update(ui_state.started)
     if display_rate is not None:
       gui_app.set_display_rate(display_rate.target(ui_state.started, ui_state.sm, time.monotonic()))
     if rendered:

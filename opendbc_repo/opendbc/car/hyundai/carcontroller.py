@@ -103,20 +103,20 @@ def rate_limit(x, x_last, lo, hi):
 
 
 def calculate_canfd_jerk_limits(accel: float, jerk: float, tracking_error: float = 0.0) -> tuple[float, float]:
-  jerk_u = np.clip(jerk * 2.0, CANFD_JERK_UPPER_MIN, CANFD_JERK_LIMIT_MAX)
-  jerk_l_mpc = np.clip(-jerk * 4.0, 1.0, CANFD_JERK_LIMIT_MAX)
+  jerk_u = clip_float(jerk * 2.0, CANFD_JERK_UPPER_MIN, CANFD_JERK_LIMIT_MAX)
+  jerk_l_mpc = clip_float(-jerk * 4.0, 1.0, CANFD_JERK_LIMIT_MAX)
 
   # A clearly positive jerk means the plan is releasing deceleration. In that case, or when
   # the vehicle is already tracking the request, return to the historical jerk-based
   # limit immediately instead of allowing acceleration demand alone to hold braking.
   assist_ratio = 0.0
   if jerk <= CANFD_JERK_RELEASE_THRESHOLD:
-    assist_ratio = np.clip((tracking_error - CANFD_JERK_ERROR_DEADBAND) / CANFD_JERK_ERROR_FULL_SCALE, 0.0, 1.0)
+    assist_ratio = clip_float((tracking_error - CANFD_JERK_ERROR_DEADBAND) / CANFD_JERK_ERROR_FULL_SCALE, 0.0, 1.0)
 
   decel_request = max(0.0, -accel)
   jerk_l_feedforward = np.interp(decel_request, CANFD_JERK_LOWER_ACCEL_BP, CANFD_JERK_LOWER_LIMIT_V)
   jerk_l_assist = 1.0 + assist_ratio * (jerk_l_feedforward - 1.0)
-  jerk_l = np.clip(max(jerk_l_mpc, jerk_l_assist), 1.0, CANFD_JERK_LIMIT_MAX)
+  jerk_l = clip_float(max(jerk_l_mpc, jerk_l_assist), 1.0, CANFD_JERK_LIMIT_MAX)
   return float(jerk_u), float(jerk_l)
 
 def apply_steer_angle_limits_physics(desired_sw_deg: float,
@@ -733,7 +733,7 @@ class CarController(CarControllerBase):
         self.CP.openpilotLongitudinalControl and self.pedal_interceptor is None):
       # for longitudinal control, either radar or ADAS driving ECU
       addr, bus = 0x7d0, self.CAN.ECAN if self.CP.flags & HyundaiFlags.CANFD else 0
-      if self.CP.flags & HyundaiFlags.CANFD_HDA2.value:
+      if self.CP.flags & HyundaiFlags.CANFD_HDA2:
         addr, bus = 0x730, self.CAN.ECAN
       can_sends.append(make_tester_present_msg(addr, bus, suppress_response=True))
 
@@ -818,7 +818,7 @@ class CarController(CarControllerBase):
           else:
             can_sends.extend(hyundaicanfd.create_fca_warning_light(self.CP, self.packer, self.CAN, self.frame))
         if self.frame % 2 == 0:
-          if self.CP.flags & HyundaiFlags.CAMERA_SCC.value:
+          if self.CP.flags & HyundaiFlags.CAMERA_SCC:
             msg, self.accel_value_last = hyundaicanfd.create_acc_control_scc2(
               self.packer, self.CAN, CC.enabled, self.accel_value_last, accel, stopping, CC.cruiseControl.override,
               set_speed_in_units, hud_control, self.hyundai_jerk, CS, self.canfd_stopping, hud_lateral=hud_lateral,
@@ -864,7 +864,7 @@ class CarController(CarControllerBase):
         self.hyundai_jerk.make_jerk(self.CP, CS, accel, actuators, hud_control)
         self.hyundai_jerk.check_carrot_cruise(CC, CS, hud_control, stopping, accel, actuators.aTarget)
         #jerk = 3.0 if actuators.longControlState == LongCtrlState.pid else 1.0
-        use_fca = self.CP.flags & HyundaiFlags.USE_FCA.value
+        use_fca = self.CP.flags & HyundaiFlags.USE_FCA
         if camera_scc:
 
           can_sends.extend(hyundaican.create_acc_commands_scc(self.packer, CC.enabled, accel, self.hyundai_jerk, int(self.frame / 2),
@@ -877,7 +877,7 @@ class CarController(CarControllerBase):
 
 
       # 20 Hz LFA MFA message
-      if self.frame % 5 == 0 and self.CP.flags & HyundaiFlags.SEND_LFA.value:
+      if self.frame % 5 == 0 and self.CP.flags & HyundaiFlags.SEND_LFA:
         can_sends.append(hyundaican.create_lfahda_mfc(self.packer, CC, self.blinking_signal))
 
       # 5 Hz ACC options
@@ -1110,12 +1110,19 @@ class HyundaiJerk:
     self.jerk_u_min = 0.5
     self.carrot_cruise = 1
     self.carrot_cruise_accel = 0.0
+    self.carrot_cruise_settings = None
+    self.carrot_cruise_settings_age = 0
     self.accel_request_history = deque(maxlen=max(1, round(CANFD_JERK_ERROR_DELAY / DT_CTRL)))
     self.jerk_error_filter = MyMovingAverage(max(1, round(CANFD_JERK_ERROR_FILTER_TIME / DT_CTRL)), 0.0)
 
   def check_carrot_cruise(self, CC, CS, hud_control, stopping, accel, a_target):
-    carrot_cruise_decel = self.params.get_float("CarrotCruiseDecel")
-    carrot_cruise_atc_decel = self.params.get_float("CarrotCruiseAtcDecel")
+    # Settings are files: read them at 10 Hz, not in every 100 Hz cycle.
+    if self.carrot_cruise_settings is None or self.carrot_cruise_settings_age >= 9:
+      self.carrot_cruise_settings = self.params.get_float("CarrotCruiseDecel"), self.params.get_float("CarrotCruiseAtcDecel")
+      self.carrot_cruise_settings_age = 0
+    else:
+      self.carrot_cruise_settings_age += 1
+    carrot_cruise_decel, carrot_cruise_atc_decel = self.carrot_cruise_settings
     if carrot_cruise_atc_decel >= 0 and 0 < hud_control.atcDistance < 500:
       carrot_cruise_decel = max(carrot_cruise_decel, carrot_cruise_atc_decel)
     self.carrot_cruise = 0

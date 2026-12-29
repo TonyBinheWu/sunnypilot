@@ -99,7 +99,7 @@ class CanBus(CanBusBase):
     super().__init__(CP, fingerprint)
 
     if lka_steering is None:
-      lka_steering = CP.flags & HyundaiFlags.CANFD_HDA2.value if CP is not None else False
+      lka_steering = CP.flags & HyundaiFlags.CANFD_HDA2 if CP is not None else False
 
     # On the CAN-FD platforms, the LKAS camera is on both A-CAN and E-CAN. LKA steering cars
     # have a different harness than the LFA steering variants in order to split
@@ -290,7 +290,7 @@ def create_steering_messages(packer, CP, CAN, enabled, lat_active, apply_steer, 
     lkas_msg = "LKAS_ALT" if CP.flags & HyundaiFlags.CANFD_HDA2_ALT_STEERING else "LKAS"
     if CP.openpilotLongitudinalControl:
       ret.append(packer.make_can_msg("LFA", CAN.ECAN, values))
-    if not (CP.flags & HyundaiFlags.CAMERA_SCC.value):
+    if not (CP.flags & HyundaiFlags.CAMERA_SCC):
       ret.append(packer.make_can_msg(lkas_msg, CAN.ACAN, values))
   else:
     ret.append(packer.make_can_msg("LFA", CAN.ECAN, values))
@@ -329,7 +329,7 @@ def create_buttons(packer, CP, CAN, cnt, btn):
 
 def create_acc_cancel(packer, CP, CAN, cruise_info_copy):
   # TODO: why do we copy different values here?
-  if CP.flags & HyundaiFlags.CANFD_CAMERA_SCC.value:
+  if CP.flags & HyundaiFlags.CANFD_CAMERA_SCC:
     values = {s: cruise_info_copy[s] for s in [
       "COUNTER",
       "CHECKSUM",
@@ -831,7 +831,7 @@ def create_spas_messages(packer, CAN, frame, left_blink, right_blink):
 
 def create_fca_warning_light(CP, packer, CAN, frame):
   ret = []
-  if CP.flags & HyundaiFlags.CAMERA_SCC.value:
+  if CP.flags & HyundaiFlags.CAMERA_SCC:
     return ret
 
   if frame % 2 == 0:
@@ -1154,7 +1154,7 @@ def create_adrv_messages(CP, packer, CAN, frame, corner_parser=None, *, now_nano
 
   ret = []
 
-  if not CP.flags & HyundaiFlags.CAMERA_SCC.value:
+  if not CP.flags & HyundaiFlags.CAMERA_SCC:
     values = {}
 
     ret.extend(create_fca_warning_light(CP, packer, CAN, frame))
@@ -1721,7 +1721,7 @@ def create_ccnc_messages(CP, packer, CAN, frame, CC, CS, hud_control,
   lane_line_check = create_ccnc_messages._lane_line_check
   desire, _ = _get_desire_and_lane_changing(md)
 
-  if CP.flags & HyundaiFlags.CAMERA_SCC.value:
+  if CP.flags & HyundaiFlags.CAMERA_SCC:
     # The camera's SCC output is replaced only with openpilot longitudinal control.
     # Keep its MAIN available for OEM display objects independently of engagement.
     keep_stock_scc_main = (

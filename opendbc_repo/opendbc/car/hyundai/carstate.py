@@ -34,6 +34,7 @@ from zoneinfo import ZoneInfo
 ButtonType = structs.CarState.ButtonEvent.Type
 
 PREV_BUTTON_SAMPLES = 8
+EV_OR_HYBRID = int(HyundaiFlags.EV | HyundaiFlags.HYBRID)  # tested in every cycle
 CLUSTER_SAMPLE_RATE = 20  # frames
 VEHICLE_SPEED_CAMERA_PARAM_UPDATE_FRAMES = round(1.0 / DT_CTRL)
 VEHICLE_NAVI_MAX_EVENT_DISTANCE = 2500.0
@@ -244,6 +245,8 @@ class CarState(CarStateBase):
 
     self.params = CarControllerParams(CP)
     self.op_params = Params()
+    self.corner_radar_setting = 0
+    self.corner_radar_setting_age = 10  # the first use reads it
     # Diagnostic only: retain this onroad session's observed camera-bus SCC.
     self.camera_scc_hint_enabled = self.op_params.get_int("HyundaiCameraSCC") == 0 and not (CP.flags & HyundaiFlags.CAMERA_SCC)
     self.camera_scc_hint = False
@@ -685,8 +688,8 @@ class CarState(CarStateBase):
       ret.gearShifter = self.gear_shifter
 
     if not self.CP.flags & HyundaiFlags.CC_ONLY_CAR and (not self.CP.openpilotLongitudinalControl or self.CP.flags & HyundaiFlags.CAMERA_SCC):
-      aeb_src = "FCA11" if self.CP.flags & HyundaiFlags.USE_FCA.value else "SCC12"
-      aeb_sig = "FCA_CmdAct" if self.CP.flags & HyundaiFlags.USE_FCA.value else "AEB_CmdAct"
+      aeb_src = "FCA11" if self.CP.flags & HyundaiFlags.USE_FCA else "SCC12"
+      aeb_sig = "FCA_CmdAct" if self.CP.flags & HyundaiFlags.USE_FCA else "AEB_CmdAct"
       aeb_warning = cp_cruise.vl[aeb_src]["CF_VSM_Warn"] != 0
       scc_warning = cp_cruise.vl["SCC12"]["TakeOverReq"] == 1  # sometimes only SCC system shows an FCW
       aeb_braking = cp_cruise.vl[aeb_src]["CF_VSM_DecCmdAct"] != 0 or cp_cruise.vl[aeb_src][aeb_sig] != 0
@@ -730,7 +733,7 @@ class CarState(CarStateBase):
     vEgoClu, aEgoClu = self.update_clu_speed_kf(ret.vEgoCluster)
     ret.vCluRatio = (ret.vEgo / vEgoClu) if (vEgoClu > 3. and ret.vEgo > 3.) else 1.0
 
-    if self.CP.extFlags & HyundaiExtFlags.NAVI_CLUSTER.value:
+    if self.CP.extFlags & HyundaiExtFlags.NAVI_CLUSTER:
       speedLimit = cp.vl["Navi_HU"]["SpeedLim_Nav_Clu"]
       speedLimitCam = cp.vl["Navi_HU"]["SpeedLim_Nav_Cam"]
       ret.speedLimit = speedLimit if speedLimit < 255 and speedLimitCam == 1 else 0
@@ -755,6 +758,14 @@ class CarState(CarStateBase):
   @staticmethod
   def _vehicle_navi_can_control_mode(raw_value):
     return min(3, max(0, raw_value))
+
+  def _corner_radar_setting(self) -> int:
+    # Settings are files: read this one at 10 Hz, not in every 100 Hz cycle.
+    self.corner_radar_setting_age += 1
+    if self.corner_radar_setting_age >= 10:
+      self.corner_radar_setting = self.op_params.get_int("EnableCornerRadar")
+      self.corner_radar_setting_age = 0
+    return self.corner_radar_setting
 
   def _update_vehicle_speed_camera_params(self):
     self.vehicleSpeedCameraParamsCounter += 1
@@ -1397,7 +1408,7 @@ class CarState(CarStateBase):
     self.is_metric = cp.vl["CRUISE_BUTTONS_ALT"]["DISTANCE_UNIT"] != 1
     speed_factor = CV.KPH_TO_MS if self.is_metric else CV.MPH_TO_MS
 
-    if self.CP.flags & (HyundaiFlags.EV | HyundaiFlags.HYBRID):
+    if self.CP.flags & EV_OR_HYBRID:
       offset = 255. if self.CP.flags & HyundaiFlags.EV else 1023.
       ret.gas = cp.vl[self.accelerator_msg_canfd]["ACCELERATOR_PEDAL"] / offset if not self.use_accelerator else 0 if self.accelerator is None else self.accelerator["ACCELERATOR_PEDAL"] / offset
       ret.gasPressed = ret.gas > 1e-5
@@ -1503,7 +1514,7 @@ class CarState(CarStateBase):
       cruise_button = self.cruise_buttons_alt2["CRUISE_BUTTONS"]
     else:
       cruise_button = cp.vl[self.cruise_btns_msg_canfd]["CRUISE_BUTTONS"]
-    if self.CP.flags & HyundaiFlags.CAMERA_SCC.value:
+    if self.CP.flags & HyundaiFlags.CAMERA_SCC:
       self.MainMode_ACC = cp_cam.vl["SCC_CONTROL"]["MainMode_ACC"] == 1
       self.ACCMode = cp_cam.vl["SCC_CONTROL"]["ACCMode"]
       self.LFA_ICON = cp_cam.vl["LFAHDA_CLUSTER"]["HDA_LFA_SymSta"]
@@ -1560,7 +1571,7 @@ class CarState(CarStateBase):
       corner = True
     if corner:
       raw_corner_radar_enabled = (
-        self.op_params.get_int("EnableCornerRadar") > 0 and
+        self._corner_radar_setting() > 0 and
         bool(self.CP.extFlags & (HyundaiExtFlags.CORNER_RADAR_OBJECTS_235.value |
                                  HyundaiExtFlags.CORNER_RADAR_OBJECTS_180.value))
       )

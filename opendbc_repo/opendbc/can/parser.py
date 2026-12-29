@@ -131,10 +131,10 @@ class VLDict(dict):
     super().__init__()
     self.parser = parser
 
-  def __getitem__(self, key):
-    if key not in self:
-      self.parser._add_message(key)
-    return super().__getitem__(key)
+  def __missing__(self, key):
+    # Only for a message that is not subscribed yet; a known one is found by dict itself.
+    self.parser._add_message(key)
+    return dict.__getitem__(self, key)
 
 
 class CANParser:
@@ -209,6 +209,8 @@ class CANParser:
 
   @property
   def bus_timeout(self) -> bool:
+    if self._last_update_nanos <= self.last_nonempty_nanos:
+      return False  # frames in the last update, and the threshold below is never negative
     ignore_alive = all(s.ignore_alive for s in self.message_states.values())
     bus_timeout_threshold = 500 * 1_000_000
     for st in self.message_states.values():

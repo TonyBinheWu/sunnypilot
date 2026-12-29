@@ -198,7 +198,10 @@ cdef class MessageDecoder:
           checksum_failed = True
           state.rate_limited_log(nanos, f"checksum failed: received {hex(tmp)}, calculated {hex(expected)}")
       if s.kind == 1 and check_count:
-        if not state.update_counter(number if s.is_signed else raw, s.size):
+        number = number if s.is_signed else <int64_t>raw
+        if s.size < 32 and state.counter_fail == 0 and ((<int64_t>state.counter + 1) & ((<int64_t>1 << s.size) - 1)) == number:
+          state.counter = number  # the usual case of MessageState.update_counter
+        elif not state.update_counter(number if s.is_signed else raw, s.size):
           counter_failed = True
     if checksum_failed or counter_failed:
       return False
@@ -215,7 +218,10 @@ cdef class MessageDecoder:
       vl[name] = value
       vl_all[name] = all_vals[i]
       ts[name] = nanos
-    state.received(nanos)
+    if state.frequency < 1e-5:
+      state.received(nanos)
+    else:
+      state.timestamps.append(nanos)  # all that MessageState.received does once the frequency is known
     return True
 
 

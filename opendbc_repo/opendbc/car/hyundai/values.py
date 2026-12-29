@@ -110,6 +110,10 @@ class HyundaiSafetyFlags(IntFlag):
 
 
 class HyundaiFlags(IntFlag):
+  # CP.flags & HyundaiFlags.X runs hundreds of times in each 100 Hz cycle: use the integer operation, not enum's Python one.
+  __and__ = int.__and__
+  __rand__ = int.__rand__
+
   # Dynamic Flags
   CANFD_HDA2 = 1
   CANFD_ALT_BUTTONS = 2
@@ -171,6 +175,10 @@ class HyundaiFlags(IntFlag):
   CC_ONLY_CAR = 2 ** 31
 
 class HyundaiExtFlags(IntFlag):
+  # CP.flags & HyundaiExtFlags.X runs hundreds of times in each 100 Hz cycle: use the integer operation, not enum's Python one.
+  __and__ = int.__and__
+  __rand__ = int.__rand__
+
   NAVI_CLUSTER = 2 ** 2
   HAS_LFAHDA = 2 ** 4
   CANFD_GEARS_NONE = 2 ** 6
