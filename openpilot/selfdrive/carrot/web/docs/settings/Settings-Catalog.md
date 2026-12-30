@@ -231,6 +231,7 @@ Generated from `openpilot/selfdrive/carrot_settings.json`.
 - [레이더감지정보(0)](https://github.com/ajouatom/openpilot/wiki/KO-%EB%A0%88%EC%9D%B4%EB%8D%94%EA%B0%90%EC%A7%80%EC%A0%95%EB%B3%B4%280%29) — `ShowRadarInfo`
 - [경로AR표시(0)](https://github.com/ajouatom/openpilot/wiki/KO-%EA%B2%BD%EB%A1%9CAR%ED%91%9C%EC%8B%9C%280%29) — `ShowRouteInfo`
 - [디버그플롯(0)](https://github.com/ajouatom/openpilot/wiki/KO-%EB%94%94%EB%B2%84%EA%B7%B8%ED%94%8C%EB%A1%AF%280%29) — `ShowPlotMode`
+- [카메라로 읽은 제한속도 표지 표시](https://github.com/ajouatom/openpilot/wiki/KO-%EC%B9%B4%EB%A9%94%EB%9D%BC%EB%A1%9C-%EC%9D%BD%EC%9D%80-%EC%A0%9C%ED%95%9C%EC%86%8D%EB%8F%84-%ED%91%9C%EC%A7%80-%ED%91%9C%EC%8B%9C) — `ShowCameraSpeedSign`
 
 #### 경로 표시
 
@@ -290,6 +291,7 @@ Generated from `openpilot/selfdrive/carrot_settings.json`.
 #### 카메라
 
 - [광각 전방 카메라 사용](https://github.com/ajouatom/openpilot/wiki/KO-%EA%B4%91%EA%B0%81-%EC%A0%84%EB%B0%A9-%EC%B9%B4%EB%A9%94%EB%9D%BC-%EC%82%AC%EC%9A%A9) — `UseWideCamera`
+- [주차 감시](https://github.com/ajouatom/openpilot/wiki/KO-%EC%A3%BC%EC%B0%A8-%EA%B0%90%EC%8B%9C) — `FormosaLinkSentry`
 
 #### 네트워크·지도
 
@@ -534,6 +536,7 @@ Per-setting pages generated from the current settings catalog.
 - [Show Radar Info](https://github.com/ajouatom/openpilot/wiki/EN-Show-Radar-Info) — `ShowRadarInfo`
 - [Show Route Info](https://github.com/ajouatom/openpilot/wiki/EN-Show-Route-Info) — `ShowRouteInfo`
 - [Show Debug Plot(0)](https://github.com/ajouatom/openpilot/wiki/EN-Show-Debug-Plot%280%29) — `ShowPlotMode`
+- [Show speed signs read by the camera](https://github.com/ajouatom/openpilot/wiki/EN-Show-speed-signs-read-by-the-camera) — `ShowCameraSpeedSign`
 
 #### Path Display
 
@@ -593,6 +596,7 @@ Per-setting pages generated from the current settings catalog.
 #### Camera
 
 - [Use Wide Road Camera](https://github.com/ajouatom/openpilot/wiki/EN-Use-Wide-Road-Camera) — `UseWideCamera`
+- [Parked guard](https://github.com/ajouatom/openpilot/wiki/EN-Parked-guard) — `FormosaLinkSentry`
 
 #### Network & Map
 
@@ -837,6 +841,7 @@ Per-setting pages generated from the current settings catalog.
 - [显示雷达信息](https://github.com/ajouatom/openpilot/wiki/ZH-%E6%98%BE%E7%A4%BA%E9%9B%B7%E8%BE%BE%E4%BF%A1%E6%81%AF) — `ShowRadarInfo`
 - [显示路线信息](https://github.com/ajouatom/openpilot/wiki/ZH-%E6%98%BE%E7%A4%BA%E8%B7%AF%E7%BA%BF%E4%BF%A1%E6%81%AF) — `ShowRouteInfo`
 - [显示调试图表 (0)](https://github.com/ajouatom/openpilot/wiki/ZH-%E6%98%BE%E7%A4%BA%E8%B0%83%E8%AF%95%E5%9B%BE%E8%A1%A8-%280%29) — `ShowPlotMode`
+- [显示镜头识别的限速牌](https://github.com/ajouatom/openpilot/wiki/ZH-%E6%98%BE%E7%A4%BA%E9%95%9C%E5%A4%B4%E8%AF%86%E5%88%AB%E7%9A%84%E9%99%90%E9%80%9F%E7%89%8C) — `ShowCameraSpeedSign`
 
 #### 路径显示
 
@@ -896,6 +901,7 @@ Per-setting pages generated from the current settings catalog.
 #### 摄像头
 
 - [使用广角前置摄像头](https://github.com/ajouatom/openpilot/wiki/ZH-%E4%BD%BF%E7%94%A8%E5%B9%BF%E8%A7%92%E5%89%8D%E7%BD%AE%E6%91%84%E5%83%8F%E5%A4%B4) — `UseWideCamera`
+- [驻车哨兵](https://github.com/ajouatom/openpilot/wiki/ZH-%E9%A9%BB%E8%BD%A6%E5%93%A8%E5%85%B5) — `FormosaLinkSentry`
 
 #### 网络与地图
 
@@ -1140,6 +1146,7 @@ Per-setting pages generated from the current settings catalog.
 - [顯示雷達資訊](https://github.com/ajouatom/openpilot/wiki/ZH-TW-%E9%A1%AF%E7%A4%BA%E9%9B%B7%E9%81%94%E8%B3%87%E8%A8%8A) — `ShowRadarInfo`
 - [顯示路線資訊](https://github.com/ajouatom/openpilot/wiki/ZH-TW-%E9%A1%AF%E7%A4%BA%E8%B7%AF%E7%B7%9A%E8%B3%87%E8%A8%8A) — `ShowRouteInfo`
 - [顯示除錯圖表 (0)](https://github.com/ajouatom/openpilot/wiki/ZH-TW-%E9%A1%AF%E7%A4%BA%E9%99%A4%E9%8C%AF%E5%9C%96%E8%A1%A8-%280%29) — `ShowPlotMode`
+- [顯示鏡頭辨識的速限牌](https://github.com/ajouatom/openpilot/wiki/ZH-TW-%E9%A1%AF%E7%A4%BA%E9%8F%A1%E9%A0%AD%E8%BE%A8%E8%AD%98%E7%9A%84%E9%80%9F%E9%99%90%E7%89%8C) — `ShowCameraSpeedSign`
 
 #### 路徑顯示
 
@@ -1199,6 +1206,7 @@ Per-setting pages generated from the current settings catalog.
 #### 攝影機
 
 - [使用廣角前置攝影機](https://github.com/ajouatom/openpilot/wiki/ZH-TW-%E4%BD%BF%E7%94%A8%E5%BB%A3%E8%A7%92%E5%89%8D%E7%BD%AE%E6%94%9D%E5%BD%B1%E6%A9%9F) — `UseWideCamera`
+- [停車哨兵](https://github.com/ajouatom/openpilot/wiki/ZH-TW-%E5%81%9C%E8%BB%8A%E5%93%A8%E5%85%B5) — `FormosaLinkSentry`
 
 #### 網路與地圖
 

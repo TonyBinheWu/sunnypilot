@@ -2431,3 +2431,7 @@ msgstr "옆 차량과 거리 유지"
 
 msgid "Drives up to 25 cm to the other side of its lane while a radar measures a vehicle very close beside. It does not avoid a collision. From the next drive on."
 msgstr "레이더가 바로 옆의 매우 가까운 차량을 감지하는 동안 차로 안에서 반대쪽으로 최대 25cm 비켜 주행합니다. 충돌 회피 기능이 아닙니다. 다음 주행부터 적용됩니다."
+
+#: openpilot/selfdrive/ui/onroad/scene_hud.py
+msgid "Sign"
+msgstr "표지판"

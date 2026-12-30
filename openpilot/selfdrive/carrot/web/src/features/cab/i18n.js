@@ -355,6 +355,30 @@ GPU 圖示|GPU sign|GPU 图标|GPU 아이콘
 停車場|Parking|停车场|주차장
 超商|Shop|便利店|편의점
 休息站|Rest area|服务区|휴게소
+美食|Food|美食|맛집
+停車哨兵|Parked guard|驻车哨兵|주차 감시
+僅非常靠近|Very close|仅非常靠近|아주 가까이
+靈敏|Sensitive|灵敏|민감
+熄火後用鏡頭偵測動靜，傳到 FormosaLink 並通知。需配對與 comma power，會使用車輛電瓶|Watches with the cameras while the ignition is off, sends events to FormosaLink and tells you. Needs pairing and comma power, uses the car battery|熄火后用镜头侦测动静，传到 FormosaLink 并通知。需配对与 comma power，会使用车辆电瓶|시동을 끈 뒤 카메라로 움직임을 살피고 FormosaLink로 보내 알려 줍니다. 등록과 comma power가 필요하며 차량 배터리를 사용합니다
+鏡頭辨識速限牌|Speed signs from the camera|镜头识别限速牌|카메라 제한속도 표지
+不顯示|Hide|不显示|숨기기
+顯示|Show|显示|표시
+下次行程生效。只顯示，不改變車速。可能誤讀，請以實際標誌為準|From the next drive. Display only, the speed does not change. Signs can be misread, follow the real ones|下次行程生效。只显示，不改变车速。可能误读，请以实际标志为准|다음 주행부터 적용됩니다. 표시만 하고 속도는 바꾸지 않습니다. 잘못 읽을 수 있으니 실제 표지를 따르세요
+車機已儲存|Saved on the device|车机已保存|장치에 저장됨
+咖啡|Coffee|咖啡|카페
+速限牌|Sign|限速牌|표지판
+鏡頭辨識的速限牌|Speed sign read by the camera|镜头识别的限速牌|카메라가 읽은 제한속도 표지
+抵達時|On arrival|到达时|도착 시
+目前天氣|Weather now|当前天气|현재 날씨
+晴|Clear|晴|맑음
+晴時多雲|Partly cloudy|晴间多云|구름 조금
+多雲|Cloudy|多云|흐림
+霧|Fog|雾|안개
+毛毛雨|Drizzle|毛毛雨|이슬비
+雨|Rain|雨|비
+雪|Snow|雪|눈
+雷雨|Thunderstorm|雷雨|뇌우
+降雨|rain|降雨|강수
 最快|Fastest|最快|가장 빠름
 不走國道|No freeways|不走高速|고속도로 제외
 距離最短|Shortest|距离最短|최단 거리

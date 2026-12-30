@@ -16,6 +16,7 @@ from openpilot.sunnypilot.formosalink.protocol import sign
 from openpilot.sunnypilot.formosalink.camera_status import update as camera_status
 
 CAMERAS = ("wide-road", "driver")
+guarding = set()  # cameras that the parked guard keeps running, see guard.py
 
 
 def camera_clock():
@@ -209,7 +210,7 @@ def run(directory, stop, parked=None):
           for camera in list(workers):
             retire(camera)
           stage = 'not_parked'
-        save_lease(demand["cameras"], demand["seconds"])
+        save_lease(sorted(guarding.union(demand["cameras"])), 15 if guarding else demand["seconds"])
         camera_status('watch', stage)
         if current_id != identity["device_id"]:
           for camera in list(workers):
@@ -233,7 +234,7 @@ def run(directory, stop, parked=None):
         for camera in list(workers):
           retire(camera)
         try:
-          save_lease([])
+          save_lease(sorted(guarding))
         except OSError:
           pass
       stop.wait(2)

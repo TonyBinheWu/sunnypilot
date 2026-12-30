@@ -39,12 +39,16 @@ def path(tmp_path_factory):
     country.stop({'amenity': 'parking'}, 25.05 + i * .005, 121.5432)
   country.stop({'amenity': 'charging_station', 'operator': '電'}, 25.0600, 121.5431)
   country.stop({'amenity': 'charging_station'}, 25.0601, 121.5431)
-  for other in ({'brand': 'Gogoro'}, {'name': 'GoStation'}, {'name': 'ionex 換電站'}, {'motorcar': 'no'}, {'bicycle': 'yes'}):  # not for cars
+  for other in ({'brand': 'Gogoro'}, {'name': 'GoStation'}, {'name': 'ionex 換電站'}, {'name': '手機充電站'}, {'motorcar': 'no'}, {'bicycle': 'yes'}):  # not for cars
     country.stop({'amenity': 'charging_station', **other}, 25.0650, 121.5431)
   country.stop({'amenity': 'charging_station', 'name': '遠', 'scooter': 'yes', 'motorcar': 'yes'}, 25.0700, 121.6000)
   country.stop({'amenity': 'parking', 'access': 'private', 'name': '住戶'}, 25.0500, 121.5431)
   country.stop({'highway': 'services', 'name': '計程車服務站'}, 25.0500, 121.5431)
   country.stop({'shop': 'convenience', 'name': '小七', 'branch': '忠孝'}, 25.0410, 121.5431)
+  country.stop({'amenity': 'restaurant', 'name': '牛肉麵'}, 25.0412, 121.5431)
+  country.stop({'amenity': 'fast_food', 'name': '便當'}, 25.0420, 121.5431)
+  country.stop({'amenity': 'restaurant'}, 25.0411, 121.5431)  # nobody finds a place without a name
+  country.stop({'amenity': 'cafe', 'name': '咖啡'}, 25.0413, 121.5431)
   target = tmp_path_factory.mktemp('routing') / 'taiwan.places'
   country.write(str(target))
   return target
@@ -176,3 +180,8 @@ def test_places_on_the_way(places):
   assert len(rows) == 8 and [r['ahead_m'] for r in rows] == sorted(r['ahead_m'] for r in rows)
   assert rows[0]['ahead_m'] < 1200 and rows[-1]['ahead_m'] > 13000
   assert places.along('charge', route[::-1])[0]['ahead_m'] > 15000 and places.along('charge', [(25.08, 121.543), (25.2, 121.543)]) == []
+
+
+def test_food_nearby(places):
+  assert [r['place_name'] for r in places.nearby('food', (25.0410, 121.5431))] == ['牛肉麵', '便當']
+  assert [r['place_name'] for r in places.nearby('cafe', (25.0410, 121.5431))] == ['咖啡']

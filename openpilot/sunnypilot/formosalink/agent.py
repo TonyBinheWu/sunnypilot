@@ -89,7 +89,10 @@ def run(directory=None, demo=False, stop=None):
       from openpilot.sunnypilot.formosalink.remote_web import start as start_web
       start_web(directory, stop)
       from openpilot.sunnypilot.formosalink.portal import start as start_portal
-      start_portal(directory, stop)
+      from openpilot.sunnypilot.formosalink.guard import Guard, start as start_guard
+      guard = Guard(directory)
+      start_portal(directory, stop, guard)
+      start_guard(guard, stop)
   from openpilot.sunnypilot.formosalink.telemetry import DemoSampler, OpenpilotSampler
   sampler = DemoSampler() if demo else OpenpilotSampler()
   failures = 0

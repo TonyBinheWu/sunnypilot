@@ -8,7 +8,7 @@ export const CHOICES=Object.freeze({appearance:['device','light','dark'],alerts:
   edge:['0','2','4','7'],welcomed:['no','yes']});
 const SCREEN=new Set(['edge','welcomed','driver']),KEY='carrot_cab';
 const NORMAL=Object.freeze({appearance:'device',alerts:'on',text:'100',autolive:'off',corner:'on',start:'map',speed:'m',side:'left',accent:'blue',lang:'auto',
-  units:'device',tyre:'psi',voice:'off',arrows:'on',path:'rainbow',blind:'on',edge:'0',welcomed:'no',driver:'',
+  units:'device',tyre:'psi',voice:'on',arrows:'on',path:'rainbow',blind:'on',edge:'0',welcomed:'no',driver:'',
   dock:['map','scene','camera','music','trips','settings'],cards:['trip','level','tyres'],live:['trip'],places:{},sizes:{}});
 export const PRESETS=Object.freeze({
   simple:{dock:['map','camera','settings'],cards:['trip'],speed:'l',text:'120',places:{},sizes:{}},

@@ -16,7 +16,7 @@ import zlib
 
 ROOT = Path(os.environ.get('CARROT_ROUTING_DIR', '/data/media/0/carrot/routing'))
 VERSION = '2'
-CATEGORIES = ('charge', 'parking', 'shop', 'rest', 'fuel')
+CATEGORIES = ('charge', 'parking', 'shop', 'rest', 'fuel', 'food', 'cafe')
 NUMBER = struct.Struct('<HHhh')  # house number, second number, north and east of the middle of the street in 1e-5 degrees
 DIGITS = {c: str(i) for i, c in enumerate('〇一二三四五六七八九')}
 CITY = re.compile(r'(?:台灣省|福建省)?([^\d縣市]{2}[縣市])')

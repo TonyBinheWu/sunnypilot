@@ -1566,3 +1566,7 @@ msgstr "操作の確認"
 
 msgid "Delete"
 msgstr "一字削除"
+
+#: openpilot/selfdrive/ui/onroad/scene_hud.py
+msgid "Sign"
+msgstr "標識"

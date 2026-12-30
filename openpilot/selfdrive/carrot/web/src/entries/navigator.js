@@ -7,7 +7,7 @@ import {TURN_ICONS} from '../features/cab/turn_icons.js';
 import {keepRoute} from '../features/cab/steady_link.js';
 import {appListens,createVoice} from '../features/cab/voice.js';
 import {installNavKeyboard} from '../features/cockpit/nav_keyboard.js';
-import {KINDS,ROUTE_NAMES,far,icon,minutes,nameOf,onlyPlace,routeNote,samePlace,spokenPlace} from '../features/navigator/format.js';
+import {KINDS,ROUTE_NAMES,far,icon,minutes,nameOf,onlyPlace,routeNote,samePlace,skyOf,spokenPlace} from '../features/navigator/format.js';
 import {createPlanMap} from '../features/navigator/plan_map.js';
 
 const $=id=>document.getElementById(id),body=document.body,root=document.documentElement,params=new URLSearchParams(location.search);
@@ -81,9 +81,17 @@ function row(place,sign,side,actions=[]){
 }
 const remove=(label,action)=>{const b=button('nv-remove',action,icon(document,'x'));b.setAttribute('aria-label',tr(label));return b;};
 const cost=p=>Number.isFinite(p.duration)?minutes(p.duration):Number.isFinite(p.distance_m)?far(p.distance_m,metric):Number.isFinite(p.distance)?far(p.distance,metric):'';
-const kinds=()=>[electric===false?'fuel':'charge','parking','shop','rest'];
+const kinds=()=>[electric===false?'fuel':'charge','food','cafe','parking','shop','rest'];
+// Weather of the area here and where the drive ends. Without a network there is none.
+let sky={},skyFor='';
+const skyText=(row,when)=>row?tr(when)+' '+tr(skyOf(row.code))+' '+row.temperature+'°C'+(row.rain===null?'':' · '+tr('降雨')+' '+row.rain+'%'):'';
+async function weather(){
+  const route=view==='routes'?routes.find(r=>r.style===chosen):null,key=route&&target?[target.latitude.toFixed(1),target.longitude.toFixed(1),Math.round((Date.now()/1000+route.duration)/1800)].join():'here';
+  if(key===skyFor)return;skyFor=key;
+  try{const v=await json('/api/navigation/weather'+(route&&target?`?latitude=${target.latitude}&longitude=${target.longitude}&in=${Math.round(route.duration)}`:''));if(skyFor!==key)return;sky=route?{goal:v.weather}:{here:v.weather};render();}catch{}
+}
 function kindRow(){
-  const line=el('div','nv-row');
+  const line=el('div','nv-row nv-kinds');
   for(const k of kinds()){const b=button('nv-kind',()=>nearby(k),icon(document,k),document.createTextNode(tr(KINDS[k])));b.setAttribute('aria-pressed',String(kind===k));line.append(b);}
   return line;
 }
@@ -107,6 +115,7 @@ function render(){
     if(canListen&&!along&&!results.length&&!kind)parts.push(button('nv-add nv-voice',()=>{keyboard?.hide();try{parent.CarrotCockpit.listen();}catch{}},icon(document,'mic'),document.createTextNode(tr('用說的搜尋地點'))));
     if(along||view==='pick'&&(purpose==='go'||purpose==='stop')){
       if(purpose==='go'&&!along&&!results.length){const line=el('div','nv-row');line.append(spot('home','回家'),spot('work','公司'));parts.push(line);}
+      if(!along&&purpose==='go'&&!results.length&&!kind){if(sky.here){const p=el('div','nv-weather');p.textContent=skyText(sky.here,'目前天氣');parts.push(p);}void weather();}
       parts.push(kindRow());
     }
     if(results.length){
@@ -133,7 +142,7 @@ function render(){
     }
     if(!along&&(active||embed)&&purpose==='go'&&view==='pick'&&active&&!results.length)parts.unshift(button('nv-add',()=>{target=active;stops=[...(active.stops||[])];chosen=active.route||'fast';void compare();},icon(document,'all'),document.createTextNode(tr('目前導航：')+nameOf(active).name)));
   }else if(view==='routes'){
-    const {name,area}=nameOf(target);head(name,area);$('title').textContent=name;$('subtitle').textContent=area;
+    const {name,area}=nameOf(target);head(name,area);$('title').textContent=name;$('subtitle').textContent=[area,skyText(sky.goal,'抵達時')].filter(Boolean).join(' · ');void weather();
     const known=saved.stars.some(p=>samePlace(p,target));$('star').setAttribute('aria-pressed',String(known));
     for(const r of routes){
       const text=el('span'),numbers=el('span'),time=el('strong','',minutes(r.duration)),s=el('small');s.textContent=routeNote(r,words.lang);text.append(el('b','',ROUTE_NAMES[r.style]),s);numbers.append(time,el('small','',far(r.distance,metric)));

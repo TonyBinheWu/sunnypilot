@@ -31,6 +31,23 @@ export function createAppLink(target,gap=150){
   const step=()=>{const link=queue.shift();if(!link){busy=false;return;}busy=true;target.location.href=link;setTimeout(step,gap);};
   return link=>{queue.push(link);if(!busy)step();};
 }
+const STOPS={'zh-tw':[n=>'即將抵達中途點，'+n,(n,g)=>'已抵達中途點，'+n+'。接著前往'+g],zh:[n=>'即将到达途经点，'+n,(n,g)=>'已到达途经点，'+n+'。接着前往'+g],
+  en:[n=>'You are close to your stop, '+n,(n,g)=>'You reached your stop, '+n+'. Next is '+g],ko:[n=>'곧 경유지에 도착합니다. '+n,(n,g)=>'경유지에 도착했습니다. '+n+'. 다음은 '+g]};
+const near=(a,b)=>a&&b?Math.hypot((a.lat-b.latitude)*111195,(a.lng-b.longitude)*111195*Math.cos(a.lat*Math.PI/180)):Infinity;
+const short=(name,fallback)=>String(name||'').split('，')[0].slice(0,30)||fallback;
+/** What to say about the stops of a drive: once when the next one is near, once when navd has crossed it off. */
+export function createStopCalls(distance=300){
+  let known=null,told='';
+  const key=s=>s?s.latitude.toFixed(5)+','+s.longitude.toFixed(5):'';
+  return {update({stops,goal,active,position,lang='zh-tw'}){
+    if(!Array.isArray(stops)){known=null;told='';return '';}
+    const w=STOPS[lang]||STOPS.en,before=known,here=lang==='en'?'destination':lang==='ko'?'목적지':'目的地';known=stops;
+    // Crossed off at the front, everything else unchanged, while we were there. Removed by hand far away is not reached.
+    if(before?.length===stops.length+1&&stops.every((s,i)=>key(s)===key(before[i+1]))&&near(position,before[0])<800){told='';return w[1](short(before[0].place_name,''),short(stops[0]?.place_name||goal,here));}
+    const next=stops[0];if(!next||!active||told===key(next)||near(position,next)>distance)return '';
+    told=key(next);return w[0](short(next.place_name,''));
+  }};
+}
 export function createVoice(target,tell=link=>{target.location.href=link;}){
   let turn='',said=0,last=Infinity,until=0;
   const byApp=()=>appSpeaks(target.navigator?.userAgent),clock=()=>target.performance?.now?.()??Date.now();

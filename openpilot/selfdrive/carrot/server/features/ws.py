@@ -147,6 +147,7 @@ def _scene_status(state):
   from openpilot.cereal import messaging
   from openpilot.common.forced_offroad import fresh
   from openpilot.selfdrive.controls.radar_constants import RADAR_TO_CAMERA
+  from openpilot.selfdrive.ui.camera_sign import CameraSign
   from openpilot.selfdrive.ui.driving_intent import SERVICES, CornerVehicles, RadarVehicles, corner_observations, driving_intent, parking_sectors
   from opendbc.car.moving_contacts import turn_rate
   from openpilot.selfdrive.ui.onroad.scene_hold import SceneHold
@@ -170,6 +171,7 @@ def _scene_status(state):
   if 'scc_monitor' not in state:
     state['scc_monitor'] = SccLeadMonitor()
   display = driving_intent(sm, now, scc_monitor=state['scc_monitor'])
+  display['signKph'] = state.setdefault('camera_sign', CameraSign()).read(now)
   translations = _cockpit_translations()
   for key in ('lane', 'reason'):
     display[key] = translations.get(display[key]) or display[key]

@@ -48,7 +48,7 @@ import {WorldPose,surePose} from '../features/drive/contents/vision/hud/osm_worl
 import {TURN_ICONS} from '../features/cab/turn_icons.js';
 import {icon as drawIcon} from '../features/navigator/format.js';
 import {appTellsMusic,createNowPlaying,musicLink} from '../features/cab/now_playing.js';
-import {appListens,createAppLink,createVoice,listenLink} from '../features/cab/voice.js';
+import {appListens,createAppLink,createStopCalls,createVoice,listenLink} from '../features/cab/voice.js';
 import {createSignalKeys,sideView} from '../features/cab/signals.js';
 import {createTranslator,pickLanguage} from '../features/cab/i18n.js';
 
@@ -64,7 +64,7 @@ const metric=()=>isMetric(prefs.get('units'),info?.metric);
 const ICONS=TURN_ICONS;
 
 let routeState='idle';
-let panel='map',layout=null,paused=false,intent=null,alert=null,night=true,lastFrame=0,lastSlow=0,route={coordinates:[],instruction:null},routeBusy=false,routeNext=0,destination=null;
+let position=null,panel='map',layout=null,paused=false,intent=null,alert=null,night=true,lastFrame=0,lastSlow=0,route={coordinates:[],instruction:null},routeBusy=false,routeNext=0,destination=null;
 const map=createMapHome(document,window,{coast(){
   const car=state.get('carState');
   if(!car||!Number.isFinite(car.vEgo))return null;
@@ -264,6 +264,7 @@ const post=(url,value)=>json(url,{method:'POST',headers:{'Content-Type':'applica
 const vehicles=createVehicles(document,{button:$('vehicle'),panel:$('vehiclesPanel'),json,post,tr});
 const clips=createClips(document,window,{page:document.querySelector('[data-trip-page=clips]'),json,tr});
 const trips=createTrips(document,window,{panel:$('tripsPanel'),tabs:$('tripTabs'),json,post,tr,metric,clips});
+const stopCalls=createStopCalls(),paramRows=[...document.querySelectorAll('[data-param]')];let lastSign=null;
 const signalKeys=createSignalKeys(window,{keys:[...document.querySelectorAll('[data-side]')],say:text=>write($('signalStatus'),text),json,post});
 const drivers=createDrivers(window,{prefs,json,post,changed:()=>applyChoices()});
 const voice=createVoice(window,askApp);
@@ -281,8 +282,8 @@ function openTab(next){
 for(const b of document.querySelectorAll('#settingsTabs button'))b.onclick=()=>b.dataset.tab==='all'&&appSettings?openSettings():openTab(b.dataset.tab);
 async function loadDevice(){
   try{
-    const [params,web]=await Promise.all([json('/api/params_bulk?names=DrivingSceneView,DeviceSceneLight,DeviceType'),json('/api/web_settings')]);
-    webSettings=web.settings||{};showView(Number(params.values.DrivingSceneView));showLight(Number(params.values.DeviceSceneLight));showSignals();
+    const [params,web]=await Promise.all([json('/api/params_bulk?names=DrivingSceneView,DeviceSceneLight,DeviceType,'+paramRows.map(r=>r.dataset.param).join()),json('/api/web_settings')]);
+    webSettings=web.settings||{};showView(Number(params.values.DrivingSceneView));showLight(Number(params.values.DeviceSceneLight));showParams(params.values);showSignals();
     link.device=params.values.DeviceType;
     if(!gpuIcon){
       gpuIcon=createGpuIconControl(document,{labels:{title:'GPU 圖示',wheel:'方向盤圖示',both:'GPU 與方向盤圖示',together:'一起縮放',apart:'分開縮放',smaller:'縮小',larger:'放大',reset:'恢復 100%',saved:'車機已套用',failed:'車機未回應，請重試',note:'拖動時車機上的圖示會跟著變'},
@@ -323,6 +324,16 @@ async function readLights(at){
   if(at<lightsNext||panel!=='map')return;lightsNext=at+15000;
   try{const marks=await json('/api/navigation/scene/signals');map.setSignals(marks.signals);map.setPlaces(marks.places);}catch{}
 }
+function showParams(values){for(const row of paramRows)for(const b of row.children)b.setAttribute('aria-pressed',String(Number(values?.[row.dataset.param])===Number(b.dataset.number)));}
+for(const row of paramRows)for(const b of row.children)b.onclick=async()=>{
+  const name=row.dataset.param,value=Number(b.dataset.number),note=row.nextElementSibling;
+  try{
+    await post('/api/param_set',{name,value,source:'cockpit'});
+    const saved=(await json('/api/params_bulk?names='+name)).values;
+    if(Number(saved[name])!==value)throw Error();
+    for(const other of row.children)other.setAttribute('aria-pressed',String(other===b));write(note,'車機已儲存');
+  }catch{write(note,'車機沒有確認，請重試');}
+};
 function showLight(value){for(const b of document.querySelectorAll('#deviceLight button'))b.setAttribute('aria-pressed',String(Number(b.dataset.light)===value));}
 for(const b of document.querySelectorAll('#deviceLight button'))b.onclick=async()=>{
   const value=Number(b.dataset.light);write($('lightStatus'),'正在切換…');
@@ -501,7 +512,7 @@ async function refreshRoute(at){
   let answer=null;
   try{
     const value=await json('/api/navigation/route_view',{signal:late.signal});
-    answer={coordinates:routeCoordinates(value),instruction:value.instruction||null,id:value.route_id||0};
+    position=value.position||null;answer={coordinates:routeCoordinates(value),instruction:value.instruction||null,id:value.route_id||0};
   }catch{}
   try{
     // Ended meanwhile: the answer still has the old route
@@ -561,6 +572,9 @@ function slow(at){
   write($('setLabel'),t.enabled?'設定 ':'未啟用');write($('setSpeed'),t.enabled&&Number.isFinite(set)?String(Math.round(set)):'—');
   document.querySelector('.cab-set').dataset.on=String(t.enabled===true);
   $('limit').hidden=!Number.isFinite(limit);$('limit').dataset.map=String(!Number.isFinite(told));if(Number.isFinite(limit))write($('limit'),String(Math.round(limit)));
+  // One late answer does not blink it away
+  if(intent)lastSign={kph:intent.signKph,at};
+  const sign=lastSign&&at-lastSign.at<3000?lastSign.kph:null,signed=speedIn(sign,km);$('signLimit').hidden=!Number.isFinite(sign);if(Number.isFinite(sign))write($('signLimit').firstElementChild,String(Math.round(signed)));
   const lamp=intentFeed.signals().signalLamp,lit=Object.hasOwn(LAMP_NAMES,lamp);$('lamp').hidden=!lit;
   if(lit&&$('lamp').dataset.color!==lamp+words.lang){$('lamp').dataset.color=lamp+words.lang;$('lamp').dataset.lamp=lamp;$('lamp').setAttribute('aria-label',tr(LAMP_NAMES[lamp]));}
   const gear={park:'P',reverse:'R',neutral:'N'}[t.gear]||'';write($('gear'),gear);
@@ -610,6 +624,7 @@ function slow(at){
     $('message').dataset.level=String(text.level);
   }
   if(prefs.get('voice')==='on')voice.update(step,{speed:car?.vEgo,lang:words.lang,metric:km,route:route.id,quiet:(alert?.level||0)>=2});
+  const at_stop=stopCalls.update({stops:destination?.stops,goal:destination?.place_name,active:!!step,position,lang:words.lang});if(at_stop&&prefs.get('voice')==='on'&&(alert?.level||0)<2)voice.speak(at_stop,words.lang);
   $('link').dataset.state=status.state;write($('linkText'),light?.tunnel?'隧道中':ROUGH[map.rough]?ROUGH[map.rough]:map.coasting?'GPS 訊號中斷':status.text);
   if(autoLive(at,{on:prefs.get('autolive')==='on',started:state.get('deviceState')?.started,home:panel==='map'||panel===prefs.get('start')&&panel==='scene'})){open('camera');bareWhenLive=true;}
   trips.block(Number.isFinite(car?.vEgo)&&car.vEgo>.3);

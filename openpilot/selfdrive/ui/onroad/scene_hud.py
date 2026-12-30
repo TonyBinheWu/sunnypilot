@@ -6,6 +6,7 @@ import time
 
 import pyray as rl
 
+from openpilot.selfdrive.ui.camera_sign import CameraSign
 from openpilot.selfdrive.ui.scc_lead_monitor import ACCELERATING, LOST, MISMATCH
 from openpilot.selfdrive.ui.signal_hold import LAMPS, LampMemory
 from openpilot.system.ui.lib.application import FontWeight, font_fallback, gui_app
@@ -231,6 +232,7 @@ class SceneHud:
     self.compact = compact
     self.signals = SignalState()
     self.confidence = 0.
+    self.sign = CameraSign()
     self.updated = None
 
   def _confidence(self, sm, engaged, now):
@@ -268,6 +270,13 @@ class SceneHud:
       rl.draw_circle_v(center, 18 * s, color(RED if own else 0x8C9AA6))
       rl.draw_circle_v(center, 14 * s, color(WHITE))
       text(limit, center.x, y - 9 * s, 18 * s, 0x10151A, align=.5, weight=FontWeight.BOLD, maximum=25 * s)
+    if (sign := self.sign.read(now)) is not None:
+      # Read from a sign by the camera: smaller, over the limit of the road
+      center = rl.Vector2(x + 38 * s, y - 38 * s)
+      rl.draw_circle_v(center, 15 * s, color(RED))
+      rl.draw_circle_v(center, 12 * s, color(WHITE))
+      text(str(sign), center.x, center.y - 7.5 * s, 15 * s, 0x10151A, align=.5, weight=FontWeight.BOLD, maximum=21 * s)
+      text(tr('Sign'), x + 60 * s, center.y - 7 * s, 13 * s, left.soft)
     column = x + 68 * s
     text(tr('Set speed') if engaged else tr('Not engaged'), column, y - 17 * s, 14 * s, left.soft)
     text(number('cruiseKph') if engaged else '—', column, y - 3 * s, 24 * s, left.mint if engaged else left.soft, weight=FontWeight.BOLD)

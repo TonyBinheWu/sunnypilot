@@ -35,6 +35,21 @@ class Page:
   def destination(self):
     return {"destination": self.goal, "route_state": "ready" if self.goal else "idle"}
 
+  def left(self):
+    return {"remaining_m": 5200.4, "remaining_s": 611.}
+
+  def vehicle(self):
+    return {"powertrain": "electric", "level": 76, "level_at_start": True, "distance": {"driving": True, "last": {"driven": 12.34}}}
+
+  def tool(self, action):
+    self.calls.append(action)
+    return action
+
+  def job(self, identifier):
+    return {"status": "done", "result": {"update_summary": {"commit_count": self.news}}}
+
+  news = 2
+
   def go(self, data):
     self.goal = data
 
@@ -55,11 +70,11 @@ class Car:
     value = self.portal.report(time.monotonic() if now is None else now, wall)
     return validate_report(json.loads(json.dumps(value)))
 
-  def answer(self, command=None, place=True, navigation=False, sent=()):
+  def answer(self, command=None, place=True, navigation=False, sent=(), log=False, trips=()):
     now = time.monotonic()
     if command:
       command = {"id": str(uuid.uuid4()), "expires_at": 1.8e9 + 20, **command}
-    self.portal.answer({"server_time": 1.8e9, "wants": {"place": place, "navigation": navigation}, "known": {"catalog": None, "values": None}, "command": command,
+    self.portal.answer({"server_time": 1.8e9, "trips": list(trips), "wants": {"place": place, "navigation": navigation, "trips": log}, "known": {"catalog": None, "values": None}, "command": command,
                         "acknowledged": [], "parkings": list(sent)}, None, now)
     return self.portal.receipts[-1] if command else None
 
@@ -114,7 +129,8 @@ def test_destination_while_driving(car):
   data = {"latitude": 25.1, "longitude": 121.6, "place_name": "公司", "route": "free"}
   assert car.answer({"kind": "navigate", "data": data}, navigation=True)["status"] == "applied"
   report = car.report()
-  assert car.page.goal == data and report["navigation"] == {"destination": {k: data[k] for k in ("latitude", "longitude", "place_name")}, "state": "ready"} and report["position"] == HERE
+  assert car.page.goal == {**data, "stops": []} and report["navigation"] == {"destination": {k: data[k] for k in ("latitude", "longitude", "place_name")}, "state": "ready", "stops": [], "route": data["route"],
+                                                                                      "remaining_m": 5200, "remaining_s": 611} and report["position"] == HERE
   assert car.answer({"kind": "stop", "data": {}})["status"] == "applied" and car.page.goal is None
 
 
@@ -184,3 +200,71 @@ def test_damaged_memory(tmp_path):
   memory = Memory(tmp_path / "portal.json")
   ParkingRecorder(memory).update(False, True, None, 0, 0)
   assert memory.parkings == []
+
+
+def test_stops_remaining_way_energy_and_trips(tmp_path):
+  car = Car(tmp_path)
+  car.answer(navigation=True, log=True)
+  car.page.goal = {**HERE, "place_name": "家", "route": "free", "stops": [{**THERE, "place_name": "麵\n店"}]}
+  report = car.report()
+  assert report["energy"] == {"powertrain": "electric", "level": 76, "at_start": True, "driven_km": 12.3} and car.portal.level() is None
+  way = report["navigation"]
+  assert way["route"] == "free" and way["stops"][0]["place_name"] == "麵店" and (way["remaining_m"], way["remaining_s"]) == (5200, 611)
+  assert car.portal.trips.enabled and report["trips"] == []
+  for i in range(200):
+    car.portal.trips.add(i / 5, 1.8e9 + i / 5, 20., True, True, None)
+  car.portal.trips.end()
+  sent, = car.report()["trips"]
+  car.answer(log=True, trips=[sent["id"]])
+  assert car.report()["trips"] == []
+
+
+def command(kind, **data):
+  return {"id": str(uuid.uuid4()), "kind": kind, "expires_at": 1.8e9 + 15, "data": data}
+
+
+def test_restoring_many_settings(tmp_path):
+  car = Car(tmp_path)
+  car.report()
+  car.answer(command("restore", values={"AutoEngage": 3, "Gap": 0, "Gone": 5}))
+  assert car.page.calls == [("AutoEngage", 3)] and car.portal.receipts[-1]["reason"] == "partial"
+  car.answer(command("restore", values={"AutoEngage": 2, "Gap": 1}))
+  assert car.portal.receipts[-1] == {**car.portal.receipts[-1], "status": "applied", "reason": "applied"} and car.page.stored["Gap"] == 1
+  car.parked = False
+  car.answer(command("restore", values={"AutoEngage": 1}))
+  assert car.portal.receipts[-1]["reason"] == "not_parked" and car.page.stored["AutoEngage"] == 2
+
+
+def test_somebody_gets_in_during_a_restore(tmp_path):
+  car = Car(tmp_path)
+  car.report()
+  store = car.page.set
+  car.page.set = lambda name, value: (store(name, value), setattr(car, "parked", False))
+  car.answer(command("restore", values={"AutoEngage": 3, "Gap": 1}))
+  assert len(car.page.calls) == 1 and car.portal.receipts[-1] == {**car.portal.receipts[-1], "status": "rejected", "reason": "partial"}
+
+
+def test_maintenance_only_while_parked_and_allowed(tmp_path):
+  car = Car(tmp_path)
+  portal = car.portal
+  for parked, allowed, reason in ((False, True, "not_parked"), (True, False, "local_disabled")):
+    car.parked, car.allowed = parked, allowed
+    assert portal.maintain("reboot") == reason
+  assert car.page.calls == [] and portal.maintenance == "idle"
+  car.parked = car.allowed = True
+  portal._maintain("update", wait=lambda s: None)
+  assert car.page.calls == ["git_pull", "reboot"] and portal.maintenance == "rebooting"
+  car.page.calls, car.page.news, portal.maintenance = [], 0, "idle"
+  portal._maintain("update", wait=lambda s: None)
+  assert car.page.calls == ["git_pull"] and portal.maintenance == "current"
+  car.page.calls, car.page.news = [], 1
+  car.page.job = lambda identifier: (setattr(car, "parked", False), {"status": "done", "result": {"update_summary": {"commit_count": 1}}})[1]
+  portal._maintain("update", wait=lambda s: None)
+  assert car.page.calls == ["git_pull"] and portal.maintenance == "idle"  # somebody got in meanwhile
+
+
+def test_the_guard_switch_is_an_ordinary_setting(tmp_path):
+  car = Car(tmp_path)
+  car.onroad, car.parked = True, False
+  car.answer(command("guard", level=2))
+  assert car.page.calls == [("FormosaLinkSentry", 2)]

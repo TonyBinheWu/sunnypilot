@@ -104,8 +104,12 @@ def only_onroad(started: bool, params: Params, CP: car.CarParams) -> bool:
 
 def camera_speed_sign(started: bool, params: Params, CP: car.CarParams) -> bool:
   from openpilot.common.driving_planner import FORMOSA_10
-  return (started and CP.drivingPlannerMode == FORMOSA_10 and CP.openpilotLongitudinalControl and not CP.passive
-          and not CP.dashcamOnly and params.get_bool("FormosaCameraLimit") and params.get_bool("IsMetric"))
+  if not started or not params.get_bool("IsMetric"):
+    return False
+  # Showing a sign is not using it: only the second condition lets the planner read it.
+  return params.get_bool("ShowCameraSpeedSign") or (
+    CP.drivingPlannerMode == FORMOSA_10 and CP.openpilotLongitudinalControl and not CP.passive
+    and not CP.dashcamOnly and params.get_bool("FormosaCameraLimit"))
 
 
 def signal_color_observer(started: bool, params: Params, CP: car.CarParams) -> bool:

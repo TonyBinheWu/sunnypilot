@@ -409,7 +409,8 @@
             "ShowLaneInfo",
             "ShowRadarInfo",
             "ShowRouteInfo",
-            "ShowPlotMode"
+            "ShowPlotMode",
+            "ShowCameraSpeedSign"
           ],
           "zh-tw": "資訊顯示"
         },
@@ -537,7 +538,8 @@
           "en": "Camera",
           "zh": "摄像头",
           "params": [
-            "UseWideCamera"
+            "UseWideCamera",
+            "FormosaLinkSentry"
           ],
           "zh-tw": "攝影機"
         },
@@ -4463,6 +4465,72 @@
       "max": 1,
       "default": 1,
       "unit": 1
+    },
+    {
+      "group": "시스템",
+      "name": "FormosaLinkSentry",
+      "title": "주차 감시",
+      "descr": "시동을 끄고 주차한 동안 광각·실내 카메라로 가까운 움직임을 살피고, 10초 화면을 FormosaLink 계정으로 보내 알려 줍니다. FormosaLink 등록과 계속 공급되는 전원(예: comma power)이 필요하며 차량 배터리를 사용합니다. 전압이 낮으면 멈춥니다. 저장 중인 주차 후 자동 종료 시간이 지나면 기기가 꺼집니다.",
+      "egroup": "SYSTEM",
+      "etitle": "Parked guard",
+      "edescr": "While parked with the ignition off, watch the wide and cabin cameras for movement close by and send ten seconds of pictures to your FormosaLink account with a notice. Needs FormosaLink pairing and lasting power such as comma power, and uses the car battery. Pauses at low voltage. The device still turns off after its parked shutdown time.",
+      "cgroup": "系统",
+      "ctitle": "驻车哨兵",
+      "cdescr": "熄火驻车时，用广角与车内镜头侦测近处动静，并把 10 秒画面传到你的 FormosaLink 账户并通知。需已配对 FormosaLink 并有持续供电（例如 comma power），会使用车辆电瓶。电压过低时暂停。到达驻车自动关机时间后设备仍会关机。",
+      "min": 0,
+      "max": 3,
+      "default": 0,
+      "unit": 1,
+      "control": "select",
+      "options": {
+        "ko": [
+          "0 끄기",
+          "1 아주 가까울 때만",
+          "2 보통",
+          "3 민감"
+        ],
+        "en": [
+          "0 Off",
+          "1 Very close only",
+          "2 Normal",
+          "3 Sensitive"
+        ],
+        "zh": [
+          "0 关闭",
+          "1 仅非常靠近",
+          "2 标准",
+          "3 灵敏"
+        ],
+        "zh-tw": [
+          "0 關閉",
+          "1 僅非常靠近",
+          "2 標準",
+          "3 靈敏"
+        ]
+      },
+      "tgroup": "系統",
+      "ttitle": "停車哨兵",
+      "tdescr": "熄火停車時，用廣角與車內鏡頭偵測近處動靜，將 10 秒畫面傳到你的 FormosaLink 帳號並通知。需已配對 FormosaLink 並有持續供電（例如 comma power），會使用車輛電瓶。電壓過低時暫停。到達停車自動關機時間後，車機仍會關機。"
+    },
+    {
+      "group": "화면",
+      "name": "ShowCameraSpeedSign",
+      "title": "카메라로 읽은 제한속도 표지 표시",
+      "descr": "C3X/C4 전방 카메라가 여러 번 같은 값으로 읽은 제한속도 표지를 주행화면과 콕핏에 표시합니다. 미터법 전용이며 다음 주행부터 적용됩니다. 표시만 하고 속도는 바꾸지 않습니다. 잘못 읽을 수 있으니 실제 표지를 따르세요.",
+      "egroup": "DISPLAY",
+      "etitle": "Show speed signs read by the camera",
+      "edescr": "Show speed limit signs that the C3X/C4 road camera read several times alike, on the driving screen and in the cockpit. Metric only, from the next drive. Display only, the speed is not changed. Signs can be misread, follow the real ones.",
+      "cgroup": "显示",
+      "ctitle": "显示镜头识别的限速牌",
+      "cdescr": "在行车画面与座舱显示 C3X／C4 前镜头多次读到相同数值的限速牌。仅限公制，下次行程生效。只显示，不改变车速。可能误读，请以实际标志为准。",
+      "min": 0,
+      "max": 1,
+      "default": 0,
+      "unit": 1,
+      "control": "toggle",
+      "tgroup": "顯示",
+      "ttitle": "顯示鏡頭辨識的速限牌",
+      "tdescr": "在行車畫面與座艙顯示 C3X／C4 前鏡頭多次讀到相同數值的速限牌。限公制，下次行程生效。只顯示，不改變車速。可能誤讀，請以實際標誌為準。"
     }
   ]
 }

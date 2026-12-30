@@ -30,7 +30,7 @@ def kind_of(tags):
   return next(((k, tags[k]) for k in KINDS if k in tags), None)
 
 
-SCOOTERS = re.compile(r'gogoro|go ?station|ionex|e-?moving|eready|kymco|睿能|光陽|光阳|機車|机车|換電|换电|電池交換|自行車|腳踏車|單車|youbike', re.IGNORECASE)
+SCOOTERS = re.compile(r'gogoro|go ?station|ionex|e-?moving|eready|kymco|睿能|光陽|光阳|機車|机车|換電|换电|電池交換|自行車|腳踏車|單車|youbike|手機', re.IGNORECASE)
 
 
 def for_cars(tags):
@@ -58,6 +58,10 @@ def stop_of(tags):
     return 'shop', f'{name} {branch}' if branch and branch not in name else name
   if tags.get('amenity') == 'fuel':
     return 'fuel', name or '加油站'
+  if tags.get('amenity') in ('restaurant', 'fast_food', 'food_court') and name:
+    return 'food', name
+  if tags.get('amenity') == 'cafe' and name:
+    return 'cafe', name
   if tags.get('highway') in ('services', 'rest_area') and name and not re.search('計程車|公車|客運', name):
     return 'rest', name
   return None

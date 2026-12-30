@@ -39,6 +39,8 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"FormosaLinkEnabled", {PERSISTENT, BOOL, "1"}},
     {"FormosaLinkRemoteSettings", {PERSISTENT, BOOL, "0"}},
     {"FormosaLinkRemoteWeb", {PERSISTENT, BOOL, "0"}},
+    {"FormosaLinkSentry", {PERSISTENT, INT, "0"}},
+    {"ShowCameraSpeedSign", {PERSISTENT, BOOL, "0"}},
     {"FormosaLinkSettingsVersion", {PERSISTENT, STRING, ""}},
     {"DoReboot", {CLEAR_ON_MANAGER_START, BOOL}},
     {"DoShutdown", {CLEAR_ON_MANAGER_START, BOOL}},

@@ -233,11 +233,12 @@ async def preview(request):
 
 
 def register(app):
-  from . import navigation_data, navigation_plan, offline_basemap, parking
+  from . import navigation_data, navigation_plan, navigation_weather, offline_basemap, parking
   offline_basemap.register(app)
   navigation_data.register(app)
   parking.register(app)
   navigation_plan.register(app, destination, position)
+  navigation_weather.register(app, position)
   app[FAVORITES] = NavigationFavorites(CARROT_NAVIGATION_FAVORITES_PATH)
   app.router.add_get('/navigation', page)
   app.router.add_get('/api/navigation/config', map_config)

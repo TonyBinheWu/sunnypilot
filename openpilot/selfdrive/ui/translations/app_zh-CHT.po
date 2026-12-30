@@ -3417,3 +3417,7 @@ msgstr "與旁車保持距離"
 
 msgid "Drives up to 25 cm to the other side of its lane while a radar measures a vehicle very close beside. It does not avoid a collision. From the next drive on."
 msgstr "雷達量到旁邊的車非常靠近時，在自己車道內往另一側讓開最多 25 公分。這不是防撞功能。下次行車生效。"
+
+#: openpilot/selfdrive/ui/onroad/scene_hud.py
+msgid "Sign"
+msgstr "速限牌"

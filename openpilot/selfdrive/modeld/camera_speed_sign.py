@@ -118,6 +118,9 @@ def run():
   import cv2
   from msgq.visionipc import VisionIpcClient, VisionStreamType
   from openpilot.cereal import messaging
+  from openpilot.common.params import Params
+  from openpilot.selfdrive.ui import camera_sign
+  confirm = camera_sign.Confirm() if Params().get_bool('ShowCameraSpeedSign') else None
   cv2.setNumThreads(1)
   client = VisionIpcClient('camerad', VisionStreamType.VISION_STREAM_ROAD, True)
   pm = messaging.PubMaster(['cameraSpeedSign'])
@@ -141,6 +144,10 @@ def run():
     if msg.valid and observation:
       sign.limitKph, sign.x, sign.y, sign.diameter = observation
     pm.send('cameraSpeedSign', msg)
+    if confirm and msg.valid:
+      now = time.monotonic()
+      if (kph := confirm.update(observation[0] if observation else None, now)) is not None:
+        camera_sign.write(kph, now)
     time.sleep(.15)
 
 

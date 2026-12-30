@@ -1,6 +1,6 @@
 {
   "catalogCommit": "10126d3589ceeaeac3423a4bb5eed36a27a346d6",
-  "contentHash": "f4d8ddf7376ca65858feb0f116dc8acafe622e460492c00662d9c4010fb7f192",
+  "contentHash": "9379e21129b41724f76d3aebe9a80af138339e90e8bdfe9065a891e5b96c5681",
   "generatedAt": "2026-11-12T00:00:00Z",
   "locales": [
     "ko",
@@ -505,6 +505,10 @@
       "bytes": 2248,
       "hash": "fe36df3af0e85e6dbfebc67fb342af810b9761bedae1bfa6b539767bac56c970"
     },
+    "EN-Parked-guard.md": {
+      "bytes": 1521,
+      "hash": "759f7befe2a443ed3ba2759267f7d23a481e40f68a0cfa879fac0340a1675b92"
+    },
     "EN-Pause-steering-below-speed-with-one-indicator-(km-h).md": {
       "bytes": 1359,
       "hash": "cf4e58b41ee329c73eb0a4b45393bedb30da05ea493b1afcdc7e9be97b15b53f"
@@ -596,6 +600,10 @@
     "EN-Show-nearby-objects-on-the-Kia-cluster.md": {
       "bytes": 1767,
       "hash": "3c2a2c03a5072571641442babf6180a7e33fec3a4c83b4505d1dfa0042a4b715"
+    },
+    "EN-Show-speed-signs-read-by-the-camera.md": {
+      "bytes": 1376,
+      "hash": "4860581cf9b6829e70c82d6f0f932f7f2658b39cb577a55acb8d2a1396112b7e"
     },
     "EN-Signaled-turn-speed-(km-h).md": {
       "bytes": 1290,
@@ -1249,6 +1257,10 @@
       "bytes": 2256,
       "hash": "1e2cad201b93cd8de7180ec62ac825d510831444265083bc962de09534205da9"
     },
+    "KO-주차-감시.md": {
+      "bytes": 1625,
+      "hash": "b3c41c3ea213bd7cb444a73b85caee1335738afd301a668aebdfebd77de9f359"
+    },
     "KO-주행중-화면밝기(100-).md": {
       "bytes": 1840,
       "hash": "9056779c58faa90ebd2c227583f14cd7a4ae681db202338271ada2dffaa0fb88"
@@ -1300,6 +1312,10 @@
     "KO-카메라YAW보정-0.01deg(0).md": {
       "bytes": 1833,
       "hash": "19436390d69337dc8712005b269081d66d11640a92a1513ae452026ca759d2d1"
+    },
+    "KO-카메라로-읽은-제한속도-표지-표시.md": {
+      "bytes": 1478,
+      "hash": "27dc3872756d9175fc7f3c0455ac64c0486d93b70fa2295e4838ebe7d7ef85b9"
     },
     "KO-캔슬-상태-소프트홀드-허용(0).md": {
       "bytes": 1310,
@@ -1434,8 +1450,8 @@
       "hash": "cf252cd5e267e23e89b3ed9a3beb8339cca6e3f5708b9d9e9da208a15c8d423f"
     },
     "Settings-Catalog.md": {
-      "bytes": 118192,
-      "hash": "1105aa635306faef100ffb6ca6a875d0026e953a62ca0a8153c6b8a70a443f96"
+      "bytes": 119478,
+      "hash": "4f88f712048c2eeb1640bae1a08e91d640788cede8842954a23052cfcec1e913"
     },
     "ZH-ATC-自动转向控制.md": {
       "bytes": 2106,
@@ -1668,6 +1684,10 @@
     "ZH-TW-依車型自動適配-Alpha-縱向控制.md": {
       "bytes": 1326,
       "hash": "63a72c5893c700083fc3b71e98888f8fce0bfd882371981f8cabc19ad81ea057"
+    },
+    "ZH-TW-停車哨兵.md": {
+      "bytes": 1501,
+      "hash": "90e1b5734c2253860d2bf2645438b5e126d8f4281e35968447bf97af4d400e3a"
     },
     "ZH-TW-僅巡航,手動轉向.md": {
       "bytes": 1261,
@@ -2225,6 +2245,10 @@
       "bytes": 1537,
       "hash": "a5c1cea6c3f5fdff81dce3ee29940c735eb5cc3779868fe27848267a81900e66"
     },
+    "ZH-TW-顯示鏡頭辨識的速限牌.md": {
+      "bytes": 1329,
+      "hash": "56f32e4a2fd00d0282c1a1523a542cdaab48560cc8439d328ef7a5fc511a1470"
+    },
     "ZH-TW-顯示除錯圖表-(0).md": {
       "bytes": 1683,
       "hash": "1d000d762b96ce00006162a9466b733c9101a619f1b8ab424e4d37ce06c11dd5"
@@ -2565,6 +2589,10 @@
       "bytes": 1132,
       "hash": "fb654c0e2147da2cc06b5cd843fa04e12fba51bb9fb5dc01a0ddea9f266fc9e0"
     },
+    "ZH-显示镜头识别的限速牌.md": {
+      "bytes": 1329,
+      "hash": "c85501b379174f544e15b9efe7ab150c050a418a7f85ef74f844e7bd5f6145ba"
+    },
     "ZH-显示雷达信息.md": {
       "bytes": 1138,
       "hash": "b6d2fa9f750202426e45fddcb8584cd378c473aedbb4173ff1a2647e29c3532c"
@@ -2857,6 +2885,10 @@
       "bytes": 2246,
       "hash": "aaa0eb8694ed0a267009747a9169b087083a882d2fc675e2e5f567712429f101"
     },
+    "ZH-驻车哨兵.md": {
+      "bytes": 1498,
+      "hash": "32436bd468db5b4647f0caca093561f7fa10a58c19d2102258af1fb936314853"
+    },
     "ZH-驾驶员监控模式.md": {
       "bytes": 5043,
       "hash": "e51e7bd40621b159eacfbd2e8100382e2d44b366014c73193433a7f90c55f92d"
@@ -2864,7 +2896,7 @@
   },
   "review": {
     "current": 30,
-    "needs_review": 148
+    "needs_review": 150
   },
   "schemaVersion": 1,
   "settings": {
@@ -5162,6 +5194,37 @@
       "reviewStatus": "needs_review",
       "semanticHash": "df4fa25b34665119fca6d34d64e669f40d8de0968b541693ba9eb77cfcc46e75"
     },
+    "FormosaLinkSentry": {
+      "group": "SYS_CAMERA",
+      "locales": {
+        "en": {
+          "anchor": "FormosaLinkSentry",
+          "factsHash": "afa6a866199d4fe6ae4f20c95a344ed6688b3376a6ead5b66e3e804e14a8189a",
+          "page": "EN-Parked-guard.md",
+          "reviewStatus": "needs_review"
+        },
+        "ko": {
+          "anchor": "FormosaLinkSentry",
+          "factsHash": "e6df08962f69aa9fd456f0cd6bce8bacfce79c007528eb651ea9dc1c890c6c9e",
+          "page": "KO-주차-감시.md",
+          "reviewStatus": "needs_review"
+        },
+        "zh": {
+          "anchor": "FormosaLinkSentry",
+          "factsHash": "a054a8e83f40ce12739bbdff552f8171c3952dec23e5736dad3e445694cc6bcf",
+          "page": "ZH-驻车哨兵.md",
+          "reviewStatus": "needs_review"
+        },
+        "zh-tw": {
+          "anchor": "FormosaLinkSentry",
+          "factsHash": "2282b86967bb0406d8d1e6db8438f4268b37a1fdb5a58af4d80fcabfea470522",
+          "page": "ZH-TW-停車哨兵.md",
+          "reviewStatus": "needs_review"
+        }
+      },
+      "reviewStatus": "needs_review",
+      "semanticHash": "3a7c2a6db9e7e6889bb68bb8fff3c5ce59ad8871867abbd9ad0a02587d5beaf1"
+    },
     "HDPuse": {
       "group": "VEH_CANFD",
       "locales": {
@@ -6928,6 +6991,37 @@
       },
       "reviewStatus": "current",
       "semanticHash": "0ea20987779bff6e6de29f186065d105a554022ef87fd4b93b59b42d499ee336"
+    },
+    "ShowCameraSpeedSign": {
+      "group": "DISP_SCREEN",
+      "locales": {
+        "en": {
+          "anchor": "ShowCameraSpeedSign",
+          "factsHash": "2b750dec71777b2abfa3a67aefa32dc4a3aba2f89588438eadd0ec0eee1307ac",
+          "page": "EN-Show-speed-signs-read-by-the-camera.md",
+          "reviewStatus": "needs_review"
+        },
+        "ko": {
+          "anchor": "ShowCameraSpeedSign",
+          "factsHash": "90bfcd3435cc6d46be0cbdf9080ad46ddd3d681982ecc595eb6aa1ed1b436ddb",
+          "page": "KO-카메라로-읽은-제한속도-표지-표시.md",
+          "reviewStatus": "needs_review"
+        },
+        "zh": {
+          "anchor": "ShowCameraSpeedSign",
+          "factsHash": "d321f3b0c041a9db66924ce8c9247e47fa6eb0ae59a1182479cc5b89b6ceac44",
+          "page": "ZH-显示镜头识别的限速牌.md",
+          "reviewStatus": "needs_review"
+        },
+        "zh-tw": {
+          "anchor": "ShowCameraSpeedSign",
+          "factsHash": "0d09d082f339dd58ef95a4b2b390dd3d7f0f7fe0d9d4620c1f72895970dde4b8",
+          "page": "ZH-TW-顯示鏡頭辨識的速限牌.md",
+          "reviewStatus": "needs_review"
+        }
+      },
+      "reviewStatus": "needs_review",
+      "semanticHash": "f74ad8b2086920bba1992f362c40583d11b3c5d958596ebcff1ecc8fe88585a8"
     },
     "ShowCameraWithCluster": {
       "group": "DISP_BRIGHT",

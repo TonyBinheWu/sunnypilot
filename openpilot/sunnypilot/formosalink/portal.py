@@ -13,13 +13,17 @@ import time
 import uuid
 
 from openpilot.sunnypilot.formosalink.portal_protocol import (
-  MAX_PARKINGS, MAX_PORTAL_BYTES, PURPOSE, digest, exact, place, setting_value, spot, validate_command,
+  MAX_PARKINGS, MAX_PORTAL_BYTES, MAX_TRIPS, POWERTRAINS, PURPOSE, STYLES, digest, exact, place, setting_value, spot, validate_command,
 )
+from openpilot.sunnypilot.formosalink.trips import TripLog
 
 LOCAL = "http://127.0.0.1:7000"
 DRIVING, PARKED = 3., 5.  # s between two reports
 SAVE_DRIVE = 60.          # s, a device that loses power with the ignition still knows roughly where it stopped
 SETTINGS_AGE = 15.        # s
+ENERGY_AGE = 20.          # s
+UPDATE_SECONDS = 600.
+GUARD_KEY = "FormosaLinkSentry"
 ROUTE_STATES = {"idle", "searching", "ready", "no_route", "no_data", "arrived"}
 log = logging.getLogger("formosalink-portal")
 
@@ -73,6 +77,19 @@ class LocalPage:
 
   def destination(self):
     return self.ask("GET", "/api/navigation/destination")
+
+  def left(self):
+    """{remaining_m, remaining_s} of the way, or nothing."""
+    return self.ask("GET", "/api/navigation/route_view").get("instruction") or {}
+
+  def vehicle(self):
+    return self.ask("GET", "/api/vehicle/info")
+
+  def tool(self, action):
+    return self.ask("POST", "/api/tools/start", action=action)["job_id"]
+
+  def job(self, identifier):
+    return self.ask("GET", "/api/tools/job?id=" + identifier)
 
   def go(self, data):
     self.ask("POST", "/api/navigation/destination", **data)
@@ -140,11 +157,18 @@ class ParkingRecorder:
       m.save()
 
 
+def named(value):
+  return place({**value, "place_name": "".join(c for c in str(value.get("place_name", "")) if c.isprintable())[:200]})
+
+
 class Portal:
-  def __init__(self, directory, page, onroad, parked, editable, position):
+  def __init__(self, directory, page, onroad, parked, editable, position, guard=None):
+    self.guard, self.maintenance = guard, "idle"
     self.page, self.onroad, self.parked, self.editable, self.position = page, onroad, parked, editable, position
     self.memory = Memory(Path(directory) / "portal.json")
     self.recorder = ParkingRecorder(self.memory)
+    self.trips = TripLog(Path(directory) / "trips.json")
+    self.energy, self.energy_at = None, None
     self.receipts, self.handled = [], deque(maxlen=64)
     self.wants_navigation = False
     self.catalog = self.values = None
@@ -162,30 +186,54 @@ class Portal:
     except Exception as exc:  # noqa: BLE001 - the local page is starting or an older one, everything else goes on
       log.info("Settings unavailable (%s)", type(exc).__name__)
 
+  def read_energy(self, now):
+    if self.energy_at is not None and now - self.energy_at < ENERGY_AGE:
+      return
+    self.energy_at = now
+    try:
+      value = self.page.vehicle()
+      level, trip = value.get("level"), value["distance"]
+      kind = value.get("powertrain")
+      self.energy = {"powertrain": kind if kind in POWERTRAINS else "unknown", "level": min(100, max(0, level)) if type(level) in (int, float) else None,
+                     "at_start": value.get("level_at_start") is True, "driven_km": float(trip["last"]["driven"]) if trip["driving"] else 0.}
+    except Exception as exc:  # noqa: BLE001
+      self.energy = None
+      log.info("Vehicle values unavailable (%s)", type(exc).__name__)
+
+  def level(self):
+    """Only a live level tells what a drive used."""
+    return self.energy["level"] if self.energy and not self.energy["at_start"] else None
+
   def report(self, now, wall):
     onroad, parked = bool(self.onroad()), bool(self.parked())
     here = self.position() if self.memory.sharing else None
     self.recorder.update(onroad, parked, here, now, wall)
     self.read_settings(now)
+    self.read_energy(now)
     navigation = None
     if self.wants_navigation:
       try:
         value = self.page.destination()
         state = value.get("route_state")
         goal = value.get("destination")
-        navigation = {"destination": place({**goal, "place_name": str(goal.get("place_name", ""))[:200]}) if goal else None, "state": state if state in ROUTE_STATES else "idle"}
+        left = self.page.left() if goal and state == "ready" else {}
+        navigation = {"destination": named(goal) if goal else None, "state": state if state in ROUTE_STATES else "idle", "stops": [named(s) for s in (goal or {}).get("stops") or []],
+                      "route": goal["route"] if goal and goal.get("route") in STYLES else "fast", "remaining_m": left.get("remaining_m"), "remaining_s": left.get("remaining_s")}
       except Exception as exc:  # noqa: BLE001
         log.info("Navigation unavailable (%s)", type(exc).__name__)
     have = {"catalog": digest(self.catalog) if self.catalog else None, "values": digest(self.values) if self.values else None}
-    return {"version": 1, "parked": parked, "editable": bool(parked and self.editable()), "parkings": self.memory.parkings,
+    return {"version": 2, "parked": parked, "editable": bool(parked and self.editable()), "parkings": self.memory.parkings,
             "position": here if self.wants_navigation and onroad else None, "navigation": navigation, "have": have,
             "catalog": self.catalog if have["catalog"] and have["catalog"] != self.known["catalog"] else None,
-            "values": self.values if have["values"] and have["values"] != self.known["values"] else None, "receipts": self.receipts}
+            "values": self.values if have["values"] and have["values"] != self.known["values"] else None, "receipts": self.receipts,
+            "trips": self.trips.first(MAX_TRIPS), "energy": self.energy, "guard": self.guard.status() if self.guard else None, "maintenance": self.maintenance}
 
   def answer(self, reply, sent, started):
     """started: monotonic time just before the question, so that a slow answer only shortens what is left."""
-    exact(reply, ("server_time", "wants", "known", "command", "acknowledged", "parkings"))
-    exact(reply["wants"], ("place", "navigation"))
+    exact(reply, ("server_time", "wants", "known", "command", "acknowledged", "parkings", "trips"))
+    exact(reply["wants"], ("place", "navigation", "trips"))
+    self.trips.allow(reply["wants"]["trips"] is True)
+    self.trips.sent(reply["trips"])
     self.wants_navigation = reply["wants"]["navigation"] is True
     self.known = exact(reply["known"], ("catalog", "values"))
     self.receipts = [r for r in self.receipts if r["id"] not in reply["acknowledged"]]
@@ -212,12 +260,79 @@ class Portal:
         self.page.go(data)
       elif command["kind"] == "stop":
         self.page.stop()
+      elif command["kind"] == "guard":
+        self.page.set(GUARD_KEY, data["level"])
+      elif command["kind"] == "restore":
+        return self.restore(data["values"], deadline)
+      elif command["kind"] == "maintain":
+        return self.maintain(data["action"])
       else:
         return self.set(data, deadline)
       return "applied"
     except Exception as exc:  # noqa: BLE001
       log.warning("Portal command failed (%s)", type(exc).__name__)
       return "failed"
+
+  def refused(self):
+    """Asked at the last moment: somebody may have just got in."""
+    return "not_parked" if not self.parked() else "local_disabled" if not self.editable() else None
+
+  def restore(self, values, deadline):
+    """Many settings at once. The car is looked at before each one."""
+    known, wanted = (self.catalog or {"items": {}})["items"], {}
+    for name, value in values.items():
+      if name in known:
+        try:
+          wanted[name] = setting_value(known[name], value)
+        except (ValueError, TypeError):
+          pass
+    current, done = self.page.values(list(wanted)), 0
+    changes = {n: v for n, v in wanted.items() if current.get(n) != v}
+    reason = None
+    for name, value in changes.items():
+      reason = self.refused() or ("expired" if time.monotonic() >= deadline else None)
+      if reason:
+        break
+      self.page.set(name, value)
+      done += 1
+    self.read_settings(time.monotonic(), force=True)
+    if reason and not done:
+      return reason
+    return "applied" if len(wanted) == len(values) and all((self.values or {}).get(n) == v for n, v in wanted.items()) else "partial"
+
+  def maintain(self, action):
+    reason = self.refused()
+    if reason:
+      return reason
+    if self.maintenance in ("updating", "rebooting"):
+      return "failed"
+    self.maintenance = "updating" if action == "update" else "rebooting"
+    threading.Thread(target=self._maintain, args=(action,), name="formosalink-maintain", daemon=True).start()
+    return "applied"
+
+  def _maintain(self, action, wait=time.sleep):
+    """The same update as the button on the device, and a restart only if it brought something."""
+    try:
+      if action == "update":
+        job, end = self.page.tool("git_pull"), time.monotonic() + UPDATE_SECONDS
+        while (state := self.page.job(job))["status"] not in ("done", "failed"):
+          if time.monotonic() > end:
+            raise TimeoutError
+          wait(2.)
+        if state["status"] == "failed":
+          raise ValueError("update failed")
+        summary = (state.get("result") or {}).get("update_summary") or {}
+        if not summary.get("commit_count"):
+          self.maintenance = "current"
+          return
+      if self.refused():
+        self.maintenance = "idle"  # restarts by itself or by hand later, never with somebody in the car
+        return
+      self.maintenance = "rebooting"
+      self.page.tool("reboot")
+    except Exception as exc:  # noqa: BLE001
+      log.warning("Maintenance failed (%s)", type(exc).__name__)
+      self.maintenance = "failed"
 
   def set(self, data, deadline):
     name = data["name"]
@@ -231,11 +346,8 @@ class Portal:
     if self.page.values([name]).get(name) != data["expected"]:
       self.read_settings(time.monotonic(), force=True)
       return "conflict"
-    # Looked at again at the last moment: somebody may have just got in.
-    if not self.parked():
-      return "not_parked"
-    if not self.editable():
-      return "local_disabled"
+    if reason := self.refused():
+      return reason
     if time.monotonic() >= deadline:
       return "expired"
     self.page.set(name, value)
@@ -253,17 +365,19 @@ def last_position():
     return None
 
 
-def run(directory, stop):
+def run(directory, stop, guard=None):
   import requests
   from openpilot.common.params import Params
   from openpilot.sunnypilot.formosalink.cameras import ParkedOnly
   from openpilot.sunnypilot.formosalink.identity import read
   from openpilot.sunnypilot.formosalink.protocol import sign
   from openpilot.sunnypilot.formosalink.service_policy import self_hosted_origin
+  from openpilot.sunnypilot.formosalink.trips import start as start_trips
   params = Params()
   with requests.Session() as cloud, requests.Session() as local:
     local.trust_env = False
-    portal = Portal(directory, LocalPage(local), lambda: params.get_bool("IsOnroad"), ParkedOnly(), lambda: params.get_bool("FormosaLinkRemoteWeb"), last_position)
+    portal = Portal(directory, LocalPage(local), lambda: params.get_bool("IsOnroad"), ParkedOnly(), lambda: params.get_bool("FormosaLinkRemoteWeb"), last_position, guard)
+    start_trips(portal.trips, stop, last_position, portal.level)
     while not stop.is_set():
       again = False
       try:
@@ -284,7 +398,7 @@ def run(directory, stop):
       stop.wait(.5 if again else DRIVING if params.get_bool("IsOnroad") else PARKED)
 
 
-def start(directory, stop):
-  thread = threading.Thread(target=run, args=(directory, stop), name="formosalink-portal", daemon=True)
+def start(directory, stop, guard=None):
+  thread = threading.Thread(target=run, args=(directory, stop, guard), name="formosalink-portal", daemon=True)
   thread.start()
   return thread
