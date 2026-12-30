@@ -95,3 +95,20 @@ def test_heartbeat_retains_route_identity_and_offroad_keeps_geometry(monkeypatch
   man.carrot_serv.active_carrot = 2
   assert man.carrot_navi_route() == ([], [], 300)
   assert man.navi_points == [(127.1, 37.5), (127.2, 37.6)]
+
+
+def test_the_kept_route_is_sent_again_with_a_new_time(monkeypatch):
+  from openpilot.selfdrive.carrot import carrot_man
+  man = _man()
+  sent = []
+  man.pm.send = lambda name, message: sent.append(bytes(message.to_bytes()))
+  points = [{'latitude': 36., 'longitude': 126.}, {'latitude': 36.1, 'longitude': 126.}]
+  man.send_routes(points, from_navd=True)
+  man._select_navigation_route(None)
+  man.send_routes(points, from_navd=True)                  # navd repeats it every five seconds
+  man._select_navigation_route(None)
+  assert len(sent) == 1 and man.route_source.own is man.route_source.selected[1]
+  man.nav_route_next = 0.
+  man._select_navigation_route(None)
+  first, again = (carrot_man.messaging.log_from_bytes(data) for data in sent)
+  assert again.logMonoTime > first.logMonoTime and again.navRoute.to_dict() == first.navRoute.to_dict() and len(again.navRoute.coordinates) == 2

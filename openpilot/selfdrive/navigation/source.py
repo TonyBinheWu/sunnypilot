@@ -42,6 +42,8 @@ class RouteSource:
       choice = ('own', self.own)
     self.external_was_active = external_active or v2 is not None
     if choice == self.selected:
+      if choice[0] == 'own':
+        self.own = self.selected[1]  # the same points again: the next comparison is one of two references
       return None
     self.selected = choice
     return [{'latitude': lat, 'longitude': lon} for lat, lon in choice[1]]

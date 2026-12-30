@@ -323,3 +323,39 @@ def test_a_damaged_choice_is_the_fastest_way(engine, more):
   engine, values, _ = engine
   choose(values, **more)
   assert engine.plan_from_params() == ('fast', ())
+
+
+def test_a_new_destination_and_a_finished_route_do_not_wait_for_the_next_second(engine, monkeypatch):
+  engine, values, published = engine
+  asked = []
+  monkeypatch.setattr(engine.offline, 'route', lambda *a: asked.append(a) or None)
+  engine.gps_ok = True
+  engine.tick()
+  engine.pending.result(5)
+  engine.tick()
+  assert engine.state == 'no_route' and len(asked) == 1
+  for _ in range(20):                                       # the same wish again is counted by update() alone
+    engine.tick()
+  assert len(asked) == 1 and engine.recompute_countdown == 1
+  engine.recompute_countdown, engine.recompute_backoff = 64, 6
+  monkeypatch.setattr(engine.offline, 'route', lambda *a: asked.append(a) or response())
+  values['NavDestination'] = json.dumps({'latitude': 37.01, 'longitude': 127.01, 'route': 'free'})
+  engine.tick()                                             # not after a minute because of the attempts before
+  engine.pending.result(5)
+  engine.tick()
+  assert engine.state == 'ready' and len(asked) == 2 and asked[1][3] == 'free' and published[-1][1].valid
+  values['NavDestination'] = ''
+  engine.tick()
+  assert engine.route is None and engine.state == 'idle' and not published[-1][1].valid
+
+
+def test_the_router_stays_ready_on_the_way(engine, monkeypatch):
+  engine, _, _ = engine
+  rests = []
+  monkeypatch.setattr(engine.offline, 'rest', lambda: rests.append(1))
+  ready(engine)
+  engine.poll_route()
+  assert not rests
+  engine.clear_route()
+  engine.poll_route()
+  assert rests

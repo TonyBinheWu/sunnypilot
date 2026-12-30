@@ -68,7 +68,7 @@ def main():
         route = route_coordinates(sm['navRoute']) if sm.valid['navRoute'] else np.empty((0, 2))
         tracker = RouteTracker(route) if route_id and 2 <= len(route) <= 4096 and np.isfinite(route).all() else None
         last_matched_fix = None
-        next_render = 0.
+        next_render = next_view = 0.
       gps = position.update(sm)
       tbt_stamp = sm.logMonoTime['navInstructionCarrot']
       tbt_age = (now_ns - tbt_stamp) * 1e-9

@@ -71,7 +71,8 @@ def assisted_ceiling(sm, cruise, map_curve, speed_limit):
     cruise, reason = cap, 'mapCurve'
   if speed_limit and sm.all_checks(['navInstruction']):
     cap = sm['navInstruction'].speedLimit
-    if 0 <= stamp - sm.logMonoTime['navInstruction'] < 2e9 and 0 < cap < cruise:
+    # A limit that arrives between the model and us is newer than the model. Without the margin it would be gone for one frame.
+    if -150e6 <= stamp - sm.logMonoTime['navInstruction'] < 2e9 and 0 < cap < cruise:
       cruise, reason = cap, 'speedLimit'
   return cruise, reason
 

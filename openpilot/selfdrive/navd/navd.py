@@ -25,6 +25,7 @@ AT_STOP = 45.        # m
 SETTLED = 150.       # m along a new route after which another one may be calculated at once again
 COURSE_AGE = 20.     # s the direction of travel says something about the way the car stands
 NAV_ROUTE_MAX_POINTS = 4096
+TICKS = 5            # looks a second for a new destination or a finished route
 
 
 def limit_route_points(points, max_points=NAV_ROUTE_MAX_POINTS):
@@ -82,7 +83,7 @@ class RouteEngine:
     self.pending = None
     self.pending_destination = None
     self.pending_plan = None
-    self.wanted_plan = None    # the plan that was asked for last
+    self.wanted = None         # what the driver asked for last: destination, plan and points between
     self.plan = ('fast', ())   # how the driver wants to go there, and the stops still ahead
     self.resend_at = time.monotonic() + 5.
     self.offline = OfflineRouter()
@@ -126,6 +127,25 @@ class RouteEngine:
       pass
     return 'fast', ()
 
+  def request(self):
+    return self.destination_from_params()[0], self.plan_from_params(), self.params.get('NavDestinationWaypoints') or ''
+
+  def tick(self):
+    """Between two updates: take a finished route and a new wish at once. Positions and pauses are counted by update() alone."""
+    try:
+      finished = self.pending is not None and self.pending.done()
+      if finished:
+        self.poll_route()
+      if self.state == 'external' or not self.gps_ok:
+        return
+      if self.pending is None and self.request() != self.wanted:
+        self.recompute_route()
+      elif not finished:
+        return
+      self.send_instruction()
+    except Exception:
+      cloudlog.exception("navd.failed_to_compute")
+
   def pass_stops(self):
     """A stop we were at is done: another route does not lead back to it."""
     style, stops = self.plan
@@ -142,6 +162,7 @@ class RouteEngine:
           saved['stops'] = saved['stops'][1:]
           self.params.put('NavDestination', json.dumps(saved, ensure_ascii=False))
           self.plan, self.stop_way = (style, stops[1:]), math.inf
+          self.wanted = self.request()  # not a new wish
       except (ValueError, KeyError, TypeError):
         pass
 
@@ -229,17 +250,18 @@ class RouteEngine:
     if not self.offline.available():
       self.tell('no_data')
       return
+    request = self.request()
+    if request != self.wanted:
+      # Another destination, way or stop does not wait for the pause after the last attempts
+      self.wanted = request
+      self.reset_recompute_limits()
     should_recompute = self.should_recompute()
     if new_destination != self.nav_destination:
       if self.nav_destination is not None:
         self.clear_route()
-        self.reset_recompute_limits()
       should_recompute = True
     elif self.route is not None and self.plan_from_params() != self.plan:
-      if self.plan_from_params() != self.wanted_plan:
-        self.wanted_plan = self.plan_from_params()
-        self.reset_recompute_limits()  # another way or stop was chosen, the old route stays until the new one is there
-      should_recompute = True
+      should_recompute = True  # another way or stop was chosen, the old route stays until the new one is there
 
     if self.pending is None and self.recompute_countdown == 0 and should_recompute:
       self.recompute_countdown = 2**self.recompute_backoff
@@ -277,7 +299,8 @@ class RouteEngine:
 
   def poll_route(self):
     if self.pending is None:
-      self.offline.rest()
+      if self.nav_destination is None:  # on the way the next route may be needed at any moment
+        self.offline.rest()
       return
     if not self.pending.done():
       return
@@ -326,6 +349,7 @@ class RouteEngine:
       self.nav_destination, self.step_idx = destination, 0
       if self.pending_waypoints:
         self.params.remove('NavDestinationWaypoints')
+        self.wanted = self.request()
       self.tell('ready')
       self.send_route()
       if self.last_position is not None:
@@ -427,6 +451,7 @@ class RouteEngine:
       self.params_memory.remove('NavDestinationTemporary')
       self.clear_route()
       self.reset_recompute_limits()
+      self.wanted = self.request()  # shown until the next update
       self.tell('arrived')
 
   def send_route(self):
@@ -472,10 +497,13 @@ def main():
   pm = messaging.PubMaster(['navInstruction', 'navRouteNavd'])
   sm = messaging.SubMaster(['managerState', 'carrotMan', 'gpsLocation', 'gpsLocationExternal', 'carState'])
 
-  rk = Ratekeeper(1.0)
+  rk = Ratekeeper(TICKS, print_delay_threshold=None)
   route_engine = RouteEngine(sm, pm)
   while True:
-    route_engine.update()
+    if rk.frame % TICKS == 0:
+      route_engine.update()
+    else:
+      route_engine.tick()
     rk.keep_time()
 
 

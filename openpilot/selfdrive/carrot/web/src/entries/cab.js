@@ -436,7 +436,7 @@ async function refreshRoute(at){
     if(asked&&!destination)return;
     route=keepRoute(route,answer,now(),!!destination);
     map.setRoute(route.coordinates,route.coordinates.length?String(route.id):'');
-  }finally{clearTimeout(timer);routeBusy=false;routeNext=now()+(route.coordinates.length?1000:3000);}
+  }finally{clearTimeout(timer);routeBusy=false;routeNext=now()+(route.coordinates.length?1000:destination?500:3000);}
 }
 async function refreshDestination(){try{const v=await json('/api/navigation/destination');destination=v.destination;routeState=v.route_state||'idle';}catch{}}
 const ROUTE_STATES={ready:'導航中：',no_route:'找不到路線：',no_data:'請先下載導航資料：',external:'其他導航使用中，暫停：'};
@@ -538,10 +538,11 @@ function slow(at){
   if(player){volume=duckedVolume(volume,alert||(voice.speaking?{level:1}:null),.1);if(Math.abs(player.volume-volume)>.005)player.volume=volume;}
   skins.refresh?.();
   if(at-destinationAt>8000){destinationAt=at;void refreshDestination();void vehicles.refresh();}
+  else if(destination&&!route.coordinates.length&&at-stateAt>1000){stateAt=at;void refreshDestination();} // a route is being calculated
 }
 const appUpdate=createAppUpdate(window);
 $('appLater').onclick=$('appOpen').onclick=()=>{appUpdate.later();$('appUpdate').hidden=true;};
-let destinationAt=-Infinity;
+let destinationAt=-Infinity,stateAt=-Infinity;
 const SLOWING=/減速|煞|停|接近|切入|號誌|彎|限速|測速|路口/;
 
 const steady=createSteadyTracks();

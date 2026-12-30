@@ -39,6 +39,8 @@ def test_independent_ceiling_inputs(map_on, limit_on, expected, source):
   assert module.assisted_ceiling(sm, 30., map_on, limit_on) == (30., "cruise")
   sm = inputs()
   assert module.assisted_ceiling(sm, 12., map_on, limit_on) == (12., "cruise")
+  sm.logMonoTime["navInstruction"] = 10_020_000_000  # arrived while the model was on its way to us
+  assert module.assisted_ceiling(sm, 30., map_on, limit_on) == (expected, source)
 
 
 @pytest.mark.parametrize('type_,modifier,name', [('turn', 'right', 'turn right'), ('fork', 'left', 'branch left'),

@@ -257,7 +257,7 @@ async function followRoute(at){
     map?.setRoute(route.coordinates,String(route.id));
     if(!value.instruction){const d=await json('/api/navigation/destination');follow.state=d.route_state;active=d.destination;if(!active)route=keepRoute(route,null,at,false);if(!active&&view==='drive'){if(follow.state==='arrived')status('已抵達目的地');open('pick');void refresh();}}
   }catch{route=keepRoute(route,null,at,!!active);follow.state='offline';}
-  finally{follow.busy=false;follow.next=now()+1000;}
+  finally{follow.busy=false;follow.next=now()+(route.instruction?1000:500);}
 }
 function guide(){
   const step=route.instruction,trip=tripSummary(step,new Date(),metric);

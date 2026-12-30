@@ -34,6 +34,7 @@ from openpilot.system.hardware import TICI
 from openpilot.selfdrive.navd.helpers import Coordinate
 from openpilot.selfdrive.navigation.source import RouteSource, coordinates as route_coordinates
 from openpilot.common.constants import CV
+from openpilot.common.swaglog import cloudlog
 
 from openpilot.selfdrive.carrot.carrot_serv import CarrotServ
 from openpilot.selfdrive.carrot.curve_speed import VisionCurveSpeed, curve_speed
@@ -73,6 +74,7 @@ BROADCAST_INTERVAL = 1.0
 BROADCAST_REMOTE_INTERVAL = 0.2
 BROADCAST_NETWORK_ERROR_RETRY_INTERVAL = 5.0
 BROADCAST_NETWORK_ERROR_LOG_INTERVAL = 30.0
+LOOP_ERROR_LOG_INTERVAL = 30.0
 AUTO_ONROAD_TMUX_DELAY_SECONDS = float(os.environ.get("CARROT_AUTO_ONROAD_TMUX_DELAY_SECONDS", "60"))
 CARROT_CAN_ERROR_TMUX_DELAY_SECONDS = float(os.environ.get("CARROT_CAN_ERROR_TMUX_DELAY_SECONDS", "5"))
 CARROT_EXCEPTION_UPLOAD_RETRY_SECONDS = 60.0
@@ -185,78 +187,50 @@ def haversine(lon1, lat1, lon2, lat2):
     return distance
 
 
-# Get the closest point on a segment between two coordinates
-def closest_point_on_segment(p1, p2, current_position):
-    x1, y1 = p1
-    x2, y2 = p2
-    px, py = current_position
+class RoutePath:
+    """A route with its points once as an array. Finding the car on it takes the same short time however long the route is."""
+    def __init__(self, coordinates):
+        self.coordinates = coordinates
+        self.points = np.array(coordinates, dtype=float).reshape((-1, 2))
+        self.steps = np.diff(self.points, axis=0)
+        self.length2 = (self.steps ** 2).sum(axis=1)
 
-    dx = x2 - x1
-    dy = y2 - y1
-    if dx == 0 and dy == 0:
-        return p1  # p1 and p2 are the same point
-
-    # Parameter t is the projection factor onto the line segment
-    t = ((px - x1) * dx + (py - y1) * dy) / (dx * dx + dy * dy)
-    t = max(0, min(1, t))  # Clamp t to the segment
-
-    closest_x = x1 + t * dx
-    closest_y = y1 + t * dy
-
-    return (closest_x, closest_y)
+    def nearest(self, start_index, position):
+        """(segment, place on it) of the first good match from start_index on, else of the nearest one."""
+        a, step, length2 = self.points[start_index:-1], self.steps[start_index:], self.length2[start_index:]
+        if not len(a):
+            return -1, None
+        t = np.clip(((position - a) * step).sum(axis=1) / np.where(length2 > 0, length2, 1.), 0, 1)
+        place = a + t[:, None] * step
+        lon, lat = np.radians(place).T
+        own_lon, own_lat = np.radians(position)
+        h = np.sin((lat - own_lat) / 2) ** 2 + math.cos(own_lat) * np.cos(lat) * np.sin((lon - own_lon) / 2) ** 2
+        distance = 2 * 6371000 * np.arcsin(np.sqrt(np.clip(h, 0, 1)))
+        # A later part of the route beside this one does not take over while we are on the road
+        best = np.minimum.accumulate(distance)
+        leaving = np.flatnonzero((distance[1:] > best[:-1]) & (best[:-1] < 10))
+        i = int(distance[:leaving[0] + 1].argmin() if len(leaving) else distance.argmin())
+        return start_index + i, (float(place[i, 0]), float(place[i, 1]))
 
 
 # Get path after a certain distance from the current position
-def get_path_after_distance(start_index, coordinates, current_position, distance_m):
-    total_distance = 0
-    path_after_distance = []
-    closest_index = -1
-    closest_point = None
-    min_distance = float('inf')
-
-    start_index = max(0, start_index - 2)
-
-    # 가까운 점만 탐색하도록 수정
-    for i in range(start_index, len(coordinates) - 1):
-        p1 = coordinates[i]
-        p2 = coordinates[i + 1]
-        candidate_point = closest_point_on_segment(p1, p2, current_position)
-        distance = haversine(current_position[0], current_position[1], candidate_point[0], candidate_point[1])
-
-        if distance < min_distance:
-            min_distance = distance
-            closest_point = candidate_point
-            closest_index = i
-        elif distance > min_distance and min_distance < 10:
+def get_path_after_distance(start_index, route, current_position, distance_m):
+    coordinates = route.coordinates
+    index, place = route.nearest(max(0, start_index - 2), current_position)
+    if place is None:
+        return [], index, None
+    path, total_distance = [place], 0
+    for point in coordinates[index + 1:]:
+        segment_distance = haversine(*path[-1], *point)
+        if total_distance + segment_distance >= distance_m:
+            # Also the piece of road we are on can be longer than that
+            ratio = (distance_m - total_distance) / segment_distance
+            lon, lat = path[-1]
+            path.append((lon + ratio * (point[0] - lon), lat + ratio * (point[1] - lat)))
             break
-
-    start_index = closest_index
-    # Start from the closest point and calculate the path after the specified distance
-    if closest_index != -1:
-        path_after_distance.append(closest_point)
-
-        path_after_distance.append(coordinates[closest_index + 1])
-        total_distance = haversine(closest_point[0], closest_point[1], coordinates[closest_index + 1][0],
-                                   coordinates[closest_index + 1][1])
-
-        # Traverse the path forward from the next point
-        for i in range(closest_index + 1, len(coordinates) - 1):
-            coord1 = coordinates[i]
-            coord2 = coordinates[i + 1]
-            segment_distance = haversine(coord1[0], coord1[1], coord2[0], coord2[1])
-
-            if total_distance + segment_distance >= distance_m and segment_distance > 0:
-                remaining_distance = distance_m - total_distance
-                ratio = remaining_distance / segment_distance
-                interpolated_lon = coord1[0] + ratio * (coord2[0] - coord1[0])
-                interpolated_lat = coord1[1] + ratio * (coord2[1] - coord1[1])
-                path_after_distance.append((interpolated_lon, interpolated_lat))
-                break
-
-            total_distance += segment_distance
-            path_after_distance.append(coord2)
-
-    return path_after_distance, start_index, closest_point
+        total_distance += segment_distance
+        path.append(point)
+    return path, index, place
 
 
 def calculate_angle(point1, point2):
@@ -344,6 +318,9 @@ class CarrotMan:
     self.route_source = RouteSource()
     self.nav_route_id = 0
     self.nav_route_next = 0.
+    self.nav_route_message = None
+    self.route_path = None
+    self.loop_error_next = 0.
 
     self.active_carrot_last = False
 
@@ -430,7 +407,12 @@ class CarrotMan:
         remote_addr = self.remote_addr
         remote_ip = remote_addr[0] if remote_addr is not None else ""
         vturn_speed = self.carrot_curve_speed(self.sm)
-        coords, distances, route_speed = self.carrot_navi_route()
+        try:
+          coords, distances, route_speed = self.carrot_navi_route()
+        except Exception:
+          # The guidance, the speed limits and the NAV icon do not depend on the shape of the road ahead
+          self.report_loop_error("carrot_navi_route")
+          coords, distances, route_speed = [], [], 300
         if not self.carrot_serv.route_curve_kph and self.sm.valid['carState']:
           # Without a route, the road the car is on. The file is only there with the map curve speed switched on.
           self.carrot_serv.route_curve_kph = self.road_ahead.cap_kph(self.sm['carState'].vEgo, time.monotonic())
@@ -502,11 +484,18 @@ class CarrotMan:
           rk = Ratekeeper(20, print_delay_threshold=None)
         frame += 1
       except Exception as e:
-        print(f"broadcast_version_info error...: {e}")
-        traceback.print_exc()
-        queue_carrot_exception_tmux_send("broadcast_version_info")
-        time.sleep(1)
+        # Readers take us for dead after two seconds without a message. A pause here would make one bad frame a visible gap.
+        self.report_loop_error("broadcast_version_info", e)
+        rk.keep_time()
 
+  def report_loop_error(self, where, error=None):
+    now = time.monotonic()
+    if now < self.loop_error_next:
+      return
+    self.loop_error_next = now + LOOP_ERROR_LOG_INTERVAL
+    cloudlog.exception(f"carrot_man: {where} failed {error or ''}")
+    traceback.print_exc()
+    queue_carrot_exception_tmux_send(where)
 
   def _select_navigation_route(self, carrot_navi):
     selected = self.route_source.select(self.carrot_serv._external_navigation_connected(), carrot_navi)
@@ -521,7 +510,10 @@ class CarrotMan:
     elif time.monotonic() >= getattr(self, 'nav_route_next', 0.):
       self.nav_route_next = time.monotonic() + 2.
       # Late-starting/restarted model, maps and UI clients receive the current route.
-      self.send_routes([{'latitude': lat, 'longitude': lon} for lat, lon in self.route_source.selected[1]], selected=True)
+      # The message is kept: building thousands of points again would hold up the loop every two seconds.
+      self.nav_route_message.clear_write_flag()
+      self.nav_route_message.logMonoTime = time.monotonic_ns()
+      self.pm.send('navRoute', self.nav_route_message)
 
   def carrot_navi_route(self):
 
@@ -543,7 +535,9 @@ class CarrotMan:
 
     distance_interval = 10.0
     out_speed = 300
-    path, self.navi_points_start_index, start_point = get_path_after_distance(self.navi_points_start_index, self.navi_points, current_position, 300)
+    if self.route_path is None or self.route_path.coordinates is not self.navi_points:
+      self.route_path = RoutePath(self.navi_points)
+    path, self.navi_points_start_index, start_point = get_path_after_distance(self.navi_points_start_index, self.route_path, current_position, 300)
     relative_coords = []
     if path:
         #relative_coords = gps_to_relative_xy(path, current_position, heading_deg)
@@ -611,7 +605,7 @@ class CarrotMan:
 
             #distance_advance = self.sm['carState'].vEgo * 3.0  # Advance distance by 3.0 seconds
             #out_speed = interp(distance_advance, distances, out_speeds)
-            out_speed = out_speeds[0]
+            out_speed = float(out_speeds[0])  # capnp takes no numpy number
             #print(f"out_speeds= {[round(s, 1) for s in out_speeds]}")
     else:
         resampled_points = []
@@ -1318,6 +1312,7 @@ class CarrotMan:
     msg = messaging.new_message('navRoute', valid=True)
     msg.navRoute.coordinates = coords
     msg.navRoute.carrotRouteId = self.nav_route_id
+    self.nav_route_message = msg
     self.pm.send('navRoute', msg)
 
   def carrot_route(self):
