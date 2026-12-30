@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {WorldPose,buildWorld,createOsmWorld,decodeTile,outdoorColors,outerLanes,roadHalfWidth,roadShift,roadStrip,tilePosition,worldPalette} from '../src/features/drive/contents/vision/hud/osm_world.js';
+import {WorldPose,buildWorld,createOsmWorld,surePose,decodeTile,outdoorColors,outerLanes,roadHalfWidth,roadShift,roadStrip,tilePosition,worldPalette} from '../src/features/drive/contents/vision/hud/osm_world.js';
 
 const HOME=[25.0375,121.5637],near=(a,b,e=.05)=>assert.ok(Math.abs(a-b)<=e,`${a} is not ${b}`);
 const palette=worldPalette({path:'#465b72',lane:'#ffffff',...outdoorColors(false)},false);
@@ -129,4 +129,16 @@ test('one lost answer is asked again at once, and a place the device estimates i
   const silent=createOsmWorld(target);fail=true;calls=0;clock=0;
   for(;clock<20000;clock+=100){silent.update(clock,{palette});await new Promise(r=>setImmediate(r));}
   assert.ok(calls<=8,'and without the device it is asked seldom');silent.dispose();
+});
+
+test('the parked place is only for the map, the view of the road waits for a sure one',async()=>{
+  let pose={lat:25,lon:121,heading:1,speed:0,yawRate:0,age:0,estimated:true,remembered:true},clock=0;
+  const target={performance:{now:()=>clock},fetch:async url=>url.endsWith('/scene')?{ok:true,json:async()=>({pose})}:{ok:false}};
+  const palette={sky:'#000000',verge:'#101010',edge:'#202020',road:'#303030'},map=createOsmWorld(target,{rough:true}),view=createOsmWorld(target);
+  const look=async()=>{for(const w of [map,view]){w.update(clock,{palette});await new Promise(r=>setImmediate(r));}clock+=50;for(const w of [map,view])w.update(clock,{palette});clock+=2000;};
+  await look();assert.equal(map.rough,'remembered');assert.equal(view.rough,'');assert.equal(view.coasting,false);assert.equal(map.coasting,true);
+  pose={lat:25,lon:121,heading:0,speed:0,yawRate:0,age:0,estimated:false,direction:false};await look();assert.equal(map.rough,'direction');
+  pose={lat:25,lon:121,heading:0,speed:0,yawRate:0,age:0,estimated:false};await look();assert.equal(map.rough,'');
+  assert.equal(surePose(pose),pose);assert.equal(surePose({...pose,direction:false}),null);assert.equal(surePose(null),null);
+  map.dispose();view.dispose();
 });

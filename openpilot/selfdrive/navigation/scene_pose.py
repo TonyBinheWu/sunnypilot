@@ -58,8 +58,8 @@ class Heading:
     lat, lon, since = self.place
     way = speed * (now - since)
     self.place = (lat + math.cos(self.value) * way / DEGREE, lon + math.sin(self.value) * way / (DEGREE * math.cos(math.radians(lat))), now)
-    self.moved += way
-    self.blind += way
+    self.moved += abs(way)  # backwards as well
+    self.blind += abs(way)
     self.at = now
     return self.place[:2]
 

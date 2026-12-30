@@ -45,7 +45,7 @@ export function createMapHome(doc,target,{coast=null,rendererFactory=options=>ne
   const canvas=doc.createElement('canvas');canvas.className='cab-map';canvas.setAttribute('aria-label','地圖');
   const tags=doc.createElement('div');tags.className='cab-street-names';tags.setAttribute('aria-hidden','true');
   let renderer=null,failed=false;
-  const world=createOsmWorld(target,{radius:620,rebuild:140,haze:[430,640],names:true,coast,colors:mapColors,storey:1.9});
+  const world=createOsmWorld(target,{radius:620,rebuild:140,haze:[430,640],names:true,coast,rough:true,colors:mapColors,storey:1.9});
   const camera=new T.PerspectiveCamera(38,1,2,1400),traffic=new T.Group();traffic.scale.y=-1;world.scene.add(traffic);
   const geometries=new Map(),nodes=new Map(),pool=[],fader=createFader();
   const material=color=>new T.MeshBasicMaterial({color,vertexColors:true,side:T.DoubleSide});
@@ -157,6 +157,7 @@ export function createMapHome(doc,target,{coast=null,rendererFactory=options=>ne
       return ready;
     },
     get coasting(){return world.coasting;},
+    get rough(){return world.rough;},
     snapshot:()=>({...world.snapshot(),vehicles:nodes.size-1,route:lines[0].visible,names:[...tags.children].filter(t=>!t.hidden).map(t=>t.textContent)}),
     dispose(){
       fader.dispose();world.dispose();renderer?.dispose();renderer=null;failed=true;

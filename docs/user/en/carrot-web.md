@@ -340,7 +340,7 @@ Download the offline map from **Offline maps** on the web home page. It uses the
 
 ## Cockpit home
 
-`/cockpit`, which the Formosa cockpit app opens, is a full-screen map with a bar of buttons: **Map, Drive, Live, Music, Trips, Settings**. The map shows the streets around the car, the active route, the vehicles the car sees and, in green, the one it follows. It needs the installed offline map or a connection, and a GPS position. Without GPS, as in a tunnel, it continues with the speed and the steering angle for up to 15 minutes and says so.
+`/cockpit`, which the Formosa cockpit app opens, is a full-screen map with a bar of buttons: **Map, Drive, Live, Music, Trips, Settings**. The map shows the streets around the car, the active route, the vehicles the car sees and, in green, the one it follows. It needs the installed offline map or a connection, and a GPS position. Until the first one of a drive it shows where the car was parked and says **Last parked place**; routes and speed limits still wait for GPS. Cars that send their own GPS position are used as well. The parked place stays on the device. Without GPS, as in a tunnel, it continues with the speed and the steering angle for up to 15 minutes and says so.
 
 From app version 0.9.0, **Settings** opens Android screens inside the app, on phones, tablets, Android boxes and Android Auto alike. They cover the cockpit view, the offline map with **SCC-V** and **SCC-M**, the driving models and every device setting with its description, range and default. Each change is read back from the device. Updating, restarting and resetting the device work only while parked in P. Earlier app versions and browsers keep the panel described below. Setting profiles, backups and logs stay in Carrot Web.
 

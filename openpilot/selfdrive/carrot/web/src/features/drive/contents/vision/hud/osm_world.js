@@ -225,6 +225,9 @@ export function roadShift(lines,north,east,heading,lanes=null){
 }
 
 /** Moves with the car between fixes and eases onto each new one. Metres north and east of the first fix. */
+/** The place where the car was parked, or one without a direction, is good enough for a map but not for the view of the road. */
+export const surePose=pose=>pose?.remembered===true||pose?.direction===false?null:pose;
+
 export class WorldPose{
   constructor(){this.clear();}
   clear(){this.origin=this.fix=this.view=this.lost=null;this.at=0;this.estimated=false;}
@@ -277,10 +280,11 @@ export function worldPalette(palette,night){
     wall:rgb(mix(palette.verge,night?'#8fa3b8':'#e8e4da',night ? .22 : .5)),roof:rgb(mix(palette.verge,night?'#a9bccd':'#ffffff',night ? .3 : .6))};
 }
 
-/** coast(): our own speed and turn rate, keeps the map going without a position. colors(night): own palette for buildWorld. */
-export function createOsmWorld(target,{radius:reachOf=WORLD_RADIUS,rebuild=REBUILD,haze=[45,205],names=false,coast=null,colors:paint=null,storey=3.1}={}){
+/** coast(): our own speed and turn rate, keeps the map going without a position. colors(night): own palette for buildWorld.
+    rough: also show the place where the car was parked, see `place`. */
+export function createOsmWorld(target,{radius:reachOf=WORLD_RADIUS,rebuild=REBUILD,haze=[45,205],names=false,coast=null,rough=false,colors:paint=null,storey=3.1}={}){
   const pose=new WorldPose(),tiles=new Map(),scene=new T.Scene(),world=new T.Group(),map=new T.Group();
-  let next=0,misses=0,busy=false,built=null,buildKey='',shift=0,shiftAt=0,reveal=0,revealAt=0,closed=false,generation=0;
+  let told='',next=0,misses=0,busy=false,built=null,buildKey='',shift=0,shiftAt=0,reveal=0,revealAt=0,closed=false,generation=0;
   pose.keep=!!coast;
   scene.background=new T.Color();scene.fog=new T.Fog(0,33,108);
   scene.add(new T.HemisphereLight('#ffffff','#8d8f94',1.9));
@@ -302,7 +306,8 @@ export function createOsmWorld(target,{radius:reachOf=WORLD_RADIUS,rebuild=REBUI
       if(!response.ok)throw Error();
       const value=(await response.json()).pose,received=target.performance?.now?.()??Date.now();
       if(tag!==generation||closed)return;
-      pose.accept(value,received);misses=0;
+      pose.accept(rough?value:surePose(value),received);misses=0;
+      told=value?.remembered===true?'remembered':value?.direction===false?'direction':'';
       next=received+(value?400:1500);
     }catch{next=now+(++misses<4?700:5000);} // one lost answer must not hide the map
     finally{busy=false;}
@@ -361,6 +366,8 @@ export function createOsmWorld(target,{radius:reachOf=WORLD_RADIUS,rebuild=REBUI
     local(lat,lon){return built&&[(lat-built.lat)*DEGREE,(lon-built.lon)*DEGREE*Math.cos(built.lat*RAD)];},
     /** Our place on it. */
     get here(){const v=pose.view;if(!v||!built)return null;const [n,e]=pose.local(built.lat,built.lon);return [v.north-n,v.east-e,v.heading];},
+    /** What is not sure about the place: 'remembered', where the car was parked, 'direction', or ''. */
+    get rough(){return rough&&pose.view?told:'';},
     get coasting(){return (pose.lost!==null||pose.estimated)&&!!pose.view;},
     update(now,{model=null,palette,night=false,low=false}){
       void poll(now);

@@ -11,8 +11,9 @@ from aiohttp.test_utils import TestClient, TestServer
 import pytest
 
 from openpilot.selfdrive.carrot.server.features import scene_map
-from openpilot.selfdrive.carrot.server.features.scene_map import Heading, SceneTiles, near, snapshot
+from openpilot.selfdrive.carrot.server.features.scene_map import SceneTiles, near, snapshot
 from openpilot.selfdrive.navigation import scene_pose
+from openpilot.selfdrive.navigation.scene_pose import Heading
 
 HOME = (25.0375, 121.5637)
 TILE = (13724, 7014)
@@ -135,10 +136,10 @@ def test_sample_uses_the_car_speed_and_rejects_a_wide_fix():
     logMonoTime = {'gpsLocation': 5}
 
   sm = Messages(gpsLocation=gps, carState=SimpleNamespace(vEgo=10.), livePose=SimpleNamespace(angularVelocityDevice=SimpleNamespace(z=.1)))
-  sample = scene_map.sample(sm, Heading(), lambda _: 'gpsLocation', lambda _: 90.)
+  sample = scene_pose.sample(sm, Heading(), lambda _: 'gpsLocation', lambda _: 90.)
   assert sample['speed'] == 10. and sample['heading'] == pytest.approx(math.pi / 2, abs=1e-4) and sample['yawRate'] == .1
   gps.horizontalAccuracy = 40.
-  assert scene_map.sample(sm, Heading(), lambda _: 'gpsLocation', lambda _: 90.) is None
+  assert scene_pose.sample(sm, Heading(), lambda _: 'gpsLocation', lambda _: 90.) is None
 
 
 def test_the_position_stays_while_creeping_and_without_reception(monkeypatch):
@@ -161,7 +162,7 @@ def test_the_position_stays_while_creeping_and_without_reception(monkeypatch):
       if source[0]:
         gps.latitude += speed * .1 / scene_pose.DEGREE
         sm.logMonoTime['gpsLocation'] = int(clock[0] * 1e9)
-      row = scene_map.sample(sm, heading, lambda _: source[0], lambda _: course[0])
+      row = scene_pose.sample(sm, heading, lambda _: source[0], lambda _: course[0])
       assert row is not None
     return row
 
@@ -176,4 +177,4 @@ def test_the_position_stays_while_creeping_and_without_reception(monkeypatch):
   drive(60, 0.)  # a red light there
   heading.blind = scene_pose.BLIND + 1  # not for ever
   clock[0] += .1
-  assert scene_map.sample(sm, heading, lambda _: None, lambda _: None) is None
+  assert scene_pose.sample(sm, heading, lambda _: None, lambda _: None) is None

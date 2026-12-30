@@ -10,6 +10,7 @@ from pathlib import Path
 import numpy as np
 
 from openpilot.selfdrive.navigation import road_ahead, scene_pose
+from openpilot.selfdrive.navigation.last_place import PlaceKeeper
 from openpilot.selfdrive.navigation.scene_world import Surroundings
 
 SHM = Path('/dev/shm')
@@ -75,7 +76,7 @@ def main():
     path.unlink(missing_ok=True)
   sm = messaging.SubMaster(list(scene_pose.SERVICES))
   heading, gatherer = scene_pose.Heading(), Gatherer(Surroundings(Path(CARROT_DATA_DIR) / 'maps'))
-  params, next_check = Params(), 0.0
+  params, next_check, keeper = Params(), 0.0, PlaceKeeper()
   while True:
     started = time.monotonic()
     if started >= next_check:
@@ -88,6 +89,8 @@ def main():
         text = json.dumps(pose).encode()
         write(POSE, lambda f, text=text: f.write(text))
         gatherer.update(pose, started)
+      if sm.valid['carState'] and sm.alive['carState']:
+        keeper.update(started, pose, float(sm['carState'].vEgo), str(sm['carState'].gearShifter) == 'park')
     except Exception:  # the scene also works without a map
       cloudlog.exception('sceneworldd')
     time.sleep(max(0.01, PERIOD - (time.monotonic() - started)))

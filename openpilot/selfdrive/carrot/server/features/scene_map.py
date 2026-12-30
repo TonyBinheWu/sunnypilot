@@ -18,7 +18,8 @@ import time
 import aiohttp
 from aiohttp import web
 
-from openpilot.selfdrive.navigation.scene_pose import SERVICES, Heading, sample, snapshot
+from openpilot.selfdrive.navigation.last_place import MapPose, snapshot
+from openpilot.selfdrive.navigation.scene_pose import SERVICES
 from openpilot.selfdrive.navigation.scene_world import ZOOM, installed, kept
 from ..config import CARROT_DATA_DIR
 
@@ -53,15 +54,15 @@ class PoseReader:
       sm = messaging.SubMaster(list(SERVICES))
     except Exception:
       return  # not on a device
-    heading = Heading()
+    place = MapPose()
     while True:
       if time.monotonic() - self.wanted > DEMAND:
-        self.pose, heading = None, Heading()
+        self.pose = None
         time.sleep(.5)
         continue
       sm.update(0)
       try:
-        pose = sample(sm, heading, latest_gps_source, gps_course)
+        pose = place.sample(sm, latest_gps_source, gps_course)
       except Exception:
         pose = None
       with self.lock:

@@ -27,6 +27,8 @@ C3X 連線中斷|C3X disconnected|C3X 连接中断|C3X 연결 끊김
 隧道中|In a tunnel|隧道中|터널
 GPS 訊號中斷|No GPS signal|GPS 信号中断|GPS 신호 없음
 等待 GPS 定位|Waiting for GPS|等待 GPS 定位|GPS 대기 중
+上次停車位置|Last parked place|上次停车位置|마지막 주차 위치
+起步後校正方向|Direction after moving off|起步后校正方向|출발 후 방향 보정
 等待車機連線|Waiting for the device|等待车机连接|장치 연결 대기 중
 返回|Back|返回|뒤로
 廣角|Wide|广角|광각

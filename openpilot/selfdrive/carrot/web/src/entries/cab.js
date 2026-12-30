@@ -38,7 +38,7 @@ import {isMetric,speedIn,tyre,tyreUnit} from '../features/cab/units.js';
 import {createDrivers} from '../features/cab/drivers.js';
 import {createTrips} from '../features/cab/trips.js';
 import {arRoute} from '../features/cab/ar_route.js';
-import {WorldPose} from '../features/drive/contents/vision/hud/osm_world.js';
+import {WorldPose,surePose} from '../features/drive/contents/vision/hud/osm_world.js';
 import {TURN_ICONS} from '../features/cab/turn_icons.js';
 import {icon as drawIcon} from '../features/navigator/format.js';
 import {createVoice} from '../features/cab/voice.js';
@@ -88,10 +88,11 @@ const live=createLiveCamera(document,window,$('cameraLive'),state=>{
   if(state==='live'){cameraFrames.stop();$('cameraEnable').hidden=true;if(bareWhenLive){bareWhenLive=false;bare(true);}}else cameraFrames.start('road');
 },()=>intentFeed.rainbow()||prefs.get('path')==='rainbow'&&state.get('carControl')?.latActive===true,nextTurn,routeOnRoad);
 // ---- where the car is on its route, while the live picture shows the way
+const ROUGH={remembered:'上次停車位置',direction:'起步後校正方向'};
 const routePose=new WorldPose();let poseNext=0,poseBusy=false;
 async function readPose(at){
   if(poseBusy||at<poseNext)return;poseBusy=true;poseNext=at+400;
-  try{routePose.accept((await json('/api/navigation/scene')).pose,now());}catch{routePose.accept(null,now());}finally{poseBusy=false;}
+  try{routePose.accept(surePose((await json('/api/navigation/scene')).pose),now());}catch{routePose.accept(null,now());}finally{poseBusy=false;}
 }
 /** The route in metres from the car for the arrows on the road, close to a turn. */
 function routeOnRoad(){
@@ -525,7 +526,7 @@ function slow(at){
     $('message').dataset.level=String(text.level);
   }
   if(prefs.get('voice')==='on')voice.update(step,{speed:car?.vEgo,lang:words.lang,metric:km,route:route.id,quiet:(alert?.level||0)>=2});
-  $('link').dataset.state=status.state;write($('linkText'),light?.tunnel?'隧道中':map.coasting?'GPS 訊號中斷':status.text);
+  $('link').dataset.state=status.state;write($('linkText'),light?.tunnel?'隧道中':ROUGH[map.rough]?ROUGH[map.rough]:map.coasting?'GPS 訊號中斷':status.text);
   if(autoLive(at,{on:prefs.get('autolive')==='on',started:state.get('deviceState')?.started,home:panel==='map'||panel===prefs.get('start')&&panel==='scene'})){open('camera');bareWhenLive=true;}
   trips.block(Number.isFinite(car?.vEgo)&&car.vEgo>.3);
   // P, D and tunnels have their animations in the 3D view
