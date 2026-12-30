@@ -33,11 +33,7 @@
 
 若要直接在車機網頁或座艙 APK 觀看，請參閱[前鏡頭即時 3D 佔用圖層](FRONT_OCCUPANCY.zh-TW.md)。這個圖層由觀看裝置運算。下方的工作站流程提供較高解析度的離線分析。
 
-IIS 後端可直接讀取部署套件隨附的台灣空間索引。自行更新時，下載區域 PBF，在安裝了 Python `osmium` 的工作站執行下列命令，把完成的索引放進後端私有資料目錄的 `scene-osm.sqlite3`。道路查詢在自己的伺服器完成。[台灣 OSM 下載來源](https://download.geofabrik.de/asia/taiwan.html)
-
-```powershell
-python -m formosalink.server.scene_osm taiwan.osm.pbf scene-osm.sqlite3
-```
+道路查詢在自架伺服器完成，台灣空間索引由管理者在伺服器端更新。[台灣 OSM 下載來源](https://download.geofabrik.de/asia/taiwan.html)
 
 獨立的工作站工具以戶外公制深度模型估計可見表面，再以光達標記訓練小型佔用分類網路。輸入需為已去畸變的前鏡頭影像，與該影像相符的內參 JSON 含 `width`、`height`、`fx`、`fy`、`cx`、`cy` 及 `rectified: true`。建議在工作站的獨立 Python 環境安裝 NumPy、Pillow、PyTorch 與 Transformers 4.x。原始研究權重與授權見 [Depth Anything V2 戶外 Small](https://huggingface.co/depth-anything/Depth-Anything-V2-Metric-Outdoor-Small-hf)。
 

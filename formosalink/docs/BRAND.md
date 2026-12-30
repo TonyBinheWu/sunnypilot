@@ -1,6 +1,6 @@
 # FormosaPilot / FormosaLink brand asset
 
-Logo: `formosalink/web/assets/formosapilot-logo.png`, original RGBA PNG, 1254 × 1254. Generated with the built-in image generation tool, then copied unchanged into the repository. The original generated alpha is preserved. Taiwan's mountain ridge, a winding road and warm sunrise form an abstract F mark. Login, navigation and home-screen manifest share the same asset. Interface languages: 繁體中文、English、日本語.
+Logo: `openpilot/sunnypilot/formosalink/assets/formosapilot-logo.png`, original RGBA PNG, 1254 × 1254. Generated with the built-in image generation tool, then copied unchanged into the repository. The original generated alpha is preserved. Taiwan's mountain ridge, a winding road and warm sunrise form an abstract F mark. Login, navigation and home-screen manifest share the same asset. Interface languages: 繁體中文、English、日本語.
 
 Final generation prompt:
 

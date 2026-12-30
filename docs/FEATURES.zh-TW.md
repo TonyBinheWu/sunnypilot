@@ -207,7 +207,7 @@ Carrot Web 與 FORMOSA 座艙可在駕駛視覺開啟「3D 環境佔用（研究
 
 C3X 在「裝置 → FormosaLink」、C4 在「設定 → FormosaLink」掃描 QR 配對。完整網頁需在車機另開「遠端 Carrot 網頁」權限，且保持停車熄火與網路連線；開始行車或停用授權會中斷通道。LIVE 沿用所有者短效觀看租約，目標 8 fps、最大 640×360，不含音訊。
 
-車機與 IIS 後端都須更新。操作、限制、IIS 更新指令及實機待驗項目見 [FormosaLink 整合說明](../formosalink/docs/CARROT_REMOTE.md)。原生 Carrot WebRTC 仍受 NAT／ICE 限制，雲端鏡頭監看請使用 FormosaLink LIVE。
+車機與伺服器都須更新。操作、限制及實機待驗項目見 [FormosaLink 整合說明](../formosalink/docs/CARROT_REMOTE.md)。原生 Carrot WebRTC 仍受 NAT／ICE 限制，雲端鏡頭監看請使用 FormosaLink LIVE。
 
 ## 專案簡介
 

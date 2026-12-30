@@ -1,4 +1,4 @@
--r requirements.txt
+cryptography>=44,<48
 httpx>=0.28,<0.29
 pytest>=8,<10
 pytest-asyncio>=0.24,<2

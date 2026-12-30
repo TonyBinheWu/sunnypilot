@@ -28,14 +28,6 @@
 
 車機需更新本次 `carrot-wip` 才會自動切至設定頁；較舊版本仍可開啟原生網頁，再手動選「設定」。網站 `0.8.5` 同時辨識車機回報的 `carrot-wip` 與 `origin/carrot-wip`，並修正本機指南經雲端讀取時省略登入憑證的問題。原生設定列的繁中標題與短說明修正需更新車機；不改變參數值或生效時機。
 
-**已使用 setup-server.ps1 安裝的 IIS 主機：**服務從網站外的 `C:\ProgramData\FormosaLink-code` 載入私有副本。只更新 `App_Data/server-package` 並不會更新正在使用的 bridge。在 IIS 主機以系統管理員 PowerShell 執行以下指令，同步這一個檔案即可；工具先備份並核對雜湊，不重啟服務、不更動帳號、配對或設定。使用自訂資料目錄時需附上原本的 `-DataDirectory`。
-
-```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File "\\192.168.20.145\htdocs\FormosaPilot\App_Data\update-web-bridge.ps1"
-```
-
-完成後重新載入遠端 Carrot 分頁。此同來源憑證只用於 FormosaLink 所有者驗證；閘道不會把 FormosaLink cookie 傳給車機，外部指南請求仍沿用原本的憑證政策。
-
 每個分頁固定綁定一台裝置。兩台裝置同時開啟時，HTTP、WebSocket、靜態資源與瀏覽器偏好各自路由；沒有共用的「目前裝置」cookie。FormosaLink cookie 不會轉送給車機；Carrot 自己的 Bearer 授權可沿通道傳遞。
 
 通訊路徑為手機 HTTPS/WSS → IIS → FormosaLink relay → 車機主動建立的已簽署 WSS → 固定 `127.0.0.1:7000`。不需公開車機 7000 埠。伺服器每次請求及串流傳送都重查登入與裝置所有權，裝置則檢查本機授權與停車狀態。撤銷授權、登出、解除配對或開始行車會關閉通道；已送達原生工具的操作仍依該工具的執行結果處理。
@@ -48,11 +40,9 @@ HTTP 上傳的整個請求內容上限為 8 MiB。下載支援串流與 Range，
 
 既有串流為連續 WebSocket MJPEG，目標 8 fps、最大 640×360、保留長寬比，不含音訊；沒有宣稱固定延遲或 30 fps。每路使用持續、單執行緒、低優先序的 FFmpeg，讀取既有 VisionIPC，不修改相機共享影格。Carrot 車內鏡頭使用其 `VISION_STREAM_DRIVER`，並兼容沒有 `uv_offset` 的 NV12 影格。
 
-觀看需要登入所有者，短效租約最長 15 秒。關閉／背景化網頁或停止觀看後，租約到期便停止編碼；無人觀看時不持續上傳。最新影格與解碼確認限制排隊，資料過期會清除畫面。伺服器不自動保存影像；手動錄影只保存在目前瀏覽器。完整機制見 [LIVE_STREAMING.md](LIVE_STREAMING.md)。
+觀看需要登入所有者，短效租約最長 15 秒。關閉／背景化網頁或停止觀看後，租約到期便停止編碼；無人觀看時不持續上傳。最新影格與解碼確認限制排隊，資料過期會清除畫面。伺服器不自動保存影像；手動錄影只保存在目前瀏覽器。
 
-## IIS 更新
-
-### 按鈕重載或一直等待影像
+## 按鈕重載或一直等待影像
 
 - 若診斷顯示「連接雲端影像通道 (TypeError)」且雲端確認影格數為 0，請更新至修正 WebSocket 連線生命週期的版本並重啟車機。`websocket-client` 連線不提供直接的 `with` 介面，新版使用 `contextlib.closing` 確保正常啟用與關閉連線。既有 IIS 後端與 `0.8.2` 網頁可沿用。
 
@@ -66,15 +56,7 @@ HTTP 上傳的整個請求內容上限為 8 MiB。下載支援串流與 Range，
 - 原生 openpilot WebRTC 訂閱既有 `livestream*EncodeData` 的 H.264 封包；本分支的原生 Carrot 網頁影像通道只提供道路鏡頭。FormosaLink 雙鏡頭目前仍使用 VisionIPC 加 MJPEG，以支援前廣角與車內鏡頭及既有 HTTPS/WSS 中繼。相機短暫無影格時會保留連線等待最多一秒，不再因單次 50 毫秒逾時就重建連線。測試已加入實際 Linux FFmpeg 的首幀與持續編碼，仍不等於實機驗收。
 - 若仍無影像，需檢查車機 `formosalink` 與 `camerad` 程序的實際錯誤。背景鏡頭初始化失敗會重試，串流錯誤以鏡頭名稱及錯誤類別記錄，每路最多每 30 秒一則，不記錄身分金鑰或影像內容。單靠等待提示無法判斷鏡頭、編碼器及網路哪一段失敗。
 
-部署工具只更新 manifest 管理的程式與網站檔案；執行階段帳號、OAuth、配對與資料庫位於站台外。新版私有 Python 套件也包含遠端網頁所需的 bridge 資源。
-
-在 **192.168.20.145 IIS 主機**以系統管理員 PowerShell 執行：
-
-```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File "\\192.168.20.145\htdocs\FormosaPilot\App_Data\setup-server.ps1" -InstallPython
-```
-
-更新程式沿用既有設定，不需要重新提供 GitHub Secret。完成後 `/api/v1/health` 必須同時出現 `carrot-web-v1` 與 `live-camera-stream-v1`。只更新 IIS 靜態檔案不會重啟已載入舊 Python 程式的後端。IIS 仍需 ARR、URL Rewrite、WebSocket 與既有有效 HTTPS 憑證。
+網站與伺服器不在此儲存庫，由管理者另行更新。
 
 ## 驗證範圍
 

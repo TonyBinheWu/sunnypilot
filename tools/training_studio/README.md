@@ -53,11 +53,7 @@ python -m tools.training_studio.engine fetch-model --root build/training-studio
 
 ## 車機／網頁與正式服務部署
 
-`integrate` 對另一個 checkout 套用狹窄 hooks，保留現有 Carrot、診斷、相機與導航功能。預設只列出預計變更，`--write` 才寫入，原檔先備份到目前專案的 `build/training-studio-integration/`。
-
-```powershell
-python -m tools.training_studio.integrate --checkout C:/path/to/sunnypilot-carrot-wip --write
-```
+接收服務與網站不在此儲存庫，由管理者另行更新。車機端功能已在 `carrot-wip`。
 
 車機需要取得更新後的分支程式並重啟，才有訓練授權按鈕及背景上傳器。監看、停車設定、支援日誌或 GitHub 登入都不會自動開啟訓練資料授權。
 
@@ -72,20 +68,6 @@ python -m tools.training_studio.collector register-key --root build/training-stu
 ```
 
 IIS 只能存放公開前端及受 `App_Data` 隱藏規則保護的程式安裝包。私有資料目錄、SQLite、訓練原始資料及 `training-workers.json` 都必須在網站外。
-
-`deploy_collection` 會先核對正式站的現有來源與 Carrot HEAD 是否一致，再複製本功能需要的檔案；不會發布舊分支的整套前端來覆蓋新功能。
-
-```powershell
-python -m tools.training_studio.deploy_collection --checkout C:/path/to/sunnypilot-carrot-wip --website \\192.168.20.145\htdocs\FormosaPilot --worker-registration build/training-studio-worker-registration.json --write
-```
-
-**SMB 檔案部署不等於後端已更新。** 既有 IIS 後端使用 `C:\ProgramData\FormosaLink-code` 私有副本，需要在 IIS 主機的系統管理員 PowerShell 執行一次已備妥的腳本：
-
-```powershell
-& '\\192.168.20.145\htdocs\FormosaPilot\App_Data\enable-training.ps1'
-```
-
-若原服務使用其他資料目錄，傳入 `-DataDirectory`。腳本合併訓練工作站 public key，再使用既有 setup-server 更新私有程式副本與服務，不替使用者同意上傳，不替車輛選擇模型。
 
 256 KiB 原始分塊經 base64 與簽章包裝後仍低於既有 IIS 512 KiB 請求上限。預設每裝置容量 20 GiB，可用 `FORMOSA_TRAINING_DEVICE_QUOTA_GIB` 調整；剩餘磁碟不足 2 GiB 加新檔大小時停止接受新檔，不默默刪除資料。撤回阻止後續上傳，不宣稱能從已訓練權重回溯移除資料。
 
@@ -230,9 +212,8 @@ python -m openpilot.sunnypilot.formosalink.training_models restore-catalog
 ## 驗證
 
 ```powershell
-python -m pytest formosalink/tests/test_training_api.py formosalink/tests/test_training_contributions.py tools/training_studio/tests -q
+python -m pytest tools/training_studio/tests -q
 node --check tools/training_studio/web/studio.js
-node --check formosalink/web/training-data.js
 ```
 
 另外已用真正的固定 N16 完成 action／trajectory PyTorch↔ONNX FP16 比對、兩個 synthetic epochs、非零權重更新及完整 ONNX 匯出。這是實作測試，不是 Alpamayo 真實行車蒸餾結果；測試產物放在 `build/training-studio-tests/`，不會混入正式版本登錄。

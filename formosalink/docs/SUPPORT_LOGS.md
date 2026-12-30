@@ -46,10 +46,7 @@ GitHub 身分。一般 GitHub 用戶只可查看、授權或刪除自己裝置�
 
 ## 部署與驗證
 
-更新車機 `carrot-wip` 並重啟。IIS 檔案用既有
-`tools/deploy/publish_formosalink_iis.ps1` 發布，然後在 **IIS 主機本機**以系統管理員
-PowerShell 執行網站的 `App_Data/setup-server.ps1`，沿用原有帳號、OAuth 與配對。
-必須同時更新 Python 後端及網站；只更新靜態頁會遇到 API 404。
+更新車機 `carrot-wip` 並重啟。網站與伺服器不在此儲存庫，由管理者另行更新。
 健康端點的 `support-logs-v1` 表示新後端功能已載入。
 
 裝置以既有 Ed25519 身分簽署每個 32 KiB 區塊，檢查配對、來源、同意、到期、nonce、
