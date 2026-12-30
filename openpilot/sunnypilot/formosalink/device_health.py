@@ -56,6 +56,28 @@ def collect_health(sm,brand):
   return result
 
 
+def drive_status(sm, offroad):
+  """What the owner sees from afar. Anything stale is None, never 'parked' or 'off'."""
+  result = {"drive_state": None, "assist_state": None, "device_input_v": None}
+  if fresh(sm, "peripheralState"):
+    volts = sm["peripheralState"].voltage / 1000
+    result["device_input_v"] = number(volts, 5, 36)
+  if not fresh(sm, "deviceState"):
+    return result
+  if not sm["deviceState"].started:
+    if offroad:
+      result.update(drive_state="parked", assist_state="off")
+    return result
+  if fresh(sm, "carState", 2):
+    result["drive_state"] = "stopped" if sm["carState"].standstill or abs(sm["carState"].vEgo) < .3 else "driving"
+  if fresh(sm, "selfdriveState", 2) and fresh(sm, "carControl", 2):
+    # Steering alone can stay on while cruise is off, so the two are told apart.
+    steering, speed = bool(sm["carControl"].latActive), bool(sm["carControl"].longActive)
+    engaged = bool(sm["selfdriveState"].enabled)
+    result["assist_state"] = "full" if engaged and steering and speed else "steering" if steering else "cruise" if engaged and speed else "off"
+  return result
+
+
 def add_driving_status(health, source, now, *, path=None, alive=None):
   """Project only fresh, typed counters. Never send model paths, identifiers or raw messages."""
   if not health.get("health_valid") or source not in ("internal", "usbGpu", "jetlink"):

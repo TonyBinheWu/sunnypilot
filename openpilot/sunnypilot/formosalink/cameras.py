@@ -113,6 +113,23 @@ class NativeCamera:
     return data, time.time()-(camera_clock()-captured), {"speed_kph":None, "engaged":None}
 
 
+class ParkedOnly:
+  """Remote viewing exists only while the car is parked with the ignition off. Unknown means no."""
+  def __init__(self):
+    from openpilot.cereal import messaging
+    from openpilot.common.params import Params
+    self.params = Params()
+    self.sm = messaging.SubMaster(["deviceState", "pandaStates"])
+
+  def __call__(self):
+    from openpilot.sunnypilot.formosalink.telemetry import source_valid
+    self.sm.update(0)
+    return bool(self.params.get_bool("FormosaLinkEnabled") and self.params.get_bool("IsOffroad")
+                and source_valid(self.sm, "deviceState", 2) and source_valid(self.sm, "pandaStates", 2)
+                and not self.sm["deviceState"].started
+                and not any(p.ignitionLine or p.ignitionCan for p in self.sm["pandaStates"]))
+
+
 def stream_camera(identity, private, camera, stop):
   import websocket
   from openpilot.sunnypilot.formosalink.stream_encoder import StreamEncoder
@@ -162,8 +179,9 @@ def stream_camera(identity, private, camera, stop):
       source.close()
 
 
-def run(directory, stop):
+def run(directory, stop, parked=None):
   import requests
+  parked = parked or ParkedOnly()
   workers, current_id = {}, None
 
   def retire(camera):
@@ -184,8 +202,15 @@ def run(directory, stop):
         demand = response.json()
         if set(demand) != {"cameras", "seconds"} or not isinstance(demand["cameras"],list):
           raise ValueError("invalid camera request")
+        stage = 'requested' if demand['cameras'] else 'idle'
+        if demand["cameras"] and not parked():
+          # The server refuses too, but the device in the car has the last word.
+          demand = {"cameras": [], "seconds": 0}
+          for camera in list(workers):
+            retire(camera)
+          stage = 'not_parked'
         save_lease(demand["cameras"], demand["seconds"])
-        camera_status('watch', 'requested' if demand['cameras'] else 'idle')
+        camera_status('watch', stage)
         if current_id != identity["device_id"]:
           for camera in list(workers):
             retire(camera)
