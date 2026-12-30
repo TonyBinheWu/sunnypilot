@@ -75,9 +75,12 @@ SCC-V 與 SCC-M 只在車機內建的小模型駕駛時作用，外接 GPU 的�
 | APP | 適合 | 下載 |
 |---|---|---|
 | **Formosa 座艙 0.9.3** | 當作車上螢幕，或在手機、平板上看車況、導航與改設定 | **[下載 APK](https://github.com/TonyBinheWu/sunnypilot/releases/download/carrot-cockpit-tw-v0.9.3/CarrotCockpit-TW-0.9.3.apk)** · [SHA-256](https://github.com/TonyBinheWu/sunnypilot/releases/download/carrot-cockpit-tw-v0.9.3/SHA256SUMS.txt) · [發行頁](https://github.com/TonyBinheWu/sunnypilot/releases/tag/carrot-cockpit-tw-v0.9.3) |
+| **FormosaLink 1.0.0** | 不在車上時，用手機看車況、停車監看與改設定 | **[下載 APK](https://github.com/TonyBinheWu/sunnypilot/releases/download/formosalink-tw-v1.0.0/FormosaLink-1.0.0.apk)** · [SHA-256](https://github.com/TonyBinheWu/sunnypilot/releases/download/formosalink-tw-v1.0.0/SHA256SUMS.txt) · [發行頁](https://github.com/TonyBinheWu/sunnypilot/releases/tag/formosalink-tw-v1.0.0) |
 | **CarrotAssist 繁中 0.2.20** | 需要用中文語音操作 | **[下載 APK](https://github.com/TonyBinheWu/sunnypilot/releases/download/carrot-assist-tw-v0.2.20/CarrotAssist-TW-0.2.20.apk)** · [SHA-256](https://github.com/TonyBinheWu/sunnypilot/releases/download/carrot-assist-tw-v0.2.20/SHA256SUMS.txt) · [發行頁](https://github.com/TonyBinheWu/sunnypilot/releases/tag/carrot-assist-tw-v0.2.20) |
 
-兩個 APP 都需要 Android 8.0 以上，可以同時安裝。舊版座艙直接覆蓋安裝，設定會保留。之後有新版時，座艙會在停車時詢問是否更新。
+三個 APP 都需要 Android 8.0 以上，可以同時安裝。舊版座艙直接覆蓋安裝，設定會保留。之後有新版時，座艙會在停車時詢問是否更新。
+
+FormosaLink 用 GitHub 帳號登入，並在車機顯示的 QR Code 完成綁定。停車監看須停車熄火並安裝 comma power；新版本需自行下載安裝。目前尚未在實體手機上驗證。
 
 **先更新車機，再安裝 APP。** 原生設定需要新版車機程式；沒有更新車機時，部分項目會提示先更新。
 
