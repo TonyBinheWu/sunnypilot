@@ -1,16 +1,26 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="me.shind0.carrotweb.tw.cockpit" android:versionCode="27" android:versionName="0.9.1">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="me.shind0.carrotweb.tw.cockpit" android:versionCode="28" android:versionName="0.9.2">
   <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="36" />
   <uses-permission android:name="android.permission.INTERNET" />
   <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
   <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
   <uses-permission android:name="androidx.car.app.NAVIGATION_TEMPLATES" />
   <uses-permission android:name="androidx.car.app.ACCESS_SURFACE" />
-  <queries><package android:name="com.nhn.android.nmap" /></queries>
+  <queries>
+    <package android:name="com.nhn.android.nmap" />
+    <intent><action android:name="android.speech.action.RECOGNIZE_SPEECH" /></intent>
+    <intent><action android:name="android.intent.action.TTS_SERVICE" /></intent>
+    <intent><action android:name="android.media.browse.MediaBrowserService" /></intent>
+  </queries>
   <application android:label="Formosa 座艙" android:theme="@style/CockpitTheme" android:icon="@mipmap/formosa_cockpit" android:roundIcon="@mipmap/formosa_cockpit" android:allowBackup="false" android:usesCleartextTraffic="true" android:supportsRtl="true">
     <provider android:name="me.shind0.carrotweb.UpdateProvider" android:authorities="me.shind0.carrotweb.tw.cockpit.updates" android:exported="false" android:grantUriPermissions="true" />
     <activity android:name="me.shind0.carrotweb.MainActivity" android:exported="true" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|uiMode|keyboard|keyboardHidden|navigation|touchscreen|layoutDirection|colorMode" android:windowSoftInputMode="adjustResize">
       <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
     </activity>
+    <!-- Shows and controls the music of other apps. Off until the user allows it in the settings of Android. It takes no notifications. -->
+    <service android:name="me.shind0.carrotweb.MusicAccess" android:exported="true" android:label="座艙音樂資訊" android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+      <intent-filter><action android:name="android.service.notification.NotificationListenerService" /></intent-filter>
+      <meta-data android:name="android.service.notification.disabled_filter_types" android:value="conversations|alerting|ongoing|silent" />
+    </service>
     <!-- Android Auto. Devices without it, such as Android boxes, never start these. -->
     <meta-data android:name="com.google.android.gms.car.application" android:resource="@xml/automotive_app_desc" />
     <meta-data android:name="androidx.car.app.minCarApiLevel" android:value="5" />

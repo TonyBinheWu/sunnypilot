@@ -42,7 +42,7 @@
 </div>
 <section id="sheet" aria-label="功能面板" hidden><header><h2 id="sheetTitle"></h2><button type="button" id="sheetClose" aria-label="關閉">關閉</button></header>
 <div id="searchPanel" hidden></div>
-<div id="musicPanel" hidden></div>
+<div id="musicPanel" hidden><section id="nowPlaying" aria-label="播放中的音樂" hidden></section><div id="localMusic"></div></div>
 <div id="vehiclesPanel" hidden></div>
 <div id="tripsPanel" hidden><div class="cab-segments" id="tripTabs" role="tablist" aria-label="行程"><button type="button" role="tab" data-trip="week">本週</button><button type="button" role="tab" data-trip="clips">片段</button><button type="button" role="tab" data-trip="replay">行程回放</button><button type="button" role="tab" data-trip="parked">停車位置</button></div>
 <div data-trip-page="week"></div><div data-trip-page="clips" hidden></div><div data-trip-page="replay" hidden></div><div data-trip-page="parked" hidden></div></div>
@@ -77,7 +77,8 @@
 <div class="cab-row"><span>實況行駛路徑<small>控制轉向時，顏色沿著路面往前流動</small></span><div class="cab-segments" id="pathColor" role="group" aria-label="實況行駛路徑"><button type="button" data-value="rainbow">彩虹</button><button type="button" data-value="plain">青綠</button></div></div>
 <div class="cab-row"><span>實況路面箭頭<small>快到轉彎時畫在車道上，只是顯示</small></span><div class="cab-segments" id="arrows" role="group" aria-label="實況路面箭頭"><button type="button" data-value="on">開</button><button type="button" data-value="off">關</button></div></div>
 <div class="cab-row"><span>實況角落的小地圖<small>點一下小地圖回到全畫面地圖</small></span><div class="cab-segments" id="cornerMap" role="group" aria-label="實況角落的小地圖"><button type="button" data-value="on">開</button><button type="button" data-value="off">關</button></div></div>
-<div class="cab-row"><span>實況也顯示卡片</span><div class="cab-segments" id="liveCards" role="group" aria-label="實況也顯示卡片"><button type="button" data-value="on">開</button><button type="button" data-value="off">關</button></div></div>
+<div class="cab-row"><span>實況小工具<small>溫度、連線、道路名稱等，選了就會出現在實況畫面</small></span><div class="cab-segments" id="liveChoice" role="group" aria-label="實況小工具"></div></div>
+<div class="cab-row"><span>排列實況小工具<small>停妥後可以拖曳，點一下換大小</small></span><button type="button" id="editLive">排列</button></div>
 <div class="cab-row"><span>實況畫質<small id="streamNote">原始直接使用行車錄影的影像，最清楚也最省車機；停頓時請選標準</small></span><div class="cab-segments" id="streamQuality" role="group" aria-label="實況畫質"><button type="button" data-value="360">順暢</button><button type="button" data-value="standard">標準</button><button type="button" data-value="720">高畫質</button><button type="button" data-value="source">原始</button></div></div>
 <div class="cab-row"><span>可同時觀看實況<small id="viewersNote">每多一台，車機負擔會增加</small></span><div class="cab-segments" id="viewers" role="group" aria-label="可同時觀看實況"><button type="button" data-value="1">1 台</button><button type="button" data-value="2">2 台</button><button type="button" data-value="3">3 台</button></div></div>
 <div class="cab-row"><span>語言</span><div class="cab-segments" id="language" role="group" aria-label="語言"><button type="button" data-value="auto">跟手機</button><button type="button" data-value="zh-tw">繁體中文</button><button type="button" data-value="en">English</button><button type="button" data-value="zh">简体中文</button><button type="button" data-value="ko">한국어</button></div></div>

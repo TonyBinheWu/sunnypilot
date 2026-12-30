@@ -3,7 +3,7 @@ import {kilometres,tyre,tyreUnit} from './units.js';
 const two=n=>String(n).padStart(2,'0');
 export const weekTotal=days=>(days||[]).reduce((s,d)=>({driven:s.driven+d.driven,assisted:s.assisted+d.assisted,minutes:s.minutes+d.minutes,trips:s.trips+d.trips}),{driven:0,assisted:0,minutes:0,trips:0});
 /** {title, value, unit, note, bar, cells, warn} or null. data: {info, car, trip, metric, tyreUnit, now} */
-export function cardView(id,{info,car,trip,metric=true,tyreUnit:unit='psi',now=new Date()}){
+export function cardView(id,{info,car,trip,metric=true,tyreUnit:unit='psi',now=new Date(),device=null,gpu=null,link=null,road='',music=null}){
   const far=(km,digits=1)=>({value:kilometres(km,metric).toFixed(digits),unit:metric?'公里':'英里'});
   if(id==='trip')return trip&&{title:'抵達 '+trip.arrival,value:trip.time,note:trip.distance};
   if(id==='level')return Number.isFinite(info?.level)?{title:info.powertrain==='electric'?'電量':'油量',value:String(Math.round(info.level)),unit:'%',bar:info.level/100,note:info.level_at_start?'發動時':'',warn:info.level<12}:null;
@@ -14,10 +14,15 @@ export function cardView(id,{info,car,trip,metric=true,tyreUnit:unit='psi',now=n
   if(id==='battery')return Number.isFinite(info?.voltage)?{title:'小電瓶',value:info.voltage.toFixed(1),unit:'V',warn:info.voltage<11.9}:null;
   if(id==='distance'){const d=info?.distance?.last;return d?.driven?{title:info.distance.driving?'本次行程':'上次行程',...far(d.driven),note:'輔助 '+Math.round(100*Math.min(1,d.assisted/d.driven))+'%'}:null;}
   if(id==='week'){const w=weekTotal(info?.distance?.week);return w.driven?{title:'本週',...far(w.driven,w.driven<100?1:0),note:'輔助 '+Math.round(100*Math.min(1,w.assisted/w.driven))+'%'}:null;}
+  if(id==='devtemp'){const t=Math.max(-Infinity,...(device?.cpuTempC||[]).filter(n=>Number.isFinite(n)&&n>0&&n<150));return Number.isFinite(t)?{title:'車機溫度',value:String(Math.round(t)),unit:'°C',warn:t>=88}:null;}
+  if(id==='gputemp')return Number.isFinite(gpu?.temp)?{title:'顯卡溫度',value:String(Math.round(gpu.temp)),unit:'°C',warn:gpu.temp>=85}:null;
+  if(id==='link')return link&&{title:'車機連線',value:{good:'良好',weak:'不穩',lost:'中斷',wait:'連線中'}[link],warn:link==='weak'||link==='lost'};
+  if(id==='music')return music?.access&&music.title?{title:music.artist?.slice(0,20)||'音樂',value:music.title.length>14?music.title.slice(0,13)+'…':music.title}:null;
+  if(id==='road')return road?{title:'所在道路',value:road.slice(0,16)}:null;
   if(id==='clock')return {title:'時間',value:two(now.getHours())+':'+two(now.getMinutes())};
   return null;
 }
-export const CARD_NAMES=Object.freeze({trip:'抵達時間',level:'電量／油量',tyres:'胎壓',battery:'小電瓶',distance:'本次行程',week:'本週',clock:'時間'});
+export const CARD_NAMES=Object.freeze({trip:'抵達時間',level:'電量／油量',tyres:'胎壓',battery:'小電瓶',distance:'本次行程',week:'本週',clock:'時間',road:'道路名稱',link:'連線狀況',devtemp:'車機溫度',gputemp:'顯卡溫度',music:'播放中的音樂'});
 
 /** Draws the cards and lets them be moved while editing. room(): {bounds, taken, corner, mode} */
 export function createCards(doc,target,{host,prefs,room,tr,placing}){
@@ -66,7 +71,7 @@ export function createCards(doc,target,{host,prefs,room,tr,placing}){
     /** extra: whatever else moves the free places, e.g. the panel */
     render(data,visible,extra='',only=null){
       host.hidden=!visible;if(!visible||drag)return;
-      const views=prefs.get('cards').filter(id=>!only||only.includes(id)).map(id=>[id,cardView(id,data)||(editing?{title:CARD_NAMES[id],value:'—',note:'這台車沒有資料'}:null)]).filter(([,v])=>v);
+      const views=(only||prefs.get('cards')).map(id=>[id,cardView(id,data)||(editing?{title:CARD_NAMES[id],value:'—',note:'目前沒有資料'}:null)]).filter(([,v])=>v);
       const {bounds,taken}=room(),signature=JSON.stringify([views,prefs.get('sizes'),prefs.get('places'),editing,extra,bounds,taken.map(r=>[r.x,r.y,r.w,r.h].map(Math.round)),tr('時間')]);
       if(signature===shown)return;shown=signature;
       const wanted=new Set(views.map(([id])=>id));

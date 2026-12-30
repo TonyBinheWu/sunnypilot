@@ -5,7 +5,8 @@ import {createCabPreferences,dockOf,PRESETS} from '../src/features/cab/preferenc
 import {nearestFree,placeCards,placeOf} from '../src/features/cab/placing.js';
 import {cardView,CARD_NAMES} from '../src/features/cab/cards.js';
 import {isMetric,speedIn,tyre} from '../src/features/cab/units.js';
-import {createVoice,sentence,stage} from '../src/features/cab/voice.js';
+import {appListens,appSpeaks,createAppLink,createVoice,listenLink,sentence,stage} from '../src/features/cab/voice.js';
+import {appTellsMusic,clock,musicLink,placeNow,readMusic} from '../src/features/cab/now_playing.js';
 import {createSignalKeys,sideView} from '../src/features/cab/signals.js';
 import {createDrivers} from '../src/features/cab/drivers.js';
 import {mapsLink,parkedText,weekView} from '../src/features/cab/trips.js';
@@ -77,6 +78,32 @@ test('each part of a turn is spoken once, early enough at speed, and never over 
   assert.equal(spoken.length,3);
   voice.update({...step,distance:290,text:'市民大道'},{speed:14,lang:'zh-tw',metric:true,route:1});assert.equal(spoken.length,4);
   const none=createVoice({});assert.equal(none.available,false);assert.equal(none.speak('x','en'),false);assert.doesNotThrow(()=>none.stop());
+});
+
+test('inside the Android app the app speaks and listens',()=>{
+  let now=0;const agent='x CarrotCockpit/1 CarrotCockpitVoice/1',target={navigator:{userAgent:agent},location:{href:''},performance:{now:()=>now}},voice=createVoice(target);
+  assert.ok(appSpeaks(agent)&&!appListens(agent)&&!appSpeaks('Chrome')&&appListens(agent+' CarrotCockpitListen/1'));
+  assert.equal(voice.available,true);assert.equal(voice.speaking,false);
+  assert.equal(voice.speak('300 公尺後左轉','zh-tw'),true);
+  const said=new URL(target.location.href);assert.equal(said.protocol+said.host+said.pathname,'carrotassist:app/say');
+  assert.equal(said.searchParams.get('text'),'300 公尺後左轉');assert.equal(said.searchParams.get('lang'),'zh-TW');
+  assert.equal(voice.speaking,true);voice.stop();assert.equal(new URL(target.location.href).searchParams.get('text'),'');assert.equal(voice.speaking,false);
+  target.location.href='';voice.stop();assert.equal(target.location.href,''); // nothing to silence, nothing asked
+  assert.equal(new URL(listenLink('zh-tw')).searchParams.get('lang'),'zh-TW');
+});
+
+test('music of other apps: only complete values, the place runs on while it plays',()=>{
+  assert.ok(appTellsMusic('x CarrotCockpitMusic/1')&&!appTellsMusic('Chrome'));
+  for(const bad of [null,{},[],'x',{access:'yes'}])assert.equal(readMusic(bad),null);
+  const m=readMusic({access:true,here:true,title:'A'.repeat(500),artist:7,playing:true,length:200000,at:10000,seek:true,picture:'javascript:1'},1000);
+  assert.equal(m.title.length,160);assert.equal(m.artist,'');assert.equal(m.picture,'');assert.equal(m.next,false);
+  assert.equal(placeNow(m,6000),15000);assert.equal(placeNow(m,9e9),200000);assert.equal(placeNow({...m,playing:false},6000),10000);
+  assert.equal(readMusic({access:true,picture:'data:image/jpeg;base64,AAA='}).picture,'data:image/jpeg;base64,AAA=');
+  assert.equal(clock(61000),'1:01');assert.equal(musicLink('seek',61000.4),'carrotassist://app/music?do=seek&to=61000');
+});
+test('questions to the app do not cancel each other',async()=>{
+  const sent=[],ask=createAppLink({location:{set href(v){sent.push(v);}}},5);ask('a');ask('b');ask('c');
+  assert.deepEqual(sent,['a']);await new Promise(r=>setTimeout(r,60));assert.deepEqual(sent,['a','b','c']);ask('d');assert.equal(sent.at(-1),'d');
 });
 
 test('beside us: only fresh data, both lamps are the hazard lights',()=>{

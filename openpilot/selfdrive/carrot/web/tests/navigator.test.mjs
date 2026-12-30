@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {ICONS,KINDS,ROUTE_NAMES,far,minutes,nameOf,onlyPlace,routeNote,samePlace} from '../src/features/navigator/format.js';
+import {ICONS,KINDS,ROUTE_NAMES,far,minutes,nameOf,onlyPlace,routeNote,samePlace,spokenPlace} from '../src/features/navigator/format.js';
 import {createPlanMap} from '../src/features/navigator/plan_map.js';
 import {TURN_ICONS} from '../src/features/cab/turn_icons.js';
 import {TURN_WORDS} from '../src/features/cab/route.js';
@@ -56,4 +56,12 @@ test('the keyboard works on a page without the favourites form',()=>{
   const doc={getElementById:id=>ids[id]||null,createElement:()=>node(),body:{classList:{contains:()=>true}},defaultView:{innerWidth:1280,addEventListener(){},Event:class{},MutationObserver:class{observe(){}}}};
   const keys=installNavKeyboard(doc,{host:node('host'),changed:on=>shown.push(on)});
   keys.open();assert.deepEqual(shown,[true]);assert.equal(keys.back(),true);assert.deepEqual(shown,[true,false]);assert.equal(keys.back(),false);
+});
+
+test('spoken words become a place, a kind or a search',()=>{
+  for(const t of ['回家','導航回家','帶我回家。','家','home'])assert.deepEqual(spokenPlace(t),{spot:'home'},t);
+  for(const t of ['去公司','上班','work'])assert.deepEqual(spokenPlace(t),{spot:'work'},t);
+  assert.deepEqual(spokenPlace('附近的充電站'),{kind:'charge'});assert.deepEqual(spokenPlace('找最近的加油站'),{kind:'fuel'});
+  assert.deepEqual(spokenPlace('幫我導航到台北101。'),{query:'台北101'});assert.deepEqual(spokenPlace('我要去家樂福'),{query:'家樂福'});
+  assert.deepEqual(spokenPlace('到'),{query:'到'});assert.deepEqual(spokenPlace(null),{query:''});
 });

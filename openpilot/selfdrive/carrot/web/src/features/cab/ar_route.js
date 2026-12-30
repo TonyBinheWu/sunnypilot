@@ -1,5 +1,6 @@
 // The route as it lies on the road in front of the car, for the arrows on the live picture. Display only.
-const LENGTH=170,STEP=2;                     // m
+const LENGTH=170,STEP=2,HERE=8;              // m
+const UNSURE=.7;                             // rad
 const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a)),clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 
 /** The place on the route, only on a part that runs our way. points: [north, east] in metres. */
@@ -15,9 +16,11 @@ export function onRoute(points,{north,east,heading}){
 }
 /**
  * {x: [ahead], y: [to the right], turn} in metres from the car, or null. to: metres to the next turn.
+ * turning: the steering wheel says that the car turns. Only then the angle between the car and the road is real; at low speed and after
+ * parking the direction of the car is known within 10 or 20 degrees only, and would turn the whole route aside.
  * GPS does not know our lane, so the route begins under the car and only its shape and direction are taken from the map.
  */
-export function arRoute(points,view,to=null){
+export function arRoute(points,view,to=null,turning=true){
   if(!view||!Array.isArray(points)||points.length<2)return null;
   const at=onRoute(points,view);if(!at)return null;
   const a=points[at.i-1],b=points[at.i],line=[[a[0]+(b[0]-a[0])*at.t,a[1]+(b[1]-a[1])*at.t]];
@@ -29,8 +32,14 @@ export function arRoute(points,view,to=null){
     length+=way;
   }
   if(line.length<3)return null;
+  // The direction of the road right here, not of the corner ahead
+  let back=[a[0],a[1]],gone=Math.hypot(line[0][0]-a[0],line[0][1]-a[1]);
+  for(let i=at.i-1;i>0&&gone<HERE;i--){const p=points[i-1];gone+=Math.hypot(back[0]-p[0],back[1]-p[1]);back=[p[0],p[1]];}
+  const mark=gone>1?line[Math.min(line.length-1,1)]:line[Math.min(line.length-1,3)],from=gone>1?(gone>HERE?[line[0][0]+(back[0]-line[0][0])*HERE/gone,line[0][1]+(back[1]-line[0][1])*HERE/gone]:back):line[0];
+  const road=Math.atan2(mark[1]-from[1],mark[0]-from[0]),off=wrap(view.heading-road);
+  if(!turning&&Math.abs(off)>UNSURE)return null; // neither the road nor the direction can be trusted
   // A few degrees between the car and the road are the compass, not a turn
-  const mark=line[Math.min(line.length-1,5)],road=Math.atan2(mark[1]-line[0][1],mark[0]-line[0][0]),off=wrap(view.heading-road),real=Math.sign(off)*Math.max(0,Math.abs(off)-.07);
+  const real=turning?Math.sign(off)*Math.max(0,Math.abs(off)-.07):0;
   const c=Math.cos(road+real),s=Math.sin(road+real),x=[],y=[],along=[0];
   for(let i=0;i<line.length;i++){
     const n=line[i][0]-line[0][0],e=line[i][1]-line[0][1];x.push(n*c+e*s);y.push(e*c-n*s);

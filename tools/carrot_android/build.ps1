@@ -71,6 +71,10 @@ Assert-Exit 'Car gesture checks'
 Assert-Exit 'Compile setting checks'
 & $javaExe -cp $testClasses SettingRulesTest
 Assert-Exit 'Setting checks'
+& $javacExe -encoding UTF-8 -cp $platformJar -d $testClasses (Join-Path $sourceRoot 'src/me/shind0/carrotweb/NavVoice.java') (Join-Path $sourceRoot 'src/me/shind0/carrotweb/NowPlaying.java') (Join-Path $sourceRoot 'src/me/shind0/carrotweb/MusicAccess.java') (Join-Path $sourceRoot 'tests/NavVoiceTest.java')
+Assert-Exit 'Compile navigation voice checks'
+& $javaExe -cp "$testClasses;$platformJar" NavVoiceTest
+Assert-Exit 'Navigation voice checks'
 
 $aapt = Join-Path $bin 'aapt2.exe'
 $resources = Join-Path $buildRoot 'resources.zip'

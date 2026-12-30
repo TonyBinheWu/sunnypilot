@@ -45,6 +45,34 @@ GPS 訊號中斷|No GPS signal|GPS 信号中断|GPS 신호 없음
 轉向控制中|Steering active|转向控制中|조향 제어 중
 車速控制中|Speed active|车速控制中|속도 제어 중
 左側有車|Vehicle on the left|左侧有车|왼쪽에 차량
+車機溫度|Device temperature|车机温度|장치 온도
+顯卡溫度|Graphics card|显卡温度|그래픽카드 온도
+車機連線|Connection|车机连接|연결
+連線狀況|Connection|连接状况|연결 상태
+良好|Good|良好|양호
+不穩|Unstable|不稳|불안정
+中斷|Lost|中断|끊김
+所在道路|Road|所在道路|현재 도로
+道路名稱|Road name|道路名称|도로 이름
+目前沒有資料|No data now|目前没有数据|현재 데이터 없음
+實況小工具|Widgets on the live picture|实况小工具|실시간 화면 위젯
+溫度、連線、道路名稱等，選了就會出現在實況畫面|Temperatures, connection, road name and more on the live picture|温度、连接、道路名称等，选了就会出现在实况画面|온도, 연결, 도로 이름 등을 실시간 화면에 표시
+排列實況小工具|Arrange the live widgets|排列实况小工具|실시간 위젯 배치
+停妥後可以拖曳，點一下換大小|Drag them while parked, tap for another size|停妥后可以拖动，点一下换大小|정차 중에 끌어 옮기고 눌러서 크기 변경
+排列|Arrange|排列|배치
+用說的搜尋地點|Say where to go|语音搜索地点|말로 장소 찾기
+沒有聽清楚，請再說一次|Not understood, please say it again|没有听清楚，请再说一次|잘 못 들었습니다. 다시 말해 주세요
+這台裝置沒有這個語言的語音，請到系統設定安裝|This device has no voice for the language, install one in the system settings|这台设备没有该语言的语音，请到系统设置安装|이 기기에 해당 언어의 음성이 없습니다. 시스템 설정에서 설치하세요
+這台裝置沒有語音辨識服務|This device has no speech recognition|这台设备没有语音识别服务|이 기기에 음성 인식 서비스가 없습니다
+還沒有設定住家|Home is not set yet|还没有设置住家|집이 아직 설정되지 않았습니다
+還沒有設定公司|Work is not set yet|还没有设置公司|회사가 아직 설정되지 않았습니다
+播放中的音樂|Music playing|正在播放的音乐|재생 중인 음악
+正在讀取播放資訊…|Reading what is playing…|正在读取播放信息…|재생 정보를 읽는 중…
+目前沒有音樂在播放。先在音樂 APP 播放，這裡就會顯示。|Nothing is playing. Start it in your music app and it appears here.|目前没有音乐在播放。先在音乐 APP 播放，这里就会显示。|재생 중인 음악이 없습니다. 음악 앱에서 재생하면 여기에 표시됩니다.
+要顯示 Spotify、YouTube Music、KKBOX 等 APP 正在播的歌，請允許座艙的「通知存取權」。Android 規定要有它才能讀取播放資訊，座艙不會讀取通知內容。如果開關不能按，請到 APP 資訊右上角選「允許受限制的設定」。|To show what Spotify, YouTube Music and others play, allow notification access for the cockpit. Android requires it for this; the cockpit does not read notifications. If the switch cannot be pressed, choose "Allow restricted settings" at the top right of the app info.|要显示 Spotify、YouTube Music 等 APP 正在播的歌，请允许座舱的「通知使用权」。Android 规定要有它才能读取播放信息，座舱不会读取通知内容。如果开关不能按，请到应用信息右上角选「允许受限制的设置」。|Spotify, YouTube Music 등의 재생 정보를 표시하려면 콕핏의 알림 접근을 허용하세요. Android 규정상 필요하며 콕핏은 알림 내용을 읽지 않습니다. 스위치를 누를 수 없으면 앱 정보 오른쪽 위에서 "제한된 설정 허용"을 선택하세요.
+請先在手機的座艙 APP 音樂頁允許讀取播放資訊。|First allow it on the music page of the cockpit app on the phone.|请先在手机的座舱 APP 音乐页允许读取播放信息。|먼저 휴대폰 콕핏 앱의 음악 화면에서 허용하세요.
+播放進度|Position in the track|播放进度|재생 위치
+前往允許|Allow|前往允许|허용하러 가기
 左側有空位|Room on the left|左侧有空位|왼쪽에 공간 있음
 右側有空位|Room on the right|右侧有空位|오른쪽에 공간 있음
 確認後打左方向燈|Check, then signal left|确认后打左转向灯|확인 후 왼쪽 깜빡이

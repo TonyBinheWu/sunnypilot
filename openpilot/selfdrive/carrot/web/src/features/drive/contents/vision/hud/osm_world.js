@@ -40,7 +40,7 @@ function area(ring){
 }
 /** One tile, in world tile units. Street names only on request, addresses and points of interest never. */
 export function decodeTile(bytes,tileX,tileY,{names=false}={}){
-  const tile=new VectorTile(new Pbf(bytes)),roads=[],areas=[],buildings=[],labels=[];
+  const tile=new VectorTile(new Pbf(bytes)),roads=[],areas=[],buildings=[],labels=[],streets=[];
   const each=(name,use)=>{
     const layer=tile.layers[name];
     for(let i=0;i<(layer?.length||0);i++){
@@ -80,11 +80,25 @@ export function decodeTile(bytes,tileX,tileY,{names=false}={}){
   });
   if(names)each('street_labels',(p,read)=>{
     const rank=ROADS[p.kind]?.[3]||0;
-    if(typeof p.name!=='string'||!p.name||rank<4)return;
-    for(const line of read())if(line.length>=4){const m=(line.length>>2)*2;labels.push({name:p.name.slice(0,40),x:line[m],y:line[m+1],rank});}
+    if(typeof p.name!=='string'||!p.name)return;
+    for(const line of read())if(line.length>=4){
+      const m=(line.length>>2)*2,name=p.name.slice(0,40);streets.push({name,line});
+      if(rank>=4)labels.push({name,x:line[m],y:line[m+1],rank});
+    }
   });
   roads.sort((a,b)=>a.order-b.order);
-  return {roads,areas,buildings,labels};
+  return {roads,areas,buildings,labels,streets};
+}
+
+/** The named street that runs our way right here. streets: [{name, points: [north, east] metres}], here: [north, east, heading]. */
+export function streetHere(streets,here,reach=14){
+  let best='',least=reach;
+  if(here)for(const {name,points} of streets||[])for(let i=1;i<points.length;i++){
+    const [n,e]=points[i-1],dn=points[i][0]-n,de=points[i][1]-e,size=dn*dn+de*de;if(size<1)continue;
+    const t=clamp(((here[0]-n)*dn+(here[1]-e)*de)/size,0,1),gap=Math.hypot(n+dn*t-here[0],e+de*t-here[1]);
+    if(gap<least&&Math.abs(Math.sin(Math.atan2(de,dn)-here[2]))<.5){best=name;least=gap;}
+  }
+  return best;
 }
 
 /** Centre line with mitred edges. Points are [north, east] metres. */
@@ -342,7 +356,12 @@ export function createOsmWorld(target,{radius:reachOf=WORLD_RADIUS,rebuild=REBUI
     ground.material.color.set(colors.ground);
     const labels=[],metres=CIRCUMFERENCE*Math.cos(lat*RAD)/TILES;
     if(names)for(const tile of ready)for(const {name,x,y,rank} of tile.labels)labels.push({name,rank,at:[(py-y)*metres,(x-px)*metres]});
-    built={lat,lon,lines:data.lines,labels,triangles:(data.flat.length+data.solid.length)/9};buildKey=key;
+    const streets=[];
+    if(names)for(const tile of ready)for(const {name,line} of tile.streets||[]){
+      const points=[];for(let i=0;i<line.length;i+=2)points.push([(py-line[i+1])*metres,(line[i]-px)*metres]);
+      if(points.some(p=>Math.abs(p[0])<radius&&Math.abs(p[1])<radius))streets.push({name,points});
+    }
+    built={lat,lon,lines:data.lines,labels,streets,triangles:(data.flat.length+data.solid.length)/9};buildKey=key;
   }
   /** Where the car is now. False: there is nothing trustworthy to draw. */
   function place(now,model){
@@ -368,6 +387,7 @@ export function createOsmWorld(target,{radius:reachOf=WORLD_RADIUS,rebuild=REBUI
     get here(){const v=pose.view;if(!v||!built)return null;const [n,e]=pose.local(built.lat,built.lon);return [v.north-n,v.east-e,v.heading];},
     /** What is not sure about the place: 'remembered', where the car was parked, 'direction', or ''. */
     get rough(){return rough&&pose.view?told:'';},
+    get road(){return streetHere(built?.streets,this.here);},
     get coasting(){return (pose.lost!==null||pose.estimated)&&!!pose.view;},
     update(now,{model=null,palette,night=false,low=false}){
       void poll(now);

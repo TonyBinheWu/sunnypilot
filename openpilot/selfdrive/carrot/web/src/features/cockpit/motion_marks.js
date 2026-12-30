@@ -24,8 +24,12 @@ function slotQuads(slot,night,out){
 }
 
 /** Rows of [corners as x, y, height; color; opacity]. actors: {x, y, turn, half, width, line, way, mark, opacity} */
-export function markQuads({stripes=null,front=3,at=null,end=0,color=[.3,.59,1],actors=[],slot=null,night=false}={}){
+export function markQuads({stripes=null,front=3,at=null,end=0,color=[.3,.59,1],actors=[],slot=null,zones=[],night=false}={}){
   const out=[];
+  for(const z of zones)for(const [i,long] of [3.4,2.5,1.6].entries()){ // deeper towards the middle, without an outline of a vehicle
+    const p=[[-.8,-1],[-1,-.7],[-1,.7],[-.8,1],[.8,1],[1,.7],[1,-.7],[.8,-1]].map(([a,b])=>[z.x+a*long,z.y+b*.42*long,.04]);
+    for(let k=1;k<p.length-1;k+=2)out.push([[p[0],p[k],p[k+1],p[Math.min(k+2,p.length-1)]],AMBER,(.18+.1*i)*z.level]);
+  }
   if(slot)slotQuads(slot,night,out);
   if(stripes&&at){
     const far=Math.min(front+40,end);

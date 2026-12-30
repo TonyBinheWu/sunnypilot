@@ -86,7 +86,9 @@ public final class MainActivity extends Activity {
   private String phoneSearchId;
   private final LocalCommand.DirectionCheck directionCheck = new LocalCommand.DirectionCheck();
   private final SpokenCruise.Check cruiseCheck = new SpokenCruise.Check();
-  private static final int PHONE_MIC = 42;
+  private static final int PHONE_MIC = 42, PLACE_SPEECH = 43;
+  private NavVoice navVoice;
+  private NowPlaying nowPlaying;
 
   private String lastPhoneRequest = "", lastPhoneResult = "failed";
   private boolean voiceStarting, voiceFromAuto, pageReady;
@@ -491,7 +493,7 @@ public final class MainActivity extends Activity {
       settings.setTextZoom(100);
       settings.setAllowFileAccess(false); settings.setAllowContentAccess(false); settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
       settings.setMediaPlaybackRequiresUserGesture(true); settings.setSupportMultipleWindows(false);
-      settings.setUserAgentString(settings.getUserAgentString()+" CarrotWebAndroid/0.1 CarrotAssistPhone/1"+(UpdatePolicy.cockpit(getPackageName()) ? CockpitLayout.SETTINGS : ""));
+      settings.setUserAgentString(settings.getUserAgentString()+" CarrotWebAndroid/0.1 CarrotAssistPhone/1"+(UpdatePolicy.cockpit(getPackageName()) ? CockpitLayout.SETTINGS+NavVoice.SPEAKS+NavVoice.LISTENS+NowPlaying.TOKEN : ""));
       CookieManager.getInstance().setAcceptThirdPartyCookies(web,false);
       web.setWebChromeClient(new WebChromeClient() {
         @Override public boolean onShowFileChooser(WebView source, ValueCallback<Uri[]> callback, FileChooserParams params) {
@@ -544,11 +546,28 @@ public final class MainActivity extends Activity {
         @Override public boolean shouldOverrideUrlLoading(WebView view,WebResourceRequest request) {
           Uri uri = request.getUrl();
           if ("carrotassist".equals(uri.getScheme())) {
+            // Speaking comes from the route, not from a touch
+            if (request.isForMainFrame() && view == web && pageReady && foregroundActivity && "app".equals(uri.getHost()) && "/say".equals(uri.getPath())
+                && UpdatePolicy.cockpit(getPackageName()) && view.getUrl()!=null && isCurrent(Uri.parse(view.getUrl()))) {
+              if (navVoice == null) navVoice = new NavVoice(MainActivity.this,() -> tellPage("unheard('voice')"));
+              navVoice.say(uri); return true;
+            }
+            if (request.isForMainFrame() && view == web && pageReady && "app".equals(uri.getHost()) && "/music".equals(uri.getPath())
+                && UpdatePolicy.cockpit(getPackageName()) && view.getUrl()!=null && isCurrent(Uri.parse(view.getUrl()))) {
+              String what = uri.getQueryParameter("do");
+              if (nowPlaying == null) nowPlaying = new NowPlaying(MainActivity.this,true,json -> tellPage("music(" + json + ")"));
+              if ("access".equals(what)) {
+                if (request.hasGesture()) try { startActivity(nowPlaying.permission()); }
+                  catch (android.content.ActivityNotFoundException | SecurityException none) { notice("這台裝置沒有「通知存取權」設定。"); }
+              } else if ("on".equals(what) || "off".equals(what) || request.hasGesture()) nowPlaying.ask(uri);
+              return true;
+            }
             if (request.isForMainFrame() && request.hasGesture() && view.getUrl()!=null && isCurrent(Uri.parse(view.getUrl()))
                 && UpdatePolicy.cockpit(getPackageName()) && "app".equals(uri.getHost())) {
               if ("/settings".equals(uri.getPath())) openSettings("1".equals(uri.getQueryParameter("night")));
               else if ("/menu".equals(uri.getPath())) { leaveVisionView(); title.performClick(); }
               else if ("/voice".equals(uri.getPath())) invokeAssistant();
+              else if ("/listen".equals(uri.getPath())) listenForPlace(uri.getQueryParameter("lang"));
               return true;
             }
             if (request.isForMainFrame() && view.getUrl() != null && isCurrent(Uri.parse(view.getUrl()))) openPhoneApp(uri, view);
@@ -567,6 +586,7 @@ public final class MainActivity extends Activity {
           resetVisionHost();
           hideVisionFullscreen();
           pageReady = false; stopPhoneVoice(); cancelVoiceCheck();
+          if (nowPlaying != null) nowPlaying.close();
           super.onPageStarted(view,url,icon);
         }
         @Override public void onPageFinished(WebView view,String url) {
@@ -621,6 +641,20 @@ public final class MainActivity extends Activity {
       }
     });
   }
+  /** The speech screen of Android listens. It has the microphone, this app never gets it. */
+  private void listenForPlace(String language) {
+    if (navVoice != null) navVoice.stop();
+    Intent intent = new Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+      .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL,android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+      .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE,NavVoice.language(language).toLanguageTag())
+      .putExtra(android.speech.RecognizerIntent.EXTRA_MAX_RESULTS,1);
+    try { startActivityForResult(intent,PLACE_SPEECH); }
+    catch (android.content.ActivityNotFoundException | SecurityException none) { tellPage("unheard('listen')"); }
+  }
+  private void tellPage(String call) {
+    if (web != null && pageReady && currentAddress != null)
+      web.evaluateJavascript("(location.origin===" + JSONObject.quote("http://"+currentAddress+":7000") + "&&window.CarrotCockpit?." + call.replaceFirst("\\(","?.(") + ")",null);
+  }
   private void openPhoneApp(Uri uri, WebView source) {
     if (!"phone".equals(uri.getHost()) || uri.getPathSegments().size() != 2 || !"naver_map".equals(uri.getPathSegments().get(0))) return;
     String id = uri.getPathSegments().get(1);
@@ -667,6 +701,12 @@ public final class MainActivity extends Activity {
   }
   @Override protected void onActivityResult(int request, int result, Intent data) {
     super.onActivityResult(request, result, data);
+    if (request == PLACE_SPEECH) {
+      ArrayList<String> said = result == RESULT_OK && data != null ? data.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS) : null;
+      String text = said == null || said.isEmpty() ? "" : said.get(0);
+      if (result == RESULT_OK) tellPage("heard(" + JSONObject.quote(text) + ")");
+      return;
+    }
     if (request != audioPickerRequest || audioSelection == null) return;
     List<Uri> files = new ArrayList<>();
     if (result == RESULT_OK && data != null && cockpitAudioPage(web)) {
@@ -1106,7 +1146,7 @@ public final class MainActivity extends Activity {
     // Only restart an interrupted or empty search, never a manual stop or a selection.
     if (checkAfterBackground && resumeDiscovery && !scanning && !choosing && currentAddress == null
         && found.isEmpty() && UpdatePolicy.cockpit(getPackageName())) startSearch();
-    cockpitLifecycle("resume");
+    cockpitLifecycle("resume"); if (nowPlaying != null) nowPlaying.resume();
     if(web!=null)web.setKeepScreenOn(pageReady && UpdatePolicy.cockpit(getPackageName()));
     if(pageLoadFailed)showDeviceConnectionFailure();
     if (checkAfterBackground && currentAddress!=null && !recovering && !UpdatePolicy.cockpit(getPackageName())) {
@@ -1129,7 +1169,7 @@ public final class MainActivity extends Activity {
   @Override protected void onPause() { if (updater!=null) updater.pause(); cancelDeviceReconnect(); if(web!=null)web.setKeepScreenOn(false); cockpitLifecycle("pause"); foregroundActivity = false; if (diagnostics!=null) diagnostics.pause(); resetVisionHost(); if (phoneVoice!=null) phoneVoice.resetSupport(); if (speechSetup!=null) speechSetup.pause(); stopPhoneVoice(); if(welcome!=null)welcome.cancel(); ui.removeCallbacks(tryAutoVoice); cancelVoiceCheck(); super.onPause(); }
   // A visible secondary display can accept a Live View tap after onPause.
   // Suspend again when it actually leaves the screen.
-  @Override protected void onStop() { cockpitLifecycle("pause"); checkAfterBackground=true; if (scanning) { stopSearch(); resumeDiscovery = found.isEmpty() && !choosing; if (status!=null) status.setText(UiText.get("검색이 중단됐어요. 다시 검색을 눌러 주세요.", "Search paused. Tap Search again.")); } super.onStop(); }
+  @Override protected void onStop() { cockpitLifecycle("pause"); if (nowPlaying != null) nowPlaying.pause(); checkAfterBackground=true; if (scanning) { stopSearch(); resumeDiscovery = found.isEmpty() && !choosing; if (status!=null) status.setText(UiText.get("검색이 중단됐어요. 다시 검색을 눌러 주세요.", "Search paused. Tap Search again.")); } super.onStop(); }
   @Override public void onBackPressed() {
     if (settingsHome != null && settingsHome.back()) return;
     if (visionFullscreen != null) { leaveVisionView(); return; }
@@ -1146,5 +1186,5 @@ public final class MainActivity extends Activity {
     if(pageLoadFailed){startSearch();return;}
     if (web!=null && currentAddress!=null && web.canGoBack()) web.goBack(); else if (currentAddress!=null) startSearch(); else super.onBackPressed();
   }
-  @Override protected void onDestroy() { closeSettings(); finishAudioSelection(null); if (diagnostics!=null) diagnostics.close(); if (speechSetup!=null) speechSetup.close(); if (recovery!=null) recovery.cancel(); stopSearch(); ui.removeCallbacksAndMessages(null); if (updater!=null) updater.close(); if (web!=null) { web.destroy(); web=null; } super.onDestroy(); }
+  @Override protected void onDestroy() { if (navVoice != null) { navVoice.close(); navVoice = null; } if (nowPlaying != null) { nowPlaying.close(); nowPlaying = null; } closeSettings(); finishAudioSelection(null); if (diagnostics!=null) diagnostics.close(); if (speechSetup!=null) speechSetup.close(); if (recovery!=null) recovery.cancel(); stopSearch(); ui.removeCallbacksAndMessages(null); if (updater!=null) updater.close(); if (web!=null) { web.destroy(); web=null; } super.onDestroy(); }
 }

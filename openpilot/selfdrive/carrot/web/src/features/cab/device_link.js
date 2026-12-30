@@ -2,11 +2,12 @@
 // lasts longer than that and is closed only when the page stays away.
 export const AWAY=180000; // ms
 const BACK=2500,ANSWER=2000; // ms after a return in which the last state stays, and in which the old connection has to answer
+const WATCHED=8000,SLOW=700; // ms: how far back the connection is judged, a pause that can be seen
 const NAMES={mici:'C4',tizi:'C3X',tici:'C3'};
 export function createDeviceLink(target,state,services){
   const now=()=>target.performance.now();
   let socket=null,guard=null,retry=null,failures=0,running=false,opened=0,heard=-Infinity,device=null;
-  let leaving=null,returned=-Infinity,wasOk=false,answered=-Infinity;
+  let leaving=null,returned=-Infinity,wasOk=false,answered=-Infinity;const gaps=[];
   function drop(){guard?.stop();guard=null;const old=socket;socket=null;if(old){old.onmessage=old.onclose=old.onerror=null;try{old.close();}catch{}}}
   function again(){
     drop();if(!running)return;
@@ -26,7 +27,7 @@ export function createDeviceLink(target,state,services){
         if(typeof event.data==='string'){const hello=JSON.parse(event.data);if(hello.type!=='pong'&&hello.mode!=='carrot-state-v1')throw Error('protocol');guard.received();return;}
         if(event.data.byteLength>1024*1024)throw Error('size');
         for(const frame of target.CarrotVisionCompact.decodeFrames(event.data))state.accept(frame);
-        guard.received();heard=now();if(heard-opened>20000)failures=0;
+        guard.received();{const at=now();if(heard>-Infinity){gaps.push([at,at-heard]);while(gaps.length&&at-gaps[0][0]>WATCHED)gaps.shift();}heard=at;}if(heard-opened>20000)failures=0;
       }catch{again();}
     };
     ws.onerror=ws.onclose=()=>{if(mine())again();};
@@ -53,6 +54,11 @@ export function createDeviceLink(target,state,services){
       wasOk=now()-heard<1500;leaving=target.setTimeout(stop,AWAY);
     },
     get device(){return device||state.get('deviceState')?.deviceType||null;},set device(value){device=value||device;},
+    /** 'good', 'weak' with pauses in the last seconds, 'lost' or 'wait'. */
+    quality(at){
+      const {state:now_}=this.status(at);if(now_!=='ok')return now_;
+      return at-heard>SLOW||gaps.some(([when,gap])=>at-when<WATCHED&&gap>SLOW)?'weak':'good';
+    },
     status(at){
       const name=NAMES[this.device]||'車機',age=at-heard;
       if(age>=1500&&wasOk&&at-returned<BACK)return {state:'ok',text:name+' 已連線'};

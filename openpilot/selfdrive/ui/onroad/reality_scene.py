@@ -29,7 +29,8 @@ from openpilot.selfdrive.ui.onroad.scene_overhead import BrakeStripes, Overhead,
 from openpilot.selfdrive.ui.onroad.scene_park import ParkedView
 from openpilot.selfdrive.ui.onroad.scene_parked import FREE, NEAREST, TAKEN, ParkingLot
 from openpilot.selfdrive.ui.onroad.scene_parking import ParkingSpaces
-from openpilot.selfdrive.ui.lane_suggestion import LaneSuggester, SlotView, senses_rear, suggestion_text
+from openpilot.selfdrive.ui.beside_zone import MIDDLE, BesideZones
+from openpilot.selfdrive.ui.lane_suggestion import LaneSuggester, SlotView, lane, senses_rear, suggestion_text
 from openpilot.selfdrive.ui.onroad.scene_squeeze import Squeeze
 from openpilot.selfdrive.ui.onroad.scene_steady import SteadyActors
 from openpilot.selfdrive.ui.onroad.scene_tunnel import TunnelView, mix
@@ -471,6 +472,7 @@ class RealityScene:
     self.sides, self.accents = scene_ground.Sides(), ()
     self.above, self.over = Overhead(), Overhead()  # as it moves, and as the geometry was made
     self.stripes, self.cause = BrakeStripes(), None
+    self.zones = BesideZones()
     self.slot, self.squeeze, self.squeezed = SlotView(), Squeeze(), None  # free place beside us, room to very close vehicles
     self.solid = None        # SolidModels, None draws the simple shapes and the sprite
     self.solid_tried = False
@@ -605,6 +607,9 @@ class RealityScene:
       lead = sm["radarState"].leadOne if radar_ok and self.stripes.on else None
       self.cause = (lead.dRel, -lead.yRel) if lead is not None and lead.status else None
       self.slot.update(lane_suggestion(state, now) if self.raised else None, dt)
+      seen = [(row.shown_d, row.shown_y) for row in self.steady.shown if row.opacity > .3]
+      car = sm["carState"] if car_ok and self.raised else None
+      self.zones.update(car is not None and car.leftBlindspot, car is not None and car.rightBlindspot, seen, dt)
     alone = self.park.fade == 1.  # nothing but our own car
     lamps = ego_lamps(sm["carState"] if car_ok else None)
     rear = rear_points(sm["carState"] if car_ok else None, sm["radarState"] if radar_ok else None, self.corners)
@@ -694,7 +699,7 @@ class RealityScene:
     self.rainbow = bool(not model_only and car_ok and getattr(state, 'rainbow_path', False) and getattr(state, 'lat_active', False))
     self.steering = bool(car_ok and getattr(state, 'lat_active', False))
     guard = (self.real_shown, self.rainbow, self.steering, round(self.light.value, 1), len(self.signs), lift,
-             round(self.low, 2), round(self.above.way, 2), round(self.slot.level, 1), self.raised, tuple(self.spaces), model_only,
+             round(self.low, 2), round(self.above.way, 2), round(self.slot.level, 1), round(self.zones.level[-1], 1), round(self.zones.level[1], 1), self.raised, tuple(self.spaces), model_only,
              model_ok, radar_ok, car_ok, lamps, self.objects, class_keys, self.junction, self.cells,
              self.surface_points, self.surface_bands, self.signals, self.signal_hint, self.ego_art,
              self.ego_scale, self.zoom, rect.x, rect.y, rect.width, rect.height, state.started_frame, len(rear), bool(self.corners),
@@ -1214,6 +1219,8 @@ class RealityScene:
       actors = []
       if self.slot.value is not None and not real and car_ok:
         self.draw_slot(face, ahead, night)
+      if car_ok and not real:
+        self.draw_zones(face, ahead, near_z, model)
       if car_ok and now is not None:
         self.keep_apart(ego_z, size, width, length, now)
     actors = [row for row in actors if row[1] >= near_z]
@@ -1359,6 +1366,18 @@ class RealityScene:
       fade = min(1., (i + 1) / 2) * (1 - i / len(rows))
       face('lane', [(a, d + RADAR_TO_CAMERA, .01), (b, d + RADAR_TO_CAMERA, .01), (q, e + RADAR_TO_CAMERA, .01), (p, e + RADAR_TO_CAMERA, .01)],
            tint(color, alpha=int((52 + 24 * night) * fade * self.slot.level)))
+
+  def draw_zones(self, face, ahead, near_z, model):
+    """Somebody is in the blind spot, the car does not say where: the place is marked instead of a vehicle."""
+    for side, level in self.zones.level.items():
+      if level <= 0. or self.slot.value is not None and self.slot.value['side'] == ('left' if side < 0 else 'right'):
+        continue
+      place = lane(model, 'left' if side < 0 else 'right') if model is not None else None
+      x = sum(place(0.)) / 2 if place is not None else side * 3.4
+      z, amber = max(MIDDLE + RADAR_TO_CAMERA + ahead, near_z + 3.6), 0xFFB02E
+      for i, long in enumerate((3.4, 2.5, 1.6)):  # deeper towards the middle, without an outline of a vehicle
+        face('vehicle', [(x + a * .42 * long, z + b * long, .03) for a, b in ((-1, -.8), (-.7, -1), (.7, -1), (1, -.8), (1, .8), (.7, 1), (-.7, 1), (-1, .8))],
+             tint(amber, alpha=int((46 + 26 * i) * level)))
 
   def draw_slot(self, face, ahead, night):
     """Outline of a car where one has room."""

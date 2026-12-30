@@ -22,6 +22,7 @@ import {ROAD_CLASSES} from './object_classes.js';
 import {createOsmWorld,outdoorColors} from './osm_world.js';
 import {createMapCredit} from './osm_credit.js';
 import {REAR_RANGE} from '../../../../cockpit/traffic.js';
+import {ZONE_AT} from '../../../../cockpit/lane_slot.js';
 import {createSqueeze} from '../../../../cockpit/squeeze.js';
 import {createDimmer,createMotionMarks,STRIPED} from '../../../../cockpit/motion_marks.js';
 import {createFader} from '../../../../cockpit/fade_materials.js';
@@ -484,7 +485,8 @@ export function createDrivingScene3D(doc,target,{onChange=()=>{},scenery=null,lo
       }
       marks.update(view?.parking||data.parkFade===1?{}:{stripes,front:2.45*(skin?.scale?.[0]||1),at:x=>pathLateral(way,x)??NaN,end:Math.min(100,way?.x?.at?.(-1)??0),
         color:deviceColors(night)[data.steering===true?'near':'path'].slice(1).match(/../g).map(v=>parseInt(v,16)/255),actors:marked,night,
-        slot:data.slot?{...data.slot,x:2.35*(skin?.scale?.[0]||1)+data.slot.ahead}:null});
+        slot:data.slot?{...data.slot,x:2.35*(skin?.scale?.[0]||1)+data.slot.ahead}:null,
+        zones:(data.zones||[]).filter(z=>z.side!==data.slot?.side).map(z=>({...z,x:2.35*(skin?.scale?.[0]||1)+ZONE_AT}))});
       shadow.count=shadowCount;shadow.instanceMatrix.needsUpdate=shadow.geometry.attributes.shade.needsUpdate=true;
       for(const [key,node] of objectNodes)if(!visible.has(key))release(key,node);
       const surface=data.cluster?data.clusterMesh:localScene&&skin&&doc.defaultView?drivingSurface(doc,skin.id):null;

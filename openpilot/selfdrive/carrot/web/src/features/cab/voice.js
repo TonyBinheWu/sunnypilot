@@ -20,18 +20,32 @@ export function sentence(step,level,lang='zh-tw',metric=true){
   const w=WORDS[lang]||WORDS.en,kind=turnKind(step);if(!w[kind])return '';
   return w.say(level===3?w.now:w.far(spokenDistance(step.distance,w,metric)),w[kind],kind==='end'?'':String(step.text||'').split(/[\/;,]/)[0].trim().slice(0,40)).trim();
 }
-export function createVoice(target){
-  let turn='',said=0,last=Infinity;
+/** The page inside the Android app has no voice of its own. From 0.9.2 the app speaks and listens for it. */
+export const appSpeaks=agent=>/ CarrotCockpitVoice\/\d/.test(agent||''),appListens=agent=>/ CarrotCockpitListen\/\d/.test(agent||'');
+export const sayLink=(text,lang)=>'carrotassist://app/say?'+new URLSearchParams({lang,text:String(text).slice(0,160)});
+export const hushLink='carrotassist://app/say?text=';
+export const listenLink=lang=>'carrotassist://app/listen?'+new URLSearchParams({lang:LOCALE[lang]||lang||'zh-TW'});
+/** Asks the app, one after the other: a second address right behind the first would cancel it. */
+export function createAppLink(target,gap=150){
+  const queue=[];let busy=false;
+  const step=()=>{const link=queue.shift();if(!link){busy=false;return;}busy=true;target.location.href=link;setTimeout(step,gap);};
+  return link=>{queue.push(link);if(!busy)step();};
+}
+export function createVoice(target,tell=link=>{target.location.href=link;}){
+  let turn='',said=0,last=Infinity,until=0;
+  const byApp=()=>appSpeaks(target.navigator?.userAgent),clock=()=>target.performance?.now?.()??Date.now();
+  function hush(){if(byApp()){if(until>clock())tell(hushLink);until=0;}else engine()?.cancel();}
   const engine=()=>target.speechSynthesis&&typeof target.SpeechSynthesisUtterance==='function'?target.speechSynthesis:null;
   function speak(text,lang){
+    if(byApp()){if(!text)return false;until=clock()+1200+text.length*(/^(zh|ko)/.test(lang)?230:75);tell(sayLink(text,LOCALE[lang]||lang));return true;}
     const e=engine();if(!e||!text)return false;
     const u=new target.SpeechSynthesisUtterance(text);u.lang=LOCALE[lang]||lang;
     const own=(e.getVoices?.()||[]).find(v=>v.lang?.replace('_','-').toLowerCase().startsWith(u.lang.slice(0,2).toLowerCase())&&(u.lang.length<5||v.lang.replace('_','-').toLowerCase()===u.lang.toLowerCase()));
     if(own)u.voice=own;
     e.cancel();e.speak(u);return true;
   }
-  return {speak,get available(){return !!engine();},get speaking(){return engine()?.speaking===true;},
-    stop(){turn='';said=0;last=Infinity;engine()?.cancel();},
+  return {speak,get available(){return byApp()||!!engine();},get speaking(){return byApp()?clock()<until:engine()?.speaking===true;},
+    stop(){turn='';said=0;last=Infinity;hush();},
     /** Says each part of a turn once. quiet: a warning of the device is on, nothing may talk over it. */
     update(step,{speed,lang,metric,route,quiet=false}){
       if(!step||!Number.isFinite(step.distance)){turn='';said=0;last=Infinity;return '';}
@@ -39,7 +53,7 @@ export function createVoice(target){
       if(id!==turn||step.distance>last+150){turn=id;said=0;}
       last=step.distance;
       const level=stage(step.distance,speed);if(level<=said)return '';
-      if(quiet){engine()?.cancel();return '';}
+      if(quiet){hush();return '';}
       said=level;const text=sentence(step,level,lang,metric);speak(text,lang);return text;
     }};
 }

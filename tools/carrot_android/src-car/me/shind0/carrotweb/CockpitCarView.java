@@ -54,6 +54,8 @@ final class CockpitCarView {
   private WebView web;
   private CarGesture gesture;
   private CarLink link;
+  private NavVoice voice;
+  private NowPlaying music;
   private SettingsHome settingsHome;
   private String address;
   private boolean closed, pressed, pageReady;
@@ -86,11 +88,11 @@ final class CockpitCarView {
   /** The car shows its own cameras or another app. The page and its connection stay. */
   void detach() {
     if (closed || display == null) return;
-    lift(); page("pause"); display.setSurface(null);
+    lift(); page("pause"); if (music != null) music.pause(); display.setSurface(null);
   }
   void attach(Surface surface) {
     if (closed || display == null) return;
-    display.setSurface(surface); page("resume");
+    display.setSurface(surface); page("resume"); if (music != null) music.resume();
     ui.removeCallbacks(aim); ui.postDelayed(aim,350);
   }
   private void page(String action) {
@@ -130,7 +132,7 @@ final class CockpitCarView {
     WebSettings settings = page.getSettings(); settings.setJavaScriptEnabled(true); settings.setDomStorageEnabled(true);
     settings.setTextZoom(100); settings.setAllowFileAccess(false); settings.setAllowContentAccess(false);
     settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW); settings.setSupportMultipleWindows(false);
-    settings.setUserAgentString(settings.getUserAgentString()+" CarrotWebAndroid/0.1 CarrotAssistPhone/1"+CockpitLayout.SETTINGS);
+    settings.setUserAgentString(settings.getUserAgentString()+" CarrotWebAndroid/0.1 CarrotAssistPhone/1"+CockpitLayout.SETTINGS+NavVoice.SPEAKS+NowPlaying.TOKEN);
     CookieManager.getInstance().setAcceptThirdPartyCookies(page,false);
     page.setWebChromeClient(new WebChromeClient());
     page.setWebViewClient(new WebViewClient() {
@@ -143,6 +145,13 @@ final class CockpitCarView {
         Uri uri = request.getUrl();
         if (view == web && request.isForMainFrame() && pageReady && "carrotassist".equals(uri.getScheme()) && "app".equals(uri.getHost()) && "/settings".equals(uri.getPath()))
           openSettings("1".equals(uri.getQueryParameter("night")));
+        else if (view == web && request.isForMainFrame() && pageReady && "carrotassist".equals(uri.getScheme()) && "app".equals(uri.getHost()) && "/say".equals(uri.getPath())) {
+          if (voice == null) voice = new NavVoice(context,() -> { if (web != null && pageReady) web.evaluateJavascript("window.CarrotCockpit?.unheard?.('voice')",null); });
+          voice.say(uri);
+        } else if (view == web && request.isForMainFrame() && pageReady && "carrotassist".equals(uri.getScheme()) && "app".equals(uri.getHost()) && "/music".equals(uri.getPath())) {
+          if (music == null) music = new NowPlaying(context,false,json -> { if (web != null && pageReady) web.evaluateJavascript("(location.origin===" + JSONObject.quote("http://"+address+":7000") + "&&window.CarrotCockpit?.music?.(" + json + "))",null); });
+          music.ask(uri);
+        }
         return !current(uri);
       }
       @Override public void onPageFinished(WebView view, String url) {
@@ -264,6 +273,8 @@ final class CockpitCarView {
     dropPage(); closed = true;
     ui.removeCallbacksAndMessages(null);
     if (link != null) { link.close(); link = null; }
+    if (voice != null) { voice.close(); voice = null; }
+    if (music != null) { music.close(); music = null; }
     if (window != null) { try { window.dismiss(); } catch (RuntimeException gone) { Log.w(TAG,"The window was already gone",gone); } window = null; }
     if (display != null) { display.release(); display = null; }
   }

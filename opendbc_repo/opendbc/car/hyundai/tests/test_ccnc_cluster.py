@@ -353,6 +353,30 @@ def test_kia_positioned_objects_wire(sorento_cluster):
   assert f.send(scene={}, animation={})[0x162]["LF_DETECT"] == 0
 
 
+def test_the_vehicle_ahead_of_our_lead_gets_the_second_slot(sorento_cluster):
+  from openpilot.cereal import log
+  f = sorento_cluster
+  radar = f.state.radarState = log.RadarState.new_message(mdMonoTime=f.now)
+  one, two = radar.leadOne, radar.leadTwo
+  one.status = one.radar = two.status = two.radar = True
+  one.dRel, one.vLead, two.dRel, two.vLead = 20., 15., 45., 15.
+  f.state.cluster_scene_slots = {}
+  own = f.send(scene={}, animation={})[0x162]
+  assert own["FF_DETECT"] and own["FF_DISTANCE"] == 200 and own["FF_DETECT_ALT"] == 1 and own["FF_DISTANCE_ALT"] == 450
+  stock = f.send(scene={"FF_DETECT_ALT": 3, "FF_DISTANCE_ALT": 60.}, animation={})[0x162]
+  assert stock["FF_DETECT_ALT"] == 3 and stock["FF_DISTANCE_ALT"] == 600
+  for key, value in (("dRel", 25.), ("yRel", 3.2), ("vLead", 0.), ("radar", False), ("dRel", 130.)):
+    before = getattr(two, key)
+    setattr(two, key, value)
+    assert f.send(scene={}, animation={})[0x162]["FF_DETECT_ALT"] == 0, key
+    setattr(two, key, before)
+  radar.mdMonoTime = f.now - 300_000_000
+  assert f.send(scene={}, animation={})[0x162]["FF_DETECT_ALT"] == 0
+  radar.mdMonoTime = f.now
+  f.state.cluster_scene_slots = None  # not chosen, or not a Kia
+  assert f.send(scene={}, animation={})[0x162]["FF_DETECT_ALT"] == 0
+
+
 @pytest.mark.parametrize("engaged", [True, False])
 def test_ev6_rear_neighbors_both_display_frames(sorento_cluster, engaged):
   f = sorento_cluster

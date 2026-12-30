@@ -1100,6 +1100,24 @@ def _add_front_neighbors(values, radar, now_nanos):
       values[f"{side}_DETECT_LATERAL"] = sign * nearest.yRel
 
 
+SECOND_LEAD_GAP = 7.  # m, nearer it is another echo of the same vehicle
+
+
+def _second_lead(shown, stock, radar, model_v2, now_nanos):
+  """The next vehicle ahead of our lead for its second centre slot, as a plain box. The vehicle's own entries always stay."""
+  if (not shown["FF_DETECT"] or shown["FF_DETECT_ALT"] or stock.get("FF_DETECT_ALT") or not 0 < shown["FF_DISTANCE"] < 100
+      or not _fresh_display_radar(radar, now_nanos)):
+    return {}
+  best = None
+  for lead in (radar.leadTwo, *radar.leadsCenter):
+    if (lead.status and lead.radar and math.isfinite(lead.dRel) and shown["FF_DISTANCE"] + SECOND_LEAD_GAP <= lead.dRel <= 110
+        and lead.vLead > 1. and (best is None or lead.dRel < best.dRel)):
+      lateral = _display_lead_lateral(lead, model_v2)
+      if abs(lateral) <= 1.6:
+        best, side = lead, lateral
+  return {} if best is None else {"FF_DETECT_ALT": 1, "FF_DISTANCE_ALT": best.dRel, "FF_LATERAL_ALT": clip_float(side, -6.4, 6.3)}
+
+
 def _add_ev6_vision_neighbor(values, model, now_nanos, *, center=False):
   # Display only the present lead observation, within two observed adjacent-lane boundaries.
   if model is None or not model.timestampEof or not 0 <= now_nanos - model.timestampEof <= 250_000_000:
@@ -1981,6 +1999,8 @@ def create_ccnc_messages(CP, packer, CAN, frame, CC, CS, hud_control,
                 key = f"{side}_DETECT_{field}"
                 edits[key] = neighbors[key]
           _fill_cluster_scene(edits, stock, scene_slots, ccnc=True, other_stock=stock_neighbors)
+          if scene_slots is not None:
+            edits.update(_second_lead({**stock, **edits}, stock, radar, md, now_nanos))
           if not show_stock_signs:
             edits.update(SIGNS=0, SPEEDLIMIT=0, SPEEDLIMIT_FLASH=0, SPEEDLIMIT_WEATHER=0)
           elif sorento_display and not (stock["SPEEDLIMIT"] or stock["SPEEDLIMIT_FLASH"] or stock["SPEEDLIMIT_WEATHER"]) and CS.is_metric:
@@ -2038,6 +2058,8 @@ def create_ccnc_messages(CP, packer, CAN, frame, CC, CS, hud_control,
         if scene_slots:
           _fill_cluster_scene(values, _fresh_cluster_rx(scene_parser, "CCNC_0x162", 0x162, now_nanos), scene_slots,
                               ccnc=True, other_stock=stock_neighbors)
+        if scene_slots is not None:
+          values.update(_second_lead(values, _fresh_cluster_rx(getattr(CS, "cp_cam", None), "CCNC_0x162", 0x162, now_nanos), radar, md, now_nanos))
 
         if (left_lane_warning and not CS.out.leftBlinker) or (right_lane_warning and not CS.out.rightBlinker):
           values["VIBRATE"] = 1

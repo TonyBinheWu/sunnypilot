@@ -3,7 +3,7 @@
 export const hasAppSettings=agent=>/ CarrotCockpitSettings\/\d/.test(agent||'');
 export const settingsLink=night=>'carrotassist://app/settings?night='+(night?1:0);
 const HEADS={preset:'版面',appearance:'顯示',blind:'行車提示',autoLive:'實況',language:'語言與單位',edge:'這台螢幕'};
-const MANY=new Set(['cardChoice','dockChoice']),SKIP=new Set(['drivers']);
+const MANY=new Set(['cardChoice','dockChoice','liveChoice']),SKIP=new Set(['drivers']);
 const words=node=>(node?.textContent||'').trim();
 /** The rows of the page as data: what is shown there can be chosen in the app, in the same words. */
 export function readChoices(page,tr=x=>x){

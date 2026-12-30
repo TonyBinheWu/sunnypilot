@@ -160,6 +160,21 @@ async def api_turn_parked(request):
     return _answer({"error": "storage"}, 507)
 
 
+def graphics_card(now=None):
+  """Temperature of the external graphics card as its own process measures it, or None. Asking keeps that measurement going for a few seconds."""
+  from openpilot.selfdrive.modeld.gpu_workload import ROOT, WATCH
+  now = time.monotonic() if now is None else now
+  try:
+    WATCH.touch()
+    row = json.loads((ROOT / 'carrot-gpu-work-primary.json').read_text())
+    temp = row.get('hotspot_c')
+    if type(temp) in (int, float) and 0 < temp < 150 and 0 <= now - row['at'] < 15:
+      return {'temp': temp, 'busy': row.get('worker_busy')}
+  except (OSError, ValueError, KeyError, TypeError, AttributeError):
+    pass
+  return None
+
+
 def register(app: web.Application) -> None:
   root = Path(CARROT_DATA_DIR)
   app["cab_drivers"] = Drivers(root / "cab_drivers.json")
@@ -169,3 +184,7 @@ def register(app: web.Application) -> None:
   app.router.add_post("/api/cab/drivers", api_change_driver)
   app.router.add_get("/api/cab/parked", api_parked)
   app.router.add_post("/api/cab/parked", api_turn_parked)
+
+  async def api_gpu(_request):
+    return web.json_response({"ok": True, "gpu": await asyncio.to_thread(graphics_card)}, headers={"Cache-Control": "no-store"})
+  app.router.add_get("/api/cab/gpu", api_gpu)

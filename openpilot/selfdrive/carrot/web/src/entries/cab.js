@@ -14,7 +14,7 @@ import {createLocalMedia} from '../features/cockpit/local_media.js';
 import {createVehicleSkinCache,selectedSkin} from '../features/cockpit/vehicle.js';
 import {installWidePages} from '../features/cockpit/wide_pages.js';
 import {brakeDemand,createBrakeStripes,createOverhead,createViewTurn} from '../features/cockpit/overhead.js';
-import {createSlotView} from '../features/cockpit/lane_slot.js';
+import {createBesideZones,createSlotView} from '../features/cockpit/lane_slot.js';
 import {pathLateral} from '../features/drive/contents/vision/hud/road_scene_style.js';
 import {createDrivingScene3D} from '../features/drive/contents/vision/hud/scene_3d.js';
 import {createLaneChangePath} from '../features/drive/contents/vision/lane_change_path.js';
@@ -44,7 +44,8 @@ import {arRoute} from '../features/cab/ar_route.js';
 import {WorldPose,surePose} from '../features/drive/contents/vision/hud/osm_world.js';
 import {TURN_ICONS} from '../features/cab/turn_icons.js';
 import {icon as drawIcon} from '../features/navigator/format.js';
-import {createVoice} from '../features/cab/voice.js';
+import {appTellsMusic,createNowPlaying,musicLink} from '../features/cab/now_playing.js';
+import {appListens,createAppLink,createVoice,listenLink} from '../features/cab/voice.js';
 import {createSignalKeys,sideView} from '../features/cab/signals.js';
 import {createTranslator,pickLanguage} from '../features/cab/i18n.js';
 
@@ -52,6 +53,7 @@ const $=id=>document.getElementById(id),body=document.body,now=()=>performance.n
 const state=createCockpitState(),prefs=createCabPreferences(window,layout=>drivers.save(layout)),skins=createVehicleSkinCache(window);
 const link=createDeviceLink(window,state,SERVICES);
 const intentFeed=createDrivingIntent((...a)=>fetch(...a)),dayNight=createDayNight();
+const askApp=createAppLink(window);
 const words=createTranslator(document,$('cab')),tr=words.tr;
 const write=(node,text)=>{const t=tr(text);if(node.textContent!==t)node.textContent=t;};
 let info=null,infoAt=-Infinity;
@@ -80,7 +82,7 @@ function swingView(car,at){
   return parking.update(swingCar,swingClock,swingClock,calm?.matches===true);
 }
 function openScene(){if(!scene){scene=createDrivingScene3D(document,window,{localScene:true,look:'device'});sceneFrames=0;$('scenePane').dataset.ready='false';$('scenePane').prepend(scene.canvas);}}
-const overhead=createOverhead(),viewTurn=createViewTurn(),brakeStripes=createBrakeStripes();let stripes=null,movedAt=0,slot=null;const slotView=createSlotView();
+const overhead=createOverhead(),viewTurn=createViewTurn(),brakeStripes=createBrakeStripes();let stripes=null,movedAt=0,slot=null;const slotView=createSlotView(),besideZones=createBesideZones();let zones=[];
 function closeScene(){overhead.reset();viewTurn.home();scene?.destroy();scene?.canvas.remove();scene=null;parking.reset();swing=swingFrom=null;}
 // ---- cameras
 let camera='road',bareWhenLive=false;const autoLive=createAutoLive();
@@ -103,7 +105,7 @@ function routeOnRoad(){
   const step=route.instruction,at=now(),speed=state.get('carState')?.vEgo||0;
   if(prefs.get('arrows')!=='on'||!step||route.coordinates.length<2||!(step.distance>=0&&step.distance<=Math.max(150,speed*11)))return null;
   void readPose(at);const view=routePose.step(at);if(!view)return null;
-  const side=turnKind(step),found=arRoute(route.coordinates.map(([lon,lat])=>routePose.local(lat,lon)),view,Math.max(0,step.distance-(at-route.at)/1000*speed));
+  const side=turnKind(step),found=arRoute(route.coordinates.map(([lon,lat])=>routePose.local(lat,lon)),view,Math.max(0,step.distance-(at-route.at)/1000*speed),Math.abs(speed*(state.get('carState')?.steeringAngleDeg||0)*STEER_TO_CURVE)>.07);
   return found&&{...found,side:side.endsWith('left')?'left':side.endsWith('right')?'right':''};
 }
 /** The arrow to the side: only close to the turn. */
@@ -214,7 +216,16 @@ $('tripEnd').onclick=async()=>{
   catch{toast('車機沒有確認，請重試');}
 };
 
-function openMusic(){media=createLocalMedia($('musicPanel'));}
+// The app tells what the streaming apps play, only while it is on the screen
+const nowPlaying=appTellsMusic(navigator.userAgent)?createNowPlaying($('nowPlaying'),{ask:askApp,write,tr}):null;$('nowPlaying').hidden=!nowPlaying;
+let musicWanted=false,musicDrawn=0;
+function followMusic(at){
+  if(!nowPlaying)return;
+  const wanted=!paused&&(panel==='music'||panel==='camera'&&prefs.get('live').includes('music')||(panel==='map'||panel==='scene')&&prefs.get('cards').includes('music'));
+  if(wanted!==musicWanted){musicWanted=wanted;askApp(musicLink(wanted?'on':'off'));}
+  if(panel==='music'&&at-musicDrawn>500){musicDrawn=at;nowPlaying.draw();}
+}
+function openMusic(){media=createLocalMedia($('localMusic'));}
 const audio=()=>$('musicPanel').querySelector('audio');
 
 // ---- cameras and the device's own screen
@@ -236,7 +247,7 @@ const clips=createClips(document,window,{page:document.querySelector('[data-trip
 const trips=createTrips(document,window,{panel:$('tripsPanel'),tabs:$('tripTabs'),json,post,tr,metric,clips});
 const signalKeys=createSignalKeys(window,{keys:[...document.querySelectorAll('[data-side]')],say:text=>write($('signalStatus'),text),json,post});
 const drivers=createDrivers(window,{prefs,json,post,changed:()=>applyChoices()});
-const voice=createVoice(window);
+const voice=createVoice(window,askApp);
 $('vehicle').onclick=()=>open('vehicles');
 function openTab(next){
   tab=next;
@@ -287,7 +298,7 @@ function choice(id,key,changed){
   for(const b of group.querySelectorAll('button'))b.onclick=()=>{prefs.set(key,b.dataset.value);showChoices();changed?.();};
   groups.push(show);
 }
-for(const [id,key] of [['appearance','appearance'],['alerts','alerts'],['autoLive','autolive'],['cornerMap','corner'],['blind','blind'],['arrows','arrows'],['pathColor','path'],['liveCards','livecards'],['units','units'],['tyreUnit','tyre'],['startView','start'],['welcomeLive','autolive']])choice(id,key);
+for(const [id,key] of [['appearance','appearance'],['alerts','alerts'],['autoLive','autolive'],['cornerMap','corner'],['blind','blind'],['arrows','arrows'],['pathColor','path'],['units','units'],['tyreUnit','tyre'],['startView','start'],['welcomeLive','autolive']])choice(id,key);
 for(const [id,key] of [['textSize','text'],['edge','edge'],['accent','accent'],['speedSide','side'],['speedSize','speed']])choice(id,key,applyLayout);
 choice('language','lang',applyChoices);choice('voice','voice',()=>{if(prefs.get('voice')==='on')sayExample();else voice.stop();});
 function sayExample(){if(!voice.speak({'zh-tw':'導航語音已開啟',zh:'导航语音已开启',en:'Spoken turns are on',ko:'음성 안내를 켰습니다'}[words.lang],words.lang))write($('voiceNote'),'這個 App 或瀏覽器沒有語音功能');}
@@ -300,6 +311,8 @@ function showChoices(){
   for(const id of ['preset','welcomePreset'])for(const b of $(id).querySelectorAll('button')){b.setAttribute('aria-pressed',String(b.dataset.value===prefs.shape));b.onclick=()=>{prefs.preset(b.dataset.value);applyChoices();};}
   const cards=prefs.get('cards'),dock=prefs.get('dock');
   $('cardChoice').replaceChildren(...CARDS.map(id=>toggle(tr(CARD_NAMES[id]),cards.includes(id),()=>{prefs.set('cards',cards.includes(id)?cards.filter(x=>x!==id):[...cards,id]);applyChoices();},id)));
+  const live=prefs.get('live');
+  $('liveChoice').replaceChildren(...CARDS.map(id=>toggle(tr(CARD_NAMES[id]),live.includes(id),()=>{prefs.set('live',live.includes(id)?live.filter(x=>x!==id):[...live,id]);showChoices();},id)));
   $('dockChoice').replaceChildren(...DOCK.filter(id=>id!=='settings').map(id=>{
     const at=dock.indexOf(id),b=toggle((at<0?'':(at+1)+'　')+tr(DOCK_NAMES[id]),at>=0,()=>{const rest=dock.filter(x=>x!=='settings');prefs.set('dock',at>=0?rest.filter(x=>x!==id):[...rest,id]);applyChoices();},id);
     b.disabled=at<0&&dock.length>=MAX_DOCK;return b;}));
@@ -353,9 +366,22 @@ const cards=createCards(document,window,{host:$('cards'),prefs,tr,placing,room()
 function endEditing(){if(cards.editing)edit(false);}
 function edit(on){cards.edit(on);$('editBar').hidden=!on;body.dataset.editing=String(on);}
 $('editCards').onclick=()=>{open('map');edit(true);};
+$('editLive').onclick=()=>{bareWhenLive=false;open('camera');bare(false);edit(true);};
 $('editDone').onclick=()=>edit(false);
-$('editReset').onclick=()=>{prefs.set('places',{});prefs.set('sizes',{});};
+$('editReset').onclick=()=>{if(panel!=='camera'){prefs.set('places',{});prefs.set('sizes',{});return;}const {live,...rest}=prefs.get('places');prefs.set('places',rest);};
 $('welcomeDone').onclick=()=>open('map');
+let gpu=null,gpuAt=-Infinity,gpuNext=0;
+async function readGpu(at){
+  if(at<gpuNext)return;gpuNext=at+4000;
+  try{const v=await json('/api/cab/gpu');if(v.gpu){gpu=v.gpu;gpuAt=now();}}catch{}
+}
+/** The road we are on: what the navigation says, otherwise the name on the map beside us. */
+let road='',roadAt=-Infinity;
+function roadName(at){
+  const told=String(state.get('carrotMan')?.szPosRoadName||'').trim(),name=(at-state.stamp('carrotMan')<3000?told:'')||map.road;
+  if(name){road=name;roadAt=at;}
+  return at-roadAt<15000?road:'';
+}
 const waitForInfo=async at=>{infoAt=at;try{info=await json('/api/vehicle/info');}catch{if(at-infoFresh>60000)info=null;return;}infoFresh=at;};
 let infoFresh=-Infinity;
 // The device encodes one stream for all screens. It takes over the size when nobody is watching.
@@ -514,11 +540,13 @@ function slow(at){
   if(panel==='search')navigator2()?.setMoving(driving());
   if(at-infoAt>15000)void waitForInfo(at);
   if(cards.editing&&car?.vEgo>.3)endEditing();
-  cards.render({info,car,trip:bar?null:trip,metric:km,tyreUnit:prefs.get('tyre'),now:new Date()},cards.editing||['map','scene','camera'].includes(panel)&&body.dataset.bare!=='true'&&!(swing&&layout.mode==='tall'),panel,panel==='camera'&&prefs.get('livecards')!=='on'?['trip']:null);
+  followMusic(at);
+  if(panel==='camera'?prefs.get('live').includes('gputemp'):prefs.get('cards').includes('gputemp'))void readGpu(at);
+  cards.render({info,car,trip:bar&&!cards.editing?null:trip,metric:km,tyreUnit:prefs.get('tyre'),now:new Date(),device:state.get('deviceState'),gpu:at-gpuAt<20000?gpu:null,link:link.quality(at),road:roadName(at),music:nowPlaying?.music},cards.editing||['map','scene','camera'].includes(panel)&&body.dataset.bare!=='true'&&!(swing&&layout.mode==='tall'),panel,panel==='camera'?prefs.get('live'):null);
   // Beside us
   const sides=sideView(car,prefs.get('blind')==='on');
   for(const [id,side] of [['sideLeft',sides.left],['sideRight',sides.right]]){const n=$(id),show=side.lamp||side.near;n.hidden=!show;if(show){n.dataset.lamp=String(side.lamp);n.dataset.near=String(side.near);}}
-  $('editCards').disabled=car?.vEgo>.3;write($('editNote'),car?.vEgo>.3?'停妥後可以編輯':'在地圖上拖曳卡片，點一下換大小');
+  $('editCards').disabled=$('editLive').disabled=car?.vEgo>.3;write($('editNote'),car?.vEgo>.3?'停妥後可以編輯':'在地圖上拖曳卡片，點一下換大小');
   signalKeys.tick(at);
   // A new screen is asked once how it should look, but never while the car moves
   if(prefs.get('welcomed')==='no'&&panel==='map'&&(car?car.vEgo<.1:state.get('deviceState')?.started===false)){prefs.set('welcomed','yes');open('welcome');showChoices();}
@@ -571,7 +599,7 @@ function traffic(at){
   const stamps={modelV2:state.stamp('modelV2'),radarState:state.stamp('radarState'),carState:state.stamp('carState')};
   return parkVehicles(steady(cockpitTraffic(state.get('modelV2'),state.get('radarState'),stamps,at,[],state.get('carState'),intent?.corners,intent?.sceneObjects??null,intentFeed.signals().signalHeads,intent?.headings,intent?.standingRadar),at,moves(at)),intentFeed.spaces());
 }
-let turnedAt=0;
+let turnedAt=0,zonedAt=0;
 /** Where the driver has turned the view, or the view from above while the car waits. */
 function sceneTurn(car,at,tunnel){
   const dt=Math.min(.2,Math.max(0,(at-turnedAt)/1000));turnedAt=at;
@@ -591,7 +619,8 @@ function frame(at){
     const car=state.get('carState'),valid=car?.canValid&&!car.canTimeout&&at-state.stamp('carState')<500?car:null,dt=Math.min(.2,Math.max(0,(at-movedAt)/1000));movedAt=at;
     stripes=brakeStripes(brakeDemand(valid,state.get('carControl'),state.get('longitudinalPlan'),state.get('selfdriveState')?.enabled===true),dt);slot=slotView.update(intent?.suggestion,dt);
   }
-  const car=state.get('carState'),model=state.get('modelV2'),tunnel=tunnelMotion(intent?.light,car?.vEgo,at),tracks=traffic(at),ratio=Math.min(devicePixelRatio||1,1.5);
+  const car=state.get('carState'),model=state.get('modelV2'),tunnel=tunnelMotion(intent?.light,car?.vEgo,at),tracks=traffic(at);zones=besideZones.update(prefs.get('blind')==='on'&&car?.canValid&&!car.canTimeout&&at-state.stamp('carState')<500?car:null,tracks,Math.min(.2,Math.max(0,(at-zonedAt)/1000)));zonedAt=at;
+  const ratio=Math.min(devicePixelRatio||1,1.5);
   if(!$('mapPane').hidden){
     const box=$('mapPane').getBoundingClientRect(),u=layout.unit,wide=layout.mode==='wide',corner=panel==='camera',sheet=!$('sheet').hidden&&panel!=='search';
     const place=corner?{x:.5,y:.72}:{x:sheet&&wide?(panel==='music'?.36:.87):wide?.56:.5,y:wide?.66:.62};
@@ -599,7 +628,7 @@ function frame(at){
     const ready=map.render(at,{width:box.width,height:box.height,ratio,tracks,model,night,speed:car?.vEgo||0,lead:lead?.status&&lead.radar?'radar:'+lead.radarTrackId:null,brake:car?.brakeLights===true,place,
       keep:corner?{left:0,right:0,top:box.height,bottom:0}:{left:wide?330*u:10,right:120*u,top:wide?90*u:140*u,bottom:(wide?130:230)*u}});
     $('mapPane').dataset.ready=String(ready);
-    write($('mapNotice'),ready||panel==='camera'?'':link.status(at).state==='ok'?'等待 GPS 定位':'等待車機連線');
+    write($('mapNotice'),$('mapNotice').dataset.remark?$('mapNotice').dataset.remark:ready||panel==='camera'?'':link.status(at).state==='ok'?'等待 GPS 定位':'等待車機連線');
   }else write($('mapNotice'),'');
   if(scene){
     const box=$('scenePane').getBoundingClientRect(),preview={model,radar:state.get('radarState'),tracks,signals:signalIndicators(intentFeed.signals()),spaces:intentFeed.spaces(),displayPath:scenePath(model),steering:state.get('carControl')?.latActive===true};
@@ -607,7 +636,7 @@ function frame(at){
     const points=rear(tracks,at),skin=selectedSkin(skins.current(),'auto');
     const w=Math.round(box.width*ratio),h=Math.round(box.height*ratio);
     const view={bottomFraction:layout.mode==='tall'?.24:.17,roadOverview:true,...sceneTurn(car,at,tunnel),distance:10.5,...(points.length?{rearPoints:points}:{})};
-    preview.tunnel=tunnel;preview.stripes=stripes;preview.slot=slot;
+    preview.tunnel=tunnel;preview.stripes=stripes;preview.slot=slot;preview.zones=zones;
     // The first pictures take longer, the way of the view starts after them
     swing=sceneFrames<SCENE_READY?null:swingView(car,at);
     if(swing){
@@ -632,7 +661,24 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden)pause();els
 addEventListener('pagehide',event=>{pause(true);if(!event.persisted){closeScene();map.dispose();media?.dispose();}});
 addEventListener('pageshow',event=>{if(event.persisted){paused=true;resume();}});
 // What the Android app expects of this page
-window.CarrotCockpit={layoutVersion:23,pause,resume(){paused=true;resume();},back(){
+// Speaking instead of typing: the app listens, the words go to the search
+function listen(){
+  if(!appListens(navigator.userAgent))return false;
+  askApp(listenLink(words.lang));return true;
+}
+/** A short note that is seen on every page. */
+function remark(text){const n=panel==='search'&&navigator2();if(n?.note)n.note(text);else if(panel==='camera')toast(text);else{$('mapNotice').dataset.remark=text;setTimeout(()=>{if($('mapNotice').dataset.remark===text)delete $('mapNotice').dataset.remark;},5000);}}
+window.CarrotCockpit={layoutVersion:24,pause,resume(){paused=true;resume();},listen,
+  heard(text){
+    const said=String(text||'').trim().slice(0,100);
+    if(!said){remark(tr('沒有聽清楚，請再說一次'));return false;}
+    if(panel!=='search')navigate('pick');
+    const tell=(left)=>{const n=navigator2();if(n?.find)n.find(said);else if(left>0)setTimeout(()=>tell(left-1),200);};
+    tell(40);return true;
+  },
+  music(value){nowPlaying?.set(value);},
+  unheard(why){write($('voiceNote'),why==='voice'?'這台裝置沒有這個語言的語音，請到系統設定安裝':'這台裝置沒有語音辨識服務');remark(tr(why==='voice'?'這台裝置沒有這個語言的語音，請到系統設定安裝':'這台裝置沒有語音辨識服務'));},
+back(){
   if(panel==='search'){if(navigator2()?.back())return true;open(guideFrom);return true;}
   if(body.dataset.bare==='true'){bare(false);return true;}
   if(cards.editing){edit(false);return true;}

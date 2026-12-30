@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {createSlotView,readSlot} from '../src/features/cockpit/lane_slot.js';
+import {createBesideZones,createSlotView,readSlot} from '../src/features/cockpit/lane_slot.js';
 import {createSqueeze} from '../src/features/cockpit/squeeze.js';
 import {markQuads} from '../src/features/cockpit/motion_marks.js';
 
@@ -39,4 +39,19 @@ test('close vehicles press like on the C3X and C4',()=>{
     assert.ok(side*now.side<0&&Math.abs(now.side)<=push&&now.slim>0);
     assert.ok(side*(places[0]-now.side)>=own.width*(1-now.slim)+.9+keep-1e-6);
   }
+});
+
+test('an occupied blind spot without a measured vehicle marks the place, like on the C3X and C4',()=>{
+  const source=readFileSync(new URL('../../../ui/beside_zone.py',import.meta.url),'utf8'),own=readFileSync(new URL('../src/features/cockpit/lane_slot.js',import.meta.url),'utf8');
+  const py=name=>new RegExp(`^${name} = ([^#\\n]+?)\\s*(#|$)`,'m').exec(source)[1].split(',').map(Number);
+  const js=(name,list)=>new RegExp(list?`${name}=\\[([^\\]]+)\\]`:`${name}=(-?[.\\d]+)`).exec(own)[1].split(',').map(Number);
+  for(const name of ['AREA','SIDE'])assert.deepEqual(js(name,true),py(name));
+  for(const name of ['FADE','STAY'])assert.deepEqual(js(name),py(name));
+  assert.deepEqual(js('ZONE_AT'),py('MIDDLE'));
+  const zones=createBesideZones(),run=(car,list,seconds)=>{let r;for(let i=0;i<Math.round(seconds/.05);i++)r=zones.update(car,list,.05);return r;},near={leftBlindspot:true};
+  assert.deepEqual(run(near,[],1).map(z=>[z.side,z.level]),[['left',1]]);
+  assert.equal(run(near,[{x:-4,y:-3.4}],.5).length,0);assert.equal(run(near,[],.5).length,0);
+  assert.equal(run(near,[{x:20,y:-3.4},{x:-4,y:0}],1)[0].level,1);assert.equal(run(null,[],1).length,0);
+  const quads=markQuads({zones:[{side:'left',x:-3,y:-3.4,level:1}]});
+  assert.ok(quads.length>=6&&quads.every(([c,rgb,a])=>c.length===4&&c.flat().every(Number.isFinite)&&a>0&&a<1));
 });

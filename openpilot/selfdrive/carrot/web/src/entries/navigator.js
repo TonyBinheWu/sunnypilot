@@ -5,9 +5,9 @@ import {createMapHome} from '../features/cab/map_home.js';
 import {distanceText,routeCoordinates,tripSummary,turnKind,TURN_WORDS} from '../features/cab/route.js';
 import {TURN_ICONS} from '../features/cab/turn_icons.js';
 import {keepRoute} from '../features/cab/steady_link.js';
-import {createVoice} from '../features/cab/voice.js';
+import {appListens,createVoice} from '../features/cab/voice.js';
 import {installNavKeyboard} from '../features/cockpit/nav_keyboard.js';
-import {KINDS,ROUTE_NAMES,far,icon,minutes,nameOf,onlyPlace,routeNote,samePlace} from '../features/navigator/format.js';
+import {KINDS,ROUTE_NAMES,far,icon,minutes,nameOf,onlyPlace,routeNote,samePlace,spokenPlace} from '../features/navigator/format.js';
 import {createPlanMap} from '../features/navigator/plan_map.js';
 
 const $=id=>document.getElementById(id),body=document.body,root=document.documentElement,params=new URLSearchParams(location.search);
@@ -23,6 +23,7 @@ const el=(tag,name='',text='')=>{const n=document.createElement(tag);if(name)n.c
 const button=(name,action,...parts)=>{const b=el('button',name);b.type='button';b.append(...parts);b.onclick=action;return b;};
 const say=(target,name)=>target.dispatchEvent(new Event(name));
 root.classList.toggle('along',along);
+const canListen=embed&&appListens(navigator.userAgent);
 
 /** The error keeps the code of the device: no_data, no_position, no_route. */
 async function json(url,value){
@@ -103,6 +104,7 @@ function render(){
   $('clearQuery').hidden=!$('query').value;
   if(view==='pick'||view==='search'){
     head(along?'沿途加停靠點':purpose!=='go'?PURPOSES[purpose]:kind?KINDS[kind]:locked?'要去哪裡？':'',locked?'停車後可以打字搜尋':'');
+    if(canListen&&!along&&!results.length&&!kind)parts.push(button('nv-add nv-voice',()=>{keyboard?.hide();try{parent.CarrotCockpit.listen();}catch{}},icon(document,'mic'),document.createTextNode(tr('用說的搜尋地點'))));
     if(along||view==='pick'&&(purpose==='go'||purpose==='stop')){
       if(purpose==='go'&&!along&&!results.length){const line=el('div','nv-row');line.append(spot('home','回家'),spot('work','公司'));parts.push(line);}
       parts.push(kindRow());
@@ -295,6 +297,15 @@ addEventListener('pagehide',()=>{paused=true;plan.stop();map?.dispose();voice.st
 // ---- the cockpit has no keyboard of its own
 const keyboard=embed&&!along?installNavKeyboard(document,{host:$('navigator'),changed:on=>{root.classList.toggle('keys',on);requestAnimationFrame(draw);}}):null;
 window.CarrotNavigator={back,
+  note(text){status(text,true);},
+  /** Words that were spoken. A saved place is taken at once, anything else is a search to choose from. */
+  find(text){
+    const said=spokenPlace(text),place=said.spot&&purpose==='go'?saved[said.spot]:null;
+    if(place){void pick(place);return;}
+    if(said.kind){$('query').value='';void nearby(said.kind);return;}
+    if(said.spot){status(said.spot==='home'?'還沒有設定住家':'還沒有設定公司',true);render();return;}
+    $('query').value=said.query;void search();
+  },
   setMoving(on){if(on===moving)return;moving=on;render();},
   setNight(on){night=on;root.classList.toggle('night',on);},
   snapshot:()=>({view,purpose,kind,moving,results:results.length,routes:routes.length,chosen,stops:stops.length,note,bad})};

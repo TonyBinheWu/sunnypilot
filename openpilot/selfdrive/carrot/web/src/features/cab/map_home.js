@@ -158,6 +158,8 @@ export function createMapHome(doc,target,{coast=null,rendererFactory=options=>ne
     },
     get coasting(){return world.coasting;},
     get rough(){return world.rough;},
+    /** Name of the road below us, '' when the map does not tell. */
+    get road(){return world.road;},
     snapshot:()=>({...world.snapshot(),vehicles:nodes.size-1,route:lines[0].visible,names:[...tags.children].filter(t=>!t.hidden).map(t=>t.textContent)}),
     dispose(){
       fader.dispose();world.dispose();renderer?.dispose();renderer=null;failed=true;

@@ -115,3 +115,18 @@ def test_days_need_a_clock_and_do_not_grow_forever(tmp_path):
     log.add(i * 2. + 11, 20., None)
   assert len(log.days) == vi.DAYS
   assert vi._days({'x': {}, '2026-01-01': {'driven': 'a'}, '2026-01-02': 3}) == {}
+
+
+def test_graphics_card_temperature_only_while_it_is_fresh(tmp_path, monkeypatch):
+  import json
+  from openpilot.selfdrive.modeld import gpu_workload
+  monkeypatch.setattr(gpu_workload, 'ROOT', tmp_path)
+  monkeypatch.setattr(gpu_workload, 'WATCH', tmp_path / 'view')
+  file = tmp_path / 'carrot-gpu-work-primary.json'
+  assert cab.graphics_card(100.) is None and (tmp_path / 'view').exists()  # asking starts the measurement
+  file.write_text(json.dumps({'at': 95., 'hotspot_c': 71., 'worker_busy': 60}))
+  assert cab.graphics_card(100.) == {'temp': 71., 'busy': 60}
+  assert cab.graphics_card(120.) is None
+  for bad in ('[]', '{', '{"at": 95}', '{"at": 95, "hotspot_c": 900}', '{"at": null, "hotspot_c": 50}'):
+    file.write_text(bad)
+    assert cab.graphics_card(100.) is None

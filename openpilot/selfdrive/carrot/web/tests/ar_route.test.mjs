@@ -18,6 +18,12 @@ test('a few degrees are the compass, more is the car turning',()=>{
   const slight=arRoute(CORNER,{north:10,east:0,heading:.05}),turning=arRoute(CORNER,{north:10,east:0,heading:.5});
   near(slight.y[30],0,.2);assert.ok(turning.y[30]<-20);
 });
+test('without turning a wrong compass does not turn the arrows aside',()=>{
+  for(const heading of [-.4,-.2,.2,.4])near(arRoute(CORNER,{north:10,east:0,heading},null,false).y[30],0,.2);
+  assert.equal(arRoute(CORNER,{north:10,east:0,heading:1},null,false),null);
+  // Right after a corner the road here counts, not the one behind or ahead
+  const after=arRoute(CORNER,{north:100,east:12,heading:Math.PI/2+.3},null,false);near(after.y[30],0,.2);assert.ok(after.x[30]>55);
+});
 test('no arrows away from the route or against it',()=>{
   assert.equal(arRoute(CORNER,{north:40,east:60,heading:0}),null);
   assert.equal(onRoute([[0,0],[100,0]],{north:50,east:0,heading:Math.PI}),null);

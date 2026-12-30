@@ -19,3 +19,20 @@ export function createSlotView(){
     return shown&&level>0?{...shown,level}:null;
   }};
 }
+
+// Somebody is in the blind spot, but the car does not say where: the place itself is marked, until a sensor measures a vehicle there.
+// Same as on the C3X and C4 (ui/beside_zone.py).
+const AREA=[-11,3],SIDE=[1.2,6],FADE=.25,STAY=.6;
+export const ZONE_AT=-5; // m from our front bumper
+export function createBesideZones(){
+  const level={left:0,right:0},drawn={left:9,right:9};
+  return {update(car,vehicles,dt){
+    return ['left','right'].map(side=>{
+      const sign=side==='left'?-1:1,near=vehicles.some(o=>o.kind!=='traffic light'&&(o.opacity??1)>.3&&o.x>AREA[0]&&o.x<AREA[1]&&sign*o.y>SIDE[0]&&sign*o.y<SIDE[1]);
+      drawn[side]=near?0:drawn[side]+dt;
+      const goal=car?.[side+'Blindspot']===true&&drawn[side]>STAY?1:0;
+      level[side]+=clamp(goal-level[side],-dt/FADE,dt/FADE);
+      return {side,y:sign*3.4,level:level[side]};
+    }).filter(z=>z.level>0);
+  }};
+}

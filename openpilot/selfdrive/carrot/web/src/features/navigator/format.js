@@ -2,6 +2,7 @@
 export const KINDS=Object.freeze({charge:'充電站',fuel:'加油站',parking:'停車場',shop:'超商',rest:'休息站'});
 export const ROUTE_NAMES=Object.freeze({fast:'最快',free:'不走國道',short:'距離最短'});
 export const ICONS=Object.freeze({
+  mic:'M12 4a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V7a3 3 0 0 0-3-3M5 11v1a7 7 0 0 0 14 0v-1M12 19v3',
   home:'M3 11 12 4l9 7M6 9.500V20h12V9.500',work:'M6 8h12a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2ZM9 8V5h6v3',
   charge:'M13 3 6 13h5l-1 8 8-11h-6z',fuel:'M5 21V5a2 2 0 0 1 2-2h5a2 2 0 0 1 2 2v16M3 21h13M5 10h9m0 2h2a2 2 0 0 1 2 2v3a1.500 1.500 0 0 0 3 0V9l-3-3',
   parking:'M6 4h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Zm4 13V8h3a2.600 2.600 0 0 1 0 5.200h-3',shop:'M4 9h16l-1-4H5zM5 9v11h14V9M10 20v-5h4v5',
@@ -31,6 +32,17 @@ export function routeNote(route,lang='zh-tw'){
   const toll={'zh-tw':['有收費','不收費'],zh:['有收费','不收费'],en:['tolls','no tolls'],ko:['유료','무료']}[lang]||['有收費','不收費'];
   const go={'zh-tw':'走'+via,zh:'走'+via.replaceAll('國','国').replaceAll('號','号').replaceAll('線','线').replaceAll('縣','县'),en:'via '+via,ko:via}[lang]||via;
   return [via&&go,toll[route.toll?0:1]].filter(Boolean).join(lang==='en'||lang==='ko'?', ':'，');
+}
+/** What was said, as something to look for: {spot: 'home' | 'work'}, {kind} of the buttons, or {query}. */
+export function spokenPlace(text){
+  let said=String(text||'').normalize('NFKC').replace(/[。．.，,！!？?]+$/g,'').trim();
+  said=said.replace(/^(?:請|请|幫我|帮我|麻煩|麻烦)+/,'').trim();
+  const plain=said.replace(/^(?:導航到|导航到|導航去|导航去|導航|导航|帶我去|带我去|帶我到|带我到|帶我(?=回)|带我(?=回)|我要去|我想去|我要到|我要(?=回)|我想(?=回)|前往|搜尋|搜索|尋找|寻找|去|到|找|navigate to|take me to|go to|find)\s*/i,'').trim();
+  if(/^(?:回家|回到家|家裡|家|home|집|집으로)$/i.test(plain)||/^回家$/.test(said))return {spot:'home'};
+  if(/^(?:公司|上班|work|office|회사|회사로)$/i.test(plain))return {spot:'work'};
+  const near=plain.replace(/^(?:附近的?|最近的?|nearest|nearby)\s*/i,'').replace(/^(?:一間|一家)/,'');
+  const kind=[[/^(?:充電站|充电站|充電|charging station|charger)$/i,'charge'],[/^(?:加油站|加油|gas station|petrol station)$/i,'fuel'],[/^(?:停車場|停车场|parking)$/i,'parking'],[/^(?:超商|便利商店|便利店|convenience store)$/i,'shop'],[/^(?:休息站|服務區|rest area)$/i,'rest']].find(([r])=>r.test(near))?.[1];
+  return kind?{kind}:{query:plain||said};
 }
 export const samePlace=(a,b)=>!!a&&!!b&&Math.abs(a.latitude-b.latitude)<4e-4&&Math.abs(a.longitude-b.longitude)<4e-4;
 export const onlyPlace=p=>({latitude:p.latitude,longitude:p.longitude,place_name:p.place_name});
