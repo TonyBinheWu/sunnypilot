@@ -128,11 +128,12 @@ def test_carrot_health_uses_its_own_schema_without_sunnypilot_settings(monkeypat
   sm=State(deviceState=SimpleNamespace(started=False,deviceType='tizi'))
   sm.seen=sm.valid={'deviceState':True}
   sm.logMonoTime={'deviceState':time.monotonic_ns()}
-  provider.params=SimpleNamespace(get_bool=lambda key:key=='IsOffroad')
+  provider.params=SimpleNamespace(get_bool=lambda key:key=='IsOffroad',get=lambda key:'KIA_EV6')
   provider.sm=sm;provider.session='00000000-0000-4000-8000-000000000000'
   snapshot=validate_snapshot(provider.capture())
   assert snapshot['offroad'] and not snapshot['remote_enabled']
   assert snapshot['catalog']==[] and snapshot['info']['device_model']=='tizi'
   assert snapshot['info']['camera_diagnostics_version']==1
+  assert snapshot['info']['car_model']=='ev6'
   assert snapshot['info']['egpu_status'] == 'installed_unavailable'
   assert snapshot['info']['egpu_usb_speed_mbps'] == 5000

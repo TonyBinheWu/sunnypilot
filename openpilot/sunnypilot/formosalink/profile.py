@@ -34,6 +34,9 @@ class CarrotStatusProvider:
         add_driving_status(health, source(self.sm, now), now)
     from openpilot.sunnypilot.formosalink.device_health import drive_status
     health.update(drive_status(self.sm, self.params.get_bool("IsOffroad")))
+    from openpilot.selfdrive.carrot.server.config import CARROT_WEB_SETTINGS_PATH
+    from openpilot.sunnypilot.formosalink.vehicle_look import vehicle_look
+    health.update(vehicle_look(self.params, CARROT_WEB_SETTINGS_PATH))
     from openpilot.sunnypilot.formosalink.camera_status import snapshot as camera_snapshot
     return {"version": 1, "session": self.session, "sampled_at": time.time(), "offroad": parked, "remote_enabled": False,
             "catalog_revision": catalog_hash, "revision": revision({"catalog": catalog_hash, "values": {}}),
