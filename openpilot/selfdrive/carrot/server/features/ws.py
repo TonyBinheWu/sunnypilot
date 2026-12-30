@@ -156,6 +156,7 @@ def _scene_status(state):
   from openpilot.selfdrive.ui.onroad.scene_radar_classes import RadarClasses
   from openpilot.selfdrive.ui.scc_lead_monitor import SccLeadMonitor
   from openpilot.selfdrive.ui.side_handover import SideHandover, gather
+  from openpilot.selfdrive.ui.map_signal import MapSignal
   from openpilot.selfdrive.ui.signal_hold import SignalHold
   from openpilot.selfdrive.ui.vehicle_headings import Headings, radar_targets
 
@@ -184,6 +185,15 @@ def _scene_status(state):
     planner = sm['longitudinalPlan'].trafficState
   display['signalHeads'], display['signalHint'], display['signalLamp'] = state.setdefault('signal_hold', SignalHold()).update(
     now, tuple(display['signalHeads']), display['signalHint'], planner, *((car.vEgo, turn_rate(car.vEgo, car.steeringAngleDeg)) if car else ()))
+  path = None
+  if fresh(sm, 'modelV2', .5, now) and len(sm['modelV2'].position.x) > 1:
+    way = sm['modelV2'].position
+    def path(d):
+      import numpy as np
+      return float(np.interp(d, way.x, way.y))
+  display['signalHeads'], display['signalHint'], display['signalLamp'], distance = state.setdefault('map_signal', MapSignal()).update(
+    now, car.vEgo if car else 0., display['signalHeads'], display['signalHint'], display['signalLamp'], planner, path)
+  display['signalDistance'] = None if distance is None else round(distance, 1)
   display['signalTtlMs'] = display['signalHintTtlMs'] = 700
   if 'radar_classes' not in state:
     state['radar_classes'] = RadarClasses()

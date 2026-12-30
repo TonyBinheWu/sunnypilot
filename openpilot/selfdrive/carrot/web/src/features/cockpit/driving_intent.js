@@ -54,11 +54,12 @@ export function createDrivingIntent(fetchStatus, now = () => performance.now()) 
   /** The traffic lights as the device keeps them. They stay through a late answer, the ones on the road come nearer meanwhile. */
   function signals() {
     const age = lights ? now() - lights.at : Infinity;
-    if (!(age >= 0 && age < 2500)) return {signalHeads: [], signalHint: null, signalLamp: null};
-    const {signalHeads, signalHint, signalLamp, speedKph} = lights.data, driven = Number.isFinite(speedKph) ? speedKph / 3.6 * age / 1000 : 0;
+    if (!(age >= 0 && age < 2500)) return {signalHeads: [], signalHint: null, signalLamp: null, signalDistance: null};
+    const {signalHeads, signalHint, signalLamp, signalDistance, speedKph} = lights.data, driven = Number.isFinite(speedKph) ? speedKph / 3.6 * age / 1000 : 0;
     return {signalHeads: (Array.isArray(signalHeads) ? signalHeads : []).filter(row => Array.isArray(row))
       .map(row => Number.isFinite(row[0]) ? [row[0] - driven, ...row.slice(1)] : row),
-      signalHint: signalHint ?? null, signalLamp: signalLamp ?? null};
+      signalHint: signalHint ?? null, signalLamp: signalLamp ?? null,
+      signalDistance: Number.isFinite(signalDistance) && signalDistance > driven ? signalDistance - driven : null};
   }
   /** Painted parking spaces of the device, moved on with our own speed between two answers. */
   function spaces() {

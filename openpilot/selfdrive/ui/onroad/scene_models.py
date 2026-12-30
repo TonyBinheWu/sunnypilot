@@ -22,6 +22,7 @@ SKIN = ((.60, .62, .65), (.84, .85, .87))
 FOG = ((.958, .963, .970), (.043, .047, .055))
 LAMP = {'red': (1., .16, .18, 1.), 'yellow': (1., .78, .10, 1.), 'green': (.10, .93, .50, 1.)}
 UNLIT = (.10, .115, .13, 1.)
+UNKNOWN = (.55, .60, .65, 1.)  # lamps of a light of which only the place is known
 FLAT, PAINTED, GREY = 2., 1., 0.  # how a mesh is colored
 
 VERSION = "#version 300 es\nprecision highp float;\n" if TICI else "#version 330 core\n"
@@ -277,7 +278,7 @@ class SolidModels:
     lit = min(2, int(fraction * 3)) if color in LAMP else -1
     for i in range(3):
       a, b = ((i - 1) * .58 * grow, 0.) if horizontal else (0., (1 - i) * .58 * grow)
-      self._put('lens', x + a, height + b, z - .02, scale=(.25 * grow,) * 3, tint=LAMP[color] if i == lit else UNLIT)
+      self._put('lens', x + a, height + b, z - .02, scale=(.25 * grow,) * 3, tint=LAMP[color] if i == lit else UNLIT if lit >= 0 else UNKNOWN)
     if lit >= 0:
       a, b = ((lit - 1) * .58 * grow, 0.) if horizontal else (0., (1 - lit) * .58 * grow)
       self._put('glow', x + a, height + b, z - .05, scale=(1.3 * grow,) * 3, tint=(*LAMP[color][:3], .5))

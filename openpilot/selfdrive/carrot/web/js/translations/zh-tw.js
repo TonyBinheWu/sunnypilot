@@ -857,6 +857,8 @@ window.CarrotTranslations.register("zh-tw", {
     occupancy_missing: "車機尚未安裝環境模型",
     vision_parking_assist: "停車俯視與標線候選",
     vision_parking_assist_desc: "本機分析前鏡頭地面標線，屬可能停車格，未確認空位。低速倒車／停車場圖資可切俯視；停妥換 P 檔播放一次環繞動畫。需新鮮車速、檔位及鏡頭校正，不控制停車。",
+    vision_map_signals: "地圖上的紅綠燈位置",
+    vision_map_signals_desc: "在動態 3D 與座艙地圖標出前方紅綠燈的位置。灰色代表只知道位置，燈色一律以鏡頭為準。目前只有台灣，部分號誌地圖沒有收錄。只影響畫面。",
     vision_osm_world: "動態 3D 顯示 OSM 街景",
     vision_osm_world_desc: "在動態 3D 畫出周邊的道路、建築、水域與綠地。優先使用已安裝的離線地圖；沒有圖資的區域會向 OpenStreetMap 取得車輛所在的圖磚，並保存在車機。建築高度為示意，不影響駕駛輔助。",
     vision_parking_map: "OSM 停車場位置查詢",

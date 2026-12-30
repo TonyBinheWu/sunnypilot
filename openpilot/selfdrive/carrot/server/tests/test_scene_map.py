@@ -178,3 +178,22 @@ def test_the_position_stays_while_creeping_and_without_reception(monkeypatch):
   heading.blind = scene_pose.BLIND + 1  # not for ever
   clock[0] += .1
   assert scene_pose.sample(sm, heading, lambda _: None, lambda _: None) is None
+
+
+def test_places_of_traffic_lights_follow_the_car_and_the_switch(tmp_path, monkeypatch):
+  settings = tmp_path / 'web.json'
+  monkeypatch.setattr(scene_map, 'CARROT_WEB_SETTINGS_PATH', settings)
+  row = {'time': time.monotonic(), 'lat': HOME[0], 'lon': HOME[1], 'heading': 0., 'speed': 0.}
+
+  async def ask(place):
+    monkeypatch.setattr(scene_map, 'snapshot', lambda _row, _now: place)
+    app = web.Application()
+    scene_map.register(app, tmp_path, SimpleNamespace(read=lambda: place))
+    async with TestClient(TestServer(app)) as client:
+      return (await (await client.get('/api/navigation/scene/signals')).json())['signals']
+
+  found = asyncio.run(ask(row))
+  assert 5 < len(found) <= 80 and all(abs(lat - HOME[0]) < .01 and abs(lon - HOME[1]) < .01 for lat, lon in found)
+  assert asyncio.run(ask(None)) == []
+  settings.write_text('{"vision_map_signals": false}')
+  assert asyncio.run(ask(row)) == []

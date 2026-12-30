@@ -73,6 +73,10 @@ GPS 訊號中斷|No GPS signal|GPS 信号中断|GPS 신호 없음
 請先在手機的座艙 APP 音樂頁允許讀取播放資訊。|First allow it on the music page of the cockpit app on the phone.|请先在手机的座舱 APP 音乐页允许读取播放信息。|먼저 휴대폰 콕핏 앱의 음악 화면에서 허용하세요.
 播放進度|Position in the track|播放进度|재생 위치
 前往允許|Allow|前往允许|허용하러 가기
+地圖上的紅綠燈|Traffic lights from the map|地图上的红绿灯|지도의 신호등
+顯示|Show|显示|표시
+不顯示|Hide|不显示|표시 안 함
+灰色代表只知道位置，燈色以鏡頭為準|Grey: only the place is known, the color comes from the camera|灰色代表只知道位置，灯色以摄像头为准|회색은 위치만 아는 상태이며 색은 카메라로 판단합니다
 左側有空位|Room on the left|左侧有空位|왼쪽에 공간 있음
 右側有空位|Room on the right|右侧有空位|오른쪽에 공간 있음
 確認後打左方向燈|Check, then signal left|确认后打左转向灯|확인 후 왼쪽 깜빡이

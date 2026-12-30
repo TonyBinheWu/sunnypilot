@@ -71,7 +71,7 @@ const map=createMapHome(document,window,{coast(){
   return {speed:Math.max(0,car.vEgo),yaw:Number.isFinite(car.steeringAngleDeg)?-car.vEgo*car.steeringAngleDeg*STEER_TO_CURVE:0};
 }});
 const STEER_TO_CURVE=Math.PI/180/(16*2.9);
-$('mapPane').append(map.canvas,map.tags);
+$('mapPane').append(map.canvas,map.posts,map.tags);
 
 // ---- 3D view, only while it is open
 let scene=null,sceneFrames=0,swing=null,swingFrom=null,swingClock=0,swingAt=0,swingCar=null,swingSeen=-Infinity;const rear=createRearFraming(),scenePath=createLaneChangePath();
@@ -281,7 +281,7 @@ for(const b of document.querySelectorAll('#settingsTabs button'))b.onclick=()=>b
 async function loadDevice(){
   try{
     const [params,web]=await Promise.all([json('/api/params_bulk?names=DrivingSceneView,DeviceSceneLight,DeviceType'),json('/api/web_settings')]);
-    webSettings=web.settings||{};showView(Number(params.values.DrivingSceneView));showLight(Number(params.values.DeviceSceneLight));
+    webSettings=web.settings||{};showView(Number(params.values.DrivingSceneView));showLight(Number(params.values.DeviceSceneLight));showSignals();
     link.device=params.values.DeviceType;
     if(!gpuIcon){
       gpuIcon=createGpuIconControl(document,{labels:{title:'GPU 圖示',wheel:'方向盤圖示',both:'GPU 與方向盤圖示',together:'一起縮放',apart:'分開縮放',smaller:'縮小',larger:'放大',reset:'恢復 100%',saved:'車機已套用',failed:'車機未回應，請重試',note:'拖動時車機上的圖示會跟著變'},
@@ -300,6 +300,17 @@ for(const b of document.querySelectorAll('#deviceView button'))b.onclick=async()
     showView(saved);write($('deviceStatus'),'已設定，車機幾秒內更新');
   }catch{write($('deviceStatus'),'車機沒有確認，請重試');}
 };
+function showSignals(){for(const b of document.querySelectorAll('#mapSignals button'))b.setAttribute('aria-pressed',String((b.dataset.signals==='1')===(webSettings.vision_map_signals!==false)));}
+for(const b of document.querySelectorAll('#mapSignals button'))b.onclick=async()=>{
+  try{webSettings=(await post('/api/web_settings',{vision_map_signals:b.dataset.signals==='1'})).settings||{};showSignals();lightsNext=0;write($('signalsStatus'),'已設定，車機幾秒內更新');}
+  catch{write($('signalsStatus'),'車機沒有確認，請重試');}
+};
+// Traffic lights around the car for the map. They come with the software of the device.
+let lightsNext=0;
+async function readLights(at){
+  if(at<lightsNext||panel!=='map')return;lightsNext=at+15000;
+  try{map.setSignals((await json('/api/navigation/scene/signals')).signals);}catch{}
+}
 function showLight(value){for(const b of document.querySelectorAll('#deviceLight button'))b.setAttribute('aria-pressed',String(Number(b.dataset.light)===value));}
 for(const b of document.querySelectorAll('#deviceLight button'))b.onclick=async()=>{
   const value=Number(b.dataset.light);write($('lightStatus'),'正在切換…');
@@ -558,7 +569,9 @@ function slow(at){
   if(panel==='search')navigator2()?.setMoving(driving());
   if(at-infoAt>15000)void waitForInfo(at);
   if(cards.editing&&car?.vEgo>.3)endEditing();
-  followMusic(at);
+  followMusic(at);void readLights(at);
+  {const lights=intentFeed.signals(),far=panel==='scene'&&!swing?lights.signalDistance:null,post=lights.signalHeads.find(r=>Number.isFinite(r[0])&&Math.abs(r[0]-far)<3);
+   $('signalAhead').dataset.lamp=far!==null&&post?post[4]:'unknown';$('signalAhead').hidden=far===null;if(far!==null)$('signalAhead').lastElementChild.textContent=distanceText(Math.max(5,Math.round(far/(far>=20?10:5))*(far>=20?10:5)),km);}
   if(panel==='camera'?prefs.get('live').includes('gputemp'):prefs.get('cards').includes('gputemp'))void readGpu(at);
   cards.render({info,car,trip:bar&&!cards.editing?null:trip,metric:km,tyreUnit:prefs.get('tyre'),now:new Date(),device:state.get('deviceState'),gpu:at-gpuAt<20000?gpu:null,link:link.quality(at),road:roadName(at),music:nowPlaying?.music},cards.editing||['map','scene','camera'].includes(panel)&&body.dataset.bare!=='true'&&!(swing&&layout.mode==='tall'),panel,panel==='camera'?prefs.get('live'):null);
   // Beside us

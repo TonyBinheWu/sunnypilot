@@ -20,9 +20,10 @@ from aiohttp import web
 
 from openpilot.selfdrive.navigation import courtesy
 from openpilot.selfdrive.navigation.last_place import MapPose, snapshot
+from openpilot.selfdrive.navigation.road_signals import RoadSignals, wants_signals
 from openpilot.selfdrive.navigation.scene_pose import SERVICES
 from openpilot.selfdrive.navigation.scene_world import ZOOM, installed, kept
-from ..config import CARROT_DATA_DIR
+from ..config import CARROT_DATA_DIR, CARROT_WEB_SETTINGS_PATH
 
 TILE_URL = os.getenv('CARROT_VECTOR_TILE_URL', 'https://vector.openstreetmap.org/shortbread_v1/{z}/{x}/{y}.mvt')
 HEADERS = {'User-Agent': 'CarrotPilot-Cockpit/1.0 (in-car scene map)'}
@@ -166,9 +167,22 @@ def register(app, directory=None, reader=None):
     return web.Response(body=data, content_type='application/vnd.mapbox-vector-tile',
                         headers={'Cache-Control': 'private, max-age=604800', 'Content-Encoding': 'gzip'})
 
+  lights = []
+
+  def signals():
+    if (place := snapshot(reader.read(), time.monotonic())) is None or not wants_signals(CARROT_WEB_SETTINGS_PATH):
+      return []
+    if not lights:
+      lights.append(RoadSignals())
+    return lights[0].around(place['lat'], place['lon'], 700.)
+
+  async def signal_places(_request):
+    return web.json_response({'ok': True, 'signals': await asyncio.to_thread(signals)}, headers={'Cache-Control': 'no-store'})
+
   async def cases(_request):
     return web.json_response({'ok': True, 'cases': courtesy.read()}, headers={'Cache-Control': 'no-store'})
 
   app.router.add_get('/api/courtesy', cases)
+  app.router.add_get('/api/navigation/scene/signals', signal_places)
   app.router.add_get('/api/navigation/scene', pose)
   app.router.add_get('/api/navigation/scene/tiles/{x:\\d{1,5}}/{y:\\d{1,5}}.pbf', tile)

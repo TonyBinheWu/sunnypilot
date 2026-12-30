@@ -3,7 +3,7 @@
 <body class="night" data-panel="map">
 <div id="cab">
 <section id="mapPane" aria-label="地圖"></section>
-<section id="scenePane" aria-label="駕駛視覺" hidden></section>
+<section id="scenePane" aria-label="駕駛視覺" hidden><p id="signalAhead" hidden><svg viewBox="0 0 44 20" aria-hidden="true"><rect x="1" y="1" width="42" height="18" rx="9"/><circle cx="11" cy="10" r="5"/><circle cx="22" cy="10" r="5"/><circle cx="33" cy="10" r="5"/></svg><span></span></p></section>
 <section id="cameraPane" aria-label="鏡頭" hidden><div id="cameraLive"></div><img id="cameraImage" alt="車機鏡頭即時影像" hidden><div class="cab-camera-note"><p id="cameraNotice" role="status"></p><button type="button" id="cameraEnable" hidden>開啟鏡頭影像</button></div>
 <nav id="cameraChoice" aria-label="影像選單"><button type="button" id="cameraBack"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 5l-7 7 7 7"/></svg>返回</button>
 <button type="button" data-camera="road"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 21 10 4m7 17L14 4m-2 1v3m0 3v3m0 3v3"/></svg>實況</button>
@@ -55,6 +55,7 @@
 <div class="cab-segments" id="settingsTabs" role="tablist" aria-label="設定分類"><button type="button" role="tab" data-tab="device">車機</button><button type="button" role="tab" data-tab="cab">個人化</button><button type="button" role="tab" data-tab="car">車況</button><button type="button" role="tab" data-tab="all">全部設定</button></div>
 <div data-page="device"><div class="cab-device"><img id="deviceImage" alt="車機目前的畫面" hidden><p id="deviceNotice" role="status">車機畫面在行駛時顯示</p></div>
 <h3>車機顯示</h3><div class="cab-segments" id="deviceView" role="group" aria-label="車機顯示"><button type="button" data-view="0">動態 3D</button><button type="button" data-view="1">攝影機</button><button type="button" data-view="2">模型感知</button><button type="button" data-view="3">實景 3D</button></div><p id="deviceStatus" role="status">點一下切換，車機幾秒內更新</p>
+<h3>地圖上的紅綠燈</h3><div class="cab-segments" id="mapSignals" role="group" aria-label="地圖上的紅綠燈"><button type="button" data-signals="1">顯示</button><button type="button" data-signals="0">不顯示</button></div><p id="signalsStatus" role="status">灰色代表只知道位置，燈色以鏡頭為準</p>
 <h3>車機日夜配色</h3><div class="cab-segments" id="deviceLight" role="group" aria-label="車機日夜配色"><button type="button" data-light="0">自動</button><button type="button" data-light="1">白天</button><button type="button" data-light="2">夜晚</button></div><p id="lightStatus" role="status">自動會依車外亮度切換</p>
 <h3>行車畫面圖示大小</h3><div id="gpuIcon"></div></div>
 <div data-page="cab" hidden>

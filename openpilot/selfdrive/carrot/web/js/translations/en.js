@@ -782,6 +782,8 @@ window.CarrotTranslations.register("en", {
     occupancy_missing: "Install the environment model on the device",
     vision_parking_assist: "Parking view and paint candidates",
     vision_parking_assist_desc: "Local front-camera paint geometry candidates, not confirmed spaces or occupancy. Low-speed reverse / mapped parking overhead and one parked P transition animation. Requires fresh speed, gear and camera calibration. No parking control.",
+    vision_map_signals: "Traffic lights from the map",
+    vision_map_signals_desc: "Show where the next traffic light stands in the dynamic 3D view and on the cockpit map. Grey means that only its place is known, the color always comes from the camera. Taiwan only, some lights are missing in the map. Display only.",
     vision_osm_world: "OSM surroundings in dynamic 3D",
     vision_osm_world_desc: "Draw nearby roads, buildings, water and green areas in the dynamic 3D view. The installed offline map is used first. Elsewhere the tiles around the car are requested from OpenStreetMap and kept on the device. Building heights are illustrative. Driving assistance is not affected.",
     vision_parking_map: "OSM parking location lookup",

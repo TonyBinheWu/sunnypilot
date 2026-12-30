@@ -105,10 +105,11 @@ def match(pieces, heading, before):
   return first
 
 
-def follow(pieces, start):
-  """The road from the car on, until it ends or forks."""
+def follow(pieces, start, used=None):
+  """The road from the car on, until it ends or forks. used: gets the ways it takes."""
   _, _, way, segment, place = start
-  path, length, used = [place], 0.0, {way}
+  path, length, used = [place], 0.0, set() if used is None else used
+  used.add(way)
   while True:
     for point in pieces.rest(way, segment):
       step = float(np.hypot(*(point - path[-1])))
@@ -170,6 +171,7 @@ class RoadAhead:
   def __init__(self, tile):
     self.tile = tile                     # (x, y, now) -> scene_world.Tile or None
     self.path = self.origin = None
+    self.kinds, self.highway = set(), False  # of the ways of our road, and whether we are on a motorway
     self.meets = []                      # where other roads meet ours, for courtesy.py only
 
   def update(self, lat, lon, heading, now, meets=False):
@@ -190,8 +192,11 @@ class RoadAhead:
     start = match(pieces, heading, before)
     if start is None:
       self.path, self.origin, self.meets = None, None, []
+      self.kinds, self.highway = set(), False
       return []
-    self.path, self.origin = follow(pieces, start), (lat, lon)
+    used = set()
+    self.path, self.origin = follow(pieces, start, used), (lat, lon)
+    self.kinds, self.highway = {pieces.ways[way][1] for way in used}, pieces.ways[start[2]][1:3] == ('motorway', False)
     from openpilot.selfdrive.navigation.courtesy import junctions
     self.meets = junctions(pieces, self.path) if meets else []
     return bends(self.path, MOTORWAY_SPAN if pieces.ways[start[2]][1:3] == ('motorway', False) else SPAN)

@@ -46,6 +46,7 @@ function mesh(kind){
 export function createMapHome(doc,target,{coast=null,rendererFactory=options=>new T.WebGLRenderer(options)}={}){
   const canvas=doc.createElement('canvas');canvas.className='cab-map';canvas.setAttribute('aria-label','地圖');
   const tags=doc.createElement('div');tags.className='cab-street-names';tags.setAttribute('aria-hidden','true');
+  const posts=doc.createElement('div');posts.className='cab-signals';posts.setAttribute('aria-hidden','true');let lights=[];
   let renderer=null,failed=false;
   const world=createOsmWorld(target,{radius:620,rebuild:140,haze:[430,640],names:true,coast,rough:true,colors:mapColors,storey:1.9});
   const camera=new T.PerspectiveCamera(38,1,2,1400),traffic=new T.Group();traffic.scale.y=-1;world.scene.add(traffic);
@@ -137,7 +138,26 @@ export function createMapHome(doc,target,{coast=null,rendererFactory=options=>ne
       tag.style.transform=`translate(-50%,-50%) translate(${row[1].toFixed(0)}px,${row[2].toFixed(0)}px)`;
     });
   }
-  return {canvas,tags,
+  /** Where traffic lights stand. The map does not know their color. */
+  function signals(width,height,keep){
+    const shown=[];
+    for(const [lat,lon] of world.built?lights:[]){
+      if(shown.length>=12)break;
+      const at=world.local(lat,lon);world.map.localToWorld(spot.set(at[0],at[1],6)).project(camera);
+      if(spot.z>1||spot.z<-1)continue;
+      const x=(spot.x+1)/2*width,y=(1-spot.y)/2*height;
+      if(x<keep.left+20||x>width-keep.right-20||y<keep.top+10||y>height-keep.bottom-10||shown.some(s=>Math.abs(s[0]-x)<50&&Math.abs(s[1]-y)<26))continue;
+      shown.push([x,y,clamp(1.25-spot.z*.4,.6,1)]);
+    }
+    while(posts.children.length<shown.length){
+      const NS='http://www.w3.org/2000/svg',svg=doc.createElementNS(NS,'svg'),add=(tag,values)=>{const n=doc.createElementNS(NS,tag);for(const [k,v] of Object.entries(values))n.setAttribute(k,v);svg.append(n);};
+      svg.setAttribute('viewBox','0 0 44 20');add('rect',{x:1,y:1,width:42,height:18,rx:9});for(const cx of [11,22,33])add('circle',{cx,cy:10,r:5});posts.append(svg);
+    }
+    [...posts.children].forEach((n,i)=>{const s=shown[i];n.style.display=s?'':'none';if(s)n.style.transform=`translate(-50%,-50%) translate(${s[0].toFixed(0)}px,${s[1].toFixed(0)}px)`;});
+  }
+  return {canvas,tags,posts,
+    /** [[latitude, longitude]] nearest first */
+    setSignals(list){lights=Array.isArray(list)?list.filter(p=>Array.isArray(p)&&p.every(Number.isFinite)).slice(0,80):[];},
     setRoute(coordinates,id=''){const key=id+':'+coordinates.length;if(key!==routeKey){route=coordinates;routeKey=key;routeAt=-Infinity;}},
     zoomBy(factor){zoom=clamp(zoom*factor,VIEWS.min,VIEWS.max);},
     turnBy(angle,now){yaw=Math.atan2(Math.sin(yaw+angle),Math.cos(yaw+angle));turnAt=now;},
@@ -163,8 +183,8 @@ export function createMapHome(doc,target,{coast=null,rendererFactory=options=>ne
       const ego=nodes.get('ego');dress(ego,'car',paints.ego,brake);ego.scale.setScalar(EGO_SCALE);dressOwn(ego,car,dt,now);
       vehicles(tracks,dt,{night,lead});
       traffic.visible=ready;
-      if(ready){ribbon(now);world.scene.updateMatrixWorld();names(now,width,height,{...keep,...place});}
-      else for(const tag of tags.children)tag.hidden=true;
+      if(ready){ribbon(now);world.scene.updateMatrixWorld();names(now,width,height,{...keep,...place});signals(width,height,keep);}
+      else{for(const tag of tags.children)tag.hidden=true;for(const n of posts.children)n.style.display='none';}
       renderer.render(world.scene,camera);
       return ready;
     },
