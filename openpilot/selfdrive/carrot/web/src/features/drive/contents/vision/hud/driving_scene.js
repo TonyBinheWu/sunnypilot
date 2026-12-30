@@ -36,8 +36,9 @@ export function drawSceneObject(ctx,project,object,options={}) {
   }
   const heading=displayHeading(object), {x,y}=object, c=Math.cos(heading),s=Math.sin(heading);
   const rotated=heading?(px,py,z)=>project(x+c*(px-x)-s*(py-y), y+s*(px-x)+c*(py-y),z):project;
-  if(object.state!=='predicted')return paintSceneObject(ctx,rotated,object,options);
-  ctx.save();ctx.globalAlpha*=.48;
+  const alpha=(object.state==='predicted'?.48:1)*(object.opacity??1);
+  if(alpha===1)return paintSceneObject(ctx,rotated,object,options);
+  ctx.save();ctx.globalAlpha*=alpha;
   try {paintSceneObject(ctx,rotated,object,options);} finally {ctx.restore();}
 }
 function paintSceneObject(ctx,project,object,{ego=false,flat=false,night=false,labels=true,text=(k,f)=>f}={}) {

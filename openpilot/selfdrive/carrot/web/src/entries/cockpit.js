@@ -19,7 +19,7 @@ import {signalIndicators} from '../features/drive/contents/vision/hud/traffic_si
 import {createTunnelMotion} from '../features/cockpit/tunnel.js';
 import {createLaneChangePath} from '../features/drive/contents/vision/lane_change_path.js';
 import {cockpitTraffic} from '../features/cockpit/traffic.js';
-import {createSteadyTracks} from '../features/cockpit/steady_tracks.js';
+import {createSteadyTracks,fading} from '../features/cockpit/steady_tracks.js';
 import {parkVehicles} from '../features/cockpit/parked.js';
 import {trackingReport} from '../features/drive/contents/vision/hud/perception_scene.js';
 import {combineParking,vehicleParkingSource} from '../features/drive/contents/vision/hud/vehicle_parking.js';
@@ -42,6 +42,7 @@ let paused=false;
 const sceneActivity=createCockpitSceneActivity();
 const kiaRenderer=createKiaRenderer(document);
 const rearFraming=createRearFraming(),steadyTracks=createSteadyTracks();
+let fadeTimer=null;
 // Let the selected model and essential page bootstrap go first.
 window.addEventListener('load',()=>{void preloadShowroom();},{once:true});
 let preview3d=null,previewOwner=null;
@@ -920,6 +921,8 @@ function render(){
   c.hidden=rendered;
   if(!rendered)drawDrivingScene(ctx,r.width,r.height,preview,{camera:previewCamera,night,drawEgo:(context,project)=>drawCockpitVehicle(context,project,{skin,lamps}),text:(k,f)=>({scene_kind_person:'行人',scene_kind_motorcycle:'機車',scene_kind_bicycle:'自行車',scene_kind_bus:'公車',scene_kind_truck:'貨車'})[k]||f});
   if(camera)vehicleParking.drawn(observed,preview);
+  // The data comes ten times a second, twice as many pictures make a vehicle fade smoothly
+  if(fadeTimer===null&&fading(preview.tracks))fadeTimer=setTimeout(()=>{fadeTimer=null;render();},50);
 }
 async function modeRead(){try{const r=await fetch('/api/params_bulk?names=MyDrivingMode,MyDrivingModeAuto',{cache:'no-store'});if(!r.ok)throw Error();const d=await r.json();currentMode=Number(d.values?.MyDrivingMode);document.querySelectorAll('[data-mode]').forEach(b=>b.classList.toggle('current',Number(b.dataset.mode)===currentMode));$('profileStatus').textContent=Number(d.values?.MyDrivingModeAuto)>0?'自動駕駛模式目前開啟，實際模式可能依路況切換。':'選擇後會先確認；此處只在停車 P 檔開放修改。';}catch{$('profileStatus').textContent='無法讀取模式，請確認車機連線。';currentMode=null;}}
 let pendingMode=null;

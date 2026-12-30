@@ -15,6 +15,7 @@ import {createSpeedZoom,sceneSpeedKph} from '../../../../cockpit/speed_zoom.js';
 import {createViewOrbit,orbitCamera} from '../../../../cockpit/view_orbit.js';
 import {createRearFraming} from '../../../../cockpit/rear_framing.js';
 import {cockpitTraffic} from '../../../../cockpit/traffic.js';
+import {createSteadyTracks} from '../../../../cockpit/steady_tracks.js';
 import {vehicleLamps} from '../../../../cockpit/vehicle_lamps.js';
 import {bevProjection} from "./bev_annotations.js";
 import {createBevWorkbench,BEV_CSS} from "./bev_workbench.js";
@@ -152,7 +153,7 @@ export function createTeslaView(doc,target) {
   let imageSignature=null;
   const perceptionScene=createPerceptionScene(target),meter=createRenderMeter();
   const speedZoom=createSpeedZoom();
-  const rearFraming=createRearFraming();
+  const rearFraming=createRearFraming(),steadyTracks=createSteadyTracks();
   const orbit=createViewOrbit(cockpitFrame ? 20 : 25);
   const parkingView=createParkingView();
   const vehicleParking=vehicleParkingSource(target);
@@ -354,6 +355,7 @@ export function createTeslaView(doc,target) {
     let tracks=perceptionScene.update(liveScene,now(),trackingActive,target.CarrotVisionReplay?.status?.()?.active===true);
     if(trackingActive && doc.body.dataset.cockpitPanel==='vision'){
       tracks=cockpitTraffic(liveScene.model,liveScene.radar,target.CarrotStateReceivedAtMonotonic||{},now(),tracks,target.CarrotHudState?.carState,intent?.corners,replay?null:(intent?.sceneObjects ?? null),intent?.signalHeads,replay?[]:intent?.headings,replay?[]:intent?.standingRadar);
+      if(!isBev&&!replay)tracks=steadyTracks(tracks,now());
     }
     if(scene.environment){
       scene.environmentMotion=surfaceMotion(perceptionScene.motion,now()-occ.capturedAt);

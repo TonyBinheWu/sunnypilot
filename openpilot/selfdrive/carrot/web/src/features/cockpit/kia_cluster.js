@@ -3,6 +3,7 @@ import {createTunnelMotion} from './tunnel.js';
 import {createParkedTransition,bindParkedPanel} from './parked_view.js';
 import {sceneCamera,sceneProjection} from './scene_camera.js';
 import {createRearFraming} from './rear_framing.js';
+import {createSteadyTracks,fading} from './steady_tracks.js';
 import {drivingSurface} from './showroom.js';
 import {createLaneChangePath} from '../drive/contents/vision/lane_change_path.js';
 import {pathChevrons,roadColors} from '../drive/contents/vision/hud/road_scene_style.js';
@@ -123,7 +124,7 @@ export function createKiaRenderer(doc){
   const displayPath=createLaneChangePath();
   const root=doc.getElementById('kiaCluster'),flat=doc.getElementById('kiaRoad');
   const win=doc.defaultView,transition=createParkedTransition();
-  const rearFraming=createRearFraming(),tunnelMotion=createTunnelMotion();
+  const rearFraming=createRearFraming(),tunnelMotion=createTunnelMotion(),steadyTracks=createSteadyTracks();
   const interaction=createParkInteraction(root,()=>win.performance.now(),schedule);
   const panel=bindParkedPanel(doc,root,interaction);
   const reduced=win.matchMedia?.('(prefers-reduced-motion: reduce)');
@@ -136,13 +137,15 @@ export function createKiaRenderer(doc){
   motion.addEventListener('change',()=>{
     try{win.localStorage.setItem(motionKey,motion.value);}catch{}
   });
-  let owner=null,scene=null,animation=null,sample=null,start=null;
+  let owner=null,scene=null,animation=null,sample=null,start=null,soon=null;
   function schedule(){
     if(sample&&animation===null)animation=win.requestAnimationFrame(paint);
   }
   function pause(){
     if(!sample)return;
     if(animation!==null)win.cancelAnimationFrame(animation);
+    if(soon!==null)win.clearTimeout(soon);
+    soon=null;
     animation=sample=start=null;
     transition.reset();interaction.clear();
     panel(null,null);
@@ -153,9 +156,9 @@ export function createKiaRenderer(doc){
   function paint(){
     animation=null;
     if(!sample||!root.clientWidth||!root.clientHeight||doc.hidden){pause();return;}
-    const {traffic,model,car,skin,lamps,night,stamp}=sample;
+    const {model,car,skin,lamps,night,stamp}=sample;
     const instant=motion.value==='still'||(motion.value!=='orbit'&&!!reduced?.matches);
-    const time=win.performance.now();
+    const time=win.performance.now(),traffic=steadyTracks(sample.traffic,time);
     const step=transition.update(car,stamp,time,instant);
     const clusterMesh=scene?drivingSurface(doc,skin.id):null;
     const pose=interaction.sample(step,skin.id,clusterMesh&&root.dataset.backend==='webgl2',instant,time);
@@ -192,6 +195,8 @@ export function createKiaRenderer(doc){
     root.dataset.backend=drawn?'webgl2':'canvas';
     if(!drawn)drawKiaCluster(flat,data.tracks,data.model,car,skin,lamps,night,step,view,data.displayPath,data.signals);
     if(step&&(!step.done||pose.moving))schedule();
+    // The data comes ten times a second, twice as many pictures make a vehicle fade smoothly
+    else if(!clear&&soon===null&&fading(traffic))soon=win.setTimeout(()=>{soon=null;schedule();},50);
   }
   function render(frame,traffic,model,car,skin,lamps,night,stamp,signals=[],steer=null,light=null){
     for(const [id,on] of [['kiaLeft',lamps.left],['kiaRight',lamps.right],['kiaBrake',lamps.brake]]){

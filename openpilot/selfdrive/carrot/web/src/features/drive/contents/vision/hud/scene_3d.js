@@ -22,13 +22,21 @@ import {ROAD_CLASSES} from './object_classes.js';
 import {createOsmWorld,outdoorColors} from './osm_world.js';
 import {createMapCredit} from './osm_credit.js';
 import {REAR_RANGE} from '../../../../cockpit/traffic.js';
+import {createFader} from '../../../../cockpit/fade_materials.js';
 
 const finite=n=>typeof n==='number'&&Number.isFinite(n);
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
+// A vehicle that moves on without a measurement may pass us or leave the measured range while it fades.
+const LEAVING=15; // m
+const placed=o=>{
+  const more=finite(o.opacity)?LEAVING:0;
+  return (o.x>0||(o.origin==='device_scene'&&o.x>=-.52)||((o.rearRadar===true||more>0)&&o.x>=-REAR_RANGE-more))
+    &&o.x<=(o.nativeVehicleMarker||o.measuredClass||o.origin==='device_signal'?110:75)+more&&Math.abs(o.y)<=(o.origin==='device_signal'?28:20);
+};
 export function sceneTargets(scene){
   return (scene?.tracks??[...surroundingTargets(scene?.radar),...(scene?.vision?.objects||[]),...(scene?.road?.objects||[])])
     .filter(o=>o&&(!o.state||o.state==='confirmed'||o.state==='predicted')&&(o.origin==='device_signal'||o.kind==='unknown'||ROAD_CLASSES.includes(o.kind)||roadModelKind(o)!==null)
-      &&finite(o.x)&&finite(o.y)&&(o.x>0||(o.origin==='device_scene'&&o.x>=-.52)||(o.rearRadar===true&&o.x>=-REAR_RANGE))&&o.x<=(o.nativeVehicleMarker||o.measuredClass||o.origin==='device_signal'?110:75)&&Math.abs(o.y)<=(o.origin==='device_signal'?28:20)).slice(0,80);
+      &&finite(o.x)&&finite(o.y)&&placed(o)).slice(0,80);
 }
 export {sceneCamera} from '../../../../cockpit/scene_camera.js';
 import {sceneCamera} from '../../../../cockpit/scene_camera.js';
@@ -91,6 +99,7 @@ export function createDrivingScene3D(doc,target,{onChange=()=>{},scenery=null,lo
   }
   const hudNodes=new Map(),parkingNodes=[];let spaces=null,device=null;
   const objectNodes=new Map(),pool=new Map(),ribbons=[];
+  const fader=createFader(21); // after the road and the shadows
   let volume=null,lastPositions=null,rangeLines=null,lastRanges=null;
   let cloud=null,lastPoints=null;
   function updatePoints(points,motion){
@@ -153,7 +162,8 @@ export function createDrivingScene3D(doc,target,{onChange=()=>{},scenery=null,lo
   }
   let shadow, highlightedCar, mapContext, lastMapLines;
   const shadowMatrix=new T.Matrix4();
-  function placeShadow(i,x,y,heading,length,width){
+  function placeShadow(i,x,y,heading,length,width,opacity=1){
+    shadow.geometry.attributes.shade.array[i]=opacity;
     shadowMatrix.makeRotationZ(heading);shadowMatrix.scale(shadowScale.set(length,width,1));shadowMatrix.setPosition(x,y,.035);
     shadow.setMatrixAt(i,shadowMatrix);
   }
@@ -172,7 +182,7 @@ export function createDrivingScene3D(doc,target,{onChange=()=>{},scenery=null,lo
     if(!pool.has(kind))pool.set(kind,[]);
     pool.get(kind).push(node);pooled++;
   }
-  function release(key,node){world.remove(node);objectNodes.delete(key);recycle(node);}
+  function release(key,node){fader.restore(node);world.remove(node);objectNodes.delete(key);recycle(node);}
   function changeKind(node,kind){
     const replacement=acquire(kind),oldParts=node.children.slice(),oldData=node.userData;
     world.remove(replacement);node.clear();node.add(...replacement.children.slice());replacement.add(...oldParts);
@@ -188,7 +198,7 @@ export function createDrivingScene3D(doc,target,{onChange=()=>{},scenery=null,lo
     });
   }
   let renderWidth=0,renderHeight=0,lastStats={backend:'not-started',objects:0,classified:0,unknown:0};
-  const dispose=()=>{spaces?.dispose();spaces=null;tunnel?.dispose();tunnel=null;device?.dispose();device=null;studio?.dispose();studio=null;clusterBody.dispose();distanceSprite?.material.map.dispose();distanceSprite?.material.dispose();distanceSprite=null;distanceLabel='';proximityMarker=null;for(const m of ribbons){m.geometry.dispose();m.material.dispose();}ribbons.length=0;models?.dispose();models=null;scene?.traverse(o=>{if(o.userData?.owned){o.geometry?.dispose();o.material?.dispose();}});renderer?.dispose();renderer=null;discarded+=objectNodes.size+pooled;objectNodes.clear();pool.clear();pooled=0;predictedMesh?.dispose();predictedLine?.dispose();highlightedCar?.dispose();highlightedCar=null;shadow=null;roadCache=null;hudNodes.clear();parkingNodes.length=0;ego=null;renderWidth=renderHeight=0;};
+  const dispose=()=>{fader.dispose();spaces?.dispose();spaces=null;tunnel?.dispose();tunnel=null;device?.dispose();device=null;studio?.dispose();studio=null;clusterBody.dispose();distanceSprite?.material.map.dispose();distanceSprite?.material.dispose();distanceSprite=null;distanceLabel='';proximityMarker=null;for(const m of ribbons){m.geometry.dispose();m.material.dispose();}ribbons.length=0;models?.dispose();models=null;scene?.traverse(o=>{if(o.userData?.owned){o.geometry?.dispose();o.material?.dispose();}});renderer?.dispose();renderer=null;discarded+=objectNodes.size+pooled;objectNodes.clear();pool.clear();pooled=0;predictedMesh?.dispose();predictedLine?.dispose();highlightedCar?.dispose();highlightedCar=null;shadow=null;roadCache=null;hudNodes.clear();parkingNodes.length=0;ego=null;renderWidth=renderHeight=0;};
   const contextLost=e=>{e.preventDefault();lost=true;canvas.hidden=true;lastStats={...lastStats,backend:'context-lost'};onChange();};
   const contextRestored=()=>{if(closed)return;lost=false;failed=false;volume?.dispose();volume=null;lastPositions=null;rangeLines=null;lastRanges=null;cloud=null;lastPoints=null;dispose();library.dispose();library=createRoadLibrary(target,doc,onChange);onChange();};
   canvas.addEventListener('webglcontextlost',contextLost);canvas.addEventListener('webglcontextrestored',contextRestored);
@@ -217,8 +227,9 @@ export function createDrivingScene3D(doc,target,{onChange=()=>{},scenery=null,lo
       ground=new T.Mesh(new T.PlaneGeometry(600,600),new T.MeshBasicMaterial({color:'#e8edf5'}));ground.position.set(70,0,-.04);ground.userData.owned=true;scene.add(ground);
       // Fixed reusable geometry; no per-frame GPU allocations or shadow maps.
       shadow=new T.InstancedMesh(new T.PlaneGeometry(1,1),new T.ShaderMaterial({transparent:true,depthWrite:false,side:T.DoubleSide,
-        vertexShader:'varying vec2 p; void main(){p=uv*2.-1.;gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);}',
-        fragmentShader:'varying vec2 p;void main(){float a=1.-smoothstep(.25,1.,dot(p*p,p*p));gl_FragColor=vec4(.024,.025,.029,.56*a);}' }),81);
+        vertexShader:'attribute float shade; varying vec2 p; varying float s; void main(){p=uv*2.-1.;s=shade;gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);}',
+        fragmentShader:'varying vec2 p;varying float s;void main(){float a=1.-smoothstep(.25,1.,dot(p*p,p*p));gl_FragColor=vec4(.024,.025,.029,.56*a*s);}' }),81);
+      shadow.geometry.setAttribute('shade',new T.InstancedBufferAttribute(new Float32Array(81).fill(1),1).setUsage(T.DynamicDrawUsage));
       shadow.userData.owned=true;shadow.frustumCulled=false;shadow.renderOrder=20;world.add(shadow);
       for(let i=0;i<20;i++){
         const geometry=new T.BufferGeometry();geometry.setAttribute('position',new T.BufferAttribute(new Float32Array((256+18)*18),3).setUsage(T.DynamicDrawUsage));geometry.setDrawRange(0,0);
@@ -405,6 +416,7 @@ export function createDrivingScene3D(doc,target,{onChange=()=>{},scenery=null,lo
       let shadowCount=0;placeShadow(shadowCount++,0,0,0,5.2*(skin?.scale?.[0]||1),2.4*(skin?.scale?.[1]||1));
       for(const [i,o] of objects.entries()){
         const key=o.trackingId!==undefined?o.id:`${o.source||'observation'}:${o.id??i}:${o.kind}`;visible.add(key);let node=objectNodes.get(key);
+        if(node)fader.restore(node);
         if(o.origin==='device_signal'){
           const signal=signalModel(o),kind='signalHead:'+signal.color;
           if(node&&node.userData.poolKind!==kind)changeKind(node,kind);
@@ -445,10 +457,11 @@ export function createDrivingScene3D(doc,target,{onChange=()=>{},scenery=null,lo
         }
         if(o.state!=='predicted'&&['car','truck','bus','motorcycle','bicycle','person'].includes(o.kind)){
           const long=o.kind==='truck'||o.kind==='bus',narrow=['bicycle','motorcycle','person'].includes(o.kind);
-          placeShadow(shadowCount++,shownX,o.y,node.rotation.z,long?8:narrow?1.6:4.9,long?2.9:narrow?.85:2.2);
+          placeShadow(shadowCount++,shownX,o.y,node.rotation.z,long?8:narrow?1.6:4.9,long?2.9:narrow?.85:2.2,finite(o.opacity)?o.opacity:1);
         }
+        fader.apply(node,o.opacity);
       }
-      shadow.count=shadowCount;shadow.instanceMatrix.needsUpdate=true;
+      shadow.count=shadowCount;shadow.instanceMatrix.needsUpdate=shadow.geometry.attributes.shade.needsUpdate=true;
       for(const [key,node] of objectNodes)if(!visible.has(key))release(key,node);
       const surface=data.cluster?data.clusterMesh:localScene&&skin&&doc.defaultView?drivingSurface(doc,skin.id):null;
       const detailed=clusterBody.update(surface,skin,lamps,camera.position,data.parts,egoMotion,frameTime);
