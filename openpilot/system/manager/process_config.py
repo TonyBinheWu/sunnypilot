@@ -14,6 +14,8 @@ except ModuleNotFoundError:
   BODYTELEOP_AVAILABLE = False
 
 WEBCAM = os.getenv("USE_WEBCAM") is not None
+# AGNOS 20 and later run the modem themselves. A second one kills the first one's data connection.
+AGNOS_MODEM = os.path.isfile("/usr/lib/systemd/system/modem.service")
 CARROT_WEB_EXTERNAL = os.getenv("CARROT_WEB_EXTERNAL") == "1"
 
 def driverview(started: bool, params: Params, CP: car.CarParams) -> bool:
@@ -268,7 +270,7 @@ procs = [
   PythonProcess("radard", "openpilot.selfdrive.carrot.radar.radard_dpath", only_onroad),
   PythonProcess("radarcan", "openpilot.selfdrive.carrot.radar.radarcan", only_onroad),
   PythonProcess("hardwared", "openpilot.system.hardware.hardwared", always_run),
-  PythonProcess("modem", "openpilot.system.hardware.tici.modem", always_run, enabled=TICI),
+  PythonProcess("modem", "openpilot.system.hardware.tici.modem", always_run, enabled=TICI and not AGNOS_MODEM),
   PythonProcess("tombstoned", "openpilot.system.tombstoned", always_run, enabled=not PC),
   PythonProcess("updated", "openpilot.system.updated.updated", enable_updated, enabled=not PC),
   #PythonProcess("uploader", "openpilot.system.loggerd.uploader", enable_connect),

@@ -33,10 +33,41 @@ def test_sim_late_arrival_shares_after_activation_and_disabled_stops_owned_ap(mo
   try:wm._auto_hotspot_loop()
   finally:wm._exit=True
   assert actions==[True,False]
-  assert run.call_args.args[0]==['sudo','sysctl','net.ipv4.ip_forward=1']
+  assert run.call_args_list[0].args[0]==['sudo','sysctl','net.ipv4.ip_forward=1']
   report=json.loads((tmp_path/'status.json').read_text())
   assert report['state']=='stop' and report['enabled'] is False
   assert set(report)=={'enabled','cellular_ready','active','state','updated'}
+
+
+def by_hand(wm,mocker):
+  mocker.patch.object(wifi.threading,'Thread',lambda target,**kw:SimpleNamespace(start=target))
+  mocker.patch.object(wifi.time,'sleep')
+  wm.activate_connection=mocker.Mock()
+  try:wm.set_tethering_active(True)
+  finally:wm._exit=True
+
+
+def test_hotspot_turned_on_by_hand_shares_the_users_sim_without_a_comma_account(mocker,tmp_path):
+  wm=manager();forwarding=tmp_path/'forward';forwarding.write_text('0')
+  mocker.patch.object(wifi,'IP_FORWARD_PATH',forwarding)
+  mocker.patch.object(wifi,'own_sim',return_value=True)
+  run=mocker.patch.object(wifi.subprocess,'run',side_effect=lambda cmd,**kw:SimpleNamespace(returncode=int('-C' in cmd)))
+  by_hand(wm,mocker)
+  commands=[' '.join(call.args[0]) for call in run.call_args_list]
+  nat='POSTROUTING -s 192.168.43.0/24 ! -d 192.168.43.0/24 -j MASQUERADE'
+  assert commands==['sudo sysctl net.ipv4.ip_forward=1',f'sudo iptables -w 2 -t nat -C {nat}',f'sudo iptables -w 2 -t nat -A {nat}']
+  # Everything is there already: only look.
+  forwarding.write_text('1');run.reset_mock();run.side_effect=lambda cmd,**kw:SimpleNamespace(returncode=0)
+  wm._share_internet()
+  assert len(run.call_args_list)==1 and '-C' in run.call_args.args[0]
+
+
+def test_data_of_a_comma_sim_is_not_shared(mocker):
+  wm=manager()
+  mocker.patch.object(wifi,'own_sim',return_value=False)
+  run=mocker.patch.object(wifi.subprocess,'run')
+  by_hand(wm,mocker)
+  assert [call.args[0] for call in run.call_args_list]==[['sudo','sysctl','net.ipv4.ip_forward=0']]
 
 
 def test_disabling_during_activation_cannot_leave_a_late_auto_hotspot(mocker):

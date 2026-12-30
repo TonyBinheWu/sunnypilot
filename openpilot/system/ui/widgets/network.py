@@ -252,8 +252,9 @@ class AdvancedNetworkSettings(Widget):
   def _update_state(self):
     self._wifi_manager.process_callbacks()
 
-    # If not using prime SIM, show GSM settings and enable IPv4 forwarding
-    show_cell_settings = ui_state.prime_state.get_type() in (PrimeType.NONE, PrimeType.LITE)
+    # If not using prime SIM, show GSM settings and enable IPv4 forwarding. An unpaired device has no prime SIM either
+    prime_type = ui_state.prime_state.get_type()
+    show_cell_settings = prime_type <= PrimeType.NONE or prime_type == PrimeType.LITE
     self._wifi_manager.set_ipv4_forward(show_cell_settings)
     self._roaming_btn.set_visible(show_cell_settings)
     self._apn_btn.set_visible(show_cell_settings)

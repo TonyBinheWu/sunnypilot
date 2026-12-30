@@ -3,12 +3,30 @@ import ipaddress
 import json
 from pathlib import Path
 
+MODEM_STATE_PATH = Path('/dev/shm/modem')
+# SIMs comma sells with its own data plan: Webbing, and the US ones before it.
+COMMA_ICCID_PREFIXES = ('8985235', '8901')
 
-def cellular_ready(now, path=Path('/dev/shm/modem')):
+
+def sim_ready(state):
+  # The modem service of AGNOS 20 reports no sim_state, only what it read from the SIM.
+  return (state.get('sim_state') or ('READY' if state.get('iccid') or state.get('mcc_mnc') else 'ABSENT'))=='READY'
+
+
+def own_sim(path=MODEM_STATE_PATH):
+  """A SIM the user brought, so its data is theirs to share whatever the comma account says."""
+  try:
+    iccid=json.loads(path.read_text()).get('iccid') or ''
+    return bool(iccid) and not iccid.startswith(COMMA_ICCID_PREFIXES)
+  except (OSError, ValueError, AttributeError):
+    return False
+
+
+def cellular_ready(now, path=MODEM_STATE_PATH):
   try:
     state=json.loads(path.read_text())
     ip=ipaddress.IPv4Address(state.get('ip_address', ''))
-    return (state.get('sim_state')=='READY' and state.get('connected') is True
+    return (sim_ready(state) and state.get('connected') is True
             and 0 <= now-float(state['seconds_since_boot']) <= 15
             and not ip.is_unspecified and not ip.is_loopback and not ip.is_multicast and not ip.is_link_local)
   except (OSError, ValueError, TypeError, KeyError):

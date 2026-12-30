@@ -19,7 +19,7 @@ from jeepney.wrappers import Properties
 
 from openpilot.common.swaglog import cloudlog
 from openpilot.common.wifi_coexistence import direct_ap_active
-from openpilot.common.auto_hotspot import AutoHotspotPolicy, cellular_ready
+from openpilot.common.auto_hotspot import AutoHotspotPolicy, cellular_ready, own_sim
 from openpilot.system.ui.lib.networkmanager import (NM, NM_WIRELESS_IFACE, NM_802_11_AP_SEC_PAIR_WEP40,
                                                     NM_802_11_AP_SEC_PAIR_WEP104, NM_802_11_AP_SEC_GROUP_WEP40,
                                                     NM_802_11_AP_SEC_GROUP_WEP104, NM_802_11_AP_SEC_KEY_MGMT_PSK,
@@ -42,6 +42,7 @@ SCAN_PERIOD_SECONDS = 5
 BACKGROUND_SCAN_PERIOD_SECONDS = 5
 HOTSPOT_STATUS_PATH = Path('/dev/shm/carrot-hotspot-status.json')
 IP_FORWARD_PATH = Path('/proc/sys/net/ipv4/ip_forward')
+HOTSPOT_NAT_RULE = ['POSTROUTING', '-s', '192.168.43.0/24', '!', '-d', '192.168.43.0/24', '-j', 'MASQUERADE']
 
 DEBUG = False
 _dbus_call_idx = 0
@@ -819,6 +820,17 @@ class WifiManager:
   def set_ipv4_forward(self, enabled: bool):
     self._ipv4_forward = enabled
 
+  def _may_share(self) -> bool:
+    return self._ipv4_forward or self._auto_share or own_sim()
+
+  def _share_internet(self):
+    """Let hotspot clients out. NetworkManager reports the hotspot as up even if it could not set this up."""
+    if IP_FORWARD_PATH.read_text().strip() != '1':
+      subprocess.run(['sudo', 'sysctl', 'net.ipv4.ip_forward=1'], check=True, timeout=5, stdout=subprocess.DEVNULL)
+    iptables = ['sudo', 'iptables', '-w', '2', '-t', 'nat']
+    if subprocess.run([*iptables, '-C', *HOTSPOT_NAT_RULE], check=False, timeout=5, capture_output=True).returncode != 0:
+      subprocess.run([*iptables, '-A', *HOTSPOT_NAT_RULE], check=True, timeout=5, capture_output=True)
+
   def set_tethering_active(self, active: bool, *, automatic=False):
     if not automatic:
       self._hotspot_policy.manual(active)
@@ -831,10 +843,12 @@ class WifiManager:
           self._deactivate_connection(self._tethering_ssid)
           return
 
-        if not self._ipv4_forward and not self._auto_share:
+        if self._may_share():
+          self._share_internet()
+        else:
           time.sleep(5)
           # Automatic SIM sharing may become ready while activation is pending.
-          if not self._ipv4_forward and not self._auto_share:
+          if not self._may_share():
             cloudlog.warning("net.ipv4.ip_forward = 0")
             subprocess.run(["sudo", "sysctl", "net.ipv4.ip_forward=0"], check=False, timeout=5)
       else:
@@ -856,13 +870,11 @@ class WifiManager:
         if action=='activate':
           # Existing WPA2 profile, password, DHCP/DNS and NM shared-mode NAT.
           self.set_tethering_active(True,automatic=True)
-        elif action=='share':
-          # A previous manual session may have disabled global forwarding after
-          # NM activated the shared profile. Repair only the opted-in active AP.
-          if IP_FORWARD_PATH.read_text().strip()!='1':
-            subprocess.run(['sudo','sysctl','net.ipv4.ip_forward=1'],check=True,timeout=5,stdout=subprocess.DEVNULL)
         elif action=='stop':
           self.set_tethering_active(False,automatic=True)
+        elif active and self._may_share():
+          # Also a hotspot turned on by hand. Something else may have disabled forwarding since.
+          self._share_internet()
         payload={'enabled':enabled,'cellular_ready':ready,'active':active,'state':action,'updated':now}
         temporary=status_path.with_suffix('.tmp')
         temporary.write_text(json.dumps(payload));temporary.replace(status_path)
