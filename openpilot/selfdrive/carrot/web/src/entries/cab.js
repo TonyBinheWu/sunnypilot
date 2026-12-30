@@ -12,6 +12,8 @@ import {vehicleLamps} from '../features/cockpit/vehicle_lamps.js';
 import {createRearFraming} from '../features/cockpit/rear_framing.js';
 import {createLocalMedia} from '../features/cockpit/local_media.js';
 import {createVehicleSkinCache,selectedSkin} from '../features/cockpit/vehicle.js';
+import {paintedVehicle} from '../features/cockpit/vehicle_paint.js';
+import {drivingSurface,paintOptions} from '../features/cockpit/showroom.js';
 import {installWidePages} from '../features/cockpit/wide_pages.js';
 import {brakeDemand,createBrakeStripes,createOverhead,createViewTurn} from '../features/cockpit/overhead.js';
 import {createBesideZones,createSlotView} from '../features/cockpit/lane_slot.js';
@@ -224,6 +226,16 @@ function followMusic(at){
   const wanted=!paused&&(panel==='music'||panel==='camera'&&prefs.get('live').includes('music')||(panel==='map'||panel==='scene')&&prefs.get('cards').includes('music'));
   if(wanted!==musicWanted){musicWanted=wanted;askApp(musicLink(wanted?'on':'off'));}
   if(panel==='music'&&at-musicDrawn>500){musicDrawn=at;nowPlaying.draw();}
+}
+// Our own car as it was chosen on the vehicle page: model, color, finish and graphics
+let carChoice={model:'auto',color:'white'},carNext=0;
+async function readCar(){
+  if(now()<carNext)return;carNext=now()+20000;
+  try{const s=(await json('/api/web_settings')).settings||{};carChoice={model:s.vision_vehicle_model||'auto',color:s.vision_vehicle_color||'white'};}catch{}
+}
+function ownSkin(){
+  const stored=key=>{try{return localStorage.getItem(key);}catch{return null;}};
+  return Object.assign(paintedVehicle(selectedSkin(skins.current(),carChoice.model),carChoice.color),paintOptions(stored('carrot_showroom_finish'),stored('carrot_showroom_livery')));
 }
 function openMusic(){media=createLocalMedia($('localMusic'));}
 const audio=()=>$('musicPanel').querySelector('audio');
@@ -577,7 +589,7 @@ function slow(at){
   $('recentre').dataset.moved=String(map.moved);
   const player=audio();
   if(player){volume=duckedVolume(volume,alert||(voice.speaking?{level:1}:null),.1);if(Math.abs(player.volume-volume)>.005)player.volume=volume;}
-  skins.refresh?.();
+  skins.refresh?.();void readCar();
   if(at-destinationAt>8000){destinationAt=at;void refreshDestination();void vehicles.refresh();}
   else if(destination&&!route.coordinates.length&&at-stateAt>1000){stateAt=at;void refreshDestination();} // a route is being calculated
 }
@@ -625,7 +637,8 @@ function frame(at){
     const box=$('mapPane').getBoundingClientRect(),u=layout.unit,wide=layout.mode==='wide',corner=panel==='camera',sheet=!$('sheet').hidden&&panel!=='search';
     const place=corner?{x:.5,y:.72}:{x:sheet&&wide?(panel==='music'?.36:.87):wide?.56:.5,y:wide?.66:.62};
     const lead=state.get('radarState')?.leadOne;
-    const ready=map.render(at,{width:box.width,height:box.height,ratio,tracks,model,night,speed:car?.vEgo||0,lead:lead?.status&&lead.radar?'radar:'+lead.radarTrackId:null,brake:car?.brakeLights===true,place,
+    const own=ownSkin();
+    const ready=map.render(at,{width:box.width,height:box.height,ratio,tracks,model,night,speed:car?.vEgo||0,car:{surface:drivingSurface(document,own.id),skin:own,lamps:vehicleLamps(car,!car,at,own.id),speed:car?.vEgo},lead:lead?.status&&lead.radar?'radar:'+lead.radarTrackId:null,brake:car?.brakeLights===true,place,
       keep:corner?{left:0,right:0,top:box.height,bottom:0}:{left:wide?330*u:10,right:120*u,top:wide?90*u:140*u,bottom:(wide?130:230)*u}});
     $('mapPane').dataset.ready=String(ready);
     write($('mapNotice'),$('mapNotice').dataset.remark?$('mapNotice').dataset.remark:ready||panel==='camera'?'':link.status(at).state==='ok'?'等待 GPS 定位':'等待車機連線');
@@ -633,7 +646,7 @@ function frame(at){
   if(scene){
     const box=$('scenePane').getBoundingClientRect(),preview={model,radar:state.get('radarState'),tracks,signals:signalIndicators(intentFeed.signals()),spaces:intentFeed.spaces(),displayPath:scenePath(model),steering:state.get('carControl')?.latActive===true};
     // The buttons cover the lower edge: our own car and a vehicle behind have to be seen above them.
-    const points=rear(tracks,at),skin=selectedSkin(skins.current(),'auto');
+    const points=rear(tracks,at),skin=ownSkin();
     const w=Math.round(box.width*ratio),h=Math.round(box.height*ratio);
     const view={bottomFraction:layout.mode==='tall'?.24:.17,roadOverview:true,...sceneTurn(car,at,tunnel),distance:10.5,...(points.length?{rearPoints:points}:{})};
     preview.tunnel=tunnel;preview.stripes=stripes;preview.slot=slot;preview.zones=zones;

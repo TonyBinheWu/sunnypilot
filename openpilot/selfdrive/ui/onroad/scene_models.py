@@ -1,6 +1,6 @@
 """Solid vehicles, people and traffic lights of the 3D scene, drawn by the GPU with depth. Display only.
 
-The meshes come from tools/scene_models/build.py. They stay on the GPU, a frame only sends one matrix and one color for each of them.
+The meshes come from tools/scene_models/build.py, our own car from build_own.py. They stay on the GPU, a frame only sends one matrix and one color for each of them.
 """
 from math import cos, pi, sin
 from pathlib import Path
@@ -13,8 +13,9 @@ from openpilot.system.hardware import TICI
 FILE = Path(__file__).resolve().parents[2] / 'assets/vehicle_models/scene_models.npz'
 MODEL = {'car': 'sedan', 'van': 'mpv', 'truck': 'truck', 'bus': 'bus', 'motorcycle': 'motorcycle', 'bicycle': 'bicycle', 'person': 'person'}
 LENGTH = {'car': 4.6, 'van': 5., 'truck': 7.3, 'bus': 10.6, 'motorcycle': 1.85, 'bicycle': 1.9, 'person': .5}  # m, as drawn
-OWN = ('suv', 'own_ev6', 'own_ioniq5', 'own_sportage', 'own_carnival')  # in the order of the sprites of EGO_ART
+OWN = FILE.parent / 'own'        # one file for each car of the cockpit's showroom
 OWN_LENGTH = 4.7
+OWN_SIZE = 1.88, 1.5, OWN_LENGTH  # m, width, height and length at the scale 1
 NEAR, FAR = 18., 45.  # m from the viewer to the detailed and from the simple mesh
 CLAY = ((.98, .985, .995), (1., 1.01, 1.04))  # (day, night)
 SKIN = ((.60, .62, .65), (.84, .85, .87))
@@ -27,29 +28,48 @@ VERSION = "#version 300 es\nprecision highp float;\n" if TICI else "#version 330
 VERTEX = VERSION + """
 in vec3 vertexPosition; in vec3 vertexNormal; in vec4 vertexColor;
 uniform mat4 clip; uniform mat4 matModel;
-out vec3 normal; out vec4 color; out float away; out float up;
+out vec3 normal; out vec4 color; out float away; out float up; out float side; out vec3 at;
 void main() {
   vec4 p = matModel * vec4(vertexPosition, 1.0);
   normal = mat3(matModel) * vertexNormal;
   color = vertexColor;
+  side = vertexPosition.x;
   away = p.z;
   up = p.y;
+  at = p.xyz;
   gl_Position = clip * p;
 }
 """
 FRAGMENT = VERSION + """
-in vec3 normal; in vec4 color; in float away; in float up;
-uniform vec4 tint; uniform vec4 fog; uniform vec4 look;
+in vec3 normal; in vec4 color; in float away; in float up; in float side; in vec3 at;
+uniform vec4 tint; uniform vec4 fog; uniform vec4 look; uniform vec3 camera;
 out vec4 result;
 void main() {
   if (look.x > 1.5) { result = vec4(tint.rgb, tint.a * color.a); return; }
   vec3 n = normalize(normal);
-  float grey = mix(dot(color.rgb, vec3(0.3333)), 1.0, look.y);
-  vec3 base = look.x > 0.5 ? mix(tint.rgb, color.rgb, color.a) : grey * tint.rgb;
+  if (look.x > 0.5) {  // our own car. The alpha tells the material, see tools/scene_models/build_own.py
+    float code = floor(color.a * 255.0 + 0.5);
+    bool paint = code < 1.0;
+    vec3 eye = normalize(camera - at);
+    if (dot(n, eye) < 0.0) n = -n;
+    vec3 back = reflect(-eye, n);
+    float sky = smoothstep(-0.15, 0.46, back.y), edge = 1.0 - clamp(dot(n, eye), 0.0, 1.0);
+    float strip = pow(max(0.0, 1.0 - abs(back.y - 0.45) * 6.0), 2.0) + 0.5 * pow(max(0.0, 1.0 - abs(back.y + 0.24) * 12.0), 3.0);
+    float gloss = paint ? 1.0 : code < 242.0 ? 0.8 : code < 247.0 ? 1.3 : code < 252.0 ? 0.35 : 0.15;
+    float lit = 0.46 + 0.40 * max(dot(n, normalize(vec3(-0.5, 0.9, -0.58))), 0.0) + 0.14 * n.y;
+    vec3 shown = (paint ? tint.rgb : color.rgb) * lit;
+    shown += gloss * (mix(vec3(0.09, 0.12, 0.16), vec3(0.78, 0.89, 1.0), sky) * (0.10 + 0.18 * edge * edge * edge) + strip * vec3(0.20, 0.21, 0.22));
+    shown *= mix(0.70, 1.0, smoothstep(0.0, 0.52, up));
+    bool turn = (side < 0.0 ? mod(look.w, 2.0) : floor(look.w / 2.0)) > 0.5 && abs(side) > 0.48;
+    if (code > 247.0 && code < 252.0) shown = turn ? vec3(1.0, 0.66, 0.10) : look.z > 1.0 ? vec3(1.0, 0.20, 0.16) : shown;
+    if (code > 232.0 && code < 238.0) shown = turn ? vec3(1.0, 0.66, 0.10) : color.rgb * 0.95;
+    result = vec4(mix(shown, fog.rgb, clamp((away - 20.0) / 75.0, 0.0, 1.0) * fog.a), tint.a);
+    return;
+  }
+  vec3 base = mix(dot(color.rgb, vec3(0.3333)), 1.0, look.y) * tint.rgb;
   float light = 0.52 + 0.30 * max(dot(n, normalize(vec3(-0.35, 1.0, -0.42))), 0.0) + 0.22 * (n.y * 0.5 + 0.5);
   light *= mix(0.72, 1.0, clamp(up / 0.7, 0.0, 1.0));
   vec3 shown = base * light;
-  if (look.x > 0.5 && color.a > 0.5 && color.r > 0.6 && color.g < 0.25) shown = color.rgb * look.z;
   result = vec4(mix(shown, fog.rgb, clamp((away - 20.0) / 75.0, 0.0, 1.0) * fog.a), tint.a);
 }
 """
@@ -125,12 +145,13 @@ class SolidModels:
         where = data[name + '/where'] * float(data[name + '/unit'])
         self.meshes[name] = upload(where, data[name + '/normal'] / 127., data[name + '/color'], data[name + '/index'])
         self.sizes[name] = np.ptp(where, axis=0)
+    self.own_name, self.own_fit = None, None
     self.meshes['cube'] = upload(*cube())
     self.meshes['shadow'] = upload(*disc(((0., 255), (.92, 255), (1.5, 0)), power=.55))
     self.meshes['lens'] = upload(*disc(((0., 255), (1., 255)), n=20, flat=False))
     self.meshes['glow'] = upload(*disc(((0., 255), (.35, 150), (1., 0)), n=24, flat=False))
     self.shader = rl.load_shader_from_memory(VERTEX, FRAGMENT)
-    self.at = {name: rl.get_shader_location(self.shader, name) for name in ('clip', 'tint', 'fog', 'look')}
+    self.at = {name: rl.get_shader_location(self.shader, name) for name in ('clip', 'tint', 'fog', 'look', 'camera')}
     if min(self.at.values()) < 0:
       raise RuntimeError('scene model shader')
     self.material = rl.load_material_default()
@@ -140,6 +161,21 @@ class SolidModels:
     self.cells = rl.ffi.cast('float *', self.place)
     self.cells[0:16] = [0.] * 15 + [1.]
     self.night = 1.
+
+  def fit(self, name):
+    """Takes this car of the showroom as our own. Its (length, width, height) against OWN_SIZE, or None without such a car."""
+    if name != self.own_name:
+      if (old := self.meshes.pop('own', None)) is not None:
+        rl.unload_mesh(old[0])
+      self.own_name, self.own_fit = name, None
+      if name:
+        try:
+          with np.load(OWN / f'{name}.npz') as data:
+            self.meshes['own'] = upload(data['where'] * float(data['unit']), data['normal'] / 127., data['color'], data['index'])
+            self.own_fit = tuple(float(data['size'][k]) / OWN_SIZE[k] for k in (2, 0, 1))
+        except (OSError, ValueError, KeyError):
+          pass
+    return self.own_fit
 
   def _put(self, mesh, x, up, z, *, heading=0., scale=(1., 1., 1.), tint=(1., 1., 1., 1.), look=(FLAT, 0., 1., 0.)):
     c, s = cos(heading), sin(heading)
@@ -155,12 +191,14 @@ class SolidModels:
     return tuple(a + (b - a) * self.night for a, b in zip(*pair, strict=True))
 
   def draw(self, to_screen, actors, own, signals, night, camera_z, front=False):
-    """actors: (kind, z, x, heading, opacity, scale, riding[, still: 0 to 1, darker]). own: None or (z, art, scale, paint, (brake, left, right)[, right]).
+    """actors: (kind, z, x, heading, opacity, scale, riding[, still: 0 to 1, darker]). own: None or (z, car of fit() or None, scale, paint, (brake, left, right)[, right]).
     signals: (z, x, height, horizontal, color, fraction). night: 0 to 1. front: before everything drawn until now."""
     self.night = night
     rl.rl_draw_render_batch_active()
     # What raylib does with 2D points now, also inside a texture or a scaled window
     clip = cells(rl.rl_get_matrix_projection()) @ cells(rl.rl_get_matrix_modelview()) @ to_screen
+    seen = clip[[0, 1, 3]]  # these are all zero at the camera
+    camera = rl.ffi.new('float[3]', np.linalg.solve(seen[:, :3], -seen[:, 3]).tolist())
     near, far = 1., 260.
     p, q = (far + near) / (far - near), -2 * far * near / (far - near)
     clip[2] = p * to_screen[3] + (0, 0, 0, q)
@@ -169,6 +207,7 @@ class SolidModels:
     fog = rl.ffi.new('float[4]', (*self._mix(FOG), .9))
     rl.set_shader_value_matrix(self.shader, self.at['clip'], matrix(clip))
     rl.set_shader_value(self.shader, self.at['fog'], fog, rl.ShaderUniformDataType.SHADER_UNIFORM_VEC4)
+    rl.set_shader_value(self.shader, self.at['camera'], camera, rl.ShaderUniformDataType.SHADER_UNIFORM_VEC3)
     rl.rl_disable_backface_culling()
     rl.rl_enable_depth_test()
     try:
@@ -210,13 +249,15 @@ class SolidModels:
       self._put('person_lod1' if level < 2 else 'person_lod2', x, .52 * scale, z - .1, heading=heading or 0., scale=(.95 * scale, .68 * scale, .95 * scale),
                 tint=(*self._mix(SKIN), opacity), look=(GREY, .46 - .24 * self.night, 1., 0.))
 
-  def _own(self, z, art, scale, paint, lamps, x=0.):
-    name = OWN[art] if art < len(OWN) else OWN[0]
-    mesh = name if name in self.meshes else 'suv_lod0'
+  def _own(self, z, name, scale, paint, lamps, x=0.):
     brake, left, right = lamps
-    color = tuple((paint >> shift & 255) / 255 for shift in (16, 8, 0))
-    self._put(mesh, x, 0., z + OWN_LENGTH / 2 * scale[2], scale=scale, tint=(*(color if mesh == name else self._mix(CLAY)), 1.),
-              look=(PAINTED if mesh == name else GREY, .5, 1.35 if brake else .8, 0.))
+    if name is not None and name == self.own_name and self.own_fit is not None:
+      color = tuple((paint >> shift & 255) / 255 for shift in (16, 8, 0))
+      length, width, height = self.own_fit
+      self._put('own', x, 0., z + OWN_LENGTH / 2 * scale[2], scale=(scale[0] / width, scale[1] / height, scale[2] / length), tint=(*color, 1.),
+                look=(PAINTED, 0., 1.35 if brake else .8, float(bool(left)) + 2. * bool(right)))
+      return
+    self._put('suv_lod0', x, 0., z + OWN_LENGTH / 2 * scale[2], scale=scale, tint=(*self._mix(CLAY), 1.), look=(GREY, .5, 1., 0.))
     width, height = .92 * scale[0], scale[1]
     if brake:
       self._put('cube', x, 1.36 * height, z + .55 * scale[2], scale=(.5, .05, .05), tint=(1., .2, .2, 1.))

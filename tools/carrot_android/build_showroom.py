@@ -67,6 +67,30 @@ def add_rear_lenses(mesh,name):
         ribbon(s*y,s*(y+.053),(.863,.863),(.925,.925),TAIL,4)
 
 
+def glaze(mesh, model):
+  """The sources paint some windows like the body. These become glass."""
+  rows = list(VERTEX.iter_unpack(mesh))
+  faces = [rows[i:i+3] for i in range(0,len(rows),3)]
+  if model == 'ev6':  # the windscreen, a surface of its own
+    parent = {}
+    def root(p):
+      while parent.setdefault(p,p) != p:
+        parent[p] = parent[parent[p]]
+        p = parent[p]
+      return p
+    key = lambda v: tuple(round(x/10) for x in v[:3])
+    body = [f for f in faces if f[0][6] == BODY]
+    for a,b,d in body:
+      parent[root(key(a))] = parent[root(key(b))] = root(key(d))
+    groups = {}
+    for f in body:
+      groups.setdefault(root(key(f[0])),[]).append(f)
+    glass = {id(f) for g in groups.values() if len(g) > 50 and all(2500 < v[0] < 12800 and 9000 < v[2] < 13600 for f in g for v in f) for f in g}
+  else:
+    glass = {id(f) for f in faces if f[0][6] == ALLOY and all(v[2] > 9950 and abs(v[1]) < 7700 for v in f)}
+  mesh[:] = b''.join(VERTEX.pack(*v[:6], GLASS if id(f) in glass else v[6]) for f in faces for v in f)
+
+
 def cluster(model):
   name={'stariavan':'staria','stariacamper':'staria','tucsonpremium':'tucson','ioniq5n':'ioniq5'}.get(model,model)
   source = CARROT / 'cluster/assets/models' / ('ev6' if name == 'ev6' else 'others') / f'{name}_cluster.obj'
@@ -106,6 +130,8 @@ def cluster(model):
           slot=DARK
         mesh.extend(vertex((x-center, y, z), normals[int(j)-1], slot))
   add_rear_lenses(mesh,name)
+  if name in ('ev6','ioniq5'):
+    glaze(mesh,name)
   if model in ('stariacamper','ioniq5n'):
     height=max(p[2] for p in VERTEX.iter_unpack(mesh))*.0001
     def trim(x,y,z,l,w,h,mat):

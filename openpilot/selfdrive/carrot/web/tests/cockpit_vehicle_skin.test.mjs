@@ -5,6 +5,8 @@ import {createCockpitState,cockpitHudPayload} from '../src/features/cockpit/stat
 test('actual fingerprint takes precedence; selection is a read-only fallback with a generic unknown silhouette',()=>{
   assert.equal(resolveVehicleSkin({CarName:'HYUNDAI_IONIQ_5',CarSelected3:'Kia EV6 (with HDA II) 2022-24'}).id,'ioniq5');
   assert.equal(resolveVehicleSkin({CarName:'unknown',CarSelected3:'Kia Sorento (without HDA II) 2024-25'}).id,'sorento');
+  for(const name of ['KIA_SORENTO_4TH_GEN','KIA_SORENTO_HEV_4TH_GEN'])assert.equal(resolveVehicleSkin({CarName:name}).id,'sorento2022');
+  assert.equal(resolveVehicleSkin({CarName:'KIA_SORENTO_2024'}).id,'sorento');
   for(const [name,id] of [['KIA_EV6','ev6'],['TESLA_MODEL_3','model3'],['TESLA_MODEL_Y','modely'],['TOYOTA_RAV4','suv']])assert.equal(resolveVehicleSkin({CarName:name}).id,id);
   assert.equal(resolveVehicleSkin({CarName:'UNRECOGNIZED_REAL_CAR',CarSelected3:'Kia EV6'}).id,'generic');
   for(const values of [{},{CarName:0},{CarName:{toString(){throw Error();}}},{CarName:'https://example.com/skin.glb'}]){

@@ -3,6 +3,7 @@ import * as T from 'three';
 import {createOsmWorld,outdoorColors,roadStrip} from '../drive/contents/vision/hud/osm_world.js';
 import {routeAhead} from './route.js';
 import {displayX} from '../cockpit/spacing.js';
+import {createClusterBody} from '../cockpit/cluster_body.js';
 import {createFader} from '../cockpit/fade_materials.js';
 
 const rgb=color=>new T.Color(color).toArray();
@@ -19,6 +20,7 @@ export function mapCamera(width,height,{zoom=1,speed=0,yaw=0}={}){
   return {position:[-range*Math.cos(pitch)*Math.cos(yaw),range*Math.cos(pitch)*Math.sin(yaw),range*Math.sin(pitch)],fov:portrait?52:38,range};
 }
 
+const HEAVY=60000,SLOW=.045; // triangles and s per picture: a slow screen keeps the simple shape of a large model
 const SCALE=1.45,EGO_SCALE=1.65; // on the map, larger than life
 const BODY={car:[4.6,1.9,1.45],van:[5.1,2,2],truck:[8.2,2.5,3],bus:[10.5,2.55,3.1],motorcycle:[2.1,.75,1.35],bicycle:[1.8,.6,1.3],person:[.6,.6,1.7]};
 export function vehicleBody(kind){return BODY[kind]?kind:'car';}
@@ -58,6 +60,16 @@ export function createMapHome(doc,target,{coast=null,rendererFactory=options=>ne
   });
   let route=[],routeKey='',routeAt=-Infinity,drawn='',zoom=1,yaw=0,turnAt=-Infinity,last=0,labelAt=0,eased=null;
 
+  const showroom=createClusterBody();let own=null,pace=.016,plain=false;
+  /** Our own car as in the driving view. The simple shape stays until its model is here, and where the model is too much for the screen. */
+  function dressOwn(group,car,dt,at){
+    const surface=car?.surface||null,{body,lamps,dark}=group.userData;
+    const heavy=surface&&surface.data.byteLength/30>HEAVY;
+    if(heavy&&own&&dt>0&&dt<.25){pace+=(dt-pace)*.02;if(pace>SLOW)plain=true;}
+    const next=surface&&!(heavy&&plain)?showroom.update(surface,car.skin,car.lamps||{},camera.position,null,{speed:car.speed},at):null;
+    if(next!==own){if(own)group.remove(own);own=next;if(own){own.frustumCulled=false;group.add(own);}}
+    body.visible=!own;if(own){for(const l of lamps)l.visible=false;dark.scale.set(5.1,2.3,1);}
+  }
   function node(){
     const found=pool.pop();if(found)return found;
     const group=new T.Group(),body=new T.Mesh(),dark=new T.Mesh(plane,shadow),l=new T.Mesh(lampBox,lamp),r=new T.Mesh(lampBox,lamp);
@@ -132,7 +144,7 @@ export function createMapHome(doc,target,{coast=null,rendererFactory=options=>ne
     recentre(){zoom=1;yaw=0;turnAt=-Infinity;},
     get moved(){return zoom!==1||yaw!==0;},
     /** place: where the car is on the screen, 0 to 1. keep: pixels covered at the edges. Returns whether there is a map. */
-    render(now,{width,height,ratio=1,tracks=[],model=null,night=false,speed=0,lead=null,brake=false,place={x:.5,y:.66},keep={left:0,right:0,top:0,bottom:0}}){
+    render(now,{width,height,ratio=1,tracks=[],model=null,night=false,speed=0,lead=null,brake=false,car=null,place={x:.5,y:.66},keep={left:0,right:0,top:0,bottom:0}}){
       if(failed||!(width>0)||!(height>0))return false;
       if(!renderer){
         try{renderer=rendererFactory({canvas,antialias:ratio<2,powerPreference:'low-power'});renderer.outputColorSpace=T.SRGBColorSpace;}
@@ -148,7 +160,7 @@ export function createMapHome(doc,target,{coast=null,rendererFactory=options=>ne
       camera.fov=eased.fov;camera.aspect=width/height;camera.position.set(...eased.position);camera.up.set(0,0,1);camera.lookAt(0,0,0);
       camera.setViewOffset(width,height,(.5-place.x)*width,(.5-place.y)*height,width,height);camera.updateProjectionMatrix();camera.updateMatrixWorld();
       if(!nodes.has('ego')){const n=node();nodes.set('ego',n);traffic.add(n);}
-      const ego=nodes.get('ego');dress(ego,'car',paints.ego,brake);ego.scale.setScalar(EGO_SCALE);
+      const ego=nodes.get('ego');dress(ego,'car',paints.ego,brake);ego.scale.setScalar(EGO_SCALE);dressOwn(ego,car,dt,now);
       vehicles(tracks,dt,{night,lead});
       traffic.visible=ready;
       if(ready){ribbon(now);world.scene.updateMatrixWorld();names(now,width,height,{...keep,...place});}
@@ -160,9 +172,9 @@ export function createMapHome(doc,target,{coast=null,rendererFactory=options=>ne
     get rough(){return world.rough;},
     /** Name of the road below us, '' when the map does not tell. */
     get road(){return world.road;},
-    snapshot:()=>({...world.snapshot(),vehicles:nodes.size-1,route:lines[0].visible,names:[...tags.children].filter(t=>!t.hidden).map(t=>t.textContent)}),
+    snapshot:()=>({own:!!own,...world.snapshot(),vehicles:nodes.size-1,route:lines[0].visible,names:[...tags.children].filter(t=>!t.hidden).map(t=>t.textContent)}),
     dispose(){
-      fader.dispose();world.dispose();renderer?.dispose();renderer=null;failed=true;
+      fader.dispose();showroom.dispose();world.dispose();renderer?.dispose();renderer=null;failed=true;
       for(const g of geometries.values())g.dispose();for(const m of [...Object.values(paints),lamp,shadow])m.dispose();plane.dispose();lampBox.dispose();
       for(const line of lines){line.geometry.dispose();line.material.dispose();}
     },

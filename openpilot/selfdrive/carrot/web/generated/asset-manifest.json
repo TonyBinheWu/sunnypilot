@@ -6,21 +6,21 @@
       "kind": "bundle",
       "source": "src/entries/cockpit.js",
       "path": "js/generated/cockpit.js",
-      "hash": "444fdba545fce685b986fbf7eda3d66db90929ea63497c44a204ce67c00d6952"
+      "hash": "c1226afdde472c9168f8ee16b80db7442e13df515cec1e1be2aa26e4916d490d"
     },
     {
       "id": "app.cab",
       "kind": "bundle",
       "source": "src/entries/cab.js",
       "path": "js/generated/cab.js",
-      "hash": "ff1a6a5e90d155719b210884f48d29fd8817210e7742e17abdd4b9e0de4137ec"
+      "hash": "e8cf3f91f7933b9e96418a5d22c2874cdbcc0be0580775ab313098122498ef30"
     },
     {
       "id": "app.navigator",
       "kind": "bundle",
       "source": "src/entries/navigator.js",
       "path": "js/generated/navigator.js",
-      "hash": "cb10d4d8ac18785fe7c279bb6c1c2640267dc80d1325e7afc61c891bb013dfaa"
+      "hash": "1553f0529deb479ced62cf9b19467b8a9db8530c068e32089ec95c5ac7ed35fd"
     },
     {
       "id": "navigation.offline",
@@ -62,7 +62,7 @@
       "kind": "bundle",
       "source": "src/entries/drive.js",
       "path": "js/generated/drive.js",
-      "hash": "723b99f1bbbb7ac0dfb3ff63fe5d0ab299872299b8b6b714cffeeb9b7e0a3a30"
+      "hash": "466707b4864fb740f1f0aa5f7f9efe64beada2af54f9d5d544fbd0adaf83ceb3"
     },
     {
       "id": "replay.runtime",
@@ -83,7 +83,7 @@
       "kind": "bundle",
       "source": "src/entries/tools.js",
       "path": "js/generated/tools.js",
-      "hash": "c76c85cff311595509eccf75044ac33eb11408beaab08cd6f9816612c5f3bd8a"
+      "hash": "4d75d95c6d2f3dbda0031f82e29d669f86b2645c9374b22e8d092d4101cf0524"
     },
     {
       "id": "logs.runtime",

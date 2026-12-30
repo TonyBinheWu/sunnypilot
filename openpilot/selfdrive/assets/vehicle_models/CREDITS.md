@@ -9,4 +9,6 @@ The following four source models are licensed under [CC BY 4.0](https://creative
 - [Kia Sportage](https://sketchfab.com/3d-models/kia-sportage-98a84407998a4bc6b4dee912b289f15b) by karaman.arman.
 - [2022 Kia Carnival](https://sketchfab.com/3d-models/2022-kia-carnival-d7c438d0d2d64ce092e396fa802d7830) by tonielpro520.
 
-`scene_models.npz` holds the solid vehicles of the 3D driving view: the project's own road models from `carrot/web/assets/road-models-v1.glb` and the four meshes above from the cluster, resized to the real dimensions. `tools/scene_models/build.py` writes it.
+`scene_models.npz` holds the vehicles of the 3D driving view: the project's own road models from `carrot/web/assets/road-models-v1.glb`. `tools/scene_models/build.py` writes it.
+
+`own/` holds our own car, adapted from the cockpit's showroom by `tools/scene_models/build_own.py`: hidden parts are left out, the two Sorento meshes are simplified, and every car has its real length. Authors, sources and licenses are the ones of [the showroom](../../carrot/web/assets/showroom/CREDITS.md). `ev9.npz`, `tucson.npz` and `tucsonpremium.npz` are CC BY-NC-SA 4.0, noncommercial use only.

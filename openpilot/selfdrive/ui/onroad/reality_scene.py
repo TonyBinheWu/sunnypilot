@@ -30,6 +30,7 @@ from openpilot.selfdrive.ui.onroad.scene_park import ParkedView
 from openpilot.selfdrive.ui.onroad.scene_parked import FREE, NEAREST, TAKEN, ParkingLot
 from openpilot.selfdrive.ui.onroad.scene_parking import ParkingSpaces
 from openpilot.selfdrive.ui.beside_zone import MIDDLE, BesideZones
+from openpilot.selfdrive.ui.own_car import own_car, own_paint
 from openpilot.selfdrive.ui.lane_suggestion import LaneSuggester, SlotView, lane, senses_rear, suggestion_text
 from openpilot.selfdrive.ui.onroad.scene_squeeze import Squeeze
 from openpilot.selfdrive.ui.onroad.scene_steady import SteadyActors
@@ -503,7 +504,8 @@ class RealityScene:
     self.settings_stamp = None
     self.world = WorldView()
     self.show_world = True
-    self.ego_scale = (1, 1, 1)
+    self.ego_scale = self.chosen_scale = (1, 1, 1)
+    self.chosen_car, self.own_car, self.chosen_paint = 'auto', None, None
     try:
       self.vehicle_scales = json.loads((Path(WEB_DIR) / "src/features/cockpit/vehicle_scales.json").read_bytes())
     except (OSError, ValueError):
@@ -518,11 +520,13 @@ class RealityScene:
       stamp = path.stat().st_mtime_ns
       if stamp != self.settings_stamp:
         settings = json.loads(path.read_bytes())
-        self.ego_scale = self.vehicle_scales.get(settings.get("vision_vehicle_model"), (1, 1, 1))
+        self.chosen_car = settings.get("vision_vehicle_model") or 'auto'
+        self.chosen_paint = own_paint(settings.get("vision_vehicle_color"))
+        self.chosen_scale = self.vehicle_scales.get(self.chosen_car, (1, 1, 1))
         self.show_world = settings.get("vision_osm_world") is not False
         self.settings_stamp = stamp
     except (OSError, ValueError, AttributeError, TypeError):
-      self.ego_scale = (1, 1, 1)
+      self.chosen_car, self.chosen_scale = 'auto', (1, 1, 1)
       self.settings_stamp = None
 
   @property
@@ -657,7 +661,10 @@ class RealityScene:
     if not model_only and self.vehicle_texture is None:
       from openpilot.system.ui.lib.application import gui_app
       self.vehicle_texture = gui_app.texture("vehicle_models/road_vehicles.png")
-    self.ego_art = EGO_ART.get(getattr(getattr(state, "CP", None), "carFingerprint", ""), 0)
+    fingerprint = getattr(getattr(state, "CP", None), "carFingerprint", "")
+    self.ego_art = EGO_ART.get(fingerprint, 0)
+    self.own_car = own_car(fingerprint, self.chosen_car) if self.raised else None
+    self.ego_scale = (self.solid.fit(self.own_car) if self.own_car else None) or self.chosen_scale
     objects, linked = self.objects, ()
     class_keys = ()
     if close_view:
@@ -701,7 +708,7 @@ class RealityScene:
     guard = (self.real_shown, self.rainbow, self.steering, round(self.light.value, 1), len(self.signs), lift,
              round(self.low, 2), round(self.above.way, 2), round(self.slot.level, 1), round(self.zones.level[-1], 1), round(self.zones.level[1], 1), self.raised, tuple(self.spaces), model_only,
              model_ok, radar_ok, car_ok, lamps, self.objects, class_keys, self.junction, self.cells,
-             self.surface_points, self.surface_bands, self.signals, self.signal_hint, self.ego_art,
+             self.surface_points, self.surface_bands, self.signals, self.signal_hint, self.ego_art, self.own_car, self.chosen_paint,
              self.ego_scale, self.zoom, rect.x, rect.y, rect.width, rect.height, state.started_frame, len(rear), bool(self.corners),
              len(beside), len(self.standing), lane_codes, self.paint, detailed)
     key = (sm.recv_frame["modelV2"] if model_ok else -1, sm.recv_frame["radarState"] if radar_ok else -1, rear, frame, setback)
@@ -1250,7 +1257,7 @@ class RealityScene:
       if raised:
         q = self.squeeze
         shape = size * width * (1 - q.slim), size * height, size * length * (1 - q.short)
-        self.own = (ego_z + q.along, self.ego_art, shape, v['vehicle_color'], lamps, q.side)
+        self.own = (ego_z + q.along, self.own_car, shape, v['vehicle_color'] if self.chosen_paint is None else self.chosen_paint, lamps, q.side)
       else:
         actors.append(('ego', ego_z, 0.0, None, 0.))
       if lamps[0] and not model_only and not raised:
