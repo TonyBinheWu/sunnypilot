@@ -49,7 +49,7 @@ export function createMapHome(doc,target,{coast=null,rendererFactory=options=>ne
   const camera=new T.PerspectiveCamera(38,1,2,1400),traffic=new T.Group();traffic.scale.y=-1;world.scene.add(traffic);
   const geometries=new Map(),nodes=new Map(),pool=[],fader=createFader();
   const material=color=>new T.MeshBasicMaterial({color,vertexColors:true,side:T.DoubleSide});
-  const paints={ego:material('#ffffff'),lead:material('#5de0b0'),day:material('#5f7385'),night:material('#a9bac8'),soft:material('#cb99f3')};
+  const paints={ego:material('#ffffff'),lead:material('#5de0b0'),day:material('#5f7385'),night:material('#a9bac8'),dayStill:material('#8f9ca7'),nightStill:material('#6b7882'),soft:material('#cb99f3')};
   const lamp=new T.MeshBasicMaterial({color:'#ff4038'}),shadow=new T.MeshBasicMaterial({color:'#000',transparent:true,opacity:.22,depthWrite:false});
   const plane=new T.PlaneGeometry(1,1),lampBox=new T.BoxGeometry(.1,.42,.16);
   const lines=[['#0b57b0',4.4,-1.9],['#2f97ff',3.2,-1.8]].map(([color,half,order])=>{
@@ -84,7 +84,7 @@ export function createMapHome(doc,target,{coast=null,rendererFactory=options=>ne
       n.rotation.z+=Math.atan2(Math.sin(heading-n.rotation.z),Math.cos(heading-n.rotation.z))*k;
       // The car we follow keeps its color until it is gone
       const led=n.userData.led=id===lead||o.sourceId===lead&&lead!==null||o.lost===true&&n.userData.led===true;
-      dress(n,kind,led?paints.lead:['motorcycle','bicycle','person'].includes(kind)?paints.soft:night?paints.night:paints.day,false);
+      dress(n,kind,led?paints.lead:['motorcycle','bicycle','person'].includes(kind)?paints.soft:o.still>.5||o.parked?night?paints.nightStill:paints.dayStill:night?paints.night:paints.day,false);
       // Slightly larger than life, a car would be a few pixels from up here
       n.scale.setScalar(SCALE);
       fader.apply(n,o.opacity);

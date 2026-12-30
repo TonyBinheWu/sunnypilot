@@ -104,6 +104,27 @@ def _cockpit_translations():
   return load_translations(TRANSLATIONS_DIR.joinpath('app_zh-CHT.po'))[0]
 
 
+def _rear_sensed(params):
+  """Whether this car tells what is beside and behind it. None while the car is not known yet."""
+  from openpilot.cereal import car
+  from openpilot.selfdrive.ui.lane_suggestion import senses_rear
+  raw = params.get('CarParams')
+  if not raw:
+    return None
+  with car.CarParams.from_bytes(raw) as cp:
+    return senses_rear(cp)
+
+
+def _suggestion(state, sm, now, translations):
+  """The free place beside us as on the device's own screen, with its words."""
+  from openpilot.selfdrive.ui.driving_intent import turn_near
+  from openpilot.selfdrive.ui.lane_suggestion import LaneSuggester, suggestion_text
+  value = state.setdefault('suggester', LaneSuggester()).update(sm, now, rear_sensed=bool(state.get('rear_sensed')), enabled=state.get('suggest', False),
+                                                                turn_near=turn_near(sm, now))
+  words = suggestion_text(value)
+  return None if value is None else {**value, 'words': [translations.get(word) or word for word in words] if words else None}
+
+
 def _scene_light(state, sm, now):
   """Day, night and tunnel as on the device's own screen, else from the same camera and map. None without either."""
   from openpilot.common.forced_offroad import fresh
@@ -171,8 +192,13 @@ def _scene_status(state):
   # The same switch as on the device: the path flows in rainbow colors while it steers.
   if now >= state.get('rainbow_next', 0.):
     from openpilot.common.params import Params
-    state['rainbow_next'], state['rainbow'] = now + 2., Params().get_bool('RainbowMode')
+    params = Params()
+    state['rainbow_next'], state['rainbow'] = now + 2., params.get_bool('RainbowMode')
+    state['suggest'] = params.get_bool('SuggestLaneChange')
+    if state.get('rear_sensed') is None:
+      state['rear_sensed'] = _rear_sensed(params)
   display['rainbow'] = state['rainbow'] and fresh(sm, 'carControl', .5, now) and sm['carControl'].latActive
+  display['suggestion'] = _suggestion(state, sm, now, translations)
   display['corners'] = display['headings'] = ()
   display['parkingSectors'] = ()
   radar = sm['radarState'] if fresh(sm, 'radarState', .5, now) else None

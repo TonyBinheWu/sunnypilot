@@ -18,6 +18,7 @@ import time
 import aiohttp
 from aiohttp import web
 
+from openpilot.selfdrive.navigation import courtesy
 from openpilot.selfdrive.navigation.last_place import MapPose, snapshot
 from openpilot.selfdrive.navigation.scene_pose import SERVICES
 from openpilot.selfdrive.navigation.scene_world import ZOOM, installed, kept
@@ -165,5 +166,9 @@ def register(app, directory=None, reader=None):
     return web.Response(body=data, content_type='application/vnd.mapbox-vector-tile',
                         headers={'Cache-Control': 'private, max-age=604800', 'Content-Encoding': 'gzip'})
 
+  async def cases(_request):
+    return web.json_response({'ok': True, 'cases': courtesy.read()}, headers={'Cache-Control': 'no-store'})
+
+  app.router.add_get('/api/courtesy', cases)
   app.router.add_get('/api/navigation/scene', pose)
   app.router.add_get('/api/navigation/scene/tiles/{x:\\d{1,5}}/{y:\\d{1,5}}.pbf', tile)

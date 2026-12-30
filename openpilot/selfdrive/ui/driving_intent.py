@@ -60,6 +60,12 @@ def _navigation(instruction, now):
   return (label, round(distance)) if label and 0 <= distance < 100000 else None
 
 
+def turn_near(sm, now, meters=600.):
+  """The route turns off soon, no time for another lane."""
+  value = _navigation(sm['navInstructionCarrot'], now) if fresh(sm, 'navInstructionCarrot', 2, now) else None
+  return value is not None and value[0] != 'Navigation: continue straight' and value[1] < meters
+
+
 def _road_limit(navi, selected, native, now):
   # The aggregate carrotMan limit starts at 30 before any provider reports a sign.
   current = selected is not None and 0 < selected.carrotSourceMonoTime and 0 <= now - selected.carrotSourceMonoTime / 1e9 < 2

@@ -46,6 +46,19 @@ class TogglesLayout(Widget):
     self._toggle_defs = {
       "SunnyLaneCenter": (lambda: tr("Lane centering"), tr_noop("Blend the model path toward reliable lane lines on the next drive."), "experimental.png", False),
       "SunnyLaneTurn": (lambda: tr("Low-speed signaled turns"), tr_noop("A single indicator can request a model-planned turn at low speed on the next drive. For the small model on the device."), "experimental.png", False),
+      "SuggestLaneChange": (
+        lambda: tr("Suggest lane changes"),
+        tr_noop("Marks a free place in the lane beside on the 3D scene while the vehicle ahead is slow. It only tells, you look around and signal."),
+        "experimental.png",
+        False,
+      ),
+      "GiveWayBeside": (
+        lambda: tr("Keep away from close vehicles"),
+        tr_noop("Drives up to 25 cm to the other side of its lane while a radar measures a vehicle very close beside." +
+                " It does not avoid a collision. From the next drive on."),
+        "experimental.png",
+        False,
+      ),
       "OpenpilotEnabledToggle": (
         lambda: tr("Enable openpilot"),
         DESCRIPTIONS["OpenpilotEnabledToggle"],

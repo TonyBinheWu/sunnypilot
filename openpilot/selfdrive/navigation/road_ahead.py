@@ -170,8 +170,9 @@ class RoadAhead:
   def __init__(self, tile):
     self.tile = tile                     # (x, y, now) -> scene_world.Tile or None
     self.path = self.origin = None
+    self.meets = []                      # where other roads meet ours, for courtesy.py only
 
-  def update(self, lat, lon, heading, now):
+  def update(self, lat, lon, heading, now, meets=False):
     x, y = tile_position(lat, lon)
     reach = AHEAD / (CIRCUMFERENCE * math.cos(math.radians(lat)) / TILES)
     # Only what lies ahead: four tiles at most
@@ -188,9 +189,11 @@ class RoadAhead:
       before = self.path + shift
     start = match(pieces, heading, before)
     if start is None:
-      self.path = self.origin = None
+      self.path, self.origin, self.meets = None, None, []
       return []
     self.path, self.origin = follow(pieces, start), (lat, lon)
+    from openpilot.selfdrive.navigation.courtesy import junctions
+    self.meets = junctions(pieces, self.path) if meets else []
     return bends(self.path, MOTORWAY_SPAN if pieces.ways[start[2]][1:3] == ('motorway', False) else SPAN)
 
 

@@ -84,3 +84,15 @@ test('a number the radar gives to another vehicle is not dragged across the road
   const shown=steady([car('radar:3',14,-3)],500).find(o=>o.sourceId==='radar:3'&&o.x<20);
   assert.equal(shown.x,14);assert.equal(shown.y,-3);
 });
+
+test('reflections, two radars and the estimate of the camera are one vehicle, neighbours stay',()=>{
+  const steady=createSteadyTracks();let out=[];
+  const row=(id,kind,x,y,more={})=>({id,kind,x,y,...more});
+  const real=[row('radar:9','unknown',8,-3.4),row('device:7','motorcycle',12,1.7),...[0,1,2].map(i=>row('device:1'+i,'car',10+2.6*i,6.5))];
+  for(let t=0,i=0;t<3000;t+=50,i++){
+    const same=[row('radar:1','unknown',20,0),row('radar:2','unknown',21.6,.4),row('corner4','unknown',23.8,-.5)].filter((_,k)=>(i+k)%5);
+    out=steady([...same,row('device:0','truck',23,.3),...real],1000+t).filter(o=>o.opacity>.3);
+    if(t>1000)assert.equal(out.length,6,`${t} ${out.map(o=>o.kind+o.x.toFixed(1))}`);
+  }
+  assert.equal(out.find(o=>Math.abs(o.x-20)<2&&Math.abs(o.y)<1).kind,'truck');
+});

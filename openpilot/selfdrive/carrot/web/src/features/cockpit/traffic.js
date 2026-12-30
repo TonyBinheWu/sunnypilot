@@ -91,7 +91,7 @@ export function cockpitTraffic(model, radar, stamps, now, tracks = [], car = nul
       const i=exact>=0 ? exact : nearest(vehicles,track,v=>!track.measuredClass || !v.id.startsWith('radar:'));
       if(i>=0){
         const match=vehicles.splice(i,1)[0];
-        const aligned=track.origin==='device_scene' && (!track.measuredClass || exact>=0)?{...track,x:match.x,y:match.y}:track;
+        const aligned=track.origin==='device_scene' && (!track.measuredClass || exact>=0)?{...track,x:match.x,y:match.y,ranged:true}:track;
         visible.push(match.rearRadar?{...aligned,rearRadar:true}:aligned);
       }else visible.push(track);
     }else if((sceneObjects===null || track.kind!=='unknown') &&

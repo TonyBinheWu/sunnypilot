@@ -363,6 +363,8 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"DrivingSceneView", {PERSISTENT, INT, "-1"}},
     {"DeviceSceneEco", {PERSISTENT, BOOL, "0"}},
     {"DeviceSceneDim", {PERSISTENT, BOOL, "0"}},
+    {"GiveWayBeside", {PERSISTENT, BOOL, "0"}},  // up to 25 cm away from a vehicle very close beside, read at the start of a drive
+    {"SuggestLaneChange", {PERSISTENT, BOOL, "1"}},  // shown only, the driver signals
     {"DeviceSceneLight", {PERSISTENT, INT, "0"}},  // 0: by the light outside, 1: day, 2: night
     {"SunnyLaneCenter", {PERSISTENT, BOOL, "0"}},
     {"SunnyLaneTurn", {PERSISTENT, BOOL, "0"}},

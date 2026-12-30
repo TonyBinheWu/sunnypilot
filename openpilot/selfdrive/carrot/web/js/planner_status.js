@@ -29,6 +29,7 @@
         school: '學校區域', hda_section: '原車區間測速', road: '道路速限', vturn: '彎道', route: '導航路線'};
       return 'Carrot · ' + (names[source] || source || '限速');
     }
+    if (value.includes('+giveWay')) return describe(value.replace('+giveWay', '')) + ' · 與旁車保持距離';
     if (value.endsWith('+limit')) return describe(value.slice(0, -6)) + ' · 曲率受限';
     return labels[value] || value;
   }

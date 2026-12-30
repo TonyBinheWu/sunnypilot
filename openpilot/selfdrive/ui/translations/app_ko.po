@@ -2401,3 +2401,27 @@ msgstr "야간"
 
 msgid "Colors of the 3D scene. Automatic follows the light the camera sees outside."
 msgstr "3D 화면의 색상입니다. 자동은 카메라가 보는 바깥 밝기를 따릅니다."
+
+msgid "Suggest lane changes"
+msgstr "차로 변경 제안"
+
+msgid "Room on the left"
+msgstr "왼쪽에 공간 있음"
+
+msgid "Room on the right"
+msgstr "오른쪽에 공간 있음"
+
+msgid "Check, then signal left"
+msgstr "확인 후 왼쪽 깜빡이"
+
+msgid "Check, then signal right"
+msgstr "확인 후 오른쪽 깜빡이"
+
+msgid "Marks a free place in the lane beside on the 3D scene while the vehicle ahead is slow. It only tells, you look around and signal."
+msgstr "앞차가 느리고 옆 차로에 공간이 있으면 3D 화면에 표시합니다. 안내만 하며, 주변을 확인하고 방향지시등을 켜는 것은 운전자입니다."
+
+msgid "Keep away from close vehicles"
+msgstr "옆 차량과 거리 유지"
+
+msgid "Drives up to 25 cm to the other side of its lane while a radar measures a vehicle very close beside. It does not avoid a collision. From the next drive on."
+msgstr "레이더가 바로 옆의 매우 가까운 차량을 감지하는 동안 차로 안에서 반대쪽으로 최대 25cm 비켜 주행합니다. 충돌 회피 기능이 아닙니다. 다음 주행부터 적용됩니다."

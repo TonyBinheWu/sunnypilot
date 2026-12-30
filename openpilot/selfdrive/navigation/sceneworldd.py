@@ -9,7 +9,7 @@ from pathlib import Path
 
 import numpy as np
 
-from openpilot.selfdrive.navigation import road_ahead, scene_pose
+from openpilot.selfdrive.navigation import courtesy, road_ahead, scene_pose
 from openpilot.selfdrive.navigation.last_place import PlaceKeeper
 from openpilot.selfdrive.navigation.scene_world import Surroundings
 
@@ -36,18 +36,21 @@ class Gatherer:
   def __init__(self, surroundings, write=write_world):
     self.surroundings, self.write = surroundings, write
     self.road = road_ahead.RoadAhead(lambda x, y, now: surroundings._tile(x, y, now))
-    self.curves = False
+    self.curves, self.meets = False, None  # places of junctions and how far the car had driven
     self.pool, self.job, self.next = ThreadPoolExecutor(1, thread_name_prefix='scene-world'), None, 0.0
 
-  def _gather(self, pose, now):
-    if self.curves:  # first, the car waits for it
-      row = {'time': pose['time'], 'bends': self.road.update(pose['lat'], pose['lon'], pose['heading'], now)}
-      write(road_ahead.FILE, lambda f: f.write(json.dumps(row).encode()))
+  def _gather(self, pose, now, driven):
+    slow = pose.get('speed', courtesy.SLOW) < courtesy.SLOW
+    if self.curves or slow:  # first, the car waits for it
+      row = {'time': pose['time'], 'bends': self.road.update(pose['lat'], pose['lon'], pose['heading'], now, meets=slow)}
+      if self.curves:
+        write(road_ahead.FILE, lambda f: f.write(json.dumps(row).encode()))
+      self.meets = self.road.meets, driven
     world = self.surroundings.update(pose['lat'], pose['lon'], now)
     if world is not None:
       self.write(world)
 
-  def update(self, pose, now):
+  def update(self, pose, now, driven=0.):
     """Raises what went wrong in the last round."""
     if self.job is not None:
       if not self.job.done():
@@ -58,7 +61,7 @@ class Gatherer:
         raise job.exception()
     if now >= self.next:
       self.next = now + 1
-      self.job = self.pool.submit(self._gather, dict(pose), now)
+      self.job = self.pool.submit(self._gather, dict(pose), now, driven)
 
 
 def main():
@@ -66,6 +69,8 @@ def main():
   from openpilot.common.params import Params
   from openpilot.common.swaglog import cloudlog
   from openpilot.selfdrive.carrot.server.config import CARROT_DATA_DIR
+  from openpilot.selfdrive.ui.onroad.scene_objects import read_objects
+  from openpilot.selfdrive.ui.vehicle_headings import radar_targets
   from openpilot.selfdrive.navigation.helpers import gps_course, latest_gps_source
 
   os.nice(15)
@@ -74,9 +79,10 @@ def main():
     os.sched_setaffinity(0, cores)
   for path in (WORLD, POSE, road_ahead.FILE):
     path.unlink(missing_ok=True)
-  sm = messaging.SubMaster(list(scene_pose.SERVICES))
+  sm = messaging.SubMaster([*scene_pose.SERVICES, *courtesy.SERVICES])
   heading, gatherer = scene_pose.Heading(), Gatherer(Surroundings(Path(CARROT_DATA_DIR) / 'maps'))
   params, next_check, keeper = Params(), 0.0, PlaceKeeper()
+  recorder = courtesy.Recorder(lambda row: cloudlog.event('courtesy', **row))
   while True:
     started = time.monotonic()
     if started >= next_check:
@@ -88,7 +94,12 @@ def main():
       if pose is not None:
         text = json.dumps(pose).encode()
         write(POSE, lambda f, text=text: f.write(text))
-        gatherer.update(pose, started)
+        gatherer.update(pose, started, recorder.driven)
+      meets, gatherer.meets = gatherer.meets, None
+      if meets is not None:
+        recorder.junctions_from(*meets)
+      if (now_ := courtesy.sample(sm, started, read_objects, radar_targets)) is not None:
+        recorder.update(started, *now_)
       if sm.valid['carState'] and sm.alive['carState']:
         keeper.update(started, pose, float(sm['carState'].vEgo), str(sm['carState'].gearShifter) == 'park')
     except Exception:  # the scene also works without a map

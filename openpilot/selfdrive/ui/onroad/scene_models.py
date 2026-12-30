@@ -66,11 +66,12 @@ def cells(m):
   return np.array([[getattr(m, f'm{row + 4 * column}') for column in range(4)] for row in range(4)])
 
 
-def screen(rect, camera_z, camera_height, horizon, left, top):
+def screen(rect, camera_z, camera_height, horizon, left, top, heights=1.):
   """(right, up, forward, 1) to the pixel, times the distance: the projection of RealityScene.geometry()."""
   a, b = rect.x + rect.width * (.435 + left), rect.y + rect.height * (horizon / 450 + top)
   across, down = rect.width * .74, rect.height * 740 / 450
-  return np.array([[across, 0, a, -a * camera_z], [0, -down, b, down * camera_height - b * camera_z], [0, 0, 0, 0], [0, 0, 1, -camera_z]], dtype=float)
+  return np.array([[across, 0, a, -a * camera_z], [0, -down * heights, b, down * camera_height - b * camera_z],
+                   [0, 0, 0, 0], [0, 0, 1, -camera_z]], dtype=float)
 
 
 def upload(where, normal, color, index=None):
@@ -154,7 +155,7 @@ class SolidModels:
     return tuple(a + (b - a) * self.night for a, b in zip(*pair, strict=True))
 
   def draw(self, to_screen, actors, own, signals, night, camera_z, front=False):
-    """actors: (kind, z, x, heading, opacity, scale, riding). own: None or (z, art, scale, paint, (brake, left, right)).
+    """actors: (kind, z, x, heading, opacity, scale, riding[, still: 0 to 1, darker]). own: None or (z, art, scale, paint, (brake, left, right)[, right]).
     signals: (z, x, height, horizontal, color, fraction). night: 0 to 1. front: before everything drawn until now."""
     self.night = night
     rl.rl_draw_render_batch_active()
@@ -175,7 +176,7 @@ class SolidModels:
       self._shadows(actors, own)
       rl.rl_enable_depth_mask()
       for actor in sorted(actors, key=lambda row: (row[4] < 1., -row[1] if row[4] < 1. else row[1])):
-        self._actor(*actor, camera_z)
+        self._actor(*actor[:7], camera_z, *actor[7:])
       if own is not None:
         self._own(*own)
       for signal in signals:
@@ -187,42 +188,44 @@ class SolidModels:
 
   def _shadows(self, actors, own):
     dark = .26 + .22 * self.night
-    for kind, z, x, heading, opacity, scale, _ in actors:
+    for kind, z, x, heading, opacity, scale, *_ in actors:
       size = self.sizes[MODEL[kind] + '_lod1'] if kind != 'person' else (.7, 0, .7)
       self._put('shadow', x, .01, z, heading=heading or 0., scale=(size[0] / 2 * scale, 1., size[2] / 2 * scale), tint=(0., 0., 0., dark * opacity))
     if own is not None:
-      z, _, scale, _, lamps = own
+      z, _, scale, _, lamps, *aside = own
+      x = aside[0] if aside else 0.
       blue = (.12, .42, 1., .50) if self.night > .5 else (0., 0., 0., .34)
-      self._put('shadow', 0., .015, z + OWN_LENGTH / 2 * scale[2], scale=(1. * scale[0], 1., 2.3 * scale[2]), tint=blue)
+      self._put('shadow', x, .015, z + OWN_LENGTH / 2 * scale[2], scale=(1. * scale[0], 1., 2.3 * scale[2]), tint=blue)
       if lamps[0]:
-        self._put('shadow', 0., .02, z - .35, scale=(.95 * scale[0], 1., .7), tint=(1., .16, .12, .30 + .15 * self.night))
+        self._put('shadow', x, .02, z - .35, scale=(.95 * scale[0], 1., .7), tint=(1., .16, .12, .30 + .15 * self.night))
 
-  def _actor(self, kind, z, x, heading, opacity, scale, riding, camera_z):
+  def _actor(self, kind, z, x, heading, opacity, scale, riding, camera_z, still=0.):
     away = z - camera_z
     level = 0 if away < NEAR else 1 if away < FAR else 2
-    grey = self._mix(SKIN if kind == 'person' else CLAY)
+    dark = 1. - (.24 + .16 * self.night) * still
+    grey = tuple(dark * part for part in self._mix(SKIN if kind == 'person' else CLAY))
     self._put(f'{MODEL[kind]}_lod{level}', x, 0., z, heading=heading or 0., scale=(scale,) * 3, tint=(*grey, opacity),
               look=(GREY, .46 - .24 * self.night, 1., 0.))
     if riding and kind in ('motorcycle', 'bicycle'):
       self._put('person_lod1' if level < 2 else 'person_lod2', x, .52 * scale, z - .1, heading=heading or 0., scale=(.95 * scale, .68 * scale, .95 * scale),
                 tint=(*self._mix(SKIN), opacity), look=(GREY, .46 - .24 * self.night, 1., 0.))
 
-  def _own(self, z, art, scale, paint, lamps):
+  def _own(self, z, art, scale, paint, lamps, x=0.):
     name = OWN[art] if art < len(OWN) else OWN[0]
     mesh = name if name in self.meshes else 'suv_lod0'
     brake, left, right = lamps
     color = tuple((paint >> shift & 255) / 255 for shift in (16, 8, 0))
-    self._put(mesh, 0., 0., z + OWN_LENGTH / 2 * scale[2], scale=scale, tint=(*(color if mesh == name else self._mix(CLAY)), 1.),
+    self._put(mesh, x, 0., z + OWN_LENGTH / 2 * scale[2], scale=scale, tint=(*(color if mesh == name else self._mix(CLAY)), 1.),
               look=(PAINTED if mesh == name else GREY, .5, 1.35 if brake else .8, 0.))
     width, height = .92 * scale[0], scale[1]
     if brake:
-      self._put('cube', 0., 1.36 * height, z + .55 * scale[2], scale=(.5, .05, .05), tint=(1., .2, .2, 1.))
+      self._put('cube', x, 1.36 * height, z + .55 * scale[2], scale=(.5, .05, .05), tint=(1., .2, .2, 1.))
     for side, on in ((-1, left), (1, right)):
       if brake:
-        self._put('cube', side * .66 * width, .95 * height, z - .02, scale=(.42, .09, .05), tint=(1., .2, .2, 1.))
+        self._put('cube', x + side * .66 * width, .95 * height, z - .02, scale=(.42, .09, .05), tint=(1., .2, .2, 1.))
       if on:
-        self._put('cube', side * .90 * width, .84 * height, z + .01, scale=(.26, .13, .08), tint=(1., .69, .13, 1.))
-        self._put('cube', side * 1.06 * width, 1.02 * height, z + 3.0 * scale[2], scale=(.10, .12, .16), tint=(1., .69, .13, 1.))
+        self._put('cube', x + side * .90 * width, .84 * height, z + .01, scale=(.26, .13, .08), tint=(1., .69, .13, 1.))
+        self._put('cube', x + side * 1.06 * width, 1.02 * height, z + 3.0 * scale[2], scale=(.10, .12, .16), tint=(1., .69, .13, 1.))
 
   def _signal(self, z, x, height, horizontal, color, fraction, camera_z):
     grow = max(1., min(2.2, (z - camera_z) * .026))  # readable in the distance

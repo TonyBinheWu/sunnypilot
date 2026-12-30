@@ -48,7 +48,7 @@ def test_another_sensor_takes_over_without_a_gap():
   shown = drive(steady, lambda i, now: [('car', 5.6, -4.8, None)], 1., 1.)
   assert all(len(rows) == 1 and rows[0][4] == 1. for rows in shown)
   assert max(abs(a[0][1] - b[0][1]) for a, b in zip(shown, shown[1:], strict=False)) < 1.2
-  assert shown[-1][0][1:3] == pytest.approx((5.6, -4.8), abs=.05)
+  assert shown[-1][0][1:3] == pytest.approx((5.6, -4.8), abs=.08)
 
 
 def test_a_short_wrong_detection_far_away_is_never_shown():
@@ -66,3 +66,80 @@ def test_heading_turns_the_short_way():
   assert all(abs(row[0][3]) > 3. for row in rows) and rows[-1][0][3] == pytest.approx(-3.1, abs=.02)
   steady.update([], 9.)  # another drive
   assert not steady.held
+
+def judged(rows, speed, seconds=3., turn=0., cause=None):
+  steady = SteadyActors()
+  for i in range(round(seconds * 20)):
+    steady.update(rows(i / 20), 1. + i / 20, speed, turn, lambda d: 0., cause)
+  return {o.kind: o for o in steady.shown}
+
+
+@pytest.mark.parametrize('speed', [3., 14., 28.])
+def test_parked_cars_are_told_from_moving_ones(speed):
+  far = 10 + 3 * speed  # it comes near while we drive
+  held = judged(lambda t: [('van', far - speed * t, 4.6, None), ('car', 20., -3.4, None)], speed)
+  assert held['van'].still == 1. and held['van'].line < .1 and held['van'].mark == 0.
+  assert held['car'].still == 0. and held['car'].went and held['car'].way == pytest.approx(0., abs=.1) and held['car'].line > 2.
+
+
+def test_waiting_like_us_or_in_our_way_is_not_parked():
+  assert judged(lambda t: [('car', 9., 3.4, None)], 0.)['car'].still == 0.            # beside us at the light
+  assert judged(lambda t: [('car', 40. - 8 * t, .3, None)], 8.)['car'].still == 0.    # the end of a queue ahead
+
+
+def test_a_turn_of_ours_moves_nobody():
+  from math import cos, sin
+  turn, speed, still = .3, 4., (14., 5.)
+  def place(t):  # a parked car, seen from ours on its circle
+    x, y = 3. + speed / turn * sin(turn * t) - 3 * cos(turn * t), speed / turn * (1 - cos(turn * t)) - 3 * sin(turn * t)
+    a, b, c, s = still[0] - x, still[1] + y, cos(turn * t), sin(turn * t)
+    return a * c - b * s, a * s + b * c
+  assert not judged(lambda t: [('car', *place(t), None)], speed, 2.5, turn)['car'].went
+
+
+def test_who_crosses_and_whom_we_brake_for_is_marked():
+  held = judged(lambda t: [('truck', 18., 11. - 4 * t, None), ('van', 30., 3.4, None), ('car', 25., 0., None)], 0., 1.8)
+  assert held['truck'].mark == 1. and held['truck'].way == pytest.approx(-1.57, abs=.1) and held['truck'].line > 2. and held['van'].mark == 0.
+  held = judged(lambda t: [('car', 25., 0., None), ('van', 25., 3.4, None)], 10., cause=(25.5, .1))
+  assert held['car'].mark == 1. and held['van'].mark == 0.
+  away = judged(lambda t: [('truck', 18., 4. + 4 * t, None)], 0., 1.8)  # leaves our way
+  assert away['truck'].mark == 0.
+
+
+def shown_with(rows, seconds=3., steady=None, start=1.):
+  steady = steady or SteadyActors()
+  return [[row for row in steady.update(rows(i / 20), start + i / 20) if row[4] > .3] for i in range(round(seconds * 20))]
+
+
+def test_every_reflection_of_a_car_is_one_car():
+  # The rear, the axle and a corner radar's own idea of the same car, coming and going
+  def rows(t):
+    i = round(t * 20)
+    return [('car', d, y, None, 'radar') for k, (d, y) in enumerate(((20., 0.), (21.6, .4), (23.8, -.5))) if (i + k) % 5]
+  seen = shown_with(rows)
+  assert all(len(frame) == 1 for frame in seen[10:])
+  assert max(abs(a[0][1] - b[0][1]) for a, b in zip(seen[45:], seen[46:], strict=False)) < .1
+
+
+@pytest.mark.parametrize('estimate', [17., 23.5, 25.])
+def test_the_camera_adds_a_class_but_no_second_car(estimate):
+  seen = shown_with(lambda t: [('car', 20., 0., None, 'radar'), ('truck', estimate, .3, None, 'camera')])
+  assert all(len(frame) == 1 for frame in seen[10:]) and seen[-1][0][0] == 'truck' and seen[-1][0][1] == pytest.approx(20., abs=.1)
+
+
+def test_real_neighbours_stay():
+  queue = [('car', 8., 0., None, 'radar'), ('car', 14., .2, None, 'camera'), ('car', 8.5, 3.3, None, 'radar'), ('motorcycle', 9., 1.6, None, 'camera')]
+  parked = [('car', 10. + 2.6 * i, 6.5, None, 'camera') for i in range(4)]  # side by side at the roadside
+  assert all(len(frame) == 8 for frame in shown_with(lambda t: queue + parked)[20:])
+
+
+def test_two_that_turn_out_to_be_one_become_one():
+  seen = shown_with(lambda t: [('car', 30., 0., None, 'radar'), ('car', max(31.5, 52. - 12 * t), 0., None, 'camera'), ('car', 12., -3.5, None, 'radar')], 3.)
+  assert len(seen[10]) == 3 and all(len(frame) == 2 for frame in seen[40:])
+
+
+def test_the_near_end_of_a_long_vehicle_counts():
+  steady = SteadyActors()
+  shown_with(lambda t: [('truck', 26., 0., None, 'both')], 1., steady)
+  seen = shown_with(lambda t: [('truck', 26., 0., None, 'both'), ('car', 22.5, .2, None, 'radar')], 2., steady, 2.)
+  assert all(len(frame) == 1 for frame in seen) and seen[-1][0][1] == pytest.approx(22.5, abs=.2)

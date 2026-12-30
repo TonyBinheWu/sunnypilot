@@ -3387,3 +3387,27 @@ msgstr "夜晚"
 
 msgid "Colors of the 3D scene. Automatic follows the light the camera sees outside."
 msgstr "3D 畫面的配色。自動會依鏡頭看到的環境亮度切換。"
+
+msgid "Suggest lane changes"
+msgstr "建議變換車道"
+
+msgid "Room on the left"
+msgstr "左側有空位"
+
+msgid "Room on the right"
+msgstr "右側有空位"
+
+msgid "Check, then signal left"
+msgstr "確認後打左方向燈"
+
+msgid "Check, then signal right"
+msgstr "確認後打右方向燈"
+
+msgid "Marks a free place in the lane beside on the 3D scene while the vehicle ahead is slow. It only tells, you look around and signal."
+msgstr "前車太慢、旁邊車道有空位時，在 3D 畫面標出空位。只提示，由你確認四周並打方向燈。"
+
+msgid "Keep away from close vehicles"
+msgstr "與旁車保持距離"
+
+msgid "Drives up to 25 cm to the other side of its lane while a radar measures a vehicle very close beside. It does not avoid a collision. From the next drive on."
+msgstr "雷達量到旁邊的車非常靠近時，在自己車道內往另一側讓開最多 25 公分。這不是防撞功能。下次行車生效。"

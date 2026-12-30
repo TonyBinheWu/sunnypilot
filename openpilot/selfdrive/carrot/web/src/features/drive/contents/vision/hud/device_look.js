@@ -29,7 +29,7 @@ const at=(line,x)=>{for(let i=1;i<line.length;i++)if(line[i][0]>=x&&line[i-1][0]
 export const edgeTrust=std=>finite(std)&&std>=0?clamp((UNSURE-std)/(UNSURE-SURE),0,1):0;
 
 /** Quads as rows of [x, y left, height left, y right, height right, opacity left, opacity right]. */
-export function deviceStrips(model,path,{night=false,steering=false,beam=true,trust=[0,0]}={}){
+export function deviceStrips(model,path,{night=false,steering=false,beam=true,solid=1,trust=[0,0]}={}){
   const i=night?NIGHT:DAY,ground=[],light=[],edges=(model?.roadEdges||[]).slice(0,2).map(e=>measured(e,ROAD_FAR));
   if(edges.length===2&&edges.every(e=>e.length)&&trust.every(t=>t>.5)){
     const rows=[];
@@ -44,7 +44,7 @@ export function deviceStrips(model,path,{night=false,steering=false,beam=true,tr
   });
   if(beam){
     const line=measured(path,100).filter(p=>p[0]>=0),end=line.at(-1)?.[0]||1,color=steering?BEAM.on:BEAM.off[i];
-    const fade=x=>1-clamp(x/end,0,1)**2.2;
+    const fade=x=>solid*(1-clamp(x/end,0,1)**2.2);
     light.push({color,rows:line.map(([x,y])=>[x,y-HALF,.03,y+HALF,.03,.95*fade(x),.95*fade(x)])},
       {color,rows:line.map(([x,y])=>[x,y-HALF*SOFT,.03,y-HALF,.03,0,.55*fade(x)])},{color,rows:line.map(([x,y])=>[x,y+HALF,.03,y+HALF*SOFT,.03,.55*fade(x),0])});
   }

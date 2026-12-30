@@ -31,9 +31,11 @@ class TogglesLayoutMici(NavScroller):
     self._scene_light = BigMultiToggle(tr("Day and night colors"), [tr("Automatic"), tr("Day"), tr("Night")],
                                       select_callback=lambda value: ui_state.params.put("DeviceSceneLight", self._scene_light._options.index(value)))
     lane_center = BigParamControl(tr("Lane centering"), "SunnyLaneCenter")
+    give_way = BigParamControl(tr("Keep away from close vehicles"), "GiveWayBeside")
+    suggest = BigParamControl(tr("Suggest lane changes"), "SuggestLaneChange")
     lane_turn = BigParamControl(tr("Low-speed signaled turns"), "SunnyLaneTurn")
     self._scroller.add_widgets([
-      lane_center, lane_turn,
+      lane_center, lane_turn, suggest, give_way,
       self._scene_view,
       self._scene_light,
       self._personality_toggle,

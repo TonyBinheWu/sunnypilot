@@ -1,5 +1,6 @@
 // Presentation only: orbit a fixed vehicle pivot and fit its complete envelope.
 const finite=Number.isFinite,clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
+const ABOVE=25; // m from the viewer to our car, seen from above
 export function sceneCamera(width,height,view={}){
  const w=finite(width)&&width>0?width:1,fullHeight=finite(height)&&height>0?height:1,h=fullHeight*(1-clamp(finite(view?.bottomFraction)?view.bottomFraction:0,0,.45)),aspect=w/h;
  const framed=view?.roadOverview===true, overview=framed&&view.parking!==true;
@@ -17,7 +18,9 @@ export function sceneCamera(width,height,view={}){
  const lift=.025*Math.max(0,magnification-1);
  // Vehicles behind need room below the car: move it up and look down more steeply, instead of far away.
  const depth0=(view?.rearPoints||[]).reduce((n,o)=>o.rearRadar&&o.x<0&&o.x>=-26?Math.max(n,-o.x):n,0),open=overview?clamp(depth0/9,0,1)*(1-orbit):0;
- const pivot=[0,0,.78*scale[2]],anchor=framed ? .72-.18*open-(.26+lift)*orbit : view?.parking===true ? .62 : clamp((finite(view?.anchorY)?view.anchorY:.80)-.20,.56,.65);
+ // From above: 0 driving view, 1 straight down with our car below the middle
+ const above=overview&&finite(view.above)?clamp(view.above,0,1)*(1-orbit):0;
+ const pivot=[0,0,.78*scale[2]],anchor=framed ? .72-.18*open*(1-above)-.06*above-(.26+lift)*orbit : view?.parking===true ? .62 : clamp((finite(view?.anchorY)?view.anchorY:.80)-.20,.56,.65);
  // Preserve space for both touch columns on narrow split screens.
  // A full-width panel can use more of its height than a split pane.
  const parkedZoom=Math.min(1.42,Math.max(1,aspect)*.98,1.30+Math.max(0,aspect-1.65)*.28);
@@ -27,7 +30,7 @@ export function sceneCamera(width,height,view={}){
  // Frame the vanishing point at one third of the usable height. A portrait
  // screen needs a higher camera elevation for the same composition.
  const referencePitch=(Math.atan(.36*tan)+centreAngle)*180/Math.PI;
- const drivingPitch=clamp(framed&&requestedPitch<80?referencePitch+requestedPitch-25+20*open:requestedPitch,12,view?.parking===true?82:60)*Math.PI/180;
+ const drivingPitch=clamp(framed&&requestedPitch<80?referencePitch+requestedPitch-25+20*open:requestedPitch,12,view?.parking===true?82:60)*Math.PI/180*(1-above)+(84*Math.PI/180+centreAngle)*above;
  const parkPitch=finite(view?.parkPitch)?clamp(view.parkPitch,16,71):16;
  const pitch=orbit?((1-orbit)*Math.asin((start.position[2]-start.pivot[2])/start.range)+orbit*parkPitch*Math.PI/180):drivingPitch;
  const theta=pitch-centreAngle;
@@ -37,6 +40,7 @@ export function sceneCamera(width,height,view={}){
  let range=clamp(finite(view?.distance)?view.distance:9,5,26)*(overview?1.38:framed?1:.80),position;
  // Correct the off-axis depth of the pivot as the screen rotates.
  if(framed)range*=Math.max(1,scale[0],.85*scale[2])/Math.cos(centreAngle);
+ if(above)range=1/((1-above)/range+above/(ABOVE*Math.max(1,aspect<1?.92:1)));
  if(orbit){
    const parkedRange=8.35*Math.max(scale[0],scale[1],scale[2]*.78);
    // Interpolate inverse distance so apparent vehicle size grows smoothly
