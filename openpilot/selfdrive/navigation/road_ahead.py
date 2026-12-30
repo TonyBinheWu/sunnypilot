@@ -37,9 +37,9 @@ class Pieces:
   def __init__(self, tiles, lat, lon):
     metres = CIRCUMFERENCE * math.cos(math.radians(lat)) / TILES
     centre, reach = np.array(tile_position(lat, lon)), (AHEAD + 100) / metres
-    a, b, self.ways, count = [], [], [], 0
+    a, b, self.ways, self.bridges, count = [], [], [], [], 0
     for tile in tiles:
-      for line, low, high, kind, link, forward, backward in tile.ways:
+      for line, low, high, kind, link, forward, backward, *bridge in tile.ways:
         if (low > centre + reach).any() or (high < centre - reach).any():
           continue
         points = (line - centre) * metres
@@ -49,6 +49,7 @@ class Pieces:
             a.append(row[:-1])
             b.append(row[1:])
             self.ways.append((row, kind, link, count))
+            self.bridges.append(any(bridge))
             count += len(row) - 1
     self.a = np.concatenate(a) if a else np.empty((0, 2))
     self.b = np.concatenate(b) if b else np.empty((0, 2))
@@ -172,6 +173,7 @@ class RoadAhead:
     self.tile = tile                     # (x, y, now) -> scene_world.Tile or None
     self.path = self.origin = None
     self.kinds, self.highway = set(), False  # of the ways of our road, and whether we are on a motorway
+    self.road, self.bridge = None, False     # (kind, link) of the way below us, and whether it is a bridge
     self.meets = []                      # where other roads meet ours, for courtesy.py only
 
   def update(self, lat, lon, heading, now, meets=False):
@@ -192,11 +194,12 @@ class RoadAhead:
     start = match(pieces, heading, before)
     if start is None:
       self.path, self.origin, self.meets = None, None, []
-      self.kinds, self.highway = set(), False
+      self.kinds, self.highway, self.road, self.bridge = set(), False, None, False
       return []
     used = set()
     self.path, self.origin = follow(pieces, start, used), (lat, lon)
-    self.kinds, self.highway = {pieces.ways[way][1] for way in used}, pieces.ways[start[2]][1:3] == ('motorway', False)
+    self.road, self.bridge = pieces.ways[start[2]][1:3], pieces.bridges[start[2]]
+    self.kinds, self.highway = {pieces.ways[way][1] for way in used}, self.road == ('motorway', False)
     from openpilot.selfdrive.navigation.courtesy import junctions
     self.meets = junctions(pieces, self.path) if meets else []
     return bends(self.path, MOTORWAY_SPAN if pieces.ways[start[2]][1:3] == ('motorway', False) else SPAN)

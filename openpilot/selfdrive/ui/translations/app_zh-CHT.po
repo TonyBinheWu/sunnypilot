@@ -3263,6 +3263,12 @@ msgstr "熄火後裝置保持開機的時間。更新與上傳都在這段時間
 msgid "Evaluation only · Parked replay required"
 msgstr "僅供評估 · 需先停車回放測試"
 
+msgid "Elevated road, {} left"
+msgstr "高架 剩 {}"
+
+msgid "Bridge, {} left"
+msgstr "橋 剩 {}"
+
 #: openpilot/selfdrive/ui/onroad/scene_hud.py
 msgid "Set speed"
 msgstr "設定"

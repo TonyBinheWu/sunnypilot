@@ -93,6 +93,19 @@ python -m tools.osm_navigation.build_package taiwan-latest.osm.pbf out --built 2
 - 只影響畫面，不參與煞車、停車或跟車，原有紅燈提醒不變。網頁顯示設定「地圖上的紅綠燈位置」或座艙設定可關閉（`vision_map_signals`，預設開啟）。
 - 更新位置檔：`python tools/osm_navigation/build_signals.py taiwan-latest.osm.pbf openpilot/selfdrive/assets/navigation/taiwan_signals.npz`
 
+### 地圖上的其他道路資料
+
+`taiwan_facts.npz`（約 330 KB）隨軟體附上，目前只有台灣，同樣需要道路圖資才知道哪些在自己的路上。文字提示一次只有一個：先看路上最近的項目，其次是下一個出口，最後才是橋的剩餘長度；較近的紅綠燈優先。
+
+- **橋梁與高架**（`vision_map_bridges`）：100 m 以上。動態 3D 兩側升起護欄，下橋時收回，並顯示剩餘長度。
+- **交流道出口**（`vision_map_exits`）：國道與快速道路 2 km 內顯示名稱與距離。車道箭頭只在地圖標示的範圍內顯示，國道約九成出口有資料，快速道路約四成。
+- **前方提示**（`vision_map_notices`）：固定測速照相 500 m、鐵路平交道與未鋪面路段 300 m。**資料不完整，沒有提示不代表前方沒有**；雙向道路上的測速照相可能是對向的。
+- **斑馬線**（`vision_map_crossings`）：沒有號誌的才畫在路面上，位置為概略值。
+- **地圖速限**（`vision_map_limits`）：國道與快速道路上，車輛與導航都沒有速限時以灰圈顯示。不會改變車速設定。
+- **車站、機場、學校、醫院**（`vision_map_places`）：座艙地圖圖示，一次最多 6 個。
+- 市區轉彎車道與收費門架沒有收錄。全部只影響畫面，不參與煞車、停車、跟車或車速控制。
+- 更新：`python tools/osm_navigation/build_facts.py taiwan-latest.osm.pbf openpilot/selfdrive/assets/navigation/taiwan_facts.npz`
+
 圖磚依 [OSM 向量圖磚政策](https://operations.osmfoundation.org/policies/vector/)只在觀看時取得並保留署名，不預先大量下載；環境變數 `CARROT_VECTOR_TILE_URL` 可改用其他 Shortbread 圖磚服務。
 
 ## 最愛地址

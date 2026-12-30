@@ -2277,6 +2277,12 @@ msgstr "{}분"
 msgid "How long the device stays on after the car is turned off. Updates and uploads need this time. A low car battery turns it off earlier."
 msgstr "시동을 끈 뒤 장치가 켜져 있는 시간입니다. 업데이트와 업로드는 이 시간에 진행됩니다. 차량 배터리가 부족하면 더 일찍 꺼집니다."
 
+msgid "Elevated road, {} left"
+msgstr "고가도로 {} 남음"
+
+msgid "Bridge, {} left"
+msgstr "다리 {} 남음"
+
 #: openpilot/selfdrive/ui/onroad/scene_hud.py
 msgid "Set speed"
 msgstr "설정"

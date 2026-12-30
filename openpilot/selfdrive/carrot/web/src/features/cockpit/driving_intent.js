@@ -61,6 +61,16 @@ export function createDrivingIntent(fetchStatus, now = () => performance.now()) 
       signalHint: signalHint ?? null, signalLamp: signalLamp ?? null,
       signalDistance: Number.isFinite(signalDistance) && signalDistance > driven ? signalDistance - driven : null};
   }
+  /** What the map tells about our road, moved on in the same way. */
+  function facts() {
+    const age = lights ? now() - lights.at : Infinity, row = lights?.data?.mapFacts;
+    if (!(age >= 0 && age < 2500) || !row || typeof row !== 'object') return null;
+    const driven = Number.isFinite(lights.data.speedKph) ? lights.data.speedKph / 3.6 * age / 1000 : 0, {hint, bridge, zebras, limit, sides} = row;
+    return {limit: Number.isFinite(limit) ? limit : null, sides: Array.isArray(sides) ? sides : [],
+      hint: hint && Number.isFinite(hint.distance) ? {...hint, distance: Math.max(0, hint.distance - driven)} : null,
+      zebras: (Array.isArray(zebras) ? zebras : []).filter(Number.isFinite).map(z => z - driven),
+      bridge: Array.isArray(bridge) && bridge.length === 5 && bridge.every(Number.isFinite) ? [bridge[0] - driven, bridge[1] - driven, ...bridge.slice(2)] : null};
+  }
   /** Painted parking spaces of the device, moved on with our own speed between two answers. */
   function spaces() {
     const age = lights ? now() - lights.at : Infinity;
@@ -70,7 +80,7 @@ export function createDrivingIntent(fetchStatus, now = () => performance.now()) 
       .map(([id, corners, state, vehicle]) => ({id, state: ['marked', 'taken', 'nearest', 'free'][state] || 'marked',
         ...(typeof vehicle?.[0] === 'string' && Number.isFinite(vehicle[1]) ? {vehicle: {kind: vehicle[0], heading: vehicle[1]}} : {}), corners: corners.map(([x, y]) => [x - driven, y])}));
   }
-  return {update, read, clear, rainbow, signals, spaces};
+  return {update, read, clear, rainbow, signals, spaces, facts};
 }
 
 export function intentText(data, showSignals=true) {

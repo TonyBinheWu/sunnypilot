@@ -73,10 +73,17 @@ GPS 訊號中斷|No GPS signal|GPS 信号中断|GPS 신호 없음
 請先在手機的座艙 APP 音樂頁允許讀取播放資訊。|First allow it on the music page of the cockpit app on the phone.|请先在手机的座舱 APP 音乐页允许读取播放信息。|먼저 휴대폰 콕핏 앱의 음악 화면에서 허용하세요.
 播放進度|Position in the track|播放进度|재생 위치
 前往允許|Allow|前往允许|허용하러 가기
-地圖上的紅綠燈|Traffic lights from the map|地图上的红绿灯|지도의 신호등
-顯示|Show|显示|표시
-不顯示|Hide|不显示|표시 안 함
-灰色代表只知道位置，燈色以鏡頭為準|Grey: only the place is known, the color comes from the camera|灰色代表只知道位置，灯色以摄像头为准|회색은 위치만 아는 상태이며 색은 카메라로 판단합니다
+地圖資訊|Map information|地图信息|지도 정보
+亮的會顯示，點一下切換。地圖不完整，沒有提示不代表沒有|The lit ones are shown, tap to switch. The map is incomplete: no hint does not mean there is none|亮的会显示，点一下切换。地图不完整，没有提示不代表没有|켜진 항목을 표시합니다. 눌러서 전환하세요. 지도가 완전하지 않아 표시가 없어도 있을 수 있습니다
+紅綠燈|Traffic lights|红绿灯|신호등
+出口|Exits|出口|출구
+橋梁|Bridges|桥梁|다리
+測速與平交道|Cameras, crossings|测速与平交道|카메라·건널목
+斑馬線|Zebra crossings|斑马线|횡단보도
+速限|Speed limit|限速|제한속도
+車站學校醫院|Stations, schools, hospitals|车站学校医院|역·학교·병원
+高架 剩 |Elevated, left: |高架 剩 |고가도로 남은 거리 
+橋 剩 |Bridge, left: |桥 剩 |다리 남은 거리 
 左側有空位|Room on the left|左侧有空位|왼쪽에 공간 있음
 右側有空位|Room on the right|右侧有空位|오른쪽에 공간 있음
 確認後打左方向燈|Check, then signal left|确认后打左转向灯|확인 후 왼쪽 깜빡이

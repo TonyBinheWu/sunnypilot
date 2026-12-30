@@ -260,10 +260,12 @@ class SceneHud:
     # Lower left: the speed is the largest thing on the screen
     width = text(number('speedKph'), x + 20 * s, bottom - 80 * s, 70 * s, left.ink, weight=FontWeight.BOLD)
     text('km/h' if state.is_metric else 'mph', x + 26 * s + width, bottom - 35 * s, 16 * s, left.soft)
-    limit, y = number('limitKph'), bottom - 102 * s
+    # Grey: neither the car nor the navigation tells one, it comes from the map
+    own = data['limitKph'] is not None or data.get('mapLimitKph') is None
+    limit, y = number('limitKph' if own else 'mapLimitKph'), bottom - 102 * s
     if limit != '—':
       center = rl.Vector2(x + 38 * s, y)
-      rl.draw_circle_v(center, 18 * s, color(RED))
+      rl.draw_circle_v(center, 18 * s, color(RED if own else 0x8C9AA6))
       rl.draw_circle_v(center, 14 * s, color(WHITE))
       text(limit, center.x, y - 9 * s, 18 * s, 0x10151A, align=.5, weight=FontWeight.BOLD, maximum=25 * s)
     column = x + 68 * s

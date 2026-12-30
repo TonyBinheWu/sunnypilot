@@ -19,12 +19,16 @@ SAME = 45.                     # m between lights that belong to one crossing
 AWAY = math.radians(80)        # a light for other traffic
 
 
-def wants_signals(path):
-  """The switch of the web settings, on unless it was turned off."""
+def switched_off(path):
+  """Names of what was turned off in the web settings, everything of the map is on unless it was."""
   try:
-    return json.loads(Path(path).read_bytes()).get('vision_map_signals') is not False
+    return {key for key, value in json.loads(Path(path).read_bytes()).items() if value is False}
   except (OSError, ValueError, AttributeError):
-    return True
+    return set()
+
+
+def wants_signals(path):
+  return 'vision_map_signals' not in switched_off(path)
 
 
 class RoadSignals:

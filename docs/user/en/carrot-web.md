@@ -336,6 +336,15 @@ Active navigation shares the cockpit equally with the driving view. In portrait 
 
 **Traffic lights from the map** (`vision_map_signals`, on by default, Taiwan only) shows where the next traffic light on your road stands: its distance from 200 m and a grey light on the road from 95 m, on the device and in the cockpit, plus grey icons on the cockpit map. Grey means that only the place is known. The color always comes from the camera, which then lights up the same one. Lights missing in the map still appear as the camera sees them. On a motorway without lights, tail lamps and signs taken for one are left out. It needs map data around the car, changes the picture only and never braking or stopping.
 
+**Other road data of the map** (Taiwan only, on by default, display only, one hint at a time) needs map data around the car:
+
+- `vision_map_exits`: name and distance of the next exit from 2 km on motorways and expressways, with the lanes that lead out where the map knows them.
+- `vision_map_bridges`: walls rise beside the road on bridges of 100 m and more, with the remaining length.
+- `vision_map_notices`: distance to fixed speed cameras, level crossings and unpaved stretches. The map is incomplete: no hint does not mean that there is none.
+- `vision_map_crossings`: zebra crossings without lights on the road of the dynamic 3D view, at an approximate place.
+- `vision_map_limits`: a grey ring with the limit of the map on motorways and expressways while neither the car nor the navigation tells one. It never changes the set speed.
+- `vision_map_places`: stations, airports, schools and hospitals on the cockpit map.
+
 **OSM surroundings in dynamic 3D** (`vision_osm_world`, on by default) draws the real roads, buildings, water and green areas around the car in the dynamic 3D view of the device, the web driving page and the classic cockpit, and moves them with the car. **Drive** in the Formosa cockpit, also on Android Auto, shows the plain scene of the device without any map: road, vehicles, the planned path and, below 20 km/h, painted parking spaces. It needs a GPS fix of 15 m or better. The installed offline map is used first. Without it, the device requests the tiles around the car from OpenStreetMap, which reveals the approximate area to that service, and keeps up to 256 MB of them so that roads driven before also work offline. Building heights are illustrative. The view is a display only; the model and driving assistance do not use it. Turn it off in the web view settings. Tunnels still come from the installed map then.
 
 Download the offline map from **Offline maps** on the web home page. It uses the device's current network (about 180 MB for Taiwan) and can be cancelled. **Import a map file** accepts a Shortbread `.mbtiles` you downloaded yourself. All web pages now share the home page's title bar and bottom bar.

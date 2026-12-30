@@ -190,7 +190,10 @@ def test_places_of_traffic_lights_follow_the_car_and_the_switch(tmp_path, monkey
     app = web.Application()
     scene_map.register(app, tmp_path, SimpleNamespace(read=lambda: place))
     async with TestClient(TestServer(app)) as client:
-      return (await (await client.get('/api/navigation/scene/signals')).json())['signals']
+      row = await (await client.get('/api/navigation/scene/signals')).json()
+      assert all(kind in ('subway', 'train', 'airport', 'school', 'hospital') for *_, kind in row['places'])
+      assert bool(row['places']) == (place is not None)
+      return row['signals']
 
   found = asyncio.run(ask(row))
   assert 5 < len(found) <= 80 and all(abs(lat - HOME[0]) < .01 and abs(lon - HOME[1]) < .01 for lat, lon in found)

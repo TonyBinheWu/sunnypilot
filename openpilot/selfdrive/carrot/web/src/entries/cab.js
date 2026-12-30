@@ -3,6 +3,7 @@ import {createAppUpdate,parkedNow} from '../features/cab/app_update.js';
 import {addSwitches,hasAppSettings,pressChoice,readChoices,settingsLink} from '../features/cab/app_settings.js';
 import {createParkedTransition} from '../features/cockpit/parked_view.js';
 import {createTunnelMotion} from '../features/cockpit/tunnel.js';
+import {HINT_ICONS,HINT_WORDS,roadHint} from '../features/cockpit/road_facts.js';
 import {sceneCamera} from '../features/cockpit/scene_camera.js';
 import {createSceneVisit} from '../features/cab/scene_visit.js';
 import {createCockpitState,telemetry,compactInstruments,SERVICES} from '../features/cockpit/state.js';
@@ -71,7 +72,7 @@ const map=createMapHome(document,window,{coast(){
   return {speed:Math.max(0,car.vEgo),yaw:Number.isFinite(car.steeringAngleDeg)?-car.vEgo*car.steeringAngleDeg*STEER_TO_CURVE:0};
 }});
 const STEER_TO_CURVE=Math.PI/180/(16*2.9);
-$('mapPane').append(map.canvas,map.posts,map.tags);
+$('mapPane').append(map.canvas,map.spots,map.posts,map.tags);
 
 // ---- 3D view, only while it is open
 let scene=null,sceneFrames=0,swing=null,swingFrom=null,swingClock=0,swingAt=0,swingCar=null,swingSeen=-Infinity;const rear=createRearFraming(),scenePath=createLaneChangePath();
@@ -300,16 +301,27 @@ for(const b of document.querySelectorAll('#deviceView button'))b.onclick=async()
     showView(saved);write($('deviceStatus'),'已設定，車機幾秒內更新');
   }catch{write($('deviceStatus'),'車機沒有確認，請重試');}
 };
-function showSignals(){for(const b of document.querySelectorAll('#mapSignals button'))b.setAttribute('aria-pressed',String((b.dataset.signals==='1')===(webSettings.vision_map_signals!==false)));}
+let hintKey='';
+/** What the map tells about the road ahead, one thing at a time. */
+function showHint(hint,km){
+  $('roadAhead').hidden=!hint;if(!hint)return;
+  const step=hint.distance>=300?50:10,far=distanceText(hint.distance>=975?hint.distance:Math.max(step,Math.round(hint.distance/step)*step),km);
+  const text=(HINT_WORDS[hint.kind]?tr(HINT_WORDS[hint.kind]).trimEnd()+' ':hint.name?hint.name+'　':hint.limit?Math.round(speedIn(hint.limit,km))+'　':'')+far,key=[hint.kind,text,hint.lanes].join('|');
+  if(key===hintKey)return;hintKey=key;
+  const box=$('roadAhead'),lanes=$('exitLanes');box.dataset.kind=hint.kind;box.querySelector('path').setAttribute('d',HINT_ICONS[hint.kind]);box.querySelector('span').textContent=text;
+  lanes.hidden=!hint.lanes;lanes.innerHTML=[...hint.lanes].map(out=>`<svg viewBox="0 0 24 24" data-out="${out}"><path d="${{0:'M12 22V3M6 9l6-6 6 6',1:'M8 22v-8l9-9M9 4l9 0 0 9',2:'M16 22v-8L7 5M15 4L6 4l0 9'}[out]}"/></svg>`).join('');
+}
+function showSignals(){for(const b of document.querySelectorAll('#mapSignals button'))b.setAttribute('aria-pressed',String(webSettings['vision_map_'+b.dataset.fact]!==false));}
 for(const b of document.querySelectorAll('#mapSignals button'))b.onclick=async()=>{
-  try{webSettings=(await post('/api/web_settings',{vision_map_signals:b.dataset.signals==='1'})).settings||{};showSignals();lightsNext=0;write($('signalsStatus'),'已設定，車機幾秒內更新');}
+  const key='vision_map_'+b.dataset.fact;
+  try{webSettings=(await post('/api/web_settings',{[key]:webSettings[key]===false})).settings||{};showSignals();lightsNext=0;write($('signalsStatus'),'已設定，車機幾秒內更新');}
   catch{write($('signalsStatus'),'車機沒有確認，請重試');}
 };
 // Traffic lights around the car for the map. They come with the software of the device.
 let lightsNext=0;
 async function readLights(at){
   if(at<lightsNext||panel!=='map')return;lightsNext=at+15000;
-  try{map.setSignals((await json('/api/navigation/scene/signals')).signals);}catch{}
+  try{const marks=await json('/api/navigation/scene/signals');map.setSignals(marks.signals);map.setPlaces(marks.places);}catch{}
 }
 function showLight(value){for(const b of document.querySelectorAll('#deviceLight button'))b.setAttribute('aria-pressed',String(Number(b.dataset.light)===value));}
 for(const b of document.querySelectorAll('#deviceLight button'))b.onclick=async()=>{
@@ -538,7 +550,7 @@ function slow(at){
   night=shade.night;
   if(body.classList.contains('night')!==night){body.classList.toggle('night',night);navigator2()?.setNight(night);try{allFrame?.contentDocument?.documentElement.classList.toggle('cockpit-night',night);}catch{}}
   write($('lightSource'),prefs.get('appearance')!=='device'?'固定配色':shade.known?'依車外亮度自動切換':'車機未提供亮度，暫依時間切換');
-  const kph=intent?.speedKph??speeds.speedKph,km=metric(),speed=speedIn(kph,km),set=speedIn(intent?.cruiseKph??speeds.cruiseKph,km),limit=speedIn(intent?.limitKph??t.limit,km);
+  const kph=intent?.speedKph??speeds.speedKph,km=metric(),speed=speedIn(kph,km),set=speedIn(intent?.cruiseKph??speeds.cruiseKph,km),facts=intentFeed.facts(),told=intent?.limitKph??t.limit,limit=speedIn(told??facts?.limit,km);
   write($('speedUnit'),km?'km/h':'mph');
   write($('speed'),Number.isFinite(speed)?String(Math.round(speed)):'—');
   $('speed').dataset.empty=String(!Number.isFinite(speed));
@@ -548,7 +560,7 @@ function slow(at){
   }
   write($('setLabel'),t.enabled?'設定 ':'未啟用');write($('setSpeed'),t.enabled&&Number.isFinite(set)?String(Math.round(set)):'—');
   document.querySelector('.cab-set').dataset.on=String(t.enabled===true);
-  $('limit').hidden=!Number.isFinite(limit);if(Number.isFinite(limit))write($('limit'),String(Math.round(limit)));
+  $('limit').hidden=!Number.isFinite(limit);$('limit').dataset.map=String(!Number.isFinite(told));if(Number.isFinite(limit))write($('limit'),String(Math.round(limit)));
   const lamp=intentFeed.signals().signalLamp,lit=Object.hasOwn(LAMP_NAMES,lamp);$('lamp').hidden=!lit;
   if(lit&&$('lamp').dataset.color!==lamp+words.lang){$('lamp').dataset.color=lamp+words.lang;$('lamp').dataset.lamp=lamp;$('lamp').setAttribute('aria-label',tr(LAMP_NAMES[lamp]));}
   const gear={park:'P',reverse:'R',neutral:'N'}[t.gear]||'';write($('gear'),gear);
@@ -570,7 +582,8 @@ function slow(at){
   if(at-infoAt>15000)void waitForInfo(at);
   if(cards.editing&&car?.vEgo>.3)endEditing();
   followMusic(at);void readLights(at);
-  {const lights=intentFeed.signals(),far=panel==='scene'&&!swing?lights.signalDistance:null,post=lights.signalHeads.find(r=>Number.isFinite(r[0])&&Math.abs(r[0]-far)<3);
+  {const hint=panel==='scene'&&!swing?roadHint(facts?.hint):null;showHint(hint,km);
+   const lights=intentFeed.signals(),far=panel==='scene'&&!swing&&!hint?lights.signalDistance:null,post=lights.signalHeads.find(r=>Number.isFinite(r[0])&&Math.abs(r[0]-far)<3);
    $('signalAhead').dataset.lamp=far!==null&&post?post[4]:'unknown';$('signalAhead').hidden=far===null;if(far!==null)$('signalAhead').lastElementChild.textContent=distanceText(Math.max(5,Math.round(far/(far>=20?10:5))*(far>=20?10:5)),km);}
   if(panel==='camera'?prefs.get('live').includes('gputemp'):prefs.get('cards').includes('gputemp'))void readGpu(at);
   cards.render({info,car,trip:bar&&!cards.editing?null:trip,metric:km,tyreUnit:prefs.get('tyre'),now:new Date(),device:state.get('deviceState'),gpu:at-gpuAt<20000?gpu:null,link:link.quality(at),road:roadName(at),music:nowPlaying?.music},cards.editing||['map','scene','camera'].includes(panel)&&body.dataset.bare!=='true'&&!(swing&&layout.mode==='tall'),panel,panel==='camera'?prefs.get('live'):null);
@@ -668,7 +681,7 @@ function frame(at){
     const points=rear(tracks,at),skin=ownSkin();
     const w=Math.round(box.width*ratio),h=Math.round(box.height*ratio);
     const view={bottomFraction:layout.mode==='tall'?.24:.17,roadOverview:true,...sceneTurn(car,at,tunnel),distance:10.5,...(points.length?{rearPoints:points}:{})};
-    preview.tunnel=tunnel;preview.stripes=stripes;preview.laneCodes=laneCodes(car,model,at);preview.compactLanes=deviceType!=='tizi';preview.slot=slot;preview.zones=zones;
+    preview.tunnel=tunnel;preview.facts=swing?null:intentFeed.facts();preview.stripes=stripes;preview.laneCodes=laneCodes(car,model,at);preview.compactLanes=deviceType!=='tizi';preview.slot=slot;preview.zones=zones;
     // The first pictures take longer, the way of the view starts after them
     swing=sceneFrames<SCENE_READY?null:swingView(car,at);
     if(swing){

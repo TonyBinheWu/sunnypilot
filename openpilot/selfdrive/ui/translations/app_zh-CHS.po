@@ -2205,6 +2205,12 @@ msgstr "{} 分钟"
 msgid "How long the device stays on after the car is turned off. Updates and uploads need this time. A low car battery turns it off earlier."
 msgstr "熄火后设备保持开机的时间。更新与上传都在这段时间进行；车辆电瓶电量过低时会提前关机。"
 
+msgid "Elevated road, {} left"
+msgstr "高架 剩 {}"
+
+msgid "Bridge, {} left"
+msgstr "桥 剩 {}"
+
 #: openpilot/selfdrive/ui/onroad/scene_hud.py
 msgid "Set speed"
 msgstr "设定"

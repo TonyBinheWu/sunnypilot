@@ -20,7 +20,8 @@ from aiohttp import web
 
 from openpilot.selfdrive.navigation import courtesy
 from openpilot.selfdrive.navigation.last_place import MapPose, snapshot
-from openpilot.selfdrive.navigation.road_signals import RoadSignals, wants_signals
+from openpilot.selfdrive.navigation.road_facts import RoadFacts
+from openpilot.selfdrive.navigation.road_signals import RoadSignals, switched_off
 from openpilot.selfdrive.navigation.scene_pose import SERVICES
 from openpilot.selfdrive.navigation.scene_world import ZOOM, installed, kept
 from ..config import CARROT_DATA_DIR, CARROT_WEB_SETTINGS_PATH
@@ -167,17 +168,21 @@ def register(app, directory=None, reader=None):
     return web.Response(body=data, content_type='application/vnd.mapbox-vector-tile',
                         headers={'Cache-Control': 'private, max-age=604800', 'Content-Encoding': 'gzip'})
 
-  lights = []
+  sources = {}
 
-  def signals():
-    if (place := snapshot(reader.read(), time.monotonic())) is None or not wants_signals(CARROT_WEB_SETTINGS_PATH):
-      return []
-    if not lights:
-      lights.append(RoadSignals())
-    return lights[0].around(place['lat'], place['lon'], 700.)
+  def marks():
+    place, off = snapshot(reader.read(), time.monotonic()), switched_off(CARROT_WEB_SETTINGS_PATH)
+    result = {}
+    for name, make in (('signals', RoadSignals), ('places', RoadFacts)):
+      result[name] = []
+      if place is not None and f'vision_map_{name}' not in off:
+        if name not in sources:
+          sources[name] = make()
+        result[name] = sources[name].around(place['lat'], place['lon'], 700.)
+    return result
 
   async def signal_places(_request):
-    return web.json_response({'ok': True, 'signals': await asyncio.to_thread(signals)}, headers={'Cache-Control': 'no-store'})
+    return web.json_response({'ok': True, **await asyncio.to_thread(marks)}, headers={'Cache-Control': 'no-store'})
 
   async def cases(_request):
     return web.json_response({'ok': True, 'cases': courtesy.read()}, headers={'Cache-Control': 'no-store'})
