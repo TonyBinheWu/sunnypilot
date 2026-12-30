@@ -1,3 +1,4 @@
+import {FLIP} from './driving_intent.js';
 // Presentation only: vehicles glide between two measurements and neither flash nor change places. Nothing measured is altered.
 // The camera's results come five times a second and without a lasting number, the radar's ten to twenty times.
 // Same times and steps as on the C3X and C4 (ui/onroad/scene_steady.py): fade in, move on for a moment without a measurement, fade out.
@@ -225,7 +226,7 @@ export function createSteadyTracks(){
       kept.push(h);if(!signal)remember(h,now,dt,gone,ours);
       const age=Math.min(AHEAD,now-h.at)/1000,x=h.rx+h.vx*age,y=h.ry+h.vy*age;
       h.x+=h.vx*dt;h.y+=h.vy*dt;h.x+=(x-h.x)*k;h.y+=(y-h.y)*k;
-      if(Number.isFinite(h.obs.heading))h.heading=Number.isFinite(h.heading)?turn(h.heading+turn(h.obs.heading-h.heading)*r):h.obs.heading;
+      if(Number.isFinite(h.obs.heading))h.heading=Number.isFinite(h.heading)&&Math.abs(turn(h.obs.heading-h.heading))<FLIP?turn(h.heading+turn(h.obs.heading-h.heading)*r):h.obs.heading;
       if(ours&&!signal&&Number.isFinite(ours.speed))judge(h,now,dt,gone,ours);
       if(!(h.opacity>0))continue;
       const shown={...h.obs,id:h.key,trackingId:h.key,sourceId:h.obs.id,kind:h.kind,x:h.x,y:h.y};

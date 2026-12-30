@@ -318,3 +318,34 @@ def test_vehicles_directly_behind_are_not_sent_to_the_factory_cluster():
     structs.RadarData.RadarPoint(radarSource='corner430', trackId=2101, dRel=-7., yRel=3.4, measured=True)])
   assert len(corner_observations(data, NOW * 1e-9)[0]) == 2
   assert corner_observations(data, NOW * 1e-9, include_scans=False)[0] == ()
+
+
+def test_rear_zones_of_the_sorento_fill_free_rear_slots():
+  from openpilot.selfdrive.car.kia_cluster_scene import REAR_ZONE, RearZones, has_rear_zones
+  cp = SimpleNamespace(carFingerprint=CAR.KIA_SORENTO_2024, flags=HyundaiFlags.CANFD | HyundaiFlags.CAMERA_SCC, extFlags=0, enableBsm=True)
+  assert has_rear_zones(cp)
+  assert not has_rear_zones(SimpleNamespace(**{**vars(cp), 'enableBsm': False}))
+  assert not has_rear_zones(SimpleNamespace(**{**vars(cp), 'extFlags': int(HyundaiExtFlags.CORNER_RADAR_OBJECTS_180)}))
+  assert not has_rear_zones(SimpleNamespace(**{**vars(cp), 'carFingerprint': CAR.KIA_EV6}))
+
+  name = 'BLINDSPOTS_REAR_CORNERS'
+  parser = SimpleNamespace(ts_nanos={name: {'COUNTER': 0}}, vl={name: dict.fromkeys(sum(RearZones.FIELDS.values(), ()), 0)})
+  zones, ms = RearZones(), 1_000_000
+
+  def step(at, fresh=True, **fields):
+    parser.vl[name].update(fields)
+    if fresh:
+      parser.ts_nanos[name]['COUNTER'] = NOW + at * ms
+    return zones.update(parser, NOW + at * ms)
+
+  assert zones.update(None, NOW) == () == step(0) == step(50, INDICATOR_RIGHT_THREE=1)  # a single report is not enough
+  assert step(150) == ('R',) == step(200, INDICATOR_RIGHT_THREE=0) == step(700)
+  assert step(800) == ()
+  assert step(850, INDICATOR_LEFT_FOUR=1) == () and step(950) == ('L',)
+  assert step(1300, fresh=False) == ()  # an old report says nothing
+
+  assert scene_slots(None, None, None, None, NOW, rear_zones=('L', 'R')) == {'LR': (*REAR_ZONE, 'box'), 'RR': (*REAR_ZONE, 'box')}
+  radar = log.RadarState.new_message(mdMonoTime=NOW)
+  radar.leadsLeft = [dict(status=True, radar=True, dRel=-11, yRel=3)]
+  slots = scene_slots(None, None, None, radar, NOW, rear_zones=('L',))
+  assert slots['LR'][0] == 11  # a measured vehicle comes first

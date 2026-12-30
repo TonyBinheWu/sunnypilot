@@ -1,4 +1,6 @@
 // One read-only feed for the cockpit's 3D preview and its embedded WebGL view.
+/** No vehicle turns this far between two pictures (rad): its direction was a mistake and is replaced at once. */
+export const FLIP = 1.3;
 export function createDrivingIntent(fetchStatus, now = () => performance.now()) {
   let pending = null, last = null, started = -Infinity, lights = null, flowing = {on: false, at: -Infinity};
   const turn = angle => Math.atan2(Math.sin(angle), Math.cos(angle));
@@ -7,7 +9,7 @@ export function createDrivingIntent(fetchStatus, now = () => performance.now()) 
     return (Array.isArray(sample?.data.headings) ? sample.data.headings : []).filter(row => Array.isArray(row) && row.slice(0, 3).every(Number.isFinite))
       .slice(0, 96).map(([x, y, angle, id]) => {
         const before = sample.before?.get(id);
-        return [x, y, before === undefined ? angle : turn(before + turn(angle - before) * Math.min(1, Math.max(0, age / 250))), id];
+        return [x, y, before === undefined || Math.abs(turn(angle - before)) > FLIP ? angle : turn(before + turn(angle - before) * Math.min(1, Math.max(0, age / 250))), id];
       });
   }
   function clear() {

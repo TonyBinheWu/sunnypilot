@@ -204,3 +204,13 @@ test('the traffic light stays through late answers and comes nearer', async () =
   now+=1600;assert.equal(feed.signals().signalLamp,null);
   data={signalLamp:null,signalHeads:[]};await poll();assert.equal(feed.signals().signalLamp,null);
 });
+
+test('a vehicle whose direction was wrong is replaced, not spun round',async()=>{
+  let now=1000,angle=0;
+  const feed=createDrivingIntent(async()=>({ok:true,json:async()=>({cornerTtlMs:900,headings:[[30,-3,angle,'frontRadar:1']]})}),()=>now);
+  const poll=async()=>{feed.update(true);for(let i=0;i<6;i++)await nextTick();};
+  await poll();now+=250;angle=.4;await poll();now+=60;
+  const small=feed.read().headings[0][2];assert.ok(small>0&&small<.4);
+  now+=250;angle=Math.PI;await poll();now+=20;
+  assert.equal(feed.read().headings[0][2],Math.PI);
+});

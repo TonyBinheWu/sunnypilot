@@ -19,6 +19,9 @@ FORGET = 1.0          # s
 CALM = radians(10)    # smaller angles to the road are mostly noise and are shown reduced
 SETTLE, SLOW = .25, .8  # s, with and without an own way
 AXLE = 5.2            # m from our front bumper, where the radar is, back to the middle of our turn
+AGAINST, ALONG = -2.5, .5  # m/s along the road at which a vehicle comes towards us, and no longer does
+DIFFER, DIFFER_PART = 2., .3  # m/s and share by which its way and the speed the radar measures may differ
+FLIP = radians(75)    # no vehicle turns this far at once: the direction was a mistake and is not turned but replaced
 PLAN = 25.            # m the planned path has to be long
 TRAIL = 70            # places of our own way, one per metre
 
@@ -82,7 +85,7 @@ class Headings:
       x, y = self.x + f * c - left * s, self.y + f * s + left * c
       track = self.tracks.get(key)
       if track is None:
-        track = self.tracks[key] = {'way': deque(maxlen=64), 'yaw': None, 'shown': None}
+        track = self.tracks[key] = {'way': deque(maxlen=64), 'yaw': None, 'shown': None, 'against': False}
       way = track['way']
       if way:
         gone = now - way[-1][0]
@@ -91,11 +94,17 @@ class Headings:
         if hypot(x - way[-1][1], y - way[-1][2]) > 1.2 + 1.5 * abs(v) * gone + 2 * gone:
           way.clear()  # the number belongs to another object now, or to another spot on it
           track['yaw'] = track['shown'] = None
+          track['against'] = False
       way.append((now, x, y))
+      # The radar measures at once whether it comes towards us, its way tells only after some metres
+      track['against'] = v < AGAINST or (track['against'] and v < ALONG)
       measured = self._direction(way, now, max(WAY, WAY_FRACTION * abs(d)))
-      if measured is not None:
+      if measured is not None and self._agrees(way, measured, v):
         track['yaw'] = measured
-      yaw = road = self._road(d, right, x, y, plan)
+      road = self._road(d, right, x, y, plan)
+      if track['against']:
+        road = (self.yaw if road is None else road) + pi
+      yaw = road
       if track['yaw'] is not None:
         base = self.yaw if road is None else road
         off = wrap(track['yaw'] - base)
@@ -105,10 +114,18 @@ class Headings:
       if track['shown'] is None:
         track['shown'] = yaw
       settle = SLOW if track['yaw'] is None else SETTLE
-      track['shown'] += wrap(yaw - track['shown']) * (1 - exp(-dt / settle))
+      off = wrap(yaw - track['shown'])
+      track['shown'] += off if abs(off) > FLIP else off * (1 - exp(-dt / settle))
       rows.append((d, right, -wrap(track['shown'] - self.yaw), key, track['yaw'] is not None))
     # Returns with an own way first, the others only follow the road
     self.rows = tuple(row[:4] for row in sorted(rows, key=lambda row: not row[4]))
+
+  def _agrees(self, way, yaw, v):
+    """Whether its way fits the speed along our road that the radar measured. The number of a return can move on to another vehicle."""
+    start = way[0]
+    seconds = way[-1][0] - start[0]
+    along = hypot(way[-1][1] - start[1], way[-1][2] - start[2]) / max(seconds, .05) * cos(yaw - self.yaw)
+    return abs(along - v) <= DIFFER + DIFFER_PART * abs(v)
 
   @staticmethod
   def _direction(way, now, needed):

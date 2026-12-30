@@ -20,6 +20,7 @@ FADE_IN, FADE_OUT = .25, .35
 FADE_DOUBLE = .12    # s
 KIND = .8           # s that another class has to be reported more than this one
 GLIDE, TURN = .24, .3
+FLIP = 1.3         # rad, no vehicle turns this far between two pictures: its direction was a mistake and is replaced at once
 AHEAD = .3          # s that a measurement is moved on
 SURE = .2           # s that something further away has to exist before it is shown
 CLOSE = 15.         # m, this near it is shown at once
@@ -380,7 +381,8 @@ class SteadyActors:
       o.shown_y += (b - o.shown_y) * glide
       wanted = o.wanted
       if wanted is not None and o.heading is not None:
-        o.heading = turned(o.heading + turned(wanted - o.heading) * round_)
+        off = turned(wanted - o.heading)
+        o.heading = turned(o.heading + (off if abs(off) > FLIP else off * round_))
       if o.opacity > 0:
         result.append((o.kind, o.shown_d, o.shown_y, o.heading, o.opacity, o.vd))
       if speed is not None:

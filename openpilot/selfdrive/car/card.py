@@ -158,6 +158,7 @@ class Car:
     self.scene_sock = None
     self.scene_event = self.scene_tracks = None
     self.auto_corners = ()
+    self.rear_zones = kia_cluster_scene.RearZones() if kia_cluster_scene.has_rear_zones(self.CP) else None
     if kia_cluster_scene.enabled(self.CP, self.params):
       self.scene_sock = messaging.sub_sock('drivingSceneObjects', conflate=True)
       if self.params.get_int("EnableCornerRadar") == 0:
@@ -538,6 +539,7 @@ class Car:
             None if REPLAY else time.clock_gettime_ns(getattr(time, 'CLOCK_BOOTTIME', time.CLOCK_MONOTONIC)),
             adrv_only=not (self.CP.flags & HyundaiFlags.CAMERA_SCC), receivers=self.auto_corners,
             side_icon_spacing=kia_hda2_rear_objects(self.CP),
+            rear_zones=self.rear_zones.update(self.CI.CS.cp_bsm, now_nanos) if self.rear_zones is not None else (),
           ) if CS.canValid and not CS.canTimeout else {})
       native_cancelled = CS.cruiseCancelState and (CC.leftBlinker or CC.rightBlinker or CC.assistantLaneSignalId)
       if native_cancelled or (CC.assistantLaneSignalId and not (CC.latActive and model_v2 is not None and

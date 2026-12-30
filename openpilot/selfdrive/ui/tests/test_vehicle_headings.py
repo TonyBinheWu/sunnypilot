@@ -107,3 +107,32 @@ def test_the_body_turns_without_claiming_a_measured_motion():
   assert len(straight) == len(turned) < len(moving)  # no arrow on top
   spread = lambda shape: max(x for face in shape for x, _, _ in face) - min(x for face in shape for x, _, _ in face)  # noqa: E731
   assert spread(turned) > 1.5 * spread(straight)
+
+
+@pytest.mark.parametrize('rate', [20., 5.])
+def test_oncoming_traffic_faces_us_from_the_start_and_never_spins(rate):
+  road = Road(rate, noise=.15, other=(70., 4., pi))
+  for i in range(round(5 * rate)):
+    shown = road.run(1 / rate, speed=6., other_speed=7.)
+    if shown is not None:
+      assert abs(shown) > 150, i
+
+
+def test_a_return_that_moves_on_to_an_oncoming_vehicle_is_not_turned():
+  road = Road(other=(30., 3., 0.))
+  assert abs(road.run(2.)) < 5
+  road.x, road.y, road.yaw = road.x + .5, road.y, pi  # the radar goes on with the same number
+  for _ in range(40):
+    shown = road.run(.05, other_speed=8.)
+    assert abs(shown) < 10 or abs(shown) > 150
+
+
+def test_a_way_that_does_not_fit_the_measured_speed_is_no_direction():
+  headings = Headings()
+  for i in range(40):  # drives ahead of us
+    headings.update([(('frontRadar', 3), 30., 4., 6.)], 6., 0., 10. + i * .05)
+  before = headings.rows[0][2]
+  for i in range(1, 20):  # its number slides over to other returns, the measured speed stays
+    headings.update([(('frontRadar', 3), 30. - .7 * i, 4. + .7 * i, 6.)], 6., 0., 11.95 + i * .05)
+    assert all(abs(row[2]) < radians(10) for row in headings.rows)
+  assert abs(before) < radians(10)

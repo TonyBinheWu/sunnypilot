@@ -39,6 +39,41 @@ def auto_receivers(cp, can):
     yield DisplayCornerReceiver((can.ACAN,), family=0x235)
 
 
+REAR_ZONE = 4., 3.2         # m behind and beside us that a vehicle without a measured place is drawn at
+ZONE_HOLD = 600_000_000     # ns
+
+
+def has_rear_zones(cp):
+  """Its rear corner radars tell only whether something is beside or behind us, no places (HDA I). The EV6 and EV9 send every object."""
+  return bool(cp.carFingerprint == CAR.KIA_SORENTO_2024 and cp.flags & HyundaiFlags.CAMERA_SCC and cp.enableBsm
+              and not cp.extFlags & (HyundaiExtFlags.CORNER_RADAR_OBJECTS_180 | HyundaiExtFlags.CORNER_RADAR_OBJECTS_235))
+
+
+class RearZones:
+  """'L' and 'R' while the rear corner radars report a vehicle there. Display only: lane changes keep the warning of the car.
+
+  INDICATOR_*_THREE is set at any speed, the warning itself only from about 30 km/h."""
+  FIELDS = {'L': ('INDICATOR_LEFT_THREE', 'INDICATOR_LEFT_FOUR', 'INDICATOR_LEFT_TWO', 'FL_INDICATOR'),
+            'R': ('INDICATOR_RIGHT_THREE', 'INDICATOR_RIGHT_FOUR', 'INDICATOR_RIGHT_TWO', 'FR_INDICATOR')}
+
+  def __init__(self):
+    self.seen, self.since = {}, {}
+
+  def update(self, parser, now):
+    if parser is None or not _fresh(max(parser.ts_nanos['BLINDSPOTS_REAR_CORNERS'].values(), default=0), now, 300_000_000):
+      self.seen, self.since = {}, {}
+      return ()
+    values = parser.vl['BLINDSPOTS_REAR_CORNERS']
+    for side, fields in self.FIELDS.items():
+      if any(values[field] for field in fields):
+        # Two reports in a row, one alone may be noise
+        if now - self.since.setdefault(side, now) >= 100_000_000:
+          self.seen[side] = now
+      else:
+        self.since.pop(side, None)
+    return tuple(side for side, last in sorted(self.seen.items()) if now - last < ZONE_HOLD)
+
+
 def _fresh(stamp, now, ttl):
   return stamp > 0 and 0 <= now - stamp < ttl
 
@@ -120,7 +155,7 @@ def _fuse_corners(scans, points):
   return remaining
 
 
-def scene_slots(scene, tracks, model, radar, now, boot_now=None, *, adrv_only=False, receivers=(), side_icon_spacing=False):
+def scene_slots(scene, tracks, model, radar, now, boot_now=None, *, adrv_only=False, receivers=(), side_icon_spacing=False, rear_zones=()):
   if model is not None and not _fresh(model.timestampEof, now, 250_000_000):
     model = None
   candidates = []
@@ -208,6 +243,8 @@ def scene_slots(scene, tracks, model, radar, now, boot_now=None, *, adrv_only=Fa
     if (adrv_only and x < 0) or side not in slots or slots[side][0] - abs(x) > (0 if flank in scan_classes else 5):
       slots[side] = abs(x), abs(y), kind
       radar_slots.add(side)
+  for flank in rear_zones:
+    slots.setdefault(flank + 'R', (*REAR_ZONE, 'box'))
   if side_icon_spacing:
     # Match radartrack's icon placement. Apply after fusion and only to
     # side display fields, so the original measurement remains available.
