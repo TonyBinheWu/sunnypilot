@@ -116,10 +116,11 @@ def build_status_payload(params: Any | None = None) -> dict[str, Any]:
       not sunny_models.internal_primary(True) and _params_bool(params, 'UsbGpuStartupFailed'))
     error_code = 'model_missing' if not installed else 'runtime' if failed else None
     state = 'error' if error_code else 'gpu_warming' if _params_bool(params, 'UsbGpuLoading') else 'installed'
-    waiting = read_egpu_recovery() if error_code is None and state == 'installed' else {}
-    if waiting.get('reason') in ('power', 'park'):
-      state = 'waiting_power' if waiting['reason'] == 'power' else 'waiting_park'
+    waiting = read_egpu_recovery() if state == 'installed' or error_code == 'runtime' else {}
     report = sunny_models.failure_info(boot_key) if error_code == 'runtime' else {}
+    if waiting.get('reason') == 'park' or waiting.get('reason') == 'power' and error_code is None:
+      # After a failure the model loads again in Park by itself. The cause stays in the report.
+      state, error_code = 'waiting_power' if waiting['reason'] == 'power' else 'waiting_park', None
     if boot_key == sunny_models.ETCW:
       boot = sunny_models.prefs(True)
       if boot.get('drive_big') == boot_key and boot.get('big') in sunny_models.ALPAMAYO_MODELS:

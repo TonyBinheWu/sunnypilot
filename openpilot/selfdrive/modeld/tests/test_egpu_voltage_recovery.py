@@ -191,3 +191,64 @@ def test_rav4_hybrid_keeps_the_wait_only_through_a_short_dip(tmp_path, dip, seco
   car.drive(seconds)
   assert (car.current.stable_since is not None) == kept
   assert not car.current.ready
+
+
+class Fault(Car):
+  """An EV6: 12.6 to 12.9 V while it drives and stands."""
+  def __init__(self, tmp_path, reason='sample gap'):
+    self.states = []
+    super().__init__(tmp_path, reason, recovery.Limits(12300, 12100, 5.))
+    self.panda = self.bridge = 12700
+    self.running = False
+
+  def arm(self):
+    return recovery.FaultRecovery('model', self.clock, self.watch, self.trip, self.count, lambda: self.reason, self.limits, self.states.append)
+
+
+def test_a_late_watchdog_loads_the_model_again_in_park_at_the_voltage_of_an_ev6(tmp_path):
+  car = Fault(tmp_path)
+  assert not car.drive(100, gear='drive') and car.trip.exists() and car.states[-1]['reason'] == 'park'
+  assert car.drive(5) and not car.trip.exists()
+  car.recovery = car.arm()                       # a worker that failed without a latch
+  assert car.drive(40) and recovery.recoveries(car.count) == 2
+
+
+def test_faults_are_given_up_after_three_loads_and_not_at_a_low_voltage(tmp_path):
+  car = Fault(tmp_path)
+  car.bridge = 12000
+  assert not car.drive(100)
+  car.bridge = 12700
+  for _ in range(3):
+    car.recovery = car.arm()
+    assert car.drive(40)
+  car.recovery = car.arm()
+  count = len(car.states)
+  assert car.recovery.exhausted and not car.drive(100) and len(car.states) == count
+
+
+@pytest.mark.parametrize('reason', diag.WATCHDOG_REASONS)
+def test_no_electrical_or_thermal_trip_is_cleared(tmp_path, monkeypatch, reason):
+  from openpilot.common import sunny_models
+  path = tmp_path / 'trip'
+  path.write_text(f'1234:{reason}')
+  monkeypatch.setattr(diag, 'WATCHDOG_TRIP', path)
+  monkeypatch.setattr(sunny_models, 'failure_info', lambda key: {'failure_reason': 'timeout'})
+  electrical = reason in ('supply fault', 'input reserve', 'latched', 'Panda voltage', 'bridge voltage', 'high voltage', 'bridge current',
+                          'bridge budget', 'SMU limit', 'PPT mismatch', 'guard fault')
+  assert (recovery.recoverable_fault('model', path) is None) == electrical
+  path.unlink()
+  assert recovery.recoverable_fault('model', path) == 'timeout'
+
+
+@pytest.mark.parametrize('code,again', [('usb_bridge', True), ('gpu_runtime', True), ('checksum', False), ('camera_pair', False),
+                                        ('power_guard', False), ('unknown', False), (None, False)])
+def test_only_errors_that_can_pass_are_tried_again(tmp_path, monkeypatch, code, again):
+  from openpilot.common import sunny_models
+  monkeypatch.setattr(sunny_models, 'failure_info', lambda key: {'failure_reason': code} if code else {})
+  assert (recovery.recoverable_fault('model', tmp_path / 'none') == code and code is not None) == again
+
+
+def test_the_wait_starts_above_the_cutoff_of_the_car():
+  guard.min_mv.cache_clear()
+  limits = recovery.fault_limits()
+  assert limits.dip_mv > guard.min_mv() and limits.floor_mv < 12560  # the lowest an EV6 showed while driving

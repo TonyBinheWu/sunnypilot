@@ -926,9 +926,12 @@ def main(demo=False):
       return
     if not internal_primary and _compiled and not model.usbgpu and getattr(model, 'idle', True):
       if voltage_recovery is None and frame % 100 == 0 and not params.get_bool("UsbGpuActive"):
-        from openpilot.selfdrive.modeld.egpu_voltage_recovery import VoltageRecovery, car_limits, low_voltage_trip
+        from openpilot.selfdrive.modeld.egpu_voltage_recovery import FaultRecovery, VoltageRecovery, car_limits, low_voltage_trip, recoverable_fault
         if low_voltage_trip():
           voltage_recovery = VoltageRecovery(limits=car_limits(CP))
+        elif sunny_big and not lat2v_requested and egpu_recovery is None and egpu_reload is None and recoverable_fault(sunny_big) is not None:
+          # A precompiled model has its own recovery beside the internal one.
+          voltage_recovery = FaultRecovery(sunny_big)
       if voltage_recovery is not None and voltage_recovery.tick(sm):
         params.put_bool("UsbGpuStartupFailed", False)
         params.put_bool("UsbGpuLoading", True)

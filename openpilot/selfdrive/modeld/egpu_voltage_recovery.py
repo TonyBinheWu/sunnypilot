@@ -1,8 +1,9 @@
 """Use the eGPU again after the vehicle voltage that stopped it has recovered.
 
-The cutoff (11.9 V, Toyota 11.4 V, RAV4 hybrid 11 V) and its latch are unchanged. Only a low voltage can be cleared here, and only
+The cutoff (11.9 V, Toyota 11.4 V, RAV4 hybrid 11 V) and its latch are unchanged. A low voltage is cleared
 when Panda and the bridge both read a charging supply for 30 s, in Park with driving assistance
-off. Every other trip stays until the device restarts. A supply that keeps dropping gets three
+off. FaultRecovery does the same for a watchdog that was late and for a worker or USB link that failed. Current, power,
+temperature and high voltage trips stay until the device restarts. A supply that keeps dropping gets three
 tries per boot, so a weak battery is not loaded again and again. A car whose charging supply is
 known to read lower gets its own Limits.
 
@@ -27,8 +28,18 @@ STABLE_SECONDS = 30.
 POLL_SECONDS = 1.
 MAX_GAP = 3.          # longer without a reading starts the 30 s again
 LIMIT = 3
+STATUS_SECONDS = 1.
 LOG_SECONDS = 15.
 COUNT = Path('/dev/shm/carrot-egpu-voltage-recoveries.json')
+
+
+FAULT_COUNT = Path('/dev/shm/carrot-egpu-fault-recoveries.json')
+# The watchdog could not read or check the supply in time. It measured nothing wrong.
+TIMING = frozenset(('bus busy', 'bus lock', 'bus unlock', 'USB status', 'deadline overrun', 'sample gap', 'late sample', 'late snapshot',
+                    'pre-upload timeout', 'stale before upload', 'watchdog scheduling', 'latch watch', 'poll clock', 'upload clock',
+                    'clock failure', 'stale bridge', 'late check'))
+# Failures of the worker or the link that another load can cure. A wrong file, camera or power profile stays wrong.
+TRANSIENT = frozenset(('usb_bridge', 'pcie', 'worker_busy', 'cadence', 'nonfinite', 'gpu_runtime', 'timeout', 'worker_connection'))
 
 
 class Limits(NamedTuple):
@@ -52,6 +63,22 @@ def car_limits(CP) -> Limits:
 
 def low_voltage_trip():
   return watchdog_reason() in LOW_VOLTAGE
+
+
+def recoverable_fault(key, trip=WATCHDOG_TRIP):
+  """Why the selected model stopped, when another load may work. A latch counts before the error it causes on the next load."""
+  if trip.exists():
+    reason = watchdog_reason()
+    return reason if reason in TIMING else None
+  from openpilot.common import sunny_models
+  reason = sunny_models.failure_info(key).get('failure_reason')
+  return reason if reason in TRANSIENT else None
+
+
+def fault_limits() -> Limits:
+  """Above the cutoff of this car, not 13 V: an EV6 drives at 12.6 to 12.9 V. The voltage was not what stopped the eGPU."""
+  from openpilot.selfdrive.modeld.egpu_power_guard import min_mv
+  return Limits(min_mv() + 400, min_mv() + 200, 5.)
 
 
 def recoveries(path=COUNT) -> int:
@@ -150,16 +177,17 @@ class VoltageWatch:
 
 class VoltageRecovery:
   def __init__(self, clock=time.monotonic, watch=None, trip=WATCHDOG_TRIP, count_path=COUNT, tripped=low_voltage_trip,
-               limits=DEFAULT_LIMITS):
+               limits=DEFAULT_LIMITS, name='voltage'):
+    self.name = name
     watch = watch or partial(VoltageWatch, limits=limits)
     self.clock, self.watch_factory, self.trip, self.count_path, self.tripped = clock, watch, trip, count_path, tripped
     self.watch = None
     self.exhausted = recoveries(count_path) >= LIMIT
     if self.exhausted:
-      log_event('voltage_wait_stopped', reason='too many recoveries in this boot', active_model='internal')
+      log_event(f'{name}_wait_stopped', reason='too many recoveries in this boot', active_model='internal')
     else:
       self.watch = watch()
-      log_event('voltage_wait', active_model='internal', requires=f'{limits.floor_mv / 1000:g} V for 30s, Park and assistance off')
+      log_event(f'{name}_wait', active_model='internal', requires=f'{limits.floor_mv / 1000:g} V for 30s, Park and assistance off')
 
   def tick(self, sm) -> bool:
     """True once the latch is gone. The caller then restarts modeld, which loads the eGPU as at any ignition."""
@@ -180,9 +208,28 @@ class VoltageRecovery:
     try:
       # Counted before the latch is removed, so a crash cannot give extra tries.
       write_status({'count': recoveries(self.count_path) + 1}, self.count_path)
-      self.trip.unlink()
+      self.trip.unlink(missing_ok=True)
     except OSError as exc:
-      log_event('voltage_wait_stopped', reason=type(exc).__name__, active_model='internal')
+      log_event(f'{self.name}_wait_stopped', reason=type(exc).__name__, active_model='internal')
       return False
-    log_event('voltage_recovered', result='restarting modeld in Park')
+    log_event(f'{self.name}_recovered', result='restarting modeld in Park')
     return True
+
+
+class FaultRecovery(VoltageRecovery):
+  """Loads the model again in Park after a late watchdog, a lost USB link or a failed worker, up to three times per boot."""
+  def __init__(self, key, clock=time.monotonic, watch=None, trip=WATCHDOG_TRIP, count_path=FAULT_COUNT, fault=None, limits=None, status=write_status):
+    fault = fault or partial(recoverable_fault, key)
+    super().__init__(clock, watch, trip, count_path, lambda: fault() is not None, limits or fault_limits(), 'fault')
+    self.status, self.next_status = status, 0.
+    cloudlog.warning(f"eGPU stopped: {fault()}, attempt {recoveries(count_path) + 1} of {LIMIT}, {'given up' if self.exhausted else 'loads again in Park'}")
+
+  def tick(self, sm) -> bool:
+    loading = super().tick(sm)
+    if self.watch is not None and self.clock() >= self.next_status:
+      self.next_status = self.clock() + STATUS_SECONDS
+      try:
+        self.status({'state': 'waiting', 'reason': 'park', 'attempts': recoveries(self.count_path), 'limit': LIMIT, 'updated': self.clock()})
+      except OSError:
+        pass
+    return loading
