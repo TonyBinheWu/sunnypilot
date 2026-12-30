@@ -143,3 +143,66 @@ def test_the_near_end_of_a_long_vehicle_counts():
   shown_with(lambda t: [('truck', 26., 0., None, 'both')], 1., steady)
   seen = shown_with(lambda t: [('truck', 26., 0., None, 'both'), ('car', 22.5, .2, None, 'radar')], 2., steady, 2.)
   assert all(len(frame) == 1 for frame in seen) and seen[-1][0][1] == pytest.approx(22.5, abs=.2)
+
+
+def way(steady, rows, start, seconds, speed=lambda now: 15., rate=20):
+  shown = []
+  for i in range(round(seconds * rate)):
+    now = start + i / rate
+    steady.update(rows(now), now, speed(now), 0.)
+    shown.append([(o.kind, round(o.shown_d, 1), round(o.shown_y, 1), id(o)) for o in steady.shown])
+  return shown
+
+
+def test_a_vehicle_behind_another_one_is_remembered_until_we_could_see_it():
+  near, far = ('car', 15., 0., None, 'both'), ('truck', 40., .3, None, 'both')
+  steady = SteadyActors()
+  number = way(steady, lambda now: [near, far], 0., 2.)[-1][1][3]
+  hidden = way(steady, lambda now: [near], 2., 3.)
+  assert all(any(row[0] == 'truck' and abs(row[1] - 40.) < 1. for row in rows) for rows in hidden)
+  again = way(steady, lambda now: [near, ('car', 41., .3, None, 'radar')], 5., .5)
+  assert all(len(rows) == 2 for rows in again) and any(row[3] == number and row[0] == 'truck' for row in again[-1])
+  # The nearer one moves over: nothing is there, so it goes
+  steady = SteadyActors()
+  way(steady, lambda now: [near, far], 0., 2.)
+  way(steady, lambda now: [near], 2., 1.5)
+  assert len(way(steady, lambda now: [('car', 15., 3.4, None, 'both')], 3.5, 1.7)[-1]) == 1
+  assert len(way(SteadyActors(), lambda now: [near], 0., 6.)[-1]) == 1
+
+
+def test_beside_us_between_the_sensors_it_stays_the_same_vehicle():
+  steady = SteadyActors()
+  start = way(steady, lambda now: [('motorcycle', 14. - 5. * now, 3., None, 'both')], 0., 2.)[-1][0]
+  gap = way(steady, lambda now: [], 2., 1.8)
+  assert all(len(rows) == 1 and rows[0][3] == start[3] for rows in gap) and gap[-1][0][1] < -3.
+  after = way(steady, lambda now: [('car', 14. - 5. * now, 3.1, None, 'radar')], 3.8, .5)
+  assert all(len(rows) == 1 and rows[0][3] == start[3] and rows[0][0] == 'motorcycle' for rows in after)
+
+
+def test_what_is_remembered_keeps_its_own_speed_when_we_brake():
+  steady = SteadyActors()
+  rows = lambda now: [('car', 15., 0., None, 'both'), ('car', 45., 0., None, 'both')]
+  way(steady, rows, 0., 2.)
+  shown = way(steady, lambda now: rows(now)[:1], 2., 2., speed=lambda now: 15. - 4. * (now - 2.))
+  assert max(row[1] for row in shown[-1]) == pytest.approx(45. + 4. * 1.95 ** 2 / 2, abs=1.5)
+
+
+def test_one_that_comes_back_where_it_was_expected_is_known():
+  steady = SteadyActors()
+  before = way(steady, lambda now: [('bus', 60., 3.4, None, 'both')], 0., 2.)[-1][0]
+  gone = way(steady, lambda now: [], 2., 2.5)
+  assert not gone[-1] and not steady.busy
+  back = way(steady, lambda now: [('car', 61., 3.3, None, 'radar')], 4.5, .5)
+  assert back[-1][0][3] == before[3] and back[-1][0][0] == 'bus'
+  way(steady, lambda now: [], 5., 6.)
+  assert not steady.held  # nothing is remembered for ever
+
+
+def test_a_rider_stays_a_rider():
+  steady = SteadyActors()
+  seen = way(steady, lambda now: [('motorcycle', 12., 2., None, 'camera')], 0., 2.)
+  assert seen[-1][0][0] == 'motorcycle'
+  seen = way(steady, lambda now: [('person', 12., 2., None, 'camera')], 2., 3.)  # it keeps driving with us
+  assert {row[0] for rows in seen for row in rows} == {'motorcycle'}
+  standing = way(SteadyActors(), lambda now: [('person', 40. - 15. * now, 4., None, 'camera')], 0., 2.)
+  assert {row[0] for rows in standing for row in rows} == {'person'}  # one who stands at the roadside

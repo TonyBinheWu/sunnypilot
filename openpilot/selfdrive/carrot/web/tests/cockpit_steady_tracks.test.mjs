@@ -96,3 +96,15 @@ test('reflections, two radars and the estimate of the camera are one vehicle, ne
   }
   assert.equal(out.find(o=>Math.abs(o.x-20)<2&&Math.abs(o.y)<1).kind,'truck');
 });
+
+test('a hidden vehicle is remembered and stays the same, with the times of the C3X and C4',()=>{
+  const near={id:'radar:1',kind:'car',x:15,y:0},far={id:'radar:2',kind:'truck',x:40,y:.3},ours={speed:15,turn:0},steady=createSteadyTracks();let out;
+  for(let t=0;t<2000;t+=50)out=steady([near,far],t,ours);
+  const key=out.find(o=>o.kind==='truck').id;
+  for(let t=2000;t<5000;t+=50){out=steady([near],t,ours);assert.ok(out.some(o=>o.id===key&&Math.abs(o.x-40)<1&&o.lost));}
+  out=steady([near,{id:'radar:9',kind:'unknown',x:41,y:.3}],5000,ours);assert.equal(out.length,2);assert.equal(out.find(o=>o.id===key).kind,'truck');
+  const python=readFileSync(new URL('../../../ui/onroad/scene_steady.py',import.meta.url),'utf8'),script=readFileSync(new URL('../src/features/cockpit/steady_tracks.js',import.meta.url),'utf8');
+  const py=name=>Number(new RegExp(`\\b${name}(?:, \\w+)* = (-?[.\\d]+)`).exec(python)[1]),js=name=>Number(new RegExp(`\\b${name}=(-?[.\\d]+)`).exec(script)[1]);
+  assert.equal(js('MEMORY'),py('MEMORY')*1000);assert.equal(js('ASLEEP'),py('ASLEEP')*1000);assert.equal(js('LOOK'),py('LOOK')*1000);assert.equal(js('HALF'),py('HALF'));
+  assert.match(python,/GAP_MEMORY, REAR_MEMORY = \(-7\., 11\.\), \(1\.3, 5\.5\), 2\.5, 2\./);assert.match(script,/GAP=\[-7,11\],GAP_SIDE=\[1\.3,5\.5\],GAP_MEMORY=2500,REAR_MEMORY=2000/);
+});

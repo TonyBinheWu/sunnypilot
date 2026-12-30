@@ -1,6 +1,8 @@
 // Presentation only: vehicles glide between two measurements and neither flash nor change places. Nothing measured is altered.
 // The camera's results come five times a second and without a lasting number, the radar's ten to twenty times.
 // Same times and steps as on the C3X and C4 (ui/onroad/scene_steady.py): fade in, move on for a moment without a measurement, fade out.
+export const MEMORY=3500;              // ms that a vehicle is remembered behind another one
+const KNOWN=1000,LOOK=300,HALF=.9,TAIL=-4.7; // ms measured before, ms to find it once the view is free, m half the width that hides, m to our rear bumper
 export const HOLD=900,FADE_IN=.25,FADE_OUT=.35; // ms, s and s
 const KIND=800,SURE=200;             // ms: another class outweighs this one, something further away exists before it is shown
 const GLIDE=.24,TURN=.3,AHEAD=300;   // s, s and ms that a measurement is moved on with its own speed
@@ -30,11 +32,13 @@ function inside(h,x,y,source='radar',part=1){
 /** A radar without a class and an estimate of the camera that nothing else explains: they disagree about the range. */
 const explains=(h,x,y)=>h.ranged&&h.alone&&Math.abs(x-h.rx)<3+.15*Math.abs(x)&&Math.abs(y-h.ry)<1.4+.02*Math.abs(x);
 /** Pictures in which a car looks like a truck do not exchange it until they outweigh the others. */
-function vote(h,kind,passed){
+/** rider: seen together with it. */
+function vote(h,kind,passed,rider=false){
   if(kind==='unknown')return;
   if(h.kind==='unknown'){h.kind=kind;h.doubt=0;}
+  else if(kind==='person'&&(h.kind==='motorcycle'||h.kind==='bicycle')&&(rider||h.went)){/* who sits on it */}
   else if(kind===h.kind)h.doubt=Math.max(0,h.doubt-passed);
-  else{h.doubt=kind===h.other?h.doubt+passed:passed;h.other=kind;if(h.doubt>=KIND){h.kind=kind;h.doubt=0;}}
+  else{h.doubt=kind===h.other?h.doubt+passed:passed;h.other=kind;if(h.doubt>=(h.kind==='person'?KIND/2:KIND)){h.kind=kind;h.doubt=0;}}
 }
 const turn=a=>Math.atan2(Math.sin(a),Math.cos(a));
 const QUIET=1,GOES=1.8,SPAN=1000,RESTS=.6,WENT=.3; // m/s over ground: stands, moves. ms that it is measured, s until it counts
@@ -78,6 +82,34 @@ function judge(h,now,dt,gone,{speed,turn=0,path=null,cause=null}){
   h.mark+=Math.max(-dt/.4,Math.min(dt/.25,(crosses||caused?1:0)-h.mark));
 }
 
+/** Without a measurement it keeps its speed over ground, whatever we do meanwhile. */
+function remember(h,now,dt,gone,ours){
+  if(!ours||!Number.isFinite(ours.speed))return;
+  const {speed,turn=0}=ours;
+  if(gone>0&&h.pace!==null){
+    h.vx+=h.pace-speed;[h.rx,h.ry]=[h.rx-turn*h.ry*dt,h.ry+turn*(h.rx+3)*dt];
+    if(gone>AHEAD){const age=Math.min(AHEAD,now-h.at)/1000;h.rx+=h.vx*age;h.ry+=h.vy*age;h.at=now;}
+  }
+  h.pace=speed;
+}
+/** Whether one of the measured vehicles stands between it and us. */
+function hidden(h,others){
+  const ahead=h.rx>0,far=ahead?h.rx:TAIL-h.rx;if(far<=2)return false;
+  const side=Math.atan2(h.ry,far);
+  return others.some(p=>{
+    const near=ahead?p.rx:TAIL-p.rx;
+    return p!==h&&bodies.has(p.kind)&&near>1&&near<far-2&&Math.abs(side-Math.atan2(p.ry,near))<Math.atan2(HALF,near);
+  });
+}
+
+const GAP=[-7,11],GAP_SIDE=[1.3,5.5],GAP_MEMORY=2500,REAR_MEMORY=2000,ASLEEP=4000; // m, m and ms beside us, ms behind us, ms that it is known without being shown
+/** How long it is shown without a measurement, where nothing would tell that it has gone. */
+function memory(h,others){
+  if(hidden(h,others))return MEMORY;
+  if(h.rx>GAP[0]&&h.rx<GAP[1]&&Math.abs(h.ry)>GAP_SIDE[0]&&Math.abs(h.ry)<GAP_SIDE[1])return GAP_MEMORY;
+  return h.rx<=GAP[0]?REAR_MEMORY:0;
+}
+
 export function createSteadyTracks(){
   let held=[],last=null,number=0,first=true;
   function pairs(tracks,sources){
@@ -93,6 +125,7 @@ export function createSteadyTracks(){
     return out.sort((a,b)=>a[0]-b[0]);
   }
   function take(h,o,now){
+    if(!light(o)&&now-h.seen>AHEAD){h.rx=o.x;h.ry=o.y;h.at=now;h.track.length=0;} // found again: the step from where it was expected is no speed
     const source=sourceOf(o),since=now-h.at,signal=light(o);
     // Another reflection of the same vehicle, for a picture or two, does not make it jump
     const away=!signal&&Math.abs(o.x-(h.rx+h.vx*Math.min(AHEAD,since)/1000))>OTHER&&now-h.first>SETTLED&&since<AHEAD&&source!=='camera'&&h.ranged;
@@ -127,7 +160,7 @@ export function createSteadyTracks(){
       if(!best)continue;
       used.add(j);
       if(source==='camera')best.alone=false;
-      if(source!=='radar'){vote(best,o.kind,dt*1000);if(!Number.isFinite(best.heading)&&Number.isFinite(o.heading))best.heading=o.heading;}
+      if(source!=='radar'){vote(best,o.kind,dt*1000,true);if(!Number.isFinite(best.heading)&&Number.isFinite(o.heading))best.heading=o.heading;}
       if(source!=='camera'&&o.x>0&&o.x<best.rx-1){
         nearer.add(best);best.nearer+=dt;
         if(best.nearer>=NEARER){best.rx=o.x;best.ry=o.y;best.at=now;best.nearer=0;best.track.length=0;} // its real end, glide there
@@ -154,13 +187,14 @@ export function createSteadyTracks(){
       if(used.has(j)||light(o))return;
       let near=1,found=-1;
       held.forEach((h,i)=>{
-        if(taken.has(i)||light(h.obs)||h.out||!(h.opacity>0)||!fits(h,o,sources[j]))return;
-        const miss=Math.hypot((o.x-h.x)/(4+.1*Math.abs(o.x)),(o.y-h.y)/2);
+        if(taken.has(i)||light(h.obs)||h.out||!(h.opacity>0||h.asleep)||!fits(h,o,sources[j]))return;
+        const miss=Math.hypot((o.x-h.x)/(4+.1*Math.abs(o.x)+1.5*Math.max(0,(now-h.seen-HOLD)/1000)),(o.y-h.y)/2);
         if(miss<near){near=miss;found=i;}
       });
       if(found<0)return;
       const h=held[found];taken.add(found);used.add(j);
       h.rx=o.x;h.ry=o.y;h.at=now; // glide there, this step is no speed
+      if(h.asleep){h.x=o.x;h.y=o.y;}
       h.track.length=0;
       take(h,o,now);
     });
@@ -173,19 +207,22 @@ export function createSteadyTracks(){
       const doubted=!signal&&held.some(h=>h.opacity>0&&!h.out&&now-h.seen<HOLD&&!light(h.obs)&&alike(h.kind,o.kind)&&Math.abs(h.rx-o.x)<BESIDE&&Math.abs(h.ry-o.y)<1.6);
       number=number%99999+1;
       held.push({key:'steady:'+number,obs:o,kind:o.kind,other:null,doubt:0,rx:o.x,ry:o.y,mx:o.x,my:o.y,vx:0,vy:0,x:o.x,y:o.y,heading:o.heading,at:now,seen:now,first:now,opacity:0,
-        ranged:source!=='camera',alone:source==='radar',sure:doubted?DOUBTED:SURE,clash:0,nearer:0,otherEnd:0,out:false,track:[],ox:0,oy:0,rest:0,going:0,went:false,still:0,mark:0,line:0,way:0});
+        ranged:source!=='camera',alone:source==='radar',sure:doubted?DOUBTED:SURE,clash:0,nearer:0,otherEnd:0,out:false,track:[],ox:0,oy:0,rest:0,going:0,went:false,still:0,mark:0,line:0,way:0,until:0,asleep:false,pace:null});
     }
     const present=held.filter(h=>h.seen===now&&!h.out),kept=[],out=[];
     const k=1-Math.exp(-dt/GLIDE),r=1-Math.exp(-dt/TURN);
     for(const h of held){
-      const gone=now-h.seen,signal=light(h.obs),hold=signal?LIGHT_HOLD:HOLD;
+      const gone=now-h.seen,signal=light(h.obs);
       // Its successor under another number is there already
       if(gone>0&&!h.out&&present.some(o=>light(o.obs)===signal&&alike(o.kind,h.kind)&&Math.abs(o.x-h.x)<(signal?3:CAR)&&Math.abs(o.y-h.y)<(signal?1.4:1.6)))continue;
-      const visible=gone<hold&&!h.out&&(signal||h.seen-h.first>=h.sure||h.sure===SURE&&Math.abs(h.rx)<CLOSE);
+      // A remembered one gives way to whatever was seen since
+      if(!signal&&gone>HOLD&&held.some(p=>p!==h&&p.opacity>0&&p.seen>h.seen&&!light(p.obs)&&alike(h.kind,p.kind)&&Math.abs(h.x-p.x)<(BODY[p.kind]??CAR)+.6&&Math.abs(h.y-p.y)<1.6))continue;
+      if(gone<=0){h.until=HOLD;h.asleep=false;}else if(!signal&&h.opacity>0&&h.seen-h.first>=KNOWN)h.until=Math.max(h.until,Math.min(memory(h,present),gone+LOOK));
+      const hold=signal?LIGHT_HOLD:h.until||HOLD,visible=gone<hold&&!h.out&&(signal||h.seen-h.first>=h.sure||h.sure===SURE&&Math.abs(h.rx)<CLOSE);
       if(signal||start)h.opacity=visible?1:0;
       else h.opacity=visible?Math.min(1,h.opacity+dt/FADE_IN):Math.max(0,h.opacity-dt/(h.out?.12:FADE_OUT));
-      if((gone>=hold||h.out)&&h.opacity<=0)continue;
-      kept.push(h);
+      if((gone>=hold||h.out)&&h.opacity<=0){h.asleep=!signal&&Number.isFinite(ours?.speed)&&!h.out&&gone<ASLEEP&&h.seen-h.first>=KNOWN;if(!h.asleep)continue;}
+      kept.push(h);if(!signal)remember(h,now,dt,gone,ours);
       const age=Math.min(AHEAD,now-h.at)/1000,x=h.rx+h.vx*age,y=h.ry+h.vy*age;
       h.x+=h.vx*dt;h.y+=h.vy*dt;h.x+=(x-h.x)*k;h.y+=(y-h.y)*k;
       if(Number.isFinite(h.obs.heading))h.heading=Number.isFinite(h.heading)?turn(h.heading+turn(h.obs.heading-h.heading)*r):h.obs.heading;

@@ -2,13 +2,20 @@
 
 A radar target can be missing for some frames, change its number or its class. Here it fades in, stays for a moment without a measurement while
 it moves on with its own speed, and fades out. Every sensor and every reflection of a vehicle reports it somewhere else: two bodies never
-overlap, so whatever lies within the body of a vehicle that is shown belongs to it. The cockpit app does the same in
+overlap, so whatever lies within the body of a vehicle that is shown belongs to it. A vehicle that another one hides is remembered: it drives
+on over ground until we could see it again, and is dropped when nothing is there. So is one in the gap between the sensors beside us and one
+behind us for a moment. One that comes back where it was expected is still the same, with its class. The cockpit app does the same in
 carrot/web/src/features/cockpit/steady_tracks.js.
 """
 from dataclasses import dataclass, field
 from math import atan2, cos, exp, hypot, pi, sin
 
 HOLD = .9           # s without a measurement
+MEMORY, KNOWN = 3.5, 1.   # s that one is remembered behind another vehicle, s that it must have been measured before
+BESIDE_GAP, GAP_SIDE, GAP_MEMORY, REAR_MEMORY = (-7., 11.), (1.3, 5.5), 2.5, 2.   # m, m and s beside us, s behind us
+ASLEEP = 4.         # s that it is known without being shown
+LOOK = .3           # s after the view is free again in which it has to be found
+HALF, TAIL = .9, -4.7     # m half the width that hides something, m from the front bumper to our rear one
 FADE_IN, FADE_OUT = .25, .35
 FADE_DOUBLE = .12    # s
 KIND = .8           # s that another class has to be reported more than this one
@@ -90,6 +97,9 @@ class Steady:
   mark: float = 0.    # 0 to 1, we brake for it or it crosses our way
   line: float = 0.    # m that its way is shown ahead of it
   way: float = 0.     # rad to the right, where it goes over ground
+  until: float = 0.   # s without a measurement that it is still shown
+  asleep: bool = False  # not shown any more, but known when it comes back
+  pace: float | None = None  # our speed for which vd counts
   track: list = field(default_factory=list)  # (time, forward, right) over ground
   ours: tuple = (0., 0.)
 
@@ -110,6 +120,17 @@ class Steady:
     n = max(1, len(self.track) // 3)
     (t0, x0, y0), (t1, x1, y1) = (tuple(sum(v) / n for v in zip(*rows, strict=True)) for rows in (self.track[:n], self.track[-n:]))
     return ((x1 - x0) / (t1 - t0), (y1 - y0) / (t1 - t0)) if t1 > t0 else None
+
+  def remember(self, now, dt, gone, speed, turn):
+    """Without a measurement it keeps its speed over ground, whatever we do meanwhile."""
+    if speed is None:
+      return
+    if gone > 0 and self.pace is not None:
+      self.vd += self.pace - speed
+      self.d, self.y = self.d - turn * self.y * dt, self.y + turn * (self.d + 3.) * dt
+      if gone > AHEAD:
+        (self.d, self.y), self.at = self.expected(now), now
+    self.pace = speed
 
   def judge(self, now, dt, gone, speed, turn, path, cause):
     known = self.over_ground(now, dt, speed, turn) if gone <= 0 else None
@@ -141,6 +162,29 @@ class Steady:
     self.mark += max(-dt / .4, min(dt / .25, float(crosses or caused) - self.mark))
 
 
+def hidden(o, others):
+  """Whether one of the measured vehicles stands between it and us."""
+  ahead = o.d > 0
+  far = o.d if ahead else TAIL - o.d
+  if far <= 2.:
+    return False
+  side = atan2(o.y, far)
+  for p in others:
+    near = p.d if ahead else TAIL - p.d
+    if p is not o and p.kind in BODIES and 1. < near < far - 2. and abs(side - atan2(p.y, near)) < atan2(HALF, near):
+      return True
+  return False
+
+
+def memory(o, others):
+  """How long it is shown without a measurement, where nothing would tell that it has gone."""
+  if hidden(o, others):
+    return MEMORY
+  if BESIDE_GAP[0] < o.d < BESIDE_GAP[1] and GAP_SIDE[0] < abs(o.y) < GAP_SIDE[1]:
+    return GAP_MEMORY
+  return REAR_MEMORY if o.d <= BESIDE_GAP[0] else 0.
+
+
 class SteadyActors:
   def __init__(self):
     self.reset()
@@ -151,22 +195,27 @@ class SteadyActors:
   @property
   def busy(self):
     """Something still moves on or fades without a new measurement."""
-    return any(o.opacity < 1 or o.seen != self.last for o in self.held)
+    return any((o.opacity < 1 or o.seen != self.last) and not o.asleep for o in self.held)
 
   @staticmethod
-  def _kind(o, kind, passed):
-    """Pictures in which a car looks like a truck do not change it until they outweigh the others."""
+  def _kind(o, kind, passed, rider=False):
+    """Pictures in which a car looks like a truck do not change it until they outweigh the others. rider: seen together with it."""
     if not o.classed:
       o.kind, o.classed = kind, True
+    elif kind == 'person' and o.kind in ('motorcycle', 'bicycle') and (rider or o.went):
+      pass  # who sits on it
     elif kind == o.kind:
       o.doubt = max(0., o.doubt - passed)
     else:
       o.doubt = o.doubt + passed if kind == o.other else passed
       o.other = kind
-      if o.doubt >= KIND:
+      if o.doubt >= (KIND / 2 if o.kind == 'person' else KIND):
         o.kind, o.doubt = kind, 0.
 
   def _take(self, o, kind, d, y, heading, source, now):
+    if now - o.seen > AHEAD:  # found again: the step from where it was expected is no speed
+      o.d, o.y, o.at = d, y, now
+      o.track.clear()
     gone = now - o.at
     # Another reflection of the same vehicle, for a picture or two, does not make it jump
     away = abs(d - o.expected(now)[0]) > OTHER and now - o.first > SETTLED and gone < AHEAD and source != 'camera' and o.ranged
@@ -214,7 +263,7 @@ class SteadyActors:
       if source == 'camera':
         best.alone = False
       if source != 'radar':
-        self._kind(best, kind, dt)
+        self._kind(best, kind, dt, True)
         if best.heading is None and heading is not None:
           best.heading = best.wanted = heading
       if source != 'camera' and 0 < d < best.d - 1.:
@@ -267,17 +316,19 @@ class SteadyActors:
         used.add(j)
         self._take(self.held[i], *rows[j], now)
     # The same vehicle reported by another sensor, some way off: it takes the place of the one that was just lost
-    lost = [(i, o) for i, o in enumerate(self.held) if i not in taken and o.opacity > 0 and not o.out]
+    lost = [(i, o) for i, o in enumerate(self.held) if i not in taken and (o.opacity > 0 or o.asleep) and not o.out]
     for j, row in enumerate(rows):
       if j in used:
         continue
-      near = min(((hypot((row[1] - o.shown_d) / (4 + .1 * abs(row[1])), (row[2] - o.shown_y) / 2.), i) for i, o in lost
+      near = min(((hypot((row[1] - o.shown_d) / (4 + .1 * abs(row[1]) + 1.5 * max(0., now - o.seen - HOLD)), (row[2] - o.shown_y) / 2.), i) for i, o in lost
                   if i not in taken and (alike(o.kind, row[0]) or row[4] == 'radar')), default=(9., -1))
       if near[0] < 1:
         taken.add(near[1])
         used.add(j)
         o = self.held[near[1]]
         o.d, o.y, o.at = row[1], row[2], now  # glide there, this step is no speed
+        if o.asleep:
+          o.shown_d, o.shown_y = o.d, o.y
         o.track.clear()
         self._take(o, *row, now)
     self._absorb(rows, used, now, dt)
@@ -302,14 +353,26 @@ class SteadyActors:
       # Its successor under another class or number is there already
       if gone > 0 and not o.out and any(alike(o.kind, p.kind) and abs(o.shown_d - p.shown_d) < CAR and abs(o.shown_y - p.shown_y) < 1.6 for p in present):
         continue
-      visible = gone < HOLD and not o.out and (o.seen - o.first >= o.sure or o.sure == SURE and abs(o.d) < CLOSE)
+      # A remembered one gives way to whatever was seen since
+      if gone > HOLD and any(p is not o and p.opacity > 0 and p.seen > o.seen and alike(o.kind, p.kind)
+                             and abs(o.shown_d - p.shown_d) < BODY.get(p.kind, CAR) + .6 and abs(o.shown_y - p.shown_y) < 1.6 for p in self.held):
+        continue
+      if gone <= 0:
+        o.until, o.asleep = HOLD, False
+      elif o.opacity > 0 and o.seen - o.first >= KNOWN:
+        o.until = max(o.until, min(memory(o, present), gone + LOOK))
+      hold = o.until or HOLD
+      visible = gone < hold and not o.out and (o.seen - o.first >= o.sure or o.sure == SURE and abs(o.d) < CLOSE)
       if dt:
         o.opacity = min(1., o.opacity + dt / FADE_IN) if visible else max(0., o.opacity - dt / (FADE_DOUBLE if o.out else FADE_OUT))
       elif visible:
         o.opacity = 1.
-      if (gone >= HOLD or o.out) and o.opacity <= 0:
-        continue
+      if (gone >= hold or o.out) and o.opacity <= 0:
+        o.asleep = speed is not None and not o.out and gone < ASLEEP and o.seen - o.first >= KNOWN
+        if not o.asleep:
+          continue
       kept.append(o)
+      o.remember(now, dt, gone, speed, turn)
       a, b = o.expected(now)
       o.shown_d += o.vd * dt
       o.shown_y += o.vy * dt

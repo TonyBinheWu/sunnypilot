@@ -10,7 +10,7 @@ MODEL = Path(__file__).resolve().parents[1] / "models/yolox/yolox_nano.onnx"
 MODEL_SHA256 = "141e44b81fa421ce6715a34ea7d6f3b4045bf23397009bdad45a43e6da2e3b72"
 # The same network, trained further on Taiwan road pictures at SCENE_INPUT
 SCENE_MODEL = MODEL.with_name("yolox_nano_tw.onnx")
-SCENE_SHA256 = "31ca89dc28070fd313dba5ab26457db18e50c6a3fdcf5e2dc7dbee7c1a3834bd"
+SCENE_SHA256 = "11d0a285b3c2ec2de6c8beb79559c7bb9104a63850e88dcfc8e043fdaca456a9"
 INPUT = 416
 ROAD_INPUT = (640, 384)  # width, height
 SCENE_INPUT = (416, 256)  # the whole C4 view at about 60 % of the 416 square's work
