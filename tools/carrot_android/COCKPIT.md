@@ -1,6 +1,12 @@
-# Formosa 座艙 0.9.2 操作手冊
+# Formosa 座艙 0.9.3 操作手冊
 
-**[下載 Formosa 座艙 0.9.2 APK](https://github.com/TonyBinheWu/sunnypilot/releases/download/carrot-cockpit-tw-v0.9.2/CarrotCockpit-TW-0.9.2.apk)** · [SHA-256](https://github.com/TonyBinheWu/sunnypilot/releases/download/carrot-cockpit-tw-v0.9.2/SHA256SUMS.txt) · [GitHub 發行頁](https://github.com/TonyBinheWu/sunnypilot/releases/tag/carrot-cockpit-tw-v0.9.2)
+**[下載 Formosa 座艙 0.9.3 APK](https://github.com/TonyBinheWu/sunnypilot/releases/download/carrot-cockpit-tw-v0.9.3/CarrotCockpit-TW-0.9.3.apk)** · [SHA-256](https://github.com/TonyBinheWu/sunnypilot/releases/download/carrot-cockpit-tw-v0.9.3/SHA256SUMS.txt) · [GitHub 發行頁](https://github.com/TonyBinheWu/sunnypilot/releases/tag/carrot-cockpit-tw-v0.9.3)
+
+**0.9.3 更新**
+
+- **車輛模型**　修正 EV6 與 IONIQ 5 的擋風玻璃與車窗，原本被塗成車身色或銀色。
+- 車機更新到 2026-12-30 之後的 carrot-wip 後，首頁地圖與駕駛視覺會顯示你的車款、車色與彩繪，C3X／C4 的動態 3D 也會用同一款車與車色。共 25 款 Kia 與 Hyundai，其他車維持簡單外型。
+- 尚未在所有手機與車機上驗證。
 
 **0.9.2 更新**
 
@@ -54,16 +60,16 @@ Formosa 座艙是連接 C3X／C4 的繁體中文 Android App。寬螢幕介面�
 
 ## 安裝與連線
 
-1. 將車停妥，更新 [carrot-wip](https://github.com/TonyBinheWu/sunnypilot/tree/carrot-wip) 並重新啟動 C3X／C4。座艙介面從車機的 `/cockpit` 載入，0.9.2 搭配介面 24。車機提供燈光和駐車預覽程式，APK 提供車模，請一併更新。
-2. 在 Android 8.0 以上裝置下載並安裝 `CarrotCockpit-TW-0.9.2.apk`。既有相同簽章的座艙版可直接覆蓋安裝。套件名稱為 `me.shind0.carrotweb.tw.cockpit`，版本代碼 28。
+1. 將車停妥，更新 [carrot-wip](https://github.com/TonyBinheWu/sunnypilot/tree/carrot-wip) 並重新啟動 C3X／C4。座艙介面從車機的 `/cockpit` 載入，0.9.3 搭配介面 24。車機提供燈光和駐車預覽程式，APK 提供車模，請一併更新。
+2. 在 Android 8.0 以上裝置下載並安裝 `CarrotCockpit-TW-0.9.3.apk`。既有相同簽章的座艙版可直接覆蓋安裝。套件名稱為 `me.shind0.carrotweb.tw.cockpit`，版本代碼 29。
 3. 讓 Android 裝置和車機連到同一個 Wi-Fi 或熱點。開啟「Formosa 座艙」，選擇搜尋到的車機，或輸入車機的區域網路 IP。此版本需要本地連線。
 4. 在「顯示設定」選擇「自動分割」。若要查看駐車模型，選擇「Kia 環車儀表」，並在「顯示與字體」確認車型與車色。
 
 ### 核對下載檔
 
-[對應原始碼](https://github.com/TonyBinheWu/sunnypilot/tree/carrot-cockpit-tw-v0.9.2)
+[對應原始碼](https://github.com/TonyBinheWu/sunnypilot/tree/carrot-cockpit-tw-v0.9.3)
 
-在 Windows 的下載資料夾開啟 PowerShell，執行 `Get-FileHash .\CarrotCockpit-TW-0.9.2.apk -Algorithm SHA256`。輸出的雜湊值應與上方 SHA-256 連結中的檢查碼一致，英文字母大小寫可忽略。
+在 Windows 的下載資料夾開啟 PowerShell，執行 `Get-FileHash .\CarrotCockpit-TW-0.9.3.apk -Algorithm SHA256`。輸出的雜湊值應與上方 SHA-256 連結中的檢查碼一致，英文字母大小寫可忽略。
 
 ## 寬螢幕首頁
 
