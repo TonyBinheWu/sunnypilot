@@ -61,13 +61,13 @@ def camera_boxes(boxes, viewport):
 
 def create_detector(*, compact=False):
   # The primary scene detector stays independent of the optional display preview, and always runs on the CPU.
-  if compact:
-    from openpilot.selfdrive.ui.onroad.scene_yolox import SCENE_INPUT, YoloDetector
-    try:
-      return YoloDetector(side=SCENE_INPUT, adapt_to_budget=True)
-    except Exception:  # ONNX Runtime has independent native load/graph exception types.
-      import logging
-      logging.getLogger(__name__).exception('YOLOX unavailable, using EfficientDet')
+  # The C3X and the C4 use the same network, on one thread. compact: a C4, which gives the spare detector one thread too.
+  from openpilot.selfdrive.ui.onroad.scene_yolox import SCENE_INPUT, YoloDetector
+  try:
+    return YoloDetector(side=SCENE_INPUT, adapt_to_budget=True)
+  except Exception:  # ONNX Runtime has independent native load/graph exception types.
+    import logging
+    logging.getLogger(__name__).exception('YOLOX unavailable, using EfficientDet')
   return RoadDetector(threads=1 if compact else 2)
 
 

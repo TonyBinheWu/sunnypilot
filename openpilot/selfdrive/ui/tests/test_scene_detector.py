@@ -35,24 +35,23 @@ def test_display_packet_reads_do_not_start_detector_workers():
   subprocess.run([sys.executable, '-c', dedent(source)], cwd=Path(__file__).resolve().parents[4], check=True)
 
 
-def test_c4_runs_small_yolox_and_c3x_keeps_efficientdet(monkeypatch):
+@pytest.mark.parametrize('compact', [True, False])
+def test_c3x_and_c4_run_the_taiwan_yolox(monkeypatch, compact):
   small, local = Mock(), Mock()
   monkeypatch.setattr(yolo, 'YoloDetector', small)
   monkeypatch.setattr(scene_objects, 'RoadDetector', local)
-  assert scene_objects.create_detector(compact=True) is small.return_value
+  assert scene_objects.create_detector(compact=compact) is small.return_value
   small.assert_called_once_with(side=yolo.SCENE_INPUT, adapt_to_budget=True)
   local.assert_not_called()
-  assert scene_objects.create_detector(compact=False) is local.return_value
-  local.assert_called_once_with(threads=2)
-  small.assert_called_once()
 
 
-def test_c4_falls_back_to_efficientdet(monkeypatch):
+@pytest.mark.parametrize('compact,threads', [(True, 1), (False, 2)])
+def test_both_fall_back_to_efficientdet(monkeypatch, compact, threads):
   local = Mock()
   monkeypatch.setattr(yolo, 'YoloDetector', Mock(side_effect=RuntimeError('cannot load model')))
   monkeypatch.setattr(scene_objects, 'RoadDetector', local)
-  assert scene_objects.create_detector(compact=True) is local.return_value
-  local.assert_called_once_with(threads=1)
+  assert scene_objects.create_detector(compact=compact) is local.return_value
+  local.assert_called_once_with(threads=threads)
 
 
 @pytest.mark.parametrize('duration', [.1, .25, .5])

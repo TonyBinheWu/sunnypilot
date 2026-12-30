@@ -82,9 +82,9 @@ python -m $m evaluate 2011_09_26_drive_0019_sync.zip 2011_09_26_calib.zip 0019.n
 
 ### C3X 與 C4 的 YOLOX 執行位置
 
-動態 3D 的廣角和窄角辨識在車機內執行。C4 使用 YOLOX-Nano 與 ONNX Runtime 的 `CPUExecutionProvider`，C3X 使用 EfficientDet-Lite0。接上 Chestnut 或切換駕駛模型時，YOLOX 都使用同一條內建 CPU 路徑。RX 9060 可繼續供選定的外接駕駛模型使用。若 YOLOX 載入失敗，車機會嘗試內建的 EfficientDet CPU 備援。[YOLOX 上游模型](https://github.com/Megvii-BaseDetection/YOLOX/blob/main/demo/ONNXRuntime/README.md)
+動態 3D 的廣角和窄角辨識在車機內執行。C3X 與 C4 都使用 YOLOX-Nano 與 ONNX Runtime 的 `CPUExecutionProvider`。C3X 在 2026-12-30 之前使用 EfficientDet-Lite0。接上 Chestnut 或切換駕駛模型時，YOLOX 都使用同一條內建 CPU 路徑。RX 9060 可繼續供選定的外接駕駛模型使用。若 YOLOX 載入失敗，車機會嘗試內建的 EfficientDet CPU 備援。[YOLOX 上游模型](https://github.com/Megvii-BaseDetection/YOLOX/blob/main/demo/ONNXRuntime/README.md)
 
-C4 使用以台灣道路畫面續訓的 `yolox_nano_tw.onnx`，以 416×256 輸入和 0.55 信心門檻執行。每次推理後休息三倍的推理時間（最多 2 秒），平均占用約四分之一顆核心。讀不到燈色的號誌需要 0.75，避免把霓虹招牌當成號誌。
+C3X 與 C4 使用以台灣道路畫面續訓的 `yolox_nano_tw.onnx`，以 416×256 輸入和 0.55 信心門檻執行。C4 每次推理後休息三倍的推理時間（最多 2 秒），平均占用約四分之一顆核心。C3X 用單執行緒推理，CPU 餘裕不足時暫緩，沒有固定的休息時間。讀不到燈色的號誌需要 0.75，避免把霓虹招牌當成號誌。
 
 有相機校正時，辨識框還要符合實際大小與位置。車輛的底部不能高於地平線，號誌不能低於地平線，換算出的寬度也要符合該類別。寬度不到 1 公尺、高大於寬且旁邊沒有其他車輛遮擋的「汽車」會改標為機車。廣角鏡頭外圍沒有可靠校正，不套用這項檢查。
 
@@ -115,6 +115,21 @@ C4 使用以台灣道路畫面續訓的 `yolox_nano_tw.onnx`，以 416×256 輸�
 | 廣角 | 目前 | 1095/1537 | 97/352 | 118/244 | 26/92 | 90 |
 
 夜間行人與夜間號誌沒有進步。COCO val2017 的停車標誌為 35/48，前一版 34/48。
+
+### 換到 C3X 的比較
+
+沒有 C3X 的標註影像。以下把 900 張沒有參與訓練的 C4 影格裁成 C3X 前鏡頭約 40 度的視野，廣角維持原畫面，比較 C3X 原本與目前的模型。參考答案同樣是 YOLOX-X 自動標註：
+
+| 畫面 | 模型 | 車輛 | 行人 | 機車 | 號誌 | 誤認 |
+|---|---|---:|---:|---:|---:|---:|
+| 白天前鏡頭 | EfficientDet | 828/2302 | 62/260 | 22/222 | 1/165 | 7 |
+| 白天前鏡頭 | 台灣版 YOLOX | 1729/2302 | 164/260 | 167/222 | 42/165 | 66 |
+| 夜間前鏡頭 | EfficientDet | 169/478 | 58/314 | 10/248 | 1/213 | 12 |
+| 夜間前鏡頭 | 台灣版 YOLOX | 367/478 | 177/314 | 173/248 | 101/213 | 53 |
+| 廣角 | EfficientDet | 119/941 | 3/220 | 0/126 | 0/60 | 8 |
+| 廣角 | 台灣版 YOLOX | 667/941 | 58/220 | 68/126 | 16/60 | 56 |
+
+這是模擬，C3X 的感光元件、鏡頭與推理速度尚待實機確認。
 
 ### 記憶與追蹤
 
