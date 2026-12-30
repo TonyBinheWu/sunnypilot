@@ -9,7 +9,7 @@ function fixture(){
  const window={performance:{now:()=>time},setTimeout:(fn,ms)=>{timers.set(++id,{fn,at:time+ms});return id;},clearTimeout:n=>timers.delete(n)};
  vm.runInNewContext(code,{window,performance:window.performance});
  const guard=window.CarrotCompactConnection.watch(ws,reason=>lost.push(reason));
- return {ws,guard,timers,lost,sent,pong(){listeners.get('message')?.({data:'{"type":"pong"}'});},run(ms){const end=time+ms;while(time<end){time+=Math.min(1000,end-time);for(const [id,t] of [...timers])if(t.at<=time){timers.delete(id);t.fn();}}}};
+ return {ws,guard,timers,lost,sent,sleep(ms){time+=ms;for(const [id,t] of [...timers])if(t.at<=time){timers.delete(id);t.fn();}},pong(){listeners.get('message')?.({data:'{"type":"pong"}'});},run(ms){const end=time+ms;while(time<end){time+=Math.min(1000,end-time);for(const [id,t] of [...timers])if(t.at<=time){timers.delete(id);t.fn();}}}};
 }
 test('six hours of quiet parked heartbeats keep one bounded timer and send only fixed pings',()=>{
  const h=fixture();for(let i=0;i<6*3600;i++){if(i%5===0)h.pong();h.run(1000);assert.equal(h.timers.size,1);}
@@ -26,4 +26,8 @@ test('hung connection establishment is bounded and cancellation cannot trigger r
 test('actual accepted data can prove liveness against older servers without application pong',()=>{
  const h=fixture();for(let i=0;i<100;i++){h.guard.received();h.run(1000);}assert.equal(h.lost.length,0);
  h.ws.send=()=>{throw Error('offline');};h.run(6000);assert.deepEqual(h.lost,['send-failed']);
+});
+test('a page that was stopped itself asks first, then a silent connection is given up soon',()=>{
+ const h=fixture();h.run(3000);h.pong();h.sleep(45000);assert.equal(h.lost.length,0);h.pong();h.run(5000);assert.equal(h.lost.length,0);
+ h.sleep(45000);h.run(3000);assert.deepEqual(h.lost,['heartbeat-timeout']);
 });

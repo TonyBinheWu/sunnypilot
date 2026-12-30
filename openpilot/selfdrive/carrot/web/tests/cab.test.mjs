@@ -5,7 +5,7 @@ import {cabLayout} from '../src/features/cab/layout.js';
 import {deviceAlert,duckedVolume} from '../src/features/cab/alerts.js';
 import {distanceText,routeAhead,routeCoordinates,tripSummary,turnKind,TURN_WORDS} from '../src/features/cab/route.js';
 import {createCabPreferences} from '../src/features/cab/preferences.js';
-import {createDeviceLink} from '../src/features/cab/device_link.js';
+import {AWAY,createDeviceLink} from '../src/features/cab/device_link.js';
 import {createFramePoller} from '../src/features/cab/frames.js';
 import {createLiveCamera,liveCluster} from '../src/features/cab/live.js';
 import {vehicleView} from '../src/features/cab/vehicles.js';
@@ -70,19 +70,43 @@ test('choices are checked and stay on this screen',()=>{
   assert.equal(createCabPreferences({get localStorage(){throw Error();}}).get('text'),'100');
 });
 
-test('the connection opens again by itself and is closed while the page is hidden',()=>{
-  let at=0;const sockets=[],timers=[],accepted=[];
-  const target={location:{protocol:'http:',host:'car:7000'},performance:{now:()=>at},setTimeout:(f,ms)=>{timers.push([f,ms]);return timers.length;},clearTimeout(){},
-    WebSocket:class{constructor(url){this.url=url;sockets.push(this);}close(){this.closed=true;}},
+function linkFixture(){
+  let at=0,next=0;const sockets=[],timers=new Map(),accepted=[];
+  const target={location:{protocol:'http:',host:'car:7000'},performance:{now:()=>at},setTimeout:(f,ms)=>{timers.set(++next,{f,at:at+ms});return next;},clearTimeout:id=>timers.delete(id),
+    WebSocket:class{constructor(url){this.url=url;this.readyState=1;this.sent=[];sockets.push(this);}send(text){this.sent.push(text);}close(){this.closed=true;this.readyState=3;}},
     CarrotCompactConnection:{watch:()=>({received(){},stop(){}})},CarrotVisionCompact:{decodeFrames:()=>[{service:'carState'}]}};
   const link=createDeviceLink(target,{accept:f=>accepted.push(f),get:s=>s==='deviceState'?{deviceType:'mici'}:null},['carState']);
+  const run=ms=>{const end=at+ms;for(;;){const due=[...timers].filter(([,t])=>t.at<=end).sort((a,b)=>a[1].at-b[1].at)[0];if(!due)break;timers.delete(due[0]);at=due[1].at;due[1].f();}at=end;};
+  return {link,sockets,accepted,run,data:(i=sockets.length-1)=>sockets[i].onmessage({data:new ArrayBuffer(8)}),now:()=>at};
+}
+test('the connection opens again by itself',()=>{
+  const {link,sockets,accepted,run,data,now}=linkFixture();
   assert.equal(link.status(0).state,'wait');
   link.resume();assert.equal(sockets.length,1);assert.match(sockets[0].url,/^ws:\/\/car:7000\/ws\/compact_state\?services=carState$/);
-  at=100;sockets[0].onmessage({data:'{"mode":"carrot-state-v1"}'});sockets[0].onmessage({data:new ArrayBuffer(8)});
+  run(100);sockets[0].onmessage({data:'{"mode":"carrot-state-v1"}'});data();
   assert.equal(accepted.length,1);assert.deepEqual(link.status(200),{state:'ok',text:'C4 已連線'});
   assert.equal(link.status(2000).state,'lost');
-  sockets[0].onclose();assert.ok(sockets[0].closed);timers.at(-1)[0]();assert.equal(sockets.length,2);
-  link.pause();assert.ok(sockets[1].closed);
+  sockets[0].onclose();assert.ok(sockets[0].closed);run(1000);assert.equal(sockets.length,2);assert.ok(now()>1000);
+  link.pause(true);assert.ok(sockets[1].closed);run(60000);assert.equal(sockets.length,2);
+});
+
+test('the surround view of the car does not end the connection, a page that stays away does',()=>{
+  const {link,sockets,run,data,now}=linkFixture();
+  link.resume();data();link.pause();link.pause();
+  for(let i=0;i<60;i++){run(1000);data();}
+  link.resume();assert.equal(sockets.length,1);assert.equal(sockets[0].closed,undefined);assert.equal(link.status(now()).state,'ok');
+  run(200);data();run(170000);assert.equal(sockets[0].closed,undefined,'the return ended the wait');
+  link.pause();run(AWAY+1);assert.ok(sockets[0].closed);assert.equal(sockets.length,1);
+  link.resume();assert.equal(sockets.length,2);
+});
+
+test('after Android stopped the page a dead connection is replaced at once and without a message',()=>{
+  const {link,sockets,run,data,now}=linkFixture();
+  link.resume();data();link.pause();run(40000);
+  link.resume();assert.equal(sockets[0].sent.length,1);assert.equal(link.status(now()).state,'ok');
+  run(2000);assert.equal(sockets.length,2);data();run(1000);assert.equal(link.status(now()).state,'ok');
+  link.pause();sockets[1].readyState=3;link.resume();assert.equal(sockets.length,3);
+  run(3000);assert.equal(link.status(now()).state,'lost','a device that is off is still told');
 });
 
 test('pictures are only asked for while they are looked at',async()=>{

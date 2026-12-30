@@ -210,7 +210,14 @@ public final class MainActivity extends Activity {
     page.addOnLayoutChangeListener((v,l,t,r,b,oldL,oldT,oldR,oldB) -> assistant.place());
     }
     setContentView(root);
-    startSearch();
+    // Android started this screen again, for example after the car's own cameras: go on with the same device, without a search.
+    String again = saved == null || !UpdatePolicy.cockpit(getPackageName()) ? null : saved.getString("cockpit_address");
+    if (again != null && again.equals(preferences.getString("last_address",""))) openDevice(new Device(again,"Formosa 座艙"));
+    else startSearch();
+  }
+  @Override protected void onSaveInstanceState(Bundle out) {
+    super.onSaveInstanceState(out);
+    if (currentAddress != null) out.putString("cockpit_address",currentAddress);
   }
   static void initializeVoiceMode(SharedPreferences preferences) {
     // Preserve the launch mode of an existing installation before discovery records its first address.

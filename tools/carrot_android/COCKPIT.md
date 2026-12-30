@@ -2,6 +2,8 @@
 
 **[下載 Formosa 座艙 0.9.0 APK](https://github.com/TonyBinheWu/sunnypilot/releases/download/carrot-cockpit-tw-v0.9.0/CarrotCockpit-TW-0.9.0.apk)** · [SHA-256](https://github.com/TonyBinheWu/sunnypilot/releases/download/carrot-cockpit-tw-v0.9.0/SHA256SUMS.txt) · [GitHub 發行頁](https://github.com/TonyBinheWu/sunnypilot/releases/tag/carrot-cockpit-tw-v0.9.0)
 
+**0.9.1 更新**　原車切到環景或倒車影像再切回來時，座艙保留原本的頁面與車機連線（3 分鐘內），不再重新尋找車機。Android Auto 與一般 Android 車機都適用。
+
 **0.9.0 更新**　手機、平板、Android 車盒與 Android Auto 共用這一個 APK。所有設定改為 APP 內的 Android 畫面，不必再開網頁。離線地圖頁加入 SCC-V 與 SCC-M 開關。旋轉螢幕時不再重新連線。
 
 **0.8.8 更新**　有新版時，座艙會自動詢問是否更新，按「現在更新」就會下載、核對並開啟安裝畫面，不必再到網頁下載。只在停車打 P 檔時詢問，選「稍後」隔天再問。0.8.7 以前的版本，更新並重新啟動車機後，座艙首頁會在停車時提示更新步驟。

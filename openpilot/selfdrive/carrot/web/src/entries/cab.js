@@ -587,10 +587,15 @@ function frame(at){
   }
 }
 
-function resume(){if(!paused&&lastFrame)return;paused=false;link.resume();routeNext=0;if(panel==='camera')selectCamera(camera);if(panel==='settings'&&tab==='device')deviceFrames.start('device');lastFrame=1;requestAnimationFrame(frame);}
-function pause(){paused=true;link.pause();voice.stop();intentFeed.clear();cameraFrames.stop();live.stop();deviceFrames.stop();}
+const LIVE_AWAY=60000;let liveLeaving=null; // ms that the live picture waits behind the car's own cameras, starting it takes seconds
+function resume(){if(!paused&&lastFrame)return;paused=false;clearTimeout(liveLeaving);liveLeaving=null;link.resume();routeNext=0;if(panel==='camera')selectCamera(camera);if(panel==='settings'&&tab==='device')deviceFrames.start('device');lastFrame=1;requestAnimationFrame(frame);}
+function pause(leaving=false){
+  paused=true;link.pause(leaving===true);voice.stop();intentFeed.clear();cameraFrames.stop();deviceFrames.stop();
+  if(leaving===true){clearTimeout(liveLeaving);liveLeaving=null;live.stop();}
+  else liveLeaving??=setTimeout(()=>{liveLeaving=null;if(paused)live.stop();},LIVE_AWAY);
+}
 document.addEventListener('visibilitychange',()=>{if(document.hidden)pause();else{paused=true;resume();}});
-addEventListener('pagehide',event=>{pause();if(!event.persisted){closeScene();map.dispose();media?.dispose();}});
+addEventListener('pagehide',event=>{pause(true);if(!event.persisted){closeScene();map.dispose();media?.dispose();}});
 addEventListener('pageshow',event=>{if(event.persisted){paused=true;resume();}});
 // What the Android app expects of this page
 window.CarrotCockpit={layoutVersion:23,pause,resume(){paused=true;resume();},back(){

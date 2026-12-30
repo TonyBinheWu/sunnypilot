@@ -714,7 +714,16 @@ function displayIntent() {
   // null is the planner withdrawing that field, including an invalid road sign.
   return {...compactInstruments(state, performance.now()), ...drivingIntent.read(), rainbow: drivingIntent.rainbow()};
 }
+// The car's own cameras cover the cockpit for a while. The connection stays open for that long, everything else rests.
+const AWAY=180000;let leaving=null;
+function rest(){
+  const w=coreWindow();
+  if(w?.CarrotCockpitSharedServices && !w.CarrotVisionReplay?.isActive?.() && w.CarrotVisionReplay?.status?.()?.active!==true) w.CarrotVisionRaw?.clearState?.();
+  drivingOnDevice=false;mirrorRequested=false;drivingIntent.clear();kiaRenderer.pause();preview3d?.pause();sceneActivity.release();
+  leaving??=setTimeout(()=>{leaving=null;if(paused||document.hidden)disconnect();},AWAY);
+}
 function disconnect(){
+  clearTimeout(leaving);leaving=null;
   const w=coreWindow();
   if(w?.CarrotCockpitSharedServices && !w.CarrotVisionReplay?.isActive?.() && w.CarrotVisionReplay?.status?.()?.active!==true) w.CarrotVisionRaw?.clearState?.();
   drivingOnDevice=false;mirrorRequested=false;drivingIntent.clear();kiaRenderer.pause();preview3d?.pause();sceneActivity.release();epoch++;clearTimeout(retry);retry=null;guard?.stop();guard=null;const old=socket;socket=null;if(old){old.onclose=null;old.onerror=null;old.onmessage=null;try{old.close();}catch{}}state.clear();}
@@ -723,8 +732,8 @@ function connect(){
   let ws;try{ws=new WebSocket(`${location.protocol==='https:'?'wss':'ws'}://${location.host}/ws/compact_state?services=${SERVICES.join(',')}`);}catch{scheduleReconnect('connect-failed');return;}
   socket=ws;ws.binaryType='arraybuffer';const opened=performance.now();
   function lost(reason){if(socket!==ws||token!==epoch)return;disconnect();scheduleReconnect(reason);}
-  guard=window.CarrotCompactConnection.watch(ws,lost,{active:()=>socket===ws&&token===epoch&&!paused&&!document.hidden});
-  ws.onmessage=e=>{if(socket!==ws||token!==epoch||paused||document.hidden)return;try{
+  guard=window.CarrotCompactConnection.watch(ws,lost,{active:()=>socket===ws&&token===epoch});
+  ws.onmessage=e=>{if(socket!==ws||token!==epoch)return;if(paused||document.hidden){guard.received();return;}try{
     if(typeof e.data==='string'){const hello=JSON.parse(e.data);if(hello.type==='pong')return;if(hello.mode!=='carrot-state-v1')throw Error('protocol');guard.received();transportPhase='connected';return;}
     if(e.data.byteLength>1024*1024)throw Error('size');
     const frames = window.CarrotVisionCompact.decodeFrames(e.data).filter(frame=>state.accept(frame));
@@ -745,12 +754,13 @@ function scheduleReconnect(reason){
 function reconnect(){disconnect();failures=0;if(!paused&&!document.hidden)connect();}
 function resumeDisplay(){
   if(paused||document.hidden)return;
+  clearTimeout(leaving);leaving=null;
+  if(socket?.readyState>1)disconnect();
   connect();
   render();
 }
 document.addEventListener('visibilitychange',()=>{
-  disconnect();
-  if(document.hidden)kiaRenderer.suspend();
+  if(document.hidden){rest();kiaRenderer.suspend();}
   else resumeDisplay();
 });
 window.addEventListener('pagehide',()=>{cancelLiveEntry();livePanel.stop();disconnect();});window.addEventListener('pageshow',resumeDisplay);window.addEventListener('online',reconnect);
@@ -941,7 +951,7 @@ $('modeApply').onclick=async()=>{
   try{const r=await fetch('/api/param_set',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:'MyDrivingMode',value:mode,source:'cockpit'})});if(!r.ok)throw Error();await modeRead();$('profileStatus').textContent=currentMode===mode?`已確認儲存：${MODES[mode]}`:'設定結果不一致，請到控制與設定確認。';}
   catch{$('profileStatus').textContent='結果未確認；不會自動重送，請到控制與設定查看。';}finally{busy=false;document.querySelectorAll('[data-mode]').forEach(x=>x.disabled=false);}
 };
-window.CarrotCockpit={layoutVersion,back(){const dialog=document.activeElement?.closest?.('dialog[open]') || document.querySelector('dialog[open]');if(dialog){dialog.close();return true;}if(panes().map&&nav.contentDocument?.body.classList.contains('search-open')){if(!navKeys?.back())closeNavigationSearch(true);return true;}if(view!=='navigation'&&closeEmbeddedDialog(coreWindow()))return true;if(view==='setting'&&backInSettings(coreWindow()))return true;if(view==='vision'&&document.body.classList.contains('advanced-vision')){advancedVision(false);return true;}if(!['vision','navigation'].includes(view)){panel(primary);return true;}if(liveEntry!==null){cancelLiveEntry();return true;}if(document.body.dataset.liveFull==='true'){setLiveFull(false);return true;}if(livePanel.active()){exitLive();return true;}if(expanded){restoreHome();return true;}return false;},pause(){if(paused)return;cancelLiveEntry();livePanel.select(false);paused=true;updateCamera('');syncPanes();disconnect();kiaRenderer.suspend();selectCore('setting');},resume(){paused=false;syncPanes();selectCore(visibleCore());resumeDisplay();}};
+window.CarrotCockpit={layoutVersion,back(){const dialog=document.activeElement?.closest?.('dialog[open]') || document.querySelector('dialog[open]');if(dialog){dialog.close();return true;}if(panes().map&&nav.contentDocument?.body.classList.contains('search-open')){if(!navKeys?.back())closeNavigationSearch(true);return true;}if(view!=='navigation'&&closeEmbeddedDialog(coreWindow()))return true;if(view==='setting'&&backInSettings(coreWindow()))return true;if(view==='vision'&&document.body.classList.contains('advanced-vision')){advancedVision(false);return true;}if(!['vision','navigation'].includes(view)){panel(primary);return true;}if(liveEntry!==null){cancelLiveEntry();return true;}if(document.body.dataset.liveFull==='true'){setLiveFull(false);return true;}if(livePanel.active()){exitLive();return true;}if(expanded){restoreHome();return true;}return false;},pause(){if(paused)return;cancelLiveEntry();livePanel.select(false);paused=true;updateCamera('');syncPanes();rest();kiaRenderer.suspend();selectCore('setting');},resume(){paused=false;syncPanes();selectCore(visibleCore());resumeDisplay();}};
 const vehicleParking=vehicleParkingSource(window);
 const updateClock=()=>{$('clock').textContent=cockpitClock();};updateClock();setInterval(updateClock,1000);document.addEventListener('visibilitychange',updateClock);
 panel(view);connect();setInterval(()=>{if(!paused)render();},100);render();

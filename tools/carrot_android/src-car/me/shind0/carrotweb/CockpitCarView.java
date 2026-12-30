@@ -46,7 +46,7 @@ final class CockpitCarView {
   private final Handler ui = new Handler(Looper.getMainLooper());
   private final Context context;
   private final SharedPreferences preferences;
-  private final int width, height;
+  private final int width, height, dpi;
   private VirtualDisplay display;
   private Presentation window;
   private FrameLayout root;
@@ -62,7 +62,7 @@ final class CockpitCarView {
   private final Runnable aim = this::aim;
 
   CockpitCarView(Context context, Surface surface, int width, int height, int dpi) {
-    this.context = context; this.width = width; this.height = height;
+    this.context = context; this.width = width; this.height = height; this.dpi = dpi;
     preferences = context.getSharedPreferences("carrot-web", Context.MODE_PRIVATE);
     gesture = new CarGesture(width,height);
     try {
@@ -80,6 +80,21 @@ final class CockpitCarView {
       close(); return;
     }
     reconnect();
+  }
+  /** Whether this page can go on on the surface the car gives us now. */
+  boolean fits(int newWidth, int newHeight, int newDpi) { return !closed && display != null && width == newWidth && height == newHeight && dpi == newDpi; }
+  /** The car shows its own cameras or another app. The page and its connection stay. */
+  void detach() {
+    if (closed || display == null) return;
+    lift(); page("pause"); display.setSurface(null);
+  }
+  void attach(Surface surface) {
+    if (closed || display == null) return;
+    display.setSurface(surface); page("resume");
+    ui.removeCallbacks(aim); ui.postDelayed(aim,350);
+  }
+  private void page(String action) {
+    if (web != null && pageReady) web.evaluateJavascript("(location.origin===" + JSONObject.quote("http://"+address+":7000") + "&&window.CarrotCockpit?."+action+"?.())",null);
   }
   /** Another app beside us covers a part of the surface. The small button above the page does not count. */
   void beside(Rect area) {

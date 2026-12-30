@@ -563,7 +563,7 @@ test('a visible projected tap resumes a paused cockpit once, hidden and syntheti
   assert.match(h.el('panelStatusText').textContent,/暫停/);
   h.el('ccLive').onclick({isTrusted:true});
   await h.flush();h.tick();
-  assert.equal(h.sockets.length,count+1);
+  assert.equal(h.sockets.length,count);            // a short pause keeps the connection
   assert.equal(starts,1);
   assert.equal(doc.body.dataset.consoleLive,'true');
   assert.equal(h.el('liveNotice').hidden,false);

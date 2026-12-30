@@ -9,6 +9,7 @@
     const ping = options.ping || 5000, silent = options.silent || 12000;
     let timer = null, stopped = false, alive = now(), pingAt = -Infinity;
     const created = alive;
+    let ticked = alive;
     function received() { if (!stopped) alive = now(); }
     function pong(event) {
       if (typeof event.data !== 'string' || event.data.length > 256) return;
@@ -22,6 +23,9 @@
     function tick() {
       if (stopped || !active()) { stop(); return; }
       const time = now();
+      // The page itself was stopped, for example behind another app. The silence says nothing about the connection yet.
+      if (time - ticked > 4000) { alive = Math.max(alive, time - silent + 2500); pingAt = -Infinity; }
+      ticked = time;
       if (ws.readyState === 0 && time - created >= 8000) { fail('connect-timeout'); return; }
       if (ws.readyState === 1) {
         if (time - alive >= silent) { fail('heartbeat-timeout'); return; }
