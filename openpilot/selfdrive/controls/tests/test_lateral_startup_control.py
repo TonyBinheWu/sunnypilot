@@ -78,7 +78,7 @@ def control_fixture(phase1=False, cp_override=None, clock=time):
                LoC=NS(reset=lambda: None, update=lambda *args, model_stop: (0.0, 0.0, 0.0), long_control_state='off'),
                carrot_controls=NS(lat_suspend_control=lambda cs, active: active), is_vw_meb=False,
                desired_curvature=0.0, lateral_startup=LateralStartupGate(), lateral_started=False, can_interlock=CanControlInterlock(),
-               steer_limited_by_safety=False)
+               steer_limited_by_safety=False, give_way=None)
   return control, lambda: ns['state_control'](control)
 
 
@@ -267,3 +267,22 @@ def test_reference_longitudinal_requires_current_selected_profile(expected, rece
   sm['selfdriveState'].enabled = sm['selfdriveState'].active = True
   cc, _ = step()
   assert cc.longActive == allowed
+
+
+@pytest.mark.parametrize('phase1', [False, True])
+def test_room_to_a_close_vehicle_is_added_once_and_not_filtered_up(phase1):
+  control, step = control_fixture(phase1)
+  control.sm['selfdriveState'].enabled = control.sm['selfdriveState'].active = True
+  plain, plain_step = control_fixture(phase1)
+  plain.sm['selfdriveState'].enabled = plain.sm['selfdriveState'].active = True
+  way = control.give_way = NS(curvature=0.)
+  control.beside = lambda *_: setattr(way, 'curvature', min(2e-4, way.curvature + 1e-6)) or way.curvature
+  for _ in range(600):
+    cc, usual = step()[0], plain_step()[0]
+    assert abs(cc.actuators.curvature - usual.actuators.curvature) < 2e-4 + 1e-6
+  assert cc.actuators.curvature - usual.actuators.curvature == pytest.approx(2e-4, rel=.02)
+  assert control.steering_influence.endswith('+giveWay') or '+giveWay' in control.steering_influence
+  control.beside = lambda *_: setattr(way, 'curvature', 0.) or 0.
+  for _ in range(100):
+    cc, usual = step()[0], plain_step()[0]
+  assert cc.actuators.curvature == pytest.approx(usual.actuators.curvature, abs=1e-7)

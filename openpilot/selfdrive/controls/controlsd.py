@@ -28,6 +28,7 @@ from openpilot.selfdrive.controls.lib.latcontrol import LatControl, MIN_LATERAL_
 from openpilot.selfdrive.controls.lib.latcontrol_pid import LatControlPID
 from openpilot.selfdrive.controls.lib.latcontrol_angle import LatControlAngle, STEER_ANGLE_SATURATION_THRESHOLD
 from openpilot.selfdrive.controls.lib.latcontrol_torque import LatControlTorque
+from openpilot.selfdrive.controls.lib.give_way import BEND, GiveWay
 from openpilot.selfdrive.controls.lib.longcontrol import LongControl
 from openpilot.selfdrive.controls.lib.steer_ratio import resolve_vehicle_model_steer_ratio
 from openpilot.selfdrive.controls.lib.lateral_readiness import LateralStartupGate, lateral_vehicle_parameters
@@ -78,7 +79,9 @@ class Controls:
     self.CI = interfaces[self.CP.carFingerprint](self.CP)
     self.physical_blinker_hold = HoldReader(self.CP.carFingerprint, self.params)
 
-    self.sm = messaging.SubMaster(['liveDelay', 'liveParameters', 'liveTorqueParameters', 'modelV2', 'selfdriveState',
+    # More room to a vehicle that drives very close beside us. Without it the radar's list is not even read here.
+    self.give_way = GiveWay() if self.params.get_bool("GiveWayBeside") else None
+    self.sm = messaging.SubMaster([*(['liveTracks'] if self.give_way is not None else []), 'liveDelay', 'liveParameters', 'liveTorqueParameters', 'modelV2', 'selfdriveState',
                                    'liveCalibration', 'livePose', 'longitudinalPlan', 'carState', 'carOutput',
                                    'carrotMan', 'lateralPlan', 'radarState',
                                    'driverMonitoringState', 'onroadEvents', 'driverAssistance'], poll='selfdriveState')
@@ -131,6 +134,19 @@ class Controls:
     if self.sm.updated["livePose"]:
       device_pose = Pose.from_live_pose(self.sm['livePose'])
       self.calibrated_pose = self.pose_calibrator.build_calibrated_pose(device_pose)
+
+  def beside(self, CC, CS, model_v2):
+    """Small curvature away from a vehicle very close beside us, 0 unless the car steers itself straight on within its lane."""
+    if not CC.latActive:
+      self.give_way.reset()
+      return 0.
+    if self.sm.updated['modelV2']:
+      tracks = self.sm['liveTracks'] if self.sm.alive['liveTracks'] and self.sm.valid['liveTracks'] else None
+      self.give_way.observe(self.sm.logMonoTime['modelV2'] * 1e-9, DT_MDL, CS.vEgo, tracks, model_v2, CS.leftBlindspot, CS.rightBlindspot)
+    allowed = (self.sm.all_checks(['carState', 'modelV2']) and CS.canValid and not (CS.leftBlinker or CS.rightBlinker or CS.steeringPressed)
+               and CS.gearShifter == car.CarState.GearShifter.drive and model_v2.meta.laneChangeState == log.LaneChangeState.off
+               and abs(model_v2.action.desiredCurvature) * CS.vEgo ** 2 < BEND and not self.steer_limited_by_safety)
+    return self.give_way.update(DT_CTRL, CS.vEgo, allowed)
 
   def state_control(self):
     CS = self.sm['carState']
@@ -255,6 +271,10 @@ class Controls:
       alpha = 1 - np.exp(-DT_CTRL / tau) if tau > 0 else 1
       return alpha * val + (1 - alpha) * prev_val
 
+    # The filters below continue from the curvature without our own small part
+    sent_curvature, aside = self.desired_curvature, 0. if self.give_way is None else self.give_way.curvature
+    if aside:
+      self.desired_curvature -= aside
     turn_in_allowed = False
     self.steering_influence = 'model'
     if not CC.latActive:
@@ -305,8 +325,12 @@ class Controls:
     if not turn_in_allowed and self.turn_in.frame is not None:
       self.turn_in.reset()
 
+    if self.give_way is not None and (extra := self.beside(CC, CS, model_v2)):
+      new_desired_curvature += extra
+      self.steering_influence += '+giveWay'
+
     # Both response changes stay upstream of the original physical limits.
-    self.desired_curvature, curvature_limited = clip_curvature(CS.vEgo, self.desired_curvature, new_desired_curvature, lp.roll)
+    self.desired_curvature, curvature_limited = clip_curvature(CS.vEgo, sent_curvature, new_desired_curvature, lp.roll)
 
     if CC.latActive and (curvature_limited or abs(self.desired_curvature - new_desired_curvature) > 1e-8):
       self.steering_influence += '+limit'
