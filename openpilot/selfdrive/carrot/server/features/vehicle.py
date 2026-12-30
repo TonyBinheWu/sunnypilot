@@ -85,7 +85,8 @@ async def api_summary(_request):
   if not params.HAS_PARAMS or params.Params is None:
     return web.json_response({'ok': False, 'error': 'params_unavailable'}, status=503)
   try:
-    value = await asyncio.to_thread(lambda: summary(params.Params()))
+    from openpilot.common.restart_guard import restart_block
+    value = await asyncio.to_thread(lambda: {**summary(params.Params()), 'can_restart': not restart_block()})
   except Exception:
     return web.json_response({'ok': False, 'error': 'vehicle_unavailable'}, status=503)
   return web.json_response({'ok': True, **value}, headers={'Cache-Control': 'no-store'})

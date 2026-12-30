@@ -200,7 +200,9 @@ notice for physical validation limits of each installation path.
 
 ### Git Commands
 
-- `git pull`: fetch and integrate new commits for the current branch.
+- `git pull`: fetch and integrate new commits for the current branch. `Install` on the Software page does the same. It waits while the regular update check is running.
+- Automatic updates (Software page, or `Web Settings`) are on for new installations. Commits download while you drive. After the ignition has been off for a few seconds they are installed and the device restarts, so the next drive uses the new version. This also works when the network leaves with your phone.
+- A restart is accepted only with the ignition off, or stopped in P with assistance disengaged.
 - `git sync`: synchronize with the remote branch; local work may be cleaned up.
 - `git reset`: move or reset code changes to a selected reference.
 - `git log`: inspect commits and choose a commit or branch.

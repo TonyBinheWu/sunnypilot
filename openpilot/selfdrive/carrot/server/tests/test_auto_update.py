@@ -1,5 +1,4 @@
 import asyncio
-from contextlib import nullcontext
 import subprocess
 import sys
 import types
@@ -7,12 +6,7 @@ import types
 import pytest
 
 from openpilot.selfdrive.carrot.server.services import auto_update, git_state
-from openpilot.selfdrive.carrot.server.services.auto_update import (
-  AUTO_REBOOT_DISENGAGED,
-  AUTO_REBOOT_OFF,
-  AUTO_REBOOT_PARK,
-  AutoRebootCondition,
-)
+from openpilot.common import repo_update
 
 
 def test_manager_must_be_live_after_any_length_build_and_restart():
@@ -50,46 +44,100 @@ def test_manager_monitor_retries_when_messaging_is_not_built_yet(monkeypatch):
   assert ready
 
 
-@pytest.mark.parametrize("phase", ["building", "restarting", "busy", "ready"])
-def test_update_waits_for_manager_and_checkout_lock(monkeypatch, phase):
-  from openpilot.common.repo_update import RepoBusyError
-  readiness = iter([False] if phase == "building" else [True, False] if phase == "restarting" else [True] * 5)
-  monitor = type("Monitor", (), {"ready": lambda self: next(readiness)})()
-  calls = []
+@pytest.mark.parametrize("status,expected", [
+  ({"available": True, "state": "ok", "behind": 1, "target_head": "new", "head": "old", "branch": "b"}, "new"),
+  ({"available": False, "state": "fetch_error", "behind": 1, "target_head": "stale"}, "earlier"),
+  ({"available": False, "state": "busy", "behind": 0}, "earlier"),
+  ({"available": True, "state": "ok", "behind": 0, "target_head": "old"}, None),
+])
+def test_download_survives_a_lost_network_and_never_touches_the_checkout(monkeypatch, status, expected):
+  async def read():
+    return status
+  monkeypatch.setattr(auto_update, "get_git_status", read)
+  monkeypatch.setattr(auto_update, "_git", lambda *args: pytest.fail("a download must not change the checkout"))
+  monitor = types.SimpleNamespace(ready=lambda: True)
+  result = asyncio.run(auto_update._download_update(monitor, {"target": "earlier"}))
+  assert (result and result["target"]) == expected
+  monitor = types.SimpleNamespace(ready=lambda: False)
+  assert asyncio.run(auto_update._download_update(monitor, None)) is None
 
-  async def status():
-    calls.append("status")
-    return {"available": True, "state": "ok", "behind": 1, "target_head": "new", "head": "old", "branch": "carrot-wip"}
 
-  def lock():
-    if phase == "busy":
-      raise RepoBusyError("another operation")
-    return nullcontext()
-
-  async def prepare(repo):
-    calls.append("prepare")
-
-  async def git(args, timeout):
-    return 0, "carrot-wip" if args[0] == "branch" else "old"
-
-  async def pull(target):
-    calls.append("pull")
-    return True, True, target
-
-  monkeypatch.setattr(auto_update, "get_git_status", status)
-  monkeypatch.setattr(auto_update, "repo_lock", lock)
-  monkeypatch.setattr(auto_update, "prepare_repo", prepare)
-  monkeypatch.setattr(auto_update, "prepare_git_pull", lambda repo: (0, "verified", "new"))
-  monkeypatch.setattr(auto_update, "_git", git)
-  monkeypatch.setattr(auto_update, "_run_git_pull", pull)
+@pytest.fixture
+def car(tmp_path, monkeypatch):
+  """A real checkout one commit behind, and a vehicle that is switched off."""
+  def git(*args, cwd):
+    return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *args], cwd=cwd, check=True, capture_output=True, text=True).stdout.strip()
+  server, repo = tmp_path / "server", tmp_path / "repo"
+  server.mkdir()
+  git("init", "-q", "-b", "main", cwd=server)
+  (server / "f").write_text("1")
+  git("add", "f", cwd=server)
+  git("commit", "-qm", "one", cwd=server)
+  git("clone", "-q", str(server), str(repo), cwd=tmp_path)
+  old = git("rev-parse", "HEAD", cwd=repo)
+  (server / "f").write_text("2")
+  git("commit", "-qam", "two", cwd=server)
+  git("fetch", "-q", cwd=repo)
+  new = git("rev-parse", "origin/main", cwd=repo)
+  git("remote", "set-url", "origin", str(tmp_path / "gone"), cwd=repo)  # the phone's hotspot left with the driver
+  monkeypatch.setattr(git_state, "CARROT_STATE_DIR", str(tmp_path))
+  monkeypatch.setattr(git_state, "CARROT_GIT_STATE_PATH", str(tmp_path / "git.json"))
+  monkeypatch.setattr(repo_update, "LOCK_PATH", str(tmp_path / "lock"))
+  monkeypatch.setattr(repo_update, "git_process_running", lambda: False)
+  monkeypatch.setattr(auto_update, "REPO_DIR", str(repo))
   monkeypatch.setattr(auto_update, "_last_pull_at", float("-inf"))
-  monkeypatch.setattr(auto_update, "read_auto_update_state", dict)
-  monkeypatch.setattr(auto_update, "write_auto_update_event", lambda *args, **kwargs: {})
-  result = asyncio.run(auto_update._attempt_update(monitor))
-  assert ("pull" in calls) == (phase == "ready")
-  assert result[1] == (phase == "ready")
-  if phase == "building":
-    assert not calls
+  monkeypatch.setattr(auto_update, "_set_auto_update_alert", lambda show, detail="": None)
+
+  async def notify(old_head):
+    pass
+  monkeypatch.setattr(auto_update, "_notify_cwp", notify)
+  car = types.SimpleNamespace(old=old, new=new, repo=repo, mode="offroad", off=True, restarts=[], git=lambda *a: git(*a, cwd=repo),
+                              download={"branch": "main", "head": old, "target": new})
+  monkeypatch.setattr(auto_update, "_running_head", lambda: old)
+  monkeypatch.setattr(auto_update, "_auto_reboot_mode", lambda: car.mode)
+  monkeypatch.setattr(auto_update, "_request_reboot", lambda: car.restarts.append(car.git("rev-parse", "HEAD")))
+  car.apply = lambda download=None: asyncio.run(auto_update._apply_update(types.SimpleNamespace(ready=lambda mode: car.off), download))
+  return car
+
+
+def test_downloaded_update_is_applied_offline_after_the_drive(car):
+  assert car.apply(car.download)
+  assert car.restarts == [car.new] and (car.repo / "f").read_text() == "2"
+  assert git_state.read_auto_update_state()["reboot_requested_head"] == car.new
+  assert not car.apply()  # never a restart loop, even if the new version did not come up
+  assert car.restarts == [car.new]
+
+
+def test_nothing_changes_while_the_car_is_on(car):
+  car.off = False
+  assert not car.apply(car.download)
+  assert car.git("rev-parse", "HEAD") == car.old and car.restarts == []
+
+
+def test_update_without_restart_when_switched_off(car):
+  car.mode = "off"
+  assert not car.apply(car.download)
+  assert car.git("rev-parse", "HEAD") == car.new and car.restarts == []
+
+
+def test_another_branch_is_left_alone(car):
+  car.git("checkout", "-qb", "other")
+  assert not car.apply(car.download)
+  assert car.git("rev-parse", "HEAD") == car.old and car.restarts == []
+
+
+def test_manual_pull_is_applied_after_the_drive_but_own_commits_are_not(car):
+  car.git("merge", "-q", "--ff-only", car.new)
+  assert not car.apply()  # HEAD moved, but no update recorded it
+  auto_update.record_manual_update(car.old, car.new)
+  assert car.apply() and car.restarts == [car.new]
+
+
+def test_busy_checkout_is_tried_again_later(car, monkeypatch):
+  monkeypatch.setattr(auto_update, "APPLY_LOCK_WAIT", 0.1)
+  with repo_update.repo_lock():
+    assert not car.apply(car.download)
+  assert car.git("rev-parse", "HEAD") == car.old and "error" not in str(git_state.read_auto_update_state())
 
 
 def test_manual_pull_clears_verified_lock_error_and_preserves_receipt(tmp_path, monkeypatch):
@@ -112,85 +160,6 @@ def test_manual_pull_keeps_lock_alert_when_checkout_verification_fails(monkeypat
   monkeypatch.setattr(subprocess, "run", lambda *args, **kwargs: subprocess.CompletedProcess(args, 1))
   monkeypatch.setattr(auto_update, "write_auto_update_event", lambda *args, **kwargs: pytest.fail("must preserve alert"))
   auto_update.clear_recovered_git_ref_error()
-
-
-def test_park_reboot_requires_valid_disengaged_park_state():
-  condition = AutoRebootCondition(AUTO_REBOOT_PARK)
-
-  assert not condition.update(now=0.0, selfdrive_valid=False, engaged=False, car_state_valid=True, gear_shifter="park")
-  assert not condition.update(now=0.1, selfdrive_valid=True, engaged=True, car_state_valid=True, gear_shifter="park")
-  assert not condition.update(now=0.2, selfdrive_valid=True, engaged=False, car_state_valid=True, gear_shifter="drive")
-  assert condition.update(now=0.3, selfdrive_valid=True, engaged=False, car_state_valid=True, gear_shifter="park")
-
-
-def test_disengaged_reboot_requires_one_continuous_second():
-  condition = AutoRebootCondition(AUTO_REBOOT_DISENGAGED)
-
-  assert not condition.update(now=10.0, selfdrive_valid=True, engaged=False)
-  assert not condition.update(now=10.9, selfdrive_valid=True, engaged=False)
-  assert condition.update(now=11.0, selfdrive_valid=True, engaged=False)
-
-
-def test_disengaged_timer_resets_when_state_is_engaged_or_invalid():
-  condition = AutoRebootCondition(AUTO_REBOOT_DISENGAGED)
-
-  assert not condition.update(now=1.0, selfdrive_valid=True, engaged=False)
-  assert not condition.update(now=1.8, selfdrive_valid=True, engaged=True)
-  assert not condition.update(now=2.0, selfdrive_valid=True, engaged=False)
-  assert not condition.update(now=2.8, selfdrive_valid=False, engaged=False)
-  assert not condition.update(now=3.0, selfdrive_valid=True, engaged=False)
-  assert condition.update(now=4.0, selfdrive_valid=True, engaged=False)
-
-
-def test_offroad_reboot_requires_one_continuous_second_without_selfdrive_state():
-  condition = AutoRebootCondition(AUTO_REBOOT_DISENGAGED)
-
-  assert not condition.update(
-    now=20.0,
-    selfdrive_valid=False,
-    engaged=False,
-    device_state_valid=True,
-    device_started=False,
-  )
-  assert not condition.update(
-    now=20.9,
-    selfdrive_valid=False,
-    engaged=False,
-    device_state_valid=True,
-    device_started=False,
-  )
-  assert condition.update(
-    now=21.0,
-    selfdrive_valid=False,
-    engaged=False,
-    device_state_valid=True,
-    device_started=False,
-  )
-
-
-def test_onroad_without_valid_selfdrive_state_does_not_reboot():
-  condition = AutoRebootCondition(AUTO_REBOOT_DISENGAGED)
-
-  assert not condition.update(
-    now=30.0,
-    selfdrive_valid=False,
-    engaged=False,
-    device_state_valid=True,
-    device_started=True,
-  )
-  assert not condition.update(
-    now=32.0,
-    selfdrive_valid=False,
-    engaged=False,
-    device_state_valid=True,
-    device_started=True,
-  )
-
-
-def test_off_mode_never_requests_reboot():
-  condition = AutoRebootCondition(AUTO_REBOOT_OFF)
-
-  assert not condition.update(now=100.0, selfdrive_valid=True, engaged=False, car_state_valid=True, gear_shifter="park")
 
 
 def test_failed_fetch_never_uses_stale_behind_count():

@@ -23,14 +23,15 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from aiohttp import web
 
-from openpilot.common.async_process import prepare_repo, run_locked_thread
+from openpilot.common.async_process import prepare_repo, run_locked_thread, wait_repo_lock
 from openpilot.common.reboot import spawn_reboot
 from openpilot.common.rebuild_request import request_full_rebuild
-from openpilot.common.repo_update import RepoBusyError, child_lock_kwargs, repo_lock
+from openpilot.common.repo_update import RepoBusyError, child_lock_kwargs
+from openpilot.common.restart_guard import MESSAGE as RESTART_MESSAGE, restart_block
 from openpilot.system.hardware import HARDWARE
 
 from ...config import PARAMS_BACKUP_PATH
-from ...services.auto_update import clear_recovered_git_ref_error
+from ...services.auto_update import clear_recovered_git_ref_error, record_manual_update
 from ...services.git_config import prepare_git_pull, repair_git_config
 from ...services.git_state import did_git_pull_update, write_git_pull_time
 from ...services.git_status import clear_git_status_cache
@@ -264,6 +265,15 @@ async def _repair_git_job(job: dict[str, Any], repo_dir: str, **kwargs: Any) -> 
   return rc == 0
 
 
+GIT_WAIT_JOB_S, GIT_WAIT_SYNC_S = 120.0, 45.0
+RESTART_ACTIONS = {"reboot", "rebuild_all", "reset_calib"}
+
+
+async def _restart_error(action: str) -> dict | None:
+  reason = await asyncio.to_thread(restart_block) if action in RESTART_ACTIONS else ""
+  return {"ok": False, "error": RESTART_MESSAGE, "error_code": "PARK_REQUIRED", "error_detail": reason} if reason else None
+
+
 def _needs_repo_lock(action: str, body: dict) -> bool:
   return (action.startswith("git_") and action != "git_log") or action == "rebuild_all" or (
     action == "shell_cmd" and str(body.get("cmd") or "").strip().startswith("git ")
@@ -271,10 +281,13 @@ def _needs_repo_lock(action: str, body: dict) -> bool:
 
 
 async def run_tool_job(job: Dict[str, Any]) -> None:
+  if blocked := await _restart_error(normalize_action(job.get("action"))):
+    jobs.finish(job, ok=False, result=blocked, error=blocked["error"], error_code=blocked["error_code"])
+    return
   if not _needs_repo_lock(normalize_action(job.get("action")), job.get("payload") or {}):
     return await _run_tool_job(job)
   try:
-    with repo_lock():
+    async with wait_repo_lock(GIT_WAIT_JOB_S):
       await prepare_repo("/data/openpilot")
       return await _run_tool_job(job)
   except (RepoBusyError, OSError, RuntimeError) as exc:
@@ -320,6 +333,7 @@ async def _run_tool_job(job: Dict[str, Any]) -> None:
         clear_recovered_git_ref_error()
       if rc == 0 and did_git_pull_update(job.get("log") or ""):
         write_git_pull_time()
+        record_manual_update(before_head, after_head)
       update_summary = await _build_git_update_summary_async(repo_dir, before_head, after_head, job.get("log") or "") if rc == 0 else None
       result = jobs.result_from_log(job, rc, update_summary=update_summary, summary_key="git_result_pull_done") if update_summary else jobs.result_from_log(job, rc)
       jobs.finish(job, ok=rc == 0, result=result)
@@ -877,10 +891,12 @@ async def _run_tool_job(job: Dict[str, Any]) -> None:
 
 
 async def dispatch_sync(request: web.Request, body: Dict[str, Any]) -> web.Response:
+  if blocked := await _restart_error(normalize_action(body.get("action"))):
+    return web.json_response(blocked, status=409)
   if not _needs_repo_lock(normalize_action(body.get("action")), body):
     return await _dispatch_sync(request, body)
   try:
-    with repo_lock():
+    async with wait_repo_lock(GIT_WAIT_SYNC_S):
       await prepare_repo("/data/openpilot")
       return await _dispatch_sync(request, body)
   except (RepoBusyError, OSError, RuntimeError) as exc:
@@ -918,6 +934,7 @@ async def _dispatch_sync(request: web.Request, body: Dict[str, Any]) -> web.Resp
         clear_recovered_git_ref_error()
       if rc == 0 and did_git_pull_update(out):
         write_git_pull_time()
+        record_manual_update(before_head, after_head)
       update_summary = _build_git_update_summary_sync(REPO_DIR, before_head, after_head, out) if rc == 0 else None
       payload = {"ok": rc == 0, "rc": rc, "out": out, "summary_key": "git_result_pull_done"}
       if update_summary:

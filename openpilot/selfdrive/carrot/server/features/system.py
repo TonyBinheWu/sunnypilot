@@ -5,6 +5,7 @@ from typing import Any
 from aiohttp import web
 
 from openpilot.common.reboot import spawn_reboot
+from openpilot.common.restart_guard import MESSAGE as RESTART_MESSAGE, restart_block
 
 from ..live_runtime.broker import RealtimeBroker
 from ..live_runtime.normalize import to_transport_safe
@@ -124,6 +125,11 @@ def _reject_if_engaged(request: web.Request) -> web.Response | None:
   return web.json_response({"ok": False, "error": "Disengage first"}, status=409)
 
 
+async def _reject_unless_parked() -> web.Response | None:
+  reason = await asyncio.to_thread(restart_block)
+  return web.json_response({"ok": False, "error": RESTART_MESSAGE, "error_code": "PARK_REQUIRED", "error_detail": reason}, status=409) if reason else None
+
+
 async def api_heartbeat_status(request: web.Request) -> web.Response:
   return web.json_response({"ok": True, "hb": request.app.get("hb_last")})
 
@@ -183,7 +189,7 @@ async def api_live_runtime(request: web.Request) -> web.Response:
 
 
 async def api_reboot(request: web.Request) -> web.Response:
-  blocked = _reject_if_engaged(request)
+  blocked = _reject_if_engaged(request) or await _reject_unless_parked()
   if blocked is not None:
     return blocked
   try:
@@ -284,7 +290,7 @@ async def api_poweroff(request: web.Request) -> web.Response:
 
 
 async def api_recalibrate(request: web.Request) -> web.Response:
-  blocked = _reject_if_engaged(request)
+  blocked = _reject_if_engaged(request) or await _reject_unless_parked()
   if blocked is not None:
     return blocked
   if not HAS_PARAMS:

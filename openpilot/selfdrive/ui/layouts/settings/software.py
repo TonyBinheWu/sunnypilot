@@ -1,13 +1,14 @@
 import os
 import time
 import datetime
+from openpilot.common.restart_guard import restart_reason
 from openpilot.common.time_helpers import system_time_valid
 from openpilot.selfdrive.ui.ui_state import ui_state
 from openpilot.selfdrive.ui.widgets.auto_power_off import auto_power_off_item
 from openpilot.system.ui.lib.application import gui_app
 from openpilot.system.ui.lib.multilang import tr, trn
 from openpilot.system.ui.widgets import Widget, DialogResult
-from openpilot.system.ui.widgets.confirm_dialog import ConfirmDialog
+from openpilot.system.ui.widgets.confirm_dialog import ConfirmDialog, alert_dialog
 from openpilot.system.ui.widgets.list_view import button_item, text_item, ListItem
 from openpilot.system.ui.widgets.option_dialog import MultiOptionDialog
 from openpilot.system.ui.widgets.scroller_tici import Scroller
@@ -179,6 +180,9 @@ class SoftwareLayout(Widget):
 
   def _on_install_update(self):
     # Trigger reboot to install update
+    if restart_reason(ui_state.sm):
+      gui_app.push_widget(alert_dialog(tr("Stop and shift to P to reboot")))
+      return
     self._install_btn.action_item.set_enabled(False)
     ui_state.params.put_bool("DoReboot", True)
 

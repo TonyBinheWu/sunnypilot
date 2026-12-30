@@ -201,6 +201,7 @@ def web_dispatcher(tmp_path, monkeypatch):
   dispatcher = loaded["dispatcher"]
   monkeypatch.setattr(dispatcher.jobs, "persist_changed", lambda: None)
   monkeypatch.setattr(dispatcher, "write_git_pull_time", lambda: None)
+  monkeypatch.setattr(dispatcher, "record_manual_update", lambda before, after: None)
   monkeypatch.setattr(dispatcher, "clear_recovered_git_ref_error", lambda: None)
   real_run = subprocess.run
   commands = []
@@ -294,14 +295,49 @@ def test_manual_pull_recovers_orphaned_index_lock(web_dispatcher, api, monkeypat
 
 
 @pytest.mark.parametrize("api", ["job", "sync"])
-def test_manual_git_waits_while_build_owns_checkout(web_dispatcher, api):
+def test_manual_git_waits_while_build_owns_checkout(web_dispatcher, api, monkeypatch):
   from openpilot.common.repo_update import repo_lock
   dispatcher, _, commands = web_dispatcher
+  monkeypatch.setattr(dispatcher, "GIT_WAIT_JOB_S", 0.3)
+  monkeypatch.setattr(dispatcher, "GIT_WAIT_SYNC_S", 0.3)
   with repo_lock():
     result = dispatch(dispatcher, api, "git_pull")
   assert not result["ok"]
   assert result["error_code"] == "GIT_BUSY"
   assert commands == []
+
+
+@pytest.mark.parametrize("api", ["job", "sync"])
+def test_manual_pull_outlasts_the_regular_update_check(web_dispatcher, api):
+  import threading
+  from openpilot.common.repo_update import repo_lock
+  dispatcher, _, _ = web_dispatcher
+  held, done = threading.Event(), threading.Event()
+
+  def check():
+    with repo_lock():
+      held.set()
+      done.wait(0.6)
+
+  thread = threading.Thread(target=check)
+  thread.start()
+  held.wait()
+  result = dispatch(dispatcher, api, "git_pull")
+  thread.join()
+  assert result["ok"], result
+
+
+@pytest.mark.parametrize("api", ["job", "sync"])
+@pytest.mark.parametrize("action", ["reboot", "reset_calib", "rebuild_all"])
+def test_web_never_restarts_a_moving_car(web_dispatcher, monkeypatch, api, action):
+  dispatcher, _, _ = web_dispatcher
+  touched = []
+  monkeypatch.setattr(dispatcher, "restart_block", lambda: "moving")
+  monkeypatch.setattr(dispatcher, "spawn_reboot", lambda **kw: touched.append("reboot"))
+  monkeypatch.setattr(dispatcher, "request_full_rebuild", lambda: touched.append("rebuild"))
+  monkeypatch.setattr(dispatcher.os, "remove", lambda path: touched.append(path))
+  result = dispatch(dispatcher, api, action)
+  assert not result["ok"] and result["error_code"] == "PARK_REQUIRED" and touched == []
 
 
 @pytest.mark.parametrize("api", ["job", "sync"])
@@ -410,7 +446,7 @@ def test_ambiguous_tracking_without_exact_branch_does_not_guess_model(tmp_path):
   assert git(device, "rev-parse", "HEAD") == before
 
 
-def test_auto_update_repairs_tracking_and_ignores_unrelated_fetch(web_dispatcher, monkeypatch):
+def test_auto_update_follows_the_selected_branch_and_ignores_unrelated_fetch(web_dispatcher, monkeypatch):
   from openpilot.selfdrive.carrot.server.services import auto_update, git_status
 
   _, device, commands = web_dispatcher
@@ -425,22 +461,21 @@ def test_auto_update_repairs_tracking_and_ignores_unrelated_fetch(web_dispatcher
   async def notify(head):
     pass
 
-  def prepare(repo):
-    result = prepare_git_pull(repo)
-    git(device, "fetch", "origin", "carrot-wip", "carrot-other")
-    return result
-
   monkeypatch.setattr(git_status, "_git", run_git)
   monkeypatch.setattr(auto_update, "_git", run_git)
   monkeypatch.setattr(auto_update, "get_git_status", git_status._read_status)
-  monkeypatch.setattr(auto_update, "prepare_git_pull", prepare)
+  monkeypatch.setattr(auto_update, "REPO_DIR", str(device))
+  monkeypatch.setattr(auto_update, "_auto_reboot_mode", lambda: "off")
   monkeypatch.setattr(auto_update, "read_auto_update_state", dict)
   monkeypatch.setattr(auto_update, "write_auto_update_event", lambda status, **fields: events.append(status) or {"status": status})
   monkeypatch.setattr(auto_update, "_set_auto_update_alert", lambda *args: None)
   monkeypatch.setattr(auto_update, "write_git_pull_time", lambda: None)
   monkeypatch.setattr(auto_update, "_notify_cwp", notify)
   monkeypatch.setattr(auto_update, "_last_pull_at", float("-inf"))
-  assert asyncio.run(auto_update._attempt_update(types.SimpleNamespace(ready=lambda: True))) == (True, True, expected)
+  download = asyncio.run(auto_update._download_update(types.SimpleNamespace(ready=lambda: True), None))
+  git(device, "fetch", "origin", "carrot-wip", "carrot-other")
+  assert events == [] and git(device, "rev-parse", "HEAD") != expected
+  assert not asyncio.run(auto_update._apply_update(types.SimpleNamespace(ready=lambda mode: True), download))
   assert events == ["pulling", "updated"]
   assert git(device, "rev-parse", "HEAD") == expected
   assert not (device / "other-model.txt").exists()

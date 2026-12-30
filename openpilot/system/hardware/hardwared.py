@@ -6,6 +6,8 @@ import struct
 import threading
 import time
 from openpilot.common.forced_offroad import ACTIVE_KEY, REQUEST_KEY, OffroadPolicy
+from openpilot.common.repo_update import repo_busy
+from openpilot.common.restart_guard import take_update_restart
 from collections import OrderedDict, namedtuple
 
 import psutil
@@ -178,6 +180,8 @@ class _CarParamsCache:
       self.is_tesla = False
 
 
+UPDATE_SHUTDOWN_WAIT_S = 120.
+
 def hardware_thread(end_event, hw_queue) -> None:
   pm = messaging.PubMaster(['deviceState'])
   publisher = DeviceStatePublisher(lambda data: pm.send("deviceState", data), lambda data: messaging.log_from_bytes(data).as_builder(), cloudlog.error)
@@ -198,7 +202,8 @@ def hardware_thread(end_event, hw_queue) -> None:
 
   off_ts: float | None = None
   started_ts: float | None = None
-  started_seen = False
+  started_seen = take_update_restart()
+  shutdown_since: float | None = None
   startup_blocked_ts: float | None = None
   thermal_status = ThermalStatus.yellow
 
@@ -429,8 +434,13 @@ def hardware_thread(end_event, hw_queue) -> None:
 
     # Check if we need to shut down
     if (not tesla_no_sleep) and power_monitor.should_shutdown(onroad_conditions["ignition"], in_car, off_ts, started_seen):
-      cloudlog.warning(f"shutting device down, offroad since {off_ts}")
-      params.put_bool("DoShutdown", True)
+      # Do not cut the power while an update is being written, but never wait long for it.
+      shutdown_since = shutdown_since or time.monotonic()
+      if time.monotonic() - shutdown_since > UPDATE_SHUTDOWN_WAIT_S or not repo_busy():
+        cloudlog.warning(f"shutting device down, offroad since {off_ts}")
+        params.put_bool("DoShutdown", True)
+    else:
+      shutdown_since = None
 
     msg.deviceState.started = started_ts is not None
     msg.deviceState.startedMonoTime = int(1e9*(started_ts or 0))

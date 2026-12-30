@@ -166,6 +166,8 @@ async def get_git_status(force: bool = False) -> dict[str, Any]:
       with repo_lock():
         _cache = await _read_status()
     except RepoBusyError:
+      if _cache:  # an older answer is better than none while another operation runs
+        return dict(_cache)
       return {**_error_state("Build or another Git operation is running"), "state": "busy"}
     return dict(_cache)
 

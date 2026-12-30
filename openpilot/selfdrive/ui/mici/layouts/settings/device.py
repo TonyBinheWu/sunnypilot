@@ -7,6 +7,7 @@ from collections.abc import Callable
 from openpilot.common.basedir import BASEDIR
 from openpilot.selfdrive.ui.layout_profile import device_layout
 from openpilot.common.params import Params
+from openpilot.common.restart_guard import restart_reason
 from openpilot.common.time_helpers import system_time_valid
 from openpilot.system.ui.widgets.scroller import NavRawScrollPanel, NavScroller
 from openpilot.selfdrive.ui.mici.widgets.button import BigButton
@@ -193,7 +194,8 @@ class UpdateOpenpilotBigButton(BigButton):
       if self.get_value() == "download update":
         os.system("pkill -SIGHUP -f system.updated.updated")
       elif self.get_value() == "update now":
-        ui_state.params.put_bool("DoReboot", True)
+        if not restart_reason(ui_state.sm):
+          ui_state.params.put_bool("DoReboot", True)
       else:
         os.system("pkill -SIGUSR1 -f system.updated.updated")
 
@@ -290,7 +292,10 @@ class DeviceLayoutMici(NavScroller):
       ui_state.params.put_bool("DoShutdown", True)
 
     def reboot_callback():
-      ui_state.params.put_bool("DoReboot", True)
+      if restart_reason(ui_state.sm):
+        gui_app.push_widget(BigDialog("", tr("Stop and shift to P to reboot")))
+      else:
+        ui_state.params.put_bool("DoReboot", True)
 
     def reset_calibration_callback():
       params = ui_state.params

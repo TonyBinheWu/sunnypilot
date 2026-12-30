@@ -359,6 +359,9 @@ msgid "Disengage to Power Off"
 msgstr "해제 후 전원 끄기"
 
 #: openpilot/selfdrive/ui/layouts/settings/device.py
+msgid "Stop and shift to P to reboot"
+msgstr "정차 후 P단에 두고 재부팅하세요"
+
 msgid "Disengage to Reboot"
 msgstr "해제 후 재시작"
 

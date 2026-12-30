@@ -9,9 +9,10 @@ import pyray as rl
 
 from openpilot.common import device_inference as supply
 from openpilot.common.file_chunker import get_manifest_path
+from openpilot.common.restart_guard import restart_reason
 from openpilot.selfdrive.modeld.helpers import active_usbgpu_compiled_path
 from openpilot.selfdrive.ui.mici.widgets.button import BigButton
-from openpilot.selfdrive.ui.mici.widgets.dialog import BigConfirmationDialog, BigInputDialog
+from openpilot.selfdrive.ui.mici.widgets.dialog import BigConfirmationDialog, BigDialog, BigInputDialog
 from openpilot.selfdrive.ui.ui_state import ui_state
 from openpilot.system.hardware.usbgpu import check_usbgpu, get_usbgpu_device, usbgpu_status
 from openpilot.system.ui.lib.application import gui_app
@@ -179,6 +180,9 @@ class UsbGpuLayoutMici(NavScroller):
   @staticmethod
   def _force_compile():
     def reboot():
+      if restart_reason(ui_state.sm):
+        gui_app.push_widget(BigDialog("", tr("Stop and shift to P to reboot")))
+        return
       path = active_usbgpu_compiled_path()
       if path is not None:
         Path(get_manifest_path(path)).unlink(missing_ok=True)

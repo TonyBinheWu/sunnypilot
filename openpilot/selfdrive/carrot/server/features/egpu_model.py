@@ -465,6 +465,9 @@ async def api_compile_restart(_request: web.Request) -> web.Response:
     return web.json_response({"ok": False, "error": "eGPU has never been connected"}, status=404)
   if payload.get("engaged"):
     return web.json_response({"ok": False, "error": "disengage openpilot and park before restarting"}, status=409)
+  from openpilot.common.restart_guard import restart_block
+  if await asyncio.to_thread(restart_block):
+    return web.json_response({"ok": False, "error": "disengage openpilot and park before restarting"}, status=409)
   if not payload.get("can_restart"):
     return web.json_response({"ok": False, "error": "model is not ready for compilation", "state": payload.get("state")}, status=409)
 

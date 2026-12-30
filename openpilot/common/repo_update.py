@@ -59,6 +59,16 @@ def repo_lock():
     os.close(fd)
 
 
+def repo_busy() -> bool:
+  try:
+    with repo_lock():
+      return False
+  except RepoBusyError:
+    return True
+  except OSError:
+    return False
+
+
 def release_boot_lock() -> None:
   """Manager releases the launcher's inherited lock only after initialization."""
   value = os.environ.pop("CARROT_BOOT_LOCK_FD", "")

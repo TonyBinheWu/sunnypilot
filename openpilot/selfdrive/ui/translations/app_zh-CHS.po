@@ -358,6 +358,9 @@ msgid "Disengage to Power Off"
 msgstr "脱离以关机"
 
 #: openpilot/selfdrive/ui/layouts/settings/device.py
+msgid "Stop and shift to P to reboot"
+msgstr "请停车并挂 P 挡后再重启"
+
 msgid "Disengage to Reboot"
 msgstr "脱离以重启"
 

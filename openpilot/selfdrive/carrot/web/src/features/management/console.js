@@ -115,6 +115,7 @@ export function installConsole(page, { navigate, toggleTheme }) {
   const progress = (text, percent) => h("div", { class: "tc-progress", role: "status" }, h("span", {}, text + (percent == null ? "" : " · " + percent + "%")),
     h("div", { class: "tc-bar" + (percent == null ? " tc-bar--busy" : "") }, h("i", { style: percent == null ? "" : `width:${percent}%` })));
   const parked = () => state.vehicle?.offroad === true;
+  const restartable = () => state.vehicle?.can_restart ?? parked();
   const parkedNote = () => state.vehicle === null ? note(t("offline"), "warn") : state.vehicle && !parked() ? note(t("needOff"), "warn") : null;
 
   function navigationData(megabytes) {
@@ -280,14 +281,17 @@ export function installConsole(page, { navigate, toggleTheme }) {
       const values = state.values;
       const device = { tici: "C3", tizi: "C3X", mici: "C4" }[values.DeviceType] || values.DeviceType || "—";
       const job = state.updating;
+      const auto = automaticUpdates();
       return [
-        parkedNote(),
+        state.vehicle === null && note(t("offline"), "warn"),
         card(h("div", { class: "tc-row" }, h("strong", { class: "tc-headline" }, state.git === undefined ? t("loading") : t(update.key, { count: update.count })),
-          job?.active ? null : update.count ? action(t("install"), installUpdate, { primary: true, disabled: !parked() || state.busy })
+          job?.active ? null : update.count ? action(t("install"), installUpdate, { primary: true, disabled: state.busy })
             : action(t("check"), () => void checkUpdate(), { disabled: state.busy })),
           job?.active && progress(t("updating"), job.percent),
           job?.message && note(job.message, job.failed ? "bad" : "good")),
+        auto === null ? null : card(h("h3", {}, t("autoUpdate")), segments(t("autoUpdate"), [[1, t("on")], [0, t("off")]], auto, value => void saveAutomaticUpdates(value), state.busy), note(t("autoUpdateHelp"))),
         card(h("div", { class: "tc-row" }, h("span", {}, t("restart"), h("small", {}, t("restartHelp"))), restartButton()),
+          state.vehicle && !restartable() && note(t("restartNeedsPark"), "warn"),
           h("div", { class: "tc-row" }, h("span", {}, t("powerOff"), h("small", {}, t("powerOffHelp"))), powerButton())),
         card(h("h3", {}, t("autoPower")), segments(t("autoPower"), powerChoices(powerTime()).map(id => [id, t(...powerLabel(id))]), powerTime(),
           id => void savePower(id), !state.vehicle || powerTime() == null || state.busy, true), note(t("autoPowerHelp"))),
@@ -517,8 +521,19 @@ export function installConsole(page, { navigate, toggleTheme }) {
     state.updating = null;
     await guarded(async () => { state.git = await quiet("/api/tools/git_status" + (force ? "?force=1" : "")); });
   }
+  // On only when both halves are: download while driving, and restart into it after the ignition is off.
+  function automaticUpdates() {
+    const read = window.getWebSettingByKey;
+    return read ? Number(read("auto_update_git_pull") === true && read("auto_update_reboot") !== "off") : null;
+  }
+  const saveAutomaticUpdates = on => guarded(async () => {
+    try {
+      if (on) await window.setWebSettingByKey("auto_update_reboot", "offroad");
+      await window.setWebSettingByKey("auto_update_git_pull", Boolean(on));
+    } catch { toast(t("saveFailed"), "error"); }
+  });
+  // The same git pull as in the device tools. It asks nothing and also works with the ignition on.
   async function installUpdate() {
-    if (!parked() || !await confirm(t("confirmUpdate"), t("install"), t("install"))) return;
     let installed = false;
     await guarded(async () => {
       state.updating = { active: true };
@@ -536,12 +551,13 @@ export function installConsole(page, { navigate, toggleTheme }) {
         } while (!job?.done);
         const result = job.result || job;
         if (result.ok === false) throw new Error(result.error || job.error || "");
-        state.updating = { message: t("updated") };
         installed = true;
       } catch (error) {
         state.updating = { failed: true, message: [t("updateFailed"), error.message].filter(Boolean).join("：") };
       }
       state.git = await quiet("/api/tools/git_status?force=1");
+      if (installed) await loadVehicle();
+      if (installed) state.updating = { message: t(!restartable() && window.getWebSettingByKey?.("auto_update_reboot") !== "off" ? "updatedLater" : "updated") };
     });
     if (installed) await restartDevice(t("restartNow"));
   }
@@ -562,13 +578,13 @@ export function installConsole(page, { navigate, toggleTheme }) {
     });
   }, { disabled: !parked() || state.busy });
   async function restartDevice(question) {
-    if (!parked() || !await confirm(question, t("restart"), t("restart"))) return;
+    if (!restartable() || !await confirm(question, t("restart"), t("restart"))) return;
     await guarded(async () => {
       try { await request("/api/reboot", { body: {} }); toast(t("restarting")); }
-      catch (error) { toast(error.message, "error"); }
+      catch (error) { toast(error.payload?.error_code === "PARK_REQUIRED" ? t("restartNeedsPark") : error.message, "error"); }
     });
   }
-  const restartButton = () => action(t("restart"), () => restartDevice(t("confirmRestart")), { disabled: !parked() || state.busy });
+  const restartButton = () => action(t("restart"), () => restartDevice(t("confirmRestart")), { disabled: !restartable() || state.busy });
 
   /* ---- data, only while the page is visible ---- */
   async function loadVehicle() {
@@ -664,7 +680,7 @@ export function installConsole(page, { navigate, toggleTheme }) {
     if (!section) return;
     title.textContent = t(section);
     const inputs = { car: [v, state.values, state.profiles], model: [v?.offroad, state.values.RoadEdgeLaneChange, state.values.SunnyLaneTurn, state.values.SunnyLaneTurnKph, state.library?.selector && { ...state.library.selector, runtime: null }, state.models?.length, state.library === null],
-      maps: [state.maps, state.navigation, state.country, window.getWebSettingByKey?.("vision_osm_world"), state.values.SunnyVisionCurve, state.values.SunnyMapCurve], screen: [state.values?.DeviceType, state.values?.RainbowMode, state.values?.SuggestLaneChange, state.values?.GiveWayBeside, state.values?.DeviceSceneLight], software: [v, state.values, state.git, state.updating], diagnostics: [state.info, state.resources, state.checks], advanced: [v?.offroad, v?.brand, state.steering, state.draft, state.bandDraft, state.bandRow] }[section];
+      maps: [state.maps, state.navigation, state.country, window.getWebSettingByKey?.("vision_osm_world"), state.values.SunnyVisionCurve, state.values.SunnyMapCurve], screen: [state.values?.DeviceType, state.values?.RainbowMode, state.values?.SuggestLaneChange, state.values?.GiveWayBeside, state.values?.DeviceSceneLight], software: [v, state.values, state.git, state.updating, automaticUpdates()], diagnostics: [state.info, state.resources, state.checks], advanced: [v?.offroad, v?.brand, state.steering, state.draft, state.bandDraft, state.bandRow] }[section];
     if (!changed("pane", [section, state.busy, document.documentElement.lang, window.LANG, inputs]) && !force) return;
     // Polling must not take the focus, search text or scroll position away.
     const focus = body.contains(document.activeElement) ? [...body.querySelectorAll("button,a,input,select,summary")].indexOf(document.activeElement) : -1;

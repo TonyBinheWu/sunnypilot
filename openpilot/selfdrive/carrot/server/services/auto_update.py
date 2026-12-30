@@ -6,23 +6,24 @@ import re
 import subprocess
 import time
 
-from openpilot.common.async_process import prepare_repo, run_locked_thread, run_process
-from openpilot.common.repo_update import RepoBusyError, repo_lock
-from .git_config import prepare_git_pull
+from openpilot.common.async_process import prepare_repo, run_process, wait_repo_lock
+from openpilot.common.repo_update import RepoBusyError
+from openpilot.common.restart_guard import SERVICES, ignition_off, mark_update_restart, restart_reason
 from .git_state import read_auto_update_state, write_auto_update_event, write_git_pull_time
 from .git_status import REPO_DIR, clear_git_status_cache, get_git_status
 from .web_settings import read_web_settings
 
 # Device-side auto update. Runs inside carrot_server (always_run), so it works
-# whenever the device is on — no browser/web tab needed. Mirrors the manual
-# "git pull" tool (hard reset + pull). An optional reboot is armed only when
-# the pull actually changes HEAD, then waits for the configured condition.
+# whenever the device is on, with no browser open. New commits are downloaded
+# while the car is in use. They are written to the checkout, followed by a restart,
+# only after the car has been switched off, so a drive never mixes two versions.
 AUTO_UPDATE_POLL_INTERVAL = 60.0
 AUTO_UPDATE_COOLDOWN = 300.0       # min seconds between pulls
 AUTO_UPDATE_INITIAL_DELAY = 0.0
 AUTO_UPDATE_READY_DELAY = 10.0
-AUTO_REBOOT_POLL_INTERVAL = 0.1
-AUTO_REBOOT_DISENGAGED_DELAY = 1.0
+APPLY_DELAY = 5.0                  # the car has to stay off (or in P) this long
+APPLY_RETRY = 10.0
+APPLY_LOCK_WAIT = 30.0
 RESET_TIMEOUT = 120.0
 PULL_TIMEOUT = 180.0
 GIT_INFO_TIMEOUT = 10.0    # cheap rev-parse/log/diff lookups
@@ -32,8 +33,8 @@ AUTO_UPDATE_ERROR_DETAIL_LIMIT = 2000
 
 AUTO_REBOOT_OFF = "off"
 AUTO_REBOOT_PARK = "park"
-AUTO_REBOOT_DISENGAGED = "disengaged"
-AUTO_REBOOT_MODES = {AUTO_REBOOT_OFF, AUTO_REBOOT_PARK, AUTO_REBOOT_DISENGAGED}
+AUTO_REBOOT_OFFROAD = "offroad"
+AUTO_REBOOT_MODES = {AUTO_REBOOT_OFF, AUTO_REBOOT_PARK, AUTO_REBOOT_OFFROAD}
 
 _last_pull_at = float("-inf")
 
@@ -79,51 +80,37 @@ def _message_valid(sm, service: str) -> bool:
     return False
 
 
-def _is_park(gear_shifter) -> bool:
-  try:
-    return str(gear_shifter).strip().lower().rsplit(".", 1)[-1] == "park"
-  except Exception:
-    return False
+class VehicleWatch:
+  """The car has been off, or on request standing in P, without a break for APPLY_DELAY."""
+
+  def __init__(self):
+    self.sm = None
+    self.condition = ManagerReady(APPLY_DELAY)
+
+  def ready(self, mode: str) -> bool:
+    try:
+      if self.sm is None:
+        from openpilot.cereal import messaging
+        self.sm = messaging.SubMaster(list(SERVICES))
+      self.sm.update(0)
+      now = time.monotonic()
+      valid = ignition_off(self.sm, now) or (mode == AUTO_REBOOT_PARK and _message_valid(self.sm, "deviceState") and not restart_reason(self.sm, now))
+    except Exception:
+      self.sm = None
+      valid = False
+    return self.condition.update(time.monotonic(), valid)
 
 
-class AutoRebootCondition:
-  """Tracks continuous vehicle state for one pending post-update reboot."""
+def _running_head() -> str:
+  from openpilot.common.params import Params
 
-  def __init__(self, mode: str, ready_delay: float = AUTO_REBOOT_DISENGAGED_DELAY) -> None:
-    self.mode = mode if mode in AUTO_REBOOT_MODES else AUTO_REBOOT_OFF
-    self.ready_delay = max(0.0, float(ready_delay))
-    self.ready_since: float | None = None
-
-  def update(
-    self,
-    *,
-    now: float,
-    selfdrive_valid: bool,
-    engaged: bool,
-    car_state_valid: bool = False,
-    gear_shifter=None,
-    device_state_valid: bool = False,
-    device_started: bool = True,
-  ) -> bool:
-    if self.mode == AUTO_REBOOT_PARK:
-      return selfdrive_valid and not engaged and car_state_valid and _is_park(gear_shifter)
-
-    if self.mode != AUTO_REBOOT_DISENGAGED:
-      return False
-
-    disengaged = selfdrive_valid and not engaged
-    offroad = device_state_valid and not device_started
-    if not (disengaged or offroad):
-      self.ready_since = None
-      return False
-    if self.ready_since is None:
-      self.ready_since = now
-    return now - self.ready_since >= self.ready_delay
+  return str(Params().get("GitCommit") or "").strip()
 
 
 def _request_reboot() -> None:
   from openpilot.common.params import Params
 
+  mark_update_restart()
   Params().put_bool("DoReboot", True)
 
 
@@ -147,6 +134,13 @@ def _record_error(error_code: str, detail: str, *, blocked: bool = False, **fiel
   write_auto_update_event(status, error_code=error_code, error=error, **fields)
   _set_auto_update_alert(True, error)
   print(f"[auto_update] {status} code={error_code}: {error}", flush=True)
+
+
+def record_manual_update(old_head: str, new_head: str) -> None:
+  """A git pull by hand is applied after the drive in the same way as an automatic one."""
+  if new_head and new_head != old_head:
+    write_auto_update_event("updated", old_head=old_head, new_head=new_head, target_head=new_head, error_code="", error="")
+    _set_auto_update_alert(False)
 
 
 def clear_recovered_git_ref_error() -> None:
@@ -215,122 +209,74 @@ class ManagerMonitor:
       await asyncio.sleep(1.0)
 
 
-async def _attempt_update(monitor) -> tuple[bool, bool, str]:
-  """Do not hold the checkout lock while waiting for manager initialization."""
-  global _last_pull_at
+async def _download_update(monitor, download: dict | None) -> dict | None:
+  """The update waiting to be applied. Checking for updates already fetches its commits, which is safe while driving."""
   if not monitor.ready():
-    return False, False, ""
+    return download
   status = await get_git_status()
+  if status.get("state") != "ok":
+    return download  # offline or busy: what was downloaded earlier stays usable
   behind, target_head = _verified_update_target(status)
-  if not behind or time.monotonic() - _last_pull_at < AUTO_UPDATE_COOLDOWN:
-    return False, False, ""
+  if not behind:
+    return None
+  if not download or download["target"] != target_head:
+    print(f"[auto_update] downloaded {target_head[:12]}, applied after the drive", flush=True)
+  return {"branch": status.get("branch"), "head": status.get("head"), "target": target_head}
+
+
+async def _apply_update(vehicle, download: dict | None) -> bool:
+  """With the car off: write the downloaded version and restart. Needs no network. True when a restart was requested."""
+  global _last_pull_at
   try:
-    with repo_lock():
-      if not monitor.ready():
-        return False, False, ""
+    async with wait_repo_lock(APPLY_LOCK_WAIT):
       await prepare_repo(REPO_DIR)
-      # Fetch/lock acquisition may have taken time or a manual checkout may have
-      # changed branches. Verify the observed checkout before modifying it.
-      rc, branch = await _git(["branch", "--show-current"], GIT_INFO_TIMEOUT)
-      if rc or branch != status.get("branch") or not monitor.ready():
-        return False, False, ""
       rc, head = await _git(["rev-parse", "HEAD"], GIT_INFO_TIMEOUT)
-      if rc or head != status.get("head") or not monitor.ready():
-        return False, False, ""
-      rc, output, target_head = await run_locked_thread(prepare_git_pull, REPO_DIR)
-      if rc:
-        _record_error("pull_failed", output)
-        return False, False, ""
-      if not monitor.ready():
-        return False, False, ""
-      _last_pull_at = time.monotonic()
-      return await _run_git_pull(target_head)
+      if rc or not vehicle.ready(_auto_reboot_mode()):
+        return False
+      if download and download["head"] == head and time.monotonic() - _last_pull_at >= AUTO_UPDATE_COOLDOWN:
+        # A manual checkout may have changed the branch since the download.
+        rc, branch = await _git(["branch", "--show-current"], GIT_INFO_TIMEOUT)
+        if rc or branch != download["branch"]:
+          return False
+        _last_pull_at = time.monotonic()
+        _, updated, new_head = await _run_git_pull(download["target"])
+        if not updated:
+          return False
+        head = new_head
+      mode = _auto_reboot_mode()
+      state = read_auto_update_state()
+      # Only what an update brought is applied this way, not a commit or checkout made by hand.
+      if mode == AUTO_REBOOT_OFF or state.get("status") != "updated" or state.get("new_head") != head or _running_head() == head:
+        return False
+      # The driver may be back already. The restart then waits for the next stop.
+      if not vehicle.ready(mode):
+        return False
+      return _restart_into(head, mode)
   except RepoBusyError as exc:
     # Contention is a retry condition, not an update failure/offroad alert.
     if read_auto_update_state().get("status") == "pulling":
       write_auto_update_event("waiting", error_code="git_busy", error=str(exc))
     print(f"[auto_update] waiting: {exc}", flush=True)
-    return False, False, ""
+    return False
   finally:
     clear_git_status_cache()
 
 
-async def _wait_for_auto_reboot(initial_mode: str, updated_head: str) -> None:
-  # Create a dedicated SubMaster only while an actual update is pending, so
-  # ordinary auto-update polling adds no continuous msgq workload.
-  from openpilot.cereal import messaging
-
-  sm = messaging.SubMaster(["carState", "selfdriveState", "deviceState"])
-  mode = initial_mode
-  condition = AutoRebootCondition(mode)
-  pending = write_auto_update_event(
-    "reboot_pending",
-    new_head=updated_head,
-    target_head=updated_head,
-    error_code="",
-    error="",
-    reboot_mode=mode,
-  )
-  if not pending:
-    _record_error("state_write_failed", "Unable to save automatic-update reboot state")
-    return
-  print(f"[auto_update] reboot armed mode={mode}", flush=True)
-
-  while True:
-    selected_mode = _auto_reboot_mode()
-    if selected_mode == AUTO_REBOOT_OFF:
-      write_auto_update_event("updated", new_head=updated_head, target_head=updated_head, reboot_mode=AUTO_REBOOT_OFF)
-      print("[auto_update] reboot cancelled", flush=True)
-      return
-    if selected_mode != mode:
-      mode = selected_mode
-      condition = AutoRebootCondition(mode)
-      print(f"[auto_update] reboot mode changed mode={mode}", flush=True)
-
-    sm.update(0)
-    selfdrive_valid = _message_valid(sm, "selfdriveState")
-    car_state_valid = _message_valid(sm, "carState")
-    device_state_valid = _message_valid(sm, "deviceState")
-    engaged = bool(sm["selfdriveState"].enabled) if selfdrive_valid else False
-    gear_shifter = sm["carState"].gearShifter if car_state_valid else None
-    device_started = bool(sm["deviceState"].started) if device_state_valid else True
-    if condition.update(
-      now=time.monotonic(),
-      selfdrive_valid=selfdrive_valid,
-      engaged=engaged,
-      car_state_valid=car_state_valid,
-      gear_shifter=gear_shifter,
-      device_state_valid=device_state_valid,
-      device_started=device_started,
-    ):
-      state = read_auto_update_state()
-      if state.get("reboot_requested_head") == updated_head:
-        _record_error(
-          "duplicate_reboot_blocked",
-          f"Automatic reboot for {updated_head[:12]} was already requested",
-          blocked=True,
-          new_head=updated_head,
-          target_head=updated_head,
-          reboot_requested_head=updated_head,
-          reboot_mode=mode,
-        )
-        return
-      requested = write_auto_update_event(
-        "reboot_requested",
-        new_head=updated_head,
-        target_head=updated_head,
-        error_code="",
-        error="",
-        reboot_requested_head=updated_head,
-        reboot_mode=mode,
-      )
-      if not requested:
-        _record_error("state_write_failed", "Unable to save automatic-update reboot request")
-        return
-      print(f"[auto_update] reboot condition met mode={mode}", flush=True)
-      _request_reboot()
-      return
-    await asyncio.sleep(AUTO_REBOOT_POLL_INTERVAL)
+def _restart_into(head: str, mode: str) -> bool:
+  if read_auto_update_state().get("reboot_requested_head") == head:
+    _record_error(
+      "duplicate_reboot_blocked",
+      f"Automatic reboot for {head[:12]} was already requested",
+      blocked=True, new_head=head, target_head=head, reboot_requested_head=head, reboot_mode=mode,
+    )
+    return False
+  if not write_auto_update_event("reboot_requested", new_head=head, target_head=head, error_code="", error="",
+                                 reboot_requested_head=head, reboot_mode=mode):
+    _record_error("state_write_failed", "Unable to save automatic-update reboot request")
+    return False
+  print(f"[auto_update] restarting into {head[:12]} mode={mode}", flush=True)
+  _request_reboot()
+  return True
 
 
 async def _diff_stats(old_head: str, new_head: str) -> tuple[int, int, int]:
@@ -537,39 +483,45 @@ async def auto_update_loop(
   interval: float = AUTO_UPDATE_POLL_INTERVAL,
   initial_delay: float = AUTO_UPDATE_INITIAL_DELAY,
 ) -> None:
-  monitor = ManagerMonitor()
+  monitor, pending = ManagerMonitor(), {"download": None}
   async with asyncio.TaskGroup() as group:
     group.create_task(monitor.observe())
-    await _auto_update_loop(monitor, interval, initial_delay)
+    group.create_task(_apply_loop(VehicleWatch(), pending))
+    await _download_loop(monitor, pending, interval, initial_delay)
 
 
-async def _auto_update_loop(monitor, interval: float, initial_delay: float) -> None:
+async def _download_loop(monitor, pending: dict, interval: float, initial_delay: float) -> None:
   next_check = 0.0
   if initial_delay > 0:
     await asyncio.sleep(initial_delay)
 
   while True:
     try:
-      if _auto_update_enabled() and monitor.ready() and time.monotonic() >= next_check:
-        ok, updated, new_head = await _attempt_update(monitor)
+      if not _auto_update_enabled():
+        pending["download"] = None
+      elif monitor.ready() and time.monotonic() >= next_check:
+        pending["download"] = await _download_update(monitor, pending["download"])
         next_check = time.monotonic() + interval
-        mode = _auto_reboot_mode()
-        if updated and mode != AUTO_REBOOT_OFF:
-          try:
-            await _wait_for_auto_reboot(mode, new_head)
-          except asyncio.CancelledError:
-            raise
-          except Exception as exc:
-            _record_error(
-              "reboot_monitor_failed",
-              str(exc),
-              new_head=new_head,
-              target_head=new_head,
-              reboot_mode=mode,
-            )
-            print(f"[auto_update] reboot monitor error: {exc}", flush=True)
     except asyncio.CancelledError:
       raise
     except Exception as exc:
-      print(f"[auto_update] loop error: {exc}")
+      print(f"[auto_update] loop error: {exc}", flush=True)
+    await asyncio.sleep(1.0)
+
+
+async def _apply_loop(vehicle, pending: dict) -> None:
+  # Separate from the download: a check that hangs on a lost network must not delay the work after the drive.
+  next_try = 0.0
+  while True:
+    try:
+      if vehicle.ready(_auto_reboot_mode()) and time.monotonic() >= next_try:
+        if pending["download"] or read_auto_update_state().get("status") == "updated":
+          if await _apply_update(vehicle, pending["download"]):
+            return
+        next_try = time.monotonic() + APPLY_RETRY
+    except asyncio.CancelledError:
+      raise
+    except Exception as exc:
+      _record_error("apply_failed", str(exc))
+      next_try = time.monotonic() + AUTO_UPDATE_COOLDOWN
     await asyncio.sleep(1.0)

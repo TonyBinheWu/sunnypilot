@@ -17,7 +17,7 @@ WEB_PRIMARY_PAGES = {"last", "carrot", "setting", "tools", "logs", "terminal"}
 WEB_LANGUAGES = {"", "en", "ko", "zh", "zh-tw"}
 WEB_REPLAY_INSIGHTS_TABS = {"events", "graphs", "sensors", "advanced"}
 WEB_DRIVE_LAYOUT_MODES = {"split", "area_1", "area_2"}
-WEB_AUTO_UPDATE_REBOOT_MODES = {"off", "park", "disengaged"}
+WEB_AUTO_UPDATE_REBOOT_MODES = {"off", "park", "offroad"}
 
 # Existing settings files created before the drive-layout keys were persisted
 # should retain the former split layout. Fresh installs use WEB_SETTINGS_SPEC
@@ -442,8 +442,9 @@ def _vehicle_color(value: Any) -> str:
 
 # Declarative schema. Order here is the canonical key order.
 WEB_SETTINGS_SPEC: List[_Field] = [
-  _Field("auto_update_git_pull", "bool", False),
-  _Field("auto_update_reboot", "enum", "off", choices=WEB_AUTO_UPDATE_REBOOT_MODES),
+  _Field("auto_update_git_pull", "bool", True),
+  # The former "disengaged" could restart a moving car. It falls back to the default.
+  _Field("auto_update_reboot", "enum", "offroad", choices=WEB_AUTO_UPDATE_REBOOT_MODES),
   _Field("start_page", "enum", "last", choices=WEB_PRIMARY_PAGES),
   _Field("mini_hud_enabled", "bool", False),
   # Drive-page web sound state, persisted on the device so it survives browser

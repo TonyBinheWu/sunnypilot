@@ -346,6 +346,9 @@ msgid "Disengage to Power Off"
 msgstr "Disengage to Power Off"
 
 #: openpilot/selfdrive/ui/layouts/settings/device.py
+msgid "Stop and shift to P to reboot"
+msgstr "Stop and shift to P to reboot"
+
 msgid "Disengage to Reboot"
 msgstr "Disengage to Reboot"
 

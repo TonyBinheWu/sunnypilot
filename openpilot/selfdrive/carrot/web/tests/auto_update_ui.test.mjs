@@ -14,14 +14,14 @@ const toolsRuntimeSource = await readFile(
   "utf8",
 );
 
-test("auto update reboot exposes off, Park, and one-second disengage or offroad choices", () => {
+test("auto update reboot offers only choices with the car stopped in P or off", () => {
   const generalItems = WEB_SETTINGS_GROUPS.find((group) => group.id === "general")?.items || [];
   const reboot = generalItems.find((item) => item.id === "auto_update_reboot");
 
   assert.ok(reboot);
-  assert.deepEqual(reboot.options.map((option) => option.value), ["off", "park", "disengaged"]);
+  assert.deepEqual(reboot.options.map((option) => option.value), ["off", "park", "offroad"]);
   assert.equal(reboot.options[1].labelKey, "web_auto_update_reboot_park");
-  assert.equal(reboot.options[2].labelKey, "web_auto_update_reboot_disengaged_or_offroad");
+  assert.equal(reboot.options[2].labelKey, "web_auto_update_reboot_offroad");
 });
 
 test("persistent automatic update failures surface once in Web and override stale update counts", () => {

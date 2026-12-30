@@ -4,6 +4,7 @@ import math
 from openpilot.cereal import messaging, log
 from openpilot.common.basedir import BASEDIR
 from openpilot.common.params import Params
+from openpilot.common.restart_guard import restart_reason
 from openpilot.sunnypilot.formosalink.ui import formosalink_button
 from openpilot.selfdrive.ui.widgets.forced_offroad import offroad_item
 from openpilot.selfdrive.ui.widgets.vehicle_settings import vehicle_settings_item
@@ -192,9 +193,12 @@ class DeviceLayout(Widget):
     if ui_state.engaged:
       gui_app.push_widget(alert_dialog(tr("Disengage to Reboot")))
       return
+    if restart_reason(ui_state.sm):
+      gui_app.push_widget(alert_dialog(tr("Stop and shift to P to reboot")))
+      return
 
     def perform_reboot(result: DialogResult):
-      if not ui_state.engaged and result == DialogResult.CONFIRM:
+      if not ui_state.engaged and result == DialogResult.CONFIRM and not restart_reason(ui_state.sm):
         self._params.put_bool_nonblocking("DoReboot", True)
 
     dialog = ConfirmDialog(tr("Are you sure you want to reboot?"), tr("Reboot"), callback=perform_reboot)

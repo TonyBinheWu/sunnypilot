@@ -1,9 +1,11 @@
 """Async subprocesses whose process group cannot outlive timeout/cancellation."""
 import asyncio
+from contextlib import asynccontextmanager
 import os
 import signal
+import time
 
-from openpilot.common.repo_update import child_lock_kwargs, recover_stale_index_lock
+from openpilot.common.repo_update import RepoBusyError, child_lock_kwargs, recover_stale_index_lock, repo_lock
 
 
 async def run_locked_thread(function, *args, **kwargs):
@@ -15,6 +17,25 @@ async def run_locked_thread(function, *args, **kwargs):
   except asyncio.CancelledError:
     await asyncio.shield(task)
     raise
+
+
+@asynccontextmanager
+async def wait_repo_lock(seconds: float):
+  """repo_lock, but wait for a short operation such as the regular update check to finish."""
+  end = time.monotonic() + seconds
+  while True:
+    lock = repo_lock()
+    try:
+      lock.__enter__()
+      break
+    except RepoBusyError:
+      if time.monotonic() >= end:
+        raise
+    await asyncio.sleep(0.25)
+  try:
+    yield
+  finally:
+    lock.__exit__(None, None, None)
 
 
 async def prepare_repo(repo_dir: str) -> bool:
