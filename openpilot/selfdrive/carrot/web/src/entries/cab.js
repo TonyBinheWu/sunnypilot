@@ -228,10 +228,16 @@ function followMusic(at){
   if(panel==='music'&&at-musicDrawn>500){musicDrawn=at;nowPlaying.draw();}
 }
 // Our own car as it was chosen on the vehicle page: model, color, finish and graphics
-let carChoice={model:'auto',color:'white'},carNext=0;
+let carChoice={model:'auto',color:'white'},carNext=0,deviceType='mici';
 async function readCar(){
   if(now()<carNext)return;carNext=now()+20000;
+  try{deviceType=(await json('/api/params_bulk?names=DeviceType')).values?.DeviceType||deviceType;}catch{}
   try{const s=(await json('/api/web_settings')).settings||{};carChoice={model:s.vision_vehicle_model||'auto',color:s.vision_vehicle_color||'white'};}catch{}
+}
+/** The paint of the lines beside us as the car reports it, while it belongs to this picture of the model. */
+function laneCodes(car,model,at){
+  const seen=Number(car?.laneLineInfoMonoTime),eof=Number(model?.timestampEof);
+  return car?.canValid&&!car.canTimeout&&seen>0&&eof>0&&Math.abs(eof-seen)<25e7&&at-state.stamp('carState')<500?[null,car.leftLaneLine,car.rightLaneLine,null]:[];
 }
 function ownSkin(){
   const stored=key=>{try{return localStorage.getItem(key);}catch{return null;}};
@@ -649,7 +655,7 @@ function frame(at){
     const points=rear(tracks,at),skin=ownSkin();
     const w=Math.round(box.width*ratio),h=Math.round(box.height*ratio);
     const view={bottomFraction:layout.mode==='tall'?.24:.17,roadOverview:true,...sceneTurn(car,at,tunnel),distance:10.5,...(points.length?{rearPoints:points}:{})};
-    preview.tunnel=tunnel;preview.stripes=stripes;preview.slot=slot;preview.zones=zones;
+    preview.tunnel=tunnel;preview.stripes=stripes;preview.laneCodes=laneCodes(car,model,at);preview.compactLanes=deviceType!=='tizi';preview.slot=slot;preview.zones=zones;
     // The first pictures take longer, the way of the view starts after them
     swing=sceneFrames<SCENE_READY?null:swingView(car,at);
     if(swing){

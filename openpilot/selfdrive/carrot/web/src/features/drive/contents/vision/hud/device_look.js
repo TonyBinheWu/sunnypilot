@@ -51,6 +51,71 @@ export function deviceStrips(model,path,{night=false,steering=false,beam=true,so
   return {ground,light};
 }
 
+// ---- the lines on the road, as reality_scene.py draws them
+export const LANE={width:.12,edge:.09,double:.30,dash:5.2,gap:4.2,weak:25,far:110}; // m: widths, distance of a double line, dashes, how far a line that is being crossed is shown
+const NEUTRAL=['#868d94','#f5f2d8'],WHITE=['#868d94','#f4f5f2'],YELLOW='#ffcd42',BLUE='#5ab6ff';
+const ANCHORS=[6,14,25];
+const precise=(model,i)=>{const s=model?.laneLineStds?.[i];return s>0&&s<=.4;};
+const changing=model=>['laneChangeStarting','laneChangeFinishing'].includes(model?.meta?.laneChangeState);
+
+/** Follows a stripe that we cross with the geometry of the current picture (LaneChangeMarkings). Returns the lines that are too weak alone. */
+export function createLaneMarkings(){
+  let eof=0,tracks=[],continued=new Set();
+  return model=>{
+    const stamp=Number(model?.timestampEof)||0;if(stamp&&stamp===eof)return continued;
+    const previous=changing(model)&&stamp-eof>0&&stamp-eof<=250e6?tracks:[],now=[],weak=new Set(),candidates=[];
+    if(stamp)(model.laneLines||[]).slice(0,4).forEach((line,i)=>{
+      const p=model.laneLineProbs?.[i],n=line?.x?.length||0;
+      if(!(p>=0&&p<=1)||p<=.5&&!(previous.length&&precise(model,i)))return;
+      if(n<2||line.y?.length!==n||line.x.some((x,k)=>!finite(x)||!finite(line.y[k])||k&&x<=line.x[k-1])||line.x[0]>ANCHORS[0]||line.x[n-1]<ANCHORS[2])return;
+      const row=line.x.map((x,k)=>[x,line.y[k]]),anchor=ANCHORS.map(x=>at(row,x));
+      if(p>.5)now.push([anchor,stamp]);else candidates.push([i,anchor]);
+    });
+    const apart=(a,b)=>Math.max(...a.map((v,k)=>Math.abs(v-b[k])));
+    const free=new Set(previous.map((_,k)=>k).filter(k=>stamp-previous[k][1]<=4e9&&!now.some(([anchor])=>apart(anchor,previous[k][0])<=.8)));
+    const matches=candidates.flatMap(([i,anchor])=>[...free].map(k=>[apart(anchor,previous[k][0]),i,k,anchor])).sort((a,b)=>a[0]-b[0]);
+    for(const [error,i,k,anchor] of matches)if(error+model.laneLineStds[i]<=.8&&free.has(k)&&!weak.has(i)){now.push([anchor,previous[k][1]]);free.delete(k);weak.add(i);}
+    eof=stamp;tracks=now;continued=weak;return continued;
+  };
+}
+/** codes: the paint the car reports for the four lines. compact: a C4, only it draws these types and dims what it knows nothing about. */
+export function deviceLanes(model,{night=false,codes=[],compact=true,continued=new Set()}={}){
+  const i=night?NIGHT:DAY,out=[],H=.03;
+  const add=(row,color,alpha,width,offset=0)=>{if(row.length>1)out.push({color,rows:row.map(([x,y])=>[x,y+offset-width/2,H,y+offset+width/2,H,alpha,alpha])});};
+  const points=(line,far)=>{
+    const row=[];
+    for(let k=0;k<Math.min(line?.x?.length||0,line?.y?.length||0,256);k++){
+      const x=line.x[k],y=line.y[k];if(!finite(x)||!finite(y)||x>far||Math.abs(y)>30||row.length&&x<=row.at(-1)[0])break;
+      if(x>=0)row.push([x,y]);
+    }
+    return row;
+  };
+  // The view of the cockpit reaches further back than the one of the device: the line goes on behind the car as it is beside it
+  const back=row=>{if(row[0]?.[0]<5)row.unshift([BACK,row[0][1]]);return row;};
+  const edges=(model?.roadEdges||[]).slice(0,2),sure=edges.map((_,k)=>model.roadEdgeStds?.[k]>=0&&model.roadEdgeStds[k]<.5);
+  edges.forEach((edge,k)=>{
+    if(sure[k])add(back(points(edge,LANE.far)),NEUTRAL[i],85/255,LANE.edge);
+  });
+  (model?.laneLines||[]).slice(0,4).forEach((line,k)=>{
+    const prob=model.laneLineProbs?.[k]??0,weak=continued.has(k);if(!(prob>.5)&&!weak)return;
+    const row=points(line,weak?LANE.weak:LANE.far),alpha=weak?100/255:Math.min(prob,1);if(!row.length)return;
+    let code=codes[k];
+    // The model may still call the crossed stripe the left one after it is on our right. The type belongs to the side it is on.
+    if(weak&&(k===1&&row[0][1]>=0||k===2&&row[0][1]<=0))code=null;
+    if(!weak)back(row);
+    const family=Math.floor(code/10),type=code%10;
+    if(!compact||!Number.isInteger(code)||family<1||family>3||![0,1,4,5].includes(type)){add(row,NEUTRAL[i],compact?Math.min(alpha,125/255):alpha,LANE.width);return;}
+    const color=family===2?YELLOW:family===3?BLUE:WHITE[i];
+    if(type>=4)add(row,color,alpha/2,LANE.width,k===1?-LANE.double:LANE.double); // only the inner pattern of a double line is known
+    if(type===1||type===4){add(row,color,alpha,LANE.width);return;}
+    const cycle=LANE.dash+LANE.gap,start=row[0][0],end=row.at(-1)[0];
+    for(let c=Math.floor(start/cycle)*cycle;c<end;c+=cycle){
+      const a=Math.max(c,start),b=Math.min(c+LANE.dash,end);if(b>a)add([[a,at(row,a)],...row.filter(([x])=>x>a&&x<b),[b,at(row,b)]],color,alpha,LANE.width);
+    }
+  });
+  return out;
+}
+
 function strips(T,order){
   const g=new T.BufferGeometry();
   g.setAttribute('position',new T.BufferAttribute(new Float32Array(MOST*18),3).setUsage(T.DynamicDrawUsage));
@@ -75,8 +140,8 @@ function strips(T,order){
 }
 
 export function createDeviceLook(T){
-  const group=new T.Group(),ground=strips(T,1),light=strips(T,6),skies=new Map(),trust=[0,0];
-  group.add(ground.mesh,light.mesh);
+  const group=new T.Group(),ground=strips(T,1),lanes=strips(T,5),light=strips(T,6),markings=createLaneMarkings(),skies=new Map(),trust=[0,0];
+  group.add(ground.mesh,lanes.mesh,light.mesh);
   function sky(night){
     if(skies.has(night))return skies.get(night);
     const [top,bottom]=SKY[night?NIGHT:DAY].map(rgb),rows=64,data=new Uint8Array(rows*4);
@@ -89,5 +154,6 @@ export function createDeviceLook(T){
     for(const k of [0,1]){const goal=model?.roadEdgeStds?.length===2?edgeTrust(model.roadEdgeStds[k]):0;trust[k]+=(goal-trust[k])*(goal>trust[k]?.25:.12);}
     const drawn=deviceStrips(model,path,{...options,trust});
     ground.fill(drawn.ground);light.fill(drawn.light);
-  },dispose(){for(const s of [ground,light]){s.mesh.geometry.dispose();s.mesh.material.dispose();}for(const t of skies.values())t.dispose();skies.clear();group.clear();}};
+    lanes.fill(options.lanes===false?[]:deviceLanes(model,{...options,continued:markings(model)}));
+  },dispose(){for(const s of [ground,lanes,light]){s.mesh.geometry.dispose();s.mesh.material.dispose();}for(const t of skies.values())t.dispose();skies.clear();group.clear();}};
 }

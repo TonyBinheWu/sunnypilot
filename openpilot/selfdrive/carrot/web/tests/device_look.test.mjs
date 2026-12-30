@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import test from 'node:test';
-import {deviceColors,deviceStrips,edgeTrust,measured} from '../src/features/drive/contents/vision/hud/device_look.js';
+import {LANE,createLaneMarkings,deviceColors,deviceLanes,deviceStrips,edgeTrust,measured} from '../src/features/drive/contents/vision/hud/device_look.js';
 
 const line=(y,n=20)=>({x:Array.from({length:n},(_,i)=>i*5),y:Array(n).fill(y)});
 const model={roadEdges:[line(-5),line(5)],roadEdgeStds:[.2,.2]};
@@ -46,4 +46,34 @@ test('the driving view of the cockpit has neither the map beside it nor its stre
   assert.match(cab,/function showMap\(\)\{[^\n]*:panel==='scene'&&sceneFrames>=SCENE_READY;\}/);
   assert.match(cab,/spaces:intentFeed\.spaces\(\)/);
   assert.match(readFileSync(new URL('../src/features/drive/contents/vision/hud/scene_3d.js',import.meta.url),'utf8'),/look!=='device'\?createOsmWorld/);
+});
+
+const X=[0,10,20,40,80,110],lane=y=>({x:X,y:X.map(()=>y)}),lanes=(more={})=>({laneLines:[lane(-5.1),lane(-1.7),lane(1.7),lane(5.1)],laneLineProbs:[.9,.95,.95,.4],roadEdges:[lane(-6),lane(6)],roadEdgeStds:[.1,.9],timestampEof:1e9,...more});
+const mid=s=>(s.rows[0][1]+s.rows[0][3])/2,wide=s=>s.rows[0][3]-s.rows[0][1],front=list=>list.filter(s=>s.rows.at(-1)[0]>0);
+
+test('the lines on the road are those of the device',()=>{
+  const source=readFileSync(new URL('../../../ui/onroad/reality_scene.py',import.meta.url),'utf8'),marks=readFileSync(new URL('../../../ui/road_markings.py',import.meta.url),'utf8');
+  assert.equal(LANE.dash,Number(/LANE_DASH_LENGTH_M = ([\d.]+)/.exec(marks)[1]));assert.equal(LANE.gap,Number(/LANE_DASH_GAP_M = ([\d.]+)/.exec(marks)[1]));
+  assert.match(source,/samples, \.12, alpha \/\/ 2, color, -\.30 if i == 1 else \.30/);assert.match(source,/max_distance = 25\. if weak else 110\./);assert.match(source,/min\(alpha, 125\) if close_view else alpha/);
+  // yellow dashes on the left, a white double line on the right
+  const out=front(deviceLanes(lanes(),{codes:[null,20,14,null]}));
+  const yellow=out.filter(s=>s.color==='#ffcd42'),right=out.filter(s=>mid(s)>1&&mid(s)<3);
+  assert.equal(yellow.length,12);assert.equal(yellow[0].rows[0][0],0);assert.ok(yellow.every(s=>s.rows.at(-1)[0]-s.rows[0][0]<=5.2+1e-9&&Math.abs(mid(s)+1.7)<1e-9));assert.ok(Math.abs(yellow[1].rows[0][0]-9.4)<1e-9);
+  assert.deepEqual(right.map(s=>[Math.round(mid(s)*100)/100,Math.round(s.rows[0][5]*1000)/1000]),[[2,.475],[1.7,.95]]);
+  assert.ok(right.every(s=>Math.abs(wide(s)-.12)<1e-9));
+  // below one half nothing is drawn, an unsure edge neither
+  assert.ok(!out.some(s=>Math.abs(mid(s)-5.1)<.1||Math.abs(mid(s)-6)<.1));assert.equal(out.filter(s=>Math.abs(mid(s)+6)<.01).length,1);
+  // unknown paint is dim on a C4, a C3X shows how sure the model is and no types
+  const plain=front(deviceLanes(lanes(),{codes:[]})).find(s=>Math.abs(mid(s)-1.7)<.01);assert.ok(Math.abs(plain.rows[0][5]-125/255)<1e-9);
+  const c3x=front(deviceLanes(lanes(),{codes:[null,20,14,null],compact:false}));assert.ok(c3x.every(s=>s.color==='#868d94'));assert.ok(c3x.some(s=>s.rows[0][5]===.95));
+  assert.equal(deviceLanes(null).length,0);
+});
+
+test('a stripe that we cross stays while the model is unsure of it',()=>{
+  const follow=createLaneMarkings(),meta={laneChangeState:'laneChangeStarting'},stds=[.1,.1,.1,.1];
+  assert.equal(follow(lanes({laneLineStds:stds,meta})).size,0);
+  const weak=lanes({laneLineStds:stds,meta,timestampEof:1.05e9,laneLineProbs:[.9,.3,.95,.4]});
+  const continued=follow(weak);assert.deepEqual([...continued],[1]);
+  const shown=front(deviceLanes(weak,{continued})).find(s=>Math.abs(mid(s)+1.7)<.01);assert.ok(shown.rows.at(-1)[0]<=25);assert.ok(Math.abs(shown.rows[0][5]-100/255)<1e-9);
+  assert.equal(createLaneMarkings()(weak).size,0);
 });
