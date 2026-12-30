@@ -1,6 +1,14 @@
-# Formosa 座艙 0.9.1 操作手冊
+# Formosa 座艙 0.9.2 操作手冊
 
-**[下載 Formosa 座艙 0.9.1 APK](https://github.com/TonyBinheWu/sunnypilot/releases/download/carrot-cockpit-tw-v0.9.1/CarrotCockpit-TW-0.9.1.apk)** · [SHA-256](https://github.com/TonyBinheWu/sunnypilot/releases/download/carrot-cockpit-tw-v0.9.1/SHA256SUMS.txt) · [GitHub 發行頁](https://github.com/TonyBinheWu/sunnypilot/releases/tag/carrot-cockpit-tw-v0.9.1)
+**[下載 Formosa 座艙 0.9.2 APK](https://github.com/TonyBinheWu/sunnypilot/releases/download/carrot-cockpit-tw-v0.9.2/CarrotCockpit-TW-0.9.2.apk)** · [SHA-256](https://github.com/TonyBinheWu/sunnypilot/releases/download/carrot-cockpit-tw-v0.9.2/SHA256SUMS.txt) · [GitHub 發行頁](https://github.com/TonyBinheWu/sunnypilot/releases/tag/carrot-cockpit-tw-v0.9.2)
+
+**0.9.2 更新**
+
+- **導航語音**　座艙 APP 會用中文唸出轉彎，在「設定 → 座艙畫面」打開語音即可。Android Auto 也能播報。
+- **用說的搜尋地點**　在搜尋頁按「用說的搜尋地點」，可以說「回家」、「附近的充電站」或店名。由 Android 的語音畫面收音，座艙本身沒有麥克風權限。Android Auto 上沒有這個按鈕。
+- **音樂 APP 的播放資訊**　音樂頁顯示其他音樂 APP 正在播的歌名、歌手、封面與進度，可切歌與暫停。第一次要按「前往允許」，打開 Android 的「通知存取權」；座艙不會讀取通知內容。開關不能按時，先到 APP 資訊右上角選「允許受限制的設定」。
+- **實況小工具**　實況畫面可自選車機溫度、顯卡溫度、連線狀況、道路名稱與播放中的音樂，停車時可拖曳排列。
+- 以上功能需要車機更新到 2026-12-30 之後的 carrot-wip 並重新啟動。導航語音、語音搜尋與音樂資訊尚未在所有手機與車機上驗證。
 
 **0.9.1 更新**　原車切到環景或倒車影像再切回來時，座艙保留原本的頁面與車機連線（3 分鐘內），不再重新尋找車機。Android Auto 與一般 Android 車機都適用。
 
@@ -10,11 +18,11 @@
 
 **0.8.7 更新**　從首頁向左拖曳可預覽應用程式，向右拖曳可回到首頁。座艙會在觸碰時要求 Android 立即傳遞移動事件。回到前景時會恢復因切到背景而中斷、尚未找到裝置的搜尋。手動停止與裝置選擇會保留。請一併更新並重新啟動 C3X／C4。
 
-Formosa 座艙是連接 C3X／C4 的繁體中文 Android App。寬螢幕介面參考 Kia ccNC，適合在平板或 Android 車機並排查看駕駛視覺和導航。可與 CarrotAssist 繁中並存，連線與授權各自保存。座艙版不使用麥克風，手機語音指令由 CarrotAssist 提供。
+Formosa 座艙是連接 C3X／C4 的繁體中文 Android App。寬螢幕介面參考 Kia ccNC，適合在平板或 Android 車機並排查看駕駛視覺和導航。可與 CarrotAssist 繁中並存，連線與授權各自保存。座艙版沒有麥克風權限，搜尋地點的語音由 Android 收音；手機語音指令由 CarrotAssist 提供。
 
 [安裝與連線](#安裝與連線) · [首頁](#寬螢幕首頁) · [導航鍵盤](#導航內建鍵盤) · [車型與塗裝](#展示車輛與塗裝) · [駐車操作](#駐車特寫) · [Live View](#左側-live-view) · [常見問題](#常見問題)
 
-## 新版首頁（介面 23）
+## 新版首頁（介面 24）
 
 更新車機後，原本的 0.8.7 APK 也會直接開啟新版首頁，不必重裝。首頁是整張地圖，底部預設有「地圖、駕駛視覺、實況、音樂、行程、設定」6 個入口，可在「設定 → 座艙畫面」更換。[實況與自訂介面的詳細說明](../../docs/CARROT_MOBILE.zh-TW.md#座艙的實況畫面)
 
@@ -46,16 +54,16 @@ Formosa 座艙是連接 C3X／C4 的繁體中文 Android App。寬螢幕介面�
 
 ## 安裝與連線
 
-1. 將車停妥，更新 [carrot-wip](https://github.com/TonyBinheWu/sunnypilot/tree/carrot-wip) 並重新啟動 C3X／C4。座艙介面從車機的 `/cockpit` 載入，0.9.1 搭配介面 23。車機提供燈光和駐車預覽程式，APK 提供車模，請一併更新。
-2. 在 Android 8.0 以上裝置下載並安裝 `CarrotCockpit-TW-0.9.1.apk`。既有相同簽章的座艙版可直接覆蓋安裝。套件名稱為 `me.shind0.carrotweb.tw.cockpit`，版本代碼 27。
+1. 將車停妥，更新 [carrot-wip](https://github.com/TonyBinheWu/sunnypilot/tree/carrot-wip) 並重新啟動 C3X／C4。座艙介面從車機的 `/cockpit` 載入，0.9.2 搭配介面 24。車機提供燈光和駐車預覽程式，APK 提供車模，請一併更新。
+2. 在 Android 8.0 以上裝置下載並安裝 `CarrotCockpit-TW-0.9.2.apk`。既有相同簽章的座艙版可直接覆蓋安裝。套件名稱為 `me.shind0.carrotweb.tw.cockpit`，版本代碼 28。
 3. 讓 Android 裝置和車機連到同一個 Wi-Fi 或熱點。開啟「Formosa 座艙」，選擇搜尋到的車機，或輸入車機的區域網路 IP。此版本需要本地連線。
 4. 在「顯示設定」選擇「自動分割」。若要查看駐車模型，選擇「Kia 環車儀表」，並在「顯示與字體」確認車型與車色。
 
 ### 核對下載檔
 
-[對應原始碼](https://github.com/TonyBinheWu/sunnypilot/tree/carrot-cockpit-tw-v0.9.1)
+[對應原始碼](https://github.com/TonyBinheWu/sunnypilot/tree/carrot-cockpit-tw-v0.9.2)
 
-在 Windows 的下載資料夾開啟 PowerShell，執行 `Get-FileHash .\CarrotCockpit-TW-0.9.1.apk -Algorithm SHA256`。輸出的雜湊值應與上方 SHA-256 連結中的檢查碼一致，英文字母大小寫可忽略。
+在 Windows 的下載資料夾開啟 PowerShell，執行 `Get-FileHash .\CarrotCockpit-TW-0.9.2.apk -Algorithm SHA256`。輸出的雜湊值應與上方 SHA-256 連結中的檢查碼一致，英文字母大小寫可忽略。
 
 ## 寬螢幕首頁
 

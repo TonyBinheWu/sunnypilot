@@ -5,7 +5,7 @@
 <p align="center">給 comma C3／C3X／C4 的繁體中文駕駛輔助分支，搭配 Android 座艙 APP 使用</p>
 
 <p align="center">
-<a href="https://github.com/TonyBinheWu/sunnypilot/releases/download/carrot-cockpit-tw-v0.9.1/CarrotCockpit-TW-0.9.1.apk"><b>下載座艙 APP 0.9.1</b></a>　·　<a href="#安裝車機">安裝車機</a>　·　<a href="tools/carrot_android/COCKPIT.md">座艙操作手冊</a>　·　<a href="docs/FEATURES.zh-TW.md">功能細節</a>
+<a href="https://github.com/TonyBinheWu/sunnypilot/releases/download/carrot-cockpit-tw-v0.9.2/CarrotCockpit-TW-0.9.2.apk"><b>下載座艙 APP 0.9.2</b></a>　·　<a href="#安裝車機">安裝車機</a>　·　<a href="tools/carrot_android/COCKPIT.md">座艙操作手冊</a>　·　<a href="docs/FEATURES.zh-TW.md">功能細節</a>
 </p>
 
 > [!IMPORTANT]
@@ -74,7 +74,7 @@ SCC-V 與 SCC-M 只在車機內建的小模型駕駛時作用，外接 GPU 的�
 
 | APP | 適合 | 下載 |
 |---|---|---|
-| **Formosa 座艙 0.9.1** | 當作車上螢幕，或在手機、平板上看車況、導航與改設定 | **[下載 APK](https://github.com/TonyBinheWu/sunnypilot/releases/download/carrot-cockpit-tw-v0.9.1/CarrotCockpit-TW-0.9.1.apk)** · [SHA-256](https://github.com/TonyBinheWu/sunnypilot/releases/download/carrot-cockpit-tw-v0.9.1/SHA256SUMS.txt) · [發行頁](https://github.com/TonyBinheWu/sunnypilot/releases/tag/carrot-cockpit-tw-v0.9.1) |
+| **Formosa 座艙 0.9.2** | 當作車上螢幕，或在手機、平板上看車況、導航與改設定 | **[下載 APK](https://github.com/TonyBinheWu/sunnypilot/releases/download/carrot-cockpit-tw-v0.9.2/CarrotCockpit-TW-0.9.2.apk)** · [SHA-256](https://github.com/TonyBinheWu/sunnypilot/releases/download/carrot-cockpit-tw-v0.9.2/SHA256SUMS.txt) · [發行頁](https://github.com/TonyBinheWu/sunnypilot/releases/tag/carrot-cockpit-tw-v0.9.2) |
 | **CarrotAssist 繁中 0.2.20** | 需要用中文語音操作 | **[下載 APK](https://github.com/TonyBinheWu/sunnypilot/releases/download/carrot-assist-tw-v0.2.20/CarrotAssist-TW-0.2.20.apk)** · [SHA-256](https://github.com/TonyBinheWu/sunnypilot/releases/download/carrot-assist-tw-v0.2.20/SHA256SUMS.txt) · [發行頁](https://github.com/TonyBinheWu/sunnypilot/releases/tag/carrot-assist-tw-v0.2.20) |
 
 兩個 APP 都需要 Android 8.0 以上，可以同時安裝。舊版座艙直接覆蓋安裝，設定會保留。之後有新版時，座艙會在停車時詢問是否更新。
