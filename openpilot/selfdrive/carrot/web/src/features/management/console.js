@@ -1,5 +1,6 @@
 // Simplified home: vehicle status, five sections and a dock. One column on phones, two on tablets, three on wide screens.
 import { resolveVehicleSkin } from "../cockpit/vehicle.js";
+import { STEERING, openRecommended, recommendedTitle } from "../tools/recommended.js";
 import { diagnosticText } from "../tools/diagnostics/messages.js";
 import { createGpuIconControl } from "../../shared/web/gpu_icon.js";
 import { consoleText as t } from "./console_text.js";
@@ -348,6 +349,8 @@ export function installConsole(page, { navigate, toggleTheme }) {
         value !== current && action(t("apply"), () => void saveSteering(name, value, String(value)), { primary: true, disabled: locked })));
     };
     return [h("h3", { class: "tc-group" }, t("steering")), note(t("steeringNext"), locked && !state.busy ? "warn" : undefined),
+      card(h("div", { class: "tc-row" }, h("span", {}, recommendedTitle(), h("small", {}, t("steerRecommended"))),
+        action(t("apply"), () => void openRecommended(STEERING).then(load.advanced), { primary: true, disabled: locked }))),
       ...steeringGroups(steering).map(([group, names]) => card(h("h3", {}, t("steer_" + group)), ...names.map(row),
         ...(group === "servo" ? [steering.blocked && steering.values.Ev6AngleServo > 0 && note(t("servoBlocked_" + steering.blocked), "warn"),
           h("div", { class: "tc-row" }, h("span", {}, t("learnStatus"), h("small", {}, steering.learning || t("learnNone")))),

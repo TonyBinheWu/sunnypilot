@@ -9,6 +9,8 @@ from opendbc.safety.tests.libsafety import libsafety_py
 
 FASTEST = '{"maximum": [384, 384, 384, 384, 384, 384], "up": [4, 4, 4, 4, 4, 2], "down": [10, 10, 10, 10, 10, 10]}'
 
+SLOW = '{"maximum": [384, 384, 384, 384, 384, 330], "up": [2, 2, 2, 2, 2, 2], "down": [10, 10, 10, 10, 10, 3]}'
+
 
 class Guard:
   def __init__(self, param=0):
@@ -231,7 +233,7 @@ def test_steering_comes_back_after_panda_refused_it(monkeypatch, model, sign, re
 @pytest.mark.parametrize('reserve', [False, True])
 @pytest.mark.parametrize('sign', [-1, 1])
 @pytest.mark.parametrize('model', ['KIA_EV6', 'KIA_SORENTO_2024', 'GENESIS_GV80'])
-@pytest.mark.parametrize('values', [None, FASTEST])
+@pytest.mark.parametrize('values', [None, FASTEST, SLOW])
 def test_speed_bands_stay_within_panda_limits(monkeypatch, reserve, model, sign, values):
   """The optional 384 to 330 bands on the camera harness, through a speed sweep and a driver takeover."""
   from opendbc.car import structs
@@ -266,7 +268,7 @@ def test_speed_bands_stay_within_panda_limits(monkeypatch, reserve, model, sign,
     assert guard.s.safety_tx_hook(packet), (frame, speed)
     trace.append(sign * output.torqueOutputCan)
   assert trace[250] == 384 and max(trace[950:1050]) > 250 and min(trace) < -200 and trace[-1] == 0
-  assert (trace[60] > 180) == (values is not None)
+  assert (trace[60] > 180) == (values != SLOW)
 
 
 def test_redundant_output_histories_and_89_2_request_cuts_are_independent():
@@ -525,7 +527,7 @@ def test_sorento_changing_torque_under_camera_clock_drift(monkeypatch, sign, cam
         assert guard.s.safety_tx_hook(libsafety_py.make_CANPacket(addr, bus, data))
   assert controller.kia_taco2 == taco2
   assert max(physical) - min(physical) > 150
-  assert all(b - a <= (4 if values else 2) for a, b in zip(physical, physical[1:]))
+  assert all(b - a <= (4 if taco2 and speed < 35 else 2) for a, b in zip(physical, physical[1:]))
 
 
 def controller_stream(monkeypatch, camera, sign, *, fingerprint=None, phase1=None, taco2=False):
@@ -573,7 +575,7 @@ def controller_stream(monkeypatch, camera, sign, *, fingerprint=None, phase1=Non
 @pytest.mark.parametrize('sign', [-1, 1])
 def test_kia_taco2_controller_stream(monkeypatch, fingerprint, camera, sign):
   trace = controller_stream(monkeypatch, camera, sign, fingerprint=fingerprint, phase1=True, taco2=True)
-  assert trace[79] == 160 * sign
+  assert trace[79] == 192 * sign  # a rise of 3 or 4 once the wheel was calm for .2 s, before it was 160
   assert max(map(abs, trace)) == 384
   assert trace[-1] == 0
 

@@ -44,6 +44,19 @@ def test_ev6_gets_the_servo_with_its_learning_status():
   assert steering.summary(saved(LateralTorqueCustom=1))['blocked'] == 'custom'
 
 
+def test_recommended_steering_fits_the_car():
+  from openpilot.selfdrive.carrot.server.features.intro import recommended
+
+  def targets(params):
+    return recommended.steering(params.get('CarParamsPersistent'), params)
+  assert targets(saved()) == {'SteerSpeedBands': True, 'KiaTurnInAssist': True, 'Ev6AngleServo': 1}
+  assert targets(saved(Ev6AngleServo=2))['Ev6AngleServo'] == 2
+  assert 'Ev6AngleServo' not in targets(saved(CAR.KIA_SORENTO_2024))  # its tables are an estimate
+  assert targets(saved(brand='toyota')) == {} == recommended.steering(None, Params())
+  for key, value in targets(saved()).items():
+    assert value in recommended.OPTIONS[key] and (type(value) is bool) == (key in steering.BOOLS)
+
+
 def test_other_torque_steered_hkg_is_held_to_85():
   params = saved(CAR.KIA_SORENTO_2024)
   assert steering.summary(params)['choices']['Ev6AngleServo'] == [0, 1]

@@ -2,7 +2,7 @@
 
 CAN-FD follows andy741217/carrotpilot angle-servo: 384 at low speed, 330 from 11 m/s on, with a smooth change between 7 and
 11 m/s. Torque is given up as fast as there (10 per frame below 11 m/s). Its driver allowance (350) and its rise of 10 exceed
-what our Panda accepts, so the allowance stays and the rise is held to panda_rise().
+what our Panda accepts, so the allowance stays and the rise is held to PandaRise: up to 4 at low speed without a hand on the wheel.
 """
 import json
 import math
@@ -34,7 +34,7 @@ class Tune(NamedTuple):
   down: tuple
 
 
-DEFAULT_TUNE = Tune((384, 374, 358, 347, 336, 330), (2,) * 6, (10, 10, 10, 10, 10, 3))
+DEFAULT_TUNE = Tune((384, 374, 358, 347, 336, 330), (4, 4, 4, 3, 3, 2), (10, 10, 10, 10, 10, 3))
 # What may be set. The rise is what Panda accepts at that speed, giving up torque must not get slower than 3.
 TUNE_RANGE = Tune(((150, 384),) * 6, ((1, 4),) * 5 + ((1, 2),), ((3, 10),) * 6)
 CALM_TORQUE, CALM_FRAMES = 120, 20
@@ -126,6 +126,8 @@ class PandaRise:
 
 def profile(cp, raw_speed: float, tune: Tune = DEFAULT_TUNE) -> TorqueBand:
   if cp.flags & HyundaiFlags.CANFD and tune != DEFAULT_TUNE:
+    if not raw_speed >= 0:  # also NaN: the values with the least torque
+      raw_speed = SPEEDS[-1]
     row = max(sum(raw_speed >= v for v in SPEEDS) - 1, 0)
     if row == len(SPEEDS) - 1:
       maximum = tune.maximum[-1]
@@ -135,7 +137,9 @@ def profile(cp, raw_speed: float, tune: Tune = DEFAULT_TUNE) -> TorqueBand:
       maximum = int(tune.maximum[row] + (tune.maximum[row + 1] - tune.maximum[row]) * share)
     return TorqueBand(maximum, tune.up[row], tune.down[row])
   if cp.flags & HyundaiFlags.CANFD:
-    return FD_LOW._replace(maximum=canfd_maximum(raw_speed)) if 0 <= raw_speed < TAPER_END else FD_HIGH
+    if not 0 <= raw_speed < TAPER_END:
+      return FD_HIGH
+    return FD_LOW._replace(maximum=canfd_maximum(raw_speed), up=tune.up[max(sum(raw_speed >= v for v in SPEEDS) - 1, 0)])
   if cp.carFingerprint in (CAR.KIA_FORTE, CAR.KIA_NIRO_PHEV, CAR.KIA_OPTIMA_H, CAR.KIA_OPTIMA_H_G4_FL, CAR.KIA_SORENTO):
     return CLASSIC_SMALL
   return CLASSIC_ALT if cp.flags & HyundaiFlags.ALT_LIMITS else CLASSIC_DEFAULT

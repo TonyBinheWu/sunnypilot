@@ -10,8 +10,10 @@ const labels = {
   DrivingSceneView:"駕駛畫面（0 動態 3D）", DeviceSceneDim:"場景調暗", CruiseSpeedUnitBasic:"巡航基本調整單位",
   SunnyCruisePlanner:"巡航規劃（2 純視覺前車）", DynamicExperimentalControl:"DEC（實驗模式下生效）",
 };
+Object.assign(labels,{Ev6AngleServo:"EV6 角度伺服（1 到 85 km/h）",SteerSpeedBands:"分段扭力",KiaTurnInAssist:"Kia 低速入彎跟隨"});
 const language=()=>String(globalThis.CarrotWebSettingsState?.web_language||document.documentElement.lang||"en").toLowerCase().replace("zh-hant","zh-tw");
 const words=()=>copy[language()]||copy.en;
+export const recommendedTitle=()=>words()[0];
 export function localizeRecommended(){
   const button=document.getElementById("btnRecommendedSettings");
   if(button)button.textContent=words()[0];
@@ -25,15 +27,18 @@ async function request(body){
   return state;
 }
 
-export async function openRecommended(){
+export const STEERING=["Ev6AngleServo","SteerSpeedBands","KiaTurnInAssist"];
+/** keys: only these settings, all without. */
+export async function openRecommended(keys){
+  const only=Array.isArray(keys)?keys:null;  // a click passes its event
   const w=words(), title=w[0], alert=text=>globalThis.appAlert(text,{title});
   try{
     const {revision,values,targets}=await request();
-    const rows=Object.entries(targets).filter(([key,value])=>values[key]!==value);
+    const rows=Object.entries(targets).filter(([key,value])=>values[key]!==value&&(!only||only.includes(key)));
     if(!rows.length)return alert(w[2]);
     const show=x=>typeof x==="boolean"?Number(x):x??"—";
     const text=rows.map(([key,value])=>(language()==="zh-tw"?labels[key]||key:key)+"  "+show(values[key])+" → "+show(value));
-    if(!("SunnyCruisePlanner" in targets))text.unshift(w[7]);
+    if(!only&&!("SunnyCruisePlanner" in targets))text.unshift(w[7]);
     if(!await globalThis.appConfirm([w[1],"",...text].join("\n"),{title}))return;
     await request({revision,changes:Object.fromEntries(rows)});
     await alert(w[3]);

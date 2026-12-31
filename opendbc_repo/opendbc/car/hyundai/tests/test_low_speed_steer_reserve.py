@@ -96,6 +96,9 @@ def test_ioniq5_camera_lfa_manual_rates(monkeypatch, reserve, desire, sign):
   assert [wire_torque() for _ in range(90)] == list(range(267, -1, -3))
 
 
+SLOW_RISE = '{"maximum": [384, 374, 358, 347, 336, 330], "up": [2, 2, 2, 2, 2, 2], "down": [10, 10, 10, 10, 10, 3]}'
+
+
 def ev6_adas_controller(monkeypatch, enabled=False):
   model = CAR.KIA_EV6
   flags = HyundaiFlags.CANFD | HyundaiFlags.CANFD_HDA2
@@ -104,7 +107,8 @@ def ev6_adas_controller(monkeypatch, enabled=False):
   cp.lateralTuning.init('torque')
   controller, cs, cc, settings = torque_fixture(monkeypatch, enabled=enabled, cp=cp)
   cs.cam_0x362 = cs.cam_0x2a4 = None
-  settings['SteerSpeedBands'] = 1
+  # The ramps below count in steps of 2. The faster default is checked against Panda itself in test_hyundai_canfd_steering_guard.py
+  settings.update(SteerSpeedBands=1, SteerSpeedBandValues=SLOW_RISE)
   return controller, cs, cc, settings
 
 

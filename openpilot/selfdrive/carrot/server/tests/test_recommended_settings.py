@@ -62,7 +62,7 @@ def submit(p, changes, guard=lambda: None, records=None):
 
 def test_preview_and_apply_with_capability_and_no_activation(device):
   state = profile.preview(device)
-  assert set(state['targets']) == set(profile.OPTIONS)
+  assert set(state['targets']) == set(profile.OPTIONS) - {'Ev6AngleServo', 'SteerSpeedBands', 'KiaTurnInAssist'}  # not a known car
   assert set(state['values']).isdisjoint(('Secret', 'CarSelected3', 'CarParamsPersistent', 'CanfdHDA2'))
   records = []
   result = submit(device, state['targets'], records=records)

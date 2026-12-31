@@ -11,6 +11,7 @@ OPTIONS = {
   'ShowDeviceState': (0, 1), 'ShowTpms': range(4), 'ShowCustomBrightness': range(5, 101, 5),
   'ClusterHudRadarSourceColor': (0, 1), 'DrivingSceneView': (-1, 0, 1, 2, 3), 'DeviceSceneDim': (False, True),
   'CruiseSpeedUnitBasic': range(1, 11), 'SunnyCruisePlanner': (0, 1, 2, 3), 'DynamicExperimentalControl': (False, True),
+  'Ev6AngleServo': (0, 1, 2), 'SteerSpeedBands': (False, True), 'KiaTurnInAssist': (False, True),
 }
 OBSERVE = ('OpenpilotEnabledToggle', 'ExperimentalMode', 'SunnyAutoLongitudinal', 'NNFF', 'NNFFLite',
            'SunnySpeedLimit', 'SunnyVisionCurve', 'SunnyMapCurve', 'LaneChangeBsd', 'AutoEngage',
@@ -29,6 +30,24 @@ def supported_longitudinal(raw):
     return False
 
 
+def steering(raw, params):
+  """What makes torque steered cars follow bends and turns. The angle servo only where its tables were measured."""
+  if not raw:
+    return {}
+  try:
+    from openpilot.cereal import car
+    from openpilot.selfdrive.controls.lib import hkg_servo
+    from ..steering_settings import choices
+    with car.CarParams.from_bytes(raw) as cp:
+      offered = choices(cp)
+      targets = {key: True for key in ('SteerSpeedBands', 'KiaTurnInAssist') if key in offered}
+      if 'Ev6AngleServo' in offered and hkg_servo.measured(cp):
+        targets['Ev6AngleServo'] = max(1, params.get_int('Ev6AngleServo'))  # who has it up to 125 km/h keeps that
+    return targets
+  except Exception:
+    return {}
+
+
 def preview(params):
   raw = params.get('CarParamsPersistent')
   available = {k.decode() if isinstance(k, bytes) else k for k in params.all_keys()}
@@ -37,6 +56,7 @@ def preview(params):
     targets['CruiseSpeedUnitBasic'] = 10
     if {'SunnyCruisePlanner', 'DynamicExperimentalControl'} <= available:
       targets.update(SunnyCruisePlanner=2, DynamicExperimentalControl=True)
+  targets |= steering(raw, params)
   values = {}
   for key in (*OPTIONS, *OBSERVE):
     if key in available:

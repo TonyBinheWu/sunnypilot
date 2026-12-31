@@ -37,7 +37,7 @@ def test_registered_platform(model):
     low = kia_taco2.profile(cp, 10.999)
     high = kia_taco2.profile(cp, 11.)
     if cp.flags & HyundaiFlags.CANFD:
-      assert low == (330, 2, 10) and high == (330, 2, 3)
+      assert low == (330, 3, 10) and high == (330, 2, 3)
       assert [kia_taco2.profile(cp, v).maximum for v in (0., 7., 8., 9., 10.)] == [384, 384, 370, 357, 343]
     else:
       assert low == high
@@ -79,7 +79,8 @@ def test_canfd_scale_slew_and_ceiling(monkeypatch, model, sign, reserve):
     assert ((int.from_bytes(data, 'little') >> 41) & 0x7ff) - 1024 == out.torqueOutputCan
     return sign * out.torqueOutputCan
 
-  assert [command() for _ in range(100)] == [min(192, 2*i) for i in range(1, 101)]
+  # Panda allows 4 per frame at 25 km/h, once the wheel was left alone for 20 frames
+  assert [command() for _ in range(100)] == [min(192, 2*i if i < 20 else 38 + 4*(i - 19)) for i in range(1, 101)]
   settings['SteerSpeedBands'] = 0  # no live switch
   cs.out.vEgoRaw = 11.
   assert [command() for _ in range(10)] == [max(165, 192-3*i) for i in range(1, 11)]
@@ -160,7 +161,7 @@ def test_custom_cap_and_fault(monkeypatch, model):
   cs.out.canValid = False
   assert step(ctrl, cs, cc)[0].torqueOutputCan == 0
   cs.out.canValid = True
-  assert step(ctrl, cs, cc)[0].torqueOutputCan == 2
+  assert step(ctrl, cs, cc)[0].torqueOutputCan == 4  # the wheel stayed calm
   cs.out.steerFaultTemporary = True
   assert step(ctrl, cs, cc)[0].torqueOutputCan == 0
 

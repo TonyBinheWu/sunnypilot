@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 
 globalThis.addEventListener=()=>{};
 globalThis.CarrotWebSettingsState={web_language:'zh-tw'};
-const {openRecommended}=await import('../src/features/tools/recommended.js');
+const {STEERING,openRecommended}=await import('../src/features/tools/recommended.js');
 
 test('review includes only changes, requires confirmation and preserves the preview revision',async()=>{
   const posted=[],alerts=[],reviews=[];
@@ -24,6 +24,21 @@ test('review includes only changes, requires confirmation and preserves the prev
   await openRecommended();
   assert.deepEqual(posted,[{revision:'abc',changes:{ShowLaneInfo:2}}]);
   assert.match(alerts[0],/已回讀確認/);
+});
+
+test('the steering section changes nothing but steering',async()=>{
+  const posted=[],reviews=[];
+  globalThis.appConfirm=async message=>{reviews.push(message);return true;};
+  globalThis.appAlert=async()=>{};
+  globalThis.fetch=async (url,opts)=>{
+    if(opts.body)posted.push(JSON.parse(opts.body));
+    return {ok:true,json:async()=>({ok:true,revision:'abc',values:{ShowLaneInfo:0,SunnyCruisePlanner:3,Ev6AngleServo:0,SteerSpeedBands:true},
+      targets:{ShowLaneInfo:2,SunnyCruisePlanner:2,Ev6AngleServo:1,SteerSpeedBands:true}})};
+  };
+  await openRecommended(STEERING);
+  assert.deepEqual(posted,[{revision:'abc',changes:{Ev6AngleServo:1}}]);
+  assert.match(reviews[0],/角度伺服/);
+  assert.doesNotMatch(reviews[0],/車道|巡航|分段|只套用畫面/);
 });
 
 test('conflicts are never reported as applied',async()=>{

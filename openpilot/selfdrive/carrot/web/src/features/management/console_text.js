@@ -215,6 +215,7 @@ const TEXT = {
   steering: ["轉向（HKG 車系）", "转向（HKG 车系）", "Steering (Hyundai, Kia, Genesis)", "조향 (현대·기아·제네시스)"],
   steeringHkg: ["轉向調整僅提供 Hyundai、Kia、Genesis 車系。", "转向调整仅提供 Hyundai、Kia、Genesis 车系。", "Steering adjustments are only for Hyundai, Kia and Genesis cars.", "조향 조정은 현대·기아·제네시스 차량에서만 사용할 수 있습니다."],
   steeringNext: ["停車時才能變更，下次發動後生效。", "停车时才能更改，下次启动后生效。", "Change only while parked. Applies the next time the car is started.", "주차 중에만 변경할 수 있으며 다음 시동부터 적용됩니다."],
+  steerRecommended: ["讓轉彎跟得上、回正順暢。變更前會先列出項目。", "让转弯跟得上、回正顺畅。更改前会先列出项目。", "For bends and turns that follow and straighten smoothly. Lists the changes first.", "커브와 회전을 잘 따라가고 부드럽게 돌아오게 합니다. 변경 항목을 먼저 보여 줍니다."],
   steer_servo: ["角度伺服", "角度伺服", "Angle servo", "각도 서보"],
   steer_torque: ["轉向扭力", "转向扭力", "Steering torque", "조향 토크"],
   steer_assist: ["低速與入彎", "低速与入弯", "Low speed and turn-in", "저속 및 코너 진입"],
