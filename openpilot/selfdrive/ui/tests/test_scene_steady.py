@@ -206,3 +206,13 @@ def test_a_rider_stays_a_rider():
   assert {row[0] for rows in seen for row in rows} == {'motorcycle'}
   standing = way(SteadyActors(), lambda now: [('person', 40. - 15. * now, 4., None, 'camera')], 0., 2.)
   assert {row[0] for rows in standing for row in rows} == {'person'}  # one who stands at the roadside
+
+
+def test_what_was_seen_for_a_moment_does_not_run_past_us():
+  steady = SteadyActors()
+  places = []
+  for i in range(50):
+    now = i / 20
+    rows = steady.update([('car', 25. - 29 * now, -3.5, None)] if now < .3 else [], now, 29.)
+    places += [row[1] for row in rows]
+  assert len(places) > 20 and min(places) > 6.

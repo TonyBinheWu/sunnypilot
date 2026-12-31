@@ -6,14 +6,14 @@
       "kind": "bundle",
       "source": "src/entries/cockpit.js",
       "path": "js/generated/cockpit.js",
-      "hash": "a51d61553fb5cbf5984449170bf064e2b09799abe5687cf13f9e197c8f8f6fbb"
+      "hash": "ce0d38e30a98f0efb35bd5b5850c99dcd355201fd9dc3d9aac5ac961a6f0b705"
     },
     {
       "id": "app.cab",
       "kind": "bundle",
       "source": "src/entries/cab.js",
       "path": "js/generated/cab.js",
-      "hash": "d986c68581c2efa5a943f969c96408a66493e90317766d77101fb3f36e096a90"
+      "hash": "48eb7b8d20b7bb6196104bfa62bbc7bf71b50b08a6e3e97e308096267ff2efc5"
     },
     {
       "id": "app.navigator",
@@ -62,7 +62,7 @@
       "kind": "bundle",
       "source": "src/entries/drive.js",
       "path": "js/generated/drive.js",
-      "hash": "c40d15012169080b168994a1fd13b75f83daa3660b086e9249c3f96dd0369a01"
+      "hash": "e6bca26f3e88514aa1516462517a60d7de910c0d5924a4ba8d11aae0eb900406"
     },
     {
       "id": "replay.runtime",

@@ -19,6 +19,10 @@ WIDE_RANGE = 25.       # m, the wide lens overlooks smaller things beyond
 GLIDE = .4             # s in which a correction is made on the screen
 OWN_LANE, ROADSIDE = 1.8, 4.8  # m
 FASTEST = 40.          # m/s
+FLOWS = (10., 15.)     # m/s of ours from which nobody parks in the lane beside us any more
+# m/s that the first guess is off for a vehicle, on a fast road, for a person. Half of ours is added where it may stand
+DRIVES, FLOWING, SURE = 5., 3., 3.
+CHANGES = 2.           # m/s², its speed may change
 
 
 @dataclass
@@ -30,18 +34,51 @@ class Held:
   v: float              # over ground, along our direction
   heading: float | None
   seen: float
-  place: tuple          # (time, distance travelled by us, d) of the last picture
+  place: float          # time of the last picture
+  p: float              # m over ground at that time, from all pictures
+  spread: tuple         # variance of p, of both and of v
   hits: int = 1
   misses: int = 0
   off_d: float = 0.     # what the screen still has to catch up
   off_y: float = 0.
 
 
-def first_speed(kind, y, v_ego):
-  """Until a second picture tells: in our lane it moves with us, at the roadside it stands, between them half the error either way."""
+def first_speed(kind, y, v_ego, heading=None):
+  """Until other pictures tell: in our lane it moves with us, at the roadside it stands, between them half the error either way.
+
+  On a fast road the lane beside us moves as well. With half of our speed a vehicle that keeps pace with us would run past on the screen.
+  """
   if kind == 'person' or abs(y) > ROADSIDE:
     return 0.
-  return v_ego if abs(y) < OWN_LANE else v_ego / 2
+  if abs(y) < OWN_LANE:
+    return v_ego
+  flows = max(0., min(1., (v_ego - FLOWS[0]) / (FLOWS[1] - FLOWS[0])))
+  if heading is not None and cos(heading) < -.7:
+    return -v_ego * flows  # it faces us
+  return v_ego * (1 + flows) / 2
+
+
+def blur(d):
+  """Variance of an estimated distance. A single camera tells the direction well and the distance badly."""
+  return (.5 + .08 * abs(d)) ** 2
+
+
+def first_spread(kind, y, v_ego, d):
+  flows = max(0., min(1., (v_ego - FLOWS[0]) / (FLOWS[1] - FLOWS[0])))
+  doubt = SURE if kind == 'person' else DRIVES + flows * (FLOWING - DRIVES)
+  if kind != 'person' and abs(y) >= OWN_LANE:
+    doubt += v_ego / 2 * (1 - flows if abs(y) <= ROADSIDE else 1.)
+  return blur(d), 0., doubt ** 2
+
+
+def corrected(p, v, spread, measured, noise, gone):
+  """Place and speed over ground after another picture. Two pictures shortly after each other tell little about the speed."""
+  pp, pv, vv = spread
+  drift = (CHANGES * gone) ** 2
+  pp, pv, vv = pp + 2 * gone * pv + gone * gone * vv, pv + gone * vv, vv + drift
+  a, b = pp / (pp + noise), pv / (pp + noise)
+  off = measured - p - v * gone
+  return p + v * gone + a * off, max(-FASTEST, min(FASTEST, v + b * off)), ((1 - a) * pp, (1 - a) * pv, vv - b * pv)
 
 
 def covered(lens, d, y):
@@ -79,7 +116,7 @@ class SceneHold:
       for j, (kind, d, y, *_) in enumerate(rows):
         if compatible_kind(o.kind, kind):
           a, b = now(d, y, o.v)
-          pairs.append((hypot((a - o.d) / (2.5 + .12 * d), (b - o.y) / (1. + .03 * d)), i, j))
+          pairs.append((hypot((a - o.d) / (2.7 + .14 * d), (b - o.y) / (1. + .03 * d)), i, j))
     pairs.sort()
     taken, used = {}, set()
     for miss, i, j in pairs:
@@ -94,24 +131,21 @@ class SceneHold:
           kept.append(o)
         continue
       kind, d, y, *extra = rows[taken[i]]
-      stamp, travelled, before = o.place
-      gone = exposure - stamp
       ours = self.travelled - v_ego * age
-      if gone > .2:
-        speed = max(-FASTEST, min(FASTEST, (d - before + ours - travelled) / gone))
-        o.v = speed if o.hits == 1 else o.v + .5 * (speed - o.v)
+      o.p, o.v, o.spread = corrected(o.p, o.v, o.spread, d + ours, blur(d), exposure - o.place)
       shown_d, shown_y = o.d + o.off_d, o.y + o.off_y
       o.kind, o.heading = kind, extra[0] if extra else None
-      o.d, o.y = now(d, y, o.v)
+      o.d, o.y = now(o.p - ours, y, o.v)
       o.off_d, o.off_y = shown_d - o.d, shown_y - o.y
-      o.seen, o.place, o.hits, o.misses = exposure, (exposure, ours, d), o.hits + 1, 0
+      o.seen, o.place, o.hits, o.misses = exposure, exposure, o.hits + 1, 0
       kept.append(o)
     for j, (kind, d, y, *extra) in enumerate(rows):
       if j not in used:
         self.number = self.number % 9999 + 1
-        v = first_speed(kind, y, v_ego)
-        kept.append(Held(self.number, kind, *now(d, y, v), v, extra[0] if extra else None, exposure,
-                         (exposure, self.travelled - v_ego * age, d)))
+        heading = extra[0] if extra else None
+        v = first_speed(kind, y, v_ego, heading)
+        kept.append(Held(self.number, kind, *now(d, y, v), v, heading, exposure, exposure, d + self.travelled - v_ego * age,
+                         first_spread(kind, y, v_ego, d)))
     self.held = kept
 
   def update(self, rows, exposure, lenses, v_ego, turn, now, measured=()):

@@ -89,7 +89,8 @@ function remember(h,now,dt,gone,ours){
   const {speed,turn=0}=ours;
   if(gone>0&&h.pace!==null){
     h.vx+=h.pace-speed;[h.rx,h.ry]=[h.rx-turn*h.ry*dt,h.ry+turn*(h.rx+3)*dt];
-    if(gone>AHEAD){const age=Math.min(AHEAD,now-h.at)/1000;h.rx+=h.vx*age;h.ry+=h.vy*age;h.at=now;}
+    if(gone>AHEAD){const age=Math.min(AHEAD,now-h.at)/1000;h.rx+=h.vx*age;h.ry+=h.vy*age;h.at=now;
+      if(h.seen-h.first<SETTLED)h.vx=h.vy=0;} // seen too briefly to know its speed: it must not run past us
   }
   h.pace=speed;
 }

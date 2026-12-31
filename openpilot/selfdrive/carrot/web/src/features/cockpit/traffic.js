@@ -83,12 +83,14 @@ export function cockpitTraffic(model, radar, stamps, now, tracks = [], car = nul
     }
     camera.push(point);
   }
+  // Poles, rails and parked cars that only the front radar reports tell nothing about a vehicle that happens to be as far away.
+  const standing=new Set((standingRadar||[]).map(id=>`radar:${id}`));
   const visible=[];
   for(const track of [...camera,...observations]){
     if(track.state==='confirmed' && sceneKinds.has(track.kind)){
       const exact=track.measuredClass && !track.id.startsWith('handover:') ? vehicles.findIndex(v=>v.id==='radar:'+track.id.split(':')[1] &&
         Math.abs(v.x-track.x)<2+.35*Math.abs(track.radarSpeed) && Math.abs(v.y-track.y)<1.2) : -1;
-      const i=exact>=0 ? exact : nearest(vehicles,track,v=>!track.measuredClass || !v.id.startsWith('radar:'));
+      const i=exact>=0 ? exact : nearest(vehicles,track,v=>track.measuredClass ? !v.id.startsWith('radar:') : !standing.has(v.id));
       if(i>=0){
         const match=vehicles.splice(i,1)[0];
         const aligned=track.origin==='device_scene' && (!track.measuredClass || exact>=0)?{...track,x:match.x,y:match.y,ranged:true}:track;
@@ -116,8 +118,6 @@ export function cockpitTraffic(model, radar, stamps, now, tracks = [], car = nul
     visible.push({id:`head:${i}`,kind:'traffic light',origin:'device_signal',state:'confirmed',
       x:d-RADAR_TO_CAMERA,y,height,horizontal,color,fraction});
   }
-  // Poles, rails and parked cars that only the front radar reports. The leads and what the camera recognized are not among them.
-  const standing=new Set((standingRadar||[]).map(id=>`radar:${id}`));
   return [...visible,...vehicles.filter(v=>!standing.has(v.id))].sort((a,b)=>b.x-a.x);
 }
 

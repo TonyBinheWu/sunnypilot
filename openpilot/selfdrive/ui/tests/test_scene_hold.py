@@ -77,6 +77,26 @@ def test_a_picture_that_covers_its_place_removes_it():
   assert hold.update((), 11., ('road',), 0., 0., 11.4) and not hold.update((), 11.5, ('wide',), 0., 0., 11.9)
 
 
+@pytest.mark.parametrize('period,error', [(1.5, 0.), (1.5, .12), (.2, .12)])
+def test_a_car_that_keeps_pace_on_the_motorway_stays_where_it_is(period, error):
+  """Beside us at 104 km/h it ran past on the screen, with the guessed speed and with the one from two inexact pictures."""
+  hold, v, seen = SceneHold(), 29., []
+  for i in range(int(10 / DT)):
+    now, k = 100. + i * DT, int(i * DT / period + 1e-6)
+    taken = 100. + k * period
+    fresh = now - taken >= .1
+    d = 18. * (1 + error * (-1) ** k)
+    rows = hold.update([('car', d, -3.5, None)] if fresh else (), taken if fresh else None, ('road',) if fresh else (), v, 0., now)
+    seen += [row[1] for row in rows]
+    assert len(rows) <= 1
+  assert len(seen) > 180 and max(abs(d - 18.) for d in seen) < (.1 if not error else 7.)
+
+
+def test_an_oncoming_car_is_expected_to_come():
+  assert first_speed('car', -3.5, 25., math.pi) == -25. and first_speed('car', -3.5, 25., .1) == 25.
+  assert first_speed('car', -3.5, 25.) == 25. and first_speed('car', -6., 25.) == 0.
+
+
 def test_radar_replaces_the_estimate():
   hold = SceneHold()
   assert len(hold.update([('car', 20., 0., None)], 10., ('road',), 9., 0., 10.4, [(22., .2)])) == 1  # fresh: they are matched later

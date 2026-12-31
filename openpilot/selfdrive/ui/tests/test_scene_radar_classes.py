@@ -126,3 +126,28 @@ def test_delayed_classification_uses_original_radar_scan(broken):
     assert rows == [row] and not linked
   else:
     assert not rows and linked[0][:5] == ('bus', pytest.approx(15.2+RADAR_TO_CAMERA), 1., None, key)
+
+
+def test_a_rail_never_carries_the_class_of_the_car_beside_us():
+  """At 104 km/h the car keeps its distance, reflections of the rail pass its place one after the other."""
+  tracker = RadarClasses()
+  for n in range(120):
+    t = 1 + n * .05
+    points = {f'frontRadar:{k}': Point(50. + k * 11 - 29 * (t - 1), -3.8, -29., t) for k in range(17) if 0 < 50. + k * 11 - 29 * (t - 1) < 60}
+    row = observation('car', 20. + (n // 4 % 2) * 2, -3.5)
+    exposure = 1 + n // 4 * .2
+    rows, linked = tracker.update([row], exposure, points, t, 29.)
+    assert rows == [row] and not linked
+
+
+def test_a_stopped_car_gets_its_radar_after_both_came_closer():
+  tracker, first = RadarClasses(), None
+  for n in range(40):
+    t = 1 + n * .05
+    d = 60. - 20 * (t - 1)
+    exposure = 1 + n // 4 * .2
+    _, linked = tracker.update([observation('car', 60. - 20 * (exposure - 1), 0.)], exposure, {'frontRadar:5': Point(d, 0., -20., t)}, t, 20.)
+    if linked and first is None:
+      first = t
+    assert first is None or linked[0][1] == pytest.approx(d + RADAR_TO_CAMERA)
+  assert first is not None and first <= 1.45

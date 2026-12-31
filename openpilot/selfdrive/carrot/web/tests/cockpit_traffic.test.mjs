@@ -146,7 +146,10 @@ test('standing front radar targets are not drawn, unless the camera recognizes t
   const radar={leadOne:lead(9,40,0),leadsRight:[lead(5,20,-5),lead(6,30,-5)],leadsLeft:[lead(7,25,3.5)]};
   const ids=(rows,standing)=>cockpitTraffic(null,radar,stamps,25,[],null,[],rows,[],[],standing).map(t=>[t.kind,t.x]);
   assert.deepEqual(ids([],[5,6]),[['unknown',40],['unknown',25]]);
-  assert.deepEqual(ids([['car',21.5,5,null]],[5,6]),[['unknown',40],['unknown',25],['car',20]]);
+  assert.deepEqual(ids([['car',21.52,5,null,'radar:5',400,-29]],[5,6]),[['unknown',40],['unknown',25],['car',20]]);
+  // A rail that is as far away as a car does not move that car
+  assert.deepEqual(ids([['car',22.52,5,null]],[5,6]),[['unknown',40],['unknown',25],['car',21]]);
+  assert.deepEqual(ids([['car',22.52,5,null]],[]).filter(t=>t[0]==='car'),[['car',20]]);
   assert.equal(ids([],undefined).length,4);
 });
 

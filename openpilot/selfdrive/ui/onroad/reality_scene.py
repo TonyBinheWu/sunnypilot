@@ -1169,7 +1169,8 @@ class RealityScene:
         ident = int(motion[1].split(':')[1]) if len(motion) > 1 else None
         # Fused radarState and raw radar can reach the UI at different times.
         range_slack = .35 * abs(motion[2]) if len(motion) > 2 else 0.
-        match = min((p for p in available if abs(y-p[1]) < 1.2 and (ident is None or p[2] in (-1, ident))
+        # What stands beside the road tells nothing about a vehicle that happens to be as far away.
+        match = min((p for p in available if abs(y-p[1]) < 1.2 and (p[2] not in self.standing if ident is None else p[2] in (-1, ident))
                      and abs(z-p[0]) < 2 + (range_slack if ident == p[2] else 0.)),
                     key=lambda p: (ident is not None and p[2] != ident, hypot(z-p[0], y-p[1])), default=None)
         if match is not None:

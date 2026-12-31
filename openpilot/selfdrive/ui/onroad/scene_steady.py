@@ -131,6 +131,8 @@ class Steady:
       self.d, self.y = self.d - turn * self.y * dt, self.y + turn * (self.d + 3.) * dt
       if gone > AHEAD:
         (self.d, self.y), self.at = self.expected(now), now
+        if self.seen - self.first < SETTLED:
+          self.vd = self.vy = 0.  # seen too briefly to know its speed: it must not run past us
     self.pace = speed
 
   def judge(self, now, dt, gone, speed, turn, path, cause):

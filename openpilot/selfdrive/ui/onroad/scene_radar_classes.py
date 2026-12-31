@@ -10,6 +10,8 @@ from openpilot.selfdrive.ui.driving_intent import CLIPPED_CORNER_MAX_M
 
 HOLD = 2.0  # Seconds since camera exposure, never renewed by radar alone.
 RADAR_AGE = .35
+PASSES = 5.     # m/s towards or away from us: a rail passes the place of a car that keeps pace with us in one picture
+TOGETHER = 6.   # m that both have to come closer together before they are one, more than the camera and the match are off
 KINDS = ('motorcycle', 'person', 'bicycle', 'car', 'van', 'truck', 'bus')
 FAULTS = ('canError', 'radarFault', 'wrongConfig', 'radarUnavailableTemporary')
 
@@ -75,17 +77,27 @@ class RadarClasses:
     self.labels = {}
     self.exposure = None
     self.matches = {}
+    self.trials = {}  # key -> (since when the target is known, how far it was when they met first)
     self.last = None
 
   def resolve(self, sm, rows, exposure, now, *, valid=True):
     points = measured_points(sm, now) if valid else {}
-    return self.update(rows, exposure, points, now)
+    return self.update(rows, exposure, points, now, sm['carState'].vEgo if points else None)
 
-  def update(self, rows, exposure, points, now):
+  def _together(self, key, d, v, since, v_ego):
+    """Whether the camera has followed a target that does not keep its distance to us for long enough."""
+    if v_ego is None or abs(v) < PASSES or key in self.labels:
+      return True
+    if self.trials.get(key, (None,))[0] != since:
+      self.trials[key] = since, d
+    return abs(d - self.trials[key][1]) >= TOGETHER
+
+  def update(self, rows, exposure, points, now, v_ego=None):
     # A repeated camera packet cannot seed a newly reused ID.
     if self.last is None or not 0 <= now - self.last <= RADAR_AGE:
       self.labels.clear()
       self.matches.clear()
+      self.trials.clear()
       self.history.clear()
       self.points = {}
     self.last = now
@@ -100,6 +112,7 @@ class RadarClasses:
     self.since = since
     self.labels = {key: label for key, label in self.labels.items() if key in points and 0 <= now-label[1] < HOLD}
     self.points = points
+    self.trials = {key: trial for key, trial in self.trials.items() if since.get(key) == trial[0]}
     scan = (now, points, since)
     if not self.history or now-self.history[-1][0] >= .045:
       self.history.append(scan)
@@ -123,7 +136,8 @@ class RadarClasses:
           abs(observed[a].d-observed[b].d) < .65 and abs(observed[a].y-observed[b].y) < .35 and abs(observed[a].v-observed[b].v) < 1.5
           for j, a in enumerate(keys) for b in keys[j+1:])
         continuous = [k for k in keys if k in since and since[k] == observed_since[k]]
-        if unique and same and continuous and row[0] in KINDS:
+        if unique and same and continuous and row[0] in KINDS and all(
+            [self._together(k, observed[k].d, observed[k].v, since[k], v_ego) for k in continuous]):
           key = next((k for k in continuous if k in self.labels), continuous[0])
           for other in keys:
             if other != key:
