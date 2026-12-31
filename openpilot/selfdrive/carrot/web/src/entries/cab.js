@@ -607,7 +607,7 @@ function slow(at){
   const sides=sideView(car,prefs.get('blind')==='on');
   for(const [id,side] of [['sideLeft',sides.left],['sideRight',sides.right]]){const n=$(id),show=side.lamp||side.near;n.hidden=!show;if(show){n.dataset.lamp=String(side.lamp);n.dataset.near=String(side.near);}}
   $('editCards').disabled=$('editLive').disabled=car?.vEgo>.3;write($('editNote'),car?.vEgo>.3?'停妥後可以編輯':'在地圖上拖曳卡片，點一下換大小');
-  signalKeys.tick(at);signalArrows.tick(at,panel==='map'&&!cards.editing);
+  signalKeys.tick(at);signalArrows.tick(at,(panel==='map'||panel==='scene')&&!cards.editing);
   // A new screen is asked once how it should look, but never while the car moves
   if(prefs.get('welcomed')==='no'&&panel==='map'&&(car?car.vEgo<.1:state.get('deviceState')?.started===false)){prefs.set('welcomed','yes');open('welcome');showChoices();}
   const parked=parkedNow(car,state.get('deviceState'));
