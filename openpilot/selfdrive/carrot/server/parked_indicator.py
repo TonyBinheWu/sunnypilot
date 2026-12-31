@@ -26,10 +26,13 @@ def unavailable_reason(params):
     if cp.brand != "hyundai" or cp.flags & HyundaiFlags.ENABLE_BLINKERS:
       return "spas_test_unavailable"
     kick = bool(cp.flags & HyundaiFlags.CANFD_BLINKER_KICK)
+    if params.get_bool("CanfdBlinkerKick"):
+      if params.get_int("CanfdBlinkerKickMode") != 0:
+        return "send_mode_off"
+      if not kick and params.get_int("HyundaiCameraSCC") <= 0:
+        return "harness_required"
     if kick != params.get_bool("CanfdBlinkerKick"):
       return "spas_not_active"
-    if kick and params.get_int("CanfdBlinkerKickMode") != 0:
-      return "spas_test_unavailable"
     if not cp.flags & HyundaiFlags.CANFD_SPAS_BLINKERS:
       return "spas_setting_off" if not params.get_bool("CanfdBlinkerControl") else "spas_not_active"
   return None

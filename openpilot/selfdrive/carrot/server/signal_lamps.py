@@ -8,7 +8,7 @@ import time
 
 from aiohttp import web
 
-from openpilot.selfdrive.carrot.server.parked_indicator import require_own_page
+from openpilot.selfdrive.carrot.server.parked_indicator import require_own_page, unavailable_reason
 
 STATUS = "customReservedRawData2"
 FRESH = 1.  # s, sent at 10 Hz
@@ -71,7 +71,10 @@ async def body_of(request):
 
 async def signals(request):
   value = request.app[STATE].read()
-  return answer({"ok": True, "supported": value is not None, "signals": value})
+  body = {"ok": True, "supported": value is not None, "signals": value}
+  if value is None and "why" in request.query:
+    body["reason"] = unavailable_reason(request.app.get("params")) or "controller_state_unavailable"
+  return answer(body)
 
 
 async def press(request):

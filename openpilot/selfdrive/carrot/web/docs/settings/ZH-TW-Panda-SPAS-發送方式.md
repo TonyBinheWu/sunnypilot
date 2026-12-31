@@ -13,16 +13,16 @@
 
 `CanfdBlinkerKickMode`
 
-預設需 ECU 確認且原廠停止傳送。本版韌體尚未支援搭載發送，選用後會停止輸出。
+請用「標準」。選「停止輸出」後，車機不會打任何方向燈。
 
 <!-- CARROT:AUTO:BEGIN CanfdBlinkerKickMode -->
-<!-- CARROT:AUTO:SOURCE facts="0655b0921375b7968eee6e2981afd08de24d8e1b7b58967c9204321a4c8f84af" semantic="dac64e8717b6beee77b6c2621e583d653bc767bff352e8bf95ce5888f2776341" review="needs_review" -->
+<!-- CARROT:AUTO:SOURCE facts="ffd1d044455f2588ef4380df45aab59c2ed71522d691500fb76458fdd388c25c" semantic="eecf8c1cf5c8e1322c42fb8439273d91144ed8f7866439c75a060d135a81a9a2" review="needs_review" -->
 <!-- CARROT:SECTION:BEGIN OVERVIEW -->
 - **型別:** 選擇
-- **預設值:** 需 ECU 回應 (`0`)
-- **範圍:** 需 ECU 回應 (`0`) ~ 搭載發送（尚未支援） (`1`)
+- **預設值:** 標準 (`0`)
+- **範圍:** 標準 (`0`) ~ 停止輸出 (`1`)
 - **步長:** `1`
-- **選項:** `0` 需 ECU 回應, `1` 搭載發送（尚未支援）
+- **選項:** `0` 標準, `1` 停止輸出
 - **選單:** 車輛與硬體 \> CANFD·HDA
 <!-- CARROT:SECTION:END OVERVIEW -->
 <!-- CARROT:AUTO:END CanfdBlinkerKickMode -->

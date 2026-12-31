@@ -13,10 +13,10 @@
 
 `CanfdBlinkerKick`
 
-지원되는 카메라 SCC CAN-FD 배선만 사용합니다. 다음 주행 시작 시 적용됩니다.
+방향지시등을 켜는 데 필요한 기본 스위치입니다. 개조 배선(특수 SCC 배선 설정)과 원래 주차 ECU·레버 신호가 필요합니다. 기본 꺼짐이며 다음 주행 시작 시 적용됩니다. 레버가 항상 우선합니다.
 
 <!-- CARROT:AUTO:BEGIN CanfdBlinkerKick -->
-<!-- CARROT:AUTO:SOURCE facts="bbc69a31c00ebb99d35c28db9897b88c3b09c4d7e67470eb388f6de42a0fc127" semantic="bc8a5718e319812b52812a424ebd27d0363552452bfe1dfc658867f657681ba7" review="needs_review" -->
+<!-- CARROT:AUTO:SOURCE facts="eb0dababa20f93932544d093653c0c08a4bf94fbb05a918b721047dfb4857bb0" semantic="5cd32d697ac6e9ef45f0548e46af3ccf78cadb20f71e13dc296e82c4b22c9dec" review="needs_review" -->
 <!-- CARROT:SECTION:BEGIN OVERVIEW -->
 - **종류:** 토글
 - **기본값:** `0`

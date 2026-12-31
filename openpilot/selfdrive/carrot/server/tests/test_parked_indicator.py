@@ -78,7 +78,7 @@ def test_current_controller_configuration(flag, setting, passive, reason):
   assert api.unavailable_reason(params) == reason
 
 
-@pytest.mark.parametrize("enabled,mode,reason", [(True, 0, None), (True, 1, "spas_test_unavailable"), (False, 0, "spas_not_active")])
+@pytest.mark.parametrize("enabled,mode,reason", [(True, 0, None), (True, 1, "send_mode_off"), (False, 0, "spas_not_active")])
 def test_acknowledged_spas_web_mode(enabled, mode, reason):
   from openpilot.cereal import car
   from opendbc.car.hyundai.values import HyundaiFlags

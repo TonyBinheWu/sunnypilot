@@ -2560,6 +2560,71 @@ function bindSettingProfileSectionToggle(rendered, stateKey) {
   };
 }
 
+/** Whether the device can signal now, and what is missing. One wrong setting stops all of it, so that can be put right here. */
+const SIGNAL_SETTINGS = new Set(["CanfdBlinkerKick", "CanfdBlinkerKickMode", "Ev6NavSignal"]);
+function signalStatusCard(changed) {
+  const text = ({
+    "zh-tw": {title: "方向燈狀態", wait: "正在讀取車機狀態…", ready: "可以使用。", on: "自動打燈：開", off: "自動打燈：關", fix: "改回標準", fixed: "已改回標準，下次行車啟動生效。", failed: "車機沒有確認，請重試。",
+      offroad: "車輛行車啟動後才能確認。", spas_setting_off: "尚未開啟「Panda/SPAS 方向燈輸出」。", send_mode_off: "發送方式選了「停止輸出」，所有方向燈都不會亮。",
+      harness_required: "「特殊 SCC 線束」是「車輛預設」，這種接線無法打燈。", spas_not_active: "本次啟動尚未啟用。設定改過後要重新行車啟動；若仍如此，代表沒收到相容的原車訊號。",
+      passive: "車機目前僅記錄，不能打燈。", spas_test_unavailable: "這輛車的配置不支援。", failedLamp: "燈有異常，本次行車已停用。", other: "尚未取得車機狀態。"},
+    zh: {title: "转向灯状态", wait: "正在读取车机状态…", ready: "可以使用。", on: "自动打灯：开", off: "自动打灯：关", fix: "改回标准", fixed: "已改回标准，下次行车启动生效。", failed: "车机没有确认，请重试。",
+      offroad: "车辆行车启动后才能确认。", spas_setting_off: "尚未开启“Panda/SPAS 转向灯输出”。", send_mode_off: "发送方式选了“停止输出”，所有转向灯都不会亮。",
+      harness_required: "“特殊 SCC 线束”是“车辆默认”，这种接线无法打灯。", spas_not_active: "本次启动尚未启用。设置改过后要重新行车启动；若仍如此，表示没收到兼容的原车信号。",
+      passive: "车机目前仅记录，不能打灯。", spas_test_unavailable: "这辆车的配置不支持。", failedLamp: "灯有异常，本次行车已停用。", other: "尚未取得车机状态。"},
+    ko: {title: "방향지시등 상태", wait: "장치 상태를 읽는 중…", ready: "사용할 수 있습니다.", on: "자동 점등: 켜짐", off: "자동 점등: 꺼짐", fix: "표준으로 변경", fixed: "표준으로 변경했습니다. 다음 주행 시작 시 적용됩니다.", failed: "장치가 확인하지 않았습니다. 다시 시도하세요.",
+      offroad: "차량이 주행 상태로 시작된 뒤 확인할 수 있습니다.", spas_setting_off: "‘Panda/SPAS 방향지시등 출력’이 꺼져 있습니다.", send_mode_off: "송신 방식이 ‘출력 중지’여서 방향지시등이 켜지지 않습니다.",
+      harness_required: "‘특수 SCC 배선’이 ‘차량 기본’입니다. 이 배선에서는 점등할 수 없습니다.", spas_not_active: "이번 시작에서는 활성화되지 않았습니다. 설정 변경 후 주행을 다시 시작하세요. 계속되면 호환되는 차량 신호가 없는 것입니다.",
+      passive: "장치가 기록만 하고 있습니다.", spas_test_unavailable: "이 차량 구성은 지원되지 않습니다.", failedLamp: "램프 이상으로 이번 주행 동안 중지되었습니다.", other: "장치 상태를 알 수 없습니다."},
+  })[LANG] || {title: "Turn signal status", wait: "Reading the device…", ready: "Ready to use.", on: "Automatic: on", off: "Automatic: off", fix: "Back to Standard", fixed: "Back to Standard, from the next drive start.", failed: "The device did not confirm. Try again.",
+      offroad: "Can be checked once the car is started for driving.", spas_setting_off: "Panda/SPAS indicator output is off.", send_mode_off: "The send mode is Output stopped, so no signal lights up.",
+      harness_required: "Special SCC harness is Vehicle default. This wiring cannot signal.", spas_not_active: "Not active in this start. After a change start the drive again. If it stays like this, the car sends no compatible signals.",
+      passive: "The device only records now.", spas_test_unavailable: "Not supported with the configuration of this car.", failedLamp: "Lamp problem, switched off for this drive.", other: "The state of the device is unknown."};
+  const card = document.createElement("section");
+  card.className = "setting";
+  card.id = "signalStatus";
+  const title = document.createElement("strong");
+  title.textContent = text.title;
+  const state = document.createElement("output");
+  state.style.cssText = "display:block;margin-top:8px;font-size:16px";
+  state.setAttribute("aria-live", "polite");
+  state.textContent = text.wait;
+  const fix = document.createElement("button");
+  fix.type = "button";
+  fix.className = "smallBtn";
+  fix.style.marginTop = "10px";
+  fix.textContent = text.fix;
+  fix.hidden = true;
+  let fixed = false;
+  const tell = words => { if (state.textContent !== words) state.textContent = words; };
+  async function look() {
+    let value = null;
+    try { value = await (await fetch("/api/hyundai/signals?why=1", {cache: "no-store"})).json(); } catch { /* The next look may work. */ }
+    if (fixed) return;
+    const auto = value?.signals?.auto?.[0];
+    card.dataset.ready = String(value?.supported === true && auto !== "failed");
+    fix.hidden = value?.reason !== "send_mode_off";
+    tell(value?.supported ? auto === "failed" ? text.failedLamp : `${text.ready} ${auto === "off" ? text.off : text.on}` : text[value?.reason] || text.other);
+  }
+  fix.onclick = async () => {
+    fix.disabled = true;
+    try {
+      const response = await fetch("/api/param_set", {method: "POST", headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({name: "CanfdBlinkerKickMode", value: 0, source: "settings"})});
+      if (!response.ok || (await response.json()).ok !== true) throw new Error("refused");
+      fixed = true;
+      fix.hidden = true;
+      tell(text.fixed);
+      changed(card);
+    } catch { tell(text.failed); }
+    fix.disabled = false;
+  };
+  card.append(title, state, fix);
+  void look();
+  const timer = setInterval(() => { if (card.isConnected) void look(); else clearInterval(timer); }, 3000);
+  return card;
+}
+
 function parkedIndicatorButtons() {
   const [historyLabel, copyLabel, copied, manualCopy, empty] = ({
     "zh-tw": ["錯誤紀錄", "複製紀錄", "已複製", "請長按紀錄並選擇複製", "目前沒有錯誤紀錄"],
@@ -2838,7 +2903,13 @@ async function renderItems(group, options = {}) {
   }
 
   if (profile && !detailMode) appendSettingProfileHeader(profile, itemsBox);
-  if (group === "VEH_HYUNDAI" && !detailMode) itemsBox.appendChild(parkedIndicatorButtons());
+  const signals = !detailMode && !isSettingFavoritesGroup(group) && list.some((item) => SIGNAL_SETTINGS.has(item.name));
+  if (signals) {
+    itemsBox.appendChild(options.signalCard || signalStatusCard((signalCard) => {
+      if (CURRENT_GROUP === group) void renderItems(group, { ...options, signalCard, forceValues: true, animateItems: false, scrollMode: "restore" });
+    }));
+  }
+  if ((group === "VEH_HYUNDAI" || signals) && !detailMode) itemsBox.appendChild(parkedIndicatorButtons());
 
   if (!list.length && group === SETTING_INLINE_SEARCH_GROUP) {
     settingViewRuntime.renderEmptyState(itemsBox, {

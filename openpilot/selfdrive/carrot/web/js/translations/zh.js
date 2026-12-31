@@ -1232,7 +1232,7 @@ window.CarrotTranslations.register("zh", {
     setting_inline_search_count: "共{total}项，显示{shown}项",
     setting_search_empty: "没有匹配的设置项。",
     setting_search_idle: "输入关键词以查找详细设置。",
-    setting_search_results: "项结果",
+    setting_search_results: "搜索结果",
     setting_search_all: "全部设置",
     setting_search_source_carrot: "CarrotPilot",
     setting_search_source_profile: "配置",

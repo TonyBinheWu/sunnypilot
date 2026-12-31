@@ -7,7 +7,7 @@ from aiohttp import web
 from aiohttp.test_utils import TestClient, TestServer
 
 from openpilot.selfdrive.car.nav_signal import NavSignalController, parse_phone_value
-from openpilot.selfdrive.carrot.server import signal_lamps as api
+from openpilot.selfdrive.carrot.server import parked_indicator, signal_lamps as api
 
 
 class Params(dict):
@@ -69,6 +69,28 @@ def test_another_website_cannot_signal():
     assert not params
     assert (await post("/automatic", {"on": False}))[0] == 200 and params == {"Ev6NavSignal": False}
   serve(run, {"on": ""})
+
+
+def test_the_page_tells_what_is_missing(monkeypatch):
+  monkeypatch.setattr(api, "unavailable_reason", lambda params: "send_mode_off")
+  async def run(client, post, params):
+    assert (await (await client.get("/api/hyundai/signals?why=1")).json())["reason"] == "send_mode_off"
+    assert "reason" not in await (await client.get("/api/hyundai/signals")).json()
+  serve(run)
+
+
+@pytest.mark.parametrize("kick,mode,harness,flag,reason", [
+  (True, 1, 1, False, "send_mode_off"), (True, 1, 1, True, "send_mode_off"), (True, 0, 0, False, "harness_required"),
+  (True, 0, 1, False, "spas_not_active"), (True, 0, 1, True, None), (False, 1, 0, False, "spas_setting_off")])
+def test_reason(kick, mode, harness, flag, reason):
+  from openpilot.cereal import car
+  from opendbc.car.hyundai.values import HyundaiFlags
+  cp = car.CarParams.new_message(brand="hyundai")
+  if flag:
+    cp.flags = int(HyundaiFlags.CANFD_BLINKER_KICK | HyundaiFlags.CANFD_SPAS_BLINKERS)
+  ints = {"CanfdBlinkerKickMode": mode, "HyundaiCameraSCC": harness}
+  params = SimpleNamespace(get=lambda _: cp.to_bytes(), get_int=ints.get, get_bool=lambda key: key == "CanfdBlinkerKick" and kick)
+  assert parked_indicator.unavailable_reason(params) == reason
 
 
 def test_an_old_report_does_not_count(monkeypatch):

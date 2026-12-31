@@ -2136,16 +2136,16 @@
       "group": "시작",
       "name": "CanfdBlinkerKick",
       "title": "Panda/SPAS 방향지시등 출력",
-      "descr": "지원되는 카메라 SCC CAN-FD 배선만 사용합니다. 다음 주행 시작 시 적용됩니다.",
+      "descr": "방향지시등을 켜는 데 필요한 기본 스위치입니다. 개조 배선(특수 SCC 배선 설정)과 원래 주차 ECU·레버 신호가 필요합니다. 기본 꺼짐이며 다음 주행 시작 시 적용됩니다. 레버가 항상 우선합니다.",
       "egroup": "START",
       "etitle": "Panda/SPAS indicator output",
-      "edescr": "Requires camera SCC CAN-FD wiring, verified SPAS and stalk signals. Enable before starting a drive. The driver lever takes priority.",
+      "edescr": "Main switch for the turn signals of the device: automatic signals, cockpit arrows and indicator buttons. Requires the modified SCC harness (setting Special SCC harness) with the parking ECU and stalk signals of the car. Off by default, takes effect at the next drive start. The driver lever takes priority.",
       "cgroup": "启动设置",
       "ctitle": "Panda/SPAS 转向灯输出",
-      "cdescr": "仅限摄像头 SCC CAN-FD 接线，需确认原车 SPAS 及拨杆信号。下一次行车启动生效，驾驶员拨杆优先。",
+      "cdescr": "车机打转向灯的总开关：自动打灯、座舱箭头与转向灯按钮都需要它。需使用改装 SCC 线束（“特殊 SCC 线束”设置），并收到原车驻车 ECU 与拨杆信号。默认关闭，下次行车启动生效，拨杆优先。",
       "tgroup": "啟動設定",
       "ttitle": "Panda/SPAS 方向燈輸出",
-      "tdescr": "限鏡頭端 SCC CAN-FD 接線，需確認原車 SPAS 與撥桿訊號。預設關閉，開啟後下次行車啟動生效。駕駛撥桿優先。啟用期間停用外接方向燈輸出及舊版測試模式。",
+      "tdescr": "車機打方向燈的總開關：自動打燈、座艙箭頭和方向燈按鈕都需要它。需使用改裝 SCC 線束（「特殊 SCC 線束」設定），並收到原車停車 ECU 與撥桿訊號。預設關閉，下次行車啟動生效，撥桿優先。",
       "min": 0,
       "max": 1,
       "unit": 1,
@@ -2156,16 +2156,16 @@
       "group": "시작",
       "name": "Ev6NavSignal",
       "title": "경로 회전 자동 방향지시등",
-      "descr": "Panda/SPAS 방향지시등 출력이 켜진 경우에만 동작합니다. 경로 회전 100m 전부터 회전이 끝날 때까지 자동으로 켜지며, 레버를 쓰면 그 회전에서는 다시 켜지지 않습니다. 기본 켜짐.",
+      "descr": "방향지시등 출력이 켜져 있어야 합니다. op가 작동 중이고 경로가 있으면 회전 100m 전에 켜고 회전이 끝나면 끕니다. 레버를 쓰면 그 교차로에서는 다시 켜지 않습니다. 콕핏 지도에서도 켜고 끌 수 있습니다. 기본 켜짐.",
       "egroup": "START",
       "etitle": "Automatic turn signals for route turns",
-      "edescr": "Only with Panda/SPAS indicator output enabled. Signals from 100 m before a route turn until the turn is done; using the lever suppresses it for that turn. On by default.",
+      "edescr": "Needs the indicator output. With op running and a route, signals from 100 m before a turn until the turn is done. Using the lever stops it for that junction. Can also be switched on the cockpit map. On by default.",
       "cgroup": "启动设置",
       "ctitle": "路线转弯自动转向灯",
-      "cdescr": "仅在 Panda/SPAS 转向灯输出开启时工作。路线转弯前 100m 自动开启至转弯结束；使用拨杆后该转弯不再自动开启。默认开启。",
+      "cdescr": "需先开启转向灯输出。op 启动且有导航时，路口前 100 米自动打灯，转完自动关闭；自己拨转向灯后，该路口不再自动打。也可在座舱地图上开关。默认开启。",
       "tgroup": "啟動設定",
       "ttitle": "路線轉彎自動方向燈",
-      "tdescr": "僅在 Panda/SPAS 方向燈輸出開啟時工作。路線轉彎前 100m 自動開啟至轉彎結束；使用撥桿後該路口不再自動開啟。預設開啟。",
+      "tdescr": "需先開啟方向燈輸出。op 啟動且有導航時，路口前 100 公尺自動打燈，轉完自動關閉；自己撥方向燈後，該路口不再自動打。也可在座艙地圖上開關。預設開啟。",
       "min": 0,
       "max": 1,
       "unit": 1,
@@ -2177,16 +2177,16 @@
       "group": "시작",
       "name": "CanfdBlinkerKickMode",
       "title": "Panda/SPAS 송신 방식",
-      "descr": "현재 펌웨어는 ECU 응답이 필요합니다. 피기백을 선택하면 출력이 중지됩니다.",
+      "descr": "‘표준’을 사용하세요. ‘출력 중지’를 선택하면 모든 방향지시등 출력이 꺼집니다.",
       "egroup": "START",
       "etitle": "Panda/SPAS send mode",
-      "edescr": "Requires ECU acknowledgement and stock traffic to stop. Piggyback requires different firmware and inhibits output on this build.",
+      "edescr": "Use Standard. Output stopped switches every turn signal of the device off.",
       "cgroup": "启动设置",
       "ctitle": "Panda/SPAS 发送方式",
-      "cdescr": "默认需 ECU 应答并确认原车停止发送。本版固件不支持搭载，选用后停止输出。",
+      "cdescr": "请使用“标准”。选择“停止输出”后，车机不会打任何转向灯。",
       "tgroup": "啟動設定",
       "ttitle": "Panda/SPAS 發送方式",
-      "tdescr": "預設需 ECU 確認且原廠停止傳送。本版韌體尚未支援搭載發送，選用後會停止輸出。",
+      "tdescr": "請用「標準」。選「停止輸出」後，車機不會打任何方向燈。",
       "min": 0,
       "max": 1,
       "default": 0,
@@ -2195,20 +2195,20 @@
       "unit": 1,
       "options": {
         "ko": [
-          "ECU 응답 필수",
-          "피기백 미지원"
+          "표준",
+          "출력 중지"
         ],
         "en": [
-          "ECU acknowledgement required",
-          "Piggyback unavailable"
+          "Standard",
+          "Output stopped"
         ],
         "zh": [
-          "必须有 ECU 应答",
-          "搭载发送（未支持）"
+          "标准",
+          "停止输出"
         ],
         "zh-tw": [
-          "需 ECU 回應",
-          "搭載發送（尚未支援）"
+          "標準",
+          "停止輸出"
         ]
       }
     },

@@ -1325,7 +1325,7 @@ window.CarrotTranslations.register("en", {
     setting_inline_search_count: "Showing {shown} of {total}",
     setting_search_empty: "No matching settings found.",
     setting_search_idle: "Type to find detailed settings.",
-    setting_search_results: "results",
+    setting_search_results: "Search results",
     setting_search_all: "All settings",
     setting_search_source_carrot: "CarrotPilot",
     setting_search_source_profile: "Profile",

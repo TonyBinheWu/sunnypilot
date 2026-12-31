@@ -13,10 +13,10 @@
 
 `Ev6NavSignal`
 
-僅在 Panda/SPAS 方向燈輸出開啟時工作。路線轉彎前 100m 自動開啟至轉彎結束；使用撥桿後該路口不再自動開啟。預設開啟。
+需先開啟方向燈輸出。op 啟動且有導航時，路口前 100 公尺自動打燈，轉完自動關閉；自己撥方向燈後，該路口不再自動打。也可在座艙地圖上開關。預設開啟。
 
 <!-- CARROT:AUTO:BEGIN Ev6NavSignal -->
-<!-- CARROT:AUTO:SOURCE facts="2915ad4ea44ea752a9ee2f36c094d1b47256dd08d8d1b8a54b7cfe11f8005ed6" semantic="d7f65943276264d8dd14728fd8e7b39c8e6ed5a89afc863db11a862f42d5ae24" review="needs_review" -->
+<!-- CARROT:AUTO:SOURCE facts="cfef40da66dfb0e99013a9a001594d6b0a5e9923619bd3faf80e38d3752e8cea" semantic="7b7f604da5da38b6d2ed14cf099da5e484d3ce44bcdfb4fc4f974bd0667b1741" review="needs_review" -->
 <!-- CARROT:SECTION:BEGIN OVERVIEW -->
 - **型別:** 開關
 - **預設值:** `1`

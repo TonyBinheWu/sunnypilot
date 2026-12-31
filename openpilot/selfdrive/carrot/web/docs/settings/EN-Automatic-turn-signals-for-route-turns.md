@@ -13,10 +13,10 @@
 
 `Ev6NavSignal`
 
-Only with Panda/SPAS indicator output enabled. Signals from 100 m before a route turn until the turn is done; using the lever suppresses it for that turn. On by default.
+Needs the indicator output. With op running and a route, signals from 100 m before a turn until the turn is done. Using the lever stops it for that junction. Can also be switched on the cockpit map. On by default.
 
 <!-- CARROT:AUTO:BEGIN Ev6NavSignal -->
-<!-- CARROT:AUTO:SOURCE facts="0731fc73a41853b0268390f5bc69d7792407c295863ee7f88518c612889a9600" semantic="d7f65943276264d8dd14728fd8e7b39c8e6ed5a89afc863db11a862f42d5ae24" review="needs_review" -->
+<!-- CARROT:AUTO:SOURCE facts="c718485162602a5b36c9a5a86b3bb8f59cae70ddef2f1bf596f9e63e05c0e353" semantic="7b7f604da5da38b6d2ed14cf099da5e484d3ce44bcdfb4fc4f974bd0667b1741" review="needs_review" -->
 <!-- CARROT:SECTION:BEGIN OVERVIEW -->
 - **Type:** Toggle
 - **Default:** `1`

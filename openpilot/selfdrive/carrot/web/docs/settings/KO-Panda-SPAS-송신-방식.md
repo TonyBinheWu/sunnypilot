@@ -13,16 +13,16 @@
 
 `CanfdBlinkerKickMode`
 
-현재 펌웨어는 ECU 응답이 필요합니다. 피기백을 선택하면 출력이 중지됩니다.
+‘표준’을 사용하세요. ‘출력 중지’를 선택하면 모든 방향지시등 출력이 꺼집니다.
 
 <!-- CARROT:AUTO:BEGIN CanfdBlinkerKickMode -->
-<!-- CARROT:AUTO:SOURCE facts="554f55a6c8afe57c43aa847afa8fdbba7cbcfd00c3b55c19db742ec1f83fb9a6" semantic="dac64e8717b6beee77b6c2621e583d653bc767bff352e8bf95ce5888f2776341" review="needs_review" -->
+<!-- CARROT:AUTO:SOURCE facts="e0bf3992af8d4d0f8ee8dfec6b39678b47ba4f6b9d3d7c9cf0b0e3527014d381" semantic="eecf8c1cf5c8e1322c42fb8439273d91144ed8f7866439c75a060d135a81a9a2" review="needs_review" -->
 <!-- CARROT:SECTION:BEGIN OVERVIEW -->
 - **종류:** 선택
-- **기본값:** ECU 응답 필수 (`0`)
-- **범위:** ECU 응답 필수 (`0`) ~ 피기백 미지원 (`1`)
+- **기본값:** 표준 (`0`)
+- **범위:** 표준 (`0`) ~ 출력 중지 (`1`)
 - **변경 단위:** `1`
-- **선택지:** `0` ECU 응답 필수, `1` 피기백 미지원
+- **선택지:** `0` 표준, `1` 출력 중지
 - **메뉴:** 차량·하드웨어 \> CANFD·HDA
 <!-- CARROT:SECTION:END OVERVIEW -->
 <!-- CARROT:AUTO:END CanfdBlinkerKickMode -->

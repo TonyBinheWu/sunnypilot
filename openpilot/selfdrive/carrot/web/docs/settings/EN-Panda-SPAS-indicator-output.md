@@ -13,10 +13,10 @@
 
 `CanfdBlinkerKick`
 
-Requires camera SCC CAN-FD wiring, verified SPAS and stalk signals. Enable before starting a drive. The driver lever takes priority.
+Main switch for the turn signals of the device: automatic signals, cockpit arrows and indicator buttons. Requires the modified SCC harness (setting Special SCC harness) with the parking ECU and stalk signals of the car. Off by default, takes effect at the next drive start. The driver lever takes priority.
 
 <!-- CARROT:AUTO:BEGIN CanfdBlinkerKick -->
-<!-- CARROT:AUTO:SOURCE facts="fbdc787b0920f1f6bd5a38c7b280e541081c7b9f368efff860514853f998962c" semantic="bc8a5718e319812b52812a424ebd27d0363552452bfe1dfc658867f657681ba7" review="needs_review" -->
+<!-- CARROT:AUTO:SOURCE facts="c6b67170b22698aa1b42493f2b6611da9e6049e8111f6284912ef87d52e4c876" semantic="5cd32d697ac6e9ef45f0548e46af3ccf78cadb20f71e13dc296e82c4b22c9dec" review="needs_review" -->
 <!-- CARROT:SECTION:BEGIN OVERVIEW -->
 - **Type:** Toggle
 - **Default:** `0`

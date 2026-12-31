@@ -1398,7 +1398,7 @@ window.CarrotTranslations.register("zh-tw", {
     setting_inline_search_count: "共{total}項，顯示{shown}項",
     setting_search_empty: "沒有匹配的設定項。",
     setting_search_idle: "輸入關鍵詞以查詢詳細設定。",
-    setting_search_results: "項結果",
+    setting_search_results: "搜尋結果",
     setting_search_all: "全部設定",
     setting_search_source_carrot: "CarrotPilot",
     setting_search_source_profile: "配置",

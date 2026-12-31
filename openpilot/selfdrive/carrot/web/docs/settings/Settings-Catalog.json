@@ -1,7 +1,7 @@
 {
-  "catalogCommit": "10126d3589ceeaeac3423a4bb5eed36a27a346d6",
-  "contentHash": "9379e21129b41724f76d3aebe9a80af138339e90e8bdfe9065a891e5b96c5681",
-  "generatedAt": "2026-11-12T00:00:00Z",
+  "catalogCommit": "9103f33c3fa9064168688cc735358deffe549fee",
+  "contentHash": "40bf2247e1809b8d18d37a9fc40af5e7cde9b2e6b49e4426fc04c09aac9d8218",
+  "generatedAt": "2026-12-31T05:56:47Z",
   "locales": [
     "ko",
     "en",
@@ -62,8 +62,8 @@
       "hash": "c4575667ef343e9c9293aecb39f0a9fac7938522b7f85a85bcdd2dcd9276b0d5"
     },
     "EN-Automatic-turn-signals-for-route-turns.md": {
-      "bytes": 1264,
-      "hash": "8eb90c1eb6fdd5cd957f7e88c522a0195e442dd6182ac9becc747778937b943f"
+      "bytes": 1308,
+      "hash": "39cd1fd9e275a58deabc5dbc89e5dc6b1a9d94321ff28565cfafdd0a90d48509"
     },
     "EN-Automatic-turn-signals.md": {
       "bytes": 3829,
@@ -494,12 +494,12 @@
       "hash": "359794608b72984772dba9a886776e1acc0d8780b511cfee934f730b03614fe4"
     },
     "EN-Panda-SPAS-indicator-output.md": {
-      "bytes": 1241,
-      "hash": "40e5698a9d94dc0fb6f1ec72bce15cc69981fef0c0e8a8b16116196c4acf9ea5"
+      "bytes": 1415,
+      "hash": "58b316f8f4351eaaea4894ed470a3784bb08211c02274439c6641c6940e66d28"
     },
     "EN-Panda-SPAS-send-mode.md": {
-      "bytes": 1436,
-      "hash": "e477c9d32bfa0ae550a170a452306c67c3cffa2f8e81247cdc57ae73e1d5974e"
+      "bytes": 1308,
+      "hash": "5b854ff57854cb57b03167ed2cd3989a5ca7f42ab7f9944bfcaf871948e0f903"
     },
     "EN-Parked-SPAS-indicator-test.md": {
       "bytes": 2248,
@@ -870,12 +870,12 @@
       "hash": "7e0d7e205dba85a3fb419a67cd8007569079d4d58cc8034da5f673e5896b48dc"
     },
     "KO-Panda-SPAS-방향지시등-출력.md": {
-      "bytes": 1236,
-      "hash": "fe15abe913ad1b8babb0089a95cbce5343dc8af0bbdddcf220709246b2b1f32f"
+      "bytes": 1392,
+      "hash": "b231db17c1115e77a001c5cd062e213ef208957b0b26f23ae75e615c449a8021"
     },
     "KO-Panda-SPAS-송신-방식.md": {
-      "bytes": 1406,
-      "hash": "255c92ff97dcf5a9ed67aa0da022a02f4ceb56f8e40693706b282b7ef59dfbaa"
+      "bytes": 1373,
+      "hash": "1fa8210805bd596d32f518d6362be49a99c281382bd4f4913255cade28ab13c7"
     },
     "KO-RoadCam녹화.md": {
       "bytes": 2045,
@@ -966,8 +966,8 @@
       "hash": "8d09c360825eeff404bfa780b4720062c87ddd57bb1b5d1a97d8c71f5a3df09a"
     },
     "KO-경로-회전-자동-방향지시등.md": {
-      "bytes": 1340,
-      "hash": "01709d3a498f90f964e1480ec4fb8718f02bd7f94253d37f850c3c98a876c41b"
+      "bytes": 1392,
+      "hash": "676ca3e66dd41588ffba37d51ca4cd78fcd81e187e07af250255172bc51e8bf9"
     },
     "KO-경로AR표시(0).md": {
       "bytes": 1660,
@@ -1530,12 +1530,12 @@
       "hash": "f1d161b3d2325aa53f4b4398a4574859a76456116562c626f9c631099df6b5fd"
     },
     "ZH-Panda-SPAS-发送方式.md": {
-      "bytes": 1410,
-      "hash": "f57d5d27fac63d33d2843d284ed492f821c71593f4ebc80d8eca040d5df0d54e"
+      "bytes": 1321,
+      "hash": "a8f12e051b41debbf7ed4cafacad7b11961b741993bc3aa986a2e61351eedd72"
     },
     "ZH-Panda-SPAS-转向灯输出.md": {
-      "bytes": 1239,
-      "hash": "78147d6d0d584528636cbc38865860aa15b57fe72da0542bd01151e86a676bd9"
+      "bytes": 1368,
+      "hash": "f5c41066df966b5b3692c5b14fbc47c3317d0d0512721260e5b7e5c5ca668b42"
     },
     "ZH-Parked-SPAS-indicator-test.md": {
       "bytes": 2253,
@@ -1630,12 +1630,12 @@
       "hash": "682860987e1d915a824167b81d2158a15f020b3fb8484c165ad41e11a82e99a2"
     },
     "ZH-TW-Panda-SPAS-方向燈輸出.md": {
-      "bytes": 1320,
-      "hash": "ae5b79e5743c3dd4b79e8a01ef7ccf6c3fc0546d351495c54f4bcb444858854a"
+      "bytes": 1371,
+      "hash": "5bab50d85797391c9ebb7df5831fda1b09ee3c4254685d35f234dadebbf8ece5"
     },
     "ZH-TW-Panda-SPAS-發送方式.md": {
-      "bytes": 1407,
-      "hash": "5871002579225c6b31d76317398442ed8786cb7bf79ae23fbe030e6d6e2e9f47"
+      "bytes": 1318,
+      "hash": "9242c4fe81ac8bc36554d060eef486d60dc2812c89df953556e3b8f8169ed8eb"
     },
     "ZH-TW-Parked-SPAS-indicator-test.md": {
       "bytes": 2256,
@@ -2078,8 +2078,8 @@
       "hash": "5a8c2357528cc356bd321500b5e89f590b57743be19cbfe1121c763e3e4defd0"
     },
     "ZH-TW-路線轉彎自動方向燈.md": {
-      "bytes": 1241,
-      "hash": "063ce4cacaa7fbf8eb4de18496a2315b6d55c07de018f6244ee96d5a9e452641"
+      "bytes": 1291,
+      "hash": "7491d3cb077eb7a7c2f83cd49d9d09b3f774e37ec08fcf7087551d62e26228f7"
     },
     "ZH-TW-車道偏移左右修正(0).md": {
       "bytes": 1604,
@@ -2778,8 +2778,8 @@
       "hash": "0659a348c92e5dae6effbd02903356d5695e44c216f0f9d8052b5e414dd7d462"
     },
     "ZH-路线转弯自动转向灯.md": {
-      "bytes": 1238,
-      "hash": "b90a982c3aa39f0e15a1d0b5e2ead8622fd2eeab467f877f6168168e5814f2d3"
+      "bytes": 1285,
+      "hash": "05605bd7696999365e6807712cc7db661da5e3914fe48fa60039db46aeaed16c"
     },
     "ZH-车道偏移左右修正(0).md": {
       "bytes": 1177,
@@ -3432,62 +3432,62 @@
       "locales": {
         "en": {
           "anchor": "CanfdBlinkerKick",
-          "factsHash": "fbdc787b0920f1f6bd5a38c7b280e541081c7b9f368efff860514853f998962c",
+          "factsHash": "c6b67170b22698aa1b42493f2b6611da9e6049e8111f6284912ef87d52e4c876",
           "page": "EN-Panda-SPAS-indicator-output.md",
           "reviewStatus": "needs_review"
         },
         "ko": {
           "anchor": "CanfdBlinkerKick",
-          "factsHash": "bbc69a31c00ebb99d35c28db9897b88c3b09c4d7e67470eb388f6de42a0fc127",
+          "factsHash": "eb0dababa20f93932544d093653c0c08a4bf94fbb05a918b721047dfb4857bb0",
           "page": "KO-Panda-SPAS-방향지시등-출력.md",
           "reviewStatus": "needs_review"
         },
         "zh": {
           "anchor": "CanfdBlinkerKick",
-          "factsHash": "e4060f951f2d0b010a1e7e0a842679e24ef7290df5503bcb5a5d6f43ef83e5b2",
+          "factsHash": "a654fed4563305d2bac1474fc26d97fbfa337836d7b5d4215a280c8ada425c6c",
           "page": "ZH-Panda-SPAS-转向灯输出.md",
           "reviewStatus": "needs_review"
         },
         "zh-tw": {
           "anchor": "CanfdBlinkerKick",
-          "factsHash": "13173f553e111050b6e03b4fb2a6b709b557f41d488dc327ee558cf6aaabfcd6",
+          "factsHash": "f1bbc3f62e7db4e5936181ef16a3ccc887a2ba3357a345fdf33e6669a498c1e3",
           "page": "ZH-TW-Panda-SPAS-方向燈輸出.md",
           "reviewStatus": "needs_review"
         }
       },
       "reviewStatus": "needs_review",
-      "semanticHash": "bc8a5718e319812b52812a424ebd27d0363552452bfe1dfc658867f657681ba7"
+      "semanticHash": "5cd32d697ac6e9ef45f0548e46af3ccf78cadb20f71e13dc296e82c4b22c9dec"
     },
     "CanfdBlinkerKickMode": {
       "group": "VEH_CANFD",
       "locales": {
         "en": {
           "anchor": "CanfdBlinkerKickMode",
-          "factsHash": "f16a0b6b857fb6535a4ad323c49c1454bdbe854e5452f13d5a66492068313cab",
+          "factsHash": "0a8e7b45c078fc5474e6decab3956f3c6b3454c541a64d6de98d88243fd1f083",
           "page": "EN-Panda-SPAS-send-mode.md",
           "reviewStatus": "needs_review"
         },
         "ko": {
           "anchor": "CanfdBlinkerKickMode",
-          "factsHash": "554f55a6c8afe57c43aa847afa8fdbba7cbcfd00c3b55c19db742ec1f83fb9a6",
+          "factsHash": "e0bf3992af8d4d0f8ee8dfec6b39678b47ba4f6b9d3d7c9cf0b0e3527014d381",
           "page": "KO-Panda-SPAS-송신-방식.md",
           "reviewStatus": "needs_review"
         },
         "zh": {
           "anchor": "CanfdBlinkerKickMode",
-          "factsHash": "f913265ac3854514aead8819abd2f9e7084c61d0b136115de01e0af318da063c",
+          "factsHash": "332e2e41beb159afa3e4b9a7530b618b64b79f3814ab2376f3e6c9401c871030",
           "page": "ZH-Panda-SPAS-发送方式.md",
           "reviewStatus": "needs_review"
         },
         "zh-tw": {
           "anchor": "CanfdBlinkerKickMode",
-          "factsHash": "0655b0921375b7968eee6e2981afd08de24d8e1b7b58967c9204321a4c8f84af",
+          "factsHash": "ffd1d044455f2588ef4380df45aab59c2ed71522d691500fb76458fdd388c25c",
           "page": "ZH-TW-Panda-SPAS-發送方式.md",
           "reviewStatus": "needs_review"
         }
       },
       "reviewStatus": "needs_review",
-      "semanticHash": "dac64e8717b6beee77b6c2621e583d653bc767bff352e8bf95ce5888f2776341"
+      "semanticHash": "eecf8c1cf5c8e1322c42fb8439273d91144ed8f7866439c75a060d135a81a9a2"
     },
     "CanfdBlinkerTest": {
       "group": "VEH_CANFD",
@@ -5075,31 +5075,31 @@
       "locales": {
         "en": {
           "anchor": "Ev6NavSignal",
-          "factsHash": "0731fc73a41853b0268390f5bc69d7792407c295863ee7f88518c612889a9600",
+          "factsHash": "c718485162602a5b36c9a5a86b3bb8f59cae70ddef2f1bf596f9e63e05c0e353",
           "page": "EN-Automatic-turn-signals-for-route-turns.md",
           "reviewStatus": "needs_review"
         },
         "ko": {
           "anchor": "Ev6NavSignal",
-          "factsHash": "35d8e262b27e97a4246ad384f0bcbdbf4c7c54ef31cd90799911826c7cd8fd9c",
+          "factsHash": "11fe8b551e9537f6e380c17a4f479992326285c178fc31b6648b4fce2d9a265f",
           "page": "KO-경로-회전-자동-방향지시등.md",
           "reviewStatus": "needs_review"
         },
         "zh": {
           "anchor": "Ev6NavSignal",
-          "factsHash": "7c5a261ff469da4ee1cf55fd28f95ae5c9ef544adf12941f8673e556c63160ec",
+          "factsHash": "263cdc6b12d6d1ef1f1f98b4936d51fb1cdee9331b00ed4889527ecff218c648",
           "page": "ZH-路线转弯自动转向灯.md",
           "reviewStatus": "needs_review"
         },
         "zh-tw": {
           "anchor": "Ev6NavSignal",
-          "factsHash": "2915ad4ea44ea752a9ee2f36c094d1b47256dd08d8d1b8a54b7cfe11f8005ed6",
+          "factsHash": "cfef40da66dfb0e99013a9a001594d6b0a5e9923619bd3faf80e38d3752e8cea",
           "page": "ZH-TW-路線轉彎自動方向燈.md",
           "reviewStatus": "needs_review"
         }
       },
       "reviewStatus": "needs_review",
-      "semanticHash": "d7f65943276264d8dd14728fd8e7b39c8e6ed5a89afc863db11a862f42d5ae24"
+      "semanticHash": "7b7f604da5da38b6d2ed14cf099da5e484d3ce44bcdfb4fc4f974bd0667b1741"
     },
     "Ev6ServoLearning": {
       "group": "STEER_FEEL",

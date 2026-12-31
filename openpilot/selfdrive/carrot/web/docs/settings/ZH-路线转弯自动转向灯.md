@@ -13,10 +13,10 @@
 
 `Ev6NavSignal`
 
-仅在 Panda/SPAS 转向灯输出开启时工作。路线转弯前 100m 自动开启至转弯结束；使用拨杆后该转弯不再自动开启。默认开启。
+需先开启转向灯输出。op 启动且有导航时，路口前 100 米自动打灯，转完自动关闭；自己拨转向灯后，该路口不再自动打。也可在座舱地图上开关。默认开启。
 
 <!-- CARROT:AUTO:BEGIN Ev6NavSignal -->
-<!-- CARROT:AUTO:SOURCE facts="7c5a261ff469da4ee1cf55fd28f95ae5c9ef544adf12941f8673e556c63160ec" semantic="d7f65943276264d8dd14728fd8e7b39c8e6ed5a89afc863db11a862f42d5ae24" review="needs_review" -->
+<!-- CARROT:AUTO:SOURCE facts="263cdc6b12d6d1ef1f1f98b4936d51fb1cdee9331b00ed4889527ecff218c648" semantic="7b7f604da5da38b6d2ed14cf099da5e484d3ce44bcdfb4fc4f974bd0667b1741" review="needs_review" -->
 <!-- CARROT:SECTION:BEGIN OVERVIEW -->
 - **类型:** 开关
 - **默认值:** `1`

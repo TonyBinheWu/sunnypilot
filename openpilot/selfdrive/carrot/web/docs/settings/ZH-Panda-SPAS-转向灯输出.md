@@ -13,10 +13,10 @@
 
 `CanfdBlinkerKick`
 
-仅限摄像头 SCC CAN-FD 接线，需确认原车 SPAS 及拨杆信号。下一次行车启动生效，驾驶员拨杆优先。
+车机打转向灯的总开关：自动打灯、座舱箭头与转向灯按钮都需要它。需使用改装 SCC 线束（“特殊 SCC 线束”设置），并收到原车驻车 ECU 与拨杆信号。默认关闭，下次行车启动生效，拨杆优先。
 
 <!-- CARROT:AUTO:BEGIN CanfdBlinkerKick -->
-<!-- CARROT:AUTO:SOURCE facts="e4060f951f2d0b010a1e7e0a842679e24ef7290df5503bcb5a5d6f43ef83e5b2" semantic="bc8a5718e319812b52812a424ebd27d0363552452bfe1dfc658867f657681ba7" review="needs_review" -->
+<!-- CARROT:AUTO:SOURCE facts="a654fed4563305d2bac1474fc26d97fbfa337836d7b5d4215a280c8ada425c6c" semantic="5cd32d697ac6e9ef45f0548e46af3ccf78cadb20f71e13dc296e82c4b22c9dec" review="needs_review" -->
 <!-- CARROT:SECTION:BEGIN OVERVIEW -->
 - **类型:** 开关
 - **默认值:** `0`

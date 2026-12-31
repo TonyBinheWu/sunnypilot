@@ -13,16 +13,16 @@
 
 `CanfdBlinkerKickMode`
 
-默认需 ECU 应答并确认原车停止发送。本版固件不支持搭载，选用后停止输出。
+请使用“标准”。选择“停止输出”后，车机不会打任何转向灯。
 
 <!-- CARROT:AUTO:BEGIN CanfdBlinkerKickMode -->
-<!-- CARROT:AUTO:SOURCE facts="f913265ac3854514aead8819abd2f9e7084c61d0b136115de01e0af318da063c" semantic="dac64e8717b6beee77b6c2621e583d653bc767bff352e8bf95ce5888f2776341" review="needs_review" -->
+<!-- CARROT:AUTO:SOURCE facts="332e2e41beb159afa3e4b9a7530b618b64b79f3814ab2376f3e6c9401c871030" semantic="eecf8c1cf5c8e1322c42fb8439273d91144ed8f7866439c75a060d135a81a9a2" review="needs_review" -->
 <!-- CARROT:SECTION:BEGIN OVERVIEW -->
 - **类型:** 选择
-- **默认值:** 必须有 ECU 应答 (`0`)
-- **范围:** 必须有 ECU 应答 (`0`) ~ 搭载发送（未支持） (`1`)
+- **默认值:** 标准 (`0`)
+- **范围:** 标准 (`0`) ~ 停止输出 (`1`)
 - **步长:** `1`
-- **选项:** `0` 必须有 ECU 应答, `1` 搭载发送（未支持）
+- **选项:** `0` 标准, `1` 停止输出
 - **菜单:** 车辆与硬件 \> CANFD·HDA
 <!-- CARROT:SECTION:END OVERVIEW -->
 <!-- CARROT:AUTO:END CanfdBlinkerKickMode -->

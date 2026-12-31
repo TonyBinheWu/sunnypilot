@@ -13,10 +13,10 @@
 
 `Ev6NavSignal`
 
-Panda/SPAS 방향지시등 출력이 켜진 경우에만 동작합니다. 경로 회전 100m 전부터 회전이 끝날 때까지 자동으로 켜지며, 레버를 쓰면 그 회전에서는 다시 켜지지 않습니다. 기본 켜짐.
+방향지시등 출력이 켜져 있어야 합니다. op가 작동 중이고 경로가 있으면 회전 100m 전에 켜고 회전이 끝나면 끕니다. 레버를 쓰면 그 교차로에서는 다시 켜지 않습니다. 콕핏 지도에서도 켜고 끌 수 있습니다. 기본 켜짐.
 
 <!-- CARROT:AUTO:BEGIN Ev6NavSignal -->
-<!-- CARROT:AUTO:SOURCE facts="35d8e262b27e97a4246ad384f0bcbdbf4c7c54ef31cd90799911826c7cd8fd9c" semantic="d7f65943276264d8dd14728fd8e7b39c8e6ed5a89afc863db11a862f42d5ae24" review="needs_review" -->
+<!-- CARROT:AUTO:SOURCE facts="11fe8b551e9537f6e380c17a4f479992326285c178fc31b6648b4fce2d9a265f" semantic="7b7f604da5da38b6d2ed14cf099da5e484d3ce44bcdfb4fc4f974bd0667b1741" review="needs_review" -->
 <!-- CARROT:SECTION:BEGIN OVERVIEW -->
 - **종류:** 토글
 - **기본값:** `1`
