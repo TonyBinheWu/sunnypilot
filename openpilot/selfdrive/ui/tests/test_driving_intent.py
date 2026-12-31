@@ -264,8 +264,8 @@ def test_speed_limit_requires_a_current_source(sm):
 
 
 def test_lane_wait_only_reports_target_side_observations():
-  left = SimpleNamespace(side_object_detected=True, object_detected_count=-2, bsd_hold_counter=0, corner_clear=True, bsd_detected_now=False)
-  right = SimpleNamespace(side_object_detected=True, object_detected_count=2, bsd_hold_counter=2, corner_clear=True, bsd_detected_now=False)
+  left = SimpleNamespace(side_object_detected=True, object_detected_count=-2, bsd_hold_counter=0, corner_clear=True, bsd_detected_now=False, coming=None)
+  right = SimpleNamespace(side_object_detected=True, object_detected_count=2, bsd_hold_counter=2, corner_clear=True, bsd_detected_now=False, coming=None)
   state = SimpleNamespace(lane_change_state=log.LaneChangeState.preLaneChange,
                           lane_change_direction=log.LaneChangeDirection.left, left=left, right=right, laneChangeBsd=1)
   def wait(radar, car):

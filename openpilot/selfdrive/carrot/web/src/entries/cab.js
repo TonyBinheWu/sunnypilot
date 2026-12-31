@@ -18,6 +18,7 @@ import {drivingSurface,paintOptions} from '../features/cockpit/showroom.js';
 import {installWidePages} from '../features/cockpit/wide_pages.js';
 import {brakeDemand,createBrakeStripes,createOverhead,createViewTurn} from '../features/cockpit/overhead.js';
 import {createBesideZones,createSlotView} from '../features/cockpit/lane_slot.js';
+import {laneSign,readSurroundings,steadyCodes} from '../features/cockpit/surroundings.js';
 import {pathLateral} from '../features/drive/contents/vision/hud/road_scene_style.js';
 import {createDrivingScene3D} from '../features/drive/contents/vision/hud/scene_3d.js';
 import {createLaneChangePath} from '../features/drive/contents/vision/lane_change_path.js';
@@ -304,6 +305,14 @@ for(const b of document.querySelectorAll('#deviceView button'))b.onclick=async()
     showView(saved);write($('deviceStatus'),'已設定，車機幾秒內更新');
   }catch{write($('deviceStatus'),'車機沒有確認，請重試');}
 };
+let laneKey='';
+/** How many lanes go our way, ours in blue when the map and the camera agree on it. */
+function showLanes(sign){
+  const box=$('laneCount');box.hidden=!sign;if(!sign)return;
+  const key=[sign.own,sign.count,sign.held].join('|');if(key===laneKey)return;laneKey=key;
+  box.replaceChildren(...Array.from({length:sign.count},(_,i)=>{const n=document.createElement('i');n.dataset.own=String(i+1===sign.own);n.dataset.held=String(i+1===sign.held);return n;}));
+  box.setAttribute('aria-label',`${sign.own||'—'} / ${sign.count}`);
+}
 let hintKey='';
 /** What the map tells about the road ahead, one thing at a time. */
 function showHint(hint,km){
@@ -598,6 +607,7 @@ function slow(at){
   if(at-infoAt>15000)void waitForInfo(at);
   if(cards.editing&&car?.vEgo>.3)endEditing();
   followMusic(at);void readLights(at);
+  showLanes(panel==='scene'&&!swing?laneSign(readSurroundings(intent?.surroundings)):null);
   {const hint=panel==='scene'&&!swing?roadHint(facts?.hint):null;showHint(hint,km);
    const lights=intentFeed.signals(),far=panel==='scene'&&!swing&&!hint?lights.signalDistance:null,post=lights.signalHeads.find(r=>Number.isFinite(r[0])&&Math.abs(r[0]-far)<3);
    $('signalAhead').dataset.lamp=far!==null&&post?post[4]:'unknown';$('signalAhead').hidden=far===null;if(far!==null)$('signalAhead').lastElementChild.textContent=distanceText(Math.max(5,Math.round(far/(far>=20?10:5))*(far>=20?10:5)),km);}
@@ -618,7 +628,7 @@ function slow(at){
   $('alert').hidden=!full;if(full){write($('alert').firstElementChild,shown.title);write($('alert').lastElementChild,shown.detail);}
   // The picture can stand still or show an old warning while the link is down
   const cut=status.state==='lost'&&['camera','scene'].includes(panel)?{level:2,title:'車機連線中斷',detail:'畫面可能已停住，請看車機螢幕與路況'}:null;
-  const text=cut||(shown&&!full)?cut||shown:sides.text?{level:2,title:sides.text,detail:''}:intent?.lane?{level:2,title:intent.lane,detail:''}:SLOWING.test(intent?.reason||'')?{level:1,title:intent.reason,detail:''}:intent?.suggestion?.words?{level:'tip',title:intent.suggestion.words[0],detail:intent.suggestion.words[1]}:null;
+  const text=cut||(shown&&!full)?cut||shown:sides.text?{level:2,title:sides.text,detail:''}:intent?.lane?{level:2,title:intent.lane,detail:intent.laneDetail||''}:SLOWING.test(intent?.reason||'')?{level:1,title:intent.reason,detail:''}:intent?.suggestion?.words?{level:'tip',title:intent.suggestion.words[0],detail:intent.suggestion.words[1]}:null;
   $('message').hidden=!text||full;
   if(text){
     const key=[text.title,text.detail,words.lang].join('|');
@@ -695,10 +705,10 @@ function frame(at){
   if(scene){
     const box=$('scenePane').getBoundingClientRect(),preview={model,radar:state.get('radarState'),tracks,signals:signalIndicators(intentFeed.signals()),spaces:intentFeed.spaces(),displayPath:scenePath(model),steering:state.get('carControl')?.latActive===true};
     // The buttons cover the lower edge: our own car and a vehicle behind have to be seen above them.
-    const points=rear(tracks,at),skin=ownSkin();
+    const points=rear(tracks,at),skin=ownSkin(),around=readSurroundings(intent?.surroundings);
     const w=Math.round(box.width*ratio),h=Math.round(box.height*ratio);
     const view={bottomFraction:layout.mode==='tall'?.24:.17,roadOverview:true,...sceneTurn(car,at,tunnel),distance:10.5,...(points.length?{rearPoints:points}:{})};
-    preview.tunnel=tunnel;preview.facts=swing?null:intentFeed.facts();preview.stripes=stripes;preview.laneCodes=laneCodes(car,model,at);preview.compactLanes=deviceType!=='tizi';preview.slot=slot;preview.zones=zones;
+    preview.tunnel=tunnel;preview.facts=swing?null:intentFeed.facts();preview.stripes=stripes;preview.laneCodes=steadyCodes(laneCodes(car,model,at),around?.marks);preview.around=swing?null:around;preview.compactLanes=deviceType!=='tizi';preview.slot=slot;preview.zones=zones;
     // The first pictures take longer, the way of the view starts after them
     swing=sceneFrames<SCENE_READY?null:swingView(car,at);
     if(swing){

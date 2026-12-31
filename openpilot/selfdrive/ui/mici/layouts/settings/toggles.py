@@ -33,9 +33,10 @@ class TogglesLayoutMici(NavScroller):
     lane_center = BigParamControl(tr("Lane centering"), "SunnyLaneCenter")
     give_way = BigParamControl(tr("Keep away from close vehicles"), "GiveWayBeside")
     suggest = BigParamControl(tr("Suggest lane changes"), "SuggestLaneChange")
+    around = BigParamControl(tr("Show the surroundings"), "ShowSurroundings")
     lane_turn = BigParamControl(tr("Low-speed signaled turns"), "SunnyLaneTurn")
     self._scroller.add_widgets([
-      lane_center, lane_turn, suggest, give_way,
+      lane_center, lane_turn, around, suggest, give_way,
       self._scene_view,
       self._scene_light,
       self._personality_toggle,

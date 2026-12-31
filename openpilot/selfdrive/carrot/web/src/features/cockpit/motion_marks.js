@@ -1,7 +1,7 @@
 // Marks on the road of the 3D view: stripes while we brake, where others go, a frame around whom we brake for. Display only.
 // Same as on the C3X and C4 (reality_scene.py draw_stripes, draw_way and draw_mark).
 import {stripeTips} from './overhead.js';
-const MOST=700,AMBER=[1,.69,.18],WAYS=[[.17,.525,.784],[.357,.784,1]]; // quads, colors by day and night
+const MOST=1600,AMBER=[1,.69,.18],WAYS=[[.17,.525,.784],[.357,.784,1]]; // quads, colors by day and night
 export const STRIPED=.74; // part of the plain path that gives way to the stripes
 
 /** A rectangle with round corners, [along, across]. */
@@ -24,8 +24,8 @@ function slotQuads(slot,night,out){
 }
 
 /** Rows of [corners as x, y, height; color; opacity]. actors: {x, y, turn, half, width, line, way, mark, opacity} */
-export function markQuads({stripes=null,front=3,at=null,end=0,color=[.3,.59,1],actors=[],slot=null,zones=[],night=false}={}){
-  const out=[];
+export function markQuads({stripes=null,front=3,at=null,end=0,color=[.3,.59,1],actors=[],slot=null,zones=[],night=false,extra=[]}={}){
+  const out=[...extra];
   for(const z of zones)for(const [i,long] of [3.4,2.5,1.6].entries()){ // deeper towards the middle, without an outline of a vehicle
     const p=[[-.8,-1],[-1,-.7],[-1,.7],[-.8,1],[.8,1],[1,.7],[1,-.7],[.8,-1]].map(([a,b])=>[z.x+a*long,z.y+b*.42*long,.04]);
     for(let k=1;k<p.length-1;k+=2)out.push([[p[0],p[k],p[k+1],p[Math.min(k+2,p.length-1)]],AMBER,(.18+.1*i)*z.level]);

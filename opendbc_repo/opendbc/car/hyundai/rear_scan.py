@@ -33,6 +33,9 @@ STEERING_SENSORS = 0x125
 SURROUND_FIRST_ID, SURROUND_LAST_ID = 2100, 9999
 SURROUND_X = (-60., -1.)      # m from the front bumper to the centre of the object
 SURROUND_Y = 13.
+BEHIND = -100.                # m, vehicles in the lanes behind us up to here are told apart from displayPoints
+STILL_X, STILL_Y, STILL_MOST = (-12., 6.), (1.2, 7.), 12  # what stands beside us and right behind
+DRIVES, SURE = 2.5, 3         # m/s over ground, reports in a row after which the radar's own word counts that it drives
 SURROUND_Y_OFFSET = .3        # puts followers at 0 and both adjacent lanes at the same distance
 REAR_DISPLAY_LIMIT = 24.8  # ADRV rear raw codes 249 and 250 do not locate an object.
 
@@ -63,6 +66,15 @@ class RearObject:
   y: float
   vx: float
   stamp: int
+  # As the radar itself tells it, found by andy741217 (opendbc 674174930). Agrees with our own sums within .2 m/s and 2 degrees while we drive straight.
+  speed: float = math.nan    # m/s over ground
+  heading: float = math.nan  # rad to the left
+  state: int = 0             # 1 stands, 2 has been seen driving
+  guessed: bool = False      # not measured in this report
+
+  @property
+  def drives(self):
+    return self.state == 2 and not self.guessed and self.speed > DRIVES
 
 
 def _decode_object(data, stamp):
@@ -75,7 +87,17 @@ def _decode_object(data, stamp):
     raw = (value >> start) & ((sign << 1) - 1)
     return ((raw ^ sign) - sign) * .1
 
-  return RearObject((value >> 24) & 0x3f, signed(64, 12), signed(76, 11), signed(87, 11), stamp)
+  return RearObject((value >> 24) & 0x3f, signed(64, 12), signed(76, 11), signed(87, 11), stamp, ((value >> 128) & 0x3ff) * .1,
+                    math.radians(signed(138, 9) * 10), (value >> 58) & 3, bool((value >> 61) & 1))
+
+
+def motion(obj):
+  if obj.state != 2 or not math.isfinite(obj.heading):
+    return 'stands' if obj.state == 1 else 'unknown'
+  if obj.speed < .5:
+    return 'stopped'
+  angle = abs(obj.heading)
+  return 'ahead' if angle < math.radians(60) else 'oncoming' if angle > math.radians(120) else 'crossing'
 
 
 @dataclass
@@ -233,6 +255,8 @@ class SurroundTracker:
     self.tracks = {}  # our number -> (bank, object)
     self.next_id = SURROUND_FIRST_ID
     self.movers = Movers()
+    self.sure = {}    # our number -> reports in a row in which the radar says that it drives
+    self.behind = {}  # as update() returns, up to BEHIND
 
   def observe(self, address, data, stamp):
     if _valid(address, data, 24):
@@ -253,7 +277,7 @@ class SurroundTracker:
     """(bank, object), one per vehicle. The banks overlap and report up to one cycle apart."""
     found = [(bank, obj) for bank, addresses in enumerate(SURROUND_BANKS) for address in addresses
              if (obj := self.slots.get(address, (0, None))[1]) is not None and 0 <= now - obj.stamp < OBJECT_AGE
-             and SURROUND_X[0] < obj.x < SURROUND_X[1] and abs(obj.y) < SURROUND_Y]
+             and BEHIND < obj.x < SURROUND_X[1] and abs(obj.y) < SURROUND_Y]
     first = [obj for bank, obj in found if bank == 0]
     return [(bank, obj) for bank, obj in found if bank == 0 or not any(
       abs(obj.x + obj.vx * (other.stamp - obj.stamp) * 1e-9 - other.x) < 2.5 and abs(obj.y - other.y) < 1.5
@@ -286,13 +310,28 @@ class SurroundTracker:
     self.tracks = tracks
     speeds = {number: ground_speed(speed + obj.vx, obj.y, turn) for number, (_, obj) in tracks.items()}
     vehicles = self.movers.update(list(speeds.items()), speed, now * 1e-9)
+    self.sure = {number: self.sure.get(number, (0, 0)) if obj.stamp == self.sure.get(number, (0, 0))[1] else
+                 (self.sure.get(number, (0, 0))[0] + 1 if obj.drives else 0, obj.stamp) for number, (_, obj) in tracks.items()}
+    vehicles = vehicles | {number for number, (reports, _) in self.sure.items() if reports >= SURE}
     # Oncoming traffic that has already passed is not coming from behind.
     shown = sorted(((n, tracks[n][1]) for n in vehicles if speeds[n] > -MOVING), key=lambda item: -item[1].x)
     result = {}
     for number, obj in shown:
       if not any(abs(obj.x - other.x) < 3. and abs(obj.y - other.y) < 1.2 for other in result.values()):
         result[number] = obj
-    return result
+    self.behind = result
+    return {number: obj for number, obj in result.items() if obj.x > SURROUND_X[0]}
+
+  def still(self, now):
+    """What stands beside us: parked cars, posts, rails. Nearest first."""
+    found = []
+    for addresses in SURROUND_BANKS:
+      for address in addresses:
+        obj = self.slots.get(address, (0, None))[1]
+        if (obj is not None and 0 <= now - obj.stamp < OBJECT_AGE and obj.state == 1 and not obj.guessed and STILL_X[0] < obj.x < STILL_X[1]
+            and STILL_Y[0] < abs(obj.y) < STILL_Y[1] and not any(abs(obj.x - o.x) < 1.5 and abs(obj.y - o.y) < 1. for o in found)):
+          found.append(obj)
+    return sorted(found, key=lambda o: math.hypot(o.x, o.y))[:STILL_MOST]
 
 
 class RearScanTracker:
@@ -438,10 +477,14 @@ class RearScanTracker:
     for number, obj in objects.items():
       y = obj.y + SURROUND_Y_OFFSET
       if not any(abs(obj.x - p.dRel) < 2.5 and abs(y - p.yRel) < 1.5 for p in scans):
-        points.append(structs.RadarData.RadarPoint(trackId=number, radarSource='corner430', measured=True,
-                                                   dRel=obj.x, yRel=y, vRel=obj.vx, vLead=speed + obj.vx,
-                                                   aRel=math.nan, yvRel=math.nan))
+        points.append(self._told(number, obj, speed))
     return points
+
+  @staticmethod
+  def _told(number, obj, speed):
+    return structs.RadarData.RadarPoint(trackId=number, radarSource='corner430', measured=True, dRel=obj.x, yRel=obj.y + SURROUND_Y_OFFSET,
+                                        vRel=obj.vx, vLead=speed + obj.vx, aRel=math.nan, yvRel=math.nan, motion=motion(obj),
+                                        heading=obj.heading if math.isfinite(obj.heading) else 0.)
 
   def publish(self, result, speed):
     if any(result.errors.to_dict().values()):
@@ -454,6 +497,9 @@ class RearScanTracker:
       if point is not None:
         scans.append(point)
     behind = self._surround_points(speed, scans)
+    if self.ev6:  # checked on this car only
+      result.behind = [self._told(number, obj, speed) for number, obj in self.surround.behind.items()]
+      result.standing = [self._told(0, obj, speed) for obj in self.surround.still(self.last)]
     if not scans and not behind:
       return
     stamp = result.cornerScanMonoTime

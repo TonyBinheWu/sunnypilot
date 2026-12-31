@@ -49,7 +49,7 @@ def traffic_fsm(request, monkeypatch):
     helper.update(cs, md, True, probability, nav, radar)
     return helper.lane_change_state
 
-  return SimpleNamespace(step=step, helper=helper, side=side,
+  return SimpleNamespace(step=step, helper=helper, side=side, car=cs,
                          desire=getattr(log.Desire, 'laneChange' + direction.title()))
 
 
@@ -103,6 +103,50 @@ def test_current_warning_or_unknown_corner_blocks_matching_driver_torque(traffic
   for _ in range(45):
     assert f.step(lamp=False) == log.LaneChangeState.off
     assert f.helper.desire == log.Desire.none
+
+
+def test_lane_change_waits_for_who_comes_from_behind(traffic_fsm):
+  f = traffic_fsm
+  f.step(lamp=False, equipped=False)
+  f.side.coming = 3.2, 31., 9.7
+  for _ in range(40):
+    assert f.step(equipped=False, torque=True) == log.LaneChangeState.preLaneChange
+  assert f.helper.hold_reason() == ('coming', 3.2) and f.helper.waiting_for_side_traffic(True, True)
+  f.side.coming = 0., 0., 0.
+  assert f.helper.hold_reason()[0] == 'beside'
+  f.side.coming = None
+  for _ in range(45):
+    if f.step(equipped=False) == log.LaneChangeState.laneChangeStarting:
+      break
+  assert f.helper.desire == f.desire and f.helper.hold_reason() == ('', 0.)
+  f.side.coming = 0., 0., 0.  # one that has started goes on
+  assert f.step(equipped=False) == log.LaneChangeState.laneChangeStarting
+
+
+@pytest.mark.parametrize('mode,code,starts', [(3, 10, True), (3, 11, False), (3, 14, False), (3, 21, False), (0, 11, True), (0, 21, False), (1, 11, False)])
+def test_line_rules(traffic_fsm, monkeypatch, mode, code, starts):
+  from openpilot.selfdrive.controls.lib import desire_helper
+  f, clock = traffic_fsm, [100.]
+  monkeypatch.setattr(desire_helper.time, 'monotonic', lambda: clock[0])
+  f.helper.laneLineCheck = mode
+  states = []
+  for i in range(80):
+    clock[0] += .05
+    f.car.leftLaneLine = f.car.rightLaneLine = code
+    f.car.laneLineInfoMonoTime = int(clock[0] * 1e9)
+    states.append(f.step(lamp=i > 40, equipped=False))
+    if states[-1] == log.LaneChangeState.laneChangeStarting:
+      break
+  assert (states[-1] == log.LaneChangeState.laneChangeStarting) == starts
+  if not starts:
+    assert f.helper.hold_reason()[0] == {11: 'solid', 14: 'double', 21: 'yellow'}[code]
+
+
+def test_a_car_that_tells_no_lines_is_not_held_by_the_line_rules(traffic_fsm):
+  f = traffic_fsm
+  f.helper.laneLineCheck = 3
+  f.step(lamp=False, equipped=False)
+  assert any(f.step(equipped=False) == log.LaneChangeState.laneChangeStarting for _ in range(45))
 
 
 def test_vehicle_without_corner_source_still_uses_factory_blindspot(traffic_fsm):

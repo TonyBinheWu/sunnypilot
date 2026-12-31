@@ -13,14 +13,14 @@
 
 `LaneLineCheck`
 
-0: Color+Type(block yellow), 1: Type only, 2: Type+torque override solid
+0: Color+Type(block yellow), 1: Type only, 2: Type+torque override solid, 3: Rules for Taiwan: never over a yellow line, a solid line or the solid side of a double line, and only once a dashed line has been seen for long enough
 
 <!-- CARROT:AUTO:BEGIN LaneLineCheck -->
-<!-- CARROT:AUTO:SOURCE facts="73b060388730d74547d0ae973a86e2199e47e66bd0d6ebda60ef7af49ac17d43" semantic="5977a88be710cace4de2e0c770c5dc27e274c2c55f3693f68730b76f98956e5e" review="current" -->
+<!-- CARROT:AUTO:SOURCE facts="eb7eadb498451309b0ac2647ea22c3cbb7e74c20dabd5398c6185b70f202b59e" semantic="994182f0c8df1d63d87b735f5f618d33602945e0c97aaf9e405a1e377fd55c9f" review="needs_review" -->
 <!-- CARROT:SECTION:BEGIN OVERVIEW -->
 - **Type:** Segmented choice
 - **Default:** `0`
-- **Range:** `0` ~ `2`
+- **Range:** `0` ~ `3`
 - **Step:** `1`
 - **Menu:** Driving \> Steering \> Lane Change (Auto Turn)
 <!-- CARROT:SECTION:END OVERVIEW -->

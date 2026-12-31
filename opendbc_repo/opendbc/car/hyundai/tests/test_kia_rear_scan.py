@@ -518,3 +518,45 @@ def test_sorento_without_the_list_stays_as_it_was(monkeypatch):
   result = structs.RadarData()
   tracker.publish(result, 20.)
   assert not result.displayPoints and not result.hasDisplayData
+
+
+def told(counter, identity, x, y, vx, *, state=2, speed=20., heading=0, guessed=False, address=0x279):
+  """An object with what the radar says about its motion."""
+  _, data, _ = object_frame(counter, identity, x, y, vx, address=address)
+  value = int.from_bytes(data, 'little') | state << 58 | guessed << 61 | round(speed * 10) << 128 | (heading & 0x1ff) << 138
+  return frame(address, bytearray(value.to_bytes(24, 'little')), 0)
+
+
+def test_real_object_with_speed_and_heading():
+  from opendbc.car.hyundai.rear_scan import _decode_object, motion
+  # an oncoming car next to us, recorded by andy741217 on 2026-12-23
+  obj = _decode_object(bytes.fromhex('f45948a700590269f45f05d503f01f0013d0c292a20a0000'), START)
+  assert (obj.identity, round(obj.x, 1), round(obj.y, 1), round(obj.vx, 1)) == (39, -1.2, 8.5, -8.6)
+  assert obj.speed == pytest.approx(1.9) and abs(math.degrees(obj.heading)) == pytest.approx(180) and motion(obj) == 'oncoming'
+
+
+def publish(tracker, count, make, speed=20.):
+  for i in range(count):
+    t, batch = cycle(i, sides=(), bcw=0)
+    tracker.update([(t, batch + make(i))])
+    ret = structs.RadarData()
+    tracker.publish(ret, speed)
+  return ret
+
+
+def test_vehicles_up_to_100_m_are_told_apart_from_the_display():
+  tracker = RearScanTracker(0, 1, ev6=True)
+  ret = publish(tracker, 4, lambda i: [told(i, 5, -80 + i * .4, 3.2, 8., speed=28.), told(i, 6, -30, -3.2, 0., speed=20., address=0x27a)])
+  assert sorted(round(p.dRel) for p in ret.behind) == [-79, -30]
+  assert [round(p.dRel) for p in ret.displayPoints] == [-30] and not ret.points and not ret.standing
+  far = min(ret.behind, key=lambda p: p.dRel)
+  assert str(far.motion) == 'ahead' and far.vRel == pytest.approx(8.)
+
+
+def test_what_stands_is_never_a_vehicle():
+  tracker = RearScanTracker(0, 1, ev6=True)
+  ret = publish(tracker, 12, lambda i: [told(i, 5, 4. - i, 3.2, -20., state=1, speed=0.), told(i, 6, -5, .2, -20., state=1, speed=0., address=0x27a)])
+  assert [str(p.motion) for p in ret.standing] == ['stands'] and not ret.behind and not ret.displayPoints
+  other = RearScanTracker(0, 1, object_list=True)  # only checked on the EV6
+  ret = publish(other, 4, lambda i: [told(i, 5, -8., 3.2, -20., state=1, speed=0.)])
+  assert not ret.standing and not ret.behind

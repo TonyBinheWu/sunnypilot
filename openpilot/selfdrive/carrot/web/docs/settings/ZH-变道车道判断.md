@@ -13,14 +13,14 @@
 
 `LaneLineCheck`
 
-0: 颜色+类型(黄线阻止), 1: 仅类型(虚线/实线), 2: 仅类型+实线扭矩override
+0: 颜色+类型(黄线阻止), 1: 仅类型(虚线/实线), 2: 仅类型+实线扭矩override, 3: 台湾标线规则。不越过黄线、实线及双线的实线侧，并需持续确认为虚线才开始
 
 <!-- CARROT:AUTO:BEGIN LaneLineCheck -->
-<!-- CARROT:AUTO:SOURCE facts="ff0e4013f72ecf7c57891e1008bc351ee26e0e8ec697fa39f1e87ade17c06ee8" semantic="5977a88be710cace4de2e0c770c5dc27e274c2c55f3693f68730b76f98956e5e" review="needs_review" -->
+<!-- CARROT:AUTO:SOURCE facts="6c50293647881216d75ef3a38ec7df275afafdef33e20e982a9514f9a90f8caf" semantic="994182f0c8df1d63d87b735f5f618d33602945e0c97aaf9e405a1e377fd55c9f" review="needs_review" -->
 <!-- CARROT:SECTION:BEGIN OVERVIEW -->
 - **类型:** 分段选择
 - **默认值:** `0`
-- **范围:** `0` ~ `2`
+- **范围:** `0` ~ `3`
 - **步长:** `1`
 - **菜单:** 驾驶控制 \> 转向 \> 变道 (自动转向)
 <!-- CARROT:SECTION:END OVERVIEW -->

@@ -179,6 +179,11 @@ def deduplicate_corner_candidates(candidates):
   return objects
 
 
+# How the car's own camera and its front radar call what an object does
+CAMERA_MOTION = {2: 'stopped', 3: 'stands', 5: 'ahead', 8: 'oncoming', 9: 'crossing'}
+FRONT_MOTION = {1: 'stands', 2: 'ahead'}
+
+
 def corner_scan_time(parser, first, count, signal):
   if parser is None or not parser.can_valid:
     return 0
@@ -1078,6 +1083,8 @@ class RadarInterface(RadarInterfaceBase):
         self.pts[t_id].vLead = self.pts[t_id].vRel + self.v_ego
         self.pts[t_id].aRel = msg['REL_ACCEL1']
         self.pts[t_id].yvRel = msg['LAT_SPEED1']
+        self.pts[t_id].motion = FRONT_MOTION.get(int(msg['MOTION1']), 'unknown')
+        self.pts[t_id].echo = int(msg['ECHO1'])
       elif self.canfd:
         self.pts[t_id].dRel = msg['LONG_DIST']
         self.pts[t_id].yRel = msg['LAT_DIST']
@@ -1126,6 +1133,8 @@ class RadarInterface(RadarInterfaceBase):
           self.pts[t_id].vLead = self.pts[t_id].vRel + self.v_ego
           self.pts[t_id].aRel = msg['REL_ACCEL2']
           self.pts[t_id].yvRel = msg['LAT_SPEED2']
+          self.pts[t_id].motion = FRONT_MOTION.get(int(msg['MOTION2']), 'unknown')
+          self.pts[t_id].echo = int(msg['ECHO2'])
 
         t_id += 1
 
@@ -1169,7 +1178,7 @@ class RadarInterface(RadarInterfaceBase):
       self._clear_corner_objects_180()
       return
 
-    candidates = []
+    candidates, told = [], {}
     for msg_index, addr in enumerate(range(CORNER_OBJECT_180_START_ADDR, CORNER_OBJECT_180_START_ADDR + CORNER_OBJECT_180_MSG_COUNT)):
       msg = self.rcp_corner_objects_180.vl[f"CORNER_RADAR_180_OBJECTS_{addr:x}"]
       for slot_index in range(CORNER_OBJECT_180_SLOTS_PER_MSG):
@@ -1184,12 +1193,16 @@ class RadarInterface(RadarInterfaceBase):
 
         if not valid:
           continue
+        told[t_id] = (int(msg[f"{prefix}KIND"]), CAMERA_MOTION.get(int(msg[f"{prefix}MOTION"]), 'unknown'), msg[f"{prefix}WIDTH"])
         candidates.append((t_id, int(msg[f"{prefix}OBJECT_ID"]), int(msg[f"{prefix}AGE"]), int(msg[f"{prefix}QUAL_LEVEL"]),
                            d_rel, y_rel, v_rel, yv_rel, a_rel))
 
     self._apply_corner_objects("corner180", candidates,
                                range(CORNER_OBJECT_180_TRACK_ID_OFFSET,
                                      CORNER_OBJECT_180_TRACK_ID_OFFSET + CORNER_OBJECT_180_MSG_COUNT * CORNER_OBJECT_180_SLOTS_PER_MSG))
+    for t_id, (kind, motion, width) in told.items():
+      if self.pts[t_id].measured:
+        self.pts[t_id].objectKind, self.pts[t_id].motion, self.pts[t_id].width = kind, motion, width
 
   def _apply_corner_objects(self, source, candidates, slot_ids):
     for t_id in slot_ids:

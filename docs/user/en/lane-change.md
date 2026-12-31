@@ -120,6 +120,14 @@ A current blind-spot warning on the requested side holds a pending lane change a
 
 Vehicle BSD is an assistive signal. It cannot cover every fast-closing vehicle, motorcycle, object outside its sensing area, adverse condition, or sensor fault. Never interpret the absence of a BSD warning as proof that no vehicle is behind you.
 
+### `LaneChangeRearGuard` — wait for vehicles from behind
+
+Off by default. On an EV6 with HDA2 a lane change waits while the corner radars measure a vehicle in the requested lane that is beside the car, too close behind it or coming up fast. The room it needs grows with both speeds: after 1.4 seconds the vehicle behind brakes with 3 m/s² and still stays one second away. At 100 km/h a vehicle that is 20 km/h faster holds the change back from about 41 m on, one that is as fast as you from about 28 m on. The screens say why, and after how many seconds the vehicle would be beside you at the present speeds.
+
+It only holds back. A lane change that has started goes on, turning the wheel yourself always works, and every other check stays. Without radar data nothing is held back that was not before. Vehicles behind are used up to 100 m, in bends up to 40 m. Other cars are not affected: their radar lists have not been checked. The radars miss vehicles, motorcycles in particular, so look yourself.
+
+On the EV6 with HDA2 the scan mentioned under `LaneChangeBsd` most likely comes from the camera at the windscreen. On recorded drives it saw 3 % of the moments with a vehicle beside or just behind the car, the blind-spot warning 86 %. Without `LaneChangeRearGuard` this car relies on the blind-spot warning for that area.
+
 ### `ShareData` — ONNX lane and BSD detection
 
 Enable **Carrot Web → Settings → Driving → Steering → ONNX Lane & BSD → ONNX Lane and BSD Detection**. This setting runs the lane-type ONNX. Camera BSD has a separate `OnnxBsdEnabled` switch in the detail screen and defaults to off; an existing saved `ShareData` value is preserved. The service starts after onroad initialization and model/CAN/Panda readiness have settled for 0.5 seconds. Engaging cruise is not required. It stops offroad and waits again at the next onroad start.
@@ -155,8 +163,13 @@ The BSD classifier preserves the annotated area's aspect ratio by padding it to 
 | `0` | Use lane-color information supplied by the vehicle and block yellow markings |
 | `1` | Judge using broken/solid marking types |
 | `2` | Judge using marking types, but allow driver steering torque to override a solid-line block |
+| `3` | Rules for Taiwan: never over a yellow line, a solid line or the solid side of a double line |
 
-The camera or vehicle can misclassify markings, and value `2` does not make crossing a solid line safe or legal. The driver must verify road markings and applicable traffic rules.
+With value `3` the lane change starts only once the line has been dashed for long enough: 0.6 seconds, or 4 seconds after it has been solid. A single white solid line also holds it back, although it often is only the edge of the road or of the fast lanes. A double line with the dashed side towards you may be crossed when that is seen for 4 seconds. When the line cannot be made out, the change waits. The screens name the reason. Bus lanes are not recognized, and hatched areas only by their solid edge. A car that does not report its lines is treated as with `0`.
+
+The factory camera makes mistakes: on motorway drives at night it called white lines yellow for up to 0.9 seconds and a solid edge line dashed for up to 5.5 seconds. Value `3` waits these out in most cases, not in all.
+
+The camera or vehicle can misclassify markings, and no value makes crossing a solid line safe or legal. The driver must verify road markings and applicable traffic rules.
 
 ### Turn-signal lever (Hyundai CAN-FD)
 

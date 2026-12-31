@@ -366,6 +366,7 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"DeviceSceneEco", {PERSISTENT, BOOL, "0"}},
     {"DeviceSceneDim", {PERSISTENT, BOOL, "0"}},
     {"GiveWayBeside", {PERSISTENT, BOOL, "0"}},  // up to 25 cm away from a vehicle very close beside, read at the start of a drive
+    {"ShowSurroundings", {PERSISTENT, BOOL, "0"}},  // taken places, painted lines and our lane in the 3D views
     {"SuggestLaneChange", {PERSISTENT, BOOL, "1"}},  // shown only, the driver signals
     {"DeviceSceneLight", {PERSISTENT, INT, "0"}},  // 0: by the light outside, 1: day, 2: night
     {"SunnyLaneCenter", {PERSISTENT, BOOL, "0"}},
@@ -408,6 +409,7 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"LaneChangeDelay", {PERSISTENT, INT, "0"}},
     {"LaneChangeBsd", {PERSISTENT, INT, "0"}},
     {"LaneLineCheck", {PERSISTENT, INT, "0"}},
+    {"LaneChangeRearGuard", {PERSISTENT, BOOL, "0"}},
     {"AutoBlinkerControl", {PERSISTENT, INT, "0"}},
     {"BlinkerLatchedTurn", {PERSISTENT, INT, "0"}},
     {"LaneChangeLeverWait", {PERSISTENT, BOOL, "0"}},

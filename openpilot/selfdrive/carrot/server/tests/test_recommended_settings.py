@@ -62,7 +62,7 @@ def submit(p, changes, guard=lambda: None, records=None):
 
 def test_preview_and_apply_with_capability_and_no_activation(device):
   state = profile.preview(device)
-  assert set(state['targets']) == set(profile.OPTIONS) - {'Ev6AngleServo', 'SteerSpeedBands', 'KiaTurnInAssist'}  # not a known car
+  assert set(state['targets']) == set(profile.OPTIONS) - {'Ev6AngleServo', 'SteerSpeedBands', 'KiaTurnInAssist', 'LaneLineCheck'}  # not a known car
   assert set(state['values']).isdisjoint(('Secret', 'CarSelected3', 'CarParamsPersistent', 'CanfdHDA2'))
   records = []
   result = submit(device, state['targets'], records=records)
@@ -114,3 +114,19 @@ def test_stale_preview_and_failed_readback(device):
   with pytest.raises(profile.SetupError, match='write_failed'):
     submit(device, {'ShowLaneInfo': 2})
   assert device['ShowLaneInfo'] == 1
+
+
+@pytest.mark.parametrize('language,lines,wanted', [
+  ('zh-CHT', True, 3), ('main_zh-CHT', True, 3), ('zh-CHT', False, None), ('en', True, None), (None, True, None)])
+def test_line_rules_of_taiwan_are_only_offered_there(device, monkeypatch, language, lines, wanted):
+  monkeypatch.setitem(device.defaults, 'LaneLineCheck', 0)
+  monkeypatch.setitem(device.defaults, 'LanguageSetting', 'en')
+  monkeypatch.setattr(profile, 'tells_lines', lambda raw: lines)
+  device['LaneLineCheck'] = 0
+  if language:
+    device['LanguageSetting'] = language
+  state = profile.preview(device)
+  assert state['targets'].get('LaneLineCheck') == wanted
+  if wanted:
+    submit(device, {'LaneLineCheck': 3})
+    assert device['LaneLineCheck'] == 3

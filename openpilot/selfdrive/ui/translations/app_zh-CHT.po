@@ -3096,6 +3096,65 @@ msgid "Waiting for traffic on the right"
 msgstr "等待右側車輛通過"
 
 #: openpilot/selfdrive/ui/driving_intent.py
+msgid "Vehicle coming up on the left"
+msgstr "左後方來車"
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Vehicle coming up on the right"
+msgstr "右後方來車"
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Solid line on the left"
+msgstr "左邊是實線"
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Solid line on the right"
+msgstr "右邊是實線"
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Double line on the left"
+msgstr "左邊是雙線"
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Double line on the right"
+msgstr "右邊是雙線"
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Yellow line on the left"
+msgstr "左邊是黃線"
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Yellow line on the right"
+msgstr "右邊是黃線"
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Line on the left not clear"
+msgstr "左邊標線看不清楚"
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Line on the right not clear"
+msgstr "右邊標線看不清楚"
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Here in about {} s"
+msgstr "約 {} 秒會到"
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Too close to change"
+msgstr "距離太近，先不換"
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Waits, not changing lanes"
+msgstr "先不變換車道"
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Show the surroundings"
+msgstr "顯示周圍佔用"
+
+msgid "Marks taken places, what stands beside the road and your lane on the 3D scene. A place without a mark is not known to be free."
+msgstr "在 3D 畫面標出被佔住的位置、路邊靜止的東西和所在車道。沒有標示不代表安全。"
+
+#: openpilot/selfdrive/ui/driving_intent.py
 msgid "Preparing to change left"
 msgstr "準備向左換道"
 

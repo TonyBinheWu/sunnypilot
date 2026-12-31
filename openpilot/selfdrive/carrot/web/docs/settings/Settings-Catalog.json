@@ -1,7 +1,7 @@
 {
-  "catalogCommit": "00879bf9b10b2211de1ff565d1d31828f2a28700",
-  "contentHash": "17ea3e00039e539fb94f3b88b0b6034232fb71d0dab58b99a6ca574960436dde",
-  "generatedAt": "2026-12-31T06:06:45Z",
+  "catalogCommit": "296c45506207f472993d5cddcddf432eefc8bce6",
+  "contentHash": "17d40bc2745995d6de771f9494b58cc625fe35bedef77a735071a8bc30677dd2",
+  "generatedAt": "2026-12-31T15:45:00Z",
   "locales": [
     "ko",
     "en",
@@ -218,8 +218,8 @@
       "hash": "686ff62d2d2a224293e639798adb54ab02d7f13fc0d51475bd79beaa61a452af"
     },
     "EN-EV6-angle-servo.md": {
-      "bytes": 1677,
-      "hash": "8f7be44392af9fc24ada566434dcbccc1fb9faed8411767dc9792717c4eed52c"
+      "bytes": 1736,
+      "hash": "695598f50d8a5eb64fc0614a7fda4a6bf1ed368c67da9c1ce5eb450fc6e45b10"
     },
     "EN-EV6-servo-learning.md": {
       "bytes": 1521,
@@ -378,8 +378,8 @@
       "hash": "ded022f6abf28ef2bc50b988c5448f27be0b83a6e4cd8da34da69fb6539e6af0"
     },
     "EN-LaneChange-LineCheck.md": {
-      "bytes": 2080,
-      "hash": "c7d9c26e83c7232429fa6177b08bfb58b307c91b47a1aea1aca99febff96157a"
+      "bytes": 2240,
+      "hash": "26bcffc9c5eadc1bc65379fb41730658a7580de1690c53235f05a5ca02ae52df"
     },
     "EN-LaneChange-delayx0.1s(0).md": {
       "bytes": 2097,
@@ -410,8 +410,8 @@
       "hash": "5d354b6efcbdf6833f60295b1a349a1f849febe7e35c23b940b0716491ec470b"
     },
     "EN-Low-speed-demand-follow-and-response-records.md": {
-      "bytes": 5003,
-      "hash": "62d68ed83858c65239efe41ef6d482360dc12d23fc8dba0f7b091800369c97d6"
+      "bytes": 5112,
+      "hash": "a6b8b37a2c866faea5413b47f2ea73430d72b3887ea1fd3983d5a56fe1bac861"
     },
     "EN-Low-speed-radar-guard.md": {
       "bytes": 1982,
@@ -681,6 +681,10 @@
       "bytes": 1270,
       "hash": "7d242318046c6d05b370eff896a8d67a1dcde450080d44b1bf6933da73073a55"
     },
+    "EN-Wait-for-vehicles-from-behind.md": {
+      "bytes": 1435,
+      "hash": "71235f9ddfb273f75f2a4c9952e72dbbbdbd254119d9cf4bc0274e5219e13f4f"
+    },
     "EN-_CustomSteerDeltaDown(0).md": {
       "bytes": 2343,
       "hash": "20e1d8d9f7ae18bb4e098e72a2fa9f9252456422b86423c519ccc33b440dde39"
@@ -802,8 +806,8 @@
       "hash": "3b72a16ec008fc24d427513fbc47040720baf44827bb39194d8d25d62e3dc7d4"
     },
     "KO-EV6-조향각-서보.md": {
-      "bytes": 1787,
-      "hash": "bf640b46d1d754a1f9104f3e566db9d6a93910e0e113c32ac5e05d9479cd7b65"
+      "bytes": 1841,
+      "hash": "33e3c3bb15c6a26ca32d421381ae2371e2aa7d172c31ca471b02e009fa446373"
     },
     "KO-HDP-사용(CCNC).md": {
       "bytes": 1931,
@@ -1020,6 +1024,10 @@
     "KO-동적-실험-모드-(DEC).md": {
       "bytes": 1531,
       "hash": "a2f7fbf98df7b0c2ccf435f161ee2f8ed7e06c7f30476db86893ce661822e541"
+    },
+    "KO-뒤에서-오는-차가-있으면-차선변경-대기.md": {
+      "bytes": 1593,
+      "hash": "270ba834c654cf88628f31fc6bc58fc2ae981652bee8f57f1bba7ccc33fe3d28"
     },
     "KO-디바이스정보-표시.md": {
       "bytes": 1701,
@@ -1242,8 +1250,8 @@
       "hash": "f69f7beef95c179af9ba0c9a49c46a8e81943959af886f9e69e25a2651c25e42"
     },
     "KO-저속-요구-추종·응답-기록.md": {
-      "bytes": 5509,
-      "hash": "a948b7f731264d6049987778d5c3fa7f5b85055425f95132beeec5ae0cd3b14a"
+      "bytes": 5631,
+      "hash": "eb9855370b4522c858a25a06c7a07dc5de472dcda96e69b39cc94e42f762e814"
     },
     "KO-저속조향제한해제.md": {
       "bytes": 2188,
@@ -1298,8 +1306,8 @@
       "hash": "98d725a71fb69a2061a96dbef2077e332e6ec8a1f9d5de445b37dca346a63a73"
     },
     "KO-차선변경-차선판단.md": {
-      "bytes": 2193,
-      "hash": "322421a97c480ee92d7b667a242032d11423d66f1f54ff1fb45f7f5ab782f0ec"
+      "bytes": 2330,
+      "hash": "bcc3f2c8586b8dbe79727315d5589de30140a66b2d1d80725dfec65b457ac12c"
     },
     "KO-차선정보.md": {
       "bytes": 1651,
@@ -1450,8 +1458,8 @@
       "hash": "cf252cd5e267e23e89b3ed9a3beb8339cca6e3f5708b9d9e9da208a15c8d423f"
     },
     "Settings-Catalog.md": {
-      "bytes": 119478,
-      "hash": "4f88f712048c2eeb1640bae1a08e91d640788cede8842954a23052cfcec1e913"
+      "bytes": 120273,
+      "hash": "ba3e9560d0115a76ab72e8127f5acb470f6ebbde6a23441691d781df38137a38"
     },
     "ZH-ATC-自动转向控制.md": {
       "bytes": 2106,
@@ -1494,8 +1502,8 @@
       "hash": "0d0426735a27ca1deacec4cc861a438268f7041caac96840d7a4d2df5917cf1d"
     },
     "ZH-EV6-角度伺服.md": {
-      "bytes": 1600,
-      "hash": "7f43589427cab1a843541a130ae6a4263c72bbdbb48c190512b0b49d7c1cf32d"
+      "bytes": 1646,
+      "hash": "08f39bbd287cdeb4ab1a302b7c76f61dda92201d652d27ad13600b01bf255a9c"
     },
     "ZH-External-HUD-Camera-View-Mode(0).md": {
       "bytes": 1490,
@@ -1586,8 +1594,8 @@
       "hash": "0d9f37abf114dfbca31dfb0b2825123d203cb2ed36334aa21b12572ff7c09d2c"
     },
     "ZH-TW-EV6-角度伺服.md": {
-      "bytes": 1618,
-      "hash": "e3a218b150234a797d6ff1af2f7177eb73b6af813a0b86401186f2918e50c720"
+      "bytes": 1661,
+      "hash": "de901e6dc6d1868d9fcf9be410ce1d367abbf90d98be4470cbf4a7258bc3b640"
     },
     "ZH-TW-External-HUD-Camera-View-Mode(0).md": {
       "bytes": 1889,
@@ -1666,8 +1674,8 @@
       "hash": "11a6550bd3951f40f243590eccb3e3cbe116eb3d55db4583d3f9cab2d1ea2ced"
     },
     "ZH-TW-低速需求跟隨與反應記錄.md": {
-      "bytes": 4881,
-      "hash": "7cbf8d53d9343a7a09ec94f542a8af292ae76865ba06dd8c3cfa2f1e3254f18d"
+      "bytes": 4959,
+      "hash": "4c891cef9cf909aaa67f11deed96b44d09d156e82ecb489063ddc48958ba6634"
     },
     "ZH-TW-使用-HDP-(CCNC).md": {
       "bytes": 1730,
@@ -1864,6 +1872,10 @@
     "ZH-TW-彩虹道路(SP-風格).md": {
       "bytes": 2125,
       "hash": "fe8d4910fb6f2433f14e7231a50b31916d6b03d142eac0e4419f7f3307e397fc"
+    },
+    "ZH-TW-後方來車時不變換車道.md": {
+      "bytes": 1427,
+      "hash": "e22af3255b5b7f48371c862d94868abe47cbb91ffcc5026c52583752ed80b328"
     },
     "ZH-TW-手動變道轉向燈(試驗).md": {
       "bytes": 4433,
@@ -2066,8 +2078,8 @@
       "hash": "e4edfabceeef49a8e70e94cfe2d975eb9af69048953457a53a42d7b14c57155b"
     },
     "ZH-TW-變道車道判斷.md": {
-      "bytes": 2020,
-      "hash": "04e1c1390a73b84c8c3b8e015568639c70876e898297c3c5f65b8a98d55675ab"
+      "bytes": 2130,
+      "hash": "ce0f1034d0f9bf1b4c35d245354b09873c93ecd8ac08ed0d76d297ed5828b3d4"
     },
     "ZH-TW-讓-EV6-提供原廠-HDA-(1).md": {
       "bytes": 1302,
@@ -2290,8 +2302,8 @@
       "hash": "2fb14c6eee6180088b18602887e4b79df40a04f69edd73fd115952e611ce7cee"
     },
     "ZH-低速需求跟随与反应记录.md": {
-      "bytes": 4870,
-      "hash": "34f211f97f17878d64f586e415595499bc495784ee10d58253a957e59ef9f49e"
+      "bytes": 4948,
+      "hash": "a247d33edcb6d1222875fd9c6839f2529e4196d52ea982d9a0175b06e738dfe5"
     },
     "ZH-使用-HDP-(CCNC).md": {
       "bytes": 1054,
@@ -2350,12 +2362,16 @@
       "hash": "eddf38e36ab2f0b72608e6e08f7f909a23c775c8bc482249c4cb400b4a9c178a"
     },
     "ZH-变道车道判断.md": {
-      "bytes": 1228,
-      "hash": "e5d5262ec38e12c9a7afff3547cd7cbf1dc84c685b082e805b9d8ae3bb0166bb"
+      "bytes": 1338,
+      "hash": "62c3ed223fc446e97ca5f1e5c32f32e51ceccd105cf7ce5ea65de4a295f531fd"
     },
     "ZH-右转前自动变道距离(米).md": {
       "bytes": 2672,
       "hash": "afbabe8a0428179175369966c53f86026f68ce525b3d560df7d2ea923b6f3023"
+    },
+    "ZH-后方来车时不变道.md": {
+      "bytes": 1406,
+      "hash": "03d74a1e18bdaa615d141df55ca8246f9ba1d4a48b2af62bb176f721b9a22089"
     },
     "ZH-启用-Carrot-Vision.md": {
       "bytes": 2388,
@@ -2896,7 +2912,7 @@
   },
   "review": {
     "current": 30,
-    "needs_review": 150
+    "needs_review": 151
   },
   "schemaVersion": 1,
   "settings": {
@@ -5044,31 +5060,31 @@
       "locales": {
         "en": {
           "anchor": "Ev6AngleServo",
-          "factsHash": "fe4bc292923b26424d41fdc35b8a3e8e1b8caa5b3bc55b9d3a2f08c22889b986",
+          "factsHash": "59891d7472cf3d9b1eabe3c8d9b655c94d38d4367fdf2284d94ecb4422b19ac1",
           "page": "EN-EV6-angle-servo.md",
           "reviewStatus": "needs_review"
         },
         "ko": {
           "anchor": "Ev6AngleServo",
-          "factsHash": "59a904bf534c98607e1e92457d6e1626366eb0fa352021c435178af4c28d1096",
+          "factsHash": "de24a41c5930b01f36a646540595f55632cb2f11c5daed8b80bb71770710ceca",
           "page": "KO-EV6-조향각-서보.md",
           "reviewStatus": "needs_review"
         },
         "zh": {
           "anchor": "Ev6AngleServo",
-          "factsHash": "8cb8fa88ad6e3349f9e799b767657de8fe31decf2c4af7408bfbe2e39452733c",
+          "factsHash": "261e865a2e9a86c5cb1989b2e05cc224c9e7105583efb78a126990723e75804e",
           "page": "ZH-EV6-角度伺服.md",
           "reviewStatus": "needs_review"
         },
         "zh-tw": {
           "anchor": "Ev6AngleServo",
-          "factsHash": "085a8fad59630b6b0b666fe8d8060fc74b449d3d5a6b5a87cf3ae31fcc75f3c4",
+          "factsHash": "57da89e373fe1730e2b30365fea01a792cc55cadb4e527c5dfc19b5502414464",
           "page": "ZH-TW-EV6-角度伺服.md",
           "reviewStatus": "needs_review"
         }
       },
       "reviewStatus": "needs_review",
-      "semanticHash": "a2d6709d044e3aacb335d848b72d628aafa6c2d589d192f21503a5f1ff16476d"
+      "semanticHash": "d04252873a0bb2e64d5d5127974274e4fda747448ca87452baff14059c8b4a63"
     },
     "Ev6NavSignal": {
       "group": "VEH_CANFD",
@@ -5721,36 +5737,67 @@
       "reviewStatus": "needs_review",
       "semanticHash": "70cb75233be32678e1cf5e9957be1e809887dca4e08053751f65ac6a2f29c189"
     },
+    "LaneChangeRearGuard": {
+      "group": "STEER_LANECHANGE",
+      "locales": {
+        "en": {
+          "anchor": "LaneChangeRearGuard",
+          "factsHash": "ea4433c5d7553bcff372d306a3bf2bca39f71b0c517342a5c23cb5c7aa5b2c5d",
+          "page": "EN-Wait-for-vehicles-from-behind.md",
+          "reviewStatus": "needs_review"
+        },
+        "ko": {
+          "anchor": "LaneChangeRearGuard",
+          "factsHash": "1b2d5f1d973d2f6c2c736437301e75e98caeab6386fe2afc03769fe859fbd7c0",
+          "page": "KO-뒤에서-오는-차가-있으면-차선변경-대기.md",
+          "reviewStatus": "needs_review"
+        },
+        "zh": {
+          "anchor": "LaneChangeRearGuard",
+          "factsHash": "471e912a937bcd8c0f8bfc7c2c03d15ab02e7874fce4fe63a46de921ed9be3aa",
+          "page": "ZH-后方来车时不变道.md",
+          "reviewStatus": "needs_review"
+        },
+        "zh-tw": {
+          "anchor": "LaneChangeRearGuard",
+          "factsHash": "48dcb485f87d31920c4fde71e4034dc38d287a1f57521c93d52159ff0d026b21",
+          "page": "ZH-TW-後方來車時不變換車道.md",
+          "reviewStatus": "needs_review"
+        }
+      },
+      "reviewStatus": "needs_review",
+      "semanticHash": "14b03a841a2c3fe21d7e1fe573d100d680b502420e3442c152ef07b41681c5db"
+    },
     "LaneLineCheck": {
       "group": "STEER_LANECHANGE",
       "locales": {
         "en": {
           "anchor": "LaneLineCheck",
-          "factsHash": "73b060388730d74547d0ae973a86e2199e47e66bd0d6ebda60ef7af49ac17d43",
+          "factsHash": "eb7eadb498451309b0ac2647ea22c3cbb7e74c20dabd5398c6185b70f202b59e",
           "page": "EN-LaneChange-LineCheck.md",
-          "reviewStatus": "current"
+          "reviewStatus": "needs_review"
         },
         "ko": {
           "anchor": "LaneLineCheck",
-          "factsHash": "6eb68fc79d6bcf04c8b1cf4ae2d680e8d6eb3495b3b89305d10e01af6ee35488",
+          "factsHash": "0e6a199683ceb177fbf2d3c9ebd7612c13559da2992aabafb914105a7728357e",
           "page": "KO-차선변경-차선판단.md",
-          "reviewStatus": "current"
+          "reviewStatus": "needs_review"
         },
         "zh": {
           "anchor": "LaneLineCheck",
-          "factsHash": "ff0e4013f72ecf7c57891e1008bc351ee26e0e8ec697fa39f1e87ade17c06ee8",
+          "factsHash": "6c50293647881216d75ef3a38ec7df275afafdef33e20e982a9514f9a90f8caf",
           "page": "ZH-变道车道判断.md",
           "reviewStatus": "needs_review"
         },
         "zh-tw": {
           "anchor": "LaneLineCheck",
-          "factsHash": "5c110b602bbb0277fc480eb105d9af012b956530bd724eab8fd4a006e44c26bd",
+          "factsHash": "9e54a148838be999f592537c1840a22f31f2dd80a44fb427866f86356d674583",
           "page": "ZH-TW-變道車道判斷.md",
           "reviewStatus": "needs_review"
         }
       },
       "reviewStatus": "needs_review",
-      "semanticHash": "5977a88be710cace4de2e0c770c5dc27e274c2c55f3693f68730b76f98956e5e"
+      "semanticHash": "994182f0c8df1d63d87b735f5f618d33602945e0c97aaf9e405a1e377fd55c9f"
     },
     "LatMpcAccelCost": {
       "group": "STEER_LANEMODE",
@@ -6284,31 +6331,31 @@
       "locales": {
         "en": {
           "anchor": "LowSpeedSteerReserve",
-          "factsHash": "d77aaba8209919190c7d0b74728265e41eda20a290447c0d8c0ab0cf5e2dee6e",
+          "factsHash": "7c94ad7dfe96f1c7571da1f0923c703ce77eab2cc9a0061efcd39262225712f7",
           "page": "EN-Low-speed-demand-follow-and-response-records.md",
           "reviewStatus": "needs_review"
         },
         "ko": {
           "anchor": "LowSpeedSteerReserve",
-          "factsHash": "2ef8c10ff086bc41395c26d9fa9a1c556b2ded23bba99f9e9ee37d05dd4d19f2",
+          "factsHash": "d82f80a95dbb22147a67dfb515b1a734dc8c5c97d95daa4b2ceaed2057d9096d",
           "page": "KO-저속-요구-추종·응답-기록.md",
           "reviewStatus": "needs_review"
         },
         "zh": {
           "anchor": "LowSpeedSteerReserve",
-          "factsHash": "a1603767f9ad41bd7d11d5a71dbe4d89b8a2941a8243894ac1e297ac45921bd5",
+          "factsHash": "b42fd51667745582be16912c265e17a6932575f81c3c6c74cac8e53644841ca0",
           "page": "ZH-低速需求跟随与反应记录.md",
           "reviewStatus": "needs_review"
         },
         "zh-tw": {
           "anchor": "LowSpeedSteerReserve",
-          "factsHash": "654ca4914c00f9dfedbfa3c00362234fa142de278819b249f73563094dedbd5d",
+          "factsHash": "3f3c46e35a19fc7f916866356e7d11de3b6668458acd86c62da8dfbd04ab1314",
           "page": "ZH-TW-低速需求跟隨與反應記錄.md",
           "reviewStatus": "needs_review"
         }
       },
       "reviewStatus": "needs_review",
-      "semanticHash": "f991e46cbe77bbbcd10f726b22bece83eca69db99c67fad5e5145a2560df04a0"
+      "semanticHash": "571503403bbb40f53275926f4922b48feebd7458296abee7d32442b2e99025a8"
     },
     "ManualLaneChangeIndicator": {
       "group": "STEER_LANECHANGE",

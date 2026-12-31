@@ -33,6 +33,8 @@ from openpilot.selfdrive.ui.onroad.scene_parked import FREE, NEAREST, TAKEN, Par
 from openpilot.selfdrive.ui.onroad.scene_parking import ParkingSpaces
 from openpilot.selfdrive.ui.beside_zone import MIDDLE, BesideZones
 from openpilot.selfdrive.ui.own_car import own_car, own_paint
+from openpilot.selfdrive.ui.surroundings import Surroundings
+from openpilot.selfdrive.ui.onroad import scene_surroundings
 from openpilot.selfdrive.ui.lane_suggestion import LaneSuggester, SlotView, lane, senses_rear, suggestion_text
 from openpilot.selfdrive.ui.onroad.scene_squeeze import Squeeze
 from openpilot.selfdrive.ui.onroad.scene_steady import SteadyActors
@@ -41,7 +43,7 @@ from openpilot.selfdrive.ui.onroad.scene_world import WorldView
 from openpilot.selfdrive.ui.scc_lead_monitor import SccLeadMonitor
 from openpilot.selfdrive.ui.road_markings import lane_dash_segments
 from openpilot.selfdrive.ui.side_handover import SideHandover, gather
-from openpilot.selfdrive.ui.vehicle_headings import Headings, radar_targets
+from openpilot.selfdrive.ui.vehicle_headings import Headings, radar_targets, told_headings
 
 import numpy as np
 import pyray as rl
@@ -454,6 +456,8 @@ class RealityScene:
     self.signals = self.signal_rows = ()
     self.signal_hint = self.new_hint = None
     self.signal_hold, self.map_signal, self.facts = SignalHold(), MapSignal(), MapFacts()
+    self.surroundings, self.around, self.show_around = Surroundings(), None, False
+    self.around_due = 0.
     self.signal_distance, self.signals_key = None, ()  # to the light on the map, what a new picture of the lights needs
     self.signal_seen = None  # what the camera recognizes right now
     self.hint_until = 0.
@@ -607,7 +611,7 @@ class RealityScene:
       if tracks is not None:
         path = sm["modelV2"].position if model_ok else None
         self.headings.update(radar_targets(tracks), sm["carState"].vEgo, sm["carState"].steeringAngleDeg, now,
-                             (path.x, path.y) if path is not None else None)
+                             (path.x, path.y) if path is not None else None, told_headings(tracks))
       else:
         self.headings.reset()
       self.corner_frame = frame
@@ -632,7 +636,7 @@ class RealityScene:
     lamps = ego_lamps(sm["carState"] if car_ok else None)
     rear = rear_points(sm["carState"] if car_ok else None, sm["radarState"] if radar_ok else None, self.corners)
     if not model_only:
-      self.standing = self.radar_vehicles.standing(sm["radarState"] if radar_ok else None, sm["carState"] if car_ok else None, now)
+      self.standing = self.radar_vehicles.standing(sm["radarState"] if radar_ok else None, sm["carState"] if car_ok else None, now, tracks)
     close_view = self.compact_chase and not model_only
     if self.lane_session != state.started_frame:
       if self.lane_session is not None:
@@ -645,12 +649,20 @@ class RealityScene:
     # The view has to show the vehicles where they are drawn.
     drawn_rear = rear if model_only else tuple((self.placed(z, 'car') - RADAR_TO_CAMERA, x) for z, x in rear)
     setback = (self.wide_framing if model_only else self.framing).update((state.started_frame, model_only), drawn_rear, now)
+    if not model_only:
+      self.show_around = bool(getattr(state, 'show_surroundings', False)) and self.raised and not self.real_shown
+      if self.around is None or now >= self.around_due or now < self.around_due - 1.:
+        self.around_due = now + .1
+        self.around = self.surroundings.update(sm, now, self.facts.lanes)
+    shown_around = self.around if self.show_around else None
     lane_codes = ()
     if close_view and model_ok and car_ok:
       car = sm["carState"]
       lane_time = car.laneLineInfoMonoTime * 1e-9
       if lane_time > 0 and 0 <= now - lane_time < .35 and abs(sm.logMonoTime["modelV2"] * 1e-9 - lane_time) < .2:
         lane_codes = (None, car.leftLaneLine, car.rightLaneLine, None)
+        if self.around is not None and all(self.around['marks']):  # without the short mistakes of the camera
+          lane_codes = (None, *self.around['marks'], None)
     if now >= self.next_objects or 0 < self.surface_expiry <= now:
       from openpilot.selfdrive.ui.onroad.scene_objects import read_scene, read_stop_signs, signal_hint
       from openpilot.selfdrive.ui.onroad.scene_occupancy import read_surface
@@ -724,7 +736,8 @@ class RealityScene:
              model_ok, radar_ok, car_ok, lamps, self.objects, class_keys, self.junction, self.cells,
              self.surface_points, self.surface_bands, self.signals_key, self.signal_hint, self.ego_art, self.own_car, self.chosen_paint,
              self.ego_scale, self.zoom, rect.x, rect.y, rect.width, rect.height, state.started_frame, len(rear), bool(self.corners),
-             len(beside), len(self.standing), lane_codes, self.paint, detailed)
+             len(beside), len(self.standing), lane_codes, self.paint, detailed,
+             shown_around and (tuple(shown_around['still']), shown_around['hold'] and (shown_around['hold']['side'], shown_around['hold']['why'])))
     key = (sm.recv_frame["modelV2"] if model_ok else -1, sm.recv_frame["radarState"] if radar_ok else -1, rear, frame, setback)
     period = 1 / (12 if getattr(state, "device_scene_eco", False) else 20)
     if guard != self.geometry_guard or ((key != self.key or self.steady.busy or self.spaces or self.lot.added) and now - self.last_geometry >= period):
@@ -1238,11 +1251,17 @@ class RealityScene:
           pose = self.headings.at(d, x) if heading is None and kind != 'person' else heading
           self.solids.append((kind, z, x, pose, shown, size, rides, still))
           half = scene_models.LENGTH[kind] / 2 * size
+          if self.show_around and mark <= .02:
+            scene_surroundings.draw_taken(face, z, x, pose or 0., half, (TRAFFIC_STYLE[kind][0] if kind in TRAFFIC_STYLE else .4) * size, shown, night)
           if line > 1.5 and not real:
             self.draw_way(face, z, x, way, half, line, shown, night)
           if mark > .02:
             self.draw_mark(face, z, x, pose or 0., half, (TRAFFIC_STYLE[kind][0] if kind in TRAFFIC_STYLE else .4) * size, mark * shown)
       actors = []
+      if self.show_around and self.around is not None and car_ok:
+        scene_surroundings.draw_still(face, self.around['still'], ahead, near_z, night, [row[1:3] for row in self.solids])
+        if self.around['hold']:
+          scene_surroundings.draw_hold(face, self.around['hold'], model, ahead, near_z, night)
       if self.slot.value is not None and not real and car_ok:
         self.draw_slot(face, ahead, night)
       if car_ok and not real:
@@ -1615,6 +1634,7 @@ def draw_scene_instruments(rect, state, hud, *, pane=None, scene=None, **shown):
     shown.setdefault('night', scene.night)
     shown.setdefault('lead', lead_distance(state, now))
     shown['seen'] = shown.get('seen') or scene.signal_seen
+    shown['around'] = scene.around if scene.show_around else None
     shown.update(rear=scene.far_rear, credit=bool(scene.world.runs and not scene.real_shown))
   s = scene_hud.scale(rect)
   lane = hud.draw(rect, state, data, pane=pane, **shown)

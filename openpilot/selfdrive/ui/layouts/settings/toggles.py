@@ -46,6 +46,12 @@ class TogglesLayout(Widget):
     self._toggle_defs = {
       "SunnyLaneCenter": (lambda: tr("Lane centering"), tr_noop("Blend the model path toward reliable lane lines on the next drive."), "experimental.png", False),
       "SunnyLaneTurn": (lambda: tr("Low-speed signaled turns"), tr_noop("A single indicator can request a model-planned turn at low speed on the next drive. For the small model on the device."), "experimental.png", False),
+      "ShowSurroundings": (
+        lambda: tr("Show the surroundings"),
+        tr_noop("Marks taken places, what stands beside the road and your lane on the 3D scene. A place without a mark is not known to be free."),
+        "experimental.png",
+        False,
+      ),
       "SuggestLaneChange": (
         lambda: tr("Suggest lane changes"),
         tr_noop("Marks a free place in the lane beside on the 3D scene while the vehicle ahead is slow. It only tells, you look around and signal."),

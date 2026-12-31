@@ -84,3 +84,18 @@ def test_the_file_of_taiwan(tmp_path):
   assert {kind for *_, kind in data.around(25.0478, 121.5170, 1500)} & {'train', 'subway'} and set(data.places[2]) == set(range(len(PLACES)))
   empty = RoadFacts(tmp_path / 'none.npz')
   assert not empty.known and empty.around(LAT, LON, 700) == [] and empty.ahead(LAT, LON, NORTH, MOTORWAY, ())['exit'] is None
+
+
+def test_lanes_of_a_real_motorway_and_in_the_row():
+  import numpy as np
+  from openpilot.selfdrive.navigation.road_facts import RoadLanes
+  lanes = RoadLanes()
+  assert lanes.known and set(np.unique(lanes.value)) <= set(range(2, 8))
+  k = int(np.flatnonzero((lanes.road[lanes.line] == 0) & (lanes.value[lanes.line] == 3) & (lanes.left > 300))[0])
+  a, b = lanes.a[k], lanes.b[k]
+  d = (b - a) * [1, np.cos(np.radians(a[0]))]
+  path = np.array([[0., 0.], d / np.hypot(*d) * 20.])
+  assert lanes.count(*a, path, ('motorway', False)) == 3
+  assert lanes.count(*a, path, ('residential', False)) is None and lanes.count(*a, None, ('motorway', False)) is None
+  assert lanes.count(0., 0., path, ('motorway', False)) is None
+  assert not RoadLanes('/nowhere.npz').known

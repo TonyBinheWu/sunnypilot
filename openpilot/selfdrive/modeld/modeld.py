@@ -582,7 +582,9 @@ def main(demo=False):
   vision_only = camera_only(active_planner_mode(CP, params))
   from openpilot.selfdrive.controls.lib.desire_lib.corner_traffic import CornerTraffic, supported as corner_traffic_supported
   corner_traffic = CornerTraffic() if not vision_only and corner_traffic_supported(CP, params.get_int('EnableCornerRadar')) else None
-  corner_sm = SubMaster(['liveTracks']) if corner_traffic is not None else None
+  from openpilot.selfdrive.controls.lib.desire_lib.lane_guard import RearGuard, supported as rear_guard_supported
+  rear_guard = RearGuard() if not vision_only and rear_guard_supported(CP) else None
+  corner_sm = SubMaster(['liveTracks']) if corner_traffic is not None or rear_guard is not None else None
   from openpilot.selfdrive.modeld.sunny_context import speed_input
   widths = {getattr(candidate, 'speed_width', 0) for candidate in (model, small_model)}
   speed_sm = None
@@ -809,10 +811,22 @@ def main(demo=False):
         if corner_sm is not None:
           corner_sm.update(0)
           now_ns = time.clock_gettime_ns(getattr(time, 'CLOCK_BOOTTIME', time.CLOCK_MONOTONIC))
-          DH.left.corner_clear, DH.right.corner_clear = corner_traffic.update(
-            corner_sm['liveTracks'], corner_sm.logMonoTime['liveTracks'], now_ns,
-            indicator_valid and sm['carState'].canValid and not sm['carState'].canTimeout and
-            corner_sm.valid['liveTracks'] and corner_sm.alive['liveTracks'])
+          tracks_good = (indicator_valid and sm['carState'].canValid and not sm['carState'].canTimeout and
+                         corner_sm.valid['liveTracks'] and corner_sm.alive['liveTracks'])
+          if corner_traffic is not None:
+            DH.left.corner_clear, DH.right.corner_clear = corner_traffic.update(
+              corner_sm['liveTracks'], corner_sm.logMonoTime['liveTracks'], now_ns, tracks_good)
+          if rear_guard is not None:
+            try:
+              if DH.rear_guard_enabled:
+                rear_guard.update(corner_sm['liveTracks'] if tracks_good else None, corner_sm.logMonoTime['liveTracks'] * 1e-9,
+                                  v_ego, sm['carState'].steeringAngleDeg, now_ns * 1e-9)
+              else:
+                rear_guard.reset()
+            except Exception:  # the driving model goes on without
+              cloudlog.exception('rear guard')
+              rear_guard.reset()
+            DH.left.coming, DH.right.coming = rear_guard.left, rear_guard.right
         try:
           if sm.updated['customReservedRawData1']:
             # Shared with the xiaoge blindspot-source JSON: only b"left"/b"right"/b"" count.
@@ -902,6 +916,8 @@ def main(demo=False):
       if not vision_only and DH.lane_change_state == log.LaneChangeState.preLaneChange:
         modelv2_send.modelV2.meta.laneChangeTrafficBlocked = DH.waiting_for_side_traffic(
           sm.valid['radarState'] and 0 <= indicator_now - sm.recv_time['radarState'] < .35, indicator_valid)
+        modelv2_send.modelV2.meta.laneChangeHold, modelv2_send.modelV2.meta.laneChangeHoldSeconds = DH.hold_reason()
+      modelv2_send.modelV2.meta.leftLaneMark, modelv2_send.modelV2.meta.rightLaneMark = DH.lane_marks.left.code, DH.lane_marks.right.code
       mt3 = time.perf_counter()
       drivingdata_send.drivingModelData.modelExecutionTime = mt3 - mt1
 

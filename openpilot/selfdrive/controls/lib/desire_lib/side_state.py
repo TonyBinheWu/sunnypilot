@@ -74,6 +74,8 @@ class SideState:
   bsd_hold_counter: int = 0
   bsd_detected_now: bool = False
   corner_clear: bool | None = True  # None when an equipped scanner has no current data
+  coming: tuple | None = None  # lane_guard: somebody comes up in that lane (s until it is beside us, m, m/s faster)
+  line_blocked: str = ''  # lane_guard: the line on that side must not be crossed, and why
   road_edge_blocked: bool = False  # a road edge instead of a lane, only judged for the small model
   bsd_receding_track_id: int = -1
   bsd_receding_frames: int = 0
@@ -290,7 +292,7 @@ class SideState:
     bsd_active = (self.bsd_hold_counter > 0) and (not ignore_bsd)
     self.lane_change_available = (self.lane_change_available_geom and not self.side_object_detected and
                                   not bsd_active and not self.bsd_detected_now and self.corner_clear is True and
-                                  not self.road_edge_blocked)
+                                  not self.road_edge_blocked and self.coming is None and not self.line_blocked)
     self.lane_change_available_released = self.lane_change_available and not self.lane_change_available_last
 
   def update_triggers(self):

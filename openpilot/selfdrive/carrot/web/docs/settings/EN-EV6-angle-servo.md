@@ -13,10 +13,10 @@
 
 `Ev6AngleServo`
 
-Off by default. Change with the ignition off; applies at the next start. For Hyundai, Kia and Genesis cars with torque steering. The torque table was measured on an EV6. Other cars use values converted from their torque tune, wheelbase and steering ratio, up to 85 km/h only. Start with up to 85 km/h. Above the chosen speed the original torque controller takes over. Low-speed demand follow or custom steering torque keep it inactive. Above 85 km/h it is tuned mostly in simulation. Not road validated.
+Off by default. Change with the ignition off; applies at the next start. For Hyundai, Kia and Genesis cars with torque steering. The torque table was measured on an EV6. Other cars use values converted from their torque tune, wheelbase and steering ratio, up to 85 km/h only. Start with up to 85 km/h. Above the chosen speed the original torque controller takes over. Next to custom steering torque or low-speed demand follow it works up to 60 km/h, and from 75 km/h the present steering stays. Above 85 km/h it is tuned mostly in simulation. Not road validated.
 
 <!-- CARROT:AUTO:BEGIN Ev6AngleServo -->
-<!-- CARROT:AUTO:SOURCE facts="fe4bc292923b26424d41fdc35b8a3e8e1b8caa5b3bc55b9d3a2f08c22889b986" semantic="a2d6709d044e3aacb335d848b72d628aafa6c2d589d192f21503a5f1ff16476d" review="needs_review" -->
+<!-- CARROT:AUTO:SOURCE facts="59891d7472cf3d9b1eabe3c8d9b655c94d38d4367fdf2284d94ecb4422b19ac1" semantic="d04252873a0bb2e64d5d5127974274e4fda747448ca87452baff14059c8b4a63" review="needs_review" -->
 <!-- CARROT:SECTION:BEGIN OVERVIEW -->
 - **Type:** Select
 - **Default:** Off (`0`)

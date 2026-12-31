@@ -13,14 +13,14 @@
 
 `LaneLineCheck`
 
-0: 색상+타입(노란선차단) 1: 타입만(점선/실선) 2: 타입만+실선토크override
+0: 색상+타입(노란선차단) 1: 타입만(점선/실선) 2: 타입만+실선토크override 3: 대만 차선 규칙. 노란선, 실선, 실선 쪽 이중선을 넘지 않고, 점선이 계속 확인되어야 시작합니다
 
 <!-- CARROT:AUTO:BEGIN LaneLineCheck -->
-<!-- CARROT:AUTO:SOURCE facts="6eb68fc79d6bcf04c8b1cf4ae2d680e8d6eb3495b3b89305d10e01af6ee35488" semantic="5977a88be710cace4de2e0c770c5dc27e274c2c55f3693f68730b76f98956e5e" review="current" -->
+<!-- CARROT:AUTO:SOURCE facts="0e6a199683ceb177fbf2d3c9ebd7612c13559da2992aabafb914105a7728357e" semantic="994182f0c8df1d63d87b735f5f618d33602945e0c97aaf9e405a1e377fd55c9f" review="needs_review" -->
 <!-- CARROT:SECTION:BEGIN OVERVIEW -->
 - **종류:** 구간 선택
 - **기본값:** `0`
-- **범위:** `0` ~ `2`
+- **범위:** `0` ~ `3`
 - **변경 단위:** `1`
 - **메뉴:** 주행 제어 \> 차량 조향 \> 차로 변경 (자동 턴)
 <!-- CARROT:SECTION:END OVERVIEW -->

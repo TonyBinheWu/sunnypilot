@@ -10,7 +10,7 @@ const labels = {
   DrivingSceneView:"駕駛畫面（0 動態 3D）", DeviceSceneDim:"場景調暗", CruiseSpeedUnitBasic:"巡航基本調整單位",
   SunnyCruisePlanner:"巡航規劃（2 純視覺前車）", DynamicExperimentalControl:"DEC（實驗模式下生效）",
 };
-Object.assign(labels,{Ev6AngleServo:"EV6 角度伺服（1 到 85 km/h）",SteerSpeedBands:"分段扭力",KiaTurnInAssist:"Kia 低速入彎跟隨"});
+Object.assign(labels,{Ev6AngleServo:"EV6 角度伺服（1 到 85 km/h）",SteerSpeedBands:"分段扭力",KiaTurnInAssist:"Kia 低速入彎跟隨",LaneLineCheck:"變道車道判斷（3 台灣標線）"});
 const language=()=>String(globalThis.CarrotWebSettingsState?.web_language||document.documentElement.lang||"en").toLowerCase().replace("zh-hant","zh-tw");
 const words=()=>copy[language()]||copy.en;
 export const recommendedTitle=()=>words()[0];
@@ -27,7 +27,7 @@ async function request(body){
   return state;
 }
 
-export const STEERING=["Ev6AngleServo","SteerSpeedBands","KiaTurnInAssist"];
+export const STEERING=["Ev6AngleServo","SteerSpeedBands","KiaTurnInAssist","LaneLineCheck"];
 /** keys: only these settings, all without. */
 export async function openRecommended(keys){
   const only=Array.isArray(keys)?keys:null;  // a click passes its event

@@ -24,6 +24,7 @@ import {createOsmWorld,outdoorColors} from './osm_world.js';
 import {createMapCredit} from './osm_credit.js';
 import {REAR_RANGE} from '../../../../cockpit/traffic.js';
 import {ZONE_AT} from '../../../../cockpit/lane_slot.js';
+import {surroundingQuads} from '../../../../cockpit/surroundings.js';
 import {createSqueeze} from '../../../../cockpit/squeeze.js';
 import {createDimmer,createMotionMarks,STRIPED} from '../../../../cockpit/motion_marks.js';
 import {createFader} from '../../../../cockpit/fade_materials.js';
@@ -478,7 +479,7 @@ export function createDrivingScene3D(doc,target,{onChange=()=>{},scenery=null,lo
           const long=o.kind==='truck'||o.kind==='bus',narrow=['bicycle','motorcycle','person'].includes(o.kind);
           placeShadow(shadowCount++,shownX,shownY,node.rotation.z,long?8:narrow?1.6:4.9,long?2.9:narrow?.85:2.2,finite(o.opacity)?o.opacity:1);
         }
-        if(o.mark>.02||o.line>1.5){
+        if(o.mark>.02||o.line>1.5||data.around?.on&&o.kind!=='traffic light'&&o.kind!=='stop sign'){
           const long=o.kind==='truck'||o.kind==='bus',narrow=['bicycle','motorcycle','person'].includes(o.kind);
           marked.push({x:shownX,y:shownY,turn:node.rotation.z,half:long?4:narrow?1:2.35,width:long?1.25:narrow?.4:.95,line:o.line,way:o.way,mark:o.mark,opacity:finite(o.opacity)?o.opacity:1});
         }
@@ -488,7 +489,8 @@ export function createDrivingScene3D(doc,target,{onChange=()=>{},scenery=null,lo
       marks.update(view?.parking||data.parkFade===1?{}:{stripes,front:2.45*(skin?.scale?.[0]||1),at:x=>pathLateral(way,x)??NaN,end:Math.min(100,way?.x?.at?.(-1)??0),
         color:deviceColors(night)[data.steering===true?'near':'path'].slice(1).match(/../g).map(v=>parseInt(v,16)/255),actors:marked,night,
         slot:data.slot?{...data.slot,x:2.35*(skin?.scale?.[0]||1)+data.slot.ahead}:null,
-        zones:(data.zones||[]).filter(z=>z.side!==data.slot?.side).map(z=>({...z,x:2.35*(skin?.scale?.[0]||1)+ZONE_AT}))});
+        zones:(data.zones||[]).filter(z=>z.side!==data.slot?.side).map(z=>({...z,x:2.35*(skin?.scale?.[0]||1)+ZONE_AT})),
+        extra:data.around?.on?surroundingQuads({...data.around,actors:marked,model,front:2.35*(skin?.scale?.[0]||1),night}):[]});
       shadow.count=shadowCount;shadow.instanceMatrix.needsUpdate=shadow.geometry.attributes.shade.needsUpdate=true;
       for(const [key,node] of objectNodes)if(!visible.has(key))release(key,node);
       const surface=data.cluster?data.clusterMesh:localScene&&skin&&doc.defaultView?drivingSurface(doc,skin.id):null;

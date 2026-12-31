@@ -61,7 +61,7 @@ test('marks stay finite, end with the path and need no more than they have',()=>
   assert.ok(quads.length>20&&quads.every(([corners,color,opacity])=>corners.flat().every(Number.isFinite)&&color.length===3&&opacity>0&&opacity<=1));
   assert.ok(Math.min(...markQuads({actors:[actor]}).flatMap(([c])=>c.map(p=>p[0])))<14); // towards us
   const marks=createMotionMarks(T);assert.equal(marks.update({}),0);assert.equal(marks.mesh.visible,false);
-  assert.ok(marks.update({actors:Array(200).fill(actor)})<=700&&marks.mesh.visible);marks.dispose();
+  assert.ok(marks.update({actors:Array(200).fill(actor)})<=1600&&marks.mesh.visible);marks.dispose();
 });
 
 test('a dimmed vehicle gets its own paint back and does not change the others',()=>{

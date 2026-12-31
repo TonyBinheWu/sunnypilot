@@ -28,7 +28,7 @@ USB 경로는 호스트, 허브, 브리지 순입니다. 보드 입력 측정값
 
 **주간·야간 색상**(`DeviceSceneLight`)에서 방식을 선택합니다. `0` 자동(기본값), `1` 항상 주간, `2` 항상 야간입니다. 기기의 토글 화면, Carrot Web의 화면 설정 또는 콕핏 앱의 **설정 → 장치**에서 바꿀 수 있습니다. 재시작 없이 3D 화면에 적용되며 카메라 화면의 색상은 그대로입니다. 콕핏 앱은 개인 설정에서 따로 선택하며, 앱의 자동은 기기에서 고른 색상이 아니라 차량 밖 밝기를 따릅니다.
 
-**차로 변경 제안**(`SuggestLaneChange`, 켜짐)은 앞차가 느릴 때 옆 차로의 빈 공간을 표시합니다. 표시 전용입니다. **옆 차량과 거리 유지**(`GiveWayBeside`, 꺼짐)는 매우 가까운 옆 차량이 있을 때 차로 안에서 반대쪽으로 최대 25 cm 조향하며 다음 주행부터 적용됩니다. 둘 다 기기의 토글 화면과 Carrot Web의 **화면**에 있으며 [콕핏](carrot-web.md) 문서에서 설명합니다.
+**주변 점유 표시**(`ShowSurroundings`, 꺼짐)는 점유된 위치, 길가에 멈춰 있는 물체, 변경할 수 없는 쪽과 현재 차로를 표시합니다. 표시 전용입니다. **차로 변경 제안**(`SuggestLaneChange`, 켜짐)은 앞차가 느릴 때 옆 차로의 빈 공간을 표시합니다. 표시 전용입니다. **옆 차량과 거리 유지**(`GiveWayBeside`, 꺼짐)는 매우 가까운 옆 차량이 있을 때 차로 안에서 반대쪽으로 최대 25 cm 조향하며 다음 주행부터 적용됩니다. 모두 기기의 토글 화면과 Carrot Web의 **화면**에 있으며 [콕핏](carrot-web.md) 문서에서 설명합니다.
 
 인식한 신호등은 일부 영상에서 놓쳐도 화면에 유지됩니다. 빨간불은 5초(정차 중 10초), 초록불은 3초, 노란불은 2초입니다. 빨간불은 바로 표시하고, 초록불은 0.5초 이상 이어져야 빨간불을 대신합니다. 콕핏 앱은 지도, 주행 장면, 실시간 화면에 같은 신호등을 표시합니다. 표시 전용이며 몇 초 전 정보일 수 있으므로 항상 실제 신호를 따르세요.
 
@@ -288,7 +288,7 @@ Carrot Web 설정 화면에서는 다음 기능을 사용할 수 있습니다.
 | ONNX 차선·BSD | `ShareData`, `OnnxBsdEnabled`, `OnnxLaneThreshold`, `OnnxLaneIntervalMs`, `OnnxBsdThreshold`, `OnnxBsdSmoothingMs`, `OnnxBsdIntervalMs` | 차선 종류 인식과 별도 카메라 BSD 실행 및 세부 조정 |
 | 중앙 보정 | `PathOffset`, `CameraYawTrimDeg` | 레인모드 경로의 좌우 위치와 카메라 YAW 미세 보정 |
 | 조향감 | `SteerActuatorDelay`, `LatSmoothSec`, `LatSuspendAngleDeg`, `CustomSR`, `SteerRatioRate` | 조향 시점, 평활화, 일시중지 각도와 조향비 |
-| [차로 변경](lane-change.md)·자동 턴 | `LaneChangeNeedTorque`, `LaneChangeDelay`, `LaneChangeBsd`, `LaneLineCheck`, `BlinkerLatchedTurn`, `LaneChangeLeverWait`, `AutoTurnControl`, `AutoTurnControlRightLaneChange`, `ManualLaneChangeIndicator`, `ManualTurnIndicator`, `ModelDesireIndicator`, `ModelPathIndicator`, `AutoTurnControlSpeedTurn`, `AutoTurnControlTurnEnd`, `AutoTurnMapChange` | 차로 변경 진입 조건과 ATC 동작 |
+| [차로 변경](lane-change.md)·자동 턴 | `LaneChangeNeedTorque`, `LaneChangeDelay`, `LaneChangeBsd`, `LaneChangeRearGuard`, `LaneLineCheck`, `BlinkerLatchedTurn`, `LaneChangeLeverWait`, `AutoTurnControl`, `AutoTurnControlRightLaneChange`, `ManualLaneChangeIndicator`, `ManualTurnIndicator`, `ModelDesireIndicator`, `ModelPathIndicator`, `AutoTurnControlSpeedTurn`, `AutoTurnControlTurnEnd`, `AutoTurnMapChange` | 차로 변경 진입 조건과 ATC 동작 |
 | 레인모드 | `LatMpcPathCost`, `LatMpcMotionCost`, `LatMpcAccelCost`, `LatMpcJerkCost`, `LatMpcSteeringRateCost`, `LatMpcInputOffset`, `UseLaneLineSpeed`, `UseLaneLineCurveSpeed`, `AdjustLaneOffset` | 레인모드 MPC 가중치와 차선 사용 조건 |
 | 고급 토크·토크 계수 | `LateralTorqueCustom`, `LateralTorqueAccelFactor`, `LateralTorqueFriction`, `LateralTorqueKpV`, `LateralTorqueKiV`, `LateralTorqueKf`, `LateralTorqueKd` | 커스텀 토크 제어 계수 |
 | 고급 토크·검색 전용 | `NNFF` | 토크 조향의 신경망 피드포워드 옵션 |

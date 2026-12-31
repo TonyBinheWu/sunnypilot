@@ -13,14 +13,14 @@
 
 `LaneLineCheck`
 
-0: 顏色+型別(黃線阻止), 1: 僅型別(虛線/實線), 2: 僅型別+實線扭矩override
+0: 顏色+型別(黃線阻止), 1: 僅型別(虛線/實線), 2: 僅型別+實線扭矩override, 3: 台灣標線規則。不越過黃線、實線及雙線的實線側，並需持續確認是虛線才開始
 
 <!-- CARROT:AUTO:BEGIN LaneLineCheck -->
-<!-- CARROT:AUTO:SOURCE facts="5c110b602bbb0277fc480eb105d9af012b956530bd724eab8fd4a006e44c26bd" semantic="5977a88be710cace4de2e0c770c5dc27e274c2c55f3693f68730b76f98956e5e" review="needs_review" -->
+<!-- CARROT:AUTO:SOURCE facts="9e54a148838be999f592537c1840a22f31f2dd80a44fb427866f86356d674583" semantic="994182f0c8df1d63d87b735f5f618d33602945e0c97aaf9e405a1e377fd55c9f" review="needs_review" -->
 <!-- CARROT:SECTION:BEGIN OVERVIEW -->
 - **型別:** 分段選擇
 - **預設值:** `0`
-- **範圍:** `0` ~ `2`
+- **範圍:** `0` ~ `3`
 - **步長:** `1`
 - **選單:** 駕駛控制 \> 轉向 \> 變道 (自動轉向)
 <!-- CARROT:SECTION:END OVERVIEW -->

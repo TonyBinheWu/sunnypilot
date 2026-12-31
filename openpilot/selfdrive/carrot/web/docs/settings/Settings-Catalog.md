@@ -132,6 +132,7 @@ Generated from `openpilot/selfdrive/carrot_settings.json`.
 - [원터치 차선변경 요청 5회 대기](https://github.com/ajouatom/openpilot/wiki/KO-%EC%9B%90%ED%84%B0%EC%B9%98-%EC%B0%A8%EC%84%A0%EB%B3%80%EA%B2%BD-%EC%9A%94%EC%B2%AD-5%ED%9A%8C-%EB%8C%80%EA%B8%B0) — `LaneChangeLeverWait`
 - [차선변경 지연시간x0.1s(0)](https://github.com/ajouatom/openpilot/wiki/KO-%EC%B0%A8%EC%84%A0%EB%B3%80%EA%B2%BD-%EC%A7%80%EC%97%B0%EC%8B%9C%EA%B0%84x0.1s%280%29) — `LaneChangeDelay`
 - [차선변경 BSD](https://github.com/ajouatom/openpilot/wiki/KO-%EC%B0%A8%EC%84%A0%EB%B3%80%EA%B2%BD-BSD) — `LaneChangeBsd`
+- [뒤에서 오는 차가 있으면 차선변경 대기](https://github.com/ajouatom/openpilot/wiki/KO-%EB%92%A4%EC%97%90%EC%84%9C-%EC%98%A4%EB%8A%94-%EC%B0%A8%EA%B0%80-%EC%9E%88%EC%9C%BC%EB%A9%B4-%EC%B0%A8%EC%84%A0%EB%B3%80%EA%B2%BD-%EB%8C%80%EA%B8%B0) — `LaneChangeRearGuard`
 - [차선변경 차선판단](https://github.com/ajouatom/openpilot/wiki/KO-%EC%B0%A8%EC%84%A0%EB%B3%80%EA%B2%BD-%EC%B0%A8%EC%84%A0%ED%8C%90%EB%8B%A8) — `LaneLineCheck`
 
 ##### 레인모드
@@ -437,6 +438,7 @@ Per-setting pages generated from the current settings catalog.
 - [One-touch lane change request waits 5 flashes](https://github.com/ajouatom/openpilot/wiki/EN-One-touch-lane-change-request-waits-5-flashes) — `LaneChangeLeverWait`
 - [LaneChange delayx0.1s(0)](https://github.com/ajouatom/openpilot/wiki/EN-LaneChange-delayx0.1s%280%29) — `LaneChangeDelay`
 - [LaneChange BSD](https://github.com/ajouatom/openpilot/wiki/EN-LaneChange-BSD) — `LaneChangeBsd`
+- [Wait for vehicles from behind](https://github.com/ajouatom/openpilot/wiki/EN-Wait-for-vehicles-from-behind) — `LaneChangeRearGuard`
 - [LaneChange LineCheck](https://github.com/ajouatom/openpilot/wiki/EN-LaneChange-LineCheck) — `LaneLineCheck`
 
 ##### Lane Mode
@@ -742,6 +744,7 @@ Per-setting pages generated from the current settings catalog.
 - [单触变道请求等待 5 次闪烁](https://github.com/ajouatom/openpilot/wiki/ZH-%E5%8D%95%E8%A7%A6%E5%8F%98%E9%81%93%E8%AF%B7%E6%B1%82%E7%AD%89%E5%BE%85-5-%E6%AC%A1%E9%97%AA%E7%83%81) — `LaneChangeLeverWait`
 - [变道延迟 x0.1s(0)](https://github.com/ajouatom/openpilot/wiki/ZH-%E5%8F%98%E9%81%93%E5%BB%B6%E8%BF%9F-x0.1s%280%29) — `LaneChangeDelay`
 - [变道盲点监测 (BSD)](https://github.com/ajouatom/openpilot/wiki/ZH-%E5%8F%98%E9%81%93%E7%9B%B2%E7%82%B9%E7%9B%91%E6%B5%8B-%28BSD%29) — `LaneChangeBsd`
+- [后方来车时不变道](https://github.com/ajouatom/openpilot/wiki/ZH-%E5%90%8E%E6%96%B9%E6%9D%A5%E8%BD%A6%E6%97%B6%E4%B8%8D%E5%8F%98%E9%81%93) — `LaneChangeRearGuard`
 - [变道车道判断](https://github.com/ajouatom/openpilot/wiki/ZH-%E5%8F%98%E9%81%93%E8%BD%A6%E9%81%93%E5%88%A4%E6%96%AD) — `LaneLineCheck`
 
 ##### 车道模式
@@ -1047,6 +1050,7 @@ Per-setting pages generated from the current settings catalog.
 - [單觸變道請求等待 5 次閃爍](https://github.com/ajouatom/openpilot/wiki/ZH-TW-%E5%96%AE%E8%A7%B8%E8%AE%8A%E9%81%93%E8%AB%8B%E6%B1%82%E7%AD%89%E5%BE%85-5-%E6%AC%A1%E9%96%83%E7%88%8D) — `LaneChangeLeverWait`
 - [變道延遲 x0.1s(0)](https://github.com/ajouatom/openpilot/wiki/ZH-TW-%E8%AE%8A%E9%81%93%E5%BB%B6%E9%81%B2-x0.1s%280%29) — `LaneChangeDelay`
 - [變道盲點監測 (BSD)](https://github.com/ajouatom/openpilot/wiki/ZH-TW-%E8%AE%8A%E9%81%93%E7%9B%B2%E9%BB%9E%E7%9B%A3%E6%B8%AC-%28BSD%29) — `LaneChangeBsd`
+- [後方來車時不變換車道](https://github.com/ajouatom/openpilot/wiki/ZH-TW-%E5%BE%8C%E6%96%B9%E4%BE%86%E8%BB%8A%E6%99%82%E4%B8%8D%E8%AE%8A%E6%8F%9B%E8%BB%8A%E9%81%93) — `LaneChangeRearGuard`
 - [變道車道判斷](https://github.com/ajouatom/openpilot/wiki/ZH-TW-%E8%AE%8A%E9%81%93%E8%BB%8A%E9%81%93%E5%88%A4%E6%96%B7) — `LaneLineCheck`
 
 ##### 車道模式

@@ -13,10 +13,10 @@
 
 `LowSpeedSteerReserve`
 
-Hyundai/Kia CAN-FD torque only. After 0.30 s sustained demand, allow requested headroom up to 409 at ≤30 km/h and demand-dependent command slew up to 4/4 per 10 ms. Taper at 30–40 km/h; ≥40 uses factory scaling and 2/3. Stored manual values and tuning remain. Records never raise limits. Requires updated Panda firmware, reboot and vehicle validation. For supported EV6/Ioniq 5/Carnival/Sorento variants, HkgPhase1Assist also enables this bounded low-speed path. Turn both switches off to restore stored manual limits. The 2024 Sorento and torque-steering EV6 HDA2 with Camera SCC increase torque by at most 2 CAN units per 10 ms in this mode. EV6 HDA2 torque steering on the ADAS ECU keeps its two speed bands and bounded rates with either switch on. Response recording remains available.
+Hyundai/Kia CAN-FD torque only. With the speed-based steering torque (SteerSpeedBands) on, its limits apply and this only records. Otherwise after 0.30 s sustained demand, allow requested headroom up to 409 at ≤30 km/h and demand-dependent command slew up to 4/4 per 10 ms. Taper at 30–40 km/h; ≥40 uses factory scaling and 2/3. Stored manual values and tuning remain. Records never raise limits. Requires updated Panda firmware, reboot and vehicle validation. For supported EV6/Ioniq 5/Carnival/Sorento variants, HkgPhase1Assist also enables this bounded low-speed path. Turn both switches off to restore stored manual limits. The 2024 Sorento and torque-steering EV6 HDA2 with Camera SCC increase torque by at most 2 CAN units per 10 ms in this mode. EV6 HDA2 torque steering on the ADAS ECU keeps its two speed bands and bounded rates with either switch on. Response recording remains available.
 
 <!-- CARROT:AUTO:BEGIN LowSpeedSteerReserve -->
-<!-- CARROT:AUTO:SOURCE facts="d77aaba8209919190c7d0b74728265e41eda20a290447c0d8c0ab0cf5e2dee6e" semantic="f991e46cbe77bbbcd10f726b22bece83eca69db99c67fad5e5145a2560df04a0" review="needs_review" -->
+<!-- CARROT:AUTO:SOURCE facts="7c94ad7dfe96f1c7571da1f0923c703ce77eab2cc9a0061efcd39262225712f7" semantic="571503403bbb40f53275926f4922b48feebd7458296abee7d32442b2e99025a8" review="needs_review" -->
 <!-- CARROT:SECTION:BEGIN OVERVIEW -->
 - **Type:** Toggle
 - **Default:** `0`

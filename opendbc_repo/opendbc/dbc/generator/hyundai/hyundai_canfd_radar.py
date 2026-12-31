@@ -48,13 +48,13 @@ BU_: XXX
         f.write(f"""
 BO_ {a} RADAR_TRACK_{a:x}: 32 RADAR
  SG_ NEW_SIGNAL_25 : 26|3@0+ (1,0) [0|7] "" XXX
- SG_ NEW_SIGNAL_24 : 28|2@0+ (1,0) [0|3] "" XXX
+ SG_ MOTION1 : 28|2@0+ (1,0) [0|3] "" XXX
  SG_ NEW_SIGNAL_21 : 36|5@0+ (1,0) [0|31] "" XXX
  SG_ NEW_SIGNAL_20 : 39|3@0+ (1,0) [0|7] "" XXX
  SG_ VALID_CNT1 : 47|8@0+ (1,0) [0|255] "" XXX
  SG_ NEW_SIGNAL_15 : 51|4@0+ (1,0) [0|15] "" XXX
  SG_ NEW_SIGNAL_14 : 55|4@0+ (1,0) [0|15] "" XXX
- SG_ NEW_SIGNAL_5 : 63|8@0- (1,0) [0|255] "" XXX
+ SG_ ECHO1 : 63|8@0- (1,0) [0|255] "" XXX
  SG_ LONG_DIST1 : 64|12@1+ (0.05,0) [0|4095] "" XXX
  SG_ LAT_DIST1 : 76|12@1- (0.05,0) [0|4095] "" XXX
  SG_ REL_SPEED1 : 88|14@1- (0.01,0) [0|16383] "" XXX
@@ -62,13 +62,13 @@ BO_ {a} RADAR_TRACK_{a:x}: 32 RADAR
  SG_ LAT_SPEED1 : 104|13@1- (0.01,0) [0|8191] "" XXX
  SG_ REL_ACCEL1 : 118|10@1- (0.05,0) [0|1023] "" XXX
  SG_ NEW_SIGNAL_27 : 154|3@0+ (1,0) [0|7] "" XXX
- SG_ NEW_SIGNAL_26 : 156|2@0+ (1,0) [0|3] "" XXX
+ SG_ MOTION2 : 156|2@0+ (1,0) [0|3] "" XXX
  SG_ NEW_SIGNAL_23 : 164|5@0+ (1,0) [0|31] "" XXX
  SG_ NEW_SIGNAL_22 : 167|3@0+ (1,0) [0|7] "" XXX
  SG_ VALID_CNT2 : 175|8@0+ (1,0) [0|255] "" XXX
  SG_ NEW_SIGNAL_13 : 179|4@0+ (1,0) [0|15] "" XXX
  SG_ NEW_SIGNAL_12 : 183|4@0+ (1,0) [0|15] "" XXX
- SG_ NEW_SIGNAL_11 : 191|8@0- (1,0) [0|255] "" XXX
+ SG_ ECHO2 : 191|8@0- (1,0) [0|255] "" XXX
  SG_ LONG_DIST2 : 192|12@1+ (0.05,0) [0|4095] "" XXX
  SG_ LAT_DIST2 : 204|12@1- (0.05,0) [0|4095] "" XXX
  SG_ REL_SPEED2 : 216|14@1- (0.01,0) [0|16383] "" XXX

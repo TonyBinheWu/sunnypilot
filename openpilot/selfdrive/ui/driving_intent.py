@@ -82,6 +82,28 @@ def _road_limit(navi, selected, native, now):
   return None
 
 
+# Why a lane change waits (modelV2.meta.laneChangeHold), left and right
+HOLD_WORDS = {
+  'coming': ('Vehicle coming up on the left', 'Vehicle coming up on the right'),
+  'beside': ('Waiting for traffic on the left', 'Waiting for traffic on the right'),
+  'solid': ('Solid line on the left', 'Solid line on the right'),
+  'double': ('Double line on the left', 'Double line on the right'),
+  'yellow': ('Yellow line on the left', 'Yellow line on the right'),
+  'unclear': ('Line on the left not clear', 'Line on the right not clear'),
+}
+
+
+def _hold_detail(meta, lane):
+  """(words, number) that go with HOLD_WORDS, the number may be None."""
+  why = str(getattr(meta, 'laneChangeHold', '')) if meta is not None else ''
+  if not lane or why not in HOLD_WORDS or lane not in HOLD_WORDS[why]:
+    return None
+  seconds = getattr(meta, 'laneChangeHoldSeconds', 0.)
+  if why == 'coming':
+    return ('Here in about {} s', max(1, round(seconds))) if seconds < 15 else ('Too close to change', None)
+  return None if why == 'beside' else ('Waits, not changing lanes', None)
+
+
 def _lane(meta, car, control, event):
   if meta is None or car is None or control is None or not control.latActive or str(car.gearShifter) != 'drive':
     return ''
@@ -96,6 +118,8 @@ def _lane(meta, car, control, event):
   if phase in ('laneChangeStarting', 'laneChangeFinishing'):
     return 'Changing lane left' if side == 'left' else 'Changing lane right'
   if phase == 'preLaneChange':
+    if (why := str(getattr(meta, 'laneChangeHold', ''))) in HOLD_WORDS:
+      return HOLD_WORDS[why][side == 'right']
     if meta.laneChangeTrafficBlocked or (event == 'laneChangeBlocked' and getattr(car, side + 'Blindspot')):
       return 'Waiting for traffic on the left' if side == 'left' else 'Waiting for traffic on the right'
     if meta.indicatorPrepareSource not in ('lane_waiting_driver', 'lane_completed', 'lane_cancelled', 'lane_unverified'):
@@ -163,6 +187,9 @@ class CornerVehicles:
                  if p.measured and str(p.radarSource).startswith('corner') and not is_rear_display(p)]
       known = self.movers.update([t for t in targets if isfinite(t[1])], car.vEgo, now)
       keys = known | {key for key, speed in targets if not isfinite(speed)}
+      # The car's own camera has seen it drive before it stopped
+      keys |= {(str(p.radarSource), p.trackId) for p in (data.displayPoints if data.hasDisplayData else data.points)
+               if p.measured and str(getattr(p, 'motion', '')) == 'stopped' and str(p.radarSource) == 'corner180'}
     return corner_observations(data, now, vehicles=keys)[0]
 
 
@@ -175,8 +202,8 @@ class RadarVehicles:
   def __init__(self):
     self.movers = Movers(gap=.6, memory=1.5)
 
-  def standing(self, radar, car, now):
-    """Track IDs in the lists beside the leads that are not known as vehicles."""
+  def standing(self, radar, car, now, tracks=None):
+    """Track IDs in the lists beside the leads that are not known as vehicles. tracks: liveTracks, some radars tell it themselves."""
     if radar is None or car is None:
       return frozenset()
     turn = turn_rate(car.vEgo, car.steeringAngleDeg)
@@ -185,6 +212,8 @@ class RadarVehicles:
               if lead.status and lead.radar and lead.radarTrackId > 0 and isfinite(lead.vLead)}
     vehicles = self.movers.update(list(speeds.items()), car.vEgo, now)
     leads = {lead.radarTrackId for lead in (radar.leadOne, radar.leadTwo) if lead.status}
+    if tracks is not None:
+      leads |= {p.trackId for p in tracks.points if p.measured and str(p.radarSource) == 'frontRadar' and str(getattr(p, 'motion', '')) == 'ahead'}
     return frozenset(speeds.keys() - vehicles - leads)
 
 
@@ -232,6 +261,7 @@ def driving_intent(sm, now, started_frame=None, *, scc_monitor=None):
       ceiling = min(car.vCruise, V_CRUISE_MAX) if plan and plan.plannerProfile in (
         'carrot', 'upstream', 'visionE2e', 'sunny', 'sunnyRelease', 'sunnyVision', 'formosa10') else car.vCruise
   lane = reason = ''
+  detail = None
   scc_cue = ''
   if scc_monitor is not None:
     tracks = sample('liveTracks', .25)
@@ -247,6 +277,7 @@ def driving_intent(sm, now, started_frame=None, *, scc_monitor=None):
       event in ('preLaneChangeLeft', 'preLaneChangeRight', 'laneChangeBlocked', 'laneChange')):
     navigation = _navigation(instruction, now)
     lane = _lane(model.meta if model else None, car, control, event)
+    detail = _hold_detail(model.meta if model else None, lane)
     if speed is not None and str(car.gearShifter) == 'drive':
       if scc_cue:
         reason = scc_cue
@@ -258,4 +289,4 @@ def driving_intent(sm, now, started_frame=None, *, scc_monitor=None):
   camera_limit = getattr(plan, 'cameraLimitKph', 0) if plan and plan.plannerProfile == 'formosa10' else 0
   limit = camera_limit or _road_limit(sample('carrotNavi', 2), instruction, sample('navInstruction', 2), now)
   return {'speedKph': speed, 'cruiseKph': ceiling, 'limitKph': limit,
-          'navigation': navigation, 'lane': lane, 'reason': reason}
+          'navigation': navigation, 'lane': lane, 'laneDetail': detail, 'reason': reason}

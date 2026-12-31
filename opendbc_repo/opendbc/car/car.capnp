@@ -446,6 +446,8 @@ struct RadarData @0x888ad6581cf0aacb {
   radarTrackFlipped @4 :Bool; # frontRadar yRel/yvRel already inverted by RadarTrackFlip
   displayPoints @5 :List(RadarPoint); # 제어 points와 분리한 전체 표시용 객체
   hasDisplayData @6 :Bool; # 표시 스트림 지원 표지: 빈 목록·시작·오류에도 유지
+  standing @9 :List(RadarPoint); # what stands beside and behind us. Not in displayPoints: nobody knows whether it is a vehicle
+  behind @10 :List(RadarPoint); # vehicles from behind up to 100 m, displayPoints has the ones up to 60 m
 
   struct Error {
     canError @0 :Bool;
@@ -476,6 +478,22 @@ struct RadarData @0x888ad6581cf0aacb {
     jLead @9 :Float32; # m/s^3
     radarSource @10 :RadarSource;
     trackState @11 :UInt8; # radar-native object state; 0 when unavailable
+
+    # What some cars tell besides the place. Display and holding back a lane change only.
+    objectKind @12 :UInt8; # as the car's own camera calls it: 2 car, 3 two-wheeler, 1 truck or bus and 5 person are not confirmed, 0 unknown
+    motion @13 :Motion;
+    width @14 :Float32; # m, 0 unknown
+    echo @15 :Int8; # strength of the echo, only comparable within one radar, 0 unknown
+    heading @16 :Float32; # rad to the left of our own direction, only of corner430 with a motion
+
+    enum Motion {
+      unknown @0;
+      stands @1; # has not been seen driving
+      ahead @2; # drives our way
+      oncoming @3;
+      crossing @4;
+      stopped @5; # has been seen driving and waits
+    }
 
     enum RadarSource {
       frontRadar @0;

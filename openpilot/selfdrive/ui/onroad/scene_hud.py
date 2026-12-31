@@ -120,7 +120,9 @@ def distance_text(meters, metric):
 def message(data, metric):
   """The one most important message: (title, detail, arrow, background, ink)."""
   if data['lane']:
-    return tr(data['lane']), '', None, AMBER, DARK_INK
+    words = data.get('laneDetail')
+    detail = '' if words is None else tr(words[0]).format(words[1]) if words[1] is not None else tr(words[0])
+    return tr(data['lane']), detail, None, AMBER, DARK_INK
   reason = data['reason']
   if reason in URGENT:
     return tr(reason), '', None, AMBER, DARK_INK
@@ -246,7 +248,7 @@ class SceneHud:
     return max(0., min(1., self.confidence))
 
   def draw(self, rect, state, data, *, pane=None, night=True, right_night=None, gear='—', gap='—', engaged=False, overriding=False,
-           signal_state=0, seen=None, remote=None, rear=(), lead=None, alert=False, credit=False, picking=False):
+           signal_state=0, seen=None, remote=None, rear=(), lead=None, alert=False, credit=False, picking=False, around=None):
     """rect: the whole screen, pane: its part with the road. data: driving_intent(). Returns whether a lane message is shown."""
     now, sm = time.monotonic(), state.sm
     pane = pane or rect
@@ -302,6 +304,10 @@ class SceneHud:
       rear_map(pane.x + pane.width - (138 if pane.width == rect.width else 70) * s, bottom - 128 * s, s, rear, right)
     if credit and not picking:
       text('© OpenStreetMap', pane.x + pane.width - (80 if pane.width == rect.width else 4) * s, bottom - 14 * s, max(10, 6 * s), left.soft, align=1.)
+    if around is not None and around['lane'] and not picking:
+      from openpilot.selfdrive.ui.onroad.scene_surroundings import draw_lanes
+      draw_lanes(pane.x + pane.width - (64 if pane.width == rect.width else 20) * s, rect.y + 16 * s, s, around['lane'], around['hold'],
+                 (PANEL, 0x5A6771) if right is NIGHT else (0xFFFFFF, 0xCFD6DC))
     if not alert:
       value = message(data, state.is_metric)
       if value:

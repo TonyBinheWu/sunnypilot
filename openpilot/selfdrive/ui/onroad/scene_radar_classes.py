@@ -13,6 +13,10 @@ RADAR_AGE = .35
 PASSES = 5.     # m/s towards or away from us: a rail passes the place of a car that keeps pace with us in one picture
 TOGETHER = 6.   # m that both have to come closer together before they are one, more than the camera and the match are off
 KINDS = ('motorcycle', 'person', 'bicycle', 'car', 'van', 'truck', 'bus')
+TOLD = .5       # s that the car's own camera has to call it a two-wheeler
+TWO_WHEELER = 3
+ONE = 1.6, .9   # m along and across: the same object from the front radar and the car's camera
+# The strength of the echo does not tell them apart: on five of our drives it took cars for two-wheelers and found none of the real ones.
 FAULTS = ('canError', 'radarFault', 'wrongConfig', 'radarUnavailableTemporary')
 
 
@@ -22,6 +26,7 @@ class Point:
   y: float
   v: float
   stamp: float
+  told: int = 0  # what the car's own camera calls it
 
 
 def measured_points(sm, now):
@@ -30,10 +35,10 @@ def measured_points(sm, now):
   points = {}
   conflicts = set()
 
-  def add(key, d, y, v, stamp):
+  def add(key, d, y, v, stamp, told=0):
     if not (SURROUND_X[0] <= d <= 110 and abs(y) <= 18 and isfinite(v)):
       return
-    point = Point(d, y, v, stamp)
+    point = Point(d, y, v, stamp, told)
     if key in points and points[key] != point:
       conflicts.add(key)
     points[key] = point
@@ -56,7 +61,7 @@ def measured_points(sm, now):
           stamp = min(scan, stamp)
           if not 0 <= now - scan < RADAR_AGE or now - stamp >= RADAR_AGE:
             continue
-      add(f'{source}:{p.trackId}', p.dRel, -p.yRel, p.vRel, stamp)
+      add(f'{source}:{p.trackId}', p.dRel, -p.yRel, p.vRel, stamp, int(getattr(p, 'objectKind', 0)))
   elif fresh(sm, 'radarState', RADAR_AGE, now):
     data = sm['radarState']
     if not any(getattr(data.radarErrors, flag) for flag in FAULTS):
@@ -79,6 +84,7 @@ class RadarClasses:
     self.matches = {}
     self.trials = {}  # key -> (since when the target is known, how far it was when they met first)
     self.last = None
+    self.called = {}  # key -> since when the car's camera calls it a two-wheeler
 
   def resolve(self, sm, rows, exposure, now, *, valid=True):
     points = measured_points(sm, now) if valid else {}
@@ -100,6 +106,7 @@ class RadarClasses:
       self.trials.clear()
       self.history.clear()
       self.points = {}
+      self.called = {}
     self.last = now
     since = {}
     for key, new in points.items():
@@ -161,4 +168,24 @@ class RadarClasses:
       lifetime = min(seen + HOLD, p.stamp + RADAR_AGE) - now
       if lifetime > 0:
         linked.append((kind, p.d + RADAR_TO_CAMERA, p.y, heading, key, int(lifetime * 1000), p.v))
-    return [row for i, row in enumerate(rows) if i not in consumed], linked
+    rows = [row for i, row in enumerate(rows) if i not in consumed]
+    return rows, linked + self._two_wheelers(points, linked, rows, now)
+
+  def _two_wheelers(self, points, linked, rows, now):
+    """The ones that our detector misses."""
+    self.called = {key: self.called.get(key, now) for key, p in points.items() if p.told == TWO_WHEELER and p.d > 0}
+    named = [(row[1] - RADAR_TO_CAMERA, row[2]) for row in (*linked, *rows)]
+    found = []
+    for key, since in self.called.items():
+      if now - since < TOLD:
+        continue
+      p = points[key]
+      # The front radar measures the distance better and has the number that the screens know
+      same = [(abs(q.d - p.d), other) for other, q in points.items() if other.startswith('frontRadar:') and abs(q.d - p.d) < ONE[0] and abs(q.y - p.y) < ONE[1]]
+      key = min(same)[1] if same else key
+      p = points[key]
+      if any(abs(d - p.d) < 3. and abs(y - p.y) < 1.5 for d, y in named):
+        continue
+      named.append((p.d, p.y))
+      found.append(('motorcycle', p.d + RADAR_TO_CAMERA, p.y, None, key, max(1, int((p.stamp + RADAR_AGE - now) * 1000)), p.v))
+    return found

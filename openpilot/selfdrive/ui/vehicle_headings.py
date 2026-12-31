@@ -43,6 +43,14 @@ def radar_targets(data):
   return rows
 
 
+def told_headings(data):
+  """{key: rad to the left of our direction} of what the corner radars themselves have seen driving."""
+  if data is None:
+    return {}
+  return {(str(p.radarSource), p.trackId): p.heading for p in (data.displayPoints if data.hasDisplayData else data.points)
+          if p.measured and str(p.radarSource) == 'corner430' and str(getattr(p, 'motion', '')) in ('ahead', 'oncoming', 'crossing')}
+
+
 class Headings:
   def __init__(self):
     self.reset()
@@ -55,8 +63,8 @@ class Headings:
     self.tracks = {}
     self.rows = ()  # (forward, right, angle to the right, key) of what has an angle
 
-  def update(self, targets, v_ego, steering_deg, now, path=None):
-    """path: forward and right arrays of the planned path."""
+  def update(self, targets, v_ego, steering_deg, now, path=None, told=None):
+    """path: forward and right arrays of the planned path. told: told_headings()."""
     if not (isfinite(v_ego) and isfinite(steering_deg)):
       return
     turn = turn_rate(v_ego, steering_deg)
@@ -99,7 +107,9 @@ class Headings:
       # The radar measures at once whether it comes towards us, its way tells only after some metres
       track['against'] = v < AGAINST or (track['against'] and v < ALONG)
       measured = self._direction(way, now, max(WAY, WAY_FRACTION * abs(d)))
-      if measured is not None and self._agrees(way, measured, v):
+      if told and key in told:
+        track['yaw'] = self.yaw + told[key]
+      elif measured is not None and self._agrees(way, measured, v):
         track['yaw'] = measured
       road = self._road(d, right, x, y, plan)
       if track['against']:

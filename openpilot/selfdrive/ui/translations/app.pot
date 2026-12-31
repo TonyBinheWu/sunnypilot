@@ -1774,6 +1774,65 @@ msgid "Waiting for traffic on the left"
 msgstr ""
 
 #: openpilot/selfdrive/ui/driving_intent.py
+msgid "Vehicle coming up on the left"
+msgstr ""
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Vehicle coming up on the right"
+msgstr ""
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Solid line on the left"
+msgstr ""
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Solid line on the right"
+msgstr ""
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Double line on the left"
+msgstr ""
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Double line on the right"
+msgstr ""
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Yellow line on the left"
+msgstr ""
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Yellow line on the right"
+msgstr ""
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Line on the left not clear"
+msgstr ""
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Line on the right not clear"
+msgstr ""
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Here in about {} s"
+msgstr ""
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Too close to change"
+msgstr ""
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Waits, not changing lanes"
+msgstr ""
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Show the surroundings"
+msgstr ""
+
+msgid "Marks taken places, what stands beside the road and your lane on the 3D scene. A place without a mark is not known to be free."
+msgstr ""
+
+#: openpilot/selfdrive/ui/driving_intent.py
 msgid "Waiting for traffic on the right"
 msgstr ""
 

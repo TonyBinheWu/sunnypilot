@@ -9,7 +9,7 @@ from pathlib import Path
 
 import numpy as np
 
-from openpilot.selfdrive.navigation import courtesy, road_ahead, road_facts, road_signals, scene_pose
+from openpilot.selfdrive.navigation import courtesy, label_moments, road_ahead, road_facts, road_signals, scene_pose
 from openpilot.selfdrive.navigation.last_place import PlaceKeeper
 from openpilot.selfdrive.navigation.scene_world import Surroundings
 
@@ -37,6 +37,7 @@ class Gatherer:
     self.surroundings, self.write = surroundings, write
     self.road = road_ahead.RoadAhead(lambda x, y, now: surroundings._tile(x, y, now))
     self.lights, self.signals = None, False  # places of traffic lights, whether they are wanted
+    self.lanes = None  # how many the road has
     self.facts, self.off = None, road_facts.OFF  # exits, bridges and so on, switches of those that are not wanted
     self.curves, self.meets = False, None  # places of junctions and how far the car had driven
     self.pool, self.job, self.next = ThreadPoolExecutor(1, thread_name_prefix='scene-world'), None, 0.0
@@ -56,7 +57,8 @@ class Gatherer:
         write(road_signals.FILE, lambda f: f.write(json.dumps(lights).encode()))
       if told:
         self.facts = self.facts or road_facts.RoadFacts()
-        facts = road_facts.row(pose['time'], self.road, self.facts, pose['lat'], pose['lon'], self.off, lights['signals'])
+        self.lanes = self.lanes or road_facts.RoadLanes()
+        facts = road_facts.row(pose['time'], self.road, self.facts, pose['lat'], pose['lon'], self.off, lights['signals'], self.lanes)
         write(road_facts.FILE, lambda f: f.write(json.dumps(facts, ensure_ascii=False).encode()))
     world = self.surroundings.update(pose['lat'], pose['lon'], now)
     if world is not None:
@@ -81,7 +83,7 @@ def main():
   from openpilot.common.params import Params
   from openpilot.common.swaglog import cloudlog
   from openpilot.selfdrive.carrot.server.config import CARROT_DATA_DIR, CARROT_WEB_SETTINGS_PATH
-  from openpilot.selfdrive.ui.onroad.scene_objects import read_objects
+  from openpilot.selfdrive.ui.onroad.scene_objects import read_objects, read_scene
   from openpilot.selfdrive.ui.vehicle_headings import radar_targets
   from openpilot.selfdrive.navigation.helpers import gps_course, latest_gps_source
 
@@ -95,6 +97,7 @@ def main():
   heading, gatherer = scene_pose.Heading(), Gatherer(Surroundings(Path(CARROT_DATA_DIR) / 'maps'))
   params, next_check, keeper = Params(), 0.0, PlaceKeeper()
   recorder = courtesy.Recorder(lambda row: cloudlog.event('courtesy', **row))
+  moments = label_moments.LabelMoments(lambda row: cloudlog.event('label_moment', **row))
   while True:
     started = time.monotonic()
     if started >= next_check:
@@ -116,6 +119,12 @@ def main():
         recorder.junctions_from(*meets)
       if (now_ := courtesy.sample(sm, started, read_objects, radar_targets)) is not None:
         recorder.update(started, *now_)
+      if started >= moments.next:
+        moments.next = started + label_moments.EVERY
+        if (now_ := label_moments.sample(sm, started, read_scene)) is not None:
+          moments.update(started, *now_)
+      if sm.updated['carState'] and sm['carState'].laneLineInfoMonoTime:
+        moments.lines((sm['carState'].leftLaneLine, sm['carState'].rightLaneLine), started)
       if sm.valid['carState'] and sm.alive['carState']:
         keeper.update(started, pose, float(sm['carState'].vEgo), str(sm['carState'].gearShifter) == 'park')
     except Exception:  # the scene also works without a map
