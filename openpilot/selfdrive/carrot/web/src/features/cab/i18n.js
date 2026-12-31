@@ -145,6 +145,7 @@ GPS 訊號中斷|No GPS signal|GPS 信号中断|GPS 신호 없음
 電池健康度|Battery health|电池健康度|배터리 건강도
 油箱|Fuel tank|油箱|연료
 小電瓶電量|12 V battery charge|小电瓶电量|12V 배터리 잔량
+胎溫|Tire temperature|胎温|타이어 온도
 胎溫 前|Tire temperature, front|胎温 前|타이어 온도 앞
 胎溫 後|Tire temperature, rear|胎温 后|타이어 온도 뒤
 總里程|Odometer|总里程|총 주행거리

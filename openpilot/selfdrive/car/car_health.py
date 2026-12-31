@@ -1,45 +1,101 @@
-"""What a Hyundai, Kia or Genesis answers to a few read requests, taken apart and checked. See battery_level.py for when they are sent.
+"""What a car answers to a few read requests, taken apart and checked. See battery_level.py for when they are sent.
 
-The computers of these cars answer in the same way in all models. Where there are several layouts, the length of the answer tells which one it is.
+Hyundai, Kia and Genesis are here, the other brands in car_health_brands.py. Their computers answer in the same way in all models. Where there are several layouts, the length of the answer tells which one it is.
 The requests and layouts are from OBDb (https://github.com/OBDb, CC BY-SA 4.0, changed: only a few values, chosen by length) and were compared
 with the answers recorded there. A value that cannot be true is left out, never guessed.
 """
-from opendbc.car.isotp_parallel_query import IsoTpParallelQuery
+import time
 
-BATTERY, CONVERTER, CONVERTER_NEW, TIRES, CLUSTER = (0x7e4, 0x0105), (0x7e5, 0xe011), (0x7e5, 0xe101), (0x7a0, 0xc00b), (0x7c6, 0xb002)
+from opendbc.car.can_definitions import CanData
+from opendbc.car.uds import CanClient, IsoTpMessage
+from openpilot.selfdrive.car import car_health_brands as brands
+
+BATTERY, CONVERTER, CONVERTER_NEW = (brands.BATTERY, '220105'), (brands.ecu(0x7e5), '22e011'), (brands.ecu(0x7e5), '22e101')
+TIRES, CLUSTER = (brands.ecu(0x7a0), '22c00b'), (brands.ecu(0x7c6), '22b002')
+PENDING = 0x78
 # Rear wheels in the older layout: which side comes first is not the same everywhere. Not listed: only the front is told.
 RIGHT_FIRST = ('GENESIS_G70', 'HYUNDAI_IONIQ_EV', 'HYUNDAI_IONIQ_HEV', 'HYUNDAI_IONIQ_PHEV', 'HYUNDAI_PALISADE', 'HYUNDAI_SANTA_FE', 'HYUNDAI_VELOSTER',
                'KIA_K7', 'KIA_FORTE', 'KIA_NIRO_PHEV', 'KIA_NIRO_HEV_2021', 'KIA_STINGER')
 LEFT_FIRST = ('HYUNDAI_ELANTRA', 'HYUNDAI_KONA', 'HYUNDAI_SANTA_FE_HEV', 'KIA_CEED', 'KIA_NIRO_EV', 'KIA_OPTIMA')
 
 
-def requests(kind):
-  """kind: 'electric', 'hybrid' or anything else."""
-  return (*((BATTERY, CONVERTER) if kind == 'electric' else (BATTERY,) if kind == 'hybrid' else ()), TIRES, CLUSTER)
+def requests(brand, kind):
+  """[(ECU, request)] for a car. kind: 'electric', 'hybrid' or anything else."""
+  if brand == 'hyundai':
+    return [*((BATTERY, CONVERTER, CONVERTER_NEW) if kind == 'electric' else (BATTERY,) if kind == 'hybrid' else ()), TIRES, CLUSTER]
+  return [(ecu, request) for ecu, request, _ in brands.requests(brand, kind == 'electric')]
 
 
-class _Query(IsoTpParallelQuery):
-  """One read request to each computer, all at the same time."""
-  def __init__(self, can_send, can_recv, bus, asked, pending):
-    self.asked = {address: b'\x22' + identifier.to_bytes(2, 'big') for address, identifier in asked}
-    super().__init__(can_send, can_recv, bus, list(self.asked), [b'\x22'], [b'\x62'], response_pending_timeout=pending)
+class _Talk:
+  """The requests to one computer, one after the other. One that does not answer at all is not asked again."""
+  def __init__(self, ecu, asked, send, bus, wait):
+    self.ecu, self.asked, self.wait, self.waiting = ecu, list(asked), wait, []
+    client = CanClient(send, self._take, ecu.tx, ecu.rx, bus, sub_addr=ecu.sub)
+    self.message = IsoTpMessage(client, timeout=0, separation_time=0.01)
+    self.found, self.answered, self.until = {}, False, 0.
 
-  def _create_isotp_msg(self, tx_addr, sub_addr, rx_addr):
-    message, request = super()._create_isotp_msg(tx_addr, sub_addr, rx_addr), self.asked[tx_addr]
-    send = message.send
-    message.send = lambda _dat, setup_only=False: send(request, setup_only=setup_only)
-    return message
+  def _take(self):
+    taken, self.waiting = self.waiting, []
+    return taken
+
+  def next(self, now):
+    if self.asked:
+      self.waiting = []
+      self.message.send(bytes.fromhex(self.asked[0]))
+      self.until = now + self.wait
+
+  def step(self, now):
+    """Whether there is still something to wait for."""
+    if not self.asked:
+      return False
+    try:
+      data, moving = self.message.recv()
+    except Exception:
+      data, moving = b'', False  # damaged, go on with the next request
+    if moving:
+      self.answered, self.until = True, now + self.wait
+    if data is not None:
+      self.answered = True
+      request = bytes.fromhex(self.asked[0])
+      if len(data) > 2 and data[0] == 0x7f and data[2] == PENDING:
+        self.until = now + self.wait
+        return True
+      if data[:len(request)] == bytes([request[0] + 0x40]) + request[1:]:
+        self.found[self.ecu, self.asked[0]] = data[len(request):]
+    elif now <= self.until:
+      return True
+    elif not self.answered:
+      self.asked = []
+      return False
+    self.asked.pop(0)
+    self.next(now)
+    return bool(self.asked)
 
 
-def ask(can_send, can_recv, bus, asked, answer_seconds, total_seconds):
-  """{(address, identifier): the answer after the identifier}"""
-  answers = _Query(can_send, can_recv, bus, asked, answer_seconds).get_data(answer_seconds, total_seconds)
-  result = {}
-  for address, identifier in asked:
-    data = answers.get((address, None))
-    if data is not None and data[:2] == identifier.to_bytes(2, 'big'):
-      result[address, identifier] = data[2:]
-  return result
+def ask(can_send, can_recv, bus, asked, answer_seconds, total_seconds, clock=time.monotonic):
+  """{(ECU, request): the answer after the repeated request}. All computers at the same time."""
+  def send(address, data, on):
+    can_send([CanData(address, data, on)])
+  can_recv()  # what has waited
+  by_ecu = {}
+  for ecu, request in asked:
+    by_ecu.setdefault(ecu, []).append(request)
+  talks = [_Talk(ecu, rows, send, bus, answer_seconds) for ecu, rows in by_ecu.items()]
+  start = clock()
+  for talk in talks:
+    talk.next(start)
+  busy = talks
+  while busy and clock() - start < total_seconds:
+    for packet in can_recv(wait_for_one=True):
+      for message in packet:
+        if message.src == bus:
+          for talk in busy:
+            # One address may answer for several computers, the first byte tells which
+            if message.address == talk.ecu.rx and (talk.ecu.sub is None or message.dat[:1] == bytes([talk.ecu.sub])):
+              talk.waiting.append((message.address, message.dat, message.src))
+    now = clock()
+    busy = [talk for talk in busy if talk.step(now)]
+  return {key: data for talk in talks for key, data in talk.found.items()}
 
 
 def _number(data, start, size=2):
@@ -103,8 +159,52 @@ def cluster(data, fuel=True):
   return result
 
 
-def readings(answers, kind, car):
+# What can be true
+RANGES = {'level': (.005, 1.), 'health': (50., 100.), 'fuel_share': (.5, 100.), 'fuel': (.5, 200.), 'odometer': (1., 2e6),
+          'charge': (1., 100.), 'volts': (8., 16.), 'amps': (-200., 200.), 'celsius': (-39., 90.)}
+WHEELS = ('fl', 'fr', 'rl', 'rr')
+
+
+def values(data, rows):
+  """[(name, value)] of one answer, only what can be true."""
+  result = []
+  for row in rows:
+    raw = data[row.start:row.start + row.size]
+    if len(raw) < row.size or raw == b'\xff' * row.size and not row.signed:
+      continue
+    value = int.from_bytes(raw, 'big', signed=row.signed) * row.scale + row.add
+    low, high = RANGES.get(row.name, RANGES['celsius'])
+    if low <= value <= high:
+      result.append((row.name, value))
+  return result
+
+
+def other_brands(answers, brand, kind):
+  found, twelve, wheels, unsorted = {}, {}, {}, []
+  for ecu, request, rows in brands.requests(brand, kind == 'electric'):
+    data = answers.get((ecu, request))
+    if data is None:
+      continue
+    if not unsorted:
+      unsorted = [value for name, value in values(data, [row for row in rows if row.name == 'any'])]
+    for name, value in values(data, [row for row in rows if row.name != 'any']):
+      if name in WHEELS:
+        wheels.setdefault(name, round(value))
+      elif name in ('charge', 'volts', 'amps', 'celsius'):
+        twelve.setdefault(name, round(value, 1))
+      else:
+        found.setdefault(name, round(value, 3 if name == 'level' else 1))
+  if 'odometer' in found:
+    found['odometer'] = round(found['odometer'])
+  if unsorted:
+    wheels = {'low': round(min(unsorted)), 'high': round(max(unsorted))}
+  return {**found, **({'twelve': twelve} if twelve else {}), **({'tires': wheels} if wheels else {})}
+
+
+def readings(answers, brand, kind, car):
   """Everything that could be read, without the names of what could not."""
+  if brand != 'hyundai':
+    return other_brands(answers, brand, kind)
   electric = kind == 'electric'
   twelve = converter(answers.get(CONVERTER)) or converter(answers.get(CONVERTER_NEW))
   wheels = tires(answers.get(TIRES), car)

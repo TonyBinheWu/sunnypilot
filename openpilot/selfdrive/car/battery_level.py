@@ -1,8 +1,8 @@
-"""Ask a Hyundai, Kia or Genesis for its battery, tires and odometer once, while the car is being identified.
+"""Ask a car for its battery, tires and odometer once, while the car is being identified.
 
-These cars do not broadcast most of it where the device can hear it. The requests only read, change nothing, and are only sent while
+Cars do not broadcast most of it where the device can hear it. The requests only read, change nothing, and are only sent while
 the panda is still in its diagnostic mode (ELM327), before any control is possible. What is not answered stays unknown.
-A car that never answers, for example without the OBD connection, is asked at every eighth start only, so that it starts sooner.
+A car that never answers, for example without the OBD connection, is asked at every ninth start only, so that it starts sooner.
 """
 import math
 from pathlib import Path
@@ -12,13 +12,15 @@ from openpilot.common.swaglog import cloudlog
 from openpilot.selfdrive.car import car_health
 
 PATH = Path('/data/carrot/battery_level.json')
-OBD_BUS = 1
-ANSWER_SECONDS, TOTAL_SECONDS = .25, .6
+CAR_BUS, OBD_BUS = 0, 1
+ANSWER_SECONDS, TOTAL_SECONDS = .25, .8
 SWITCH_SECONDS = 1.
-SILENT, RETRY = 3, 8  # starts without any answer before it is asked less often, and how often then
+SILENT, RETRY = 4, 9  # starts without any answer before it is asked less often, and how often then
 
 
 def kind_of(CP):
+  if CP.brand != 'hyundai':
+    return 'electric' if str(CP.transmissionType) == 'direct' else 'fuel'
   from opendbc.car.hyundai.values import HyundaiFlags
   return 'electric' if CP.flags & HyundaiFlags.EV else 'hybrid' if CP.flags & HyundaiFlags.HYBRID else 'fuel'
 
@@ -35,11 +37,8 @@ def switch_obd(params, enabled, clock=time.monotonic, sleep=time.sleep):
   return True
 
 
-def query(can_recv, can_send, kind):
-  answers = car_health.ask(can_send, can_recv, OBD_BUS, car_health.requests(kind), ANSWER_SECONDS, TOTAL_SECONDS)
-  if kind == 'electric' and answers and car_health.CONVERTER not in answers:  # since 2025 under another number
-    answers |= car_health.ask(can_send, can_recv, OBD_BUS, (car_health.CONVERTER_NEW,), ANSWER_SECONDS, TOTAL_SECONDS)
-  return answers
+def query(can_recv, can_send, brand, kind, bus=OBD_BUS):
+  return car_health.ask(can_send, can_recv, bus, car_health.requests(brand, kind), ANSWER_SECONDS, TOTAL_SECONDS)
 
 
 def _read(path):
@@ -50,30 +49,37 @@ def _read(path):
 
 def read_at_start(CP, params, can_recv, can_send, path=PATH, switch=switch_obd):
   # Once FirmwareQueryDone is set the panda may already allow control, for example after card restarted while driving.
-  if CP.brand != 'hyundai' or params.get_bool("FirmwareQueryDone"):
+  if params.get_bool("FirmwareQueryDone") or not car_health.requests(CP.brand, kind_of(CP)):
     return None
   started, answers, connected, name = time.monotonic(), {}, False, str(CP.carFingerprint)
   before = _read(path)
   silent = before.get('silent', 0) if before.get('car') == name and type(before.get('silent')) is int else 0
+  # The way that worked before, else both in turn
+  first = OBD_BUS if CP.brand in car_health.brands.AT_OBD else CAR_BUS
+  known = before.get('bus') if before.get('car') == name else None
+  bus = known if known in (CAR_BUS, OBD_BUS) and silent < SILENT else first if CP.brand == 'hyundai' or silent % 2 == 0 else 1 - first
   found = {}
   if silent < SILENT or silent % RETRY == 0:
     try:
       try:
-        connected = switch(params, True)
+        connected = bus == CAR_BUS or switch(params, True)
         if connected:
-          answers = query(can_recv, can_send, kind_of(CP))
+          answers = query(can_recv, can_send, CP.brand, kind_of(CP), bus)
       finally:
         # pandad applies this before it applies the car's safety model, even if the confirmation comes late.
-        switch(params, False)
-      found = car_health.readings(answers, kind_of(CP), name)
+        if bus == OBD_BUS:
+          switch(params, False)
+      found = car_health.readings(answers, CP.brand, kind_of(CP), name)
     except Exception:
       cloudlog.exception("battery level query failed")
     # No distances in the log
-    cloudlog.event("battery level", level=found.get('level'), connected=connected, answers=[f'{a:x}:{i:04x}:{len(d)}' for (a, i), d in answers.items()],
+    cloudlog.event("battery level", level=found.get('level'), connected=connected, bus=bus,
+                   answers=[f'{ecu.tx:x}:{request}:{len(data)}' for (ecu, request), data in answers.items()],
                    seconds=round(time.monotonic() - started, 3))
   try:
     from openpilot.selfdrive.carrot.bluetooth.model import atomic_json
-    atomic_json(path, {'car': name, 'level': found.pop('level', None), 'silent': 0 if answers else silent + 1, **found}, 0o644)
+    atomic_json(path, {'car': name, 'level': found.pop('level', None), 'silent': 0 if answers else silent + 1,
+                       'bus': bus if answers else known, **found}, 0o644)
   except OSError:
     cloudlog.exception("battery level not saved")
   return saved(name, path)[1]
@@ -89,15 +95,16 @@ def saved(car, path=PATH):
 
 
 def details(car, path=PATH):
-  """What else this car told at the last start: {health, energy, odometer, fuel, twelve: {charge, volts, amps, celsius}, tires: {fl..rr}}"""
+  """What else this car told at the last start: {health, energy, odometer, fuel, fuel_share, twelve: {charge, volts, amps, celsius},
+  tires: {fl..rr} or {low, high} where the wheels are not known}"""
   value = _read(path)
   if value.get('car') != car:
     return {}
 
   def numbers(row, names):
     return {k: row[k] for k in names if type(row.get(k)) in (int, float) and math.isfinite(row[k])} if isinstance(row, dict) else {}
-  result = numbers(value, ('health', 'energy', 'odometer', 'fuel'))
-  for key, names in (('twelve', ('charge', 'volts', 'amps', 'celsius')), ('tires', ('fl', 'fr', 'rl', 'rr'))):
+  result = numbers(value, ('health', 'energy', 'odometer', 'fuel', 'fuel_share'))
+  for key, names in (('twelve', ('charge', 'volts', 'amps', 'celsius')), ('tires', ('fl', 'fr', 'rl', 'rr', 'low', 'high'))):
     if row := numbers(value.get(key), names):
       result[key] = row
   return result
