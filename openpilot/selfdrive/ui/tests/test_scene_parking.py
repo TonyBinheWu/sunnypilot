@@ -1,4 +1,5 @@
 """Painted parking spaces: found from a drawn road through the calibrated cameras, and kept without flashing."""
+import base64
 import json
 from math import cos, sin
 from types import SimpleNamespace as NS
@@ -124,3 +125,49 @@ def test_only_at_low_speed_with_a_valid_car(tmp_path):
   watch.tick(sm, 2.5)
   watch.tick(sm, 3.5)
   assert watch.map.place[0] < -.4
+
+
+def cells(seen):
+  return np.unpackbits(np.frombuffer(base64.b64decode(seen['bits']), np.uint8)).reshape(sp.SEEN, sp.SEEN) > 0
+
+
+def at(seen, forward, right):
+  """Whether the place this far from the camera was seen, the way the cockpit looks it up."""
+  x, y, yaw = seen['pose']
+  ground = x + forward * cos(yaw) - right * sin(yaw), y + forward * sin(yaw) + right * cos(yaw)
+  row, column = (int(np.floor(v / sp.SEEN_STEP + sp.SEEN / 2)) for v in ground)
+  return bool(cells(seen)[row, column])
+
+
+def test_ground_behind_is_only_known_where_a_camera_saw_it(tmp_path):
+  watch, seen = sp.ParkingWatch(tmp_path / 'p.json'), np.zeros((round((sp.AHEAD[1] - sp.AHEAD[0]) / sp.STEP), round(2 * sp.SIDE / sp.STEP)), bool)
+  seen[:, 100:300] = True  # 4 m to each side
+  for i in range(41):  # 10 m ahead, a picture on the first 5 m only
+    watch.map.move(i * .25, 1., 0.)
+    if i <= 20:
+      watch.map.put(np.zeros(seen.shape, np.uint8), seen)
+  known = watch.seen(10.)
+  assert at(known, 2., 0.) and at(known, -5., 2.)
+  assert not at(known, 9.5, 0.) and not at(known, -2., 6.) and not at(known, -10.5, 0.)
+  watch.map.move(10.5, 0., 0.)
+  for i in range(200):
+    watch.map.move(11. + i * .5, 0., 0.)
+  assert not cells(watch.seen(111.)).any()  # forgotten
+
+
+def test_seen_ground_turns_with_the_car(tmp_path):
+  path, bits = tmp_path / 'p.json', base64.b64encode(np.packbits(np.eye(sp.SEEN, dtype=bool)).tobytes()).decode()
+  screen = sp.ParkingSpaces(path)
+  path.write_text(json.dumps({'stamp': 10., 'spaces': [], 'seen': {'bits': bits, 'pose': [1., 2., 0.]}}))
+  screen.update(10., -1., 0.)
+  for i in range(1, 21):
+    screen.update(10. + i * .1, -1., .2)
+  x, y, yaw = screen.seen['pose']
+  assert (x, yaw) == (pytest.approx(-.95, abs=.03), pytest.approx(-.4)) and y == pytest.approx(2.39, abs=.03)
+  for i in range(30):
+    screen.update(12.1 + i * .1, 0., 0.)
+  assert screen.seen is None
+  for bad in ({'bits': bits[:8], 'pose': [0, 0, 0]}, {'bits': bits, 'pose': [0, 0]}, {'bits': bits, 'pose': [0, 0, 1e9]}, {'bits': 'x!', 'pose': [0, 0, 0]}):
+    path.write_text(json.dumps({'stamp': 16., 'spaces': [], 'seen': bad}))
+    screen.update(16.1, 0., 0.)
+    assert screen.seen is None

@@ -17,6 +17,7 @@ import {paintedVehicle} from '../features/cockpit/vehicle_paint.js';
 import {drivingSurface,paintOptions} from '../features/cockpit/showroom.js';
 import {installWidePages} from '../features/cockpit/wide_pages.js';
 import {brakeDemand,createBrakeStripes,createOverhead,createViewTurn} from '../features/cockpit/overhead.js';
+import {createReverseView,plainSpaces,reverseWay} from '../features/cockpit/reverse_view.js';
 import {createBesideZones,createSlotView} from '../features/cockpit/lane_slot.js';
 import {laneSign,readSurroundings,steadyCodes} from '../features/cockpit/surroundings.js';
 import {pathLateral} from '../features/drive/contents/vision/hud/road_scene_style.js';
@@ -88,8 +89,8 @@ function swingView(car,at){
   return parking.update(swingCar,swingClock,swingClock,calm?.matches===true);
 }
 function openScene(){if(!scene){scene=createDrivingScene3D(document,window,{localScene:true,look:'device'});sceneFrames=0;$('scenePane').dataset.ready='false';$('scenePane').prepend(scene.canvas);}}
-const overhead=createOverhead(),viewTurn=createViewTurn(),brakeStripes=createBrakeStripes();let stripes=null,movedAt=0,slot=null;const slotView=createSlotView(),besideZones=createBesideZones();let zones=[];
-function closeScene(){overhead.reset();viewTurn.home();scene?.destroy();scene?.canvas.remove();scene=null;parking.reset();swing=swingFrom=null;}
+const reverseView=createReverseView(),overhead=createOverhead(),viewTurn=createViewTurn(),brakeStripes=createBrakeStripes();let stripes=null,movedAt=0,slot=null;const slotView=createSlotView(),besideZones=createBesideZones();let zones=[];
+function closeScene(){overhead.reset();reverseView.reset();$('reverseNote').hidden=true;viewTurn.home();scene?.destroy();scene?.canvas.remove();scene=null;parking.reset();swing=swingFrom=null;}
 // ---- cameras
 let camera='road',bareWhenLive=false;const autoLive=createAutoLive();
 const cameraFrames=createFramePoller(window,{image:$('cameraImage'),notice:$('cameraNotice'),tr,status:code=>{$('cameraEnable').hidden=code!==403;}}),deviceFrames=createFramePoller(window,{image:$('deviceImage'),notice:$('deviceNotice'),tr});
@@ -675,7 +676,7 @@ function traffic(at){
   const stamps={modelV2:state.stamp('modelV2'),radarState:state.stamp('radarState'),carState:state.stamp('carState')};
   return parkVehicles(steady(cockpitTraffic(state.get('modelV2'),state.get('radarState'),stamps,at,[],state.get('carState'),intent?.corners,intent?.sceneObjects??null,intentFeed.signals().signalHeads,intent?.headings,intent?.standingRadar),at,moves(at)),intentFeed.spaces());
 }
-let turnedAt=0,zonedAt=0;
+let turnedAt=0,zonedAt=0,backedAt=0;
 /** Where the driver has turned the view, or the view from above while the car waits. */
 function sceneTurn(car,at,tunnel){
   const dt=Math.min(.2,Math.max(0,(at-turnedAt)/1000));turnedAt=at;
@@ -689,7 +690,7 @@ function frame(at){
   requestAnimationFrame(frame);
   if(at-lastSlow>=100){lastSlow=at;slow(at);}
   // 30 pictures a second are enough for a map and leave room for the box's other work
-  if(at-lastFrame<(panel==='scene'?swing&&!swing.done||overhead.moving||viewTurn.moving?15:48:panel==='camera'?98:31))return; // the corner map leaves the video its time
+  if(at-lastFrame<(panel==='scene'?swing&&!swing.done||overhead.moving||reverseView.moving||viewTurn.moving?15:48:panel==='camera'?98:31))return; // the corner map leaves the video its time
   lastFrame=at;
   {
     const car=state.get('carState'),valid=car?.canValid&&!car.canTimeout&&at-state.stamp('carState')<500?car:null,dt=Math.min(.2,Math.max(0,(at-movedAt)/1000));movedAt=at;
@@ -714,8 +715,17 @@ function frame(at){
     const w=Math.round(box.width*ratio),h=Math.round(box.height*ratio);
     const view={bottomFraction:layout.mode==='tall'?.24:.17,roadOverview:true,...sceneTurn(car,at,tunnel),distance:10.5,...(points.length?{rearPoints:points}:{})};
     preview.tunnel=tunnel;preview.facts=swing?null:intentFeed.facts();preview.stripes=stripes;preview.laneCodes=steadyCodes(laneCodes(car,model,at),around?.marks);preview.around=swing?null:around;preview.compactLanes=deviceType!=='tizi';preview.slot=slot;preview.zones=zones;
+    // Backing up: more room behind our car, seen from higher up, with the ground the cameras saw before
+    const backing=reverseView.update(car?.canValid&&!car.canTimeout&&at-state.stamp('carState')<500?car:null,Math.min(.2,Math.max(0,(at-backedAt)/1000)),{reduced:calm?.matches===true});backedAt=at;
+    if(backing>0){
+      const {seen,steering}=intentFeed.reversing();
+      view.pitch+=8*backing;view.distance-=3.5*backing;view.rearPoints=[...points,{x:-5*backing,y:0,rearRadar:true}];preview.spaces=plainSpaces(preview.spaces);
+      preview.reverse={level:backing,seen,way:car?.gearShifter==='reverse'?reverseWay(car.steeringAngleDeg,steering,skin.scale?.[0]||1):[]};
+      if(backing>.5)Object.assign(preview,{model:null,displayPath:null,facts:null,slot:null}); // the way ahead does not matter now
+    }
+    $('reverseNote').hidden=!(backing>.5);$('scenePane').dataset.backing=String(backing>.5);
     // The first pictures take longer, the way of the view starts after them
-    swing=sceneFrames<SCENE_READY?null:swingView(car,at);
+    swing=sceneFrames<SCENE_READY||reverseView.shown?null:swingView(car,at);
     if(swing){
       if(!swingFrom||swing.returning)swingFrom=sceneCamera(w,h,{...view,skinScale:skin.scale});
       Object.assign(view,{parkStart:swingFrom,parkOrbit:swing.orbit,parkZoom:layout.mode==='wide'?1.3:1.1});preview.parkFade=swing.fade;

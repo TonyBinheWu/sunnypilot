@@ -247,6 +247,8 @@ RSPA 錄製|RSPA recording|RSPA 录制|RSPA 녹화
 日|Sun|日|일
 接手|Takeovers|接管|직접 운전
 接手原因|Why you took over|接管原因|직접 운전한 이유
+請看後方和倒車影像|Look behind and at the rear camera|请看后方和倒车影像|후방과 후방 카메라를 확인하세요
+暗處是沒看到，不代表沒有東西|Dark means not seen, not free|暗处是没看到，不代表没有东西|어두운 곳은 보지 못한 곳이며 비어 있다는 뜻이 아닙니다
 剛才為什麼接手？|Why did you take over?|刚才为什么接管？|왜 직접 운전했나요?
 可以不理它|You can ignore this|可以不理会|무시해도 됩니다
 已記下|Noted|已记下|기록했습니다

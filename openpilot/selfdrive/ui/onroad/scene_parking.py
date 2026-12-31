@@ -4,6 +4,7 @@ A space needs two parallel lines at the width of a car, joined by a crossing lin
 while the car rolls past it and does not flash when one picture misses it.
 The paint of all pictures is put together on the ground first. Nothing here tells whether a space may be used.
 """
+import base64
 from dataclasses import dataclass
 import json
 from math import atan2, cos, exp, hypot, pi, radians, sin
@@ -27,6 +28,9 @@ KEPT, RANGE = 90., 17.   # s and m that a space is remembered
 PACKET_AGE = 4.          # s
 EVERY = .35              # s between two pictures
 STILL = 10               # pictures at a stop
+REST = 20.               # s between two pictures after that, so that what is still in view does not count as forgotten
+SEEN, SEEN_STEP = 48, .5 # cells and m of the ground that a screen shows as seen
+SEEN_SNAP = 4.           # m, the middle of these cells moves in such steps
 GLIDE = .3
 
 
@@ -322,6 +326,8 @@ class ParkingMap:
     self.origin = np.zeros(2)  # of the middle of the grid
     self.paint = np.zeros((CELLS, CELLS), np.float32)
     self.views = np.zeros((CELLS, CELLS), np.float32)
+    self.when = np.zeros((CELLS, CELLS), np.float32)  # s since the start
+    self.begun = 0.
 
   def move(self, now, speed, rate):
     """speed: m/s, negative in reverse. rate: rad/s to the right."""
@@ -329,6 +335,8 @@ class ParkingMap:
     if not 0 <= dt < 5. or abs(speed) > FORGET:
       self.reset()
       dt = 0.
+    if self.last is None:
+      self.begun = now
     before, self.motion, self.last = self.motion, (speed, rate), now
     turn = (before[1] + rate) / 2 * dt
     travel = (before[0] + speed) / 2 * dt
@@ -354,14 +362,27 @@ class ParkingMap:
     shift = np.round((self.place - self.origin) / GRID).astype(int)
     if np.abs(shift).max() > 6 / GRID:
       move = np.array([[1., 0., -shift[1]], [0., 1., -shift[0]]])
-      self.paint, self.views = (cv2.warpAffine(g, move, (CELLS, CELLS), flags=cv2.INTER_NEAREST) for g in (self.paint, self.views))
+      self.paint, self.views, self.when = (cv2.warpAffine(g, move, (CELLS, CELLS), flags=cv2.INTER_NEAREST) for g in (self.paint, self.views, self.when))
       self.origin = self.origin + shift * GRID
     to_grid = self._cells(AHEAD[0], STEP)
     size = CELLS, CELLS
     fresh = cv2.warpPerspective(mask, to_grid, size, flags=cv2.INTER_LINEAR) > 110
     where = cv2.warpPerspective(seen.astype(np.uint8), to_grid, size, flags=cv2.INTER_NEAREST) > 0
     self.views[where] += 1
+    self.when[where] = (self.last or 0.) - self.begun
     self.paint[where] += (fresh[where] - self.paint[where]) / np.minimum(self.views[where], 5.)
+
+  def known(self):
+    """(which cells of the ground around the car a camera saw within KEPT, their middle on the ground). Row: forward at the start, column: right."""
+    block, half = round(SEEN_STEP / GRID), round(SEEN * SEEN_STEP / 2 / GRID)
+    middle = np.round(self.place / SEEN_SNAP) * SEEN_SNAP
+    row, column = np.round((middle - self.origin) / GRID).astype(int) + CELLS // 2 - half
+    lit = np.zeros((2 * half, 2 * half), np.float32)
+    top, left, bottom, right = max(0, row), max(0, column), min(CELLS, row + 2 * half), min(CELLS, column + 2 * half)
+    if bottom > top and right > left:
+      part = slice(top, bottom), slice(left, right)
+      lit[top - row:bottom - row, left - column:right - column] = (self.views[part] >= 1) & ((self.last or 0.) - self.begun - self.when[part] < KEPT)
+    return lit.reshape(SEEN, block, SEEN, block).mean(axis=(1, 3)) > .5, middle
 
   def around(self):
     """The paint and the seen ground around the car as it stands now."""
@@ -415,6 +436,7 @@ class ParkingWatch:
   def __init__(self, path=PACKET):
     self.map, self.path, self.active, self.published = ParkingMap(), path, False, 0.
     self.next, self.still = 0., 0
+    self.known, self.known_at = None, 0.
 
   def tick(self, sm, now):
     car, pose = sm['carState'], sm['livePose']
@@ -426,15 +448,17 @@ class ParkingWatch:
     speed = -car.vEgo if car.gearShifter == 'reverse' else car.vEgo
     self.map.move(now, speed, pose.angularVelocityDevice.z)
     self.active = abs(speed) <= SLOW
-    if self.map.spaces or now - self.published < 1.:
+    if self.map.spaces or now - self.published < 1. or self.active and now - self.known_at > EVERY:
       self.publish(now)
 
   def picture(self, buf, inverse, height, lens, now):
     """While the camera still holds the picture. At a stop a few of them are enough."""
-    self.still = 0 if abs(self.map.motion[0]) > .1 else self.still
-    if not self.active or inverse is None or now < self.next or self.still >= STILL:
+    if abs(self.map.motion[0]) > .1:
+      self.still, self.next = 0, min(self.next, now + EVERY)
+    if not self.active or inverse is None or now < self.next:
       return None
-    self.next, self.still = now + EVERY, self.still + 1
+    self.still += 1
+    self.next = now + (REST if self.still >= STILL else EVERY)
     grey = np.frombuffer(buf.data, dtype=np.uint8, count=buf.height * buf.stride).reshape(buf.height, buf.stride)[:, :buf.width]
     return ground_picture(grey, inverse, height, lens)
 
@@ -458,13 +482,21 @@ class ParkingWatch:
     if self.map.spaces:
       self.publish(now)
 
+  def seen(self, now):
+    """What a camera has seen of the ground: {bits, pose: the camera from the middle of them, its direction to the right}."""
+    if self.known is None or not 0 <= now - self.known_at < EVERY:
+      cells, middle = self.map.known()
+      self.known, self.known_at = (base64.b64encode(np.packbits(cells).tobytes()).decode(), middle), now
+    bits, middle = self.known
+    return {'bits': bits, 'pose': [*np.round(self.map.place - middle, 3).tolist(), round(float(self.map.yaw), 4)]}
+
   def publish(self, now):
     rows = self.map.rows()
     if rows:
       self.published = now
     temporary = self.path.with_suffix('.tmp')
     try:
-      temporary.write_text(json.dumps({'stamp': now, 'spaces': rows}))
+      temporary.write_text(json.dumps({'stamp': now, 'spaces': rows, 'seen': self.seen(now)}))
       os.replace(temporary, self.path)
     except OSError:
       pass  # display only
@@ -476,22 +508,33 @@ def moved(corners, travel, turn):
   return [((x - travel) * c - y * s, y * c + (x - travel) * s) for x, y in corners]
 
 
+def driven(pose, travel, turn):
+  """pose: forward, right, direction to the right. turn: rad to the left."""
+  x, y, yaw = pose
+  return [x + travel * cos(yaw - turn / 2), y + travel * sin(yaw - turn / 2), yaw - turn]
+
+
 class ParkingSpaces:
   """What a screen shows: moves with every frame and glides to each correction."""
   def __init__(self, path=PACKET):
     self.path, self.shown, self.last, self.stamp, self.next, self.packet_at = path, {}, None, None, 0., 0.
+    self.seen = None  # {bits, pose} of the ground that a camera has seen, see ParkingWatch.seen
 
   def update(self, now, speed, turn):
     """speed: m/s, negative in reverse. turn: rad/s to the left. Returns {number: corners} from the camera."""
     dt = 0. if self.last is None else now - self.last
     if not 0 <= dt < 1.5 or abs(speed) > FORGET:
-      self.shown, dt = {}, 0.
+      self.shown, self.seen, dt = {}, None, 0.
     self.last = now
+    if self.seen is not None:
+      self.seen['pose'] = driven(self.seen['pose'], speed * dt, turn * dt)
     for row in self.shown.values():
       row['target'], row['corners'] = moved(row['target'], speed * dt, turn * dt), moved(row['corners'], speed * dt, turn * dt)
     if now >= self.next:
       self.next = now + .1
       self._read(now, speed, turn)
+    if now - self.packet_at > PACKET_AGE:
+      self.seen = None
     k = 1 - exp(-dt / GLIDE)
     for number, row in list(self.shown.items()):
       row['corners'] = [(a + (c - a) * k, b + (d - b) * k) for (a, b), (c, d) in zip(row['corners'], row['target'], strict=True)]
@@ -511,7 +554,13 @@ class ParkingSpaces:
         points = [(float(x), float(y)) for x, y in corners]
         if len(points) == 4 and all(abs(v) < 40 for p in points for v in p):
           found[int(number)] = moved(points, speed * age, turn * age)
+      seen = packet.get('seen')
+      if seen is not None:
+        bits, pose = seen['bits'], [float(v) for v in seen['pose']]
+        if len(base64.b64decode(bits, validate=True)) != SEEN * SEEN // 8 or len(pose) != 3 or not all(abs(v) < 1e4 for v in pose):
+          raise ValueError
+        seen = {'bits': bits, 'pose': driven(pose, speed * age, turn * age)}
     except (OSError, ValueError, KeyError, TypeError):
       return
-    self.stamp, self.packet_at = stamp, stamp
+    self.stamp, self.packet_at, self.seen = stamp, stamp, seen
     self.shown = {number: {'target': corners, 'corners': self.shown.get(number, {}).get('corners', corners)} for number, corners in found.items()}
