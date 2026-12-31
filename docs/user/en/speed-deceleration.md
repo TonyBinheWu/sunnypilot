@@ -15,6 +15,12 @@ At standstill, a model or MPC stop request holds the stopping state. Once both r
 
 [Related driving settings](cruise-gap.md)
 
+## When the accelerator switches the speed control off
+
+With **Disengage on Accelerator Pedal** on, a press of the accelerator ends the speed control until it is set again. With `AlwaysLateral` the steering goes on assisting, so the car can look as if it still controlled the speed: it only rolls and does not brake for the vehicle ahead. Switch the option off to let the speed control continue once the accelerator is released.
+
+While only the steering assists and the car closes in on a vehicle that radar and camera both see, the device reminds once with **Speed Control Is Off: Brake yourself for the vehicle ahead** (at most every 10 seconds), and the collision warning also works. Neither of them brakes. The driver always has to be ready to brake.
+
 ## FormosaPilot 1.0
 
 Park and select **Daily driving → Cruise speed planner → FormosaPilot 1.0 · Autospeed** for the next drive. Existing choices remain available. With openpilot longitudinal control, Autospeed compares model acceleration, lead following and the cruise ceiling every frame. It uses its own curve preview and does not switch via DEC. SCC-V and SCC-M also apply here when they are on and the small model drives. Invalid radar data prevents a valid fused plan. Factory cruise stays with the vehicle.

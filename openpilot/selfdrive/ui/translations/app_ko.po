@@ -2454,3 +2454,11 @@ msgstr "핫스팟 자동 켜기"
 #: openpilot/selfdrive/ui/mici/layouts/settings/network/network_layout.py
 msgid "when SIM is online"
 msgstr "SIM 연결 시"
+
+#: openpilot/selfdrive/selfdrived/events.py
+msgid "Speed Control Is Off"
+msgstr "속도 제어 꺼짐"
+
+#: openpilot/selfdrive/selfdrived/events.py
+msgid "Brake yourself for the vehicle ahead"
+msgstr "앞차가 있습니다. 직접 브레이크를 밟으세요"

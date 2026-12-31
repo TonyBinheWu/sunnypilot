@@ -3440,3 +3440,11 @@ msgstr "自動開啟熱點"
 #: openpilot/selfdrive/ui/mici/layouts/settings/network/network_layout.py
 msgid "when SIM is online"
 msgstr "SIM 連上網路時"
+
+#: openpilot/selfdrive/selfdrived/events.py
+msgid "Speed Control Is Off"
+msgstr "定速未開啟"
+
+#: openpilot/selfdrive/selfdrived/events.py
+msgid "Brake yourself for the vehicle ahead"
+msgstr "前方有車，請自行煞車"

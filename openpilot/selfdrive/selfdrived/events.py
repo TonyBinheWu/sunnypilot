@@ -1043,6 +1043,14 @@ EVENTS: dict[int, dict[str, Alert | AlertCallbackType]] = {
     ET.PERMANENT: NormalPermanentAlert("CAN Controller Fault: Check Connections"),
   },
 
+  # The steering still assists, but the speed control was switched off and the car closes in on the vehicle ahead
+  EventName.speedControlOff: {
+    ET.PERMANENT: Alert(
+      "Speed Control Is Off", "Brake yourself for the vehicle ahead",
+      AlertStatus.userPrompt, AlertSize.mid,
+      Priority.HIGH, VisualAlert.fcw, AudibleAlert.warningSoft, 3.),
+  },
+
   EventName.steeringDisturbance: {
     ET.WARNING: Alert(
       "Take Control", "Rapid steering wheel movement",

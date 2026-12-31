@@ -2386,3 +2386,11 @@ msgstr "自动开启热点"
 #: openpilot/selfdrive/ui/mici/layouts/settings/network/network_layout.py
 msgid "when SIM is online"
 msgstr "SIM 联网时"
+
+#: openpilot/selfdrive/selfdrived/events.py
+msgid "Speed Control Is Off"
+msgstr "定速未开启"
+
+#: openpilot/selfdrive/selfdrived/events.py
+msgid "Brake yourself for the vehicle ahead"
+msgstr "前方有车，请自行刹车"

@@ -170,6 +170,7 @@ struct OnroadEvent @0xc4fa6047f024e718 {
     stockSccFault @133;
     steeringDisturbance @134;
     sleepWarning @135;
+    speedControlOff @136;
 
     soundsUnavailableDEPRECATED @47;
   }

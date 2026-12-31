@@ -3,6 +3,9 @@
 The warning of the planner assumes that its own request is followed at once, and the one of the driving model waits for a brake of 5 m/s^2 to be
 likely. Behind a vehicle that stops hard neither may speak while the car still slows down far less than requested. Here the measured speed,
 deceleration and lead decide: how hard does the driver have to brake, once they have reacted?
+
+With the speed control off and the steering still assisting, a driver may believe that the car also brakes. An earlier reminder tells
+that it does not (OFF_NEEDED).
 """
 import math
 
@@ -10,6 +13,7 @@ REACTION = .8        # s until the driver's brake works
 MARGIN = 1.0         # m left behind the lead
 NEEDED = 4.0         # m/s^2, the most the software requests: beyond this it cannot stop by itself
 HARDEST_LEAD = -7.0  # m/s^2
+OFF_NEEDED, OFF_REPEAT = 1.5, 10.  # with the speed control off: m/s^2 and s between two reminders
 CONFIRM = .15        # s
 REPEAT = 4.          # s between two warnings
 MIN_SPEED = 15 / 3.6
@@ -45,7 +49,8 @@ def required_deceleration(v_ego, a_ego, distance, v_lead, a_lead):
 
 
 class LateBrakingWarning:
-  def __init__(self):
+  def __init__(self, threshold=NEEDED, repeat=REPEAT):
+    self.threshold, self.repeat = threshold, repeat
     self.since = None
     self.last = -math.inf
     self.radar_time = self.lead = None
@@ -81,11 +86,11 @@ class LateBrakingWarning:
       self.since = None
       return False
     self.needed = required_deceleration(v_ego, a_ego, distance, v_lead, a_lead)
-    if self.needed < NEEDED:
+    if self.needed < self.threshold:
       self.since = None
       return False
     self.since = now if self.since is None else self.since
-    if now - self.since < CONFIRM or now - self.last < REPEAT:
+    if now - self.since < CONFIRM or now - self.last < self.repeat:
       return False
     self.last = now
     return True
