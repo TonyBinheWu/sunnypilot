@@ -50,6 +50,7 @@ import {icon as drawIcon} from '../features/navigator/format.js';
 import {appTellsMusic,createNowPlaying,musicLink} from '../features/cab/now_playing.js';
 import {appListens,createAppLink,createStopCalls,createVoice,listenLink} from '../features/cab/voice.js';
 import {createSignalKeys,sideView} from '../features/cab/signals.js';
+import {createSignalArrows} from '../features/cab/signal_arrows.js';
 import {createTranslator,pickLanguage} from '../features/cab/i18n.js';
 
 const $=id=>document.getElementById(id),body=document.body,now=()=>performance.now();
@@ -265,7 +266,8 @@ const vehicles=createVehicles(document,{button:$('vehicle'),panel:$('vehiclesPan
 const clips=createClips(document,window,{page:document.querySelector('[data-trip-page=clips]'),json,tr});
 const trips=createTrips(document,window,{panel:$('tripsPanel'),tabs:$('tripTabs'),json,post,tr,metric,clips});
 const stopCalls=createStopCalls(),paramRows=[...document.querySelectorAll('[data-param]')];let lastSign=null;
-const signalKeys=createSignalKeys(window,{keys:[...document.querySelectorAll('[data-side]')],say:text=>write($('signalStatus'),text),json,post});
+const signalKeys=createSignalKeys(window,{keys:[...document.querySelectorAll('#signalPanel [data-side]')],say:text=>write($('signalStatus'),text),json,post});
+const signalArrows=createSignalArrows(window,{bar:$('signalBar'),json,post,tr,metric});
 const drivers=createDrivers(window,{prefs,json,post,changed:()=>applyChoices()});
 const voice=createVoice(window,askApp);
 $('vehicle').onclick=()=>open('vehicles');
@@ -408,7 +410,7 @@ function applyChoices(){
 const box=node=>{const r=node.getBoundingClientRect();return {x:r.left,y:r.top,w:r.width,h:r.height};};
 const cards=createCards(document,window,{host:$('cards'),prefs,tr,placing,room(){
   const x=layout.insetX+18*layout.unit,y=layout.insetY+16*layout.unit,bounds={x,y,w:innerWidth-2*x,h:innerHeight-2*y},u=layout.unit;
-  const taken=['drive','dock','turn','vehicle','link','mapTools','tripBar',...(panel==='camera'?['mapPane','cameraChoice']:[])].map($).filter(n=>!n.hidden&&n.offsetParent!==null||n.id==='mapPane'&&!n.hidden).map(box).filter(b=>b.w&&b.h);
+  const taken=['drive','dock','turn','vehicle','link','mapTools','tripBar','signalBar',...(panel==='camera'?['mapPane','cameraChoice']:[])].map($).filter(n=>!n.hidden&&n.offsetParent!==null||n.id==='mapPane'&&!n.hidden).map(box).filter(b=>b.w&&b.h);
   // Our own car and the way ahead of it stay free
   if(panel!=='camera'){const wide=layout.mode==='wide',cx=innerWidth*(panel==='scene'?.5:wide?.56:.5),cy=innerHeight*(wide?.66:.62);taken.push({x:cx-95*u,y:cy-190*u,w:190*u,h:270*u});}
   else taken.push({x:innerWidth*.3,y:innerHeight*.28,w:innerWidth*.4,h:innerHeight*.45}); // the vehicle ahead
@@ -605,7 +607,7 @@ function slow(at){
   const sides=sideView(car,prefs.get('blind')==='on');
   for(const [id,side] of [['sideLeft',sides.left],['sideRight',sides.right]]){const n=$(id),show=side.lamp||side.near;n.hidden=!show;if(show){n.dataset.lamp=String(side.lamp);n.dataset.near=String(side.near);}}
   $('editCards').disabled=$('editLive').disabled=car?.vEgo>.3;write($('editNote'),car?.vEgo>.3?'停妥後可以編輯':'在地圖上拖曳卡片，點一下換大小');
-  signalKeys.tick(at);
+  signalKeys.tick(at);signalArrows.tick(at,panel==='map'&&!cards.editing);
   // A new screen is asked once how it should look, but never while the car moves
   if(prefs.get('welcomed')==='no'&&panel==='map'&&(car?car.vEgo<.1:state.get('deviceState')?.started===false)){prefs.set('welcomed','yes');open('welcome');showChoices();}
   const parked=parkedNow(car,state.get('deviceState'));

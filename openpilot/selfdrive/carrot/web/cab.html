@@ -27,6 +27,7 @@
 </div>
 <div class="cab-bottom">
 <div id="drive" aria-label="車速"><div class="cab-limits"><span id="signLimit" aria-label="鏡頭辨識的速限牌" hidden><b></b><small>速限牌</small></span><span id="limit" aria-label="道路速限" hidden></span><span class="cab-set"><small id="setLabel">未啟用</small><b id="setSpeed">—</b></span><span id="lamp" role="img" hidden><i></i><i></i><i></i></span></div><div class="cab-speed"><svg id="speedArc" viewBox="0 0 200 118" aria-hidden="true"><path class="cab-arc-track" d="M14 104A86 86 0 1 1 186 104"/><path class="cab-arc-value" pathLength="100" d="M14 104A86 86 0 1 1 186 104"/></svg><b id="speed">—</b><small id="speedUnit">km/h</small><span id="gear"></span></div><small id="driveState" role="status"></small></div>
+<div id="signalBar" role="group" aria-label="方向燈" hidden><button type="button" data-arrow="left" aria-label="左方向燈" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 3 2 12l9 9v-5h11V8H11Z"/></svg></button><button type="button" data-auto aria-pressed="false"><b></b><small></small></button><button type="button" data-arrow="right" aria-label="右方向燈" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m13 3 9 9-9 9v-5H2V8h11Z"/></svg></button></div>
 <nav id="dock" aria-label="主要功能">
 <button type="button" data-open="map" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6 9 3l6 3 6-3v15l-6 3-6-3-6 3ZM9 3v15m6-12v15"/></svg>地圖</button>
 <button type="button" data-open="scene"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 21 10 4m7 17L14 4m-2 1v3m0 3v3m0 3v3"/></svg>駕駛視覺</button>
@@ -47,7 +48,7 @@
 <div id="tripsPanel" hidden><div class="cab-segments" id="tripTabs" role="tablist" aria-label="行程"><button type="button" role="tab" data-trip="week">本週</button><button type="button" role="tab" data-trip="clips">片段</button><button type="button" role="tab" data-trip="replay">行程回放</button><button type="button" role="tab" data-trip="parked">停車位置</button></div>
 <div data-trip-page="week"></div><div data-trip-page="clips" hidden></div><div data-trip-page="replay" hidden></div><div data-trip-page="parked" hidden></div></div>
 <div id="signalPanel" hidden><div class="cab-signal-keys"><button type="button" data-side="left" aria-pressed="false">◀ 左轉燈</button><button type="button" data-side="right" aria-pressed="false">右轉燈 ▶</button></div>
-<p id="signalStatus" role="status"></p><p class="cab-caution">按下去等同撥方向燈，可能會開始變道，請先看清楚旁邊。</p><p>每按一次閃 7 下，變道中會亮到變道完成。再按一次關閉，撥桿優先。</p></div>
+<p id="signalStatus" role="status"></p><p class="cab-caution">按下去等同撥方向燈，可能會開始變道，請先看清楚旁邊。</p><p>每按一次閃 7 下，變道中會亮到變道完成。再按一次關閉，撥桿優先。</p><p>只要亮燈、不變道，請用地圖下方的箭頭。</p></div>
 <div id="welcomePanel" hidden><p>之後可以在「設定 → 個人化」修改</p><div class="cab-welcome" id="welcomePreset"><button type="button" data-value="simple"><b>簡潔</b><small>字大、按鈕少</small></button><button type="button" data-value="standard"><b>標準</b><small>電量、胎壓與常用功能</small></button><button type="button" data-value="full"><b>完整</b><small>所有資訊卡片</small></button></div>
 <div class="cab-row"><span>上路後自動開啟實況<small>車機開始行車時進入全畫面，每趟一次</small></span><div class="cab-segments" id="welcomeLive" role="group" aria-label="上路後自動開啟實況"><button type="button" data-value="on">開</button><button type="button" data-value="off">關</button></div></div>
 <button type="button" id="welcomeDone">開始使用</button></div>

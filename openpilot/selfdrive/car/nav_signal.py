@@ -165,6 +165,7 @@ class LampMask:
   def ours(self, side, now):
     if side != self.side or self.driver is not None:
       self.side, self.since, self.dark, self.driver = side, now, None, None
+    self.since = now  # MASK_TIME counts from the end of our signal, a long one must not turn into the driver's
 
   def update(self, cs, stalk_side, now):
     if self.driver is not None and now > self.until:

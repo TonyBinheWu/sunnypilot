@@ -205,6 +205,17 @@ def test_route_go_ahead():
   assert ns.route_go_ahead("left", 0.1, maneuver, 12., True, False, "left") is None
 
 
+def test_a_long_signal_of_ours_never_turns_into_the_drivers():
+  mask = ns.LampMask()
+  for step in range(6100):  # 61 s, longer than the longest press
+    now = step / 100
+    lit = step % 80 < 40
+    cs = NS(leftBlinker=lit, rightBlinker=False, blinkerLamp=int(lit))
+    mask.update(cs, None, now)
+    mask.ours("left", now)
+    assert step == 0 or not cs.leftBlinker
+
+
 if __name__ == "__main__":
   tests = [(name, fn) for name, fn in sorted(globals().items()) if name.startswith("test_")]
   for name, fn in tests:

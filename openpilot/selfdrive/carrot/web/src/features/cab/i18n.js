@@ -421,6 +421,29 @@ GPU 圖示|GPU sign|GPU 图标|GPU 아이콘
 已抵達目的地|You have arrived|已到达目的地|목적지에 도착했습니다
 等待車機|Waiting for the device|等待车机|장치 대기 중
 接著|Then|接着|다음
+左方向燈|Left signal|左转向灯|왼쪽 방향지시등
+右方向燈|Right signal|右转向灯|오른쪽 방향지시등
+導航：打左燈|Route: signalling left|导航：打左灯|경로: 왼쪽 점등
+導航：打右燈|Route: signalling right|导航：打右灯|경로: 오른쪽 점등
+座艙：打左燈|Cockpit: signalling left|座舱：打左灯|콕핏: 왼쪽 점등
+座艙：打右燈|Cockpit: signalling right|座舱：打右灯|콕핏: 오른쪽 점등
+左方向燈亮著|Left signal is on|左转向灯亮着|왼쪽 방향지시등 켜짐
+右方向燈亮著|Right signal is on|右转向灯亮着|오른쪽 방향지시등 켜짐
+雙黃燈亮著|Hazard lights are on|双闪亮着|비상등 켜짐
+目前沒有打燈|No signal|目前没有打灯|방향지시등 꺼짐
+燈有異常，已停用|Lamp problem, switched off|灯有异常，已停用|램프 이상, 사용 중지
+等 op 啟動|Waiting for op|等 op 启动|op 시작 대기
+收不到車輛訊號|No data from the car|收不到车辆信号|차량 신호 없음
+沒有導航|No route|没有导航|경로 없음
+下個路口不用打燈|No signal at the next junction|下个路口不用打灯|다음 교차로는 점등 불필요
+這個路口由你打燈|You signal at this junction|这个路口由你打灯|이 교차로는 직접 점등
+自動打燈：開|Automatic: on|自动打灯：开|자동 점등: 켜짐
+自動打燈：關|Automatic: off|自动打灯：关|자동 점등: 꺼짐
+車機沒有打燈|The device did not signal|车机没有打灯|장치가 점등하지 않음
+沒有關閉，請用撥桿|Not switched off, use the lever|没有关闭，请用拨杆|꺼지지 않음, 레버를 사용하세요
+只要亮燈、不變道，請用地圖下方的箭頭。|For light only without a lane change, use the arrows under the map.|只要亮灯、不变道，请用地图下方的箭头。|차로 변경 없이 점등만 하려면 지도 아래 화살표를 사용하세요.
+N 後打左燈|Left signal in N|N 后打左灯|N 후 왼쪽 점등
+N 後打右燈|Right signal in N|N 后打右灯|N 후 오른쪽 점등
 導航語音已開啟|Voice guidance is on|导航语音已开启|음성 안내가 켜졌습니다`.split('\n').map(line=>line.split('|'));
 export const LANGUAGES=Object.freeze(['zh-tw','en','zh','ko']);
 const TABLE={};LANGUAGES.forEach((lang,i)=>{if(i)TABLE[lang]=new Map(ROWS.map(r=>[r[0],r[i]]));});

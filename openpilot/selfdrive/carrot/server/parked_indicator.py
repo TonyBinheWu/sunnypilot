@@ -47,12 +47,16 @@ async def indicator_state(request):
   return web.json_response({"ok": True, **drive_state(time.monotonic())}, headers={"Cache-Control": "no-store"})
 
 
-async def parked_indicator(request):
+def require_own_page(request):
   origin = urlsplit(request.headers.get("Origin", ""))
   if origin.netloc != request.host or origin.scheme != request.scheme or request.headers.get("Sec-Fetch-Site") == "cross-site":
     raise web.HTTPForbidden()
   if request.content_type != "application/json":
     raise web.HTTPUnsupportedMediaType()
+
+
+async def parked_indicator(request):
+  require_own_page(request)
   side = request.match_info["side"]
   reason = unavailable_reason(request.app.get("params"))
   if reason:
