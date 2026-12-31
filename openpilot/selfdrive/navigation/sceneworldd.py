@@ -9,7 +9,7 @@ from pathlib import Path
 
 import numpy as np
 
-from openpilot.selfdrive.navigation import courtesy, label_moments, road_ahead, road_facts, road_signals, scene_pose
+from openpilot.selfdrive.navigation import courtesy, label_moments, takeovers, road_ahead, road_facts, road_signals, scene_pose
 from openpilot.selfdrive.navigation.last_place import PlaceKeeper
 from openpilot.selfdrive.navigation.scene_world import Surroundings
 
@@ -91,12 +91,18 @@ def main():
   cores = os.sched_getaffinity(0) & {0, 1, 2, 3}
   if cores:
     os.sched_setaffinity(0, cores)
-  for path in (WORLD, POSE, road_ahead.FILE, road_signals.FILE, road_facts.FILE):
+  for path in (WORLD, POSE, road_ahead.FILE, road_signals.FILE, road_facts.FILE, takeovers.ASK):
     path.unlink(missing_ok=True)
   sm = messaging.SubMaster([*scene_pose.SERVICES, *courtesy.SERVICES])
   heading, gatherer = scene_pose.Heading(), Gatherer(Surroundings(Path(CARROT_DATA_DIR) / 'maps'))
   params, next_check, keeper = Params(), 0.0, PlaceKeeper()
   recorder = courtesy.Recorder(lambda row: cloudlog.event('courtesy', **row))
+  from openpilot.system.hardware.hw import Paths
+
+  def keep_takeover(row):
+    cloudlog.event('takeover', **row)
+    takeovers.append(row)
+  taken = takeovers.Takeovers(keep_takeover, takeovers.ask, lambda: takeovers.recording(Paths.log_root()))
   moments = label_moments.LabelMoments(lambda row: cloudlog.event('label_moment', **row))
   while True:
     started = time.monotonic()
@@ -119,6 +125,9 @@ def main():
         recorder.junctions_from(*meets)
       if (now_ := courtesy.sample(sm, started, read_objects, radar_targets)) is not None:
         recorder.update(started, *now_)
+      if sm.updated['carState'] and sm['carState'].canValid:
+        taken.update(started, time.time(), sm['carState'], sm['carControl'] if sm.alive['carControl'] else None,  # noqa: TID251 - shown to people
+                     sm.alive['modelV2'] and str(sm['modelV2'].meta.laneChangeState) != 'off')
       if started >= moments.next:
         moments.next = started + label_moments.EVERY
         if (now_ := label_moments.sample(sm, started, read_scene)) is not None:

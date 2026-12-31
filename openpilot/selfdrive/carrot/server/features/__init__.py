@@ -91,6 +91,8 @@ def register_all(app: web.Application) -> None:
   dashcam.register(app)
   from . import clips
   clips.register(app)
+  from . import takeovers
+  takeovers.register(app)
   egpu_model.register(app)
   screenrecord.register(app)
   tools.register(app)

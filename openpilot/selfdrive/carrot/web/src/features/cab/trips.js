@@ -17,7 +17,7 @@ export function parkedText(place,now=Date.now()){
   return (day?'今天':`${at.getMonth()+1}/${at.getDate()}`)+` ${two(at.getHours())}:${two(at.getMinutes())}`;
 }
 
-export function createTrips(doc,target,{panel,tabs,json,post,tr,metric,clips}){
+export function createTrips(doc,target,{panel,tabs,json,post,tr,metric,clips,taken}){
   let tab='week',open=false,moving=false,replay=null,generation=0;
   const pages=Object.fromEntries([...panel.querySelectorAll('[data-trip-page]')].map(p=>[p.dataset.tripPage,p]));
   const el=(tag,text='',name='')=>{const n=doc.createElement(tag);if(text)n.textContent=tr(text);if(name)n.className=name;return n;};
@@ -69,10 +69,10 @@ export function createTrips(doc,target,{panel,tabs,json,post,tr,metric,clips}){
     tab=next;for(const b of tabs.querySelectorAll('button'))b.setAttribute('aria-selected',String(b.dataset.trip===tab));
     for(const [id,p] of Object.entries(pages))p.hidden=id!==tab;
     panel.closest?.('#sheet')?.setAttribute('data-sheet-full',String(tab==='replay'));
-    closeReplay();if(tab==='clips')clips.open();else clips.close();
+    closeReplay();if(tab==='clips')clips.open();else clips.close();if(tab==='taken')taken.open();else taken.close();
     if(tab==='week')void week();if(tab==='parked')void parked();if(tab==='replay')openReplay();
   }
   for(const b of tabs.querySelectorAll('button'))b.onclick=()=>show(b.dataset.trip);
-  return {open(next=tab){if(open)return;open=true;show(next);},close(){if(!open)return;open=false;generation++;closeReplay();clips.close();},
-    block(next){if(next===moving)return;moving=next;clips.block(next);if(open&&tab==='replay')openReplay();}};
+  return {open(next=tab){if(open)return;open=true;show(next);},close(){if(!open)return;open=false;generation++;closeReplay();clips.close();taken.close();},
+    block(next){if(next===moving)return;moving=next;clips.block(next);taken.block(next);if(open&&tab==='replay')openReplay();}};
 }

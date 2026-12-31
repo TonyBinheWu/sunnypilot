@@ -161,6 +161,7 @@ def _scene_status(state):
   from openpilot.selfdrive.ui.map_signal import MapSignal
   from openpilot.selfdrive.ui.signal_hold import SignalHold
   from openpilot.selfdrive.ui.surroundings import Surroundings
+  from openpilot.selfdrive.navigation.takeovers import asked
   from openpilot.selfdrive.ui.vehicle_headings import Headings, radar_targets, told_headings
 
   if 'scene_sm' not in state:
@@ -221,6 +222,7 @@ def _scene_status(state):
       state['rear_sensed'] = _rear_sensed(params)
   display['rainbow'] = state['rainbow'] and fresh(sm, 'carControl', .5, now) and sm['carControl'].latActive
   display['suggestion'] = _suggestion(state, sm, now, translations)
+  display['takeover'] = asked(now)
   display['surroundings'] = {**state.setdefault('surroundings', Surroundings()).update(sm, now, facts.lanes), 'on': state['surround']}
   display['corners'] = display['headings'] = ()
   display['parkingSectors'] = ()

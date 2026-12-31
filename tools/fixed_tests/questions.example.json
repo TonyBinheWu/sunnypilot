@@ -1,0 +1,36 @@
+[
+ {
+  "name": "一般道路左彎",
+  "what": "方向盤平均誤差",
+  "check": "steering",
+  "log": "logs/a.zst",
+  "from": 1.3,
+  "to": 6.5,
+  "unit": "°",
+  "tolerance": 0.3
+ },
+ {
+  "name": "高速公路",
+  "what": "轉向輸出不變",
+  "check": "steering",
+  "log": "logs/b.zst",
+  "from": 3,
+  "to": 55,
+  "expect": "same",
+  "tolerance": 0.005
+ },
+ {
+  "name": "夜間高速虛線",
+  "what": "誤擋",
+  "check": "lines",
+  "measure": "held",
+  "side": "left",
+  "log": "logs/b.zst",
+  "from": 5,
+  "to": 58,
+  "unit": " 秒",
+  "tolerance": 0.3,
+  "fine": 4,
+  "most": 6
+ }
+]

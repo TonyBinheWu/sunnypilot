@@ -34,6 +34,7 @@ import {createDayNight,keepRoute} from '../features/cab/steady_link.js';
 import {createFramePoller} from '../features/cab/frames.js';
 import {createLiveCamera,liveCluster} from '../features/cab/live.js';
 import {createClips,markText} from '../features/cab/clips.js';
+import {createTakeoverAsk,createTakeovers,readAsk} from '../features/cab/takeovers.js';
 import {createAutoLive} from '../features/cab/auto_live.js';
 import {createSteadyTracks} from '../features/cockpit/steady_tracks.js';
 import {parkVehicles} from '../features/cockpit/parked.js';
@@ -265,7 +266,9 @@ const post=(url,value)=>json(url,{method:'POST',headers:{'Content-Type':'applica
 // ---- the saved vehicles, their settings change by themselves at the start of a drive
 const vehicles=createVehicles(document,{button:$('vehicle'),panel:$('vehiclesPanel'),json,post,tr});
 const clips=createClips(document,window,{page:document.querySelector('[data-trip-page=clips]'),json,tr});
-const trips=createTrips(document,window,{panel:$('tripsPanel'),tabs:$('tripTabs'),json,post,tr,metric,clips});
+const taken=createTakeovers(document,window,{page:document.querySelector('[data-trip-page=taken]'),json,post,tr,speed:v=>Math.round(speedIn(v,metric()))+(metric()?' km/h':' mph')});
+const trips=createTrips(document,window,{panel:$('tripsPanel'),tabs:$('tripTabs'),json,post,tr,metric,clips,taken});
+const takeoverAsk=createTakeoverAsk(document,window,{box:$('takeoverAsk'),post,tr});
 const stopCalls=createStopCalls(),paramRows=[...document.querySelectorAll('[data-param]')];let lastSign=null;
 const signalKeys=createSignalKeys(window,{keys:[...document.querySelectorAll('#signalPanel [data-side]')],say:text=>write($('signalStatus'),text),json,post});
 const signalArrows=createSignalArrows(window,{bar:$('signalBar'),json,post,tr,metric});
@@ -630,6 +633,8 @@ function slow(at){
   const cut=status.state==='lost'&&['camera','scene'].includes(panel)?{level:2,title:'車機連線中斷',detail:'畫面可能已停住，請看車機螢幕與路況'}:null;
   const text=cut||(shown&&!full)?cut||shown:sides.text?{level:2,title:sides.text,detail:''}:intent?.lane?{level:2,title:intent.lane,detail:intent.laneDetail||''}:SLOWING.test(intent?.reason||'')?{level:1,title:intent.reason,detail:''}:intent?.suggestion?.words?{level:'tip',title:intent.suggestion.words[0],detail:intent.suggestion.words[1]}:null;
   $('message').hidden=!text||full;
+  // Never beside a warning, and not over a page that somebody uses
+  body.dataset.asking=String(takeoverAsk.update(readAsk(intent?.takeover),(alert?.level||0)<2&&!cut&&$('sheet').hidden&&!cards.editing&&['map','scene','camera'].includes(panel)));
   if(text){
     const key=[text.title,text.detail,words.lang].join('|');
     if($('message').dataset.key!==key){$('message').dataset.key=key;$('message').replaceChildren(tr(text.title));if(text.detail){const s=document.createElement('small');s.textContent=tr(text.detail);$('message').append(s);}}
