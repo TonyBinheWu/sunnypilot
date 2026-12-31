@@ -15,11 +15,11 @@ LABELS = {
   "ja": ("車両管理", "参加中", "不参加", "参加する", "退出する", "閉じる"),
 }
 BODY = {
-  "zh-TW": "已配對的車預設加入車隊管理中心，可隨時退出。\n維護者看得到：車型、裝置、版本、在線與行車狀態、溫度、空間、電壓、錯誤種類、設定值。\n看不到：位置、行程、VIN、dongle ID、Wi-Fi 名稱、影片、帳號。維護者不能修改這台車。\n退出後，車隊資料會從伺服器刪除。",
+  "zh-TW": "已配對的車預設加入車隊管理中心，可隨時退出。\n維護者看得到：車型、裝置、版本、在線與行車狀態、溫度、空間、電壓、錯誤種類、設定值。\n看不到：位置、行程、VIN、dongle ID、Wi-Fi 名稱、影片、帳號。維護者不能修改這台車。\n接手原因和片段預設不提供，可在網站另外同意。\n退出後，車隊資料會從伺服器刪除。",
   "en": "Paired cars take part in the fleet overview unless you leave.\nShown to the maintainer: car model, device, version, online and driving state, temperature, storage, voltage, kinds of faults, settings.\n" +
-        "Not shown: location, trips, VIN, dongle ID, Wi-Fi name, video, account. The maintainer cannot change this car.\nAfter you leave, the fleet data is deleted from the server.",
+        "Not shown: location, trips, VIN, dongle ID, Wi-Fi name, video, account. The maintainer cannot change this car.\nReasons for takeovers and clips are only given if you agree on the website.\nAfter you leave, the fleet data is deleted from the server.",
   "ja": "登録済みの車両は自動的に車両管理センターに参加します。いつでも退出できます。\n管理者に見えるもの：車種、デバイス、バージョン、接続と走行の状態、温度、空き容量、電圧、エラーの種類、設定値。\n" +
-        "見えないもの：位置、走行記録、VIN、dongle ID、Wi-Fi 名、映像、アカウント。管理者はこの車両を変更できません。\n退出すると、サーバーの車両管理データは削除されます。",
+        "見えないもの：位置、走行記録、VIN、dongle ID、Wi-Fi 名、映像、アカウント。管理者はこの車両を変更できません。\n介入の理由とクリップは、サイトで同意した場合のみ提供されます。\n退出すると、サーバーの車両管理データは削除されます。",
 }
 
 
