@@ -141,6 +141,15 @@ GPS 訊號中斷|No GPS signal|GPS 信号中断|GPS 신호 없음
 胎壓 psi|Tyres psi|胎压 psi|타이어 psi
 胎壓 bar|Tyres bar|胎压 bar|타이어 bar
 胎壓 kPa|Tyres kPa|胎压 kPa|타이어 kPa
+剩餘電量|Energy left|剩余电量|남은 전력량
+電池健康度|Battery health|电池健康度|배터리 건강도
+油箱|Fuel tank|油箱|연료
+小電瓶電量|12 V battery charge|小电瓶电量|12V 배터리 잔량
+胎溫 前|Tire temperature, front|胎温 前|타이어 온도 앞
+胎溫 後|Tire temperature, rear|胎温 后|타이어 온도 뒤
+總里程|Odometer|总里程|총 주행거리
+電量、胎溫和里程是上次發動時的數值|Charge, tire temperatures and odometer are from the last start|电量、胎温和里程是上次启动时的数值|전력량, 타이어 온도, 주행거리는 마지막 시동 시의 값입니다
+小電瓶電量偏低，外接顯示卡可能因電壓不足停用|The 12 V battery is low, the external graphics card may be switched off|小电瓶电量偏低，外接显卡可能因电压不足停用|12V 배터리가 부족해 외장 그래픽 카드가 꺼질 수 있습니다
 小電瓶|12 V battery|小电瓶|12V 배터리
 本次行程|This trip|本次行程|이번 주행
 上次行程|Last trip|上次行程|지난 주행

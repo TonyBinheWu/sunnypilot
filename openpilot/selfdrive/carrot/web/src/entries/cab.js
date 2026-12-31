@@ -44,6 +44,7 @@ import {CARDS,DOCK,MAX_DOCK} from '../features/cab/preferences.js';
 import {CARD_NAMES,createCards} from '../features/cab/cards.js';
 import * as placing from '../features/cab/placing.js';
 import {isMetric,speedIn,tyre,tyreUnit} from '../features/cab/units.js';
+import {startFacts} from '../features/cab/car_facts.js';
 import {createDrivers} from '../features/cab/drivers.js';
 import {createTrips} from '../features/cab/trips.js';
 import {arRoute} from '../features/cab/ar_route.js';
@@ -505,7 +506,8 @@ async function loadCar(){
     rows.push(['小電瓶',number(v.voltage,'V',1)]);
     if(v.distance?.last?.driven)rows.push([v.distance.driving?'本次行程':'上次行程',far(v.distance.last.driven,1)],['其中輔助駕駛',far(v.distance.last.assisted,1)]);
     if(v.distance?.total)rows.push(['輔助駕駛累計',far(v.distance.total.assisted)]);
-    write($('carNote'),'');
+    const start=startFacts(v.at_start,metric());rows.push(...start.rows);
+    write($('carNote'),start.weak?'小電瓶電量偏低，外接顯示卡可能因電壓不足停用':start.rows.length?'電量、胎溫和里程是上次發動時的數值':'');
   }catch{write($('carNote'),'暫時讀不到車況');}
   const [fl,fr,rl,rr]=['fl','fr','rl','rr'].map(k=>tyre(state.get('carState')?.tpms?.[k],prefs.get('tyre'))?.text||'—'),unit=' '+tyreUnit(prefs.get('tyre'));
   if([fl,fr,rl,rr].some(x=>x!=='—'))rows.push(['胎壓 前',fl+'  '+fr+unit],['胎壓 後',rl+'  '+rr+unit]);

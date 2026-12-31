@@ -254,5 +254,7 @@ class VehicleInfo:
       # Asked once at the start of the car, so it is not a live value.
       asked, at_start = battery_level.saved(self.identity, self.battery_path) if level is None and self.kind == 'electric' else (False, None)
       level = at_start if asked else level
+      # Read at the last start of this car, only what it answered
+      details = battery_level.details(self.identity, self.battery_path) if self.identity else {}
       return {'powertrain': self.kind, 'voltage': round(self.volts, 1) if live else None, 'level_at_start': asked,
-              'level': round(level * 100) if level is not None else None, 'distance': self.log.snapshot()}
+              'level': round(level * 100) if level is not None else None, 'at_start': details, 'distance': self.log.snapshot()}
