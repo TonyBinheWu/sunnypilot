@@ -184,10 +184,55 @@ def test_ev6_adas_speed_transition_emits_admissible_steering(monkeypatch, sign):
       assert sign * output.torqueOutputCan == expected[frame]
 
 
+@pytest.mark.parametrize('reserve', [False, True])
+@pytest.mark.parametrize('sign', [-1, 1])
+@pytest.mark.parametrize('model', ['KIA_EV6', 'KIA_SORENTO_2024'])
+def test_steering_comes_back_after_panda_refused_it(monkeypatch, model, sign, reserve):
+  """Panda felt the driver's hand before the late host did. The host hears of the refusal two frames later."""
+  from opendbc.car import structs
+  from opendbc.car.hyundai.tests.test_low_speed_steer_reserve import torque_fixture
+  from opendbc.car.hyundai.tests.test_steering_handover_controller import step
+  from opendbc.car.hyundai.values import CAR, HyundaiFlags
+
+  def drive(told):
+    car = getattr(CAR, model)
+    flags = car.config.flags | HyundaiFlags.CANFD_HDA2 | HyundaiFlags.CAMERA_SCC
+    cp = structs.CarParams(brand='hyundai', carFingerprint=car, flags=int(flags), steerControlType='torque',
+                           wheelbase=car.config.specs.wheelbase, steerRatio=car.config.specs.steerRatio)
+    cp.lateralTuning.init('torque')
+    controller, cs, cc, settings = torque_fixture(monkeypatch, enabled=reserve, cp=cp)
+    settings['SteerSpeedBands'] = 1
+    cc.actuators.torque = .9 * sign
+    guard = Guard(int(F.CANFD_LKA_STEERING | F.LONG | F.CAMERA_SCC))
+    hands, refusals, sent = [], [], []
+    for frame in range(600):
+      cs.out.vEgoRaw = cs.out.vEgo = 7.
+      hands.append(-sign * 420 if 300 <= frame < 330 else 0)
+      cs.out.steeringTorque = hands[max(0, frame - 12)]
+      cs.out.steeringPressed = abs(cs.out.steeringTorque) > 250
+      cs.steer_refused_count = sum(refusals[:-2]) if told else 0
+      guard.now += 10000
+      guard.s.set_timer(guard.now)
+      guard.sensors(25.2, hands[-1])
+      guard.s.set_controls_allowed(True)
+      output, messages = step(controller, cs, cc)
+      packet, = [libsafety_py.make_CANPacket(addr, bus, data) for addr, data, bus in messages if (addr, bus) == (0x12a, 0)]
+      accepted = guard.s.safety_tx_hook(packet)
+      refusals.append(not accepted)
+      sent.append(sign * output.torqueOutputCan if accepted else None)
+    return sent, sum(refusals)
+  sent, refused = drive(True)
+  assert sent[299] == round(.9 * 384) and 0 < refused < 40
+  assert None not in sent[345:] and sent[-1] == sent[299]
+  sent, refused = drive(False)
+  assert sent[-1] is None and refused > 200  # what it did before
+
+
+@pytest.mark.parametrize('reserve', [False, True])
 @pytest.mark.parametrize('sign', [-1, 1])
 @pytest.mark.parametrize('model', ['KIA_EV6', 'KIA_SORENTO_2024', 'GENESIS_GV80'])
 @pytest.mark.parametrize('values', [None, FASTEST])
-def test_speed_bands_stay_within_panda_limits(monkeypatch, model, sign, values):
+def test_speed_bands_stay_within_panda_limits(monkeypatch, reserve, model, sign, values):
   """The optional 384 to 330 bands on the camera harness, through a speed sweep and a driver takeover."""
   from opendbc.car import structs
   from opendbc.car.hyundai.tests.test_low_speed_steer_reserve import torque_fixture
@@ -199,7 +244,7 @@ def test_speed_bands_stay_within_panda_limits(monkeypatch, model, sign, values):
   cp = structs.CarParams(brand='hyundai', carFingerprint=car, flags=int(flags), steerControlType='torque',
                          wheelbase=car.config.specs.wheelbase, steerRatio=car.config.specs.steerRatio)
   cp.lateralTuning.init('torque')
-  controller, cs, cc, settings = torque_fixture(monkeypatch, enabled=False, cp=cp)
+  controller, cs, cc, settings = torque_fixture(monkeypatch, enabled=reserve, cp=cp)
   settings.update(SteerSpeedBands=1, SteerSpeedBandValues=values)
   cc.actuators.torque = sign
   guard = Guard(int(F.CANFD_LKA_STEERING | F.LONG | F.CAMERA_SCC))

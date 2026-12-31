@@ -49,6 +49,7 @@ INTEGRAL_LIMIT = 0.25
 
 # The original controller takes over from 125 to 130 km/h. Below 4 m/s the values of 4 m/s fit as well
 BLEND_SPEEDS, BLEND_SPEEDS_85, BLEND = [34.7, 36.1], [23.5, 25.0], [1.0, 0.0]
+BLEND_SPEEDS_CUSTOM = [60 / 3.6, 75 / 3.6]  # next to a custom torque tune, which keeps the higher speeds
 
 WINDOW = np.convolve(np.ones(15), np.ones(15))
 WINDOW /= WINDOW.sum()

@@ -28,6 +28,7 @@ from openpilot.selfdrive.controls.lib.desire_lib.lever import LEVER_REQUEST_WAIT
 # Without a model-detected crossing, a lever press this early in laneChangeFinishing is still the driver
 # re-lighting the lamp of the change that just crossed, not a request for the next one.
 STALK_QUEUE_GUARD_S = 0.3
+TURN_ENDING_SHARE, TURN_ENDING_S = 0.6, 0.3
 # An accepted App action may wait for interlocks, but must not start unexpectedly much later.
 AUTO_APP_WAIT_S = 10.0
 
@@ -72,6 +73,7 @@ class DesireHelper:
     self.turn_desire_state = False
     self.desire_disable_count = 0
     self.turn_disable_count = 0
+    self.turn_ending_count = 0
 
     # per-side states
     self.left = SideState("left")
@@ -177,7 +179,12 @@ class DesireHelper:
 
     self.turn_desire_state = (desire_state[1] + desire_state[2]) > 0.1
 
-    if maneuver_type == "turn" and abs(carstate.steeringAngleDeg) > 80 and orientation_rate_future < orientation_rate:
+    # In the middle of a turn both rates are about the same, so a single picture said "ending" and took the turn away for 10 s.
+    # Only a turn that clearly gets wider for a while is ending.
+    ending = (maneuver_type == "turn" and abs(carstate.steeringAngleDeg) > 80 and
+              orientation_rate_future < TURN_ENDING_SHARE * orientation_rate)
+    self.turn_ending_count = self.turn_ending_count + 1 if ending else 0
+    if self.turn_ending_count * DT_MDL >= TURN_ENDING_S - 1e-6:
       self.turn_disable_count = int(10.0 / DT_MDL)
     else:
       self.turn_disable_count = max(0, self.turn_disable_count - 1)

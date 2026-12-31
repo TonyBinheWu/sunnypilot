@@ -115,7 +115,8 @@ class LatControlTorque(LatControl):
     self.params = Params()
     self.phase1_supported = supports_phase1(CP)
     # EV6 ADAS ECU maps the normal +/-1 PID output to its own speed-dependent envelope.
-    self.reserve_supported = supports_reserve(CP) and not uses_ev6_adas_torque(CP)
+    # The same goes for the speed bands, which replace the reserve in the car controller.
+    self.reserve_supported = supports_reserve(CP) and not uses_ev6_adas_torque(CP) and not hkg_servo.bands(CP, self.params)
     self.reserve = LowSpeedSteerReserve()
     self.reserve_enabled = False
     self.reserve_base = self.reserve_default_base = CarControllerParams(CP).STEER_MAX if self.reserve_supported else 1
@@ -130,8 +131,12 @@ class LatControlTorque(LatControl):
       self.angle_servo = ev6_angle_servo.AngleServo(DT_CTRL, tables=tables)
       self.live_stiffness = ev6_servo_learning.live_stiffness(self.params, hkg_servo.name(CP), hkg_servo.bands(CP, self.params), tables=tables)
     self.angle_servo_frames = 0
+    self.angle_servo_unscaled = False
     if self.angle_servo is not None:
       self.angle_servo_speeds = ev6_angle_servo.blend_speeds(servo_mode)
+      # Someone who turned on the servo wants it in bends, also next to a custom torque tune or the low speed reserve.
+      # Those keep the speeds where they are fine: from 75 km/h on nothing changes.
+      self.angle_servo_custom_speeds = ev6_angle_servo.BLEND_SPEEDS_CUSTOM
       # modeld evaluates the action at the actuator delay plus 200 ms.
       self.angle_servo_delay = max(1, round((CP.steerActuatorDelay + .2) / DT_CTRL) + 1)
       self.angle_servo_damping = ev6_highway_damping.HighwayDamping(DT_CTRL) if hkg_servo.measured(CP) and ev6_highway_damping.enabled() else None
@@ -195,13 +200,14 @@ class LatControlTorque(LatControl):
   def _apply_angle_servo(self, torque, CS, VM, params, curvature, freeze):
     servo = self.angle_servo
     measured = CS.steeringAngleDeg - params.angleOffsetDeg
-    if (self.reserve_enabled or self.lateralTorqueCustom > 0 or not CS.canValid or CS.canTimeout
+    if (self.angle_servo_unscaled or not CS.canValid or CS.canTimeout
         or CS.steeringPressed or CS.steerFaultTemporary or CS.steerFaultPermanent
         or not all(map(math.isfinite, (torque, measured, CS.vEgo, params.roll, curvature)))):
       self.angle_servo_frames = 0
       return torque
 
-    weight = ev6_angle_servo.weight(abs(CS.vEgo), self.angle_servo_speeds)
+    shared = self.reserve_enabled or self.lateralTorqueCustom > 0
+    weight = ev6_angle_servo.weight(abs(CS.vEgo), self.angle_servo_custom_speeds if shared else self.angle_servo_speeds)
     if weight <= 0.:
       self.angle_servo_frames = 0
       return torque
@@ -235,6 +241,8 @@ class LatControlTorque(LatControl):
       if self.reserve_supported:
         custom_max = self.params.get_int("CustomSteerMax")
         self.reserve_base = custom_max if custom_max > 0 and not self.reserve_enabled else self.reserve_default_base
+        # The reserve ignores the custom CAN limit, for which the tables of the servo are scaled
+        self.angle_servo_unscaled = self.reserve_enabled and custom_max > 0
     # Extend only the clipping boundary, keeping the baseline normalization,
     # gains, feedforward and learned parameters unchanged. Use pre-clip demand.
     if self.reserve_supported:

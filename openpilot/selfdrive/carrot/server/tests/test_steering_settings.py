@@ -40,6 +40,7 @@ def test_ev6_gets_the_servo_with_its_learning_status():
   assert state['values']['Ev6AngleServo'] == 1 and state['ranges']['LatSmoothSec'] == [1, 30]
   assert state['blocked'] is None  # the ADAS ECU path keeps its own torque bands
   assert steering.summary(saved(flags=ADAS | HyundaiFlags.CAMERA_SCC, LowSpeedSteerReserve=True))['blocked'] == 'demand'
+  assert steering.summary(saved(flags=ADAS | HyundaiFlags.CAMERA_SCC, LowSpeedSteerReserve=True, SteerSpeedBands=True))['blocked'] is None
   assert steering.summary(saved(LateralTorqueCustom=1))['blocked'] == 'custom'
 
 

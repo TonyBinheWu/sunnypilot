@@ -133,6 +133,31 @@ def test_servo_blends_and_preserves_torque_bounds(monkeypatch):
   assert on[0].angle_servo_frames == 0
 
 
+@pytest.mark.parametrize('setting', ['LateralTorqueCustom', 'LowSpeedSteerReserve'])
+def test_servo_works_in_bends_next_to_a_custom_tune_which_keeps_the_highway(monkeypatch, setting):
+  def trace(enabled, speed):
+    config = fixture(monkeypatch, enabled=enabled, speed=speed / 3.6)
+    config[-1].update({setting: 1, 'LateralTorqueKpV': 10, 'LateralTorqueKiV': 10, 'LateralTorqueKf': 100,
+                       'LateralTorqueAccelFactor': 2500, 'LateralTorqueFriction': 100})
+    config[0].params.get_float = config[0].params.get_int
+    config[0].lateralTorqueCustom = config[-1].get('LateralTorqueCustom', 0)  # read when the controller starts
+    return [torque(config) for _ in range(120)], config[0].angle_servo_frames
+  for speed in (30, 55, 70):
+    (on, frames), (off, _) = trace(True, speed), trace(False, speed)
+    assert frames > 0 and on[-1] != pytest.approx(off[-1]), speed
+  for speed in (75, 90, 110, 130):
+    (on, frames), (off, _) = trace(True, speed), trace(False, speed)
+    assert frames == 0 and on == off, speed
+
+
+def test_speed_bands_replace_the_reserve(monkeypatch):
+  monkeypatch.setattr(hkg_servo, 'bands', lambda CP, params: True)
+  config = fixture(monkeypatch, speed=6.)
+  config[-1]['LowSpeedSteerReserve'] = 1
+  assert not config[0].reserve_supported
+  assert all(abs(torque(config, .3)) <= 1. for _ in range(120)) and not config[0].reserve_enabled
+
+
 @pytest.mark.parametrize('condition', ['driver', 'can', 'fault', 'speed'])
 def test_servo_falls_back_to_existing_pid(monkeypatch, condition):
   off = fixture(monkeypatch, enabled=False)

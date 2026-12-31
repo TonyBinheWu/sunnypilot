@@ -52,6 +52,7 @@ VEHICLE_NAVI_ROUTE_TIMEOUT_NS = 2_000_000_000
 BSM_LOST_NS = 1_000_000_000
 EARLY_BSM_PLATFORMS = frozenset((CAR.KIA_EV6, CAR.KIA_EV6_PE, CAR.KIA_EV9, CAR.KIA_SORENTO_4TH_GEN,
                                  CAR.KIA_SORENTO_2024, CAR.KIA_SORENTO_HEV_4TH_GEN))
+REFUSED_BUS = 192  # Panda reports a refused message on its bus plus this
 BUTTONS_TIMEOUT_NS = 1_000_000_000
 CANFD_HDA_INFO_MSG = "CANFD_HDA_INFO_364"
 CANFD_NAVI_PROFILE_MSG = "CANFD_NAVI_PROFILE_093"
@@ -313,6 +314,8 @@ class CarState(CarStateBase):
     self.rr_distance = 0
     #self.lf_lateral = 0
     #self.rf_lateral = 0
+
+    self.steer_refused_count = 0  # updates in which Panda refused a steering torque of ours
 
     fingerprints_str = Params().get("FingerPrints")
     fingerprints = ast.literal_eval(fingerprints_str)
@@ -1399,6 +1402,8 @@ class CarState(CarStateBase):
     cp = can_parsers[Bus.pt]
     cp_cam = can_parsers[Bus.cam]
     cp_alt = can_parsers[Bus.alt] if Bus.alt in can_parsers else None
+    if Bus.loopback in can_parsers and any(can_parsers[Bus.loopback].vl_all[self.steer_refused_msg]["TORQUE_REQUEST"]):
+      self.steer_refused_count += 1
 
     ret = structs.CarState()
     ret.steeringTouch = self.steering_touch.update(cp)
@@ -1769,11 +1774,18 @@ class CarState(CarStateBase):
       self.ev6_lane_camera = pt_parser if CAN.ECAN == CAN.offset else alt_parser
       self.ev6_lane_camera._add_message("CCNC_0x1B5", math.nan, ignore_counter=True)
 
-    return {
+    parsers = {
       Bus.pt: pt_parser,
       Bus.cam: cam_parser,
       Bus.alt: alt_parser,
     }
+    if not CP.flags & HyundaiFlags.ANGLE_CONTROL:
+      # Our own steering frames that Panda refused come back on their bus + 192
+      adas = CP.flags & HyundaiFlags.CANFD_HDA2 and not CP.flags & HyundaiFlags.CAMERA_SCC
+      self.steer_refused_msg = ("LKAS_ALT" if CP.flags & HyundaiFlags.CANFD_HDA2_ALT_STEERING else "LKAS") if adas else "LFA"
+      parsers[Bus.loopback] = CANParser(DBC[CP.carFingerprint][Bus.pt], [], (CAN.ACAN if adas else CAN.ECAN) + REFUSED_BUS)
+      parsers[Bus.loopback]._add_message(self.steer_refused_msg, math.nan, ignore_counter=True)
+    return parsers
 
   def get_can_parsers(self, CP):
     if CP.flags & HyundaiFlags.CANFD:

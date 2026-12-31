@@ -39,16 +39,17 @@ def choices(CP):
 
 
 def describe(params):
-  """(accepted values per setting, why the servo cannot act or None)"""
+  """(accepted values per setting, what limits the servo to low speeds or None)"""
   raw = params.get('CarParamsPersistent')
   if not raw:
     return {}, None
   from openpilot.cereal import car
+  from opendbc.car.hyundai import kia_taco2
   from opendbc.car.hyundai.low_speed_steer_reserve import supports_reserve
   from opendbc.car.hyundai.values import uses_ev6_adas_torque
   with car.CarParams.from_bytes(raw) as CP:
     accepted = choices(CP)
-    follows_demand = supports_reserve(CP) and not uses_ev6_adas_torque(CP)
+    follows_demand = supports_reserve(CP) and not uses_ev6_adas_torque(CP) and not kia_taco2.enabled(CP, params)
   blocked = None
   if params.get_int('LateralTorqueCustom') > 0:
     blocked = 'custom'

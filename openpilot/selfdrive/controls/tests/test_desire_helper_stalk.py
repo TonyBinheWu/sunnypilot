@@ -44,6 +44,25 @@ def test_manual_turn_signal_remains_isolated_during_acceleration_with_atc_off():
     assert saw_request and helper.model_indicator.active.source == 'manual_turn'
 
 
+def test_one_picture_in_the_middle_of_a_turn_does_not_end_it():
+  harness = TestDesireHelperStalkRequest()
+  harness.setup_method()
+  helper = harness.helper
+  car = SimpleNamespace(steeringAngleDeg=-170.)
+
+  def pictures(count, now, later):
+    model = SimpleNamespace(meta=SimpleNamespace(desireState=[0.] * 8), orientationRate=SimpleNamespace(z=[now] * 15 + [later] * 18))
+    for _ in range(count):
+      DesireHelper._check_desire_state(helper, model, car, 'turn')
+    return helper.turn_disable_count
+
+  # EV6 right turn, 2026-12-31: .333 and .3329 rad/s at 160 degrees of steering took the turn away for 10 s
+  assert pictures(40, .333, .3329) == 0
+  assert pictures(5, .5, .2) == 0 and pictures(1, .5, .45) == 0  # wider for a moment only
+  assert pictures(5, .5, .2) == 0 and pictures(1, .5, .2) == 200
+  assert pictures(1, .1, .1) == 199
+
+
 class TestDesireHelperStalkRequest:
   """Turn-signal lever presses (carState.*BlinkerStalkCount) as explicit next-lane-change requests."""
 

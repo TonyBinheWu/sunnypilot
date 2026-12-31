@@ -36,6 +36,7 @@ from openpilot.common.params import Params, UnknownKeyName
 MAX_ANGLE = 85
 MAX_ANGLE_FRAMES = 89
 MAX_ANGLE_CONSECUTIVE_FRAMES = 2
+STEER_REFUSED_FRAMES = 5  # from sending a steering frame to hearing that Panda refused it, with some room
 DRIVER_TORQUE_FILTER_TAU = 0.12
 PRE_OVERRIDE_PREDICTION_TIME = 0.15
 PRE_OVERRIDE_START_RATIO = 0.90
@@ -236,6 +237,7 @@ class CarController(CarControllerBase):
     self.params = CarControllerParams(CP)
     self.ev6_adas_torque = uses_ev6_adas_torque(CP)
     self.kia_taco2 = False
+    self.band_rates = self.ev6_adas_torque
     self.kia_taco2_cap = 0
     self.band_tune = kia_taco2.DEFAULT_TUNE
     self.panda_rise = kia_taco2.PandaRise()
@@ -247,6 +249,7 @@ class CarController(CarControllerBase):
     self.low_speed_steer_reserve = LowSpeedSteerReserve()
     self.reserve_supported = supports_reserve(CP)
     self.reserve_enabled = False
+    self.steer_refused_seen = self.steer_refused_frame = 0
     self.steering_observations = None
     if self.reserve_supported:
       try:
@@ -346,6 +349,9 @@ class CarController(CarControllerBase):
     if self.frame == 0:
       # Latch at controller startup. Never change the torque mapping mid-manoeuvre.
       self.kia_taco2 = kia_taco2.enabled(self.CP, Params())
+      # The speed bands already give the low speed torque that the reserve is for, up to 384 at once instead of 270 and more only after
+      # .3 s at the limit, and they let go faster. Both together were weaker than the bands alone, so the reserve only records then.
+      self.band_rates = self.ev6_adas_torque or self.kia_taco2 and bool(self.CP.flags & HyundaiFlags.CANFD)
       self.band_tune = kia_taco2.saved_tune(Params())
       if self.ev6_adas_torque and not self.kia_taco2:
         self.default_steer_max = self.params.STEER_MAX = kia_taco2.FACTORY.maximum
@@ -390,7 +396,7 @@ class CarController(CarControllerBase):
       self.manual_delta_up, self.manual_delta_up_lc = steerDeltaUp, steerDeltaUpLC
       # Demand-follow mode always uses factory mapping/slew, including highway.
       # Keep the stored manual settings untouched for when this mode is disabled.
-      if self.reserve_enabled and not self.ev6_adas_torque:
+      if self.reserve_enabled and not self.band_rates:
         steerMax = steerDeltaUp = steerDeltaDown = steerDeltaUpLC = steerDeltaDownLC = 0
       if steerMax > 0:
         self.params.STEER_MAX = steerMax
@@ -456,6 +462,16 @@ class CarController(CarControllerBase):
     base = self.params.STEER_MAX
     band = (kia_taco2.profile(self.CP, CS.out.vEgoRaw, self.band_tune) if self.kia_taco2 else
             kia_taco2.FACTORY if self.ev6_adas_torque else None)
+    refused = getattr(CS, "steer_refused_count", 0)
+    if refused != self.steer_refused_seen:
+      self.steer_refused_seen = refused
+      if self.frame >= self.steer_refused_frame:
+        # Panda expects the next torque to start from zero after it refused a frame. Going on from where we were would be refused
+        # again and again, with no steering at all. The refusals of frames already on their way do not count.
+        self.steer_refused_frame = self.frame + STEER_REFUSED_FRAMES
+        self.apply_torque_last = 0
+        self.angle_limit_counter = 0
+        self.panda_rise.calm = 0
     panda_rise = self.panda_rise.update(CS.out)
     if self.ev6_adas_torque:
       base = min(base, band.maximum)
@@ -476,7 +492,7 @@ class CarController(CarControllerBase):
       reserve_max = torque_scale
       self.params.STEER_DELTA_UP = min(self.params.STEER_DELTA_UP, self.steerDeltaUpOrg)
       self.params.STEER_DELTA_DOWN = self.steerDeltaDownOrg
-    elif self.reserve_enabled:
+    elif self.reserve_enabled and not self.band_rates:
       self.params.STEER_DELTA_UP, self.params.STEER_DELTA_DOWN = self.low_speed_steer_reserve.rates(
         requested=max(-reserve_max, min(new_torque, reserve_max)), previous=self.apply_torque_last, base=self.params.STEER_MAX,
         up=self.steerDeltaUpOrg, down=self.steerDeltaDownOrg)
@@ -490,8 +506,8 @@ class CarController(CarControllerBase):
       # reserve on top, relax driver override, or hard-clip the last command
       # on a speed crossing. Keep the local withdrawal rate for takeover.
       # Without the reserve the band itself is the ceiling, as in the reference.
-      reserve_max = min(reserve_max, torque_scale) if self.reserve_enabled else torque_scale
-      if self.reserve_enabled and not self.ev6_adas_torque:
+      reserve_max = min(reserve_max, torque_scale) if self.reserve_enabled and not self.band_rates else torque_scale
+      if self.reserve_enabled and not self.band_rates:
         # The reserve's own qualification, taper and platform overrides
         # already restrict these rates. The band can only narrow them.
         self.params.STEER_DELTA_UP = min(self.params.STEER_DELTA_UP, band.up)
@@ -921,7 +937,7 @@ class CarController(CarControllerBase):
       try:
         reason = self.low_speed_steer_reserve.reason
         if self.reserve_enabled and CC.latActive and reason in ('demand', 'qualifying', 'following', 'taper', 'ceiling', 'factory'):
-          if self.ev6_adas_torque:
+          if self.band_rates:
             reason = 'factory'
           if not apply_steer_req:
             reason = 'request_cut'

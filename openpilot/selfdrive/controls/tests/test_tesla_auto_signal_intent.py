@@ -876,7 +876,7 @@ def test_real_turn_disable_and_stopped_lateral_reset_do_not_complete_lamps(setup
   model.orientationRate.z[15] = sign * .2
   for i in range(10):
     turn_step(setup, yaw=-sign * (i + 1) * .05, model=model, speed=5., angle=sign * 100.)
-    assert h.turn_disable_count == 200  # Original steering behavior is unchanged.
+    assert h.turn_disable_count == (200 if i >= 5 else 0)  # the turn has to get wider for .3 s
     assert h.auto_signal_request_id == request
   for _ in range(30):
     h = turn_step(setup, yaw=-sign * .5, model=model, active=False, speed=0., angle=0.,
