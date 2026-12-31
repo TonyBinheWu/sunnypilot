@@ -2,13 +2,15 @@
 // driving cluster, never a park request, a predicted stop or a replay frame.
 const ease=x=>x*x*(3-2*x);
 const ramp=(x,a,b)=>ease(Math.max(0,Math.min(1,(x-a)/(b-a))));
+// The speed filter swings around zero for seconds after a stop, so a standing car is a hair below zero half of the time.
+export const standing=speed=>Number.isFinite(speed)&&Math.abs(speed)<.1;
 function freshCar(car,stamp,now){
   return car?.canValid===true && !car.canTimeout && !car._sourceInvalid &&
     Number.isFinite(stamp) && now>=stamp && now-stamp<=500 &&
-    Number.isFinite(car.vEgo) && car.vEgo>=0;
+    Number.isFinite(car.vEgo) && car.vEgo>-.1;
 }
 export function stoppedInPark(car,stamp,now){
-  return freshCar(car,stamp,now)&&car.gearShifter==='park'&&car.vEgo<.1;
+  return freshCar(car,stamp,now)&&car.gearShifter==='park'&&standing(car.vEgo);
 }
 
 export function createParkedTransition(){

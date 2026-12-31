@@ -6,14 +6,14 @@
       "kind": "bundle",
       "source": "src/entries/cockpit.js",
       "path": "js/generated/cockpit.js",
-      "hash": "ce0d38e30a98f0efb35bd5b5850c99dcd355201fd9dc3d9aac5ac961a6f0b705"
+      "hash": "94eb5284da23245c273aa635128b2fe75a47374b08b78098d142f0120aaca11f"
     },
     {
       "id": "app.cab",
       "kind": "bundle",
       "source": "src/entries/cab.js",
       "path": "js/generated/cab.js",
-      "hash": "48eb7b8d20b7bb6196104bfa62bbc7bf71b50b08a6e3e97e308096267ff2efc5"
+      "hash": "d239d3c1dab72ec07adcf6297b90224d5254d1d9174c2d3baec24c672681361c"
     },
     {
       "id": "app.navigator",

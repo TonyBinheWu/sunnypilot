@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createParkedTransition,stoppedInPark,bindParkedPanel} from '../src/features/cockpit/parked_view.js';
+import {telemetry} from '../src/features/cockpit/state.js';
 import {sceneCamera,sceneProjection} from '../src/features/cockpit/scene_camera.js';
 import {VEHICLE_SKINS} from '../src/features/cockpit/vehicle.js';
 import {showroomModels} from '../src/features/cockpit/showroom.js';
@@ -27,6 +28,24 @@ test('only fresh stopped P confirms on two samples and motion, reverse, neutral 
   assert.equal(s.update(park,1600,1600).done,true);
   s.reset();
   assert.equal(s.update(park,1700,1700),null);
+});
+
+test('the speed filter swinging around zero after a stop does not start the way around the car again',()=>{
+  // The gains of update_speed_kf, 100 times a second, after braking from 1 m/s to a stop
+  let v=1,a=-1,wheel=1,below=0,last=-1;
+  const filter=()=>{const e=wheel-v;[v,a]=[v+.01*a+.17406038913518396*(e-.01*a),a+1.6592563982783999*(e-.01*a)];};
+  for(let i=0;i<100;i++){wheel=Math.max(0,wheel-.01);filter();}
+  while(Math.abs(v)>=.1)filter();
+  const s=createParkedTransition();
+  s.update({...park,vEgo:v},0,0);
+  for(let t=10;t<=3000;t+=10){
+    filter();if(v<0)below++;
+    const step=s.update({...park,vEgo:v},t,t);
+    assert.ok(step&&step.orbit>=last,'stopped at '+t);last=step.orbit;
+    assert.equal(telemetry(new Map([['carState',{...park,vEgo:v}],['selfdriveState',{enabled:false}],['carControl',{latActive:false,longActive:false}]])).parked,true);
+  }
+  assert.ok(below>50);
+  assert.equal(last,1);
 });
 
 test('continuous 135 degree orbit from the actual driving pose with rear framing, traffic fades before controls',()=>{

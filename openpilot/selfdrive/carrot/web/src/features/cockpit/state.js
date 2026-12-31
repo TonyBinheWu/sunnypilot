@@ -1,3 +1,4 @@
+import {standing} from './parked_view.js';
 export const SERVICES=Object.freeze(['carState','carControl','selfdriveState','carrotMan','modelV2','radarState','deviceState','liveParameters','livePose','liveCalibration']);
 export const MODES=Object.freeze({1:'節能',2:'安全',3:'一般',4:'高速'});
 export function createCockpitState(now=()=>performance.now()) {
@@ -21,7 +22,7 @@ export function telemetry(state){
     enabled:typeof sd?.enabled==='boolean'?sd.enabled:null,
     latActive:cs&&typeof cc?.latActive==='boolean'?cc.latActive:null,longActive:cs&&typeof cc?.longActive==='boolean'?cc.longActive:null,
     alert:sd?[sd.alertText1,sd.alertText2].filter(x=>typeof x==='string'&&x).join('\n'):'',
-    parked:Boolean(cs&&cs.gearShifter==='park'&&Number.isFinite(cs.vEgo)&&cs.vEgo>=0&&cs.vEgo<.1
+    parked:Boolean(cs&&cs.gearShifter==='park'&&standing(cs.vEgo)
       &&sd?.enabled===false&&cc?.latActive===false&&cc?.longActive===false)};
 }
 
