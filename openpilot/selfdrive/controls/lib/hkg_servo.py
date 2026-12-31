@@ -4,14 +4,15 @@ Torque is a share of the controller's CAN limit. How much of it holds one degree
 torque tune of the car (lateral acceleration at full torque) and on its steering ratio and wheelbase. All of these are known,
 so the tables are scaled with them. The feedback gains get the same factor, which keeps the loop gain of the EV6.
 
-This is an estimate, not a measurement. Other cars than the EV6 are therefore held to 85 km/h, and a car whose estimate is far
-from the EV6 does not get the servo.
+This is an estimate, not a measurement. tools/ev6/car_table.py measures a car from its own logs, see servo_measure.py, and such a
+table is used in place of the estimate. Other cars than the EV6 are held to 85 km/h either way, and a car whose estimate is far from
+the EV6 does not get the servo.
 """
 import math
 
 from opendbc.car.hyundai import kia_taco2
 from opendbc.car.hyundai.values import CAR, CarControllerParams, HyundaiFlags, uses_ev6_adas_torque
-from openpilot.selfdrive.controls.lib import ev6_angle_servo as servo
+from openpilot.selfdrive.controls.lib import ev6_angle_servo as servo, servo_measure
 
 # KIA_EV6 in torque_data/params.toml and values.py, the car the tables belong to
 EV6_LAT_ACCEL, EV6_NOMINAL_MAX = 3.2, 270
@@ -56,6 +57,30 @@ def bands(CP, params):
   return params is not None and kia_taco2.enabled(CP, params)
 
 
+def can_tables(CP):
+  """The estimate in CAN torque, which no limit changes. gain: compared with the EV6 at the same CAN torque."""
+  resistance, stiffness = _factors(CP)
+  nominal = reference(CP)
+  units = [kia_taco2.canfd_maximum(v) * nominal / EV6_NOMINAL_MAX for v in servo.SPEEDS]
+  return servo.Tables([k * stiffness * u for k, u in zip(servo.STIFFNESS, units, strict=True)],
+                      [k * resistance * u for k, u in zip(servo.VISCOUS, units, strict=True)],
+                      [k * resistance * u for k, u in zip(servo.FRICTION, units, strict=True)],
+                      [servo.ROLL * resistance * u for u in units],
+                      [stiffness * u for u in units])
+
+
+def reference(CP):
+  """CAN torque at full share with the car's own limit"""
+  return EV6_NOMINAL_MAX if measured(CP) else CarControllerParams(CP).STEER_MAX
+
+
+def own_tables(CP):
+  """Measured for this car in CAN torque, None: only the estimate"""
+  if measured(CP) or not supported(CP):
+    return None
+  return servo_measure.stored(name(CP), can_tables(CP))
+
+
 def tables(CP, params=None):
   """params: the settings that change the CAN limit, None for the car's own limit."""
   tune = kia_taco2.saved_tune(params) if bands(CP, params) else None
@@ -74,6 +99,15 @@ def tables(CP, params=None):
       maximum = kia_taco2.profile(CP, speed, tune).maximum
       return min(maximum, custom) if custom > 0 else maximum
     return custom if custom > 0 else nominal
+
+  own = own_tables(CP)
+  if own is not None:
+    limits = [limit(v) for v in servo.SPEEDS]
+    rows = [[x / most for x, most in zip(row, limits, strict=True)] for row in own[:4]]
+    # The feedback follows the measured stiffness, which keeps the loop gain of the EV6, but never beyond what an estimate may ask for
+    gain = [min(k / ev6, HIGHEST * kia_taco2.canfd_maximum(v) / most)
+            for k, ev6, v, most in zip(rows[0], servo.STIFFNESS, servo.SPEEDS, limits, strict=True)]
+    return servo.Tables(*rows, gain)
 
   # From the limit the EV6 was measured with to the one of this car
   shares = [kia_taco2.canfd_maximum(v) / EV6_NOMINAL_MAX * nominal / limit(v) for v in servo.SPEEDS]
