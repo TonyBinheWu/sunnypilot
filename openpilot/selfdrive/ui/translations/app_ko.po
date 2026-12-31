@@ -2438,3 +2438,19 @@ msgstr "레이더가 바로 옆의 매우 가까운 차량을 감지하는 동�
 #: openpilot/selfdrive/ui/onroad/scene_hud.py
 msgid "Sign"
 msgstr "표지판"
+
+#: openpilot/system/ui/widgets/network.py
+msgid "Turn On Hotspot Automatically"
+msgstr "핫스팟 자동 켜기"
+
+#: openpilot/system/ui/widgets/network.py
+msgid "Starts the hotspot by itself once the SIM card is online. Wi-Fi is not used meanwhile."
+msgstr "SIM이 인터넷에 연결되면 핫스팟을 자동으로 켭니다. 켜져 있는 동안에는 Wi-Fi에 연결하지 않습니다."
+
+#: openpilot/selfdrive/ui/mici/layouts/settings/network/network_layout.py
+msgid "automatic hotspot"
+msgstr "핫스팟 자동 켜기"
+
+#: openpilot/selfdrive/ui/mici/layouts/settings/network/network_layout.py
+msgid "when SIM is online"
+msgstr "SIM 연결 시"

@@ -116,6 +116,12 @@ class AdvancedNetworkSettings(Widget):
     self._tethering_action = ToggleAction(initial_state=False)
     tethering_btn = ListItem(lambda: tr("Enable Tethering"), action_item=self._tethering_action, callback=self._toggle_tethering)
 
+    # Start the hotspot by itself
+    self._auto_tethering_action = ToggleAction(initial_state=self._wifi_manager.auto_tethering(), callback=self._wifi_manager.set_auto_tethering)
+    auto_tethering_btn = ListItem(lambda: tr("Turn On Hotspot Automatically"),
+                                  description=lambda: tr("Starts the hotspot by itself once the SIM card is online. Wi-Fi is not used meanwhile."),
+                                  action_item=self._auto_tethering_action)
+
     # Edit tethering password
     self._tethering_password_action = ButtonAction(lambda: tr("EDIT"))
     tethering_password_btn = ListItem(lambda: tr("Tethering Password"), action_item=self._tethering_password_action, callback=self._edit_tethering_password)
@@ -143,6 +149,7 @@ class AdvancedNetworkSettings(Widget):
 
     items: list[Widget] = [
       tethering_btn,
+      auto_tethering_btn,
       tethering_password_btn,
       text_item(lambda: tr("IP Address"), lambda: self._wifi_manager.ipv4_address),
       self._roaming_btn,
@@ -158,6 +165,7 @@ class AdvancedNetworkSettings(Widget):
     self._tethering_action.set_enabled(True)
     self._tethering_action.set_state(self._wifi_manager.is_tethering_active())
     self._tethering_password_action.set_enabled(True)
+    self._auto_tethering_action.set_state(self._wifi_manager.auto_tethering())  # Carrot web can change it too
 
     if self._wifi_manager.is_tethering_active() or self._wifi_manager.ipv4_address == "":
       self._wifi_metered_action.set_enabled(False)

@@ -3424,3 +3424,19 @@ msgstr "雷達量到旁邊的車非常靠近時，在自己車道內往另一側
 #: openpilot/selfdrive/ui/onroad/scene_hud.py
 msgid "Sign"
 msgstr "速限牌"
+
+#: openpilot/system/ui/widgets/network.py
+msgid "Turn On Hotspot Automatically"
+msgstr "自動開啟熱點"
+
+#: openpilot/system/ui/widgets/network.py
+msgid "Starts the hotspot by itself once the SIM card is online. Wi-Fi is not used meanwhile."
+msgstr "SIM 卡連上網路後自動開啟熱點，開啟時不會連接 Wi-Fi。"
+
+#: openpilot/selfdrive/ui/mici/layouts/settings/network/network_layout.py
+msgid "automatic hotspot"
+msgstr "自動開啟熱點"
+
+#: openpilot/selfdrive/ui/mici/layouts/settings/network/network_layout.py
+msgid "when SIM is online"
+msgstr "SIM 連上網路時"

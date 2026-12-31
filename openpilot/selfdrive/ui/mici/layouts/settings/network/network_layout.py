@@ -31,6 +31,10 @@ class NetworkLayoutMici(NavScroller):
 
     self._tethering_toggle_btn = BigToggle(tr("enable tethering"), "", toggle_callback=tethering_toggle_callback)
 
+    self._auto_tethering_btn = BigToggle(tr("automatic hotspot"), tr("when SIM is online"),
+                                         initial_state=self._wifi_manager.auto_tethering(),
+                                         toggle_callback=self._wifi_manager.set_auto_tethering)
+
     def tethering_password_callback(password: str):
       if password:
         self._tethering_toggle_btn.set_enabled(False)
@@ -82,6 +86,7 @@ class NetworkLayoutMici(NavScroller):
       self._wifi_button,
       self._network_metered_btn,
       self._tethering_toggle_btn,
+      self._auto_tethering_btn,
       self._tethering_password_btn,
       # /* Advanced settings
       self._roaming_btn,
@@ -134,6 +139,7 @@ class NetworkLayoutMici(NavScroller):
     self._tethering_password_btn.set_enabled(True)
     self._network_metered_btn.set_enabled(lambda: not tethering_active and bool(self._wifi_manager.ipv4_address))
     self._tethering_toggle_btn.set_checked(tethering_active)
+    self._auto_tethering_btn.set_checked(self._wifi_manager.auto_tethering())  # Carrot web can change it too
 
     # Update network metered
     self._network_metered_btn.set_value(

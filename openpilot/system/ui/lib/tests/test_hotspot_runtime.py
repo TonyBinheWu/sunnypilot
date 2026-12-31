@@ -98,3 +98,16 @@ def test_shared_profile_has_dhcp_nat_and_keeps_the_existing_security_contract(mo
   assert profile['802-11-wireless']['ssid'][1]==b'existing-hotspot'
   assert profile['802-11-wireless-security']['psk'][1]==wifi.DEFAULT_TETHERING_PASSWORD
   assert profile['802-11-wireless-security']['proto']==('as',['rsn'])
+
+
+def test_choosing_the_automatic_hotspot_again_ends_the_pause_of_a_manual_stop(mocker):
+  wm=manager();stored={}
+  mocker.patch.object(wifi,'Params',return_value=SimpleNamespace(get_int=lambda key:stored.get(key,0),put_int=stored.__setitem__))
+  wm._hotspot_policy.manual(False)
+  assert not wm.auto_tethering()
+  wm.set_auto_tethering(False)
+  assert wm._hotspot_policy.paused and stored=={'HotspotOnBoot':0}
+  wm.set_auto_tethering(True)
+  assert wm.auto_tethering() and not wm._hotspot_policy.paused and stored=={'HotspotOnBoot':1}
+  assert wm._hotspot_policy.step(enabled=True,cellular=True,active=False,now=100.)=='activate'
+  wm._exit=True

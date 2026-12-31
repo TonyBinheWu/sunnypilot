@@ -856,6 +856,17 @@ class WifiManager:
 
     threading.Thread(target=worker, daemon=True).start()
 
+  @staticmethod
+  def auto_tethering() -> bool:
+    return Params is not None and Params().get_int('HotspotOnBoot') == 1
+
+  def set_auto_tethering(self, enabled: bool):
+    """Start the hotspot by itself once the SIM is online. The background loop picks the change up."""
+    if enabled:
+      # Choosing this again ends the pause a hotspot turned off by hand leaves for this boot.
+      self._hotspot_policy.paused = False
+    Params().put_int('HotspotOnBoot', int(enabled))
+
   def _auto_hotspot_loop(self):
     params=Params()
     status_path=HOTSPOT_STATUS_PATH
