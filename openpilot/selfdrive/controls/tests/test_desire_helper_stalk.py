@@ -50,14 +50,18 @@ def test_one_picture_in_the_middle_of_a_turn_does_not_end_it():
   helper = harness.helper
   car = SimpleNamespace(steeringAngleDeg=-170.)
 
-  def pictures(count, now, later):
-    model = SimpleNamespace(meta=SimpleNamespace(desireState=[0.] * 8), orientationRate=SimpleNamespace(z=[now] * 15 + [later] * 18))
+  def pictures(count, now, later, left=0.):
+    model = SimpleNamespace(meta=SimpleNamespace(desireState=[0.] * 8), orientationRate=SimpleNamespace(z=[now] * 15 + [later] * 18),
+                            orientation=SimpleNamespace(z=[left] * 33))
     for _ in range(count):
       DesireHelper._check_desire_state(helper, model, car, 'turn')
     return helper.turn_disable_count
 
   # EV6 right turn, 2026-12-31: .333 and .3329 rad/s at 160 degrees of steering took the turn away for 10 s
   assert pictures(40, .333, .3329) == 0
+  # The same turn after 35 of its 105 degrees: slower in two seconds, but 63 degrees are still to come
+  assert pictures(40, .49, .23, left=-1.1) == 0
+  assert pictures(40, .49, .23, left=1.1) == 0
   assert pictures(5, .5, .2) == 0 and pictures(1, .5, .45) == 0  # wider for a moment only
   assert pictures(5, .5, .2) == 0 and pictures(1, .5, .2) == 200
   assert pictures(1, .1, .1) == 199
