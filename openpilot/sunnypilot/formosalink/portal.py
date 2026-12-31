@@ -12,6 +12,7 @@ import threading
 import time
 import uuid
 
+from openpilot.sunnypilot.formosalink.fleet_protocol import private
 from openpilot.sunnypilot.formosalink.portal_protocol import (
   MAX_PARKINGS, MAX_PORTAL_BYTES, MAX_TRIPS, POWERTRAINS, PURPOSE, STYLES, digest, exact, place, setting_value, spot, validate_command,
 )
@@ -37,7 +38,7 @@ def make_catalog(settings):
   items = {}
   for rows in settings["items_by_group"].values():
     for p in rows:
-      if not p.get("name") or p.get("default") is None:
+      if not p.get("name") or p.get("default") is None or private(p["name"]):
         continue
       options = p.get("options")
       if isinstance(options, dict):

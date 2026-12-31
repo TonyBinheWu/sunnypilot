@@ -22,6 +22,11 @@
     "severity": 1,
     "_comment": "Set extra field to the failed reason. This is separate from Offroad_UpdateFailed so updated.py does not clear it."
   },
+  "Offroad_FleetJoined": {
+    "text": "%1",
+    "severity": -1,
+    "_comment": "A notice, not a fault. Set extra field to the words in the language of the device."
+  },
   "Offroad_IsTakingSnapshot": {
     "text": "Taking camera snapshots. System won't start until finished.",
     "severity": 0

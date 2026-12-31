@@ -133,8 +133,10 @@ class FormosaPairingDialog(Widget):
     from openpilot.sunnypilot.formosalink.training_ui import open_training
     training_names = {"zh-TW": "訓練授權", "en": "Training data", "ja": "学習データ"}
     self._training = action(lambda: training_names[language()], open_training, button_style=ButtonStyle.NORMAL)
+    from openpilot.sunnypilot.formosalink.fleet_ui import LABELS as FLEET, open_fleet
+    self._fleet = action(lambda: FLEET[language()][0], open_fleet, button_style=ButtonStyle.NORMAL)
     if self.compact:
-      for button in (self._close, self._training, self._start, self._remote):
+      for button in (self._close, self._training, self._fleet, self._start, self._remote):
         button.set_touch_valid_callback(lambda: self.enabled)
 
   def show_event(self):
@@ -262,7 +264,9 @@ class FormosaPairingDialog(Widget):
     if not self.embedded:
       self._close.render(rl.Rectangle(rect.x+rect.width-margin-80*scale, rect.y+8*scale, 80*scale, button_height))
     self._training._label.set_font_size(15*scale)
-    self._training.render(rl.Rectangle(rect.x+rect.width-margin-205*scale, rect.y+8*scale, 118*scale, 35*scale))
+    self._training.render(rl.Rectangle(rect.x+rect.width-margin-191*scale, rect.y+8*scale, 104*scale, 35*scale))
+    self._fleet._label.set_font_size(15*scale)
+    self._fleet.render(rl.Rectangle(rect.x+rect.width-margin-283*scale, rect.y+8*scale, 86*scale, 35*scale))
 
     body_top = rect.y + 54*scale
     body_bottom = bottom - (button_height+gap) - 6*scale
@@ -300,8 +304,9 @@ class FormosaPairingDialog(Widget):
     rl.draw_rectangle_rec(rl.Rectangle(rect.x, rect.y, rect.width, 58), BAR)
     self._close.set_text(tr("Back"))
     self._close.render(rl.Rectangle(rect.x+6, rect.y+4, 94, 50))
-    caption(rl.Rectangle(rect.x+112, rect.y, rect.width-260, 58), "FormosaLink", 24, INK)
+    caption(rl.Rectangle(rect.x+106, rect.y, rect.width-356, 58), "FormosaLink", 24, INK)
     self._training.render(rl.Rectangle(rect.x+rect.width-138, rect.y+4, 132, 50))
+    self._fleet.render(rl.Rectangle(rect.x+rect.width-242, rect.y+4, 98, 50))
     qr_space = rect.height-62 if self._qr_texture else 0
     width = rect.width-16-qr_space
     font = font_fallback(gui_app.font(FontWeight.NORMAL), message)
