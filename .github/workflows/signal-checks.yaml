@@ -4,6 +4,7 @@ on:
     branches: [carrot-wip, codex/dual-track-c4-1212, codex/c4-egpu-transport-1213, codex/ev6-corner-source-1213, codex/ev9-camera-cluster]
     paths:
       - 'opendbc_repo/**'
+      - 'panda/board/**'
       - 'openpilot/cereal/log.capnp'
       - 'openpilot/selfdrive/car/**'
       - 'openpilot/selfdrive/controls/**'
@@ -56,6 +57,7 @@ jobs:
             opendbc_repo/opendbc/safety/tests/test_hyundai_canfd_alt_buttons.py \
             opendbc_repo/opendbc/car/hyundai/tests/test_spas.py \
             opendbc_repo/opendbc/safety/tests/test_hyundai_spas.py \
+            opendbc_repo/opendbc/safety/tests/test_hyundai_spas_piggyback.py \
             openpilot/selfdrive/car/tests/test_hyundai_spas.py \
             openpilot/selfdrive/car/tests/test_spas_interface.py \
             opendbc_repo/opendbc/car/tesla/tests \

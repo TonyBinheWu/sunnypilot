@@ -18,7 +18,22 @@ static bool hyundai_spas_patch_candidate, hyundai_spas_patch_present;
 static uint8_t hyundai_stalk_latest[8], hyundai_stalk_original[8];
 static uint32_t hyundai_stalk_tx_at;
 
-static void hyundai_spas_init(bool enabled, int bus) {
+// Piggyback, after andy741217's panda-ev6-blinker: the parking ECU keeps sending and is asked for nothing. A frame that starts together with
+// the stock one of the same id makes error frames up to bus-off, so ours goes out right behind it, when the ECU is silent for 20 ms.
+// The host only names the lamp here. The frame is built from it, so nothing else can get out.
+#define HYUNDAI_SPAS_MODE 28U             // SAFETY_HYUNDAI_CANFD, defined after this file
+#define HYUNDAI_SPAS_HOLD_US 50000U       // an older wish is dropped
+#define HYUNDAI_SPAS_LONGEST_US 300000000U
+static bool hyundai_spas_piggyback;
+static volatile bool hyundai_spas_wish[2];
+static uint8_t hyundai_spas_wish_signal;
+static uint32_t hyundai_spas_wish_at[2], hyundai_spas_asked_at, hyundai_spas_asked_since;
+
+static void hyundai_spas_init(bool enabled, int bus, bool piggyback) {
+  hyundai_spas_piggyback = enabled && piggyback && (bus == 0);
+  hyundai_spas_wish[0] = hyundai_spas_wish[1] = false;
+  hyundai_spas_wish_signal = 0U;
+  hyundai_spas_wish_at[0] = hyundai_spas_wish_at[1] = hyundai_spas_asked_at = hyundai_spas_asked_since = 0U;
   hyundai_spas_enabled = enabled;
   hyundai_spas_bus = bus;
   hyundai_spas_phase = 0U;
@@ -88,6 +103,65 @@ static bool hyundai_spas_park_guard(uint32_t now) {
 
 static bool hyundai_spas_park_ready(uint32_t now) {
   return hyundai_spas_park_guard(now) && hyundai_spas_stock_idle && hyundai_spas_stock_ready(now);
+}
+
+// The stock ECU sends as we know it and does not signal itself, and the driver does not touch the lever
+static bool hyundai_spas_piggyback_ready(uint32_t now) {
+  return hyundai_spas_piggyback && !relay_malfunction && hyundai_spas_stock_ready(now) && hyundai_spas_stock_idle && hyundai_spas_stalk_ready(now);
+}
+
+static bool hyundai_spas_piggyback_tx(const CANPacket_t *pkt, uint32_t now) {
+  int idx = (GET_ADDR(pkt) == 0x165) ? 0 : 1;
+  hyundai_spas_wish[idx] = false;
+  bool ok = (GET_BUS(pkt) == 0) && (GET_LEN(pkt) == ((idx == 0) ? 24 : 32)) && hyundai_spas_crc(pkt);
+  for (int i = 2; ok && (i < GET_LEN(pkt)); i++) {
+    uint8_t b = GET_BYTE(pkt, i);
+    ok = ((idx == 1) && (i == 16)) ? ((b == 0x60U) || (b == 0x80U)) : (b == 0U);
+  }
+  if (ok) {
+    if (get_ts_elapsed(now, hyundai_spas_asked_at) > 200000U) {
+      hyundai_spas_asked_since = now;
+    }
+    hyundai_spas_asked_at = now;  // also when refused: a new lease needs a pause
+    ok = hyundai_spas_piggyback_ready(now) && (get_ts_elapsed(now, hyundai_spas_asked_since) < HYUNDAI_SPAS_LONGEST_US);
+  }
+  if (ok) {
+    if (idx == 1) {
+      hyundai_spas_wish_signal = GET_BYTE(pkt, 16);
+    }
+    hyundai_spas_wish_at[idx] = now;
+    hyundai_spas_wish[idx] = true;
+  }
+  return ok;
+}
+
+// For every frame of the car, after the RX hook. True: send `out` on bus 0 now. Once per wish, so at most once per stock frame.
+bool hyundai_spas_piggyback_release(const CANPacket_t *stock, CANPacket_t *out);
+bool hyundai_spas_piggyback_release(const CANPacket_t *stock, CANPacket_t *out) {
+  bool send = false;
+  int addr = GET_ADDR(stock);
+  if (hyundai_spas_piggyback && (current_safety_mode == HYUNDAI_SPAS_MODE) && (GET_BUS(stock) == 0) && ((addr == 0x165) || (addr == 0x16A))) {
+    int idx = (addr == 0x165) ? 0 : 1;
+    uint32_t now = microsecond_timer_get();
+    send = hyundai_spas_wish[idx] && (get_ts_elapsed(now, hyundai_spas_wish_at[idx]) < HYUNDAI_SPAS_HOLD_US) &&
+           (GET_LEN(stock) == ((idx == 0) ? 24 : 32)) && hyundai_spas_crc(stock) && hyundai_spas_piggyback_ready(now);
+    hyundai_spas_wish[idx] = false;
+    if (send) {
+      *out = (CANPacket_t){0};
+      out->fd = 1U;
+      out->addr = (unsigned int)addr;
+      out->data_len_code = stock->data_len_code;
+      if (idx == 1) {
+        // Goes on with the stock counter, so that the receiver takes ours as the next frame
+        out->data[2] = (uint8_t)(GET_BYTE(stock, 2) + 1U);
+        out->data[16] = hyundai_spas_wish_signal;
+      }
+      uint32_t crc = hyundai_common_canfd_compute_checksum(out);
+      out->data[0] = (uint8_t)(crc & 0xFFU);
+      out->data[1] = (uint8_t)((crc >> 8U) & 0xFFU);
+    }
+  }
+  return send;
 }
 
 static void hyundai_spas_rx(const CANPacket_t *pkt, uint32_t now) {

@@ -586,6 +586,15 @@ static bool hyundai_canfd_tx_hook(const CANPacket_t *to_send_const) {
   int addr = GET_ADDR(to_send);
   bool violation = false;
 
+  if (hyundai_spas_piggyback && ((addr == 0x3C1) || (addr == 0x7B1))) { return false; }
+  if (hyundai_spas_piggyback && ((addr == 0x165) || (addr == 0x16A))) {
+    bool held = hyundai_spas_piggyback_tx(to_send, microsecond_timer_get());
+    if (held) {
+      extern bool safety_tx_buffered_for_fwd;
+      safety_tx_buffered_for_fwd = true;  // goes out behind the next stock frame
+    }
+    return held;
+  }
   if (addr == 0x3C1) { return hyundai_stalk_tx(to_send, microsecond_timer_get()); }
   if ((addr == 0x7B1) || (addr == 0x165) || (addr == 0x16A)) {
     return hyundai_spas_tx(to_send, microsecond_timer_get());
@@ -825,7 +834,8 @@ static safety_config hyundai_canfd_init(uint16_t param) {
 
   hyundai_common_init(param);
   hyundai_canfd_steer_reset(param);
-  hyundai_spas_init(GET_FLAG(param, 4096), (hyundai_canfd_hda2 && !hyundai_camera_scc) ? 1 : 0);
+  hyundai_spas_init(GET_FLAG(param, 4096), (hyundai_canfd_hda2 && !hyundai_camera_scc) ? 1 : 0,
+                    hyundai_camera_scc && GET_FLAG(param, 8192));  // HyundaiSafetyFlags.CANFD_SPAS_PIGGYBACK
 
   gen_crc_lookup_table_16(0x1021, hyundai_canfd_crc_lut);
   hyundai_canfd_alt_buttons = GET_FLAG(param, HYUNDAI_PARAM_CANFD_ALT_BUTTONS);
@@ -924,8 +934,10 @@ static safety_config hyundai_canfd_init(uint16_t param) {
     for (int i = 0; i < count; i++) {
       hyundai_spas_tx_list[i] = ret.tx_msgs[i];
     }
-    hyundai_spas_tx_list[count++] = (CanMsg){0x3C1, hyundai_spas_bus, 8};
-    hyundai_spas_tx_list[count++] = (CanMsg){0x7B1, hyundai_spas_bus, 8};
+    if (!hyundai_spas_piggyback) {
+      hyundai_spas_tx_list[count++] = (CanMsg){0x3C1, hyundai_spas_bus, 8};
+      hyundai_spas_tx_list[count++] = (CanMsg){0x7B1, hyundai_spas_bus, 8};
+    }
     hyundai_spas_tx_list[count++] = (CanMsg){0x165, hyundai_spas_bus, 24};
     hyundai_spas_tx_list[count++] = (CanMsg){0x16A, hyundai_spas_bus, 32};
     ret.tx_msgs = hyundai_spas_tx_list;

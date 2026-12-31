@@ -5,7 +5,7 @@ from types import SimpleNamespace as NS
 import pytest
 from openpilot.cereal import car
 from opendbc.car.hyundai.spas import compatible, SPAS
-from opendbc.car.hyundai.values import HyundaiFlags, HyundaiSafetyFlags
+from opendbc.car.hyundai.values import CAR, HyundaiFlags, HyundaiSafetyFlags
 
 
 @pytest.mark.parametrize('bus', [0, 1, 4, 5])
@@ -27,21 +27,23 @@ def test_actual_enabled_interface_assigns_serializable_flags(bus, enabled, valid
     assert bool(cp.safetyConfigs[0].safetyParam & HyundaiSafetyFlags.CANFD_SPAS_BLINKERS)==(enabled and valid_spas)
 
 
-@pytest.mark.parametrize('bus,camera,mode,stalk,allowed', [
-  (0, 1, 0, 8, True), (4, 1, 0, 8, True), (1, 1, 0, 8, False),
-  (0, 0, 0, 8, False), (0, 1, 1, 8, False), (0, 1, 0, 0, False),
+@pytest.mark.parametrize('bus,camera,mode,stalk,ev6,allowed', [
+  (0, 1, 0, 8, False, True), (4, 1, 0, 8, True, True), (1, 1, 0, 8, True, False),
+  (0, 0, 0, 8, True, False), (0, 1, 1, 8, False, False), (0, 1, 0, 0, True, False),
+  (0, 1, 1, 8, True, True), (4, 1, 1, 8, True, True), (0, 0, 1, 8, True, False), (1, 1, 1, 8, True, False), (0, 1, 1, 0, True, False), (0, 1, 2, 8, True, False),
 ])
-def test_kick_requires_camera_wiring_and_supported_mode(bus, camera, mode, stalk, allowed):
+def test_kick_requires_camera_wiring_and_supported_mode(bus, camera, mode, stalk, ev6, allowed):
   source = Path('opendbc_repo/opendbc/car/hyundai/interface.py')
   tree = ast.parse(source.read_text(encoding='utf-8'))
   node = next(n for n in ast.walk(tree) if isinstance(n, ast.If) and 'CanfdBlinkerKick' in ast.unparse(n.test))
   ret = car.CarParams.new_message(brand='hyundai', flags=HyundaiFlags.CANFD.value)
   ret.init('safetyConfigs', 1)
-  ns = dict(ret=ret, params=NS(get_bool=lambda key: True, get_int=lambda key: mode),
+  ns = dict(ret=ret, CAR=CAR, candidate=CAR.KIA_EV6 if ev6 else CAR.KIA_EV9, params=NS(get_bool=lambda key: True, get_int=lambda key: mode),
             compatible=compatible, camera_scc=camera, fingerprint={bus: {**SPAS, 0x3C1: stalk}},
             CAN=NS(ECAN=bus), HyundaiFlags=HyundaiFlags, HyundaiSafetyFlags=HyundaiSafetyFlags)
   exec(compile(ast.Module(body=[node], type_ignores=[]), str(source), 'exec'), ns)
   with car.CarParams.from_bytes(ret.to_bytes()) as cp:
     assert bool(cp.flags & HyundaiFlags.CANFD_BLINKER_KICK) == allowed
+    assert bool(cp.safetyConfigs[0].safetyParam & HyundaiSafetyFlags.CANFD_SPAS_PIGGYBACK) == (allowed and mode == 1)
     assert bool(cp.flags & HyundaiFlags.CANFD_SPAS_BLINKERS) == allowed
     assert bool(cp.safetyConfigs[0].safetyParam & HyundaiSafetyFlags.CANFD_SPAS_BLINKERS) == allowed

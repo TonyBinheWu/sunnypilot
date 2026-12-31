@@ -72,20 +72,23 @@ def test_another_website_cannot_signal():
 
 
 def test_the_page_tells_what_is_missing(monkeypatch):
-  monkeypatch.setattr(api, "unavailable_reason", lambda params: "send_mode_off")
+  monkeypatch.setattr(api, "unavailable_reason", lambda params: "send_mode_unsupported")
   async def run(client, post, params):
-    assert (await (await client.get("/api/hyundai/signals?why=1")).json())["reason"] == "send_mode_off"
+    assert (await (await client.get("/api/hyundai/signals?why=1")).json())["reason"] == "send_mode_unsupported"
     assert "reason" not in await (await client.get("/api/hyundai/signals")).json()
   serve(run)
 
 
-@pytest.mark.parametrize("kick,mode,harness,flag,reason", [
-  (True, 1, 1, False, "send_mode_off"), (True, 1, 1, True, "send_mode_off"), (True, 0, 0, False, "harness_required"),
-  (True, 0, 1, False, "spas_not_active"), (True, 0, 1, True, None), (False, 1, 0, False, "spas_setting_off")])
-def test_reason(kick, mode, harness, flag, reason):
+@pytest.mark.parametrize("kick,mode,harness,flag,platform,started,reason", [
+  (True, 1, 1, False, "KIA_EV9", 0, "send_mode_unsupported"), (True, 2, 1, True, "KIA_EV6", 0, "send_mode_unsupported"),
+  (True, 1, 1, True, "KIA_EV6", 1, None), (True, 1, 1, True, "KIA_EV6", 0, "restart_required"), (True, 0, 1, True, "KIA_EV6", 1, "restart_required"),
+  (True, 0, 0, False, "KIA_EV6", 0, "harness_required"), (True, 0, 1, False, "KIA_EV9", 0, "spas_not_active"),
+  (True, 0, 1, True, "KIA_EV9", 0, None), (False, 1, 0, False, "KIA_EV6", 0, "spas_setting_off")])
+def test_reason(kick, mode, harness, flag, platform, started, reason):
   from openpilot.cereal import car
-  from opendbc.car.hyundai.values import HyundaiFlags
-  cp = car.CarParams.new_message(brand="hyundai")
+  from opendbc.car.hyundai.values import HyundaiFlags, HyundaiSafetyFlags
+  cp = car.CarParams.new_message(brand="hyundai", carFingerprint=platform)
+  cp.init("safetyConfigs", 1)[0].safetyParam = int(HyundaiSafetyFlags.CANFD_SPAS_PIGGYBACK) * started
   if flag:
     cp.flags = int(HyundaiFlags.CANFD_BLINKER_KICK | HyundaiFlags.CANFD_SPAS_BLINKERS)
   ints = {"CanfdBlinkerKickMode": mode, "HyundaiCameraSCC": harness}

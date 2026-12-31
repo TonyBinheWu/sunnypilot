@@ -183,10 +183,14 @@ class CarInterface(CarInterfaceBase):
       from opendbc.car.hyundai.spas import compatible
       if params.get_bool("CanfdBlinkerKick"):
         # An unsupported selection must never fall through to the legacy tests.
-        if (params.get_int("CanfdBlinkerKickMode") == 0 and camera_scc > 0 and CAN.ECAN % 4 == 0 and
+        # Mode 0 asks the parking ECU to pause, mode 1 sends behind its frames. The second one is known to work on the EV6 only.
+        kick_mode = params.get_int("CanfdBlinkerKickMode")
+        if ((kick_mode == 0 or (kick_mode == 1 and candidate == CAR.KIA_EV6)) and camera_scc > 0 and CAN.ECAN % 4 == 0 and
             compatible(fingerprint, CAN.ECAN) and fingerprint[CAN.ECAN].get(0x3C1) == 8 and not ret.flags & HyundaiFlags.ENABLE_BLINKERS):
           ret.flags |= HyundaiFlags.CANFD_SPAS_BLINKERS.value | HyundaiFlags.CANFD_BLINKER_KICK.value
           ret.safetyConfigs[-1].safetyParam |= HyundaiSafetyFlags.CANFD_SPAS_BLINKERS.value
+          if kick_mode == 1:
+            ret.safetyConfigs[-1].safetyParam |= HyundaiSafetyFlags.CANFD_SPAS_PIGGYBACK.value
       elif params.get_bool("CanfdBlinkerControl") and compatible(fingerprint, CAN.ECAN) and not ret.flags & HyundaiFlags.ENABLE_BLINKERS:
         ret.flags |= HyundaiFlags.CANFD_SPAS_BLINKERS.value
         ret.safetyConfigs[-1].safetyParam |= HyundaiSafetyFlags.CANFD_SPAS_BLINKERS.value

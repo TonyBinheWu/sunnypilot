@@ -7,8 +7,8 @@ from openpilot.selfdrive.car.nav_signal import (NavSignalController, PARAM as NA
                                                 parse_phone_value, pick_maneuver)
 from openpilot.selfdrive.car.parked_indicator import ParkedIndicator, DURATION, FLASH_COUNT
 
-from opendbc.car.hyundai.spas import Session, PatchSequence, frame, SPAS
-from opendbc.car.hyundai.values import HyundaiFlags
+from opendbc.car.hyundai.spas import Session, PiggybackSession, PatchSequence, frame, SPAS
+from opendbc.car.hyundai.values import HyundaiFlags, HyundaiSafetyFlags
 from opendbc.car.hyundai.stalk_trial import replay
 from opendbc.car.hyundai.hyundaicanfd import CanBus, create_spas_messages
 from opendbc.can import CANPacker
@@ -21,8 +21,10 @@ class SpasSignals:
     self.enabled = cp.brand == 'hyundai' and bool(cp.flags & HyundaiFlags.CANFD_SPAS_BLINKERS) and not cp.passive
     self.kick = self.enabled and bool(cp.flags & HyundaiFlags.CANFD_BLINKER_KICK)
     self.kick_disabled = False
+    piggyback = self.kick and any(c.safetyParam & HyundaiSafetyFlags.CANFD_SPAS_PIGGYBACK for c in getattr(cp, 'safetyConfigs', ()))
+    self.kick_mode = 1 if piggyback else 0  # as the Panda was set up at the start of this drive
     self.params = params
-    self.session = Session(CanBus(cp).ECAN, ev6=cp.carFingerprint == 'KIA_EV6') if self.enabled else None
+    self.session = (PiggybackSession if piggyback else Session)(CanBus(cp).ECAN, ev6=cp.carFingerprint == 'KIA_EV6') if self.enabled else None
     self.worker = None
     self.feedback_at = self.settings_at = 0.
     self.worker_retry = 0.
@@ -263,7 +265,7 @@ class SpasSignals:
     continuous = self.last_update is not None and 0 <= now-self.last_update < .2
     self.last_update = now
     if self.kick and now >= self.settings_at and not self.kick_disabled:
-      self.kick_disabled = not self.params.get_bool('CanfdBlinkerKick') or self.params.get_int('CanfdBlinkerKickMode') != 0
+      self.kick_disabled = not self.params.get_bool('CanfdBlinkerKick') or self.params.get_int('CanfdBlinkerKickMode') != self.kick_mode
     if self.kick_disabled:
       if self.worker is not None:
         self.worker.close(wait=False)

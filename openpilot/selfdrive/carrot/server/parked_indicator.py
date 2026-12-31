@@ -19,7 +19,7 @@ def unavailable_reason(params):
   if not data:
     return "controller_state_unavailable"
   from openpilot.cereal import car
-  from opendbc.car.hyundai.values import HyundaiFlags
+  from opendbc.car.hyundai.values import HyundaiFlags, HyundaiSafetyFlags
   with car.CarParams.from_bytes(data) as cp:
     if cp.passive or cp.dashcamOnly:
       return "passive"
@@ -27,10 +27,13 @@ def unavailable_reason(params):
       return "spas_test_unavailable"
     kick = bool(cp.flags & HyundaiFlags.CANFD_BLINKER_KICK)
     if params.get_bool("CanfdBlinkerKick"):
-      if params.get_int("CanfdBlinkerKickMode") != 0:
-        return "send_mode_off"
+      mode = params.get_int("CanfdBlinkerKickMode")
       if not kick and params.get_int("HyundaiCameraSCC") <= 0:
         return "harness_required"
+      if mode not in (0, 1) or (mode == 1 and cp.carFingerprint != "KIA_EV6"):
+        return "send_mode_unsupported"
+      if kick and mode != any(c.safetyParam & HyundaiSafetyFlags.CANFD_SPAS_PIGGYBACK for c in cp.safetyConfigs):
+        return "restart_required"
     if kick != params.get_bool("CanfdBlinkerKick"):
       return "spas_not_active"
     if not cp.flags & HyundaiFlags.CANFD_SPAS_BLINKERS:

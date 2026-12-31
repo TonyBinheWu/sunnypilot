@@ -2,18 +2,22 @@ from types import SimpleNamespace as NS
 import pytest
 
 import openpilot.selfdrive.car.hyundai_spas as h
-from opendbc.car.hyundai.values import HyundaiFlags
-from opendbc.car.hyundai.spas import frame, EXTENDED
+from opendbc.car.hyundai.values import HyundaiFlags, HyundaiSafetyFlags
+from opendbc.car.hyundai.spas import checksum, frame, EXTENDED
 
 
 class Messages(dict):
   pass
 
 
-def setup(monkeypatch, platform='HYUNDAI_IONIQ_5_PE'):
+def setup(monkeypatch, platform='HYUNDAI_IONIQ_5_PE', piggyback=False):
   monkeypatch.setattr(h, 'CanBus', lambda cp: NS(ECAN=0))
   params = NS(value=0, get_int=lambda key: params.value)
   cp = NS(brand='hyundai', flags=HyundaiFlags.CANFD_SPAS_BLINKERS, passive=False, carFingerprint=platform)
+  if piggyback:
+    cp.flags |= HyundaiFlags.CANFD_BLINKER_KICK
+    cp.safetyConfigs = [NS(safetyParam=int(HyundaiSafetyFlags.CANFD_SPAS_PIGGYBACK))]
+    params.value = 1
   sig = h.SpasSignals(cp, params)
   sig.worker = NS(latest=lambda: None, send=lambda value: None)
   cs = NS(
@@ -656,8 +660,8 @@ def test_kick_respects_original_lamps_and_latches_off(monkeypatch, stock):
 
 class Drive:
   """A car on the road whose lamp follows the indicator session, one step per control cycle."""
-  def __init__(self, monkeypatch, tmp_path, kick=True):
-    self.sig, self.params, self.cs, self.sm = setup(monkeypatch, 'KIA_EV6')
+  def __init__(self, monkeypatch, tmp_path, kick=True, piggyback=False):
+    self.sig, self.params, self.cs, self.sm = setup(monkeypatch, 'KIA_EV6', piggyback)
     self.sig.kick = kick
     self.params.get_bool = lambda key: kick
     self.sig.web_indicator.root, self.sig.web_indicator.started, self.root = tmp_path, 9., tmp_path
@@ -675,7 +679,7 @@ class Drive:
       s, state = self.sig, self.sig.session.state
       s.driver_at = self.now
       self.sm.recv_time = dict.fromkeys(self.sm, self.now)
-      if state in ('idle', 'extended', 'restore_stock'):
+      if state in ('idle', 'extended', 'restore_stock') or self.sig.kick_mode:
         warm(s, self.now)
       reply = {'extended': b'\x02\x50\x03', 'disable': b'\x02\x68\x03', 'restore_enable': b'\x02\x68\x00', 'restore_default': b'\x02\x50\x01'}.get(state)
       if reply:
@@ -787,3 +791,74 @@ def test_a_press_is_refused_when_the_lamp_is_not_free(monkeypatch, tmp_path, cau
     car.cs.turnLampPhaseValid = False
   reply = car.press('left')
   assert not reply['accepted'] and reply['reason'] == reason and car.sig.drive is None and not car.sent
+
+
+def lamps(sent):
+  return {m.address: m.dat[16] if m.address == 0x16A else None for m in sent}
+
+
+@pytest.mark.parametrize('side,signal', [('left', 0x60), ('right', 0x80)])
+def test_piggyback_signals_without_asking_the_parking_ecu(monkeypatch, tmp_path, side, signal):
+  car = Drive(monkeypatch, tmp_path, piggyback=True)
+  assert car.press(side)['accepted']
+  seen = []
+  while not car.report().get('done'):
+    seen.append(lamps(car.sent))
+    car.tick()
+  assert car.report()['reason'] == 'flashes_done' and car.report()['flashes'] == 7
+  assert all(x == {0x165: None, 0x16A: signal} for x in seen)  # never a diagnostic message
+  assert car.sent == []
+  car.tick(3)
+  assert car.sig.session.state == 'idle' and car.sig.session.restore_ack and car.press(side)['accepted']
+
+
+@pytest.mark.parametrize('cause,reason', [('lever', 'driver_override'), ('stock', 'stock_conflict'), ('damaged', 'stock_contract'),
+                                          ('parking', 'stock_conflict'), ('can', 'control_state_not_ready')])
+def test_what_ends_a_piggyback_signal_at_once(monkeypatch, tmp_path, cause, reason):
+  car = Drive(monkeypatch, tmp_path, piggyback=True)
+  car.press('left')
+  car.tick(30)
+  assert car.sent
+  original = car.sig.session.observe
+  def observe(address, bus, data, now):
+    data = bytearray(data)
+    if address == 0x16A:
+      if cause == 'stock':
+        data = bytearray(frame(address, data[2], 'right', bus).dat)
+      elif cause == 'damaged':
+        data[9] ^= 1
+      elif cause == 'parking':
+        data[3] = 0x26
+        data[:2] = checksum(address, data).to_bytes(2, 'little')
+    original(address, bus, bytes(data), now)
+  car.sig.session.observe = observe
+  if cause == 'lever':
+    car.cs.blinkerLever = 1
+  elif cause == 'can':
+    car.cs.canValid = False
+  car.tick()
+  if cause in ('stock', 'damaged', 'parking'):
+    car.tick()
+  assert car.sent == [] and car.report()['done'] and car.report()['reason'] == reason
+
+
+def test_piggyback_stops_when_the_stock_messages_stop(monkeypatch, tmp_path):
+  car = Drive(monkeypatch, tmp_path, piggyback=True)
+  car.press('left')
+  car.tick(10)
+  monkeypatch.setattr(car.sig.session, 'observe', lambda *a: None)
+  car.tick(6)
+  assert car.sent == [] and car.report()['done']
+
+
+def test_changing_the_send_mode_stops_until_the_next_drive(monkeypatch, tmp_path):
+  car = Drive(monkeypatch, tmp_path, piggyback=True)
+  car.press('left')
+  car.tick(10)
+  car.sig.worker.close = lambda wait: None
+  car.params.value = 0
+  car.tick(4)
+  assert car.sent == [] and car.sig.kick_disabled
+  car.params.value = 1
+  car.tick(4)
+  assert car.press('left')['stamp'] and car.sent == []

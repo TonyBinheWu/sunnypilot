@@ -272,6 +272,14 @@ void can_rx(uint8_t can_number) {
     safety_rx_invalid += safety_rx_hook(&to_push) ? 0U : 1U;
     ignition_can_hook(&to_push);
 
+    #ifndef PANDA_JUNGLE
+    // Turn signal right behind the stock frame of the parking ECU
+    CANPacket_t spas;
+    if (hyundai_spas_piggyback_release(&to_push, &spas)) {
+      can_send(&spas, bus_number, true);
+    }
+    #endif
+
     led_set(LED_BLUE, true);
     rx_buffer_overflow += can_push(&can_rx_q, &to_push) ? 0U : 1U;
 

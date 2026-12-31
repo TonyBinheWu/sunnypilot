@@ -2177,16 +2177,16 @@
       "group": "시작",
       "name": "CanfdBlinkerKickMode",
       "title": "Panda/SPAS 송신 방식",
-      "descr": "‘표준’을 사용하세요. ‘출력 중지’를 선택하면 모든 방향지시등 출력이 꺼집니다.",
+      "descr": "표준: 점등하는 동안 주차 ECU를 잠시 멈추고 끝나면 복구합니다. 피기백(Kia EV6 전용): 주차 ECU를 멈추지 않고 그 신호 바로 뒤에 점등 신호를 보냅니다. 다음 주행 시작 시 적용됩니다. 먼저 P단에서 시험하세요.",
       "egroup": "START",
       "etitle": "Panda/SPAS send mode",
-      "edescr": "Use Standard. Output stopped switches every turn signal of the device off.",
+      "edescr": "Standard asks the parking ECU to pause while signalling and restores it afterwards. Piggyback, Kia EV6 only, leaves it running and sends the signal right behind its messages. Takes effect at the next drive start. Test in P first.",
       "cgroup": "启动设置",
       "ctitle": "Panda/SPAS 发送方式",
-      "cdescr": "请使用“标准”。选择“停止输出”后，车机不会打任何转向灯。",
+      "cdescr": "标准：打灯时先让驻车 ECU 暂停，结束后恢复。搭载发送（仅 Kia EV6）：不打断驻车 ECU，紧跟在它的信号后面发送。下次行车启动生效，请先在 P 挡测试。",
       "tgroup": "啟動設定",
       "ttitle": "Panda/SPAS 發送方式",
-      "tdescr": "請用「標準」。選「停止輸出」後，車機不會打任何方向燈。",
+      "tdescr": "標準：打燈時先請停車電腦暫停，結束後恢復。搭載發送（僅 Kia EV6）：不打斷停車電腦，緊跟在它的訊號後面送。下次行車啟動生效，請先在 P 檔測試。",
       "min": 0,
       "max": 1,
       "default": 0,
@@ -2196,19 +2196,19 @@
       "options": {
         "ko": [
           "표준",
-          "출력 중지"
+          "피기백 (EV6)"
         ],
         "en": [
           "Standard",
-          "Output stopped"
+          "Piggyback (EV6)"
         ],
         "zh": [
           "标准",
-          "停止输出"
+          "搭载发送（EV6）"
         ],
         "zh-tw": [
           "標準",
-          "停止輸出"
+          "搭載發送（EV6）"
         ]
       }
     },

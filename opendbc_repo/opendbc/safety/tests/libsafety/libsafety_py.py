@@ -30,6 +30,7 @@ bool safety_tx_hook(CANPacket_t *to_push);
 int safety_fwd_hook(int bus_num, int addr);
 int safety_fwd_hook_packet_test(CANPacket_t *packet);
 int set_safety_hooks(uint16_t mode, uint16_t param);
+bool hyundai_spas_piggyback_release(CANPacket_t *stock, CANPacket_t *out);
 """)
 
 ffi.cdef("""
@@ -58,6 +59,7 @@ class Panda(PandaSafety, Protocol):
   def safety_fwd_hook(self, bus_num: int, addr: int) -> int: ...
   def safety_fwd_hook_packet_test(self, packet: CANPacket) -> int: ...
   def set_safety_hooks(self, mode: int, param: int) -> int: ...
+  def hyundai_spas_piggyback_release(self, stock: CANPacket, out: CANPacket) -> bool: ...
 
 
 libsafety: Panda = ffi.dlopen(libsafety_fn)

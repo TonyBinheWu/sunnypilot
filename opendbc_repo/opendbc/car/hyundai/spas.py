@@ -210,6 +210,50 @@ class Session:
     return []
 
 
+class PiggybackSession(Session):
+  """The parking ECU keeps sending and is asked for nothing. The Panda sends the lamp right behind each stock frame.
+
+  Same interface as Session. A stop needs no recovery, it only stops sending.
+  """
+  def observe(self, address, bus, data, now):
+    if bus != self.bus or address not in SPAS:
+      return
+    state, self.state = self.state, 'idle'  # stock frames beside ours are what this is about
+    super().observe(address, bus, data, now)
+    self.state = state
+    if state == 'active':
+      if self.stock[address].consecutive == 0:
+        self.reason = 'stock_contract'
+      elif self.stock_direction or self.stock[address].parking:
+        self.reason = 'stock_conflict'
+
+  def update(self, now, *, healthy, request=None, direction=None, duration=300., driver_override=False):
+    continuous = self.last_update is not None and 0 <= now-self.last_update < .2
+    self.last_update = now
+    changed_request = request != self.previous
+    self.previous = request
+    allowed = (healthy and continuous and not driver_override and direction in ('left', 'right') and
+               isinstance(request, str) and 0 < len(request) <= 100)
+    if self.state == 'restore_stock':
+      self.restore_ack = self.stock_resumed = True
+      self.request = self.direction = None
+      self.enter('idle', now)
+    elif self.state == 'idle':
+      if changed_request and allowed and self.stock_available(now) and self.stock_direction == 0:
+        self.request, self.direction, self.started = request, direction, now
+        self.duration = max(.1, min(300., duration))
+        self.reason = ''
+        self.restore_ack = self.stock_resumed = False
+        self.enter('active', now)
+    elif not allowed or request != self.request or direction != self.direction or now-self.started >= self.duration or self.reason \
+        or not self.stock_available(now):
+      self.reason = 'driver_override' if driver_override else self.reason or \
+        ('request_ended' if healthy and self.stock_available(now) else 'stock_conflict')
+      self.enter('restore_stock', now)
+    # The Panda takes the counter of the stock frame. It holds a wish for 50 ms, so every step asks again.
+    return [frame(a, 0, self.direction, self.bus) for a in SPAS] if self.state == 'active' else []
+
+
 class PatchSequence:
   """Contributor f8448120/04dd4119 wire sequence; caller owns parked guards.
 
