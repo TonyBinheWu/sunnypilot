@@ -64,6 +64,10 @@ CANFD_JERK_LOWER_LIMIT_V = [1.2, 1.2, 1.2, 1.7, 3.0, 3.3, 3.7]
 # every new plan starts at a harder deceleration: behind an emergency stop aReqValue then crept to -4 m/s^2 at 1 m/s^3, about
 # 0.7 s after the factory SCC in the same second. The factory raises its limit with the request, as in the table above.
 CANFD_FIRM_BRAKING = -1.5
+# Before that a request which grows quickly still ran ahead of the 1 m/s^3: 0.57 m/s^2 behind a car that stopped hard, which then
+# took more braking later. A request that runs this far ahead raises the limit. Gentle braking stays closer than that.
+CANFD_LATE_REQUEST, CANFD_LATE_JERK = [0.25, 0.45], [1.0, 3.0]
+CANFD_JERK_LATE_FROM = -0.5  # m/s^2
 
 vibrate_intervals = [
   (0.0, 0.5),
@@ -1189,6 +1193,8 @@ class HyundaiJerk:
         if (value_last is not None and actuators.longControlState == LongCtrlState.pid and accel <= CANFD_FIRM_BRAKING
             and accel < value_last + 0.05):  # not while the request is released
           self.jerk_l = max(self.jerk_l, float(np.interp(-accel, CANFD_JERK_LOWER_ACCEL_BP, CANFD_JERK_LOWER_LIMIT_V)))
+        if value_last is not None and tracking_error_active and accel <= CANFD_JERK_LATE_FROM:
+          self.jerk_l = max(self.jerk_l, float(np.interp(value_last - accel, CANFD_LATE_REQUEST, CANFD_LATE_JERK)))
         self.cb_upper = self.cb_lower = 0.0
       else:
         self.jerk_u = min(max(self.jerk_u_min, self.jerk * 2.0), jerk_max_u)

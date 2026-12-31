@@ -402,3 +402,15 @@ def test_canfd_comfort_braking_and_release_are_unchanged():
   cs = SimpleNamespace(out=SimpleNamespace(aEgo=-3., brakePressed=False, gasPressed=False))
   controller.make_jerk(cp, cs, -2., SimpleNamespace(longControlState=LongCtrlState.pid, jerk=.5), None, value_last=-3.)
   assert controller.jerk_l == pytest.approx(1.)
+
+
+# aReqRaw every 0.1 s behind a car that stops hard from 37 km/h, EV6 route 219 segment 60
+STOPPING_CAR = [-.29, -.33, -.37, -.68, -.79, -1.03, -1.31, -1.74, -1.89, -2.12, -2.48, -2.59, -2.87, -2.87, -3.02, -3.14]
+
+
+def test_canfd_quickly_growing_request_is_not_late():
+  requests = [a + (b - a) * i / 10 for a, b in zip(STOPPING_CAR, STOPPING_CAR[1:], strict=False) for i in range(10)]
+  now = ramp(requests)
+  assert requests[70] == pytest.approx(-1.74) and now[70] < -1.2  # it was -.79
+  assert max(a - b for a, b in zip(now, now[1:], strict=False)) <= 3.7 * .02 + 1e-6
+  assert all(value >= accel - 1e-6 for value, accel in zip(now, requests, strict=True))
