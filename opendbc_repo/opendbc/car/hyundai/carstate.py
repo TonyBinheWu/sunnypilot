@@ -52,6 +52,7 @@ VEHICLE_NAVI_ROUTE_TIMEOUT_NS = 2_000_000_000
 BSM_LOST_NS = 1_000_000_000
 EARLY_BSM_PLATFORMS = frozenset((CAR.KIA_EV6, CAR.KIA_EV6_PE, CAR.KIA_EV9, CAR.KIA_SORENTO_4TH_GEN,
                                  CAR.KIA_SORENTO_2024, CAR.KIA_SORENTO_HEV_4TH_GEN))
+BUTTONS_TIMEOUT_NS = 1_000_000_000
 CANFD_HDA_INFO_MSG = "CANFD_HDA_INFO_364"
 CANFD_NAVI_PROFILE_MSG = "CANFD_NAVI_PROFILE_093"
 CANFD_NAVI_STATUS_MSG = "CANFD_NAVI_STATUS_380"
@@ -1725,6 +1726,10 @@ class CarState(CarStateBase):
 
     CAN = CanBus(CP)
     pt_parser = register_vehicle_gps(CANParser(DBC[CP.carFingerprint][Bus.pt], msgs, CAN.ECAN))
+    if not (CP.flags & HyundaiFlags.CANFD_ALT_BUTTONS):
+      # The button module of an EV6 was silent for 0.4 s at 86 km/h while everything else on the bus went on. That is no reason
+      # to let go of the steering wheel, so only this message gets the 1 s Panda allows it as well.
+      pt_parser.message_states[0x1CF].timeout_threshold = BUTTONS_TIMEOUT_NS
     if CP.flags & HyundaiFlags.CAMERA_SCC and CP.enableBsm:
       # Either the car (EV6) or the ADAS ECU (EV9) sends 0x1BA. Both sides show it until Panda opens the relay, so the fingerprint
       # can't tell. Neither side alone may invalidate the CAN, _read_canfd_bsm watches for its loss.

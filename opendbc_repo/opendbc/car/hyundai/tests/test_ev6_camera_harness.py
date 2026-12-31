@@ -74,7 +74,7 @@ def test_loss_of_required_buttons_still_invalidates_without_live_bus_switch(monk
   parser = CarState.get_can_parsers_canfd(SimpleNamespace(), cp)[Bus.pt]
   packer = CANPacker('hyundai_canfd_generated')
   start = time.monotonic_ns()
-  for tick in range(50):
+  for tick in range(80):  # the buttons may be silent for 1 s
     # Keep the correct bus alive. A required message moving to another bus
     # after startup must still trip the original CAN watchdog.
     bus = 1 if tick < 15 else 0
