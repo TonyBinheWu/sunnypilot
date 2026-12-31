@@ -34,7 +34,7 @@ class TrainingConsentDialog(Widget):
       from openpilot.system.ui.widgets.label import UnifiedLabel
       self._scroll = GuiScrollPanel2(horizontal=False)
       self._scroll.set_enabled(lambda: self.enabled)
-      self._notice = UnifiedLabel(NOTICE[self.locale], 20)
+      self._notice = UnifiedLabel(NOTICE[self.locale], 20, line_height=1.25)
     action = SettingsAction if self.compact else Button
     self.enable = action(self.labels[1], click_callback=lambda: self.select(True), button_style=ButtonStyle.PRIMARY)
     self.disable = action(self.labels[2], click_callback=lambda: self.select(False), button_style=ButtonStyle.NORMAL)
@@ -55,9 +55,8 @@ class TrainingConsentDialog(Widget):
     rl.draw_rectangle_rec(rect, rl.Color(15, 20, 36, 255))
     font = gui_app.font(FontWeight.NORMAL)
     body = NOTICE[self.locale]
-    gui_app.fallback_font(body + "".join(self.labels))
     state = local_state()
-    title = self.labels[0] + " · " + self.labels[5 if state.get("enabled") and not state.get("pending") else 4]
+    title = self.labels[0] + " - " + self.labels[5 if state.get("enabled") and not state.get("pending") else 4]
     rl.draw_text_ex(font, title, rl.Vector2(rect.x + margin, rect.y + margin), 21 * scale, 0, rl.WHITE)
     lines = wrap_text(font, body, 16 * scale, int(rect.width - 2 * margin))
     rl.draw_text_ex(font, "\n".join(lines), rl.Vector2(rect.x + margin, rect.y + 46 * scale), 16 * scale, 0, rl.LIGHTGRAY)
@@ -81,7 +80,7 @@ class TrainingConsentDialog(Widget):
     self.close.set_text(tr("Back"))
     self.close.render(rl.Rectangle(rect.x+6, rect.y+4, 94, 50))
     status = self.labels[5 if state.get("enabled") and not state.get("pending") else 4]
-    caption(rl.Rectangle(rect.x+110, rect.y, rect.width-120, 58), self.labels[0]+" · "+status, 21, INK)
+    caption(rl.Rectangle(rect.x+110, rect.y, rect.width-120, 58), self.labels[0]+" - "+status, 21, INK)
     view = rl.Rectangle(rect.x+12, rect.y+62, rect.width-24, rect.height-128)
     height = self._notice.get_content_height(int(view.width))
     offset = self._scroll.update(view, height)
