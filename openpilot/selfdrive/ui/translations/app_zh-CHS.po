@@ -2394,3 +2394,11 @@ msgstr "定速未开启"
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Brake yourself for the vehicle ahead"
 msgstr "前方有车，请自行刹车"
+
+#: openpilot/selfdrive/selfdrived/events.py
+msgid "Driving Model Not Running"
+msgstr "驾驶模型没有启动"
+
+#: openpilot/selfdrive/selfdrived/events.py
+msgid "Update or restart while parked"
+msgstr "请停车后更新或重新启动"

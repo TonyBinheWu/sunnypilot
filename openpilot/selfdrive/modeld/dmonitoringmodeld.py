@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 import os
-from openpilot.selfdrive.modeld.helpers import MODELS_DIR, get_tg_input_devices
+from openpilot.selfdrive.modeld.helpers import MODELS_DIR
+from openpilot.selfdrive.modeld.tg_devices import get_tg_input_devices
 from tinygrad.tensor import Tensor
 import time
 import pickle

@@ -37,9 +37,10 @@ from openpilot.selfdrive.navigation.map_client import MapInput
 from openpilot.selfdrive.navigation.helpers import route_instruction
 from openpilot.selfdrive.modeld.lane_change_advisory import LaneChangeAdvisory
 from openpilot.selfdrive.modeld.signal_shadow import ShadowClient
-from openpilot.selfdrive.modeld.helpers import (action_model_identity, get_tg_input_devices, load_oob, modeld_pkl_path,
+from openpilot.selfdrive.modeld.helpers import (action_model_identity, load_oob, modeld_pkl_path,
                                                 refresh_usbgpu_device_cache, select_vision_streams, vision_camera_inputs, usbgpu_compiled_path,
                                                 usbgpu_pcie_not_ready, usbgpu_present, wait_for_usbgpu_present)
+from openpilot.selfdrive.modeld.tg_devices import get_tg_input_devices
 
 PROCESS_NAME = "openpilot.selfdrive.modeld.modeld"
 SEND_RAW_PRED = os.getenv('SEND_RAW_PRED')

@@ -337,6 +337,17 @@ function invalidate_modeld_build_if_needed {
   local driving_pkl_path="$DIR/openpilot/selfdrive/modeld/models/driving_tinygrad.pkl"
   local old_stamp
   local old_big_stamp
+  local damaged
+
+  # A power cut can leave an empty file that SCons takes for finished. Without it the target is built again.
+  for damaged in "$tg_devices_path" "$driving_pkl_path" "${tg_devices_path%/*}"/*_tinygrad.pkl.chunkmanifest \
+                 "${tg_devices_path%/*}"/*_tinygrad.pkl.chunk01of* "${tg_devices_path%/*}"/dm*.pkl; do
+    if [ -f "$damaged" ] && [ ! -s "$damaged" ]; then
+      echo "Empty model file, building it again: ${damaged##*/}"
+      rm -f "$damaged"
+      FORCE_REBUILD=1
+    fi
+  done
 
   MODEL_BUILD_STAMP_VALUE="$(git rev-parse HEAD:openpilot/selfdrive/modeld HEAD:tinygrad_repo HEAD:openpilot/common/file_chunker.py 2>/dev/null | tr '\n' ':')"
   if [ -z "$MODEL_BUILD_STAMP_VALUE" ]; then

@@ -176,3 +176,10 @@ Touch coordinates, hit decisions and reboot state are retained in a rotating
 `/data/startup_recovery_touch.jsonl` log (256 KiB threshold and one previous file;
 a final record can exceed the threshold). Logging failure never blocks recovery.
 See [the PR review](pr_review_20261013.md) for checks and device-validation limits.
+
+## Empty model files after a power cut
+
+A power cut during the build can leave a generated model file empty. SCons takes it for finished, so every later start stopped the driving
+model again and the screen stayed at "Calibrating: 0%", however fast the car went. The launcher now removes empty model files so that they
+are built again, `tg_input_devices.json` is written in one step, and both models go on with its defaults when it is damaged. After 90
+seconds without the driving model the screen says "Driving Model Not Running" instead of asking for more speed.

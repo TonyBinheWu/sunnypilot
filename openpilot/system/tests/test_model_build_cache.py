@@ -57,6 +57,29 @@ def test_launcher_accepts_precompiled_model_without_legacy_chunks(tmp_path, arti
   assert result.stdout.strip().splitlines()[-1] == expected_rebuild
 
 
+@pytest.mark.parametrize('empty', ['tg_input_devices.json', 'driving_tinygrad.pkl.chunkmanifest',
+                                   'driving_tinygrad.pkl.chunk01of01', 'dm_warp_1344x760_tinygrad.pkl', None])
+def test_launcher_builds_a_file_again_that_a_power_cut_left_empty(tmp_path, empty):
+  bash = 'C:/Program Files/Git/bin/bash.exe' if os.name == 'nt' else shutil.which('bash')
+  if not bash or not Path(bash).is_file():
+    pytest.skip('bash unavailable')
+  models = tmp_path / 'openpilot/selfdrive/modeld/models'
+  models.mkdir(parents=True)
+  names = ('tg_input_devices.json', 'driving_tinygrad.pkl.chunkmanifest', 'driving_tinygrad.pkl.chunk01of01', 'dm_warp_1344x760_tinygrad.pkl')
+  for name in names:
+    (models / name).write_text('' if name == empty else '1')
+  (models / 'driving_tinygrad.pkl.chunk02of02').write_text('')  # later chunks may be empty
+  (models / '.build_stamp').write_text('stamp:')
+  source = (Path(BASEDIR) / 'launch_chffrplus.sh').read_text(encoding='utf8')
+  function = source[source.index('function invalidate_modeld_build_if_needed {'):]
+  function = function[:function.index('\n}')+2]
+  script = (f'DIR={shlex.quote(tmp_path.as_posix())}\nBIG_MODEL_SHA=\nFORCE_REBUILD=0\ngit() {{ echo stamp; }}\n'
+            + function + '\ninvalidate_modeld_build_if_needed\necho "$FORCE_REBUILD"\n')
+  result = subprocess.run([bash, '-c', script], capture_output=True, text=True, check=True)
+  assert result.stdout.strip().splitlines()[-1] == ('1' if empty else '0')
+  assert {p.name for p in models.iterdir()} == {*names, 'driving_tinygrad.pkl.chunk02of02', '.build_stamp'} - {empty}
+
+
 @pytest.mark.parametrize('exists, query_result, reusable', [(True, 0, True), (True, 1, False), (True, 2, False), (False, 0, False)])
 def test_optional_model_reuse_checks_dependencies(tmp_path: Path, monkeypatch, exists, query_result, reusable):
   # Isolate the production startup function from Linux hardware imports. The

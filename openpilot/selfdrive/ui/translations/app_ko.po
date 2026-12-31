@@ -2462,3 +2462,11 @@ msgstr "속도 제어 꺼짐"
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Brake yourself for the vehicle ahead"
 msgstr "앞차가 있습니다. 직접 브레이크를 밟으세요"
+
+#: openpilot/selfdrive/selfdrived/events.py
+msgid "Driving Model Not Running"
+msgstr "주행 모델이 실행되지 않음"
+
+#: openpilot/selfdrive/selfdrived/events.py
+msgid "Update or restart while parked"
+msgstr "주차 후 업데이트하거나 재시작하세요"

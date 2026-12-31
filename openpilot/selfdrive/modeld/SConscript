@@ -68,9 +68,14 @@ if USBGPU:
   usbgpu_lock = File("models/.usb_gpu.lock").abspath
 
 def write_tg_devices(target, source, env):
-  with open(str(target[0]), "w") as f:
+  # In one step: a power cut must not leave an empty file, SCons would take it for finished
+  temporary = f"{target[0]}.tmp"
+  with open(temporary, "w") as f:
     json.dump(tg_devices, f)
     f.write("\n")
+    f.flush()
+    os.fsync(f.fileno())
+  os.replace(temporary, str(target[0]))
 
 tg_devices_node = lenv.Command(
   str(TG_INPUT_DEVICES_PATH),
