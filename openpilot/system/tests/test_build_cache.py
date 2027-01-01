@@ -29,7 +29,7 @@ class CacheExclusionTests(unittest.TestCase):
     names = {'prunable_cache_files', 'prune_cache', 'is_cache_lock_failure', 'build'}
     body = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in names]
     self.ns = {'Path': Path, 'Spinner': object, 'acquire_cache_lock': acquire_cache_lock,
-               'MAX_CACHE_SIZE': 0, 'os': os, 'BASEDIR': str(ROOT), 'AGNOS': False, 'CACHE_DIR': self.cache}
+               'MAX_CACHE_SIZE': 0, 'repair_solvers': lambda *_: None, 'os': os, 'BASEDIR': str(ROOT), 'AGNOS': False, 'CACHE_DIR': self.cache}
     exec(compile(ast.Module(body=body, type_ignores=[]), '<cache>', 'exec'), self.ns)
 
   def holder(self, code=None):

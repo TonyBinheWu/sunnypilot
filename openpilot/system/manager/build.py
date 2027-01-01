@@ -228,6 +228,46 @@ def build_usbgpu_model(spinner: Spinner) -> bool:
   write_big_model_status(model_cache_dir(), "error", detail="compile failed; using internal model", **status_values)
   return False
 
+SOLVER = 'acados_ocp_solver_pyx'
+
+
+def damaged_solvers(root: Path) -> list[Path]:
+  """Planner solvers that were linked without their module, left behind when the power went out while they were built.
+
+  The generated C file is empty then. It is newer than its sources, so SCons takes it, and everything made of it, for finished: the planner
+  crashes at every start and cruise goes off as soon as it is switched on (a RAV4, 2027-01-01).
+  """
+  found = []
+  for path in sorted((root / 'openpilot/selfdrive/controls/lib').glob(f'*/*_generated_code/{SOLVER}.so')):
+    try:
+      if f'PyInit_{SOLVER}'.encode() not in path.read_bytes():
+        found.append(path)
+    except OSError:
+      found.append(path)
+  return found
+
+
+def repair_solvers(spinner: Spinner, env: dict[str, str], extra_args: list[str]) -> None:
+  """Builds damaged solvers again from their sources. Not from the SCons cache, it may hold the same empty files."""
+  root = Path(BASEDIR)
+  damaged = damaged_solvers(root)
+  if not damaged:
+    return
+  names = [str(path.relative_to(root)) for path in damaged]
+  print(f'Damaged planner solvers, building them again: {names}', flush=True)
+  spinner.update('Repairing the cruise planner')
+  for path in damaged:
+    for suffix in ('.c', '.o', '.os', '.so'):
+      path.with_suffix(suffix).unlink(missing_ok=True)
+  env = {key: value for key, value in env.items() if key not in ('CARROT_BUILD_TARGETS', 'CARROT_BUILD_REPAIR', 'SCONS_PROGRESS')}
+  result = subprocess.run(['scons', '-j2', '--cache-disable', *extra_args, *names], cwd=BASEDIR, env=env, check=False, text=True,
+                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+  left = [str(path.relative_to(root)) for path in damaged if not path.is_file()] + [str(path.relative_to(root)) for path in damaged_solvers(root)]
+  if result.returncode != 0 or left:
+    add_file_handler(cloudlog)
+    cloudlog.error(f'planner solvers could not be repaired: {left}\n{result.stdout[-4000:]}')
+
+
 def build(spinner: Spinner, dirty: bool = False, minimal: bool = False, targets: Path | None = None) -> None:
   env = os.environ.copy()
   env['SCONS_PROGRESS'] = "1"
@@ -246,6 +286,8 @@ def build(spinner: Spinner, dirty: bool = False, minimal: bool = False, targets:
   if AGNOS:
     HARDWARE.set_power_save(False)
     os.sched_setaffinity(0, range(8))  # ensure we can use the isolcpus cores
+
+  repair_solvers(spinner, env, extra_args)
 
   # building with all cores can result in using too
   # much memory, so retry with less parallelism
@@ -342,7 +384,7 @@ def prune_cache(cache_dir: Path) -> None:
 if __name__ == "__main__":
   with Spinner() as spinner:
     spinner.update_progress(0, 100)
-    if AGNOS and os.environ.get('CARROT_NATIVE_PREBUILT') == '1':
+    if AGNOS and os.environ.get('CARROT_NATIVE_PREBUILT') == '1' and not damaged_solvers(Path(BASEDIR)):
       print('Verified native programs and QCOM models; skipping SCons', flush=True)
     elif AGNOS and HARDWARE.get_device_type() in ('tizi', 'mici'):
       from openpilot.system.manager import boot_prebuilt
