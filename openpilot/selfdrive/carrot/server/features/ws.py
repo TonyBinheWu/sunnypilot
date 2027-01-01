@@ -168,6 +168,17 @@ def _scene_light(state, sm, now):
   return {'night': light.night, 'tunnel': light.inside, 'ambient': light.ambient, 'outside': light.outside, 'span': shared_span(light.tunnel)}
 
 
+def _road_paint(state, sm, now, car):
+  """The painted lines that the C4's camera saw, for the cockpit's driving view."""
+  from openpilot.common.forced_offroad import fresh
+  from openpilot.selfdrive.ui.onroad.scene_occupancy import camera_clock
+  from openpilot.selfdrive.ui.onroad.scene_road_paint import read_paint
+  from openpilot.selfdrive.ui.paint_hold import PaintHold
+  hold = state.setdefault('paint_hold', PaintHold())
+  forward = car is not None and car.gearShifter != 'reverse'
+  return hold.update(now, read_paint(), camera_clock(), sm['modelV2'] if forward and fresh(sm, 'modelV2', .5, now) else None, car.vEgo if car else 0.)
+
+
 def _scene_status(state):
   from openpilot.cereal import messaging
   from openpilot.common.forced_offroad import fresh
@@ -232,6 +243,7 @@ def _scene_status(state):
   facts = state.setdefault('map_facts', MapFacts())
   facts.update(now, car.vEgo if car else 0., distance, edges(sm['modelV2']) if path is not None else (None, None))
   display['mapFacts'] = facts.shared()
+  display['roadPaint'] = _road_paint(state, sm, now, car)
   display['signalDistance'] = None if distance is None else round(distance, 1)
   display['signalTtlMs'] = display['signalHintTtlMs'] = 700
   if 'radar_classes' not in state:

@@ -753,7 +753,7 @@ function frame(at){
     const points=rear(tracks,at),skin=ownSkin(),around=readSurroundings(intent?.surroundings);
     const w=Math.round(box.width*ratio),h=Math.round(box.height*ratio);
     const view={bottomFraction:layout.mode==='tall'?.24:.17,roadOverview:true,...sceneTurn(car,at,tunnel),distance:10.5,...(points.length?{rearPoints:points}:{})};
-    preview.tunnel=tunnel;preview.facts=swing?null:intentFeed.facts();preview.stripes=stripes;preview.laneCodes=steadyCodes(laneCodes(car,model,at),around?.marks);preview.around=swing?null:around;preview.route=swing?null:routeOnRoad();preview.routeMoved=Math.max(0,car?.vEgo||0)*Math.max(0,at-roadRouteAt)/1000;preview.compactLanes=deviceType!=='tizi';preview.slot=slot;preview.zones=zones;
+    preview.tunnel=tunnel;preview.facts=swing?null:intentFeed.facts();preview.stripes=stripes;preview.laneCodes=steadyCodes(laneCodes(car,model,at),around?.marks);preview.around=swing?null:around;preview.roadPaint=swing?null:intentFeed.paint();preview.route=swing?null:routeOnRoad();preview.routeMoved=Math.max(0,car?.vEgo||0)*Math.max(0,at-roadRouteAt)/1000;preview.compactLanes=deviceType!=='tizi';preview.slot=slot;preview.zones=zones;
     const asked=parkingGuide.spaceOffered();if(asked!==null)preview.spaces=preview.spaces.map(s=>s.id===asked?{...s,state:'nearest'}:s.state==='nearest'?{...s,state:'free'}:s);
     // Backing up: more room behind our car, seen from higher up, with the ground the cameras saw before
     const backing=reverseView.update(car?.canValid&&!car.canTimeout&&at-state.stamp('carState')<500?car:null,Math.min(.2,Math.max(0,(at-backedAt)/1000)),{reduced:calm?.matches===true});backedAt=at;
@@ -762,7 +762,7 @@ function frame(at){
       const {seen,steering}=intentFeed.reversing();
       view.pitch+=8*backing;view.distance-=3.5*backing;view.rearPoints=[...points,{x:-5*backing,y:0,rearRadar:true}];preview.spaces=plainSpaces(preview.spaces);
       preview.reverse={level:backing,seen,zones:sensed,way:car?.gearShifter==='reverse'?reverseWay(car.steeringAngleDeg,steering,skin.scale?.[0]||1):[]};
-      if(backing>.5)Object.assign(preview,{model:null,displayPath:null,facts:null,slot:null,route:null}); // the way ahead does not matter now
+      if(backing>.5)Object.assign(preview,{model:null,displayPath:null,facts:null,slot:null,route:null,roadPaint:null}); // the way ahead does not matter now
     }
     preview.near=nearFade.update(backing>0||swing?null:intentFeed.near(),Math.min(.2,Math.max(0,(at-nearAt)/1000)));nearAt=at;
     $('reverseNote').hidden=!(backing>.5);$('scenePane').dataset.backing=String(backing>.5);

@@ -387,11 +387,11 @@ export function createDrivingScene3D(doc,target,{onChange=()=>{},scenery=null,lo
       const way=data.displayPath??data.model?.position,stripes=data.stripes&&!rainbow&&!view?.parking&&!Number.isFinite(way?.laneChangeFrame)?data.stripes:null;
       const open=view?.above>0||!!view?.yaw; // the road beside and behind the car is in the picture
       const solid=1-STRIPED*Math.round((stripes?.level||0)*8)/8;
-      const model=data.model, paintKey=JSON.stringify([data.paint??null,data.laneCodes??null,data.compactLanes??null]);
+      const model=data.model, paintKey=JSON.stringify([data.paint??null,data.laneCodes??null,data.compactLanes??null,data.roadPaint?.map(r=>r.map(v=>Math.round(v*10)))??null]);
       if(!roadCache||roadCache.model!==model||roadCache.path!==data.displayPath||roadCache.paintKey!==paintKey||roadCache.night!==night||roadCache.rainbow!==rainbow||roadCache.steering!==data.steering||roadCache.map!==mapShown||roadCache.solid!==solid||roadCache.open!==open||roadCache.parking!==Boolean(view?.parking)){
         roadCache={model,path:data.displayPath,paintKey,night,rainbow,steering:data.steering,map:mapShown,solid,open,parking:Boolean(view?.parking)};
         for(const m of ribbons)m.visible=false;
-        device?.update(model,data.displayPath??model?.position,{night,steering:data.steering===true,beam:!rainbow,solid,codes:data.laneCodes||[],compact:data.compactLanes!==false,lanes:!view?.parking});
+        device?.update(model,data.displayPath??model?.position,{night,steering:data.steering===true,beam:!rainbow,solid,codes:data.laneCodes||[],paint:data.roadPaint,compact:data.compactLanes!==false,lanes:!view?.parking});
         if(model){
         if(!device)(model.roadEdges||[]).slice(0,2).forEach((p,i)=>{
           if(!mapShown)ribbon(16+i,p,i===0?-22:.08,i===0?-.08:22,palette.verge,true);

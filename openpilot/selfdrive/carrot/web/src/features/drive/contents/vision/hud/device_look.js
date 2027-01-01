@@ -53,7 +53,7 @@ export function deviceStrips(model,path,{night=false,steering=false,beam=true,so
 
 // ---- the lines on the road, as reality_scene.py draws them
 export const LANE={width:.12,edge:.09,double:.30,dash:5.2,gap:4.2,weak:25,far:110}; // m: widths, distance of a double line, dashes, how far a line that is being crossed is shown
-const NEUTRAL=['#868d94','#f5f2d8'],WHITE=['#868d94','#f4f5f2'],YELLOW='#ffcd42',BLUE='#5ab6ff';
+const NEUTRAL=['#868d94','#f5f2d8'],WHITE=['#868d94','#f4f5f2'],YELLOW='#ffcd42',BLUE='#5ab6ff',RED='#e65052',PAINT=.16;
 const ANCHORS=[6,14,25];
 const precise=(model,i)=>{const s=model?.laneLineStds?.[i];return s>0&&s<=.4;};
 const changing=model=>['laneChangeStarting','laneChangeFinishing'].includes(model?.meta?.laneChangeState);
@@ -116,6 +116,20 @@ export function deviceLanes(model,{night=false,codes=[],compact=true,continued=n
   return out;
 }
 
+/** The painted lines that the camera really saw, along the lane lines and road edges of the current picture. typed: lines whose type is drawn already. */
+export function devicePaint(model,paint,{night=false,codes=[],compact=true}={}){
+  const i=night?NIGHT:DAY,colors=[WHITE[i],YELLOW,RED],out=[];
+  for(const [guide,color,from,to,aside] of paint||[]){
+    const edge=guide>=4,line=edge?model?.roadEdges?.[guide-4]:model?.laneLines?.[guide];
+    if(!line||!(edge?model.roadEdgeStds?.[guide-4]>=0&&model.roadEdgeStds[guide-4]<.5:model.laneLineProbs?.[guide]>.5))continue;
+    const code=codes[guide];if(!edge&&compact&&Number.isInteger(code)&&code>=10&&code<40&&[0,1,4,5].includes(code%10))continue;
+    const way=measured(line,LANE.far),a=Math.max(from,BACK),b=Math.min(to,way.at(-1)?.[0]??-Infinity);if(!(b-a>.2))continue;
+    const row=[[a,at(way,a)],...way.filter(([x])=>x>a&&x<b),[b,at(way,b)]].filter(p=>finite(p[1]));
+    if(row.length>1)out.push({color:colors[color],rows:row.map(([x,y])=>[x,y+aside-PAINT/2,.035,y+aside+PAINT/2,.035,1,1])});
+  }
+  return out;
+}
+
 function strips(T,order){
   const g=new T.BufferGeometry();
   g.setAttribute('position',new T.BufferAttribute(new Float32Array(MOST*18),3).setUsage(T.DynamicDrawUsage));
@@ -154,6 +168,6 @@ export function createDeviceLook(T){
     for(const k of [0,1]){const goal=model?.roadEdgeStds?.length===2?edgeTrust(model.roadEdgeStds[k]):0;trust[k]+=(goal-trust[k])*(goal>trust[k]?.25:.12);}
     const drawn=deviceStrips(model,path,{...options,trust});
     ground.fill(drawn.ground);light.fill(drawn.light);
-    lanes.fill(options.lanes===false?[]:deviceLanes(model,{...options,continued:markings(model)}));
+    lanes.fill(options.lanes===false?[]:[...deviceLanes(model,{...options,continued:markings(model)}),...devicePaint(model,options.paint,options)]);
   },dispose(){for(const s of [ground,lanes,light]){s.mesh.geometry.dispose();s.mesh.material.dispose();}for(const t of skies.values())t.dispose();skies.clear();group.clear();}};
 }

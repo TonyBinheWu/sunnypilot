@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import test from 'node:test';
-import {LANE,createLaneMarkings,deviceColors,deviceLanes,deviceStrips,edgeTrust,measured} from '../src/features/drive/contents/vision/hud/device_look.js';
+import {LANE,createLaneMarkings,deviceColors,deviceLanes,devicePaint,deviceStrips,edgeTrust,measured} from '../src/features/drive/contents/vision/hud/device_look.js';
 
 const line=(y,n=20)=>({x:Array.from({length:n},(_,i)=>i*5),y:Array(n).fill(y)});
 const model={roadEdges:[line(-5),line(5)],roadEdgeStds:[.2,.2]};
@@ -76,4 +76,14 @@ test('a stripe that we cross stays while the model is unsure of it',()=>{
   const continued=follow(weak);assert.deepEqual([...continued],[1]);
   const shown=front(deviceLanes(weak,{continued})).find(s=>Math.abs(mid(s)+1.7)<.01);assert.ok(shown.rows.at(-1)[0]<=25);assert.ok(Math.abs(shown.rows[0][5]-100/255)<1e-9);
   assert.equal(createLaneMarkings()(weak).size,0);
+});
+
+test('painted lines that the camera saw lie along the edge or lane they belong to, in their own colour',()=>{
+  const xs=Array.from({length:33},(_,i)=>i*3),line=y=>({x:xs,y:xs.map(x=>y+x*x/2000)});
+  const model={laneLines:[-5.1,-1.7,1.7,5.1].map(line),laneLineProbs:[.9,.9,.9,.9],roadEdges:[line(-7),line(4)],roadEdgeStds:[.2,.2]};
+  const [red,...rest]=devicePaint(model,[[5,2,-6,26,-.2]]);assert.equal(rest.length,0);assert.equal(red.color,'#e65052');
+  assert.ok(Math.abs(red.rows[0][0]+6)<1e-9&&Math.abs(red.rows.at(-1)[0]-26)<1e-9);
+  for(const [x,l,,r] of red.rows){assert.ok(Math.abs(r-l-.16)<1e-9);if(x>=0)assert.ok(Math.abs((l+r)/2-(4+x*x/2000-.2))<.02);}
+  assert.equal(devicePaint(model,[[2,0,4,12,0]]).length,1);assert.equal(devicePaint(model,[[2,0,4,12,0]],{codes:[null,10,11,null]}).length,0); // its type is drawn already
+  assert.equal(devicePaint({...model,roadEdgeStds:[.2,.8]},[[5,2,4,30,0]]).length,0);assert.equal(devicePaint(null,[[5,2,4,30,0]]).length,0);assert.equal(devicePaint(model,null).length,0);
 });
