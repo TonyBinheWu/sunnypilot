@@ -50,7 +50,7 @@ import {isMetric,speedIn,tyre,tyreUnit} from '../features/cab/units.js';
 import {startFacts} from '../features/cab/car_facts.js';
 import {createDrivers} from '../features/cab/drivers.js';
 import {createTrips} from '../features/cab/trips.js';
-import {arRoute} from '../features/cab/ar_route.js';
+import {arRoute,laneWords,routeSign,signShown} from '../features/cab/ar_route.js';
 import {WorldPose,surePose} from '../features/drive/contents/vision/hud/osm_world.js';
 import {TURN_ICONS} from '../features/cab/turn_icons.js';
 import {icon as drawIcon} from '../features/navigator/format.js';
@@ -112,13 +112,25 @@ async function readPose(at){
   if(poseBusy||at<poseNext)return;poseBusy=true;poseNext=at+400;
   try{routePose.accept(surePose((await json('/api/navigation/scene')).pose),now());}catch{routePose.accept(null,now());}finally{poseBusy=false;}
 }
-/** The route in metres from the car for the arrows on the road, close to a turn. */
+/** What the plate of the next turn says, and how far it is. */
+function nextSign(at){
+  const step=route.instruction;if(!step||!(step.distance>=0))return null;
+  const speed=state.get('carState')?.vEgo||0,left=Math.max(0,step.distance-Math.max(0,at-route.at)/1000*speed);
+  const sign=routeSign(step,left,roadHint(intentFeed.facts()?.hint),Object.values(TURN_WORDS));
+  return signShown(sign,left,speed)?{...sign,distance:left,far:tr(distanceText(left,metric()))}:null;
+}
+/** The next turn in metres from the car for the live picture and the 3D view: its plate, and close to it the way it goes. */
+let roadRoute=null,roadRouteAt=-Infinity;
 function routeOnRoad(){
-  const step=route.instruction,at=now(),speed=state.get('carState')?.vEgo||0;
-  if(prefs.get('arrows')!=='on'||!step||route.coordinates.length<2||!(step.distance>=0&&step.distance<=Math.max(150,speed*11)))return null;
+  const at=now();if(at-roadRouteAt<90)return roadRoute;
+  roadRouteAt=at;roadRoute=null;
+  const step=route.instruction,speed=state.get('carState')?.vEgo||0;
+  if(prefs.get('arrows')!=='on'||!step||route.coordinates.length<2)return null;
+  const sign=nextSign(at);
+  if(!(step.distance>=0&&step.distance<=Math.max(150,speed*11)))return roadRoute=sign&&{side:sign.side,sign};
   void readPose(at);const view=routePose.step(at);if(!view)return null;
   const side=turnKind(step),found=arRoute(route.coordinates.map(([lon,lat])=>routePose.local(lat,lon)),view,Math.max(0,step.distance-(at-route.at)/1000*speed),Math.abs(speed*(state.get('carState')?.steeringAngleDeg||0)*STEER_TO_CURVE)>.07);
-  return found&&{...found,side:side.endsWith('left')?'left':side.endsWith('right')?'right':''};
+  return roadRoute=found&&{...found,side:side.endsWith('left')?'left':side.endsWith('right')?'right':'',sign};
 }
 /** The arrow to the side: only close to the turn. */
 function nextTurn(){
@@ -321,6 +333,14 @@ function showLanes(sign){
   const key=[sign.own,sign.count,sign.held].join('|');if(key===laneKey)return;laneKey=key;
   box.replaceChildren(...Array.from({length:sign.count},(_,i)=>{const n=document.createElement('i');n.dataset.own=String(i+1===sign.own);n.dataset.held=String(i+1===sign.held);return n;}));
   box.setAttribute('aria-label',`${sign.own||'—'} / ${sign.count}`);
+}
+let turnLanesKey='';
+/** The lanes of our exit in the card of the turn. Only where the map knows them. */
+function showTurnLanes(sign){
+  const box=$('turnLanes'),words=laneWords(sign);box.hidden=!words;if(!words)return;
+  const key=[sign.lanes,sign.side,words.lang,tr(words)].join('|');if(key===turnLanesKey)return;turnLanesKey=key;
+  box.innerHTML=[...sign.lanes].map(out=>`<i data-take="${out==='1'}"><svg viewBox="0 0 24 24"><path d="${out==='1'?sign.side==='left'?'M16 22v-8L7 5M15 4L6 4l0 9':'M8 22v-8l9-9M9 4l9 0 0 9':'M12 22V3M6 9l6-6 6 6'}"/></svg></i>`).join('')+'<em></em>';
+  box.lastChild.textContent=tr(words);
 }
 let hintKey='';
 /** What the map tells about the road ahead, one thing at a time. */
@@ -612,6 +632,7 @@ function slow(at){
   if(step){
     const kind=turnKind(step);icon(kind);write($('turnDistance'),distanceText(step.distance,km));write($('turnText'),[TURN_WORDS[kind],step.text].filter((t,i,all)=>t&&all.indexOf(t)===i).join('　'));
   }else{icon('search');write($('turnDistance'),'');write($('turnText'),destination?status.state==='ok'?(ROUTE_STATES[routeState]||'正在規劃路線：')+destination.place_name:'等待車機連線':'要去哪裡？');}
+  const turnSign=nextSign(at);showTurnLanes(turnSign);
   const next=step?.then;$('then').hidden=!next;
   if(next){const k=turnKind(next);if($('then').dataset.kind!==k+words.lang){$('then').dataset.kind=k+words.lang;$('then').innerHTML=`<span></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[k]||ICONS.straight}"/></svg><span></span>`;$('then').firstChild.textContent=tr('接著');$('then').lastChild.textContent=tr(TURN_WORDS[k]);}}
   $('turn').dataset.idle=String(!step);body.dataset.guiding=String(!!step);
@@ -626,7 +647,8 @@ function slow(at){
   if(cards.editing&&car?.vEgo>.3)endEditing();
   followMusic(at);void readLights(at);
   showLanes(panel==='scene'&&!swing?laneSign(readSurroundings(intent?.surroundings)):null);
-  {const hint=panel==='scene'&&!swing?roadHint(facts?.hint):null;showHint(hint,km);
+  {const ahead=panel==='scene'&&!swing?roadHint(facts?.hint):null,hint=ahead?.kind==='exit'&&turnSign?.exit&&prefs.get('arrows')==='on'&&turnSign.name===ahead.name?null:ahead;showHint(hint,km); // our own exit has its plate
+
    const lights=intentFeed.signals(),far=panel==='scene'&&!swing&&!hint?lights.signalDistance:null,post=lights.signalHeads.find(r=>Number.isFinite(r[0])&&Math.abs(r[0]-far)<3);
    $('signalAhead').dataset.lamp=far!==null&&post?post[4]:'unknown';$('signalAhead').hidden=far===null;if(far!==null)$('signalAhead').lastElementChild.textContent=distanceText(Math.max(5,Math.round(far/(far>=20?10:5))*(far>=20?10:5)),km);}
   if(panel==='camera'?prefs.get('live').includes('gputemp'):prefs.get('cards').includes('gputemp'))void readGpu(at);
@@ -728,7 +750,7 @@ function frame(at){
     const points=rear(tracks,at),skin=ownSkin(),around=readSurroundings(intent?.surroundings);
     const w=Math.round(box.width*ratio),h=Math.round(box.height*ratio);
     const view={bottomFraction:layout.mode==='tall'?.24:.17,roadOverview:true,...sceneTurn(car,at,tunnel),distance:10.5,...(points.length?{rearPoints:points}:{})};
-    preview.tunnel=tunnel;preview.facts=swing?null:intentFeed.facts();preview.stripes=stripes;preview.laneCodes=steadyCodes(laneCodes(car,model,at),around?.marks);preview.around=swing?null:around;preview.compactLanes=deviceType!=='tizi';preview.slot=slot;preview.zones=zones;
+    preview.tunnel=tunnel;preview.facts=swing?null:intentFeed.facts();preview.stripes=stripes;preview.laneCodes=steadyCodes(laneCodes(car,model,at),around?.marks);preview.around=swing?null:around;preview.route=swing?null:routeOnRoad();preview.routeMoved=Math.max(0,car?.vEgo||0)*Math.max(0,at-roadRouteAt)/1000;preview.compactLanes=deviceType!=='tizi';preview.slot=slot;preview.zones=zones;
     const asked=parkingGuide.spaceOffered();if(asked!==null)preview.spaces=preview.spaces.map(s=>s.id===asked?{...s,state:'nearest'}:s.state==='nearest'?{...s,state:'free'}:s);
     // Backing up: more room behind our car, seen from higher up, with the ground the cameras saw before
     const backing=reverseView.update(car?.canValid&&!car.canTimeout&&at-state.stamp('carState')<500?car:null,Math.min(.2,Math.max(0,(at-backedAt)/1000)),{reduced:calm?.matches===true});backedAt=at;
@@ -737,7 +759,7 @@ function frame(at){
       const {seen,steering}=intentFeed.reversing();
       view.pitch+=8*backing;view.distance-=3.5*backing;view.rearPoints=[...points,{x:-5*backing,y:0,rearRadar:true}];preview.spaces=plainSpaces(preview.spaces);
       preview.reverse={level:backing,seen,zones:sensed,way:car?.gearShifter==='reverse'?reverseWay(car.steeringAngleDeg,steering,skin.scale?.[0]||1):[]};
-      if(backing>.5)Object.assign(preview,{model:null,displayPath:null,facts:null,slot:null}); // the way ahead does not matter now
+      if(backing>.5)Object.assign(preview,{model:null,displayPath:null,facts:null,slot:null,route:null}); // the way ahead does not matter now
     }
     preview.near=nearFade.update(backing>0||swing?null:intentFeed.near(),Math.min(.2,Math.max(0,(at-nearAt)/1000)));nearAt=at;
     $('reverseNote').hidden=!(backing>.5);$('scenePane').dataset.backing=String(backing>.5);

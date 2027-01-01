@@ -19,7 +19,7 @@
 <div class="cab-stage">
 <div id="cards" aria-label="首頁卡片"></div>
 <div class="cab-top">
-<div class="cab-left"><button type="button" id="turn" aria-label="導航與目的地"><svg viewBox="0 0 24 24" aria-hidden="true" id="turnIcon"></svg><span><b id="turnDistance"></b><span id="turnText">要去哪裡？</span></span></button>
+<div class="cab-left"><button type="button" id="turn" aria-label="導航與目的地"><svg viewBox="0 0 24 24" aria-hidden="true" id="turnIcon"></svg><span><b id="turnDistance"></b><span id="turnText">要去哪裡？</span></span><span id="turnLanes" hidden></span></button>
 <p id="then" hidden></p>
 <button type="button" id="vehicle" aria-label="車輛設定檔" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 16v-4l2-5h12l2 5v4Zm0-4h16M7 16v2m10-2v2"/></svg><span></span></button></div>
 <div id="message" role="status" hidden></div>
@@ -85,7 +85,7 @@
 <div class="cab-row"><span>停車語音<small>唸出停車提示的每一步</small></span><div class="cab-segments" id="parktalk" role="group" aria-label="停車語音"><button type="button" data-value="on">開</button><button type="button" data-value="off">關</button></div></div>
 <div class="cab-row"><span>上路後自動開啟實況<small>車機開始行車時進入全畫面，每趟一次</small></span><div class="cab-segments" id="autoLive" role="group" aria-label="上路後自動開啟實況"><button type="button" data-value="on">開</button><button type="button" data-value="off">關</button></div></div>
 <div class="cab-row"><span>實況行駛路徑<small>控制轉向時，顏色沿著路面往前流動</small></span><div class="cab-segments" id="pathColor" role="group" aria-label="實況行駛路徑"><button type="button" data-value="rainbow">彩虹</button><button type="button" data-value="plain">青綠</button></div></div>
-<div class="cab-row"><span>實況路面箭頭<small>快到轉彎時畫在車道上，只是顯示</small></span><div class="cab-segments" id="arrows" role="group" aria-label="實況路面箭頭"><button type="button" data-value="on">開</button><button type="button" data-value="off">關</button></div></div>
+<div class="cab-row"><span>實景導航<small>在實況與駕駛視覺標出路名和轉彎方向，只是顯示</small></span><div class="cab-segments" id="arrows" role="group" aria-label="實景導航"><button type="button" data-value="on">開</button><button type="button" data-value="off">關</button></div></div>
 <div class="cab-row"><span>實況角落的小地圖<small>點一下小地圖回到全畫面地圖</small></span><div class="cab-segments" id="cornerMap" role="group" aria-label="實況角落的小地圖"><button type="button" data-value="on">開</button><button type="button" data-value="off">關</button></div></div>
 <div class="cab-row"><span>實況小工具<small>溫度、連線、道路名稱等，選了就會出現在實況畫面</small></span><div class="cab-segments" id="liveChoice" role="group" aria-label="實況小工具"></div></div>
 <div class="cab-row"><span>排列實況小工具<small>停妥後可以拖曳，點一下換大小</small></span><button type="button" id="editLive">排列</button></div>

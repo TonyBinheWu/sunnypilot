@@ -47,3 +47,25 @@ export function arRoute(points,view,to=null,turning=true){
   }
   return {x,y,along,turn:Number.isFinite(to)&&to>=0&&to<=along.at(-1)?to:null};
 }
+
+const EXITS=['off ramp','fork'],EXIT=2000,SAME=200; // m: how far ahead an exit is announced, and how far the map and the route may differ on it
+/**
+ * What the plate over the next turn says, or null: {side, name, exit, lanes}. hint: the next exit that the map knows, from roadHint().
+ * It is often an exit before ours, so its name and lanes count only where the route leaves too. lanes: '0' goes on, '1' out to our side.
+ */
+export function routeSign(step,distance,hint=null,words=[]){
+  const side=/left$/.test(step?.modifier||'')?'left':/right$/.test(step?.modifier||'')?'right':'';
+  if(!side||!Number.isFinite(distance)||distance<0)return null;
+  const exit=EXITS.includes(step.type),ours=exit&&hint?.kind==='exit'&&Math.abs(hint.distance-distance)<Math.max(SAME,distance*.12)?hint:null;
+  const text=typeof step.text==='string'&&!words.includes(step.text)?step.text:'',out=side==='left'?'2':'1';
+  const lanes=ours?.lanes?.includes(out)?[...ours.lanes].map(l=>l===out?'1':'0').join(''):'';
+  return {side,exit,name:(ours?.name||text).slice(0,14),lanes};
+}
+/** Whether the plate is shown this far away. Exits are announced early, a corner only when it can be told from the others. */
+export const signShown=(sign,distance,speed)=>!!sign&&distance<=(sign.exit?EXIT:Math.max(150,speed*11));
+/** Which lanes to take, in words for tr(). */
+export function laneWords(sign){
+  if(!sign?.lanes)return '';
+  const many=[...sign.lanes].filter(l=>l==='1').length>1;
+  return sign.side==='left'?many?'走左側車道':'走最左側':many?'走右側車道':'走最右側';
+}

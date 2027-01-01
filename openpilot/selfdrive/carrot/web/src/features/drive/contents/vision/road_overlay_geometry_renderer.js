@@ -257,7 +257,7 @@ export function createRoadOverlayGeometryRenderer(options = {}) {
   // Arrows along the route when it is known, otherwise only to the side of the next turn
   function drawGuidance(calibTransform, pathData, ribbon, canvasHeight) {
     const options = globalThis.CarrotCockpitLiveOptions;
-    if (options.route && drawArRoute(geometry, calibTransform, options.route, pathData, pathZOffset, canvasHeight, options.path === "rainbow")) return;
+    if (options.route && drawArRoute(geometry, calibTransform, options.route, pathData, pathZOffset, canvasHeight, options.path === "rainbow", context)) return;
     drawTurnArrows(ribbon, options.turn, canvasHeight);
   }
 

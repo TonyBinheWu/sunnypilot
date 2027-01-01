@@ -178,8 +178,12 @@ GPS 訊號中斷|No GPS signal|GPS 信号中断|GPS 신호 없음
 用這台裝置的聲音唸出轉彎|This phone or box speaks the turns|用这台设备的声音念出转弯|이 기기의 음성으로 안내합니다
 這個 App 或瀏覽器沒有語音功能|This app or browser has no voices|这个 App 或浏览器没有语音功能|이 앱이나 브라우저는 음성을 지원하지 않습니다
 試聽|Listen|试听|듣기
-實況路面箭頭|Turn arrows on the road|实况路面箭头|도로 위 회전 화살표
-快到轉彎時畫在車道上，只是顯示|Drawn on the lane before a turn, display only|快到转弯时画在车道上，仅供显示|회전 전에 차로 위에 표시만 합니다
+實景導航|Live-view guidance|实景导航|실사 길안내
+在實況與駕駛視覺標出路名和轉彎方向，只是顯示|Marks the road and the direction of the next turn in the live and driving view, display only|在实况与驾驶视觉标出路名和转弯方向，仅供显示|라이브와 주행 화면에 도로 이름과 회전 방향을 표시만 합니다
+走最右側|Rightmost lane|走最右侧|맨 오른쪽 차로
+走最左側|Leftmost lane|走最左侧|맨 왼쪽 차로
+走右側車道|Right lanes|走右侧车道|오른쪽 차로
+走左側車道|Left lanes|走左侧车道|왼쪽 차로
 實況也顯示卡片|Cards on the live picture|实况也显示卡片|실시간 화면에도 카드 표시
 可同時觀看實況|Live picture on|可同时观看实况|동시 시청
 每多一台，車機負擔會增加|Every further screen is more work for the device|每多一台，车机负担会增加|화면이 늘수록 장치 부하가 커집니다

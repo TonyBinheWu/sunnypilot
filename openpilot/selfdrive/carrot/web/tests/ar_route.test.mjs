@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {arRoute,onRoute} from '../src/features/cab/ar_route.js';
-import {arrowPlaces,drawArRoute} from '../src/features/drive/contents/vision/ar_arrows.js';
+import {arRoute,laneWords,onRoute,routeSign,signShown} from '../src/features/cab/ar_route.js';
+import {arrowPlaces,drawArRoute,standingPlaces} from '../src/features/drive/contents/vision/ar_arrows.js';
 
 const near=(a,b,e)=>assert.ok(Math.abs(a-b)<=e,`${a} is not ${b}`);
 const CORNER=[[0,0],[100,0],[100,200]]; // 100 m north, then to the east
@@ -41,12 +41,49 @@ test('arrows and the sign are drawn in front of the camera only',()=>{
     samplePathY:()=>0,samplePathZ:()=>1.2,circlePolygon:(x,y,r)=>[{x:x-r,y},{x,y:y-r},{x:x+r,y}]};
   const route={...arRoute(CORNER,{north:40,east:0,heading:0},60),side:'right'};
   assert.equal(drawArRoute(geometry,null,route,{},0,720),true);
-  assert.ok(drawn.length>10);for(const [p] of drawn)for(const q of p)assert.ok(Number.isFinite(q.x)&&Number.isFinite(q.y));
-  const n=drawn.length;drawn.length=0;drawArRoute(geometry,null,{...route,turn:null},{},0,720);assert.equal(drawn.length,n-3);
+  assert.ok(drawn.length>=6);for(const [p] of drawn)for(const q of p)assert.ok(Number.isFinite(q.x)&&Number.isFinite(q.y));
+  drawn.length=0;drawArRoute(geometry,null,{...route,turn:null},{},0,720);assert.ok(drawn.length>10);
   assert.equal(drawArRoute(geometry,null,null,{},0,720),false);assert.equal(drawArRoute({},null,route,{},0,720),false);
 });
 test('nothing asks for a key or another map service any more',()=>{
   for(const file of ['navigation.html','index.html','js/pages/navigation_map.js','js/pages/navigation_zh_tw.js','js/translations/zh-tw.js','js/translations/en.js'])
     assert.doesNotMatch(readFileSync(new URL('../'+file,import.meta.url),'utf8'),/mapbox/i,file);
   const page=readFileSync(new URL('../navigation.html',import.meta.url),'utf8');for(const id of ['navData','navDataText','navDataButton'])assert.ok(page.includes(`id="${id}"`));
+});
+
+const RAMP={type:'off ramp',modifier:'slight right',text:'駛出匝道',distance:1200},HINT={kind:'exit',distance:1180,name:'林口',lanes:'0001'};
+test('the plate takes the name and lanes of an exit only where the route leaves as well',()=>{
+  assert.deepEqual(routeSign(RAMP,1200,HINT,['駛出匝道']),{side:'right',exit:true,name:'林口',lanes:'0001'});
+  const before=routeSign(RAMP,1200,{...HINT,distance:500},['駛出匝道']);assert.equal(before.name,'');assert.equal(before.lanes,''); // another exit before ours
+  assert.equal(routeSign({...RAMP,modifier:'slight left'},1200,HINT).lanes,''); // its lanes go out to the other side
+  assert.equal(routeSign({...RAMP,modifier:'slight left'},1200,{...HINT,lanes:'2200'}).lanes,'1100');
+  const street=routeSign({type:'turn',modifier:'right',text:'中山路'},60,{...HINT,distance:60});assert.deepEqual(street,{side:'right',exit:false,name:'中山路',lanes:''});
+  assert.equal(routeSign({type:'turn',modifier:'straight'},60),null);assert.equal(routeSign(null,60),null);assert.equal(routeSign(RAMP,NaN),null);
+});
+test('an exit is announced early, a corner only close to it',()=>{
+  const exit=routeSign(RAMP,1900,null),corner=routeSign({type:'turn',modifier:'left',text:'中山路'},300);
+  assert.equal(signShown(exit,1900,28),true);assert.equal(signShown(exit,2100,28),false);
+  assert.equal(signShown(corner,300,14),false);assert.equal(signShown(corner,140,14),true);assert.equal(signShown(null,10,0),false);
+});
+test('the lanes to take have words',()=>{
+  assert.equal(laneWords({side:'right',lanes:'0001'}),'走最右側');assert.equal(laneWords({side:'right',lanes:'0011'}),'走右側車道');
+  assert.equal(laneWords({side:'left',lanes:'100'}),'走最左側');assert.equal(laneWords({side:'left',lanes:''}),'');assert.equal(laneWords(null),'');
+});
+test('standing arrows begin at the turn and follow the other road',()=>{
+  const r=arRoute(CORNER,{north:40,east:0,heading:0},60),places=standingPlaces(r);
+  assert.ok(places.length>=3&&places.length<=6);for(const p of places){near(p.x,60,1);assert.ok(p.y>0);}
+  assert.deepEqual(standingPlaces({...r,turn:null}),[]);
+  const ramp=standingPlaces({...r,side:'left',sign:{exit:true}});assert.ok(ramp.length>=4&&ramp.every(p=>p.y<-5&&Math.abs(p.x-60)<1)); // beside our lanes, not on them
+});
+test('the plate is written inside the picture, far away without any arrow',()=>{
+  const drawn=[],texts=[],boxes=[],context=new Proxy({measureText:t=>({width:t.length*20}),fillText:(t,x,y)=>texts.push([t,x,y]),roundRect:(...a)=>boxes.push(a),canvas:{}},{get:(o,k)=>k in o?o[k]:()=>{},set:()=>true});
+  const geometry={drawPolygon:p=>drawn.push(p),projectPoint:(_t,x,y,z)=>({x:640+900*y/x,y:360+900*z/x}),samplePathY:()=>0,samplePathZ:()=>1.2,circlePolygon:()=>[]};
+  const sign={name:'林口',far:'1.2 公里'};
+  for(const side of ['left','right']){
+    drawn.length=texts.length=boxes.length=0;
+    assert.equal(drawArRoute(geometry,null,{side,sign},{},0,720,false,context),true);
+    assert.deepEqual(texts.map(t=>t[0]),['林口','1.2 公里']);assert.equal(drawn.length,1);
+    const [x,y,w,h]=boxes[0];assert.ok(x>=0&&y>=0&&x+w<=1280&&y+h<=720);assert.ok(side==='left'?x+w/2<640:x+w/2>640);
+  }
+  assert.equal(drawArRoute(geometry,null,{side:'right',sign},{},0,720),false);
 });
