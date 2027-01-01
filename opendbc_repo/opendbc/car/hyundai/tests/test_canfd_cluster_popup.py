@@ -118,6 +118,7 @@ def test_controller_popup_vehicle_scope(monkeypatch, candidate, eligible, camera
   cp = structs.CarParams(carFingerprint=candidate, flags=int(flags), wheelbase=2.9, steerRatio=14.0,
                         safetyConfigs=[structs.CarParams.SafetyConfig(safetyModel=structs.CarParams.SafetyModel.hyundaiCanfd)])
   controller = carcontroller.CarController({Bus.pt: "hyundai_canfd_generated"}, cp)
+  controller.lfa_cadence = None  # there is no stock camera here, and no torque is sent
   cs = state()
   cs.out = structs.CarState(canValid=True, vEgoRaw=15)
   cs.modelV2 = None
