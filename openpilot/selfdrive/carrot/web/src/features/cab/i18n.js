@@ -305,6 +305,36 @@ RSPA 錄製|RSPA recording|RSPA 录制|RSPA 녹화
 左|Left|左|왼쪽
 右|Right|右|오른쪽
 停止|Stop|停止|중지
+方框記住了|Space remembered|方框记住了|칸을 기억했습니다
+直直往前開出去|Drive straight out|直直往前开出去|똑바로 앞으로 나가세요
+轉進走道|Turn into the lane|转进走道|통로로 도세요
+開到跟車格垂直|Until you are square to the space|开到跟车格垂直|칸과 직각이 될 때까지
+停一下|Stop for a moment|停一下|잠시 멈추세요
+看這裡倒不倒得進去|To see whether it works from here|看这里倒不倒得进去|여기서 들어갈 수 있는지 확인합니다
+可以了|Ready|可以了|준비됐습니다
+踩住煞車，按「倒回這格」|Hold the brake and press Back into it|踩住刹车，按“倒回这格”|브레이크를 밟고 "이 칸으로 후진"을 누르세요
+再往前一點|A little further ahead|再往前一点|조금 더 앞으로
+再後退一點|A little further back|再后退一点|조금 더 뒤로
+停穩再看一次|Then stop and look again|停稳再看一次|멈춘 뒤 다시 확인합니다
+這裡倒不進去|Not from here|这里倒不进去|여기서는 들어갈 수 없습니다
+開太遠，這格要重新記|Too far away, remember the space again|开太远，这格要重新记|너무 멀리 왔습니다. 칸을 다시 기억하세요
+收不到轉向感應器，位置不準|No yaw rate sensor, the position is not reliable|收不到转向传感器，位置不准|회전 센서가 없어 위치가 정확하지 않습니다
+車頭朝內停的格子還不能帶|Spaces entered nose first are not supported yet|车头朝内停的格子还不能带|앞으로 주차한 칸은 아직 지원하지 않습니다
+現在不能用，請停穩再試|Not available now, stop and try again|现在不能用，请停稳再试|지금은 사용할 수 없습니다. 멈춘 뒤 다시 시도하세요
+偏左|Left by|偏左|왼쪽으로
+偏右|Right by|偏右|오른쪽으로
+歪|Turned|歪|기울기
+少倒|Short by|少倒|덜 들어감
+多倒|Too deep by|多倒|더 들어감
+開超過 60 公尺會失效|Forgotten after 60 m|开超过 60 米会失效|60m를 넘으면 잊습니다
+不知道格子裡有沒有車或人|It cannot tell what is in the space|不知道格子里有没有车或人|칸 안에 차나 사람이 있는지 알 수 없습니다
+已開|Driven|已开|주행
+跟剛才停的位置比|Compared to where you stood|跟刚才停的位置比|아까 주차한 위치와 비교
+再試一次|Once more|再试一次|다시 시도
+倒回這格|Back into it|倒回这格|이 칸으로 후진
+記住這格|Remember this space|记住这格|이 칸 기억
+停車語音|Spoken parking steps|停车语音|주차 음성 안내
+唸出停車提示的每一步|Says each step of the parking guide|念出停车提示的每一步|주차 안내의 각 단계를 읽어 줍니다
 帶我停這格|Guide me into this space|带我停这格|이 칸에 주차 안내
 換一格|Another space|换一格|다른 칸
 結束提示|End guide|结束提示|안내 종료

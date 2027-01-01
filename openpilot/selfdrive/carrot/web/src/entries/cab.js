@@ -19,6 +19,7 @@ import {installWidePages} from '../features/cockpit/wide_pages.js';
 import {brakeDemand,createBrakeStripes,createOverhead,createViewTurn} from '../features/cockpit/overhead.js';
 import {createParkSteerTest} from '../features/cab/park_steer.js';
 import {createParkingGuide} from '../features/cockpit/parking_guide.js';
+import {createParkingVoice} from '../features/cockpit/parking_voice.js';
 import {createReverseView,plainSpaces,reverseWay,sensorWords} from '../features/cockpit/reverse_view.js';
 import {createBesideZones,createSlotView} from '../features/cockpit/lane_slot.js';
 import {laneSign,readSurroundings,steadyCodes} from '../features/cockpit/surroundings.js';
@@ -370,7 +371,7 @@ function choice(id,key,changed){
 }
 for(const [id,key] of [['appearance','appearance'],['alerts','alerts'],['autoLive','autolive'],['cornerMap','corner'],['blind','blind'],['arrows','arrows'],['pathColor','path'],['units','units'],['tyreUnit','tyre'],['startView','start'],['welcomeLive','autolive']])choice(id,key);
 for(const [id,key] of [['textSize','text'],['edge','edge'],['accent','accent'],['speedSide','side'],['speedSize','speed']])choice(id,key,applyLayout);
-choice('language','lang',applyChoices);choice('voice','voice',()=>{if(prefs.get('voice')==='on')sayExample();else voice.stop();});
+choice('language','lang',applyChoices);choice('parktalk','parktalk',()=>{if(prefs.get('parktalk')!=='on')voice.stop();});choice('voice','voice',()=>{if(prefs.get('voice')==='on')sayExample();else voice.stop();});
 function sayExample(){if(!voice.speak({'zh-tw':'導航語音已開啟',zh:'导航语音已开启',en:'Spoken turns are on',ko:'음성 안내를 켰습니다'}[words.lang],words.lang))write($('voiceNote'),'這個 App 或瀏覽器沒有語音功能');}
 $('voiceTest').onclick=sayExample;
 const toggle=(text,on,run,name)=>{const b=document.createElement('button');b.type='button';b.textContent=text;b.setAttribute('aria-pressed',String(on));if(name)b.dataset.value=name;b.onclick=run;return b;};
@@ -573,11 +574,12 @@ let iconShown='';
 const LAMP_NAMES={red:'紅燈',yellow:'黃燈',green:'綠燈'};
 function icon(kind){if(kind===iconShown)return;iconShown=kind;$('turnIcon').innerHTML=`<path d="${ICONS[kind]||ICONS.straight}"/>`;}
 const parkSteer=createParkSteerTest($('parkSteer'),{json,post,tr});
-const parkingGuide=createParkingGuide($('parkingGuide'),{tr,toast,send:(action,space)=>post('/api/parking/guide',space===undefined?{action}:{action,space})});
+const parkingVoice=createParkingVoice({tr,speaking:()=>voice.speaking,speak:text=>{if(prefs.get('parktalk')==='on')voice.speak(text,words.lang);}});
+const parkingGuide=createParkingGuide($('parkingGuide'),{tr,toast,voice:parkingVoice,now,send:(action,space)=>post('/api/parking/guide',space===undefined?{action}:{action,space})});
 function showGuide(at){
   const car=state.get('carState'),valid=car?.canValid&&!car.canTimeout&&at-state.stamp('carState')<500;
   if(panel!=='scene'||!scene){parkingGuide.close();delete body.dataset.steps;return;}
-  body.dataset.steps=String(parkingGuide.update(intentFeed.guide(),valid?car:null,metric()));
+  body.dataset.steps=String(parkingGuide.update(intentFeed.guide(),valid?car:null,metric(),{lang:words.lang,quiet:(alert?.level||0)>=2}));
 }
 function slow(at){
   const t=telemetry(state),speeds=compactInstruments(state,at),car=state.get('carState');
@@ -652,14 +654,14 @@ function slow(at){
     if($('message').dataset.key!==key){$('message').dataset.key=key;$('message').replaceChildren(tr(text.title));if(text.detail){const s=document.createElement('small');s.textContent=tr(text.detail);$('message').append(s);}}
     $('message').dataset.level=String(text.level);
   }
-  if(prefs.get('voice')==='on')voice.update(step,{speed:car?.vEgo,lang:words.lang,metric:km,route:route.id,quiet:(alert?.level||0)>=2});
+  if(prefs.get('voice')==='on'&&body.dataset.steps!=='true')voice.update(step,{speed:car?.vEgo,lang:words.lang,metric:km,route:route.id,quiet:(alert?.level||0)>=2});
   const at_stop=stopCalls.update({stops:destination?.stops,goal:destination?.place_name,active:!!step,position,lang:words.lang});if(at_stop&&prefs.get('voice')==='on'&&(alert?.level||0)<2)voice.speak(at_stop,words.lang);
   $('link').dataset.state=status.state;write($('linkText'),light?.tunnel?'隧道中':ROUGH[map.rough]?ROUGH[map.rough]:map.coasting?'GPS 訊號中斷':status.text);
   if(autoLive(at,{on:prefs.get('autolive')==='on',started:state.get('deviceState')?.started,home:panel==='map'||panel===prefs.get('start')&&panel==='scene'})){open('camera');bareWhenLive=true;}
   trips.block(Number.isFinite(car?.vEgo)&&car.vEgo>.3);
   // P, D and tunnels have their animations in the 3D view
   const known=car?.canValid===true&&!car.canTimeout&&at-state.stamp('carState')<500;
-  const page=cards.editing?null:visit({panel,car:!known?null:car.gearShifter==='park'?'park':car.gearShifter==='drive'?'drive':null,tunnel:light?.tunnel===true||!!light?.span,swinging:!!swing});
+  const page=cards.editing?null:visit({panel,car:!known?null:car.gearShifter==='park'?'park':car.gearShifter==='drive'?'drive':null,tunnel:light?.tunnel===true||!!light?.span,swinging:!!swing||body.dataset.steps==='true'});
   if(page&&page!==panel)open(page);
   $('powerOff').disabled=!(t.parked===true);
   $('recentre').dataset.moved=String(map.moved);

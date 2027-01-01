@@ -27,3 +27,14 @@ def test_what_cannot_be_started():
   assert ask({}, {'action': 'start', 'space': 10})[0] == 409
   for bad in ({}, [], {'action': 'drive'}, {'action': 'start'}, {'action': 'start', 'space': True}):
     assert ask(state, bad)[0] == 400
+
+
+def test_a_space_is_kept_and_found_again():
+  guide = World().guide
+  state = {'parking_guide': guide}
+  assert ask(state, {'action': 'keep'}) == (409, {'ok': False, 'error': 'not_now'})
+  guide.can_keep = True
+  assert ask(state, {'action': 'keep'}) == (200, {'ok': True}) and guide.phase == 'kept'
+  assert ask(state, {'action': 'back'})[0] == 409 and ask(state, {'action': 'again'})[0] == 409
+  assert ask(state, {'action': 'stop'})[0] == 200 and guide.phase is None
+  assert ask({}, {'action': 'keep'})[0] == 409

@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {createParkingGuide,guidePicture,guideStep,guideWheel,readGuide,REASONS} from '../src/features/cockpit/parking_guide.js';
+import {createParkingGuide,guideBox,guidePicture,keptResult,guideStep,guideWheel,readGuide,REASONS} from '../src/features/cockpit/parking_guide.js';
+import {createParkingVoice} from '../src/features/cockpit/parking_voice.js';
 import {KNOWN} from '../src/features/cab/i18n.js';
 
 const base={phase:'steer',pose:[3.7,-5.3,-1.57],start:[3.7,-5.3,-1.57],way:[[3.7,-5.3,-1.57],[0,0,0]],width:2.5,depth:5.2,base:2.9,row:[[0,2.5,0,5.2,true],[0,-2.5,0,5.2,false]],
@@ -11,7 +12,7 @@ const g=extra=>readGuide({...base,...extra});
 test('only a complete answer is shown',()=>{
   assert.equal(readGuide(null),null);assert.equal(readGuide({phase:'fly'}),null);
   for(const bad of [{pose:[1,2]},{pose:[1,2,NaN]},{way:null},{target:'x'}])assert.equal(g(bad),null);
-  assert.deepEqual(readGuide({phase:null,ended:'<b>',offers:[3,'x'],reason:'near'}),{phase:null,ended:null,reason:'near',offers:[3]});
+  assert.deepEqual(readGuide({phase:null,ended:'<b>',offers:[3,'x'],reason:'near'}),{phase:null,ended:null,reason:'near',offers:[3],keep:false});
 });
 
 test('each step says what to do now',()=>{
@@ -67,4 +68,58 @@ test('it is offered slowly in D only, and asks the device',async()=>{
   assert.equal(nodes.gears.children[1].dataset.ask,'true');assert.equal(nodes.gears.children[3].dataset.on,'true');
   assert.equal(guide.update(base,null),false);assert.equal(nodes.pane.hidden,true); // no data, no steps
   guide.update({...offer,ended:'lost',offers:[]},car);guide.update({...offer,ended:'lost',offers:[]},car);assert.equal(said.length,2);
+});
+
+const kept=extra=>readGuide({...base,phase:'kept',kept:true,pose:[3.7,-5.3,-1.57],way:[],row:[],hint:'turn',driven:7.4,target:0,steady:true,...extra});
+
+test('a kept space: out, a look, and back with how far off it is',()=>{
+  assert.equal(readGuide({...base,phase:'kept',hint:'fly'}),null);
+  assert.equal(guideStep(kept(),'drive').title,'轉進走道');assert.equal(guideStep(kept({hint:'ready'}),'drive').ready,true);
+  assert.deepEqual([guideStep(kept({hint:'ahead',left:2}),'drive').title,guideStep(kept({hint:'ahead',left:2}),'drive').left],['再往前一點',2]);
+  assert.deepEqual(keptResult([-8,1,12]),{where:'偏右 8 cm · 歪 1°',deep:'少倒 12 cm'});assert.equal(keptResult([8,0,-5],undefined,false).deep,'多倒 2 in');
+  assert.match(guidePicture(kept()),/class="mine kept"/);
+  assert.equal(guideBox(g()),'-450 -450 840 740');
+  const [x,y,w,h]=guideBox(kept({pose:[4,-30,-1.57]})).split(' ').map(Number),seen=Number(guidePicture(kept({pose:[4,-30,-1.57]})).match(/translate\(\S+ (\S+)\)/)[1]);
+  assert.ok(w===840&&x===-450&&h>740&&seen>y&&seen<y+h); // the car stays on the picture
+});
+
+test('the button of a kept space, and out once more',async()=>{
+  const nodes={},node=()=>({hidden:false,dataset:{},textContent:'',innerHTML:'',children:['P','R','N','D'].map(t=>({textContent:t,dataset:{}}))}),sent=[];
+  const guide=createParkingGuide({querySelector:s=>nodes[s.slice(12,-1)]??=node()},{now:()=>0,send:async a=>{sent.push(a);}}),none={phase:null,offers:[],keep:true},car={vEgo:0,gearShifter:'park'};
+  const press=async name=>{nodes[name].onclick();await new Promise(r=>setTimeout(r));};
+  guide.update(none,{...car,gearShifter:'drive'});assert.equal(nodes.offer.hidden,true);guide.update({...none,keep:false},car);assert.equal(nodes.offer.hidden,true);
+  guide.update(none,car);assert.deepEqual([nodes.offer.hidden,nodes.keep.hidden,nodes.start.hidden],[false,false,true]);await press('keep');
+  guide.update(kept(),car);assert.deepEqual([nodes.back.hidden,nodes.stop.textContent,nodes.wheelText.textContent],[true,'取消','已開 7 m']);
+  guide.update(kept({hint:'ready'}),car);assert.deepEqual([nodes.back.hidden,nodes.back.textContent],[false,'倒回這格']);await press('back');
+  guide.update(g({phase:'done',kept:true,off:[-8,1,12]}),car);assert.deepEqual([nodes.back.textContent,nodes.wheelText.textContent,nodes.swing.textContent],['再試一次','偏右 8 cm · 歪 1°','少倒 12 cm']);await press('back');
+  guide.update(g({phase:'back',left:2,kept:true}),{...car,gearShifter:'reverse'});assert.equal(nodes.back.hidden,true);assert.equal(nodes.swing.textContent,'不知道格子裡有沒有車或人');
+  assert.deepEqual(sent,['keep','back','again']);
+});
+
+function talker(){
+  const said=[],voice=createParkingVoice({speak:t=>said.push(t)});
+  const at=(now,extra,options={})=>{const value=extra&&g(extra),step=value&&guideStep(value,'reverse');if(step?.alarm)step.near='正後方';voice.update(now,value,step,{speed:.5,...options});return said.splice(0);};
+  return {voice,at};
+}
+test('it speaks only where the button was pressed, each step once, and counts down',()=>{
+  const {voice,at}=talker(),back={phase:'back',left:3.4,steady:true};
+  assert.deepEqual(at(0,back),[]);voice.begin(0);assert.deepEqual(at(100,back),[]); // may still flicker
+  assert.deepEqual(at(500,back),['慢慢倒車，看後面']);assert.deepEqual(at(900,back),[]);
+  assert.deepEqual([at(1000,{...back,left:3}),at(1200,{...back,left:2.9}),at(2000,{...back,left:2}),at(3000,{...back,left:.9})].flat(),['剩 3 公尺','剩 2 公尺','剩 1 公尺']);
+  assert.deepEqual(at(3100,{phase:'straighten',angle:-300,target:0}),['停，方向盤回正，回正再繼續倒車']); // a stop waits for nothing
+  assert.deepEqual(at(4000,{phase:'straighten',angle:-300,target:0}),[]);assert.deepEqual(at(5300,{phase:'straighten',angle:-300,target:0}),['停，踩煞車']);
+  assert.deepEqual(at(9000,{phase:'straighten',angle:-300,target:0},{speed:0}),[]);
+});
+test('something near is said until the car stands',()=>{
+  const {voice,at}=talker(),near={phase:'back',left:1,close:true};voice.begin(0);
+  assert.deepEqual([at(10,near),at(1000,near),at(2100,near),at(4200,near,{speed:0})].flat(),['停，踩煞車，正後方','停，踩煞車，正後方']);
+  assert.deepEqual(at(5000,near,{quiet:true}),[]); // never over a warning of the device
+  at(6000,{phase:'back',left:1,steady:true});assert.deepEqual(at(6400,{phase:'back',left:1,steady:true}),['慢慢倒車，看後面']);
+});
+test('a wrong wheel, lost data and an end are told',()=>{
+  const {voice,at}=talker(),wrong={phase:'back',left:5,angle:-300,target:-455};voice.begin(0);at(0,wrong);at(400,wrong);at(500,wrong);
+  assert.deepEqual([at(2000,wrong),at(4500,wrong)].flat(),['方向盤還要再往右']);
+  assert.deepEqual([5000,6000,7000,8100,10200,13000,16000].flatMap(t=>at(t,null,{data:false})),['收不到車輛資料，踩煞車','收不到車輛資料，踩煞車','收不到車輛資料，踩煞車']);
+  assert.deepEqual(at(17000,null,{ended:'車輛資料中斷，提示已結束'}),['車輛資料中斷，提示已結束']);assert.equal(voice.on,false);
+  assert.equal(guideStep(g({phase:'done',kept:true}),'park').sub,'跟剛才停的位置比');const still=talker();still.voice.begin(0);still.at(0,{phase:'done',steady:true,target:0});still.at(400,{phase:'done',steady:true,target:0});assert.deepEqual(still.at(9000,null,{data:false}),[]);
 });

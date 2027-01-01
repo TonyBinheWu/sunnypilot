@@ -313,8 +313,7 @@ def _scene_status(state):
       feed, sensors, yaw = state['parking_sensors']
       raws = feed.read()
       display['parkingZones'] = sensors.read(now)
-      if guide.phase:
-        turned = yaw.turned(raws, car.vEgo < .03)
+      turned = yaw.turned(raws, car.vEgo < .03)  # in P as well, to know its zero before the car leaves
     if backing:  # what the cameras have seen of the ground, for the view while reversing
       display['parkingSeen'] = screen.seen
     vehicles = [(row[0], row[1], row[2], row[3]) for row in (*display['sceneObjects'], *display['radarSceneObjects']) if row[0] != 'person']
@@ -331,6 +330,7 @@ def _scene_status(state):
     elif not guide.phase:
       guide.offers, guide.reason = [], None
   state['parking_rows'] = lot
+  guide.can_keep = car is not None and car.gearShifter == 'park' and car.vEgo < .03 and bool(state.get('parking_sensors'))
   guide.update(now, speed if car is not None else 0., car.steeringAngleDeg if car is not None else None, str(car.gearShifter) if car is not None else '',
                lot, turned)
   display['parkingGuide'] = guide.shared(display['parkingZones'])

@@ -4,11 +4,11 @@ export const CARDS=Object.freeze(['trip','level','tyres','battery','distance','w
 export const MAX_DOCK=6;
 export const CHOICES=Object.freeze({appearance:['device','light','dark'],alerts:['on','off'],text:['90','100','120','140'],autolive:['off','on'],corner:['on','off'],
   start:['map','scene','camera'],speed:['s','m','l'],side:['left','right'],accent:['blue','teal','purple','orange','red','grey'],lang:['auto','zh-tw','zh','en','ko'],
-  units:['device','km','mi'],tyre:['psi','bar','kpa'],voice:['off','on'],arrows:['on','off'],path:['rainbow','plain'],blind:['on','off'],
+  units:['device','km','mi'],tyre:['psi','bar','kpa'],voice:['off','on'],parktalk:['on','off'],arrows:['on','off'],path:['rainbow','plain'],blind:['on','off'],
   edge:['0','2','4','7'],welcomed:['no','yes']});
 const SCREEN=new Set(['edge','welcomed','driver']),KEY='carrot_cab';
 const NORMAL=Object.freeze({appearance:'device',alerts:'on',text:'100',autolive:'off',corner:'on',start:'map',speed:'m',side:'left',accent:'blue',lang:'auto',
-  units:'device',tyre:'psi',voice:'on',arrows:'on',path:'rainbow',blind:'on',edge:'0',welcomed:'no',driver:'',
+  units:'device',tyre:'psi',voice:'on',parktalk:'on',arrows:'on',path:'rainbow',blind:'on',edge:'0',welcomed:'no',driver:'',
   dock:['map','scene','camera','music','trips','settings'],cards:['trip','level','tyres'],live:['trip'],places:{},sizes:{}});
 export const PRESETS=Object.freeze({
   simple:{dock:['map','camera','settings'],cards:['trip'],speed:'l',text:'120',places:{},sizes:{}},
