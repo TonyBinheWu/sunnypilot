@@ -153,6 +153,12 @@
   gap: 10px;
 }
 
+.app-car-picker__note {
+  margin: 12px 4px 0;
+  line-height: 1.5;
+  opacity: .8;
+}
+
 .app-car-picker__item {
   font-family: var(--font-sans);
   font-size: var(--fs-body-md);

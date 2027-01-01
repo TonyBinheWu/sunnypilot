@@ -390,6 +390,7 @@ window.CarrotTranslations.register("zh", {
     working: "处理中",
     quick_link: "Link",
     car_select: "车辆选择",
+    car_select_others: "Toyota 和其他品牌会在启动时自动识别，不用选。",
     selected_vehicle_info: "查看已选车辆",
     makers: "制造商",
     models: "车型",

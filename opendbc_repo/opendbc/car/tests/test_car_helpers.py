@@ -66,3 +66,41 @@ def test_only_valid_manual_selection_skips_fw_query(monkeypatch, forced_candidat
   assert CI.CP.fingerprintSource == expected_source
   assert CI.CP.carFw == []
   assert CI.CP.carVin == VIN_UNKNOWN
+
+
+# What answered on a RAV4 Hybrid whose Panda hung while the OBD port was switched: (address, sub address, bus)
+RAV4_ECUS = {(1880, 109, 0), (1848, None, 0), (2010, None, 0), (1800, None, 0), (1979, None, 0), (1998, None, 0), (1976, None, 0),
+             (1961, None, 0), (1996, None, 0), (1880, 15, 0), (1945, None, 0)}
+
+
+@pytest.mark.parametrize(("heard_at", "first", "ecus", "expected", "asked"), [
+  (1, 0, RAV4_ECUS, "TOYOTA_RAV4_TSS2", 1),
+  (3, 0, RAV4_ECUS, "TOYOTA_RAV4_TSS2", 3),
+  (9, 0, RAV4_ECUS, None, 3),                 # never answers
+  (1, 1, RAV4_ECUS, "TOYOTA_RAV4_TSS2", 0),   # known at the first time
+  (1, 0, set(), None, 0),                     # nothing there
+  (1, 0, {(0x7d8, None, 1), (0x7cc, None, 1), (0x7dc, None, 1)}, None, 0),  # only behind the switched bus
+])
+def test_lost_firmware_versions_are_asked_for_again_without_switching(monkeypatch, heard_at, first, ecus, expected, asked):
+  from opendbc.car import fw_versions
+  from opendbc.car.toyota.fingerprints import FW_VERSIONS
+  versions = [CarParams.CarFw(ecu=ecu, fwVersion=fws[0], address=addr, subAddress=sub or 0, brand="toyota")
+              for (ecu, addr, sub), fws in FW_VERSIONS["TOYOTA_RAV4_TSS2"].items()]
+  switched, queries = [], []
+
+  def query(can_recv, can_send, set_obd, query_brand=None, **kwargs):
+    set_obd(True)
+    queries.append(query_brand)
+    return versions if len(queries) >= heard_at else []
+
+  monkeypatch.setattr(car_helpers, "get_vin", lambda *args: (0x7e8, 0, VIN_UNKNOWN))
+  monkeypatch.setattr(car_helpers, "get_present_ecus", lambda *args, **kwargs: ecus)
+  monkeypatch.setattr(car_helpers, "get_fw_versions_ordered", lambda *args, **kwargs: versions if first else [])
+  monkeypatch.setattr(car_helpers, "can_fingerprint", lambda can_recv: (None, {0: {}}))
+  monkeypatch.setattr(fw_versions, "get_fw_versions", query)
+
+  candidate, _, _, car_fw, source, exact = car_helpers.fingerprint(lambda **kwargs: [], lambda msg: None, switched.append, 1, None)
+
+  assert candidate == expected and queries == ["toyota"] * asked
+  assert switched == [True, False]  # the OBD port is left alone from then on
+  assert (source == CarParams.FingerprintSource.fw) == (expected is not None) and len(car_fw) == (len(versions) if expected else 0)

@@ -418,6 +418,10 @@ function renderCarPickerMakers() {
     b.onclick = () => renderCarPickerModels(mk);
     appCarPickerList.appendChild(b);
   }
+  const note = document.createElement("p");
+  note.className = "app-car-picker__note";
+  note.textContent = getUIText("car_select_others", "Toyota and all other brands are recognized automatically and do not need to be selected.");
+  appCarPickerList.appendChild(note);
 }
 
 function renderCarPickerModels(maker) {

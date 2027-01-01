@@ -555,6 +555,7 @@ window.CarrotTranslations.register("zh-tw", {
     working: "處理中",
     quick_link: "連結",
     car_select: "車輛選擇",
+    car_select_others: "Toyota 和其他品牌會在發動時自動辨識，不用選。",
     selected_vehicle_info: "檢視已選車輛",
     makers: "製造商",
     models: "車型",

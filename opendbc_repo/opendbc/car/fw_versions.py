@@ -253,6 +253,18 @@ def get_fw_versions_ordered(can_recv: CanRecvCallable, can_send: CanSendCallable
   return all_car_fw
 
 
+def get_lost_fw_versions(can_recv: CanRecvCallable, can_send: CanSendCallable, vin: str, ecu_rx_addrs: set[EcuAddrBusType],
+                         timeout: float = 0.1, num_pandas: int = 1) -> list[CarParams.CarFw] | None:
+  """Asks the most likely brand once more, without the OBD port. None when that brand cannot be asked this way."""
+  # Switched buses are left out, they say nothing about the car's own bus
+  matches = get_brand_ecu_matches({ecu for ecu in ecu_rx_addrs if ecu[2] % 4 != 1})
+  brand = max(matches, key=lambda b: (matches[b].count(True), matches[b].count(True) / len(matches[b])))
+  if matches[brand].count(True) < 2 or any(r.bus % 4 == 1 for b, _, r in REQUESTS if b == brand):
+    return None
+  can_recv()  # what is left from before
+  return get_fw_versions(can_recv, can_send, lambda _: None, query_brand=brand, timeout=timeout, num_pandas=num_pandas)
+
+
 def get_fw_versions(can_recv: CanRecvCallable, can_send: CanSendCallable, set_obd_multiplexing: ObdCallback, query_brand: str | None = None,
                     extra: OfflineFwVersions | None = None, timeout: float = 0.1, num_pandas: int = 1, progress: bool = False) -> list[CarParams.CarFw]:
   versions = VERSIONS.copy()

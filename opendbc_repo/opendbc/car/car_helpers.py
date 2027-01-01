@@ -7,7 +7,7 @@ from opendbc.car.can_definitions import CanRecvCallable, CanSendCallable
 from opendbc.car.carlog import carlog
 from opendbc.car.structs import CarParams, CarParamsT
 from opendbc.car.fingerprints import eliminate_incompatible_cars, all_legacy_fingerprint_cars
-from opendbc.car.fw_versions import ObdCallback, get_fw_versions_ordered, get_present_ecus, match_fw_to_car
+from opendbc.car.fw_versions import ObdCallback, get_fw_versions_ordered, get_lost_fw_versions, get_present_ecus, match_fw_to_car
 from opendbc.car.hyundai import harness
 from opendbc.car.hyundai.hyundaicanfd import CanBus as HyundaiCanBus
 from opendbc.car.hyundai.values import CAR as HYUNDAI, CAMERA_SCC_CAR, CANFD_CAR, CANFD_RADAR_SCC_CAR, CANFD_UNSUPPORTED_LONGITUDINAL_CAR, UNSUPPORTED_LONGITUDINAL_CAR
@@ -23,6 +23,7 @@ from openpilot.common.vehicle_settings import StartOfDrive
 
 
 FRAME_FINGERPRINT = 100  # 1s
+LOST_FW_TRIES = 3
 # Selected by hand, these follow the owner's own Alpha longitudinal switch. That switch warns that stock AEB is lost.
 MANUAL_ALPHA_CAR = {HYUNDAI.HYUNDAI_CUSTIN_1ST_GEN}
 MANUAL_ALPHA_NAMES = {"Hyundai Tucson 2022"}  # one entry of a platform that other model years share
@@ -160,6 +161,21 @@ def fingerprint(can_recv: CanRecvCallable, can_send: CanSendCallable, set_obd_mu
 
   exact_match = True
   source = CarParams.FingerprintSource.can
+
+  # ECUs answered but nothing matches: the Panda can hang for seconds each time the OBD port is switched, and every query
+  # of that time is lost (RAV4 Hybrid on a C4, 2027-01). Ask again now, on the car's own bus and without switching.
+  if not skip_fw_query and not cached and car_fingerprint is None and not fw_candidates:
+    for _ in range(LOST_FW_TRIES):
+      found = get_lost_fw_versions(can_recv, can_send, vin, ecu_rx_addrs, num_pandas=num_pandas)
+      if found is None:
+        break
+      exact_found, candidates = match_fw_to_car(found, vin)
+      if len(found) > len(car_fw):
+        car_fw = found
+      if len(candidates) == 1:
+        car_fw, exact_fw_match, fw_candidates = found, exact_found, candidates
+        carlog.error({"event": "recognized by asking again", "fw_count": len(found)})
+        break
 
   # If FW query returns exactly 1 candidate, use it
   if len(fw_candidates) == 1:

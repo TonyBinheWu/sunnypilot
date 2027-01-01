@@ -496,6 +496,7 @@ window.CarrotTranslations.register("ko", {
     working: "작업 중",
     quick_link: "Link",
     car_select: "차량 선택",
+    car_select_others: "Toyota 등 다른 브랜드는 시동 시 자동으로 인식되므로 선택하지 않아도 됩니다.",
     selected_vehicle_info: "선택 차량 보기",
     makers: "제조사",
     models: "모델",

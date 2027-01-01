@@ -480,6 +480,7 @@ window.CarrotTranslations.register("en", {
     working: "Working",
     quick_link: "Link",
     car_select: "Car Select",
+    car_select_others: "Toyota and all other brands are recognized automatically at the start and do not need to be selected.",
     selected_vehicle_info: "Show selected vehicle",
     makers: "Makers",
     models: "Models",
