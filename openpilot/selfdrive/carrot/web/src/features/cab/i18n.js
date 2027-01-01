@@ -259,6 +259,14 @@ RSPA 錄製|RSPA recording|RSPA 录制|RSPA 녹화
 接手原因|Why you took over|接管原因|직접 운전한 이유
 請看後方和倒車影像|Look behind and at the rear camera|请看后方和倒车影像|후방과 후방 카메라를 확인하세요
 暗處是沒看到，不代表沒有東西|Dark means not seen, not free|暗处是没看到，不代表没有东西|어두운 곳은 보지 못한 곳이며 비어 있다는 뜻이 아닙니다
+左前|Front left|左前|앞 왼쪽
+右前|Front right|右前|앞 오른쪽
+左後|Rear left|左后|뒤 왼쪽
+後方|Behind|后方|뒤쪽
+右後|Rear right|右后|뒤 오른쪽
+約 120 公分內|within about 120 cm|约 120 厘米内|약 120cm 이내
+約 60 公分內|within about 60 cm|约 60 厘米内|약 60cm 이내
+30 公分內|within 30 cm|30 厘米内|30cm 이내
 剛才為什麼接手？|Why did you take over?|刚才为什么接管？|왜 직접 운전했나요?
 可以不理它|You can ignore this|可以不理会|무시해도 됩니다
 已記下|Noted|已记下|기록했습니다

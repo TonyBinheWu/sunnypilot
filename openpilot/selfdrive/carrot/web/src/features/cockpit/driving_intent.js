@@ -95,7 +95,12 @@ export function createDrivingIntent(fetchStatus, now = () => performance.now()) 
     const driven = Number.isFinite(speedKph) ? (lights.data.reversing ? -1 : 1) * speedKph / 3.6 * Math.min(age, 600) / 1000 : 0;
     return {seen: {cells: known.cells, pose: [pose[0] + driven * Math.cos(pose[2]), pose[1] + driven * Math.sin(pose[2]), pose[2]]}, steering: steering ?? null};
   }
-  return {update, read, clear, rainbow, signals, spaces, facts, reversing};
+  /** The car's own parking sensors, six levels from 0 to 3. Null when they are off or the answer is late: then nothing is known. */
+  function zones() {
+    const age = lights ? now() - lights.at : Infinity, row = lights?.data?.parkingZones;
+    return age >= 0 && age < 800 && Array.isArray(row) && row.length === 6 && row.every(v => Number.isInteger(v) && v >= 0 && v <= 3) ? row : null;
+  }
+  return {update, read, clear, rainbow, signals, spaces, facts, reversing, zones};
 }
 
 export function intentText(data, showSignals=true) {

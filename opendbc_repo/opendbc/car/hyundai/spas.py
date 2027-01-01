@@ -17,6 +17,8 @@ DISABLE = bytes.fromhex('0328030100000000')  # request positive acknowledgement
 ENABLE = bytes.fromhex('0328000100000000')
 DEFAULT = bytes.fromhex('0210010000000000')
 PRESENT = bytes.fromhex('023e800000000000')
+ZONES = (40, 43, 48, 51, 56, 59)  # bits in 0x165: front left, middle, right, rear left, middle, right
+CLEAR_TIME = 1.  # s without anything near before the lamp may use the messages again
 
 
 def checksum(address, data):
@@ -24,6 +26,19 @@ def checksum(address, data):
   for b in bytes(data[2:]) + address.to_bytes(2, 'little'):
     crc = ((crc << 8) ^ CRC16_XMODEM[(crc >> 8) ^ b]) & 0xffff
   return crc ^ {24: 0x819d, 32: 0x9f5b}[len(data)]
+
+
+def sensor_zones(data):
+  """Levels of the six parking sensor zones in a checked 0x165: 0 nothing, 1 about 61-120 cm, 2 about 31-60 cm, 3 within 30 cm.
+
+  None while the car has its sensors off, that says nothing about what is there. Found by andy741217 in the automatic parking
+  of an EV6. Byte 3 is 0x49 or 0x4b with the sensors on and 0x48 without, in all recordings of ours.
+  """
+  if data[3] not in (0x49, 0x4b):
+    return None
+  bits = int.from_bytes(data, 'little')
+  zones = tuple(bits >> start & 7 for start in ZONES)
+  return zones if max(zones) <= 3 else None
 
 
 def compatible(fingerprint, bus):
@@ -66,6 +81,7 @@ class Session:
     self.restore_ack = False
     self.stock_resumed = False
     self.stock_direction = None
+    self.near_at = -math.inf
 
   def observe(self, address, bus, data, now):
     if bus != self.bus:
@@ -82,6 +98,11 @@ class Session:
         return
       st.consecutive = min(20, st.consecutive+1) if 0 <= now-st.stamp < .1 and data[2] == (st.counter+1) % 256 else 1
       st.stamp, st.counter = now, data[2]
+      if address == 0x165 and any(sensor_zones(data) or ()):
+        # Our 0x165 is all zeros and would wipe what the car shows and sounds about the obstacle
+        self.near_at = now
+        if self.state in ('extended', 'disable', 'quiet'):
+          self.reason = 'near_object'
       if self.ev6:
         # EV6 parking signatures observed with both lamps dark. These fields
         # can only veto a handoff. Require known idle frames to lift the veto.
@@ -113,7 +134,7 @@ class Session:
     return all(s.consecutive >= 10 and 0 <= now-s.stamp < .1 for s in self.stock.values())
 
   def stock_available(self, now):
-    return self.stock_ready(now) and not any(s.parking for s in self.stock.values())
+    return self.stock_ready(now) and not any(s.parking for s in self.stock.values()) and now-self.near_at >= CLEAR_TIME
 
   def acknowledged(self, prefix):
     return self.reply is not None and self.changed <= self.reply[0] and self.reply[1].startswith(prefix)
@@ -226,6 +247,8 @@ class PiggybackSession(Session):
         self.reason = 'stock_contract'
       elif self.stock_direction or self.stock[address].parking:
         self.reason = 'stock_conflict'
+      elif now == self.near_at:
+        self.reason = 'near_object'
 
   def update(self, now, *, healthy, request=None, direction=None, duration=300., driver_override=False):
     continuous = self.last_update is not None and 0 <= now-self.last_update < .2

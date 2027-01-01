@@ -222,3 +222,11 @@ if __name__ == "__main__":
     fn()
     print(f"PASS {name}")
   print(f"{len(tests)} passed")
+
+
+def test_an_obstacle_beside_the_parking_sensors_is_no_failure():
+  c = controller()
+  for i in range(4):
+    c.note_session("active", f"nav-{i}", "left", "", i)
+    c.note_session("restore_stock", f"nav-{i}", "left", "near_object", i + .5)
+  assert c.failures == 0 and not c.given_up

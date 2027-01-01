@@ -1,5 +1,5 @@
 // The view while the car backs up: what the cameras saw before stays on the ground, everything else is marked as unknown. Display only.
-// There is no camera and no distance sensor behind us in this picture, so nothing here says that a place is free.
+// There is no camera behind us in this picture. The car's own parking sensors have six zones without a distance, so nothing here says that a place is free.
 import {spaceCorners} from '../drive/contents/vision/hud/parking_spaces.js';
 
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n)),finite=Number.isFinite,smooth=t=>t*t*(3-2*t);
@@ -41,6 +41,26 @@ export function reverseWay(angle,steering,ego=1){
   }));
 }
 
+// The six zones of the parking sensors lie around the two bumpers: three bands each, more of them the nearer something is. Not to scale.
+const CORNER=.55,FIRST=.22,BAND=.46,NEXT=.6,PARTS=10,WHERE=['左前','前方','右前','左後','後方','右後'],AWAY=['','約 120 公分內','約 60 公分內','30 公分內'];
+/** One band as a strip of pairs [x, y to the right], inner and outer edge. zone 0 to 5, band 0 is next to the car. */
+export function sensorBand(zone,band,ego=1){
+  const front=zone<3?1:-1,side=zone%3-1,near=FIRST+band*NEXT,middle=HALF-CORNER;
+  return Array.from({length:PARTS+1},(_,i)=>{
+    const t=i/PARTS;
+    return [near,near+BAND].map(d=>{
+      if(!side)return [front*(-REAR+d)*ego,(t*2-1)*(middle-.02)*ego];
+      const a=.1+t*1.15;
+      return [front*(-REAR-CORNER+(CORNER+d)*Math.cos(a))*ego,side*(middle+(CORNER+d)*Math.sin(a))*ego];
+    });
+  });
+}
+/** The nearest of what the sensors tell in words, null when they see nothing or are off. */
+export function sensorWords(zones){
+  const top=zones?Math.max(...zones):0;
+  return top?{level:top,where:WHERE.filter((_,i)=>zones[i]===top).slice(0,2),away:AWAY[top]}:null;
+}
+
 /** Behind us no space is called free: only what stands in it is told. */
 export const plainSpaces=spaces=>spaces.map(space=>space.state==='taken'?space:{...space,state:'marked'});
 
@@ -55,6 +75,7 @@ export function readSeen(value){
 }
 
 const TONES={day:{unknown:[.47,.52,.56,.9],seen:[1,1,1,.35],stripe:.07,line:'#1769d2'},night:{unknown:[.012,.02,.03,.93],seen:[.3,.35,.4,.6],stripe:.05,line:'#4d9bff'}};
+const LEVELS=['','#f2c200','#ff7a00','#e8231c'];
 export function createReverseGround(T){
   const group=new T.Group(),data=new Uint8Array(SIZE*SIZE),texture=new T.DataTexture(data,SIZE,SIZE,T.RedFormat);let bits=null;
   texture.magFilter=texture.minFilter=T.LinearFilter;texture.unpackAlignment=1;
@@ -76,6 +97,22 @@ export function createReverseGround(T){
     const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(new Float32Array(20*18),3).setUsage(T.DynamicDrawUsage));
     const m=new T.Mesh(g,new T.MeshBasicMaterial({side:T.DoubleSide,transparent:true,depthWrite:false}));m.renderOrder=.8;m.frustumCulled=false;m.userData.owned=true;group.add(m);return m;
   });
+  // All bands in one mesh, each corner with its own color. A vehicle beside us does not cover them. Nothing is drawn while the sensors are off
+  const quads=6*3*PARTS,corners=new T.BufferGeometry();let told='';
+  corners.setAttribute('position',new T.BufferAttribute(new Float32Array(quads*18),3));corners.setAttribute('color',new T.BufferAttribute(new Float32Array(quads*24),4));
+  const bands=new T.Mesh(corners,new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide,transparent:true,depthWrite:false,depthTest:false}));
+  bands.renderOrder=6;bands.frustumCulled=false;bands.userData.owned=true;bands.visible=false;group.add(bands);
+  const paintBands=(zones,night,ego)=>{
+    bands.visible=Array.isArray(zones);if(!bands.visible)return;
+    const now=`${zones}|${night}|${ego}`;if(now===told)return;told=now;
+    const p=corners.attributes.position,c=corners.attributes.color,tone=new T.Color();let n=0;
+    zones.forEach((level,zone)=>{for(let band=0;band<3;band++){
+      const lit=level>0&&band>=3-level,strip=sensorBand(zone,band,ego);
+      tone.set(lit?LEVELS[level]:night?'#aab6c2':'#4a5661');
+      for(let i=0;i<PARTS;i++)for(const [x,y] of [strip[i][0],strip[i][1],strip[i+1][1],strip[i+1][1],strip[i+1][0],strip[i][0]]){p.setXYZ(n,x,y,.04);c.setXYZW(n++,tone.r,tone.g,tone.b,lit?.95:.16);}
+    }});
+    p.needsUpdate=c.needsUpdate=true;
+  };
   group.visible=false;
   return {group,update(shown,{night=false,ego=1}={}){
     group.visible=shown?.level>0;if(!group.visible)return;
@@ -83,6 +120,7 @@ export function createReverseGround(T){
     u.level.value=shown.level;u.stripe.value=tone.stripe;u.unknown.value.set(...tone.unknown);u.seen.value.set(...tone.seen);u.known.value=seen?1:0;
     u.camera.value=spaceCorners([[0,0],[0,0],[0,0],[0,0]],ego)[0][0];
     if(seen){u.pose.value.set(...seen.pose);if(bits!==seen.cells){bits=seen.cells;data.set(bits);texture.needsUpdate=true;}}
+    paintBands(shown.zones,night,ego);bands.material.opacity=shown.level;
     lines.forEach((mesh,i)=>{
       const way=shown.way?.[i];mesh.visible=way?.length===21;if(!mesh.visible)return;
       const p=mesh.geometry.attributes.position;
@@ -92,5 +130,5 @@ export function createReverseGround(T){
       }
       p.needsUpdate=true;mesh.material.color.set(tone.line);mesh.material.opacity=shown.level;
     });
-  },dispose(){floor.geometry.dispose();paint.dispose();texture.dispose();for(const m of lines){m.geometry.dispose();m.material.dispose();}group.clear();}};
+  },dispose(){floor.geometry.dispose();paint.dispose();texture.dispose();for(const m of [...lines,bands]){m.geometry.dispose();m.material.dispose();}group.clear();}};
 }

@@ -125,6 +125,18 @@ def _steering(params):
     return [round(cp.steerRatio, 2), round(cp.wheelbase, 3)] if 5 < cp.steerRatio < 30 and 1.5 < cp.wheelbase < 5 else None
 
 
+def _parking_sensors(params):
+  """Reads the car's own parking sensors, False for cars that do not tell them this way and None while the car is not known."""
+  from openpilot.cereal import car
+  from openpilot.selfdrive.ui.parking_sensors import ParkingSensors, sensor_bus
+  raw = params.get('CarParams')
+  if not raw:
+    return None
+  with car.CarParams.from_bytes(raw) as cp:
+    bus = sensor_bus(cp)
+  return False if bus is None else ParkingSensors(bus)
+
+
 def _suggestion(state, sm, now, translations):
   """The free place beside us as on the device's own screen, with its words."""
   from openpilot.selfdrive.ui.driving_intent import turn_near
@@ -232,6 +244,8 @@ def _scene_status(state):
       state['rear_sensed'] = _rear_sensed(params)
     if state.get('steering') is None:
       state['steering'] = _steering(params)
+    if state.get('parking_sensors') is None:
+      state['parking_sensors'] = _parking_sensors(params)
   display['rainbow'] = state['rainbow'] and fresh(sm, 'carControl', .5, now) and sm['carControl'].latActive
   display['suggestion'] = _suggestion(state, sm, now, translations)
   display['takeover'] = asked(now)
@@ -278,7 +292,7 @@ def _scene_status(state):
     beside = handover.update(seen, car.vEgo, (car.leftBlindspot, car.rightBlindspot), now, front_corners=handover.front_corners(tracks, now))
     display['radarSceneObjects'] = [*display['radarSceneObjects'],
                                     *((kind, d + RADAR_TO_CAMERA, y, None, f'handover:{number}', 400, v) for kind, d, y, number, v, _ in beside)]
-  display['parkingSpaces'], display['parkingSeen'] = [], None
+  display['parkingSpaces'], display['parkingSeen'], display['parkingZones'] = [], None, None
   display['steering'] = state.get('steering')
   if car is not None:
     speed = -car.vEgo if car.gearShifter == 'reverse' else car.vEgo
@@ -287,6 +301,8 @@ def _scene_status(state):
     found = screen.update(now, speed, turn)
     if speed < 0 or car.gearShifter in ('reverse', 'park'):  # what the cameras have seen of the ground, for the view while reversing
       display['parkingSeen'] = screen.seen
+      if state.get('parking_sensors'):
+        display['parkingZones'] = state['parking_sensors'].read(now)
     vehicles = [(row[0], row[1], row[2], row[3]) for row in (*display['sceneObjects'], *display['radarSceneObjects']) if row[0] != 'person']
     vehicles += [('car', d + RADAR_TO_CAMERA, y, None) for d, y, *_ in display['corners']] + (
       [('car', lead.dRel + RADAR_TO_CAMERA, -lead.yRel, None) for lead in (radar.leadOne, radar.leadTwo)

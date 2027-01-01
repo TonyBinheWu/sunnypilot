@@ -1,5 +1,5 @@
 import pytest
-from opendbc.car.hyundai.spas import Session, SPAS, RESPONSE, EXTENDED, DISABLE, ENABLE, DEFAULT, frame, compatible, checksum
+from opendbc.car.hyundai.spas import Session, SPAS, RESPONSE, EXTENDED, DISABLE, ENABLE, DEFAULT, frame, compatible, checksum, sensor_zones, PiggybackSession
 
 
 def stock(s, t=10.0, count=10):
@@ -245,3 +245,50 @@ def test_stalk_replay_matches_contributor_and_preserves_knob():
         out = replay(data, direction).dat
         assert out[2] == knob and out[1] >> 4 == (counter+1) % 16
         assert out[0] == crc(out[1:])
+
+
+def sensed(counter, text, on=True):
+  """0x165 with recorded bytes 5 to 11"""
+  data = bytearray(frame(0x165, counter, None, 0).dat)
+  data[3], data[5:12] = 0x49 if on else 0x48, bytes.fromhex(text)
+  data[:2] = checksum(0x165, data).to_bytes(2, 'little')
+  return bytes(data)
+
+
+@pytest.mark.parametrize('text,zones', [('10020000080a0c', (0, 2, 2, 0, 0, 0)), ('1b030000cc0f0c', (3, 3, 3, 0, 0, 0)),
+                                        ('0010000020200c', (0, 0, 0, 2, 0, 0)), ('00001b0030c00f', (0, 0, 0, 0, 3, 3)), ('0000000000000c', (0,)*6)])
+def test_parking_sensor_zones(text, zones):
+  assert sensor_zones(sensed(0, text)) == zones
+  assert sensor_zones(sensed(0, text, on=False)) is None  # off is not the same as nothing there
+
+
+@pytest.mark.parametrize('session', [Session, PiggybackSession])
+def test_no_lamp_while_the_parking_sensors_see_something(session):
+  s = session(0)
+  t = stock(s)
+  step(s, t, request=None)
+
+  def both(i, text):
+    s.observe(0x165, 0, sensed(i, text), t + (i-9) * .02)
+    s.observe(0x16A, 0, frame(0x16A, i, None, 0).dat, t + (i-9) * .02)
+    return t + (i-9) * .02
+  now = both(10, '00001b0030c00f')
+  assert s.stock_ready(now) and not s.stock_available(now)
+  assert step(s, now, request='b') == [] and s.state == 'idle'
+  for i in range(11, 59):
+    now = both(i, '0000000000000c')
+    assert not s.stock_available(now)  # one second without anything
+  for i in range(59, 63):
+    now = both(i, '0000000000000c')
+  assert s.stock_available(now)
+
+
+def test_an_obstacle_ends_the_lamp_between_the_stock_messages():
+  s = PiggybackSession(0)
+  t = stock(s)
+  step(s, t, request=None)
+  assert len(step(s, t + .01)) == 2
+  s.observe(0x165, 0, sensed(10, '0000000000000c'), t + .02)
+  assert len(step(s, t + .02)) == 2
+  s.observe(0x165, 0, sensed(11, '00000100104 00c'.replace(' ', '')), t + .04)
+  assert step(s, t + .04) == [] and s.reason == 'near_object'

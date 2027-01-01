@@ -290,7 +290,7 @@ class NavSignalController:
         self.flash_baseline = self.flashes[direction]
         self._counted_failure_for = None
       if state in ("restore_enable", "restore_default", "restore_stock", "failed") and \
-         reason not in ("", "request_ended", "driver_override") and self._counted_failure_for != request:
+         reason not in ("", "request_ended", "driver_override", "near_object") and self._counted_failure_for != request:
         self._counted_failure_for = request
         self.failures += 1
         self.given_up = self.given_up or self.failures >= SESSION_FAIL_LIMIT

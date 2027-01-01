@@ -17,7 +17,7 @@ import {paintedVehicle} from '../features/cockpit/vehicle_paint.js';
 import {drivingSurface,paintOptions} from '../features/cockpit/showroom.js';
 import {installWidePages} from '../features/cockpit/wide_pages.js';
 import {brakeDemand,createBrakeStripes,createOverhead,createViewTurn} from '../features/cockpit/overhead.js';
-import {createReverseView,plainSpaces,reverseWay} from '../features/cockpit/reverse_view.js';
+import {createReverseView,plainSpaces,reverseWay,sensorWords} from '../features/cockpit/reverse_view.js';
 import {createBesideZones,createSlotView} from '../features/cockpit/lane_slot.js';
 import {laneSign,readSurroundings,steadyCodes} from '../features/cockpit/surroundings.js';
 import {pathLateral} from '../features/drive/contents/vision/hud/road_scene_style.js';
@@ -719,13 +719,15 @@ function frame(at){
     preview.tunnel=tunnel;preview.facts=swing?null:intentFeed.facts();preview.stripes=stripes;preview.laneCodes=steadyCodes(laneCodes(car,model,at),around?.marks);preview.around=swing?null:around;preview.compactLanes=deviceType!=='tizi';preview.slot=slot;preview.zones=zones;
     // Backing up: more room behind our car, seen from higher up, with the ground the cameras saw before
     const backing=reverseView.update(car?.canValid&&!car.canTimeout&&at-state.stamp('carState')<500?car:null,Math.min(.2,Math.max(0,(at-backedAt)/1000)),{reduced:calm?.matches===true});backedAt=at;
+    const sensed=backing>0?intentFeed.zones():null,nearest=sensorWords(sensed);
     if(backing>0){
       const {seen,steering}=intentFeed.reversing();
       view.pitch+=8*backing;view.distance-=3.5*backing;view.rearPoints=[...points,{x:-5*backing,y:0,rearRadar:true}];preview.spaces=plainSpaces(preview.spaces);
-      preview.reverse={level:backing,seen,way:car?.gearShifter==='reverse'?reverseWay(car.steeringAngleDeg,steering,skin.scale?.[0]||1):[]};
+      preview.reverse={level:backing,seen,zones:sensed,way:car?.gearShifter==='reverse'?reverseWay(car.steeringAngleDeg,steering,skin.scale?.[0]||1):[]};
       if(backing>.5)Object.assign(preview,{model:null,displayPath:null,facts:null,slot:null}); // the way ahead does not matter now
     }
     $('reverseNote').hidden=!(backing>.5);$('scenePane').dataset.backing=String(backing>.5);
+    $('reverseNear').hidden=!nearest;if(nearest){write($('reverseNear'),nearest.where.map(tr).join(' · ')+'  '+tr(nearest.away));$('reverseNear').dataset.level=nearest.level;}
     // The first pictures take longer, the way of the view starts after them
     swing=sceneFrames<SCENE_READY||reverseView.shown?null:swingView(car,at);
     if(swing){

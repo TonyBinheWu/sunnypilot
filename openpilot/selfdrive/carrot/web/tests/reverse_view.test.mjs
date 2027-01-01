@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from 'three';
-import {SIZE,createReverseGround,createReverseView,plainSpaces,readSeen,reverseWay} from '../src/features/cockpit/reverse_view.js';
+import {SIZE,createReverseGround,createReverseView,plainSpaces,readSeen,reverseWay,sensorBand,sensorWords} from '../src/features/cockpit/reverse_view.js';
 import {createDrivingIntent} from '../src/features/cockpit/driving_intent.js';
 
 const steering=[16,2.9],gear=gearShifter=>({gearShifter});
@@ -57,10 +57,42 @@ test('the feed moves the seen ground on while we back up',async()=>{
   now+=5000;assert.equal(feed.reversing().seen,null);
 });
 
+test('the parking sensors lie around both bumpers and never cross the car or each other',()=>{
+  for(let zone=0;zone<6;zone++)for(let band=0;band<3;band++){
+    const points=sensorBand(zone,band).flat(),front=zone<3,side=zone%3;
+    assert.ok(points.every(([x,y])=>(front?x>0:x<0)&&(Math.abs(x)>2.35||Math.hypot(Math.abs(x)-1.8,Math.abs(y)-.4)>.55))); // the corners of the car are round
+    assert.ok(points.every(([,y])=>side===1?Math.abs(y)<.4:side===0?y<-.4:y>.4));
+  }
+  const far=b=>Math.max(...sensorBand(4,b).flat().map(p=>-p[0]));assert.ok(far(0)<far(1)&&far(1)<far(2));
+});
+
+test('the nearest zone is told in words, and nothing without sensors or obstacle',()=>{
+  assert.deepEqual(sensorWords([0,0,0,0,1,3]),{level:3,where:['右後'],away:'30 公分內'});
+  assert.deepEqual(sensorWords([2,0,0,2,2,0]).where,['左前','左後']);
+  assert.equal(sensorWords([0,0,0,0,0,0]),null);assert.equal(sensorWords(null),null);
+});
+
+test('the sensors are only told while the answer is new and complete',async()=>{
+  for(const [row,good] of [[[0,0,0,0,1,3],true],[[0,0,0,0,0,0],true],[null,false],[[0,1],false],[[0,0,0,0,0,7],false]]){
+    let now=1000;const feed=createDrivingIntent(async()=>({ok:true,json:async()=>({parkingZones:row})}),()=>now);
+    feed.update(now);await new Promise(r=>setTimeout(r,5));
+    assert.deepEqual(feed.zones(),good?row:null);now+=900;assert.equal(feed.zones(),null);
+  }
+});
+
+test('the nearer, the more bands are lit, and nothing is drawn while the sensors are off',()=>{
+  const ground=createReverseGround(T),bands=ground.group.children.at(-1),alpha=bands.geometry.attributes.color;
+  const lit=()=>Array.from({length:18},(_,i)=>alpha.getW(i*60)>.5).reduce((n,v,i)=>{n[Math.floor(i/3)]+=v;return n;},[0,0,0,0,0,0]);
+  ground.update({level:1,zones:[0,0,0,1,2,3],way:[]});assert.equal(bands.visible,true);assert.deepEqual(lit(),[0,0,0,1,2,3]);
+  ground.update({level:1,zones:[0,0,0,0,0,0],way:[]});assert.deepEqual(lit(),[0,0,0,0,0,0]);
+  ground.update({level:1,zones:null,way:[]});assert.equal(bands.visible,false);
+  ground.dispose();
+});
+
 test('the ground is only drawn while the view is open',()=>{
   const ground=createReverseGround(T);
   ground.update(null);assert.equal(ground.group.visible,false);
-  ground.update({level:1,seen:readSeen({bits:bits([5]),pose:[0,0,0]}),way:reverseWay(100,steering)},{night:true});
+  ground.update({level:1,seen:readSeen({bits:bits([5]),pose:[0,0,0]}),way:reverseWay(100,steering),zones:[0,0,0,0,0,0]},{night:true});
   assert.equal(ground.group.visible,true);assert.ok(ground.group.children.every(m=>m.visible));
   ground.update({level:1,seen:null,way:[]});
   assert.equal(ground.group.children[0].material.uniforms.known.value,0);assert.equal(ground.group.children[1].visible,false);
