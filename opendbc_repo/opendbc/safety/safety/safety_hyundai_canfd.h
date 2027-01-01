@@ -586,6 +586,9 @@ static bool hyundai_canfd_tx_hook(const CANPacket_t *to_send_const) {
   int addr = GET_ADDR(to_send);
   bool violation = false;
 
+  if (hyundai_spas_piggyback && (addr == 0x7B1) && hyundai_park_enabled) {
+    return !hyundai_move_active && hyundai_hold_diag_tx(to_send, microsecond_timer_get());
+  }
   if (hyundai_spas_piggyback && ((addr == 0x3C1) || (addr == 0x7B1))) { return false; }
   if (hyundai_spas_piggyback && ((addr == 0x165) || (addr == 0x16A))) {
     const uint32_t now = microsecond_timer_get();
@@ -950,6 +953,9 @@ static safety_config hyundai_canfd_init(uint16_t param) {
     if (!hyundai_spas_piggyback) {
       hyundai_spas_tx_list[count++] = (CanMsg){0x3C1, hyundai_spas_bus, 8};
       hyundai_spas_tx_list[count++] = (CanMsg){0x7B1, hyundai_spas_bus, 8};
+    }
+    if (hyundai_spas_piggyback && hyundai_park_enabled) {
+      hyundai_spas_tx_list[count++] = (CanMsg){0x7B1, hyundai_spas_bus, 8};  // in P only, see hyundai_hold_diag_tx
     }
     hyundai_spas_tx_list[count++] = (CanMsg){0x165, hyundai_spas_bus, 24};
     hyundai_spas_tx_list[count++] = (CanMsg){0x16A, hyundai_spas_bus, 32};

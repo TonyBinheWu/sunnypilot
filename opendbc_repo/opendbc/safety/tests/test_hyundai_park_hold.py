@@ -65,15 +65,58 @@ def test_the_way_the_car_begins_its_own_parking():
   assert [car.cycle() for _ in range(4)][-1] == (None, None)
 
 
-def test_three_seconds_at_most_and_a_pause():
+def test_ten_seconds_at_most_and_a_pause():
   car = Car()
-  sent = [bool(car.hold(ASK if i < 5 else ACTIVE)[1][1]) for i in range(200)]
-  assert 148 <= sum(sent) <= 151 and not any(sent[151:])
-  for _ in range(190):
-    assert car.hold(ASK)[1] == (None, None)  # not within 5 s
-  for _ in range(40):
+  sent = [bool(car.hold(ASK if i < 5 else ACTIVE)[1][1]) for i in range(600)]
+  assert 498 <= sum(sent) <= 501 and not any(sent[501:])
+  for _ in range(45):
     car.cycle()
   assert all(car.hold(ASK)[1])
+  for _ in range(4):
+    car.cycle()
+  for _ in range(40):
+    assert car.hold(ASK)[1] == (None, None)  # not within a second
+
+
+@pytest.mark.parametrize('ahead,given', [(0, 1), (1, 1), (2, 2), (8, 8), (128, 128)])
+def test_how_far_the_counter_is_ahead(ahead, given):
+  car = Car()
+  for i in range(20):
+    steer, drive = car.hold(ASK if i < 5 else ACTIVE, b17=ahead if i < 15 else 1)[1]  # never changed in the middle
+    assert steer[2] == drive[2] == (car.n + given) % 256 and drive[17] == DRIVE[17]
+
+
+@pytest.mark.parametrize('ahead', [3, 4, 7, 16, 127, 129, 255])
+def test_no_other_distance(ahead):
+  assert not Car().ask(0x16A, wish(ASK, b17=ahead))
+
+
+OPEN, QUIET, BACK, DEFAULT = (bytes.fromhex(x) for x in ('0210030000000000', '0328030100000000', '0328000100000000', '0210010000000000'))
+
+
+def test_the_parking_ecu_may_be_asked_to_be_quiet_in_p_for_a_moment():
+  car = Car()
+  assert not car.ask(0x7B1, QUIET) and not car.ask(0x7B1, BACK)
+  assert car.ask(0x7B1, OPEN) and car.ask(0x7B1, QUIET) and not car.ask(0x7B1, OPEN)
+  for _ in range(105):
+    car.cycle()
+  assert not car.ask(0x7B1, QUIET)
+  car.gear = 5
+  car.cycle()
+  assert car.ask(0x7B1, BACK) and car.ask(0x7B1, DEFAULT)  # the way back is always open
+  assert not car.ask(0x7B1, OPEN)
+  for data in ('023e800000000000', '0328010100000000', '0227010000000000', '0211010000000000', '0210020000000000', '0210030000000001', '0328830100000000'):
+    assert not car.ask(0x7B1, bytes.fromhex(data))
+
+
+@pytest.mark.parametrize('name,value', [('gear', 5), ('speed', .04), ('torque', 600), ('doors', '2712100000000000')])
+def test_not_asked_to_be_quiet_otherwise(name, value):
+  car = Car()
+  setattr(car, name, value)
+  for _ in range(12):
+    car.cycle()
+  assert not car.ask(0x7B1, OPEN)
+  assert not Car(PARK & ~int(Flag.CANFD_PARK_STEER)).ask(0x7B1, OPEN)
 
 
 def test_it_has_to_ask_first_and_again_after_a_gap():
@@ -86,7 +129,7 @@ def test_it_has_to_ask_first_and_again_after_a_gap():
   assert car.hold(ACTIVE)[1] == (None, None) and car.hold(ASK)[1] == (None, None)
 
 
-@pytest.mark.parametrize('byte', [b for b in range(2, 32) if b != 15])
+@pytest.mark.parametrize('byte', [b for b in range(2, 32) if b not in (15, 17)])
 @pytest.mark.parametrize('value', [1, 2, 4, 0x60, 0xFF])
 def test_the_host_names_nothing_but_the_state(byte, value):
   car = Car()

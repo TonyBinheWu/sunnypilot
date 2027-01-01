@@ -13,11 +13,12 @@ GEARS = {P: 'park', R: 'reverse', N: 'neutral', D: 'drive'}
 
 class Bench:
   """20 ms at a time. The phone says every 50 ms what it holds"""
-  def __init__(self, root, flag=True, on=True, way=None, press=0, **car):
+  def __init__(self, root, flag=True, on=True, way=None, press=0, found=1, **car):
     cp = NS(carFingerprint='KIA_EV6', passive=False, safetyConfigs=[NS(safetyParam=int(HyundaiSafetyFlags.CANFD_PARK_STEER) if flag else 0)])
     self.car, self.root, self.link = PandaCar(**car), root, pm.ParkLink(root)
-    self.on = on
-    self.move = pm.ParkMove(cp, NS(get_bool=lambda _: self.on), root)
+    self.car.ahead = found or 1
+    self.on, self.found = on, found
+    self.move = pm.ParkMove(cp, NS(get_bool=lambda _: self.on, get_int=lambda _: self.found), root)
     self.t, self.way, self.press, self.phone, self.host = 1000., way, press, True, True
     self.cs = NS(canValid=True, canTimeout=False, gearShifter='park', standstill=True, vEgo=0., gasPressed=False, brakePressed=False, seatbeltUnlatched=False,
                  doorOpen=False, cruiseState=NS(enabled=False))
@@ -233,6 +234,18 @@ def test_right_after_the_end_it_waits_for_the_panda(bench):
   bench.run(3.5)
   bench.hold('back').run(6)
   assert bench.car.speed > .5 and bench.told()['reason'] is None
+
+
+def test_nothing_moves_before_the_test_in_p_found_a_way(tmp_path):
+  bench = Bench(tmp_path, found=0)
+  bench.run(1)
+  assert bench.told()['reason'] == 'untested' and not bench.told()['ready']
+  bench.hold('back').run(2)
+  assert bench.car.gear == P and bench.car.log[-1][3] is None
+  (tmp_path / 'b').mkdir()
+  bench = Bench(tmp_path / 'b', found=8)
+  bench.hold('back').run(6)
+  assert bench.car.speed > .5
 
 
 def test_ten_metres_of_one_press(bench):

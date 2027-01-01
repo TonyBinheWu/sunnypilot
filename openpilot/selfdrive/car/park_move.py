@@ -12,6 +12,7 @@ from pathlib import Path
 from opendbc.car import CanData
 from opendbc.car.hyundai.spas import SPAS, checksum
 from openpilot.selfdrive.car.park_hold import ACTIVE, ASK, ASKS, DRIVE, STANDBY, STEER, ParkHold
+from openpilot.selfdrive.car.park_probe import AHEAD, PARAM as FOUND
 from openpilot.selfdrive.car.park_steer import FRESH, HANDS
 from openpilot.selfdrive.carrot.bluetooth.model import atomic_json, read_json
 from openpilot.selfdrive.controls.lib.phone_creep import FARTHEST, GAP, PhoneLink
@@ -32,9 +33,9 @@ HANDS_TIME, GRIP = .3, 600
 TOO_FAST = 2.4 / 3.6
 
 
-def frame(state, way, go):
+def frame(state, way, go, ahead=1):
   data = bytearray(SPAS[DRIVE])
-  data[15], data[16], data[19] = state, GEAR[way], int(go)
+  data[15], data[16], data[17], data[19] = state, GEAR[way], ahead, int(go)
   data[:2] = checksum(DRIVE, data).to_bytes(2, 'little')
   return CanData(DRIVE, bytes(data), 0)
 
@@ -51,6 +52,7 @@ class ParkLink(PhoneLink):
 class ParkMove(ParkHold):
   def __init__(self, cp, params, root=ROOT):
     super().__init__(cp, root)
+    self.ahead = 0  # from the test in P. Without a distance that the car listens to without a break nothing is moved
     self.params, self.allowed, self.asked_at = params, False, -math.inf  # the switch works at once where the Panda already allows it
     self.heard_phone, self.press, self.hold, self.way = -math.inf, -1, False, 'forward'
     self.over = None      # presses up to this one are used up. None: the first thing heard is never a press
@@ -106,6 +108,7 @@ class ParkMove(ParkHold):
 
   def _not_yet(self, cs, lamp):
     checks = (
+      (self.ahead > 0, 'untested'),
       (str(cs.gearShifter) == 'park', 'not_park'),
       (cs.standstill and abs(cs.vEgo) < .05, 'moving'),
       (not cs.brakePressed, 'brake'),
@@ -130,6 +133,8 @@ class ParkMove(ParkHold):
     here = 0 <= now - self.heard_phone <= GAP
     if self.phase is None and here and now - self.asked_at > .5:
       self.asked_at, self.allowed = now, self.params.get_bool(PARAM)
+      ahead = self.params.get_int(FOUND)
+      self.ahead = ahead if ahead in AHEAD else 0
     if self.phase is None and not (here and self.allowed):
       self.over = max(self.over or 0, self.press)  # a button held before it was allowed does nothing
       return []
@@ -154,8 +159,8 @@ class ParkMove(ParkHold):
     if self.phase in (None, 'end'):
       return []
     if self.phase == 'begin':
-      return [frame(ASK if now - self.begun < ASKS else ACTIVE, self.to, False)]
-    return [frame(ACTIVE, self.to, self.phase == 'go')]
+      return [frame(ASK if now - self.begun < ASKS else ACTIVE, self.to, False, self.ahead)]
+    return [frame(ACTIVE, self.to, self.phase == 'go', self.ahead)]
 
   def _go(self, now):
     self.going, self.to, self.reason, self.moved, self.geared_at, self.went_at = self.press, self.way, None, 0., None, now

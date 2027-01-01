@@ -53,6 +53,7 @@ static uint32_t hyundai_move_wish_at;
 static bool hyundai_move_active, hyundai_move_ended, hyundai_move_used, hyundai_move_went, hyundai_move_going;
 static uint32_t hyundai_move_since, hyundai_move_sent_at, hyundai_move_ended_at, hyundai_move_go_since, hyundai_move_not_p_at;
 static uint32_t hyundai_move_built;
+static uint8_t hyundai_move_ahead;        // of our counter, see safety_hyundai_park_hold.h
 static int hyundai_move_angle;
 
 static void hyundai_move_init(void) {
@@ -69,6 +70,7 @@ static void hyundai_move_init(void) {
   hyundai_move_active = hyundai_move_ended = hyundai_move_used = hyundai_move_went = hyundai_move_going = false;
   hyundai_move_since = hyundai_move_sent_at = hyundai_move_ended_at = hyundai_move_go_since = hyundai_move_not_p_at = 0U;
   hyundai_move_built = 0U;
+  hyundai_move_ahead = 1U;
   hyundai_move_angle = 0;
 }
 
@@ -135,9 +137,9 @@ static bool hyundai_move_tx(const CANPacket_t *pkt, uint32_t now) {
   const uint8_t go = GET_BYTE(pkt, 19);
   bool ok = (GET_BUS(pkt) == 0) && ((state == HYUNDAI_HOLD_ASK) || (state == HYUNDAI_HOLD_ACTIVE)) &&
             ((way == HYUNDAI_MOVE_ASKS_R) || (way == HYUNDAI_MOVE_ASKS_D)) && (go <= 1U) &&
-            (GET_BYTES(pkt, 0, 2) == hyundai_common_canfd_compute_checksum(pkt));
+            hyundai_hold_ahead_ok(GET_BYTE(pkt, 17)) && (GET_BYTES(pkt, 0, 2) == hyundai_common_canfd_compute_checksum(pkt));
   for (int i = 2; i < 32; i++) {
-    ok = ok && ((i == 15) || (i == 16) || (i == 19) || (GET_BYTE(pkt, i) == 0U));
+    ok = ok && ((i == 15) || (i == 16) || (i == 17) || (i == 19) || (GET_BYTE(pkt, i) == 0U));
   }
   ok = ok && (hyundai_move_active ? !hyundai_move_ended : ((state == HYUNDAI_HOLD_ASK) && hyundai_move_may_begin(now)));
   hyundai_move_wish = false;
@@ -146,6 +148,9 @@ static bool hyundai_move_tx(const CANPacket_t *pkt, uint32_t now) {
     hyundai_move_wish_state = state;
     hyundai_move_wish_way = way;
     hyundai_move_wish_go = go == 1U;
+    if (!hyundai_move_active) {
+      hyundai_move_ahead = MAX(GET_BYTE(pkt, 17), 1U);
+    }
     hyundai_move_wish_at = now;
     hyundai_move_wish = true;
   }
@@ -282,7 +287,7 @@ static bool hyundai_move_release(const CANPacket_t *stock, CANPacket_t *out, uin
     for (int i = 2; i < len; i++) {
       out->data[i] = GET_BYTE(stock, i);
     }
-    out->data[2] = (uint8_t)(GET_BYTE(stock, 2) + 1U);  // the receiver takes ours as the next frame
+    out->data[2] = (uint8_t)(GET_BYTE(stock, 2) + hyundai_move_ahead);
     const bool again = hyundai_move_ended && (hyundai_move_gear != HYUNDAI_MOVE_IN_P) && (get_ts_elapsed(now, hyundai_move_again_at) < HYUNDAI_MOVE_ASK_US);
     const bool asks = again || (get_ts_elapsed(now, hyundai_move_since) < HYUNDAI_MOVE_ASK_US);
     const uint8_t state = asks ? HYUNDAI_HOLD_ASK : HYUNDAI_HOLD_ACTIVE;

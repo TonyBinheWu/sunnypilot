@@ -35,7 +35,7 @@ from openpilot.selfdrive.car.tesla_turn_signals import TeslaTurnSignals
 from openpilot.selfdrive.car.voice_indicator import NativeVoiceIndicator, native_indicator
 from openpilot.selfdrive.car.tesla_lane_signals import TeslaLaneSignals
 from openpilot.selfdrive.car.hyundai_spas import SpasSignals
-from openpilot.selfdrive.car.park_hold import ParkHold
+from openpilot.selfdrive.car.park_probe import ParkProbe
 from openpilot.selfdrive.car.park_move import ParkMove
 from openpilot.selfdrive.car.park_steer import ParkSteer
 from openpilot.selfdrive.car import kia_cluster_scene
@@ -205,7 +205,7 @@ class Car:
     stock_signal = native_indicator(self.CP)
     self.native_voice_indicator = NativeVoiceIndicator(stock_signal) if stock_signal else None
     self.spas_signals = SpasSignals(self.CP, self.params)
-    self.park_steer, self.park_hold, self.park_move = ParkSteer(self.CP), ParkHold(self.CP), ParkMove(self.CP, self.params)
+    self.park_steer, self.park_hold, self.park_move = ParkSteer(self.CP), ParkProbe(self.CP, self.params), ParkMove(self.CP, self.params)
     self.spas_signal_status = None
     self.spas_signal_log_at = 0.
     self.nav_showing_prev = ""

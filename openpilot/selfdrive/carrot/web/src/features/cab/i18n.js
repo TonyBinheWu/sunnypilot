@@ -277,11 +277,12 @@ RSPA 錄製|RSPA recording|RSPA 录制|RSPA 녹화
 車子沒有回應|The car did not answer|车子没有回应|차량이 응답하지 않았습니다
 車子沒有恢復原狀，請熄火再發動|The car did not go back to normal, turn it off and on|车子没有恢复原状，请熄火再启动|차량이 원래 상태로 돌아가지 않았습니다. 시동을 껐다 켜세요
 方向機回報故障，請熄火再發動|The steering reports a fault, turn the car off and on|转向机报告故障，请熄火再启动|조향 장치 고장입니다. 시동을 껐다 켜세요
-車子有回應，也恢復原狀了|The car answered and went back to normal|车子有回应，也恢复原状了|차량이 응답했고 원래 상태로 돌아갔습니다
+可以用手機移車了|The car can now be moved by phone|可以用手机移车了|휴대폰으로 차를 움직일 수 있습니다
+車子會一直中斷，還不能用手機移車|The car keeps letting go and cannot be moved by phone yet|车子会一直中断，还不能用手机移车|차가 계속 끊습니다. 아직 휴대폰으로 움직일 수 없습니다
 方向機|Steering|转向机|조향
 煞車|Brakes|刹车|브레이크
 煞車保持|Brake hold|刹车保持|브레이크 유지
-坐在車上、P 檔、繫安全帶、關好車門。約 1 秒，車子不會動，也不會換檔|Sit in the car, in P, belt on, doors closed. About 1 second, the car neither moves nor shifts|坐在车上、P 挡、系安全带、关好车门。约 1 秒，车子不会动，也不会换挡|차에 앉아 P단, 안전벨트 착용, 문 닫음. 약 1초이며 차는 움직이거나 변속하지 않습니다
+坐在車上、P 檔、繫安全帶、關好車門。約 50 秒，車子不會動，也不會換檔|Sit in the car, in P, belt on, doors closed. About 50 seconds, the car neither moves nor shifts|坐在车上、P 挡、系安全带、关好车门。约 50 秒，车子不会动，也不会换挡|차에 앉아 P단, 안전벨트 착용, 문 닫음. 약 50초이며 차는 움직이거나 변속하지 않습니다
 只有一部分回應|Only some answered|只有一部分回应|일부만 응답했습니다
 測試中|Testing|测试中|시험 중
 有回應|Answered|有回应|응답

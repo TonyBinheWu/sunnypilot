@@ -24,6 +24,7 @@ class Car(HoldCar):
   away in D and R as soon as nobody holds it. Its parking brake is on in P and only goes when it is asked to. With it on in a gear for 0.7 s the drive
   ECU stops listening, also for another gear, until it is asked anew. That happened at the first try in the car."""
   def __init__(self, flags=PARK, deaf=False, no_shift=False):
+    self.ahead = 1
     self.epb, self.listens, self.stuck, self.off_for, self.on_for, self.epb_broken = True, True, 0, 0, 0, False
     self.agreed, self.brake, self.gas, self.deaf, self.no_shift = False, False, 0, deaf, no_shift
     self.controlled = self.shift_at = self.asked_for = 0
@@ -51,7 +52,7 @@ class Car(HoldCar):
     self.agreed = self.controlled > 2 and not self.deaf
     speed, go, asks = 0., False, 0
     if drive:
-      assert int.from_bytes(drive[:2], 'little') == checksum(0x16A, drive) and drive[2] == (self.n + 1) % 256
+      assert int.from_bytes(drive[:2], 'little') == checksum(0x16A, drive) and drive[2] == (self.n + self.ahead) % 256
       assert drive[3:15] == DRIVE[3:15] and drive[22:] == DRIVE[22:] and drive[17] == DRIVE[17] and drive[20] == DRIVE[20]
       speed, go, asks = drive[19] / 100, drive[18] & 7 == 0 and drive[19] > 0, drive[16] & 7
       if drive[15] & 7 == ASK:
@@ -248,7 +249,7 @@ def test_it_begins_with_asking_and_pauses_after_the_end():
   car.begin(AHEAD)
 
 
-@pytest.mark.parametrize('byte', [b for b in range(2, 32) if b not in (15, 16, 19)])
+@pytest.mark.parametrize('byte', [b for b in range(2, 32) if b not in (15, 16, 17, 19)])
 @pytest.mark.parametrize('value', [1, 5, 0xFF])
 def test_the_host_cannot_name_a_speed_or_anything_else(byte, value):
   car = Car().begin().run(seconds=1)
@@ -342,3 +343,17 @@ def test_without_the_parking_brake_in_p_it_still_comes_to_an_end():
   car.on_for = -10000
   car.silent(12)
   assert car.gear == P and car.cycle() == (None, None)
+
+
+@pytest.mark.parametrize('ahead', [2, 8, 128])
+def test_the_counter_keeps_its_distance_to_the_very_end(ahead):
+  car = Car()
+  car.ahead = ahead
+  for i in range(40):
+    assert car.move(ASK if i < 8 else ACTIVE, BACK, int(i > 25), b17=ahead)[0]
+  for _ in range(200):
+    car.move(ACTIVE, BACK, 1, b17=1)
+  assert car.speed > .5
+  car.silent(8)
+  assert car.parked()
+  assert not car.ask(0x16A, wish(ASK, BACK, b17=5))

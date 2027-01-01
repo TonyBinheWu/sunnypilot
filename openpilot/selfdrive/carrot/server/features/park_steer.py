@@ -12,7 +12,7 @@ from openpilot.selfdrive.carrot.server.parked_indicator import require_own_page
 PARAM = 'CanfdParkSteer'
 
 
-def unavailable(params):
+def unavailable(params, *switches):
   """Why there is no test now. 'car' for cars that have none at all."""
   data = params.get('CarParams') or params.get('CarParamsPersistent') if params is not None else None
   if not data:
@@ -22,7 +22,7 @@ def unavailable(params):
     if cp.carFingerprint != 'KIA_EV6':
       return 'car'
     ready = available(cp)
-  if not params.get_bool(PARAM):
+  if not any(params.get_bool(name) for name in (PARAM, *switches)):
     return 'off'
   if not params.get_bool('CanfdBlinkerKick') or params.get_int('CanfdBlinkerKickMode') != 1:
     return 'piggyback'
@@ -39,12 +39,17 @@ def last(now, root=None):
   return value
 
 
+def missing(request):
+  # Who may move the car by phone may test for it as well, the Panda allows both with either switch
+  return unavailable(request.app.get('params'), *(('PhoneParkMove',) if request.path.endswith('/hold-test') else ()))
+
+
 def folder(request):
   return park_hold.ROOT if request.path.endswith('/hold-test') else ROOT
 
 
 async def api_state(request):
-  return web.json_response({'ok': True, 'unavailable': unavailable(request.app.get('params')), 'last': last(time.monotonic(), folder(request))},
+  return web.json_response({'ok': True, 'unavailable': missing(request), 'last': last(time.monotonic(), folder(request))},
                            headers={'Cache-Control': 'no-store'})
 
 
@@ -56,7 +61,7 @@ async def api_ask(request):
       raise ValueError
   except (ValueError, KeyError, TypeError):
     return web.json_response({'ok': False, 'error': 'unknown'}, status=400)
-  reason = unavailable(request.app.get('params'))
+  reason = missing(request)
   if reason and action == 'start':
     return web.json_response({'ok': False, 'error': reason}, status=409)
   stamp = time.monotonic()

@@ -352,6 +352,7 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"CanfdBlinkerKickMode", {PERSISTENT, INT, "0"}},
     {"PhoneCreep", {PERSISTENT, BOOL, "0"}},  // EV6: forward at 2 km/h while the driver in the car holds a button on the phone
     {"PhoneParkMove", {PERSISTENT, BOOL, "0"}},  // and from P forward and back by the parking messages, agreed to on its own
+    {"PhoneParkAhead", {PERSISTENT, INT, "0"}},  // found by the test in P: how far our counter has to be ahead so that the car listens without a break
     {"CanfdParkSteer", {PERSISTENT, BOOL, "0"}},  // EV6: steering wheel by the parking messages, so far a test at standstill
     {"CanfdBlinkerControl", {PERSISTENT, BOOL, "0"}},
     {"CanfdBlinkerTest", {CLEAR_ON_MANAGER_START, INT, "0"}},
