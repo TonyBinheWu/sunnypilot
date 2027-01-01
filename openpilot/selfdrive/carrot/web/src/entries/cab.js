@@ -20,7 +20,7 @@ import {brakeDemand,createBrakeStripes,createOverhead,createViewTurn} from '../f
 import {createParkHoldTest,createParkSteerTest} from '../features/cab/park_steer.js';
 import {createParkingGuide} from '../features/cockpit/parking_guide.js';
 import {createParkingVoice} from '../features/cockpit/parking_voice.js';
-import {createReverseView,plainSpaces,reverseWay,sensorWords} from '../features/cockpit/reverse_view.js';
+import {createNearFade,createReverseView,plainSpaces,reverseWay,sensorWords} from '../features/cockpit/reverse_view.js';
 import {createBesideZones,createSlotView} from '../features/cockpit/lane_slot.js';
 import {laneSign,readSurroundings,steadyCodes} from '../features/cockpit/surroundings.js';
 import {pathLateral} from '../features/drive/contents/vision/hud/road_scene_style.js';
@@ -93,6 +93,7 @@ function swingView(car,at){
   return parking.update(swingCar,swingClock,swingClock,calm?.matches===true);
 }
 function openScene(){if(!scene){scene=createDrivingScene3D(document,window,{localScene:true,look:'device'});sceneFrames=0;$('scenePane').dataset.ready='false';$('scenePane').prepend(scene.canvas);}}
+const nearFade=createNearFade();let nearAt=0;
 const reverseView=createReverseView(),overhead=createOverhead(),viewTurn=createViewTurn(),brakeStripes=createBrakeStripes();let stripes=null,movedAt=0,slot=null;const slotView=createSlotView(),besideZones=createBesideZones();let zones=[];
 function closeScene(){overhead.reset();reverseView.reset();$('reverseNote').hidden=true;viewTurn.home();scene?.destroy();scene?.canvas.remove();scene=null;parking.reset();swing=swingFrom=null;}
 // ---- cameras
@@ -738,6 +739,7 @@ function frame(at){
       preview.reverse={level:backing,seen,zones:sensed,way:car?.gearShifter==='reverse'?reverseWay(car.steeringAngleDeg,steering,skin.scale?.[0]||1):[]};
       if(backing>.5)Object.assign(preview,{model:null,displayPath:null,facts:null,slot:null}); // the way ahead does not matter now
     }
+    preview.near=nearFade.update(backing>0||swing?null:intentFeed.near(),Math.min(.2,Math.max(0,(at-nearAt)/1000)));nearAt=at;
     $('reverseNote').hidden=!(backing>.5);$('scenePane').dataset.backing=String(backing>.5);
     $('reverseNear').hidden=!nearest;if(nearest){write($('reverseNear'),nearest.where.map(tr).join(' · ')+'  '+tr(nearest.away));$('reverseNear').dataset.level=nearest.level;}
     // The first pictures take longer, the way of the view starts after them

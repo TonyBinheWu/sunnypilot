@@ -32,6 +32,7 @@ from openpilot.selfdrive.ui.onroad.scene_park import ParkedView
 from openpilot.selfdrive.ui.onroad.scene_parked import FREE, NEAREST, TAKEN, ParkingLot
 from openpilot.selfdrive.ui.onroad.scene_parking import ParkingSpaces
 from openpilot.selfdrive.ui.beside_zone import MIDDLE, BesideZones
+from openpilot.selfdrive.ui.near_car import NearView
 from openpilot.selfdrive.ui.own_car import own_car, own_paint
 from openpilot.selfdrive.ui.surroundings import Surroundings
 from openpilot.selfdrive.ui.onroad import scene_surroundings
@@ -482,6 +483,7 @@ class RealityScene:
     self.stripes, self.cause = BrakeStripes(), None
     self.zones = BesideZones()
     self.slot, self.squeeze, self.squeezed = SlotView(), Squeeze(), None  # free place beside us, room to very close vehicles
+    self.close, self.close_faces = NearView(), []  # parking sensors and vehicles right beside us
     self.solid = None        # SolidModels, None draws the simple shapes and the sprite
     self.solid_tried = False
     self.solids, self.own, self.solid_signals = (), None, ()
@@ -648,7 +650,8 @@ class RealityScene:
       self.scene_exposure = None
     # The view has to show the vehicles where they are drawn.
     drawn_rear = rear if model_only else tuple((self.placed(z, 'car') - RADAR_TO_CAMERA, x) for z, x in rear)
-    setback = (self.wide_framing if model_only else self.framing).update((state.started_frame, model_only), drawn_rear, now)
+    setback = (self.wide_framing if model_only else self.framing).update(
+      (state.started_frame, model_only), (*drawn_rear, (-4.9, 0.)) if self.close.backing and self.raised else drawn_rear, now)
     if not model_only:
       self.show_around = bool(getattr(state, 'show_surroundings', False)) and self.raised and not self.real_shown
       if self.around is None or now >= self.around_due or now < self.around_due - 1.:
@@ -705,14 +708,20 @@ class RealityScene:
       self.hold.reset()
     self.named = (*objects, *(row[:4] for row in linked))
     objects = tuple(objects) + tuple((*row[:5], row[6]) for row in linked)
+    measured = ()
     if car_ok:
       car = sm["carState"]
+      measured = gather(objects, sm["radarState"] if radar_ok else None, self.standing, self.corners, car)
       beside = self.handover.update(
-        gather(objects, sm["radarState"] if radar_ok else None, self.standing, self.corners, car), car.vEgo,
-        (car.leftBlindspot, car.rightBlindspot), now, front_corners=self.handover.front_corners(tracks, now))
+        measured, car.vEgo, (car.leftBlindspot, car.rightBlindspot), now, front_corners=self.handover.front_corners(tracks, now))
       objects = (*objects, *((kind, d + RADAR_TO_CAMERA, y, None) for kind, d, y, *_ in beside))
     else:
       beside = ()
+    if model_only or not self.raised:
+      self.close.reset()
+    else:
+      car = sm["carState"] if car_ok else None
+      self.close.update(now, car, self.close.read(getattr(state, 'CP', None), car, now), measured, dt)
     self.signs = () if model_only or not car_ok else self.stop_signs.update(
       *self.sign_packet, sm["carState"].vEgo, turn_rate(sm["carState"].vEgo, sm["carState"].steeringAngleDeg), now)
     self.spaces, self.lot_motion = {}, None
@@ -732,7 +741,7 @@ class RealityScene:
     self.rainbow = bool(not model_only and car_ok and getattr(state, 'rainbow_path', False) and getattr(state, 'lat_active', False))
     self.steering = bool(car_ok and getattr(state, 'lat_active', False))
     guard = (self.real_shown, self.rainbow, self.steering, round(self.light.value, 1), len(self.signs), lift,
-             round(self.low, 2), round(self.above.way, 2), round(self.slot.level, 1), round(self.zones.level[-1], 1), round(self.zones.level[1], 1), self.raised, tuple(self.spaces), model_only,
+             round(self.low, 2), round(self.above.way, 2), round(self.slot.level, 1), round(self.zones.level[-1], 1), round(self.zones.level[1], 1), self.close.key, self.raised, tuple(self.spaces), model_only,
              model_ok, radar_ok, car_ok, lamps, self.objects, class_keys, self.junction, self.cells,
              self.surface_points, self.surface_bands, self.signals_key, self.signal_hint, self.ego_art, self.own_car, self.chosen_paint,
              self.ego_scale, self.zoom, rect.x, rect.y, rect.width, rect.height, state.started_frame, len(rear), bool(self.corners),
@@ -802,6 +811,8 @@ class RealityScene:
         self.draw_parked(rect, area, camera_z, camera_height)
       else:
         self.solid.draw(to_screen, self.solids, self.own, self.solid_signals, self.light.value, camera_z)
+        for vertices, color in self.close_faces:
+          rl.draw_triangle_fan(rl.ffi.addressof(vertices, 0), len(vertices), color)
         if not model_only and not self.real_shown and self.over.part < .5:
           self.draw_ahead(rect, to_screen, getattr(state, 'is_metric', True))
     if getattr(state, "device_scene_dim", False):
@@ -943,7 +954,7 @@ class RealityScene:
                lane_codes=(), detailed=False, now=None):
     v = self.style
     raised = self.raised and not model_only
-    self.solids, self.own, self.solid_signals = [], None, []
+    self.solids, self.own, self.solid_signals, self.close_faces = [], None, [], []
     close_view = self.compact_chase and not model_only
     real = self.real_shown and not model_only
     continued = self.lane_markings.update(model if close_view else None)
@@ -1266,6 +1277,10 @@ class RealityScene:
         self.draw_slot(face, ahead, night)
       if car_ok and not real:
         self.draw_zones(face, ahead, near_z, model)
+        below = len(faces)
+        self.draw_close(face, ego_z, size, width, length, night)
+        self.close_faces = faces[below:]  # on top of the vehicles, the one ahead stands right where they are
+        del faces[below:]
       if car_ok and now is not None:
         self.keep_apart(ego_z, size, width, length, now)
     actors = [row for row in actors if row[1] >= near_z]
@@ -1452,6 +1467,17 @@ class RealityScene:
       for i, long in enumerate((3.4, 2.5, 1.6)):  # deeper towards the middle, without an outline of a vehicle
         face('vehicle', [(x + a * .42 * long, z + b * long, .03) for a, b in ((-1, -.8), (-.7, -1), (.7, -1), (1, -.8), (1, .8), (.7, 1), (-.7, 1), (-1, .8))],
              tint(amber, alpha=int((46 + 26 * i) * level)))
+
+  def draw_close(self, face, ego_z, size, width, length, night):
+    """What the parking sensors tell, and the side where a vehicle is very close."""
+    long, wide, press = size * length, size * width, self.squeeze
+    middle = ego_z + self.own_length * long / 2 + press.along
+
+    def strip(rows, color, alpha):
+      points = [[(press.side + y * wide, middle + x * long, .03) for x, y in row] for row in rows]
+      for a, b in zip(points, points[1:], strict=False):
+        face('vehicle', [a[0], a[1], b[1], b[0]], tint(color, alpha=alpha))
+    self.close.draw(strip, night > .5)
 
   def draw_slot(self, face, ahead, night):
     """Outline of a car where one has room."""

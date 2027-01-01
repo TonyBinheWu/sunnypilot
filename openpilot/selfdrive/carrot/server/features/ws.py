@@ -180,6 +180,7 @@ def _scene_status(state):
   from openpilot.selfdrive.ui.onroad.scene_parked import ParkingLot, merged
   from openpilot.selfdrive.ui.onroad.scene_parking import ParkingSpaces
   from openpilot.selfdrive.ui.onroad.scene_radar_classes import RadarClasses
+  from openpilot.selfdrive.ui.near_car import NearCar, slow
   from openpilot.selfdrive.ui.parking_guide import Car as GuidedCar, ParkingGuide
   from openpilot.selfdrive.ui.scc_lead_monitor import SccLeadMonitor
   from openpilot.selfdrive.ui.side_handover import SideHandover, gather
@@ -292,11 +293,12 @@ def _scene_status(state):
     if display['sceneObjects']:
       display['sceneTtlMs'] = max(display['sceneTtlMs'], 450)
     handover = state.setdefault('handover', SideHandover())
-    seen = gather((*display['sceneObjects'], *display['radarSceneObjects']), radar, standing, display['corners'], car)
+    seen = nearby = gather((*display['sceneObjects'], *display['radarSceneObjects']), radar, standing, display['corners'], car)
     beside = handover.update(seen, car.vEgo, (car.leftBlindspot, car.rightBlindspot), now, front_corners=handover.front_corners(tracks, now))
     display['radarSceneObjects'] = [*display['radarSceneObjects'],
                                     *((kind, d + RADAR_TO_CAMERA, y, None, f'handover:{number}', 400, v) for kind, d, y, number, v, _ in beside)]
   display['parkingSpaces'], display['parkingSeen'], display['parkingZones'], display['parkingGuide'] = [], None, None, None
+  zones = None
   lot, turned, guide = {}, None, state.get('parking_guide')
   if guide is None:
     guide = state['parking_guide'] = ParkingGuide()
@@ -309,10 +311,12 @@ def _scene_status(state):
     screen = state.setdefault('parking_spaces', ParkingSpaces())
     found = screen.update(now, speed, turn)
     backing = speed < 0 or car.gearShifter in ('reverse', 'park')
-    if state.get('parking_sensors') and (guide.phase or backing):
+    if state.get('parking_sensors') and (guide.phase or backing or slow(car)):
       feed, sensors, yaw = state['parking_sensors']
       raws = feed.read()
-      display['parkingZones'] = sensors.read(now)
+      zones = sensors.read(now)
+      if guide.phase or backing:
+        display['parkingZones'] = zones
       turned = yaw.turned(raws, car.vEgo < .03)  # in P as well, to know its zero before the car leaves
     if backing:  # what the cameras have seen of the ground, for the view while reversing
       display['parkingSeen'] = screen.seen
@@ -329,6 +333,7 @@ def _scene_status(state):
       guide.offer(lot)
     elif not guide.phase:
       guide.offers, guide.reason = [], None
+  display['nearCar'] = state.setdefault('near_car', NearCar()).update(now, car, zones, nearby if car is not None else ())
   state['parking_rows'] = lot
   guide.can_keep = car is not None and car.gearShifter == 'park' and car.vEgo < .03 and bool(state.get('parking_sensors'))
   guide.update(now, speed if car is not None else 0., car.steeringAngleDeg if car is not None else None, str(car.gearShifter) if car is not None else '',

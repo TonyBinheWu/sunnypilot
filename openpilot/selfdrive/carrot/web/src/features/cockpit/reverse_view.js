@@ -44,8 +44,8 @@ export function reverseWay(angle,steering,ego=1){
 // The six zones of the parking sensors lie around the two bumpers: three bands each, more of them the nearer something is. Not to scale.
 const CORNER=.55,FIRST=.22,BAND=.46,NEXT=.6,PARTS=10,WHERE=['左前','前方','右前','左後','後方','右後'],AWAY=['','約 120 公分內','約 60 公分內','30 公分內'];
 /** One band as a strip of pairs [x, y to the right], inner and outer edge. zone 0 to 5, band 0 is next to the car. */
-export function sensorBand(zone,band,ego=1){
-  const front=zone<3?1:-1,side=zone%3-1,near=FIRST+band*NEXT,middle=HALF-CORNER;
+export function sensorBand(zone,band,ego=1,wider=0){
+  const front=zone<3?1:-1,side=zone%3-1,near=FIRST+band*NEXT,middle=HALF-CORNER+wider;
   return Array.from({length:PARTS+1},(_,i)=>{
     const t=i/PARTS;
     return [near,near+BAND].map(d=>{
@@ -54,6 +54,19 @@ export function sensorBand(zone,band,ego=1){
       return [front*(-REAR-CORNER+(CORNER+d)*Math.cos(a))*ego,side*(middle+(CORNER+d)*Math.sin(a))*ego];
     });
   });
+}
+/** A line beside our car, where a vehicle is very close to it. side: -1 left, 1 right. The same as on the device, ui/near_car.py. */
+export function sideLine(side,ego=1){
+  return Array.from({length:13},(_,i)=>{const t=i/12,bow=HALF+.24+.2*Math.sin(Math.PI*t);return [0,.17].map(d=>[2.15*(t*2-1)*ego,side*(bow+d)*ego]);});
+}
+/** Fades what is close to our car in and out. */
+export function createNearFade(){
+  const FADE=.25,now={zones:null,level:0,sides:[0,0]},go=(value,on,step)=>clamp(value+(on?step:-step),0,1);
+  return {update(near,dt){
+    const step=dt/FADE;if(near?.zones)now.zones=near.zones;
+    now.level=go(now.level,!!near?.zones,step);now.sides=now.sides.map((v,i)=>go(v,near?.sides?.[i]===true,step));
+    return now.level>0||now.sides.some(v=>v>0)?now:null;
+  }};
 }
 /** The nearest of what the sensors tell in words, null when they see nothing or are off. */
 export function sensorWords(zones){
@@ -76,6 +89,41 @@ export function readSeen(value){
 
 const TONES={day:{unknown:[.47,.52,.56,.9],seen:[1,1,1,.35],stripe:.07,line:'#1769d2'},night:{unknown:[.012,.02,.03,.93],seen:[.3,.35,.4,.6],stripe:.05,line:'#4d9bff'}};
 const LEVELS=['','#f2c200','#ff7a00','#e8231c'];
+/** All bands in one mesh, each corner with its own color. Nothing is drawn while the sensors are off, or for a zone without a level. */
+function createBands(T,wider=0){
+  const quads=6*3*PARTS,corners=new T.BufferGeometry();let told='';
+  corners.setAttribute('position',new T.BufferAttribute(new Float32Array(quads*18),3));corners.setAttribute('color',new T.BufferAttribute(new Float32Array(quads*24),4));
+  const bands=new T.Mesh(corners,new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide,transparent:true,depthWrite:false,depthTest:false}));
+  bands.frustumCulled=false;bands.userData.owned=true;bands.visible=false;
+  return {bands,paint(zones,night,ego){
+    bands.visible=Array.isArray(zones);if(!bands.visible)return;
+    const now=`${zones}|${night}|${ego}`;if(now===told)return;told=now;
+    const p=corners.attributes.position,c=corners.attributes.color,tone=new T.Color();let n=0;
+    zones.forEach((level,zone)=>{if(level===null)return;for(let band=0;band<3;band++){
+      const lit=level>0&&band>=3-level,strip=sensorBand(zone,band,ego,wider);
+      tone.set(lit?LEVELS[level]:night?'#aab6c2':'#4a5661');
+      for(let i=0;i<PARTS;i++)for(const [x,y] of [strip[i][0],strip[i][1],strip[i+1][1],strip[i+1][1],strip[i+1][0],strip[i][0]]){p.setXYZ(n,x,y,.04);c.setXYZW(n++,tone.r,tone.g,tone.b,lit?.95:.16);}
+    }});
+    corners.setDrawRange(0,n);p.needsUpdate=c.needsUpdate=true;
+  }};
+}
+const AHEAD=2.4,WIDER=.4; // m that the zones in front are drawn further ahead while going forward, our own roof would hide them, and wider
+/** The same while the car goes forward, and a line on the side where a vehicle is very close. On top of the vehicles, the one ahead stands right there. */
+export function createNearGround(T){
+  const group=new T.Group(),{bands,paint}=createBands(T,WIDER);bands.position.x=AHEAD;bands.renderOrder=6;group.add(bands);
+  const lines=[-1,1].map(side=>{
+    const g=new T.BufferGeometry(),strip=sideLine(side),p=[];
+    for(let i=0;i<12;i++)for(const [x,y] of [strip[i][0],strip[i][1],strip[i+1][1],strip[i+1][1],strip[i+1][0],strip[i][0]])p.push(x,y,.04);
+    g.setAttribute('position',new T.BufferAttribute(new Float32Array(p),3));
+    const m=new T.Mesh(g,new T.MeshBasicMaterial({color:'#ff9620',side:T.DoubleSide,transparent:true,depthWrite:false,depthTest:false}));m.renderOrder=6;m.frustumCulled=false;m.userData.owned=true;m.visible=false;group.add(m);return m;
+  });
+  group.visible=false;
+  return {group,update(near,{night=false,ego=1,side=0,along=0}={}){
+    group.visible=!!near;if(!near)return;
+    group.position.set(along,side,0);paint(near.level>0?near.zones:null,night,ego);bands.material.opacity=near.level;
+    lines.forEach((mesh,i)=>{mesh.visible=near.sides[i]>0;mesh.material.opacity=near.sides[i];mesh.scale.set(ego,ego,1);});
+  },dispose(){for(const m of [...lines,bands]){m.geometry.dispose();m.material.dispose();}group.clear();}};
+}
 export function createReverseGround(T){
   const group=new T.Group(),data=new Uint8Array(SIZE*SIZE),texture=new T.DataTexture(data,SIZE,SIZE,T.RedFormat);let bits=null;
   texture.magFilter=texture.minFilter=T.LinearFilter;texture.unpackAlignment=1;
@@ -97,22 +145,7 @@ export function createReverseGround(T){
     const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(new Float32Array(20*18),3).setUsage(T.DynamicDrawUsage));
     const m=new T.Mesh(g,new T.MeshBasicMaterial({side:T.DoubleSide,transparent:true,depthWrite:false}));m.renderOrder=.8;m.frustumCulled=false;m.userData.owned=true;group.add(m);return m;
   });
-  // All bands in one mesh, each corner with its own color. A vehicle beside us does not cover them. Nothing is drawn while the sensors are off
-  const quads=6*3*PARTS,corners=new T.BufferGeometry();let told='';
-  corners.setAttribute('position',new T.BufferAttribute(new Float32Array(quads*18),3));corners.setAttribute('color',new T.BufferAttribute(new Float32Array(quads*24),4));
-  const bands=new T.Mesh(corners,new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide,transparent:true,depthWrite:false,depthTest:false}));
-  bands.renderOrder=6;bands.frustumCulled=false;bands.userData.owned=true;bands.visible=false;group.add(bands);
-  const paintBands=(zones,night,ego)=>{
-    bands.visible=Array.isArray(zones);if(!bands.visible)return;
-    const now=`${zones}|${night}|${ego}`;if(now===told)return;told=now;
-    const p=corners.attributes.position,c=corners.attributes.color,tone=new T.Color();let n=0;
-    zones.forEach((level,zone)=>{for(let band=0;band<3;band++){
-      const lit=level>0&&band>=3-level,strip=sensorBand(zone,band,ego);
-      tone.set(lit?LEVELS[level]:night?'#aab6c2':'#4a5661');
-      for(let i=0;i<PARTS;i++)for(const [x,y] of [strip[i][0],strip[i][1],strip[i+1][1],strip[i+1][1],strip[i+1][0],strip[i][0]]){p.setXYZ(n,x,y,.04);c.setXYZW(n++,tone.r,tone.g,tone.b,lit?.95:.16);}
-    }});
-    p.needsUpdate=c.needsUpdate=true;
-  };
+  const {bands,paint:paintBands}=createBands(T);bands.renderOrder=6;group.add(bands); // a vehicle beside us does not cover them
   group.visible=false;
   return {group,update(shown,{night=false,ego=1}={}){
     group.visible=shown?.level>0;if(!group.visible)return;
