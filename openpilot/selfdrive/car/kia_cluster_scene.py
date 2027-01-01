@@ -4,6 +4,7 @@ from itertools import chain, islice
 from math import isfinite
 
 from opendbc.car.hyundai.cluster_radar import DisplayCornerReceiver, fresh_corner_scan, healthy_radar
+from opendbc.car.moving_contacts import turn_rate
 from opendbc.car.hyundai.rear_scan import REAR_DISPLAY_LIMIT, SCAN_IDS, is_rear_scan
 from opendbc.car.hyundai.values import CAR, HyundaiExtFlags, HyundaiFlags, kia_hda2
 from openpilot.common.params import UnknownKeyName
@@ -74,8 +75,97 @@ class RearZones:
     return tuple(side for side, last in sorted(self.seen.items()) if now - last < ZONE_HOLD)
 
 
+CAMERA_KINDS = ('car', 'van', 'bus', 'truck', 'motorcycle', 'bicycle', 'person')
+
+
 def _fresh(stamp, now, ttl):
   return stamp > 0 and 0 <= now - stamp < ttl
+
+
+SNAP = 3., .15, 1.5          # m and share of the distance, m to the side: this radar target is the vehicle that the camera recognized
+
+
+class SceneMemory:
+  """What the camera recognized, kept between two pictures as on the screens (ui/onroad/scene_hold.py). Display only.
+
+  With the small driving model a picture is examined every 1.3 s or later and counts for .65 s: trucks, people and motorcycles flashed in the
+  cluster and the vehicle ahead changed between a car and a box (a Sorento, 2027-01-01)."""
+  def __init__(self):
+    from openpilot.selfdrive.ui.onroad.scene_hold import SceneHold
+    self.hold, self.steady, self.broken = SceneHold(), SteadySlots(), False
+
+  def update(self, scene, car, now, boot_now=None):
+    """scene: the last event. Returns (kind, forward of the camera, right) for now. None after an error: then only what is fresh is shown, as before."""
+    if self.broken:
+      return None
+    try:
+      return self._update(scene, car, now, boot_now)
+    except Exception:  # a display must not stop the control loop
+      self.broken = True
+      from openpilot.common.swaglog import cloudlog
+      cloudlog.exception('cluster scene memory')
+      return None
+
+  def _update(self, scene, car, now, boot_now):
+    rows, exposure, lenses = (), None, ()
+    if scene is not None and scene.valid:
+      observations = scene.drivingSceneObjects
+      if boot_now is None or _fresh(observations.exposureBootNanos, boot_now, 1_500_000_000):
+        exposure = scene.logMonoTime * 1e-9
+        if exposure != self.hold.exposure:
+          rows = [(str(p.kind), p.forward, p.right, None) for p in islice(observations.objects, 24) if str(p.kind) in CAMERA_KINDS and p.forward >= 1.62]
+          lenses = tuple(observations.lenses) or ('road', 'wide')
+    speed = -car.vEgo if str(car.gearShifter) == 'reverse' else car.vEgo
+    return tuple(row[:3] for row in self.hold.update(rows, exposure, lenses, speed, turn_rate(speed, car.steeringAngleDeg), now * 1e-9))
+
+
+KEEPS, TURNS = 700_000_000, 500_000_000  # ns that a recognized icon outlasts a gap, and until another kind takes its place
+
+
+class SteadySlots:
+  """The icon of a slot does not change for a moment without lane lines or with two vehicles at the same distance."""
+  def __init__(self):
+    self.shown = {}  # side: [(distance, lateral, kind), last seen, other kind, since]
+
+  def update(self, slots, now):
+    slots = dict(slots)
+    for side in ('FF', 'LF', 'RF'):
+      new, old = slots.get(side), self.shown.get(side)
+      known = new is not None and new[2] in CAMERA_KINDS
+      if old is None or not 0 <= now - old[1] < KEEPS:
+        if known:
+          self.shown[side] = [new, now, None, now]
+        else:
+          self.shown.pop(side, None)
+        continue
+      (distance, _, kind), _, other, since = old
+      if known and new[2] == kind:
+        self.shown[side] = [new, now, None, now]
+      elif known:
+        since = since if other == new[2] else now
+        if now - since >= TURNS:
+          self.shown[side] = [new, now, None, now]
+        else:
+          self.shown[side] = [(*new[:2], kind), now, new[2], since]
+          slots[side] = (*new[:2], kind)
+      elif new is not None:
+        if abs(new[0] - distance) < 3:
+          slots[side] = (*new[:2], kind)  # the same one, only its kind is missing now
+      elif not any(s != side and v[2] == kind and abs(v[0] - distance) < 3 for s, v in slots.items()):
+        slots[side] = old[0]  # unless it has just moved into another slot
+    return slots
+
+
+def _snap(rows, points):
+  """The camera tells best what it is, the radar where. Each target belongs to one vehicle at most, people keep their own place."""
+  pairs = sorted((abs(d - x) / (SNAP[0] + SNAP[1] * d) + abs(y - r) / SNAP[2], i, j) for i, (kind, d, y) in enumerate(rows) if kind != 'person'
+                 for j, (x, r) in enumerate(points) if abs(d - x) < SNAP[0] + SNAP[1] * d and abs(y - r) < SNAP[2])
+  place, used = {}, set()
+  for _, i, j in pairs:
+    if i not in place and j not in used:
+      place[i] = points[j]
+      used.add(j)
+  return [(kind, *place.get(i, (d, y)), i in place) for i, (kind, d, y) in enumerate(rows)]
 
 
 def _boundaries(model):
@@ -155,7 +245,7 @@ def _fuse_corners(scans, points):
   return remaining
 
 
-def scene_slots(scene, tracks, model, radar, now, boot_now=None, *, adrv_only=False, receivers=(), side_icon_spacing=False, rear_zones=()):
+def scene_slots(scene, tracks, model, radar, now, boot_now=None, *, adrv_only=False, receivers=(), side_icon_spacing=False, rear_zones=(), remembered=None):
   if model is not None and not _fresh(model.timestampEof, now, 250_000_000):
     model = None
   candidates = []
@@ -165,7 +255,7 @@ def scene_slots(scene, tracks, model, radar, now, boot_now=None, *, adrv_only=Fa
     corners = receiver.corners
     if corners.stamp and corners.stamp <= now <= corners.expires:
       points.extend((d, -y if side == 'LF' else y) for side, (d, y) in corners.neighbors.items())
-  if scene is not None and scene.valid and _fresh(scene.logMonoTime, now, 650_000_000):
+  if remembered is None and scene is not None and scene.valid and _fresh(scene.logMonoTime, now, 650_000_000):
     observations = scene.drivingSceneObjects
     if boot_now is None or _fresh(observations.exposureBootNanos, boot_now, 650_000_000):
       for p in islice(observations.objects, 24):
@@ -174,7 +264,7 @@ def scene_slots(scene, tracks, model, radar, now, boot_now=None, *, adrv_only=Fa
         # measured radar contact, or another encodable vehicle, compete for it.
         if adrv_only and kind in ('bicycle', 'motorcycle', 'person'):
           continue
-        if kind in ('car', 'van', 'bus', 'truck', 'motorcycle', 'bicycle', 'person') and 1.62 <= p.forward <= 65:
+        if kind in CAMERA_KINDS and 1.62 <= p.forward <= 65:
           candidates.append((p.forward - 1.52, p.right, kind, False))
   if tracks is not None and tracks.valid and _fresh(tracks.logMonoTime, now, 350_000_000):
     # Old records have only the publication time. Clock-aware producers use zero to
@@ -194,13 +284,18 @@ def scene_slots(scene, tracks, model, radar, now, boot_now=None, *, adrv_only=Fa
     points.extend(native)
   if scans:
     points = _fuse_corners(scans, points)
+  measured = list(points)
   candidates.extend((d, y, 'box', True) for d, y in points)
   if radar is not None and _fresh(radar.mdMonoTime, now, 250_000_000) and healthy_radar(radar.radarErrors):
     for p in chain((radar.leadOne, radar.leadTwo), islice(radar.leadsCenter, 24), islice(radar.leadsLeft, 24), islice(radar.leadsRight, 24)):
       if p.status and (p.dRel >= 1 or (p.dRel < 0 and p.radar)):
         candidates.append((p.dRel, -p.yRel, 'box', p.radar))
+        measured.append((p.dRel, -p.yRel))
   if model is not None:
     candidates.extend((p.x[0] - 1.52, p.y[0], 'box', False) for p in model.leadsV3 if p.prob > .5 and len(p.x) and len(p.y) and p.x[0] >= 1.62)
+  if remembered:
+    rows = [(kind, d - 1.52, y) for kind, d, y in remembered if d >= 1.62 and not (adrv_only and kind in ('bicycle', 'motorcycle', 'person'))]
+    candidates = [(d, y, kind, snapped) for kind, d, y, snapped in _snap(rows, measured)] + candidates
   lines = _boundaries(model) if candidates else ()
   slots = {}
   radar_slots = set()

@@ -641,6 +641,7 @@ def cluster_observations(packet, now, boot):
   event = log.Event.new_message(logMonoTime=packet['eof'], valid=fresh_packet(packet, now, boot))
   scene = event.init('drivingSceneObjects')
   scene.exposureBootNanos = packet['bootEof']
+  scene.lenses = [str(lens) for lens in packet.get('sources', ())]
   if event.valid:
     apply_results(packet, now, boot)
     scene.objects = [dict(kind=kind, forward=d, right=y) for kind, d, y, *_ in packet['objects'][:24]

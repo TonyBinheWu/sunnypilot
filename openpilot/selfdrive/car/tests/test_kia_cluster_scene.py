@@ -5,7 +5,7 @@ from opendbc.can import CANPacker
 from opendbc.car.hyundai.hyundaicanfd import hkg_can_fd_checksum
 from opendbc.car.hyundai.values import CAR, HyundaiExtFlags, HyundaiFlags
 from openpilot.cereal import log
-from openpilot.selfdrive.car.kia_cluster_scene import auto_receivers, enabled, scene_slots
+from openpilot.selfdrive.car.kia_cluster_scene import SceneMemory, SteadySlots, _snap, auto_receivers, enabled, scene_slots
 from openpilot.selfdrive.ui.onroad.scene_objects import cluster_observations
 
 
@@ -349,3 +349,80 @@ def test_rear_zones_of_the_sorento_fill_free_rear_slots():
   radar.leadsLeft = [dict(status=True, radar=True, dRel=-11, yRel=3)]
   slots = scene_slots(None, None, None, radar, NOW, rear_zones=('L',))
   assert slots['LR'][0] == 11  # a measured vehicle comes first
+
+
+class Queue:
+  """Standing or driving in a queue: a picture every 1.3 s, the radar of the vehicle ahead all the time."""
+  def __init__(self, speed=0.):
+    self.memory, self.now, self.scene, self.speed = SceneMemory(), NOW, None, speed
+    self.car = SimpleNamespace(vEgo=speed, steeringAngleDeg=0., gearShifter='drive')
+
+  def picture(self, *objects, lenses=('road', 'wide')):
+    self.scene = log.Event.new_message(logMonoTime=self.now - 400_000_000, valid=True)
+    scene = self.scene.init('drivingSceneObjects')
+    scene.exposureBootNanos, scene.lenses = BOOT, list(lenses)
+    scene.objects = [dict(kind=kind, forward=d, right=y) for kind, d, y in objects]
+
+  def run(self, seconds, lead=5.):
+    shown = []
+    for _ in range(round(seconds * 20)):
+      self.now += 50_000_000
+      radar = log.RadarState.new_message(mdMonoTime=self.now)
+      radar.leadOne = dict(status=True, radar=True, dRel=lead, yRel=0., vLead=self.speed)
+      slots = scene_slots(self.scene, None, None, radar, self.now, remembered=self.memory.update(self.scene, self.car, self.now))
+      shown.append(self.memory.steady.update(slots, self.now))
+    return shown
+
+
+def test_icons_stay_between_two_pictures():
+  queue, objects = Queue(), (('car', 6.9, 0.), ('truck', 5., -3.), ('motorcycle', 5.5, 3.))
+  shown = []
+  for _ in range(6):
+    queue.picture(*objects)
+    shown += queue.run(1.3)
+  for side, kind in (('FF', 'car'), ('LF', 'truck'), ('RF', 'motorcycle')):
+    assert {slots[side][2] for slots in shown} == {kind}
+  assert all(slots['FF'][0] == 5. for slots in shown)  # where the radar measures it
+
+
+def test_what_is_gone_goes_and_nothing_stays_for_ever():
+  queue = Queue()
+  for _ in range(3):
+    queue.picture(('car', 6.9, 0.), ('person', 5., -2.5))
+    queue.run(1.3)
+  queue.picture(('car', 6.9, 0.))
+  queue.run(1.3)
+  queue.picture(('car', 6.9, 0.))
+  assert all('LF' not in slots for slots in queue.run(1.3)[16:])
+  queue = Queue()
+  queue.picture(('truck', 5., -3.))
+  assert 'LF' in queue.run(2.)[-1] and 'LF' not in queue.run(3.)[-1]  # no pictures any more
+
+
+def test_it_falls_back_as_we_pass_it():
+  queue = Queue(speed=5.)
+  queue.picture(('person', 9., 3.))
+  places = [slots['RF'][0] for slots in queue.run(1.) if 'RF' in slots]
+  assert len(places) > 5 and places[0] - places[-1] > 1.
+
+
+def test_an_error_in_the_display_never_reaches_the_control_loop():
+  memory = SceneMemory()
+  assert memory.update(None, SimpleNamespace(), NOW) is None and memory.update(None, Queue().car, NOW) is None
+
+
+def test_the_radar_tells_where_and_each_target_counts_once():
+  rows = [('car', 8., .1), ('motorcycle', 7., .9), ('person', 7.5, .2)]
+  assert _snap(rows, [(7.8, 0.)]) == [('car', 7.8, 0., True), ('motorcycle', 7., .9, False), ('person', 7.5, .2, False)]
+
+
+def test_an_icon_does_not_change_for_a_moment():
+  steady, t = SteadySlots(), NOW
+  car, moto = (6., 0., 'car'), (5.5, .5, 'motorcycle')
+  assert steady.update({'FF': car}, t)['FF'] == car
+  assert steady.update({}, t + 300_000_000)['FF'] == car and steady.update({'FF': (6.5, 0., 'box')}, t + 400_000_000)['FF'] == (6.5, 0., 'car')
+  assert 'FF' not in steady.update({'LF': (6.2, 2., 'car')}, t + 450_000_000)  # it moved over
+  steady.update({'FF': car}, t + 500_000_000)
+  kinds = [steady.update({'FF': moto}, t + 500_000_000 + i * 50_000_000)['FF'][2] for i in range(1, 14)]
+  assert kinds[:9] == ['car'] * 9 and kinds[-1] == 'motorcycle'
+  assert steady.update({}, t + 5_000_000_000) == {}

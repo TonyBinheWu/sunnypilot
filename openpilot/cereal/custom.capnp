@@ -249,6 +249,7 @@ struct DrivingSceneObjects @0xa5cd762cd951a455 {
   # Event.logMonoTime is the oldest contributing exposure in CLOCK_MONOTONIC.
   exposureBootNanos @0 :UInt64;
   objects @1 :List(Object);
+  lenses @2 :List(Text);  # road and wide: whose pictures these are. Empty in older records
   struct Object {
     kind @0 :Kind;
     forward @1 :Float32;  # metres from camera

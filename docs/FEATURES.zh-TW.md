@@ -225,6 +225,8 @@ C3X／C4 共用的文字排版已加入快取，滑動只改變位置時不再�
 
 車子發動時，車機會問一次動力電池、12V 電瓶、胎溫、油箱和里程，車輛頁只顯示有回答且合理的項目。適用 Hyundai、Kia、Genesis、Toyota、Lexus、Honda、Acura、福斯集團、Ford、GM、Mazda、Nissan、Subaru、Chrysler、Jeep、RAM 和 PSA，各品牌能讀的項目不同。只讀取，不改車子；開車中不詢問。Hyundai、Honda 和福斯集團需要 OBD 接線。讀法參考 [OBDb](https://github.com/OBDb)（CC BY-SA 4.0），以其中的真車回覆核對。
 
+起亞儀表與 HUD 的周圍物件圖示（`KiaClusterSceneObjects`，人、機車、自行車、汽車、貨車）現在會記住兩次辨識之間的物件，不再一閃一閃，前方車輛也不再於汽車與方塊之間跳動。位置優先用雷達，沒有新影像時最多保留約 5 秒。只供顯示。
+
 3D 畫面可標出周圍被佔住的位置與所在車道，並可在後方來車或台灣標線不允許時暫緩變換車道，都預設關閉。[說明與驗證範圍](SURROUNDINGS.zh-TW.md)。
 
 Carrot Web 與 FORMOSA 座艙可在駕駛視覺開啟「3D 環境佔用（研究）」。前鏡頭模型將可見表面畫成公尺尺度的方格，估距較不確定的區域則以範圍線表示。初次使用需由車機下載約 36 MB 的模型。[開啟方式、畫面圖例與光達對照結果](FRONT_OCCUPANCY.zh-TW.md)

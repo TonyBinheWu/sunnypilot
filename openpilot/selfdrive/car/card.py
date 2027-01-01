@@ -159,11 +159,12 @@ class Car:
     self.cluster_corners = getattr(self.CI.CC, 'cluster_corners', None)
     self.cluster_corner_sock = None
     self.scene_sock = None
-    self.scene_event = self.scene_tracks = None
+    self.scene_event = self.scene_tracks = self.scene_memory = None
     self.auto_corners = ()
     self.rear_zones = kia_cluster_scene.RearZones() if kia_cluster_scene.has_rear_zones(self.CP) else None
     if kia_cluster_scene.enabled(self.CP, self.params):
       self.scene_sock = messaging.sub_sock('drivingSceneObjects', conflate=True)
+      self.scene_memory = kia_cluster_scene.SceneMemory()
       if self.params.get_int("EnableCornerRadar") == 0:
         try:
           self.auto_corners = tuple(kia_cluster_scene.auto_receivers(self.CP, self.CI.CC.CAN))
@@ -552,13 +553,14 @@ class Car:
           scene = messaging.recv_one_or_none(self.scene_sock)
           if scene is not None:
             self.scene_event = scene
-          self.CI.CS.cluster_scene_slots = (kia_cluster_scene.scene_slots(
-            self.scene_event, self.scene_tracks, model_v2, radar_state, now_nanos,
-            None if REPLAY else time.clock_gettime_ns(getattr(time, 'CLOCK_BOOTTIME', time.CLOCK_MONOTONIC)),
+          boot_nanos = None if REPLAY else time.clock_gettime_ns(getattr(time, 'CLOCK_BOOTTIME', time.CLOCK_MONOTONIC))
+          self.CI.CS.cluster_scene_slots = (self.scene_memory.steady.update(kia_cluster_scene.scene_slots(
+            self.scene_event, self.scene_tracks, model_v2, radar_state, now_nanos, boot_nanos,
+            remembered=self.scene_memory.update(self.scene_event, CS, now_nanos, boot_nanos),
             adrv_only=not (self.CP.flags & HyundaiFlags.CAMERA_SCC), receivers=self.auto_corners,
             side_icon_spacing=kia_hda2_rear_objects(self.CP),
             rear_zones=self.rear_zones.update(self.CI.CS.cp_bsm, now_nanos) if self.rear_zones is not None else (),
-          ) if CS.canValid and not CS.canTimeout else {})
+          ), now_nanos) if CS.canValid and not CS.canTimeout else {})
       native_cancelled = CS.cruiseCancelState and (CC.leftBlinker or CC.rightBlinker or CC.assistantLaneSignalId)
       if native_cancelled or (CC.assistantLaneSignalId and not (CC.latActive and model_v2 is not None and
           model_v2.meta.assistantLaneSignalRoute == 'native' and model_v2.meta.assistantLaneSignalId == CC.assistantLaneSignalId and
