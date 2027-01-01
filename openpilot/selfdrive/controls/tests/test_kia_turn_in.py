@@ -84,7 +84,8 @@ def run_turn(cp, platform, sign, settings, values):
       assert np.isfinite([cc.actuators.curvature, cc.actuators.torque, cc.actuators.steeringAngleDeg]).all()
       if cc.latActive:
         actual = controller.desired_curvature
-        assert 0 < sign * actual <= abs(model.action.desiredCurvature)
+        # No further than what the model asks for, or its own way in a moment: .25 rad/s at 5 m/s
+        assert 0 < sign * actual <= max(abs(model.action.desiredCurvature), .05)
         assert clip_curvature(5., previous, actual, 0.)[0] == pytest.approx(actual, abs=1e-12)
       trace.append(sign * cc.actuators.curvature)
     traces.append(trace)

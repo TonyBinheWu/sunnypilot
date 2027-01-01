@@ -85,6 +85,51 @@ class TurnInResponse:
     return tau * (1. - .4 * self.weight)
 
 
+class TurnPlan:
+  """In a signaled turn the curvature of the model's own way a moment ahead, where that is tighter than what it asks for now.
+
+  What the model asks for is the average of its way until the steering follows. In a turn at a junction that stayed near 0.054 1/m while its way
+  went on with 0.063 to 0.073, and the driver had to help (EV6, 2027-01-01). Nothing is added beyond the model's way, and never while the driver steers.
+  """
+  AHEAD = 7, 9, 10                 # of T_IDXS: 0.48, 0.79 and 0.98 s
+  SHARE, MOST = .3, .025           # of the way ahead, and 1/m
+  RISE, FALL = .05, .15            # 1/m in a second
+  CONFIRM = .15                    # s, three pictures
+
+  def __init__(self):
+    self.extra = self.seen = 0.
+
+  def _wanted(self, model, cs):
+    target, speed = model.action.desiredCurvature, cs.vEgo * 3.6
+    if not math.isfinite(target) or not 5. < speed < 30. or cs.standstill or model.meta.laneChangeState != 'off':
+      return 0.
+    direction = {'turnRight': 1, 'turnLeft': -1}.get(str(model.meta.desire), 0)
+    if not direction or (cs.leftBlinker if direction > 0 else cs.rightBlinker) or direction * target < .015:
+      return 0.
+    yaw, velocity = model.orientationRate.z, model.velocity.x
+    if len(yaw) != ModelConstants.IDX_N or len(velocity) != ModelConstants.IDX_N:
+      return 0.
+    ahead = [direction * yaw[i] / max(velocity[i], 1.) for i in self.AHEAD]
+    if not all(math.isfinite(k) and 0. < k <= .2 for k in ahead):
+      return 0.
+    way = median(ahead)
+    return direction * max(0., min(way - direction * target, self.SHARE * way, self.MOST))
+
+  def update(self, model, cs, dt, *, active, limited=False):
+    """limited: the torque is still on its way, so nothing is added to what is asked for already."""
+    wanted = self._wanted(model, cs) if active else 0.
+    self.seen = self.seen + dt if wanted else 0.
+    if self.seen < self.CONFIRM:
+      wanted = 0.
+    if not active or wanted * self.extra < 0.:
+      self.extra = 0.
+    if limited and abs(wanted) > abs(self.extra):
+      wanted = self.extra
+    step = (self.RISE if abs(wanted) > abs(self.extra) else self.FALL) * dt
+    self.extra += max(-step, min(step, wanted - self.extra))
+    return self.extra
+
+
 def smooth_curvature(target, previous, speed, dt, base_tau=0.):
   """Extra bounded smoothing for small highway corrections, not low-speed turns.
 

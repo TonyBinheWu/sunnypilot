@@ -18,7 +18,7 @@ from collections import deque
 from opendbc.car.car_helpers import interfaces
 from opendbc.car.vehicle_model import VehicleModel
 from opendbc.car.hyundai.phase1 import kia_turn_enabled, phase1_enabled
-from openpilot.selfdrive.controls.lib.hkg_phase1 import TurnInResponse, low_speed_response_tau, smooth_curvature
+from openpilot.selfdrive.controls.lib.hkg_phase1 import TurnInResponse, TurnPlan, low_speed_response_tau, smooth_curvature
 from opendbc.car.hyundai.stop_object import signal_stop_object_requested
 from opendbc.car.volkswagen.values import MEB_CURVATURE_PID_KP, MEB_CURVATURE_PID_KI, MEB_CURVATURE_PID_KF, MEB_CURVATURE_MAX
 
@@ -66,7 +66,7 @@ class Controls:
     self.params = Params()
     self.hkg_phase1_enabled = False
     self.kia_turn_enabled = False
-    self.turn_in = TurnInResponse()
+    self.turn_in, self.turn_plan = TurnInResponse(), TurnPlan()
     cloudlog.info("controlsd is waiting for CarParams")
     self.CP = messaging.log_from_bytes(self.params.get("CarParams", block=True), car.CarParams)
     cloudlog.info("controlsd got CarParams")
@@ -286,7 +286,7 @@ class Controls:
     sent_curvature, aside = self.desired_curvature, 0. if self.give_way is None else self.give_way.curvature
     if aside:
       self.desired_curvature -= aside
-    turn_in_allowed = False
+    turn_in_allowed = turn_plan_allowed = False
     self.steering_influence = 'model'
     if not CC.latActive:
       self.steering_influence = 'cruiseOnly' if not self.steering_selected else 'blinkerPause' if blinker_paused else 'inactive'
@@ -328,13 +328,19 @@ class Controls:
       tau = low_speed_response_tau(model_v2.action.desiredCurvature, self.desired_curvature, CS.vEgo, .1) if hkg_assist_active else .1
       turn_in_allowed = turn_inputs_valid and not self.steer_limited_by_safety and CS.gearShifter == gear.drive
       if turn_in_allowed:
-        tau = self.turn_in.update(model_v2, CS, self.desired_curvature, tau, self.sm.recv_time['modelV2'], time.monotonic())
+        tau = self.turn_in.update(model_v2, CS, self.desired_curvature - self.turn_plan.extra, tau, self.sm.recv_time['modelV2'], time.monotonic())
         if self.turn_in.weight:
           self.steering_influence = 'hkgTurnIn'
-      new_desired_curvature = smooth_value(model_v2.action.desiredCurvature, self.desired_curvature, tau)
+      turn_plan_allowed = turn_inputs_valid and CS.gearShifter == gear.drive
+      further = self.turn_plan.update(model_v2, CS, DT_CTRL, active=turn_plan_allowed, limited=self.steer_limited_by_safety)
+      if further:
+        self.steering_influence += '+turnPlan'
+      new_desired_curvature = smooth_value(model_v2.action.desiredCurvature + further, self.desired_curvature, tau)
 
     if not turn_in_allowed and self.turn_in.frame is not None:
       self.turn_in.reset()
+    if not turn_plan_allowed:
+      self.turn_plan.extra = self.turn_plan.seen = 0.
 
     if self.give_way is not None and (extra := self.beside(CC, CS, model_v2)):
       new_desired_curvature += extra
