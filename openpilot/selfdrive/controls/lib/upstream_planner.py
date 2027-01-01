@@ -3,6 +3,7 @@ import math
 import numpy as np
 
 from openpilot.common.params import Params
+from openpilot.selfdrive.controls.lib.driving_style import DrivingStyle
 
 import openpilot.cereal.messaging as messaging
 from opendbc.car.interfaces import ACCEL_MIN, ACCEL_MAX
@@ -142,6 +143,7 @@ class LongitudinalPlanner:
     self.dt = dt
     self.curve_speed = CurveSpeed(dt)
     self.accel_boost = AccelBoost(dt)
+    self.style = DrivingStyle(Params(), dt)
     self.opening_track = None
     self.opening_since = self.last_radar_time = 0
     self.clear_since_ns = self.last_clear_sample_ns = 0
@@ -262,10 +264,10 @@ class LongitudinalPlanner:
         self.previous_model_stamp = 0
         self.longitudinal_mode = ''
         return
-    personality = sm['selfdriveState'].personality.raw
+    level = personality = sm['selfdriveState'].personality.raw
     if personality == log.LongitudinalPersonality.moreRelaxed:
       personality = log.LongitudinalPersonality.relaxed
-    self.t_follow = get_T_FOLLOW(personality)
+    self.t_follow = self.style.follow(level, get_T_FOLLOW(personality))
     raw_ceiling = sm['carState'].vCruise
     self.ceiling_available = math.isfinite(raw_ceiling) and 0 <= raw_ceiling < V_CRUISE_UNSET
     self.cruise_target = min(raw_ceiling, V_CRUISE_MAX) if self.ceiling_available else 0.
@@ -304,7 +306,7 @@ class LongitudinalPlanner:
     else:
       self.mpc.set_cur_state(v_ego, sm['carState'].aEgo)
     self.leads = camera_leads(sm['modelV2'], v_ego) if self.vision_only else sm['radarState']
-    self.mpc.update(self.leads, personality=personality)
+    self.mpc.update(self.leads, personality=personality, t_follow=self.t_follow)
 
     self.v_desired_trajectory = np.interp(CONTROL_N_T_IDX, T_IDXS_MPC, self.mpc.v_solution)
     self.a_desired_trajectory = np.interp(CONTROL_N_T_IDX, T_IDXS_MPC, self.mpc.a_solution)

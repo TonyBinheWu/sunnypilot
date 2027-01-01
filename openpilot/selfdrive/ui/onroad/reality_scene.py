@@ -1639,7 +1639,8 @@ def lane_suggestion(state, now):
   if now >= state._suggester_due or now < state._suggester_due - 1.:
     state._suggester_due = now + .1
     state._suggester.update(state.sm, now, rear_sensed=senses_rear(getattr(state, 'CP', None)),
-                            enabled=getattr(state, 'suggest_lane_change', True), turn_near=turn_near(state.sm, now))
+                            enabled=getattr(state, 'suggest_lane_change', True), turn_near=turn_near(state.sm, now),
+                            style=getattr(state, 'driving_style', None))
   return state._suggester.value
 
 
@@ -1654,7 +1655,7 @@ def draw_scene_instruments(rect, state, hud, *, pane=None, scene=None, **shown):
     state.scc_monitor = SccLeadMonitor()
     state.scc_monitor_frame = state.started_frame
   data = driving_intent(state.sm, now, state.started_frame, scc_monitor=state.scc_monitor)
-  data['suggestion'] = suggestion_text(lane_suggestion(state, now))
+  data['suggestion'] = suggestion_text(lane_suggestion(state, now), getattr(state, 'auto_lane_change', False))
   data['mapLimitKph'] = scene.facts.limit if scene is not None else None
   if scene is not None:
     shown.setdefault('night', scene.night)

@@ -3465,6 +3465,9 @@ msgstr "左側有空位"
 msgid "Room on the right"
 msgstr "右側有空位"
 
+msgid "Changes lanes by itself, the lever stops it"
+msgstr "會自己換車道，撥方向燈桿可停止"
+
 msgid "Check, then signal left"
 msgstr "確認後打左方向燈"
 

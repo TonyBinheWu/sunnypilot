@@ -5,7 +5,7 @@ from urllib.parse import urlsplit
 
 from aiohttp import web
 
-from openpilot.selfdrive.car.drive_indicator import LONGEST
+from openpilot.selfdrive.car.drive_indicator import PATIENT
 from openpilot.selfdrive.car.parked_indicator import ACCEPT_WINDOW, DURATION, FLASH_COUNT, ROOT
 from openpilot.selfdrive.carrot.bluetooth.model import atomic_json, read_json
 
@@ -44,9 +44,9 @@ def unavailable_reason(params):
 def drive_state(now):
   """The last press while driving: whether it still runs, the flashes so far and why it ended."""
   value = read_json(ROOT / "drive.json", {})
-  if not isinstance(value, dict) or type(value.get("stamp")) not in (int, float) or not 0 <= now - value["stamp"] < LONGEST + 5:
+  if not isinstance(value, dict) or type(value.get("stamp")) not in (int, float) or not 0 <= now - value["stamp"] < PATIENT + 5:
     return {"active": False}
-  return {"active": value.get("done") is not True, **{key: value.get(key) for key in ("side", "flashes", "changing", "reason")}}
+  return {"active": value.get("done") is not True, **{key: value.get(key) for key in ("side", "flashes", "changing", "reason", "untilChanged", "auto")}}
 
 
 async def indicator_state(request):

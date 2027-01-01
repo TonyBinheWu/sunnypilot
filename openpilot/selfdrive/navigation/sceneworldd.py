@@ -9,7 +9,7 @@ from pathlib import Path
 
 import numpy as np
 
-from openpilot.selfdrive.navigation import courtesy, label_moments, takeovers, road_ahead, road_facts, road_signals, scene_pose
+from openpilot.selfdrive.navigation import auto_lane_change, courtesy, label_moments, takeovers, road_ahead, road_facts, road_signals, scene_pose
 from openpilot.selfdrive.navigation.last_place import PlaceKeeper
 from openpilot.selfdrive.navigation.scene_world import Surroundings
 
@@ -93,7 +93,7 @@ def main():
     os.sched_setaffinity(0, cores)
   for path in (WORLD, POSE, road_ahead.FILE, road_signals.FILE, road_facts.FILE, takeovers.ASK):
     path.unlink(missing_ok=True)
-  sm = messaging.SubMaster([*scene_pose.SERVICES, *courtesy.SERVICES])
+  sm = messaging.SubMaster(list(dict.fromkeys([*scene_pose.SERVICES, *courtesy.SERVICES, *auto_lane_change.SERVICES])))
   heading, gatherer = scene_pose.Heading(), Gatherer(Surroundings(Path(CARROT_DATA_DIR) / 'maps'))
   params, next_check, keeper = Params(), 0.0, PlaceKeeper()
   recorder = courtesy.Recorder(lambda row: cloudlog.event('courtesy', **row))
@@ -103,6 +103,7 @@ def main():
     cloudlog.event('takeover', **row)
     takeovers.append(row)
   taken = takeovers.Takeovers(keep_takeover, takeovers.ask, lambda: takeovers.recording(Paths.log_root()))
+  changer = auto_lane_change.AutoLaneChange(params)
   moments = label_moments.LabelMoments(lambda row: cloudlog.event('label_moment', **row))
   while True:
     started = time.monotonic()
@@ -114,6 +115,11 @@ def main():
       if not gatherer.signals:
         road_signals.FILE.unlink(missing_ok=True)
     sm.update(0)
+    try:
+      if (side := changer.update(sm, started)) is not None:
+        cloudlog.event('auto_lane_change', side=side, speed=float(sm['carState'].vEgo))
+    except Exception:
+      cloudlog.exception('auto lane change')
     try:
       pose = scene_pose.sample(sm, heading, latest_gps_source, gps_course)
       if pose is not None:

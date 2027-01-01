@@ -12,7 +12,7 @@ class Messages(dict):
 
 def setup(monkeypatch, platform='HYUNDAI_IONIQ_5_PE', piggyback=False):
   monkeypatch.setattr(h, 'CanBus', lambda cp: NS(ECAN=0))
-  params = NS(value=0, get_int=lambda key: params.value)
+  params = NS(value=0, get_bool=lambda key: False, get_int=lambda key: params.value)
   cp = NS(brand='hyundai', flags=HyundaiFlags.CANFD_SPAS_BLINKERS, passive=False, carFingerprint=platform)
   if piggyback:
     cp.flags |= HyundaiFlags.CANFD_BLINKER_KICK
@@ -663,10 +663,12 @@ class Drive:
   def __init__(self, monkeypatch, tmp_path, kick=True, piggyback=False):
     self.sig, self.params, self.cs, self.sm = setup(monkeypatch, 'KIA_EV6', piggyback)
     self.sig.kick = kick
-    self.params.get_bool = lambda key: kick
+    self.chosen = set()
+    self.params.get_bool = lambda key: key in self.chosen if key in ('SignalUntilChanged', 'AutoLaneChange') else kick
     self.sig.web_indicator.root, self.sig.web_indicator.started, self.root = tmp_path, 9., tmp_path
     self.cs.gearShifter, self.cs.vEgo, self.cs.standstill = 'drive', 20., False
     self.sm['carControl'].latActive = self.sm['selfdriveState'].active = self.sm['pandaStates'][0].controlsAllowed = True
+    self.cs.brakePressed = self.cs.gasPressed = self.cs.steeringPressed = False
     self.sm['modelV2'] = NS(meta=NS(laneChangeState='off', laneChangeDirection='none'))
     self.sm.valid = dict.fromkeys(self.sm, True)
     self.sm.alive = dict(self.sm.valid)
@@ -688,9 +690,9 @@ class Drive:
       self.cs.turnLampState = s.session.direction if lit else 'dark'
       self.sent = s.update(self.cs, self.sm, self.now, True)
 
-  def press(self, side='left'):
+  def press(self, side='left', **more):
     from openpilot.selfdrive.carrot.bluetooth.model import atomic_json, read_json
-    atomic_json(self.root / 'request.json', {'stamp': self.now + .01, 'side': side})
+    atomic_json(self.root / 'request.json', {'stamp': self.now + .01, 'side': side, **more})
     self.sig.settings_at = 0
     self.tick()
     return read_json(self.root / 'reply.json')
@@ -717,6 +719,93 @@ def test_a_press_while_driving_gives_seven_flashes(monkeypatch, tmp_path, side, 
   car.tick(60)
   assert car.sig.session.state == 'idle' and car.sig.session.stock_resumed and car.cs.turnLampState == 'dark'
   assert car.press(side)['accepted']  # and again
+
+
+def test_until_changed_it_waits_for_the_lane_change(monkeypatch, tmp_path):
+  car = Drive(monkeypatch, tmp_path)
+  car.chosen = {'SignalUntilChanged'}
+  meta = car.sm['modelV2'].meta
+  meta.laneChangeState, meta.laneChangeDirection = 'preLaneChange', 'left'
+  car.press('left')
+  car.tick(800)  # 40 s behind a solid line or beside a faster car
+  assert not car.report()['done'] and car.report()['flashes'] > 30 and car.report()['untilChanged']
+  meta.laneChangeState = 'laneChangeStarting'
+  car.tick(80)
+  meta.laneChangeState = 'laneChangeFinishing'
+  car.tick()
+  assert car.report()['reason'] == 'lane_change_done'
+
+
+def test_until_changed_still_ends(monkeypatch, tmp_path):
+  car = Drive(monkeypatch, tmp_path)
+  car.chosen = {'SignalUntilChanged'}
+  car.press('left')
+  start = car.now
+  assert car.until_done(2000)['reason'] == 'time_over' and 85 < car.now - start < 92
+  car.tick(60)
+  car.press('left')
+  car.sm['carControl'].latActive = False  # nobody changes lanes then: seven flashes as before
+  assert car.until_done()['reason'] == 'flashes_done'
+  car.tick(60)
+  car.sm['carControl'].latActive = True
+  car.press('right')
+  car.tick(300)
+  assert car.press('right')['mode'] == 'off' and car.until_done()['reason'] == 'pressed_again'
+
+
+def lamp_seen(car):
+  """Whether carState still tells the lane change about the lamp."""
+  car.cs.leftBlinker, car.cs.rightBlinker, car.cs.blinkerLamp = True, False, 0
+  car.sig.mask_car_state(car.cs, car.now)
+  seen, car.cs.leftBlinker = car.cs.leftBlinker, False
+  return seen
+
+
+def test_an_automatic_one_flashes_three_seconds_first(monkeypatch, tmp_path):
+  car = Drive(monkeypatch, tmp_path, piggyback=True)
+  car.chosen = {'AutoLaneChange'}
+  assert car.press('left', auto=True)['accepted']
+  seen = []
+  for _ in range(90):
+    car.tick()
+    seen.append(lamp_seen(car))
+  first = seen.index(True) * .05
+  assert 2.9 < first < 3.4 and all(seen[seen.index(True):])
+  meta = car.sm['modelV2'].meta
+  meta.laneChangeState, meta.laneChangeDirection = 'laneChangeStarting', 'left'
+  car.tick(60)
+  meta.laneChangeState = 'laneChangeFinishing'
+  car.tick()
+  assert car.report()['reason'] == 'lane_change_done' and car.report()['auto']
+
+
+@pytest.mark.parametrize('cause,reason', [('wait', 'not_possible'), ('brake', 'driver_override'), ('gas', 'driver_override'), ('wheel', 'driver_override'),
+                                          ('lever', 'driver_override'), ('off', 'pressed_again'), ('steering', 'not_possible')])
+def test_what_ends_an_automatic_one(monkeypatch, tmp_path, cause, reason):
+  car = Drive(monkeypatch, tmp_path, piggyback=True)
+  car.chosen = {'AutoLaneChange'}
+  car.press('left', auto=True)
+  car.tick(20)
+  if cause in ('brake', 'gas', 'wheel'):
+    setattr(car.cs, {'brake': 'brakePressed', 'gas': 'gasPressed', 'wheel': 'steeringPressed'}[cause], True)
+  elif cause == 'lever':
+    car.cs.blinkerLever = 1
+  elif cause == 'off':
+    car.chosen.clear()
+  elif cause == 'steering':
+    car.sm['carControl'].latActive = False
+  start = car.now
+  assert car.until_done()['reason'] == reason and car.now - start < (20. if cause == 'wait' else .2)
+
+
+def test_an_automatic_one_never_replaces_a_press_and_needs_its_switch(monkeypatch, tmp_path):
+  car = Drive(monkeypatch, tmp_path)
+  assert not car.press('left', auto=True)['accepted'] and car.sig.drive is None
+  car.chosen = {'AutoLaneChange', 'SignalUntilChanged'}
+  car.tick(10)
+  assert car.press('right')['accepted']
+  car.tick(20)
+  assert not car.press('left', auto=True)['accepted'] and car.sig.drive.side == 'right' and not car.sig.drive.auto
 
 
 def test_a_lane_change_keeps_it_on_and_its_end_turns_it_off(monkeypatch, tmp_path):

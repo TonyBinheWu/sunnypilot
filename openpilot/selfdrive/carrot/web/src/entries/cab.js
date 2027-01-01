@@ -56,6 +56,7 @@ import {TURN_ICONS} from '../features/cab/turn_icons.js';
 import {icon as drawIcon} from '../features/navigator/format.js';
 import {appTellsMusic,createNowPlaying,musicLink} from '../features/cab/now_playing.js';
 import {appListens,createAppLink,createStopCalls,createVoice,listenLink} from '../features/cab/voice.js';
+import {createDrivingStyle} from '../features/cab/driving_style.js';
 import {createSignalKeys,sideView} from '../features/cab/signals.js';
 import {createSignalArrows} from '../features/cab/signal_arrows.js';
 import {createTranslator,pickLanguage} from '../features/cab/i18n.js';
@@ -196,7 +197,7 @@ function open(next){
   if(next==='vehicles')void vehicles.refresh();else vehicles.close();
   if(next==='settings')openTab(tab);else{deviceFrames.stop();closeAllSettings();}
   if(next==='trips')trips.open();else trips.close();
-  if(next==='signal')signalKeys.open();else signalKeys.close();
+  if(next==='signal'){signalKeys.open();void drivingStyle.read();}else signalKeys.close();
   if(next==='search')openSearch();else closeSearch();
 }
 // The app's own screens for the settings lie over this page. A browser and an older app open the panel of the page.
@@ -288,6 +289,7 @@ const taken=createTakeovers(document,window,{page:document.querySelector('[data-
 const trips=createTrips(document,window,{panel:$('tripsPanel'),tabs:$('tripTabs'),json,post,tr,metric,clips,taken});
 const takeoverAsk=createTakeoverAsk(document,window,{box:$('takeoverAsk'),post,tr});
 const stopCalls=createStopCalls(),paramRows=[...document.querySelectorAll('[data-param]')];let lastSign=null;
+const drivingStyle=createDrivingStyle(document,[...document.querySelectorAll('[data-driving]')],{json,post,tr});
 const signalKeys=createSignalKeys(window,{keys:[...document.querySelectorAll('#signalPanel [data-side]')],say:text=>write($('signalStatus'),text),json,post});
 const signalArrows=createSignalArrows(window,{bar:$('signalBar'),json,post,tr,metric});
 const drivers=createDrivers(window,{prefs,json,post,changed:()=>applyChoices()});
@@ -305,6 +307,7 @@ function openTab(next){
 }
 for(const b of document.querySelectorAll('#settingsTabs button'))b.onclick=()=>b.dataset.tab==='all'&&appSettings?openSettings():openTab(b.dataset.tab);
 async function loadDevice(){
+  void drivingStyle.read();
   try{
     const [params,web]=await Promise.all([json('/api/params_bulk?names=DrivingSceneView,DeviceSceneLight,DeviceType,'+paramRows.map(r=>r.dataset.param).join()),json('/api/web_settings')]);
     webSettings=web.settings||{};showView(Number(params.values.DrivingSceneView));showLight(Number(params.values.DeviceSceneLight));showParams(params.values);showSignals();

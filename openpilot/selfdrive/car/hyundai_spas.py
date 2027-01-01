@@ -1,7 +1,7 @@
 """Comma SPAS transport for the existing physical-indicator intent policy."""
 import math
 
-from openpilot.selfdrive.car.drive_indicator import DriveIndicator, LONGEST
+from openpilot.selfdrive.car.drive_indicator import DriveIndicator
 from openpilot.selfdrive.car.nav_signal import (NavSignalController, PARAM as NAV_PARAM, PHONE_PARAM,
                                                 STATUS_PARAM as NAV_STATUS_PARAM, TEST_PARAM as NAV_TEST_PARAM,
                                                 parse_phone_value, pick_maneuver)
@@ -35,6 +35,7 @@ class SpasSignals:
     self.web_active = False
     self.drive = None        # DriveIndicator while a press of the web button while driving is running
     self.drive_report = None
+    self.until_changed = self.auto_allowed = False
     self.test_setting = 0
     self.test_request = None
     self.test_until = 0.
@@ -142,6 +143,11 @@ class SpasSignals:
         self.nav.observe_lamps(phase in ('left', 'both'), phase in ('right', 'both'))
       else:
         self.nav.observe_lamps(cs.leftBlinker, cs.rightBlinker)
+      if self.drive is not None and self.drive.auto:
+        if self.drive.quiet(now):
+          self.nav.mask.ours(self.drive.side, now)
+        elif self.nav.mask.side == self.drive.side and self.nav.mask.driver is None:
+          self.nav.mask.side = None  # from now on it is seen like the lever
       self.nav.mask.update(cs, self.stalk_side(now) or None, now)
     except Exception:
       self.nav_failed = True
@@ -217,11 +223,11 @@ class SpasSignals:
       self.web_indicator.progress(self.drive.report, reason)
       self.drive = self.drive_report = None
 
-  def start_drive(self, tap, cs, now, healthy, continuous):
+  def start_drive(self, tap, cs, now, healthy, continuous, *, auto=False):
     """Returns why a press while driving is refused. The Panda checks the lever, the stock messages and the handover itself."""
     # A web press outranks our own nav/phone signal: it may preempt that session (the
     # session restores stock first, then the web request is fed; see the preempt shim).
-    preempting = self.nav.session_source is not None and self.session.state != 'idle'
+    preempting = self.nav.session_source is not None and self.session.state != 'idle' and not auto
     checks = (
       (str(cs.gearShifter) == 'drive', 'not_in_drive'),
       (cs.canValid, 'controller_or_can_not_ready'),
@@ -237,7 +243,7 @@ class SpasSignals:
     )
     reason = next((code for passed, code in checks if not passed), None)
     if reason is None:
-      self.drive = DriveIndicator(tap[0], tap[1], now)
+      self.drive = DriveIndicator(tap[0], tap[1], now, until_changed=self.until_changed, auto=auto)
     return reason
 
   def drive_ends(self, cs, sm, now, healthy, continuous):
@@ -254,7 +260,11 @@ class SpasSignals:
     lamp = str(cs.turnLampState) if getattr(cs, 'turnLampPhaseValid', False) else 'unknown'
     if self.nav.session_source is not None and self.session.request != self.drive.request:
       lamp = 'dark'  # still our nav/phone lamp while that session restores, not the driver's
-    return self.drive.update(now, lamp, lane)
+    if self.drive.auto and not self.auto_allowed and not self.drive.changing:
+      return 'pressed_again'  # switched off meanwhile
+    if self.drive.auto and not self.drive.changing and (cs.brakePressed or cs.gasPressed or cs.steeringPressed):
+      return 'driver_override'  # somebody does something else
+    return self.drive.update(now, lamp, lane, steering=bool(sm['carControl'].latActive))
 
   def update(self, cs, sm, now, initialized, controller_frame=None):
     if not self.enabled:
@@ -307,6 +317,12 @@ class SpasSignals:
       setting = 0 if self.kick else self.params.get_int('CanfdBlinkerTest')
       tap = self.web_indicator.take(now)
       synthetic = False
+      auto = tap is not None and self.web_indicator.auto
+      self.until_changed = self.params.get_bool('SignalUntilChanged')
+      self.auto_allowed = self.params.get_bool('AutoLaneChange')
+      if auto and (self.drive is not None or not self.auto_allowed or str(cs.gearShifter) != 'drive'):
+        self.web_indicator.reply(tap[0], False, 'not_possible', mode='drive')  # it never ends or replaces what somebody pressed
+        tap = None
       if self.kick and not self.nav_failed:
         self._read_nav_params()
         if self.nav_test_pending is not None:
@@ -326,7 +342,7 @@ class SpasSignals:
         self.web_indicator.reply(tap[0], True, mode='off')
         tap = None
       elif tap is not None and not synthetic and str(cs.gearShifter) != 'park' and setting == self.test_setting == 0 and self.test_request is None:
-        reason = self.start_drive(tap, cs, now, healthy, continuous)
+        reason = self.start_drive(tap, cs, now, healthy, continuous, auto=auto)
         if reason is None:
           self.nav.wish.finish()  # web outranks nav/phone for this maneuver
           self.nav.phone.stop()
@@ -533,7 +549,7 @@ class SpasSignals:
       feed_request = feed_direction = None
       if self.drive is not None:
         self.drive.started = now  # lamp-feedback timers start once the web request is fed
-    duration = (DURATION if self.web_active else LONGEST if self.drive is not None else
+    duration = (DURATION if self.web_active else self.drive.longest if self.drive is not None else
                 3. if self.test_request is not None else 60. if source == 'phone' else 300.)
     sends = self.session.update(now, healthy=healthy, request=feed_request,
                                 direction=feed_direction, duration=duration,

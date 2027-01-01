@@ -63,6 +63,8 @@ jobs:
             openpilot/selfdrive/car/tests/test_park_steer.py \
             openpilot/selfdrive/car/tests/test_park_hold.py \
             openpilot/selfdrive/car/tests/test_park_probe.py \
+            openpilot/selfdrive/navigation/tests/test_auto_lane_change.py \
+            openpilot/selfdrive/carrot/server/tests/test_driving_style.py \
             opendbc_repo/opendbc/safety/tests/test_hyundai_park_move.py \
             openpilot/selfdrive/car/tests/test_park_move.py \
             openpilot/selfdrive/car/tests/test_hyundai_spas.py \

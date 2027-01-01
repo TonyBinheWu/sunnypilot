@@ -353,8 +353,9 @@ class LongitudinalMpc:
 
     return radar_xv
 
-  def update(self, radarstate, personality=log.LongitudinalPersonality.standard, *, v_cruise=None, model=None):
-    t_follow = get_T_FOLLOW(personality, cruise_obstacle=v_cruise is not None)
+  def update(self, radarstate, personality=log.LongitudinalPersonality.standard, *, v_cruise=None, model=None, t_follow=None):
+    if t_follow is None:
+      t_follow = get_T_FOLLOW(personality, cruise_obstacle=v_cruise is not None)
 
     lead_xv_0 = self.process_lead(radarstate.leadOne, matched_prediction(model, radarstate.leadOne))
     lead_xv_1 = self.process_lead(radarstate.leadTwo, matched_prediction(model, radarstate.leadTwo))

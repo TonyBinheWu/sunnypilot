@@ -86,6 +86,34 @@ GPS 訊號中斷|No GPS signal|GPS 信号中断|GPS 신호 없음
 橋 剩 |Bridge, left: |桥 剩 |다리 남은 거리 
 左側有空位|Room on the left|左侧有空位|왼쪽에 공간 있음
 右側有空位|Room on the right|右侧有空位|오른쪽에 공간 있음
+打開後，前車慢而旁邊有空位時，車子會自己打方向燈，約 3 秒後自己換車道。|With this on the car signals by itself when the vehicle ahead is slow and the lane beside is free, and changes lanes about 3 seconds later.|打开后，前车慢而旁边有空位时，车子会自己打转向灯，约 3 秒后自己变道。|켜면 앞차가 느리고 옆 차로가 비었을 때 차가 스스로 깜빡이를 켜고 약 3초 뒤 차로를 변경합니다.
+只在時速 60 公里以上、標線是白色虛線，而且鏡頭看到你注視前方時才會做。雷達可能漏看車輛，請隨時準備接手。踩煞車、轉方向盤或撥方向燈桿都會停止。|Only from 60 km/h, over a white dashed line, and while the camera sees you looking ahead. The radars can miss vehicles, so be ready to take over. The brake, the wheel or the lever stops it.|只在时速 60 公里以上、标线是白色虚线，而且摄像头看到你注视前方时才会做。雷达可能漏看车辆，请随时准备接手。踩刹车、转方向盘或拨转向灯杆都会停止。|시속 60km 이상, 흰색 점선, 운전자가 앞을 보고 있을 때만 작동합니다. 레이더가 차량을 놓칠 수 있으니 항상 개입할 준비를 하세요. 브레이크, 핸들, 레버로 멈춥니다.
+會同時打開「台灣標線規則」和「等後方來車」。要打開嗎？|It also switches on the lane line rules for Taiwan and waiting for vehicles from behind. Switch it on?|会同时打开“台湾标线规则”和“等后方来车”。要打开吗？|'대만 차선 규칙'과 '뒤에서 오는 차량 대기'도 함께 켜집니다. 켤까요?
+駕駛風格|Driving style|驾驶风格|주행 스타일
+慢活|Sloth|慢活|느긋하게
+適度|Chill|适度|여유롭게
+趕時間|Hurry|赶时间|서두르기
+原本設定|As before|原本设置|기존 설정
+車距約 2.0 秒，加速和緩，不建議換道|About 2.0 s behind, gentle acceleration, no lane suggestions|车距约 2.0 秒，加速和缓，不建议变道|차간 약 2.0초, 부드러운 가속, 차로 변경 제안 없음
+車距約 1.7 秒，加速和緩，前車明顯慢才建議換道|About 1.7 s behind, gentle acceleration, suggests a lane only behind a clearly slower vehicle|车距约 1.7 秒，加速和缓，前车明显慢才建议变道|차간 약 1.7초, 부드러운 가속, 앞차가 확실히 느릴 때만 제안
+車距約 1.45 秒|About 1.45 s behind|车距约 1.45 秒|차간 약 1.45초
+車距約 1.25 秒，加速較快，早一點建議換道|About 1.25 s behind, brisker acceleration, earlier lane suggestions|车距约 1.25 秒，加速较快，早一点建议变道|차간 약 1.25초, 빠른 가속, 차로 변경을 일찍 제안
+照原本的跟車設定。方向盤的車距鍵也能切換風格|Follows the settings as before. The gap button on the wheel changes the style too|照原本的跟车设置。方向盘的车距键也能切换风格|기존 차간 설정을 따릅니다. 핸들의 차간 버튼으로도 바꿀 수 있습니다
+目前的巡航不支援，請在「全部設定」把巡航速度規劃改成 1、2 或 3|Not with the present cruise. Set the cruise speed planner to 1, 2 or 3 in all settings|目前的巡航不支持，请在“全部设置”把巡航速度规划改成 1、2 或 3|현재 크루즈에서는 지원되지 않습니다. 전체 설정에서 크루즈 속도 계획을 1, 2, 3으로 바꾸세요
+自己換車道（測試中）|Changes lanes by itself (trial)|自己变道（测试中）|스스로 차로 변경 (시험)
+只建議，由你打方向燈|Only suggests, you signal|只建议，由你打转向灯|제안만 하며 깜빡이는 직접 켭니다
+會先打燈約 3 秒再換。踩煞車、轉方向盤或撥燈桿都會停止|Signals about 3 s first. The brake, the wheel or the lever stops it|会先打灯约 3 秒再换。踩刹车、转方向盘或拨灯杆都会停止|약 3초 먼저 깜빡인 뒤 변경합니다. 브레이크, 핸들, 레버로 멈춥니다
+目前只支援有後方角雷達的 EV6|Only for the EV6 with rear corner radars so far|目前只支持有后方角雷达的 EV6|현재 후측방 레이더가 있는 EV6만 지원합니다
+方向燈輸出還沒就緒，請先在「全部設定」打開|The indicator output is not ready, switch it on in all settings|转向灯输出还没就绪，请先在“全部设置”打开|방향지시등 출력이 준비되지 않았습니다. 전체 설정에서 켜세요
+方向燈按鈕亮多久|How long the indicator button holds|转向灯按钮亮多久|방향지시등 버튼 유지 시간
+閃 7 下|7 flashes|闪 7 下|7회 점멸
+換完車道才熄|Until the lane change is done|换完车道才灭|차로 변경이 끝날 때까지
+等到可以換才換，換完自動熄滅，最久 90 秒。再按一次關閉|Waits until the change is possible and turns off afterwards, 90 s at most. Press again to turn it off|等到可以换才换，换完自动熄灭，最久 90 秒。再按一次关闭|가능해질 때까지 기다렸다가 끝나면 꺼집니다. 최대 90초. 다시 누르면 꺼집니다
+閃 7 下後熄滅，換到一半會亮到換完|Off after 7 flashes, a change that has begun keeps it on|闪 7 下后熄灭，换到一半会亮到换完|7회 점멸 후 꺼지며, 변경 중에는 끝날 때까지 유지됩니다
+車子自己打燈，準備換車道|The car signals by itself and is about to change lanes|车子自己打灯，准备变道|차가 스스로 깜빡이를 켜고 차로 변경을 준비합니다
+等可以換車道，換完自動關閉|Waiting until it can change lanes, turns off afterwards|等可以变道，换完自动关闭|차로 변경이 가능해지기를 기다립니다. 끝나면 꺼집니다
+再按一次關閉，撥桿優先。|Press again to turn it off, the lever has priority.|再按一次关闭，拨杆优先。|다시 누르면 꺼지며 레버가 우선합니다.
+會自己換車道，撥方向燈桿可停止|Changes lanes by itself, the lever stops it|会自己变道，拨转向灯杆可停止|스스로 차로를 변경합니다. 레버로 멈춥니다
 確認後打左方向燈|Check, then signal left|确认后打左转向灯|확인 후 왼쪽 깜빡이
 確認後打右方向燈|Check, then signal right|确认后打右转向灯|확인 후 오른쪽 깜빡이
 右側有車|Vehicle on the right|右侧有车|오른쪽에 차량
@@ -480,7 +508,6 @@ RSPA 錄製|RSPA recording|RSPA 录制|RSPA 녹화
 車輛名稱|Vehicle name|车辆名称|차량 이름
 ◀ 左轉燈|◀ Left|◀ 左转灯|◀ 왼쪽
 右轉燈 ▶|Right ▶|右转灯 ▶|오른쪽 ▶
-每按一次閃 7 下，變道中會亮到變道完成。再按一次關閉，撥桿優先。|Seven flashes per press, during a lane change until it is done. Press again to stop. The lever has priority.|每按一次闪 7 下，变道中会亮到变道完成。再按一次关闭，拨杆优先。|누를 때마다 7회 점멸, 차로 변경 중에는 완료될 때까지 켜집니다. 다시 누르면 꺼지며 레버가 우선합니다.
 按下去等同撥方向燈，可能會開始變道，請先看清楚旁邊。|A press counts like the lever and can start a lane change. Check beside you first.|按下去等同拨转向灯，可能会开始变道，请先看清旁边。|레버와 같아 차로 변경이 시작될 수 있습니다. 먼저 주변을 확인하세요.
 閃爍中|Flashing|闪烁中|점멸 중
 變道中，完成後自動關閉|Changing lanes, turns off when done|变道中，完成后自动关闭|차로 변경 중, 완료되면 꺼집니다

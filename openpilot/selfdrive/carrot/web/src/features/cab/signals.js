@@ -20,6 +20,6 @@ export function createSignalKeys(target,{keys,say,json,post}){
     /** Follows the lamps while the panel is open. */
     tick(at){
       if(!open||at<next)return;next=at+500;
-      void json('/api/hyundai/indicator').then(v=>{if(!open)return;show(v);if(v.active)say(v.changing?'變道中，完成後自動關閉':'閃爍中');}).catch(()=>{});
+      void json('/api/hyundai/indicator').then(v=>{if(!open)return;show(v);if(v.active)say(v.changing?'變道中，完成後自動關閉':v.auto?'車子自己打燈，準備換車道':v.untilChanged?'等可以換車道，換完自動關閉':'閃爍中');}).catch(()=>{});
     }};
 }

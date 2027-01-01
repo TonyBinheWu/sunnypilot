@@ -26,7 +26,8 @@ DIRECTIONS = {
   'Navigation: take left exit': (tr_noop('Left exit'), 'slight left'), 'Navigation: take right exit': (tr_noop('Right exit'), 'slight right'),
   'Navigation: roundabout': (tr_noop('Roundabout'), 'round'), 'Navigation: approaching destination': (tr_noop('Destination'), 'end'),
 }
-WORDS = (tr_noop('Room on the left'), tr_noop('Room on the right'), tr_noop('Check, then signal left'), tr_noop('Check, then signal right'))
+WORDS = (tr_noop('Room on the left'), tr_noop('Room on the right'), tr_noop('Check, then signal left'), tr_noop('Check, then signal right'),
+         tr_noop('Changes lanes by itself, the lever stops it'))
 # The set speed already says these
 QUIET = {'Cruise speed plan', 'Accelerating to cruise limit', 'Gradual cruise acceleration', 'Cruise acceleration limited',
          'Factory cruise control', 'Longitudinal assist inactive', 'Speed reason unavailable', 'Longitudinal planner limiting speed'}

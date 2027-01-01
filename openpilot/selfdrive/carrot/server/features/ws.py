@@ -145,8 +145,8 @@ def _suggestion(state, sm, now, translations):
   from openpilot.selfdrive.ui.driving_intent import turn_near
   from openpilot.selfdrive.ui.lane_suggestion import LaneSuggester, suggestion_text
   value = state.setdefault('suggester', LaneSuggester()).update(sm, now, rear_sensed=bool(state.get('rear_sensed')), enabled=state.get('suggest', False),
-                                                                turn_near=turn_near(sm, now))
-  words = suggestion_text(value)
+                                                                turn_near=turn_near(sm, now), style=state.get('style'))
+  words = suggestion_text(value, state.get('auto_lane', False))
   return None if value is None else {**value, 'words': [translations.get(word) or word for word in words] if words else None}
 
 
@@ -244,6 +244,8 @@ def _scene_status(state):
     params = Params()
     state['rainbow_next'], state['rainbow'] = now + 2., params.get_bool('RainbowMode')
     state['suggest'] = params.get_bool('SuggestLaneChange')
+    state['auto_lane'] = params.get_bool('AutoLaneChange')
+    state['style'] = params.get_int('LongitudinalPersonality') if params.get_bool('DrivingStyles') else None
     state['surround'] = params.get_bool('ShowSurroundings')
     if state.get('rear_sensed') is None:
       state['rear_sensed'] = _rear_sensed(params)

@@ -130,13 +130,13 @@ class FormosaPlanner(SunnyCruisePlanner):
       self.curve_speed.reset()
     self.v_desired_filter.x = max(0., self.v_desired_filter.update(v_ego))
 
-    personality = sd.personality.raw
+    level = personality = sd.personality.raw
     if personality == log.LongitudinalPersonality.moreRelaxed:
       personality = log.LongitudinalPersonality.relaxed
-    self.t_follow = get_T_FOLLOW(personality)
+    self.t_follow = self.style.follow(level, get_T_FOLLOW(personality))
     self.mpc.set_weights(not (reset or cs.standstill), personality)
     self.mpc.set_cur_state(self.v_desired_filter.x, self.output_a_target)
-    self.mpc.update(self.leads, personality=personality, model=model if self.motion_usable else None)
+    self.mpc.update(self.leads, personality=personality, model=model if self.motion_usable else None, t_follow=self.t_follow)
     if self.mpc.solution_status or not all(np.isfinite(s).all() for s in (self.mpc.v_solution, self.mpc.a_solution, self.mpc.j_solution)):
       self.invalidate()
       return

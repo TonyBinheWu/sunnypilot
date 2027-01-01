@@ -2352,6 +2352,9 @@ msgstr "左侧有空位"
 msgid "Room on the right"
 msgstr "右侧有空位"
 
+msgid "Changes lanes by itself, the lever stops it"
+msgstr "会自己变道，拨转向灯杆可停止"
+
 msgid "Check, then signal left"
 msgstr "确认后打左转向灯"
 

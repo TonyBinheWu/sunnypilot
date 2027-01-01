@@ -1,0 +1,75 @@
+"""Driving style, lane changes by itself and how long the indicator button holds: one address for the cockpit and the settings page."""
+from aiohttp import web
+
+from openpilot.selfdrive.carrot.server.parked_indicator import require_own_page, unavailable_reason
+
+LEVELS = (0, 1, 2, 3)  # LongitudinalPersonality: hurry, standard, chill, sloth
+
+
+def vehicle(params):
+  """(whether the styles work with the cruise of this drive, why lane changes by itself do not work or None)."""
+  data = params.get('CarParams') or params.get('CarParamsPersistent')
+  if not data:
+    return False, 'unknown'
+  from openpilot.cereal import car
+  from openpilot.common.driving_planner import FORMOSA_10, SUNNY_RELEASE, SUNNY_RELEASE_VISION
+  with car.CarParams.from_bytes(data) as cp:
+    styles = cp.openpilotLongitudinalControl and cp.drivingPlannerMode in (SUNNY_RELEASE, SUNNY_RELEASE_VISION, FORMOSA_10)
+    if cp.carFingerprint != 'KIA_EV6' or not cp.enableBsm:
+      return styles, 'car'  # who comes from behind is checked with the radars of the EV6 only
+  reason = unavailable_reason(params)
+  return styles, None if reason in (None, 'offroad') else 'lamp'
+
+
+def state(params):
+  styles, reason = vehicle(params)
+  return {'ok': True, 'styles': styles, 'style': params.get_int('LongitudinalPersonality') if params.get_bool('DrivingStyles') else None,
+          'auto': params.get_bool('AutoLaneChange') and reason is None, 'autoReason': reason, 'hold': params.get_bool('SignalUntilChanged')}
+
+
+def choose(params, body):
+  """Returns why not, or None."""
+  if type(body) is not dict or len(body) != 1:
+    return 'unknown'
+  (name, value), = body.items()
+  if name == 'style' and (value is None or type(value) is int and value in LEVELS):
+    if value is not None:
+      params.put_int('LongitudinalPersonality', value)
+    params.put_bool('DrivingStyles', value is not None)
+  elif name == 'hold' and type(value) is bool:
+    params.put_bool('SignalUntilChanged', value)
+  elif name == 'auto' and type(value) is bool:
+    if value and (reason := vehicle(params)[1]) is not None:
+      return reason
+    if value:  # never without the rules for lines and for vehicles from behind
+      params.put_int('LaneLineCheck', 3)
+      params.put_bool('LaneChangeRearGuard', True)
+    params.put_bool('AutoLaneChange', value)
+  else:
+    return 'unknown'
+  return None
+
+
+async def api_state(request):
+  params = request.app.get('params')
+  if params is None:
+    return web.json_response({'ok': False, 'error': 'unknown'}, status=503)
+  return web.json_response(state(params), headers={'Cache-Control': 'no-store'})
+
+
+async def api_choose(request):
+  require_own_page(request)
+  params = request.app.get('params')
+  try:
+    body = await request.json()
+  except ValueError:
+    body = None
+  reason = 'unknown' if params is None else choose(params, body)
+  if reason:
+    return web.json_response({'ok': False, 'error': reason}, status=409 if reason in ('car', 'lamp') else 400)
+  return web.json_response(state(params))
+
+
+def register(app):
+  app.router.add_get('/api/driving-style', api_state)
+  app.router.add_post('/api/driving-style', api_choose)

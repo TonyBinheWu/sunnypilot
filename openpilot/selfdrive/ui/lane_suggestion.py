@@ -16,6 +16,8 @@ LEAD_MOVES, LEAD_BRAKES = 25 / 3.6, -.7  # below it is a queue, m/s² it rather 
 FASTER, FURTHER = 1.5, 25.       # m/s or m that the other lane is better
 SLOW_FOR, FREE_FOR, LOST_FOR = 3., 1.5, .7  # s
 SHOWN_FOR, QUIET, AFTER = 15., 45., 8.     # s it is offered, then not again, and after a lane change
+# How readily it is offered in a driving style: (m/s, part of the set speed, s), None: never. Without styles and in the standard one as above
+READY = {0: (7 / 3.6, .07, 2.), 2: (15 / 3.6, .18, 5.), 3: None}
 CAR = 4.7                        # m
 AREA = -8., 45.                  # m of the lane beside that are painted
 STEERING = 25.                   # degrees of the wheel, a bend
@@ -99,7 +101,7 @@ class LaneSuggester:
             'heading': round(float(np.arctan2(sum(ahead) / 2 - (a + b) / 2, 6.)), 3),
             'lane': [[round(float(d), 1), round(p, 2), round(q, 2)] for d, p, q in rows]}
 
-  def update(self, sm, now, *, rear_sensed, enabled=True, turn_near=False):
+  def update(self, sm, now, *, rear_sensed, enabled=True, turn_near=False, style=None):
     """rear_sensed: the car measures what comes from behind. Returns what to show or None:
     phase 'offer' while the driver may signal, 'go' or 'wait' while the driver signals and the place is free or not."""
     dt = 0. if self.last is None else now - self.last
@@ -107,10 +109,12 @@ class LaneSuggester:
       self.reset()
       dt = 0.
     self.last = now
-    self.value = self._update(sm, now, dt, rear_sensed, turn_near) if enabled else None
+    ready = READY.get(style, (SLOWER, SHARE, SLOW_FOR))
+    self.value = self._update(sm, now, dt, rear_sensed and ready is not None, turn_near, ready or (SLOWER, SHARE, SLOW_FOR)) if enabled else None
     return self.value
 
-  def _update(self, sm, now, dt, rear_sensed, turn_near):
+  def _update(self, sm, now, dt, rear_sensed, turn_near, ready):
+    slower, share, slow_for = ready
     if not all(fresh(sm, service, .5, now) for service in ('carState', 'carControl', 'modelV2', 'radarState')):
       self.side = None
       return None
@@ -139,11 +143,11 @@ class LaneSuggester:
 
     lead, wanted = radar.leadOne, float(car.vCruise) / 3.6
     slow = (lead.status and control.longActive and 0 < car.vCruise < 200 and rear_sensed and not turn_near and abs(car.steeringAngleDeg) < STEERING
-            and LEAD_MOVES < lead.vLead < wanted - max(SLOWER, SHARE * wanted) and lead.aLeadK > LEAD_BRAKES
+            and LEAD_MOVES < lead.vLead < wanted - max(slower, share * wanted) and lead.aLeadK > LEAD_BRAKES
             and 0 < lead.dRel < FOLLOWING * speed and -1.5 < speed - lead.vLead < 3.)
     if slow and fresh(sm, 'longitudinalPlan', .5, now) and int(getattr(sm['longitudinalPlan'], 'trafficState', 0)) == 1:
       slow = False  # a red light ahead
-    self.slow = min(SLOW_FOR + 1., self.slow + dt) if slow else max(0., self.slow - 2 * dt)
+    self.slow = min(slow_for + 1., self.slow + dt) if slow else max(0., self.slow - 2 * dt)
     found = {}
     for side in SIDES:
       line = int(getattr(car, side + 'LaneLine', 0))
@@ -162,7 +166,7 @@ class LaneSuggester:
         return self.value
       else:
         return self._paint(places[self.side], found[self.side], self.side, 'offer')
-    if self.slow < SLOW_FOR or now < self.quiet:
+    if self.slow < slow_for or now < self.quiet:
       return None
     side = next((side for side in SIDES if self.free[side] >= FREE_FOR), None)  # the left first
     if side is None:
@@ -171,10 +175,12 @@ class LaneSuggester:
     return self._paint(places[side], found[side], side, 'offer')
 
 
-def suggestion_text(value):
-  """(title, what to do) in English, None while there is nothing to say. The words of the lane change itself come from elsewhere."""
+def suggestion_text(value, auto=False):
+  """(title, what to do) in English, auto: with AutoLaneChange, None while there is nothing to say. The words of the lane change itself come from elsewhere."""
   if value is None or value['phase'] != 'offer':
     return None
+  if auto:
+    return 'Room on the left' if value['side'] == 'left' else 'Room on the right', 'Changes lanes by itself, the lever stops it'
   return ('Room on the left', 'Check, then signal left') if value['side'] == 'left' else ('Room on the right', 'Check, then signal right')
 
 

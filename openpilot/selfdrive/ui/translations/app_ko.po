@@ -2420,6 +2420,9 @@ msgstr "왼쪽에 공간 있음"
 msgid "Room on the right"
 msgstr "오른쪽에 공간 있음"
 
+msgid "Changes lanes by itself, the lever stops it"
+msgstr "스스로 차로를 변경합니다. 레버로 멈춥니다"
+
 msgid "Check, then signal left"
 msgstr "확인 후 왼쪽 깜빡이"
 

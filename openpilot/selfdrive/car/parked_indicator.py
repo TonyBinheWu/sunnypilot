@@ -16,6 +16,7 @@ class ParkedIndicator:
     self.root = root
     self.started = time.monotonic()
     self.seen = None
+    self.auto = False  # whether the last one came from the car itself
 
   def take(self, now):
     message = read_json(self.root / "request.json", {})
@@ -27,6 +28,7 @@ class ParkedIndicator:
     if self.seen == stamp or stamp < self.started or not 0 <= now - stamp < ACCEPT_WINDOW:
       return None
     self.seen = stamp
+    self.auto = message.get("auto") is True
     return stamp, side
 
   def finish(self, stamp, observed, reason, *, flashes, stock_restored=False):

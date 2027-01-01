@@ -196,7 +196,7 @@ def empty_road(monkeypatch):
   sm['modelV2'].orientationRate.z = [0.]
   solver = NS(accel=.2, updates=0, crash_count=0)
 
-  def update(leads, personality):
+  def update(leads, personality, t_follow=None):
     assert leads is planner.leads
     solver.updates += 1
     planner.mpc.crash_cnt = solver.crash_count

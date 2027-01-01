@@ -182,13 +182,13 @@ class SunnyCruisePlanner(LongitudinalPlanner):
     mode = self.dec.update(cs, urgency, self.leads.leadOne, self.mpc.crash_cnt)
     dec_active = self.dec_enabled and sd.experimentalMode
     blended = sd.experimentalMode and (not dec_active or mode == 'blended')
-    personality = sd.personality.raw
+    level = personality = sd.personality.raw
     if personality == log.LongitudinalPersonality.moreRelaxed:
       personality = log.LongitudinalPersonality.relaxed
-    self.t_follow = get_T_FOLLOW(personality, cruise_obstacle=True)
+    self.t_follow = self.style.follow(level, get_T_FOLLOW(personality, cruise_obstacle=True))
     self.mpc.set_weights(not (reset or cs.standstill), personality)
     self.mpc.set_cur_state(self.v_desired_filter.x, self.a_desired)
-    self.mpc.update(self.leads, personality=personality, v_cruise=v_cruise)
+    self.mpc.update(self.leads, personality=personality, v_cruise=v_cruise, t_follow=self.t_follow)
     if self.mpc.solution_status or not all(np.isfinite(s).all() for s in (self.mpc.v_solution, self.mpc.a_solution, self.mpc.j_solution)):
       self.invalidate()
       return

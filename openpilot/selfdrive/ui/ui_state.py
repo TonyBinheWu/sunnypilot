@@ -267,6 +267,8 @@ class UIState:
     self.device_scene_eco = self.params.get_bool("DeviceSceneEco")
     self.device_scene_dim = self.params.get_bool("DeviceSceneDim")
     self.suggest_lane_change = self.params.get_bool("SuggestLaneChange")
+    self.auto_lane_change = self.params.get_bool("AutoLaneChange")
+    self.driving_style = self.params.get_int("LongitudinalPersonality") if self.params.get_bool("DrivingStyles") else None
     self.show_surroundings = self.params.get_bool("ShowSurroundings")
     self.device_scene_light = self.params.get("DeviceSceneLight", return_default=True) or 0
     self.show_model_view = self.params.get_int("ShowModelView")

@@ -2637,10 +2637,10 @@ function parkedIndicatorButtons() {
     ko: ["방향지시등 버튼", "◀ 왼쪽", "오른쪽 ▶", "7회 점멸 후 자동으로 껐습니다.", "켤 수 없습니다. 호환 SPAS와 D 또는 P단이 필요합니다."],
   })[LANG] || ["Indicator buttons", "◀ Left", "Right ▶", "Seven flashes, turned off.", "Not turned on. Requires compatible SPAS and gear D or P."];
   const drive = ({
-    "zh-tw": ["每按一次閃 7 下後自動關閉。變道進行中會亮到變道完成才關閉。閃爍中再按一次立即關閉。方向燈撥桿優先。", "閃爍中", "變道中，完成後自動關閉", "變道完成，已自動關閉。", "已關閉。", "偵測到駕駛操作，已交還給撥桿。"],
-    zh: ["每按一次闪 7 下后自动关闭。变道进行中会亮到变道完成才关闭。闪烁中再按一次立即关闭。转向灯拨杆优先。", "闪烁中", "变道中，完成后自动关闭", "变道完成，已自动关闭。", "已关闭。", "检测到驾驶员操作，已交还给拨杆。"],
-    ko: ["누를 때마다 7회 점멸 후 꺼집니다. 차로 변경 중에는 완료될 때까지 켜져 있습니다. 점멸 중 다시 누르면 바로 꺼집니다. 레버가 우선합니다.", "점멸 중", "차로 변경 중, 완료 후 자동으로 꺼짐", "차로 변경이 끝나 자동으로 껐습니다.", "껐습니다.", "운전자 조작을 감지해 레버에 맡겼습니다."],
-  })[LANG] || ["Each press gives seven flashes, then it turns off. During a lane change it stays on until the change is done. Press again while it flashes to turn it off. The lever has priority.", "Flashing", "Changing lanes, turns off afterwards", "Lane change done, turned off.", "Turned off.", "The driver took over, the lever is in charge."];
+    "zh-tw": ["每按一次閃 7 下後自動關閉，也可以在「駕駛風格與換車道」改成換完車道才熄。變道進行中會亮到變道完成才關閉。閃爍中再按一次立即關閉。方向燈撥桿優先。", "閃爍中", "變道中，完成後自動關閉", "變道完成，已自動關閉。", "已關閉。", "偵測到駕駛操作，已交還給撥桿。", "等可以換車道，換完自動關閉"],
+    zh: ["每按一次闪 7 下后自动关闭，也可以在“驾驶风格与变道”改成换完车道才灭。变道进行中会亮到变道完成才关闭。闪烁中再按一次立即关闭。转向灯拨杆优先。", "闪烁中", "变道中，完成后自动关闭", "变道完成，已自动关闭。", "已关闭。", "检测到驾驶员操作，已交还给拨杆。", "等可以变道，换完自动关闭"],
+    ko: ["누를 때마다 7회 점멸 후 꺼지며, 주행 스타일 카드에서 변경이 끝날 때까지로 바꿀 수 있습니다. 차로 변경 중에는 완료될 때까지 켜져 있습니다. 점멸 중 다시 누르면 바로 꺼집니다. 레버가 우선합니다.", "점멸 중", "차로 변경 중, 완료 후 자동으로 꺼짐", "차로 변경이 끝나 자동으로 껐습니다.", "껐습니다.", "운전자 조작을 감지해 레버에 맡겼습니다.", "차로 변경이 가능해지기를 기다립니다. 끝나면 꺼집니다"],
+  })[LANG] || ["Each press gives seven flashes, then it turns off, or stays until the lane change is done if chosen in the driving style card. During a lane change it stays on until the change is done. Press again while it flashes to turn it off. The lever has priority.", "Flashing", "Changing lanes, turns off afterwards", "Lane change done, turned off.", "Turned off.", "The driver took over, the lever is in charge.", "Waiting until it can change lanes, turns off afterwards"];
   const card = document.createElement("section");
   card.className = "setting";
   card.id = "indicatorButtons";
@@ -2712,7 +2712,8 @@ function parkedIndicatorButtons() {
       test_selection_reset: "控制器剛收到取消設定，請稍候再按。",
       not_in_park: "車機讀到的檔位不是 P 檔。",
       not_in_drive: "行車中只能在 D 檔使用。",
-      time_over: "已達 30 秒上限，自動關閉。",
+      time_over: "已達時間上限，自動關閉。",
+      not_possible: "這段時間沒辦法換車道，已關閉。",
       standstill_unconfirmed: "尚未確認車輛已完全靜止。",
       assistance_active: "駕駛輔助仍啟用中。",
       controller_or_can_not_ready: "控制器初始化或 CAN 狀態尚未就緒。",
@@ -2754,11 +2755,11 @@ function parkedIndicatorButtons() {
     try { await watch(side); } finally { light(button, false); }
   }
   async function watch(side) {
-    const deadline = performance.now() + 36000;
+    const deadline = performance.now() + 96000;  // as long as the lamp may wait for a lane change
     while (performance.now() < deadline && card.isConnected) {
       let state = null;
       try { state = await (await fetch("/api/hyundai/indicator", {cache: "no-store"})).json(); } catch { /* The next look may work. */ }
-      if (state?.active) feedback.textContent = state.changing ? drive[2] : `${drive[1]} ${Math.min(state.flashes || 0, 7)}/7`;
+      if (state?.active) feedback.textContent = state.changing || state.untilChanged ? drive[state.changing ? 2 : 6] : `${drive[1]} ${Math.min(state.flashes || 0, 7)}/7`;
       else if (state) {
         const texts = {flashes_done: labels[3], lane_change_done: drive[3], pressed_again: drive[4], driver_override: drive[5]};
         if (texts[state.reason]) feedback.textContent = texts[state.reason];
@@ -2910,6 +2911,7 @@ async function renderItems(group, options = {}) {
     }));
   }
   if ((group === "VEH_HYUNDAI" || signals) && !detailMode) itemsBox.appendChild(parkedIndicatorButtons());
+  if (!detailMode && !isSettingFavoritesGroup(group) && (group === "VEH_HYUNDAI" || list.some((item) => item.name === "SunnyCruisePlanner"))) itemsBox.appendChild(drivingStyleCard());
   if (group === "VEH_HYUNDAI" && !detailMode) itemsBox.append(remoteMoveCard(), parkHoldCard());
 
   if (!list.length && group === SETTING_INLINE_SEARCH_GROUP) {

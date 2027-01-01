@@ -142,6 +142,22 @@ def test_line_rules(traffic_fsm, monkeypatch, mode, code, starts):
     assert f.helper.hold_reason()[0] == {11: 'solid', 14: 'double', 21: 'yellow'}[code]
 
 
+def test_a_lamp_that_stays_on_changes_lanes_once_the_line_gets_dashed(traffic_fsm, monkeypatch):
+  from openpilot.selfdrive.controls.lib import desire_helper
+  f, clock = traffic_fsm, [100.]
+  monkeypatch.setattr(desire_helper.time, 'monotonic', lambda: clock[0])
+  f.helper.laneLineCheck = 3
+  began = None
+  for i in range(700):  # 20 s beside a solid line, longer than seven flashes
+    clock[0] += .05
+    f.car.leftLaneLine = f.car.rightLaneLine = 11 if i < 400 else 10
+    f.car.laneLineInfoMonoTime = int(clock[0] * 1e9)
+    if f.step(lamp=i > 20, equipped=False) == log.LaneChangeState.laneChangeStarting:
+      began = i
+      break
+  assert began is not None and 400 < began < 520
+
+
 def test_a_car_that_tells_no_lines_is_not_held_by_the_line_rules(traffic_fsm):
   f = traffic_fsm
   f.helper.laneLineCheck = 3
