@@ -22,6 +22,8 @@ GEAR = {'forward': 4, 'back': 2}            # as 0x16A names them
 SHIFTED = {'forward': 'drive', 'back': 'reverse'}
 AGREE = .8        # s for all six answers
 SHIFT = 5.        # s for the gear
+PAUSE = 3.3       # s since the last of our messages on the bus, the Panda does not begin anew before
+TO_P = 3.         # s after standing until the driver is told to shift to P
 MOVES = 8.        # s until it moves once the gear is in. The car's own parking takes 2 to 3
 REST = 10.        # s in the gear after a button was let go, for the next one. Then P
 GONE = 3.         # s without a word of the phone until it goes to P
@@ -57,6 +59,7 @@ class ParkMove(ParkHold):
     self.reason = None
     self.moved, self.agreed_at, self.geared_at, self.hands_at, self.last = 0., 0., None, None, 0.
     self.lamps = False
+    self.out_at, self.stood_at = -math.inf, None
 
   def observe(self, can_list, now):
     super().observe(can_list, now)
@@ -65,6 +68,8 @@ class ParkMove(ParkHold):
         for address, data, bus in frames:
           if bus == 0 and address == DRIVE and len(data) == SPAS[DRIVE]:
             self.lamps = data[16] != 0 or data[18] & 7 != 0
+          elif bus == 128 and address == DRIVE and len(data) == SPAS[DRIVE] and data[15] & 7 in (ASK, ACTIVE):
+            self.out_at = now
 
   def _read(self, now):
     if now < self.read_at:
@@ -106,7 +111,7 @@ class ParkMove(ParkHold):
       (not cs.brakePressed, 'brake'),
       (not lamp and not self.lamps, 'lamp'),
       (abs(self.torque) < HANDS, 'hands'),
-      (not any(self.now.values()), 'busy'),
+      (not any(self.now.values()) and not 0 <= self.last - self.out_at < PAUSE, 'busy'),
     )
     return next((reason for good, reason in checks if not good), None)
 
@@ -139,6 +144,7 @@ class ParkMove(ParkHold):
           self._go(now)
     elif self.phase == 'end':
       # The Panda stops it and shifts to P. Nothing is sent from here
+      self.stood_at = (self.stood_at or now) if cs.standstill and gear != 'park' else None
       if now - self.ended > .5 and not any(self.now.values()) and (gear == 'park' or now - self.ended > 25):
         self.phase = None
     else:
@@ -155,7 +161,7 @@ class ParkMove(ParkHold):
     self.going, self.to, self.reason, self.moved, self.geared_at, self.went_at = self.press, self.way, None, 0., None, now
 
   def _drive(self, cs, trouble, gear, here, now, dt):
-    if self.now.get('brake'):
+    if self.now.get('brake') and self.now.get('f5'):  # the brakes and the drive
       self.agreed_at = now
     if trouble:
       return self._stop(trouble, now, end=True)
@@ -210,6 +216,7 @@ class ParkMove(ParkHold):
       atomic_json(self.root / 'state.json', {
         'stamp': now, 'park': True, 'session': session, 'ready': self.phase in ('begin', 'go', 'rest') or not session and trouble is None,
         'moving': self.phase in ('begin', 'go'), 'moved': round(self.moved, 1), 'speed': round(abs(cs.vEgo), 2) if math.isfinite(cs.vEgo) else 0.,
+        'shift': self.phase == 'end' and self.stood_at is not None and now - self.stood_at > TO_P,
         'phase': self.phase, 'gear': str(cs.gearShifter), 'reason': self.reason if session else trouble or self.reason,
         'missing': self.seen.get('missing', [])})
     except OSError:

@@ -38,9 +38,10 @@ class Bench:
     answer = {a: bytearray(size) for a, size in ((0xEA, 24), (0x175, 24), (0xF5, 32), (0x60, 32), (0x2B5, 32), (0x165, 24), (0x16A, 32))}
     answer[0xEA][5], answer[0xEA][10:12] = (2 if yes and 'steering' not in self.deaf else 1) << 1, (car.torque + 4095).to_bytes(2, 'little')
     answer[0x175][17], answer[0x175][9] = 4 if yes else 2, 16 if yes else 0
-    answer[0xF5][24], answer[0x60][7], answer[0x2B5][5] = 4 if yes else 2, int(yes), 64 if yes and '2b5' not in self.deaf else 0
+    answer[0xF5][24], answer[0x60][7], answer[0x2B5][5] = 4 if yes and car.listens else 2, int(yes), 64 if yes and '2b5' not in self.deaf else 0
     answer[0x165][11], answer[0x16A][15] = self.stock << 2, self.stock
-    return [(0, [(a, bytes(d), 0) for a, d in answer.items()])]
+    ours = car.log[-1][3] if car.log else None
+    return [(0, [(a, bytes(d), 0) for a, d in answer.items()] + ([(0x16A, ours, 128)] if ours else []))]
 
   def tick(self):
     car = self.car
@@ -79,7 +80,8 @@ def bench(tmp_path):
 @pytest.mark.parametrize('way,gear', [('forward', D), ('back', R)])
 def test_it_moves_while_held_and_ends_in_p(bench, way, gear):
   bench.run(1)
-  assert bench.told() | {'stamp': 0} == {'stamp': 0, 'park': True, 'session': False, 'ready': True, 'moving': False, 'moved': 0., 'speed': 0., 'phase': None,
+  assert bench.told() | {'stamp': 0} == {'stamp': 0, 'park': True, 'session': False, 'ready': True, 'moving': False, 'moved': 0., 'speed': 0., 'shift': False,
+                                         'phase': None,
                                          'gear': 'park', 'reason': None, 'missing': []}
   bench.hold(way).run(6)
   assert bench.car.gear == gear and .5 < bench.car.speed <= 1 and bench.told()['moving'] and bench.told()['moved'] == pytest.approx(bench.car.went, abs=.15)
@@ -195,6 +197,42 @@ def test_a_car_that_does_not_shift_or_does_not_move(tmp_path):
   assert bench.told()['reason'] == 'no_move'
   bench.run(8)
   assert bench.car.gear == P and bench.move.phase is None
+
+
+def test_the_drive_that_stops_listening_is_told_at_once_and_p_follows(bench):
+  bench.hold('forward').run(6)
+  bench.car.listens = False
+  bench.run(.4)
+  assert bench.told()['reason'] == 'let_go' and bench.told()['phase'] == 'end'
+  assert bench.parked()
+
+
+def test_the_driver_is_told_to_shift_when_p_does_not_go_in(bench):
+  bench.hold('forward').run(6)
+  bench.car.no_shift = True
+  bench.release()
+  bench.run(2)
+  assert not bench.told()['shift']
+  bench.run(16)
+  assert bench.told()['shift'] and bench.car.speed == 0
+  bench.car.gear = P
+  bench.run(4)
+  assert bench.move.phase is None and not json.loads((bench.root / 'state.json').read_text())['shift']
+
+
+def test_right_after_the_end_it_waits_for_the_panda(bench):
+  bench.hold('back').run(5)
+  bench.phone = False
+  bench.run(1)
+  while bench.move.phase is not None:
+    bench.tick()
+  bench.phone = True
+  bench.hold('back').run(.5)
+  assert bench.told()['reason'] == 'busy' and bench.move.phase is None
+  bench.release()
+  bench.run(3.5)
+  bench.hold('back').run(6)
+  assert bench.car.speed > .5 and bench.told()['reason'] is None
 
 
 def test_ten_metres_of_one_press(bench):

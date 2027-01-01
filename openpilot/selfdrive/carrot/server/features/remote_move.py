@@ -224,7 +224,7 @@ class Creep(Rehearsal):
     if self.waits:
       value["restart"] = True
     if self.parks():
-      value |= {"park": True, "ready": control.get("ready") is True, "phase": control.get("phase"), "gear": control.get("gear"), "missing": control.get("missing", [])}
+      value |= {"park": True, "ready": control.get("ready") is True, "shift": control.get("shift") is True, "phase": control.get("phase"), "gear": control.get("gear"), "missing": control.get("missing", [])}
     return value
 
 

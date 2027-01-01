@@ -46,6 +46,10 @@ test('a car that does not answer is told with what was silent',()=>{
   const p=page();p.status({reason:'no_answer',missing:['2b5']});assert.match(p.say.textContent,/沒有回應.*2b5/);
 });
 
+test('it says loudly when the driver has to shift to P',()=>{
+  const p=page();p.status({session:true,phase:'end',shift:true,ready:false,gear:'drive',reason:'let_go'});assert.match(p.say.textContent,/自己排到 P 檔/);assert.equal(p.say.dataset.tone,'stop');
+});
+
 test('a reason of the cruise is never shown as a code',()=>{
   const p=page();p.status({reason:'need_engage',ready:false});assert.doesNotMatch(p.say.textContent,/[a-z]_[a-z]/);
 });

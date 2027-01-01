@@ -21,8 +21,10 @@ def wish(state, way, go=0, **other):
 
 class Car(HoldCar):
   """It does what the recorded one did: agrees after 0.05 s, shifts after 0.1 s, moves off about 2 s after 'go' and stops within 2 s. And it creeps
-  away in D and R as soon as nobody holds it."""
+  away in D and R as soon as nobody holds it. Its parking brake is on in P and only goes when it is asked to. With it on in a gear for 0.7 s the drive
+  ECU stops listening, also for another gear, until it is asked anew. That happened at the first try in the car."""
   def __init__(self, flags=PARK, deaf=False, no_shift=False):
+    self.epb, self.listens, self.stuck, self.off_for, self.on_for, self.epb_broken = True, True, 0, 0, 0, False
     self.agreed, self.brake, self.gas, self.deaf, self.no_shift = False, False, 0, deaf, no_shift
     self.controlled = self.shift_at = self.asked_for = 0
     self.log, self.went = [], 0.
@@ -35,8 +37,11 @@ class Car(HoldCar):
     super().body()
     brake, gear = bytearray(24), bytearray(32)
     brake[2] = gear[2] = self.n
-    brake[17], brake[10] = 4 if self.agreed else 2, 2 if self.brake else 0
+    brake[17], brake[10] = 4 if self.agreed else 2, (2 if self.brake else 0) | (0x40 if self.epb else 0)
     self.rx(0x175, sealed(0x175, brake))
+    drive = bytearray(32)
+    drive[2], drive[24] = self.n, 4 if self.agreed and self.listens else 2
+    self.rx(0xF5, sealed(0xF5, drive))
     gear[24], gear[5] = self.gear, self.gas
     self.rx(0x35, sealed(0x35, gear))
 
@@ -49,15 +54,25 @@ class Car(HoldCar):
       assert int.from_bytes(drive[:2], 'little') == checksum(0x16A, drive) and drive[2] == (self.n + 1) % 256
       assert drive[3:15] == DRIVE[3:15] and drive[22:] == DRIVE[22:] and drive[17] == DRIVE[17] and drive[20] == DRIVE[20]
       speed, go, asks = drive[19] / 100, drive[18] & 7 == 0 and drive[19] > 0, drive[16] & 7
+      if drive[15] & 7 == ASK:
+        self.listens, self.stuck = True, 0
+      self.off_for = self.off_for + 1 if drive[16] & 8 else 0
+      self.on_for = self.on_for + 1 if drive[16] & 16 else 0
+      assert not go or not self.epb  # never against the parking brake
+      assert not (drive[16] & 8 and go) and not (drive[16] & 16 and self.gear != P)
       assert speed in (0., 1.) and drive[21] <= 100
       assert not asks or self.speed <= 5 / 32 and not go  # never shifts while it rolls
+    self.epb = (self.epb and self.off_for < 4 or self.on_for > 10) or self.epb_broken
+    self.stuck = self.stuck + 1 if self.epb and self.gear in (D, R) else 0
+    self.listens = self.listens and self.stuck < 35
+    asks = asks if self.listens else 0
     self.shift_at = self.shift_at + 1 if asks and asks == self.asked_for else int(bool(asks))
     self.asked_for = asks
     if asks and self.shift_at == 5 and not self.no_shift:
       self.gear = SHIFTS[asks]
     if self.brake:
       self.speed = max(self.speed - .1, 0.)
-    elif go and self.agreed and self.gear in (D, R) and drive[21] >= 90:
+    elif go and self.agreed and self.listens and not self.epb and self.gear in (D, R) and drive[21] >= 90:
       self.speed = min(self.speed + .02, speed * .85)
     elif drive:
       self.speed = max(self.speed - .02, 0.)
@@ -91,8 +106,8 @@ class Car(HoldCar):
     return [self.cycle() for _ in range(round(seconds * 50))]
 
   def parked(self):
-    """It stands in P, and our messages have ended"""
-    return self.gear == P and self.speed == 0 and self.cycle() == (None, None)
+    """It stands in P with the parking brake on, and our messages have ended"""
+    return self.gear == P and self.epb and self.speed == 0 and self.cycle() == (None, None)
 
 
 @pytest.mark.parametrize('way,gear', [(BACK, R), (AHEAD, D)])
@@ -203,7 +218,7 @@ def test_if_p_does_not_go_in_it_holds_the_car_until_a_foot_is_on_a_pedal():
 
 def test_one_go_lasts_a_minute_at_most():
   car = Car().begin()
-  for _ in range(61 * 50):
+  for _ in range(63 * 50):
     car.move(ACTIVE, BACK, 1)
   assert car.log[-1][3][19] == 0
   car.silent(8)
@@ -277,3 +292,53 @@ def test_nothing_without_the_switch_and_nothing_beside_it():
   assert not car.move(ASK, BACK)[0] and car.cycle() == (None, None)
   car = Car().begin()
   assert not car.ask(0x16A, hold_wish(ACTIVE)) and not car.ask(0x165, steer_wish(ASK, 1.3)) and car.lamp() == (False, False)
+
+
+@pytest.mark.parametrize('way', [BACK, AHEAD])
+def test_the_parking_brake_goes_before_it_moves_and_comes_back_in_p(way):
+  car = Car()
+  assert car.epb
+  car.begin(way).run(way, 6)
+  drives = [drive for *_, drive in car.log if drive]
+  asked = [i for i, d in enumerate(drives) if d[16] & 8]
+  went = next(i for i, d in enumerate(drives) if d[19])
+  assert 60 <= len(asked) <= 75 and asked[-1] - asked[0] == len(asked) - 1 and went > asked[-1] and not car.epb and car.speed > .5
+  car.silent(8)
+  assert car.parked() and any(d[16] & 0x17 == 0x11 for *_, d in car.log if d)
+
+
+def test_a_parking_brake_that_stays_on_never_gets_a_go():
+  car = Car()
+  car.epb_broken = True
+  car.begin(AHEAD)
+  for _ in range(200):
+    car.move(ACTIVE, AHEAD, 1)
+  assert all(d is None or d[19] == 0 for *_, d in car.log) and car.speed == 0
+  car.silent(8)
+  assert car.parked()
+
+
+def test_a_drive_that_stopped_listening_is_asked_again_and_goes_to_p():
+  car = Car().begin().run()
+  car.listens = False
+  for _ in range(40):
+    car.move(ACTIVE, BACK, 1)
+  assert car.log[-1][3][19] == 0
+  car.silent(8)
+  assert car.parked()
+
+
+def test_let_go_while_the_parking_brake_is_released_and_pressed_again():
+  car = Car().begin()
+  for _ in range(20):
+    car.move(ACTIVE, BACK)
+  assert car.log[-1][3][16] & 8 == 0
+  car.run(BACK, 6)
+  assert car.speed > .5
+
+
+def test_without_the_parking_brake_in_p_it_still_comes_to_an_end():
+  car = Car().begin().run()
+  car.on_for = -10000
+  car.silent(12)
+  assert car.gear == P and car.cycle() == (None, None)
