@@ -9,14 +9,10 @@ function page(value,last){
   const nodes={},root={hidden:true,querySelector:s=>nodes[s.slice(11,-1)]??={hidden:false,disabled:false,dataset:{},textContent:''}},sent=[];
   return {nodes,root,sent,view:createParkHoldTest(root,{json:async()=>value,post:async(...a)=>{sent.push(a);return {last};},every:()=>{}})};
 }
-const ALL={steering:.1,brake:.05,brake_hold:.05,f5:.03,60:.03,'2b5':.13};
-
-test('it is good only when everything answered and went back',async()=>{
-  const p=page({unavailable:null,last:{running:false,reason:'done',ahead:8,answers:ALL}});p.view.show(true);await p.view.read();
-  assert.equal(p.root.hidden,false);assert.equal(p.nodes.result.dataset.good,'true');assert.equal(p.nodes.answers.textContent,'有回應 6/6');
-  const q=page({unavailable:null,last:{running:false,reason:'done',ahead:0,answers:{...ALL,brake:null}}});q.view.show(true);await q.view.read();
-  assert.equal(q.nodes.result.dataset.good,'false');assert.equal(q.nodes.title.textContent,'只有一部分回應');assert.match(q.nodes.answers.textContent,/5\/6.*煞車$/);
-  const r=page({unavailable:null,last:{running:false,reason:'stays',answers:ALL}});r.view.show(true);await r.view.read();assert.equal(r.nodes.result.dataset.good,'false');
+test('only a computer that went quiet and came back is good, and its words are shown',async()=>{
+  const p=page({unavailable:null,last:{running:false,reason:'quiet',said:['5003001901f4','6803']}});p.view.show(true);await p.view.read();
+  assert.equal(p.root.hidden,false);assert.equal(p.nodes.result.dataset.good,'true');assert.equal(p.nodes.answers.textContent,'回答：5003001901f4 6803');
+  for(const reason of ['refused','no_answer','goes_on','stays']){const q=page({unavailable:null,last:{running:false,reason,said:[]}});q.view.show(true);await q.view.read();assert.equal(q.nodes.result.dataset.good,'false');assert.equal(q.nodes.title.textContent,HOLD_WHY[reason]);}
 });
 
 test('it asks its own address and hides for other cars',async()=>{
@@ -28,7 +24,7 @@ test('it asks its own address and hides for other cars',async()=>{
 
 test('every reason of the device has words, in every language',()=>{
   const source=read('../../car/park_hold.py')+read('../../car/park_probe.py');
-  const reasons=new Set([...source.matchAll(/, '([a-z_]+)'\),\n/g),...source.matchAll(/'(stopped|fault|stays|no_answer|done|parking|breaks)'/g)].map(m=>m[1]));
+  const reasons=new Set([...source.matchAll(/, '([a-z_]+)'\),\n/g),...source.matchAll(/'(stopped|fault|stays|no_answer|parking|quiet|refused|goes_on|too_soon)'/g)].map(m=>m[1]));
   assert.ok(reasons.size>12);assert.deepEqual([...reasons].filter(r=>!(r in HOLD_WHY)),[]);
   const words=[...read('src/features/cab/park_steer.js').matchAll(/'([^'<>]*[\u4e00-\u9fff][^'<>]*)'/g)].map(m=>m[1]);
   assert.deepEqual(words.filter(w=>!KNOWN.has(w)),[]);

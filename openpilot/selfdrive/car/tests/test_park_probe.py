@@ -1,4 +1,4 @@
-"""The test in P that looks for a way the car listens to without a break: this side, the real Panda code and a simple car together."""
+"""The test in P that asks the parking computer to be quiet: this side, the real Panda code and a simple computer together."""
 import json
 from types import SimpleNamespace as NS
 
@@ -8,18 +8,21 @@ from opendbc.car.hyundai.values import HyundaiSafetyFlags
 from opendbc.safety.tests.test_hyundai_park_hold import Car as PandaCar
 from openpilot.selfdrive.car import park_probe as pp
 
+OPENS, ALL, SEND = '065003001901f400', '0268030000000000', '0268010000000000'
+
 
 class Bench:
-  """works: the distances at which this car leaves out the stock messages. quiet: what its parking computer says when it is asked to be quiet"""
-  def __init__(self, root, works=(8,), quiet='quiet'):
+  """answers: what the computer says to a request, (s later, message) each. quiets: the requests that it really follows"""
+  def __init__(self, root, answers=None, quiets=('032803', '032801')):
     cp = NS(carFingerprint='KIA_EV6', passive=False, safetyConfigs=[NS(safetyParam=int(HyundaiSafetyFlags.CANFD_PARK_STEER))])
-    self.car, self.root, self.works, self.mode, self.stored = PandaCar(), root, works, quiet, {}
+    self.car, self.root, self.quiets, self.stored = PandaCar(), root, quiets, {}
+    self.answers = {'021003': [(.03, OPENS)], '032803': [(.03, ALL)], '032801': [(.03, SEND)], '032800': [(.03, '0268000000000000')]} | (answers or {})
     self.probe = pp.ParkProbe(cp, NS(put_int_nonblocking=self.stored.__setitem__), root)
     self.probe.started, self.t = 0., 100.
     self.cs = NS(canValid=True, canTimeout=False, gearShifter='park', standstill=True, vEgo=0., gasPressed=False, seatbeltUnlatched=False, doorOpen=False)
     self.sm = type('Sm', (dict,), {})(carControl=NS(latActive=False, enabled=False), selfdriveState=NS(enabled=False))
     self.sm.valid = self.sm.alive = dict.fromkeys(self.sm, True)
-    self.since, self.muted, self.session, self.replies, self.asked, self.states, self.stuck = None, False, 0., [], [], [], False
+    self.muted, self.most, self.heard_us, self.late, self.asked, self.dead = None, 0., -1e9, [], [], False
 
   def press(self, action='start'):
     (self.root / 'request.json').write_text(json.dumps({'stamp': self.t, 'action': action}))
@@ -29,48 +32,33 @@ class Bench:
 
   def tick(self):
     self.t = round(self.t + .02, 3)
-    drive = None
-    if not self.muted:
-      _, drive = self.car.cycle()
+    if self.muted is None:
+      assert self.car.cycle() == (None, None)  # nothing of ours goes out behind the stock messages
     else:
       self.car.advance(20000)
       self.car.n = (self.car.n + 1) % 256
       self.car.body()
-      if self.t - self.session > 5 and not self.stuck:
-        self.muted = False  # by itself
-    if drive:
-      assert drive[16] == 0 and drive[19] == 0 and drive[21] == 0  # no gear, no speed, no pedal
-    self.since = (self.since or self.t) if drive else None
-    held = self.since is not None and self.t - self.since > .1
-    # Somebody looks between the two messages every 0.6 s, and takes the stock one where its counter still follows
-    if held and (drive[2] - self.car.n) % 256 not in self.works and round((self.t - self.since) * 50) % 30 == 0:
-      held = False
+      self.most = max(self.most, self.t - self.muted)
+      if self.t - self.heard_us > 5 and not self.dead:
+        self.muted = None  # by itself
     frames = {0xEA: bytearray(24), 0x175: bytearray(24), 0xF5: bytearray(32), 0x60: bytearray(32), 0x2B5: bytearray(32)}
-    frames[0xEA][5], frames[0xEA][10:12] = (2 if held else 1) << 1, (4095).to_bytes(2, 'little')
-    frames[0x175][17], frames[0x175][9] = 4 if held else 2, 16 if held else 0
-    frames[0xF5][24], frames[0x60][7], frames[0x2B5][5] = 4 if held else 2, int(held), 64 if held else 0
-    if not self.muted:
+    frames[0xEA][10:12] = (4095).to_bytes(2, 'little')
+    if self.muted is None:
       frames[0x165], frames[0x16A] = bytearray(24), bytearray(32)
       frames[0x165][11], frames[0x16A][15] = 3 << 2, 3
-    self.probe.observe([(0, [(a, bytes(d), 0) for a, d in frames.items()] + [(0x7B9, d, 0) for d in self.replies])], self.t)
-    self.replies = []
+    due = [bytes.fromhex(d) for at, d in self.late if at <= self.t]
+    self.late = [x for x in self.late if x[0] > self.t]
+    self.probe.observe([(0, [(a, bytes(d), 0) for a, d in frames.items()] + [(0x7B9, d, 0) for d in due])], self.t)
     for address, data, _ in self.probe.update(self.cs, self.sm, False, self.t):
-      allowed = self.car.ask(address, data)
-      if address == 0x7B1:
-        assert allowed
-        self.asked.append(data[:3].hex())
-        self.answer(data)
-    self.states.append(self.probe.phase)
-
-  def answer(self, data):
-    if self.mode in ('no_answer', 'refused'):
-      if self.mode == 'refused':
-        self.replies = [bytes.fromhex('037f101200000000')]
-      return
-    self.replies = [{0x10: bytes.fromhex('065003001901f400') if data[2] == 3 else bytes.fromhex('0650010019000000'),
-                     0x28: bytes.fromhex('0268030000000000') if data[2] == 3 else bytes.fromhex('0268000000000000')}[data[1]]]
-    if data[1] == 0x28 and self.mode != 'goes_on':
-      self.muted, self.session = data[2] == 3 or self.stuck, self.t
+      assert address == 0x7B1 and self.car.ask(address, data), data.hex()
+      said = data[:3].hex()
+      self.asked.append(said)
+      self.heard_us = self.t
+      self.late += [(self.t + after, d) for after, d in self.answers.get(said, [])]
+      if said in self.quiets:
+        self.muted = self.t
+      elif said in ('032800', '021001') and not self.dead:
+        self.muted = None
 
   def run(self, seconds):
     for _ in range(round(seconds * 50)):
@@ -78,61 +66,92 @@ class Bench:
     return self
 
   def finish(self):
-    for _ in range(50 * 90):
+    for _ in range(50 * 20):
       self.tick()
       if self.probe.phase is None:
         return self.told()
     raise AssertionError('it does not end')
 
-
-def test_it_finds_the_distance_that_works_and_keeps_it(tmp_path):
-  bench = Bench(tmp_path).run(.5)
-  assert not bench.stored
-  bench.press()
-  told = bench.finish()
-  assert told['reason'] == 'done' and told['ahead'] == 8 and bench.stored == {'PhoneParkAhead': 8} and told['quiet'] == 'quiet'
-  assert [t['clean'] for t in told['tries']] == [False, False, True, False] and min(told['tries'][0]['breaks'].values()) > 8
-  assert bench.asked == ['021003', '032803', '032800', '021001'] and not bench.muted
-  assert bench.t - 100 < 50
+  def test(self):
+    self.run(.3)
+    self.press()
+    self.run(.14)  # until the request was read
+    return self.finish()
 
 
-def test_a_car_where_nothing_works_stays_locked(tmp_path):
-  bench = Bench(tmp_path, works=(), quiet='no_answer')
-  bench.run(.1)
-  bench.press()
-  told = bench.finish()
-  assert told['reason'] == 'breaks' and told['ahead'] == 0 and bench.stored == {'PhoneParkAhead': 0} and told['quiet'] == 'no_answer'
+BACK = ['032800', '021001']
 
 
-@pytest.mark.parametrize('mode', ['refused', 'goes_on', 'no_answer'])
-def test_what_the_parking_computer_says(tmp_path, mode):
-  bench = Bench(tmp_path, works=(1, 2, 8, 128), quiet=mode)
-  bench.run(.1)
-  bench.press()
-  told = bench.finish()
-  assert told['quiet'] == mode and told['reason'] == 'done' and told['ahead'] == 1
-
-
-def test_a_parking_computer_that_does_not_come_back_is_told(tmp_path):
+def test_it_goes_quiet_for_less_than_a_second_and_comes_back(tmp_path):
   bench = Bench(tmp_path)
-  bench.stuck = True
-  bench.run(.1)
-  bench.press()
-  assert bench.finish()['reason'] == 'stays' and bench.stored == {'PhoneParkAhead': 0}
+  told = bench.test()
+  assert told['reason'] == 'quiet' and told['way'] == 'all' and bench.asked == ['021003', '032803', *BACK]
+  assert bench.most < .9 and bench.muted is None and bench.stored == {'PhoneParkAhead': 0}
+  assert told['said'][:2] == ['5003001901f4', '6803']
 
 
-@pytest.mark.parametrize('name,value,reason', [('doorOpen', True, 'door'), ('gasPressed', True, 'gas'), ('gearShifter', 'drive', 'not_park'), ('seatbeltUnlatched', True, 'belt')])
-def test_it_ends_when_something_is_not_right(tmp_path, name, value, reason):
-  bench = Bench(tmp_path).run(.1)
+def test_not_again_right_away(tmp_path):
+  bench = Bench(tmp_path)
+  assert bench.test()['reason'] == 'quiet' and bench.test()['reason'] == 'too_soon' and len(bench.asked) == 4
+  assert bench.run(19).test()['reason'] == 'quiet' and len(bench.asked) == 8
+
+
+def test_please_wait_is_no_refusal(tmp_path):
+  bench = Bench(tmp_path, {'021003': [(.03, '037f107800000000'), (1.2, OPENS)], '032803': [(.03, '037f287800000000'), (.9, ALL)]})
+  assert bench.test()['reason'] == 'quiet' and bench.asked == ['021003', '032803', *BACK]
+
+
+def test_the_second_way_when_the_first_is_refused_or_changes_nothing(tmp_path):
+  bench = Bench(tmp_path, {'032803': [(.03, '037f281200000000')]}, quiets=('032801',))
+  told = bench.test()
+  assert told['reason'] == 'quiet' and told['way'] == 'send' and bench.asked == ['021003', '032803', '032801', *BACK]
+  (tmp_path / 'b').mkdir()
+  bench = Bench(tmp_path / 'b', quiets=('032801',))
+  assert bench.test()['way'] == 'send'
+
+
+@pytest.mark.parametrize('answers,reason,code,asked', [
+  ({'021003': [(.03, '037f102200000000')]}, 'refused', 0x22, ['021003']),
+  ({'021003': []}, 'no_answer', None, ['021003']),
+  ({'032803': [(.03, '037f283300000000')], '032801': [(.03, '037f283300000000')]}, 'refused', 0x33, ['021003', '032803', '032801']),
+])
+def test_what_it_says_is_told(tmp_path, answers, reason, code, asked):
+  bench = Bench(tmp_path, answers, quiets=())
+  told = bench.test()
+  assert told['reason'] == reason and told['refused'] == code and bench.asked == asked + BACK
+
+
+def test_it_says_yes_and_goes_on(tmp_path):
+  assert Bench(tmp_path, quiets=()).test()['reason'] == 'goes_on'
+
+
+def test_a_computer_that_does_not_come_back_is_told(tmp_path):
+  bench = Bench(tmp_path)
+  bench.dead = True
+  assert bench.test()['reason'] == 'stays'
+
+
+@pytest.mark.parametrize('name,value,reason', [('gearShifter', 'drive', 'not_park'), ('standstill', False, 'moving'), ('canValid', False, 'can')])
+def test_it_gives_the_computer_back_at_once(tmp_path, name, value, reason):
+  bench = Bench(tmp_path).run(.3)
   bench.press()
-  bench.run(12)
+  while bench.muted is None:
+    bench.tick()
   setattr(bench.cs, name, value)
-  assert bench.finish()['reason'] == reason and bench.stored == {'PhoneParkAhead': 0}
+  bench.run(.2)
+  assert bench.muted is None and bench.finish()['reason'] == reason
+
+
+@pytest.mark.parametrize('name,value,reason', [('doorOpen', True, 'door'), ('seatbeltUnlatched', True, 'belt'), ('gearShifter', 'drive', 'not_park')])
+def test_it_does_not_begin(tmp_path, name, value, reason):
+  bench = Bench(tmp_path)
+  setattr(bench.cs, name, value)
+  assert bench.test()['reason'] == reason and not bench.asked
 
 
 def test_stopped_by_the_driver(tmp_path):
-  bench = Bench(tmp_path).run(.1)
+  bench = Bench(tmp_path, {'021003': [(.03, '037f107800000000')]}).run(.3)
   bench.press()
-  bench.run(3)
+  bench.run(.5)
   bench.press('stop')
-  assert bench.finish()['reason'] == 'stopped'
+  assert bench.finish()['reason'] == 'stopped' and bench.asked == ['021003', *BACK]

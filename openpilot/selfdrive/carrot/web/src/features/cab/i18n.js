@@ -277,17 +277,22 @@ RSPA 錄製|RSPA recording|RSPA 录制|RSPA 녹화
 車子沒有回應|The car did not answer|车子没有回应|차량이 응답하지 않았습니다
 車子沒有恢復原狀，請熄火再發動|The car did not go back to normal, turn it off and on|车子没有恢复原状，请熄火再启动|차량이 원래 상태로 돌아가지 않았습니다. 시동을 껐다 켜세요
 方向機回報故障，請熄火再發動|The steering reports a fault, turn the car off and on|转向机报告故障，请熄火再启动|조향 장치 고장입니다. 시동을 껐다 켜세요
-可以用手機移車了|The car can now be moved by phone|可以用手机移车了|휴대폰으로 차를 움직일 수 있습니다
-車子會一直中斷，還不能用手機移車|The car keeps letting go and cannot be moved by phone yet|车子会一直中断，还不能用手机移车|차가 계속 끊습니다. 아직 휴대폰으로 움직일 수 없습니다
+停車電腦可以暫停，也恢復了|The parking computer went quiet and came back|停车电脑可以暂停，也恢复了|주차 컴퓨터가 멈췄다가 돌아왔습니다
+請等 20 秒再測一次|Wait 20 seconds before the next test|请等 20 秒再测一次|20초 뒤에 다시 시험하세요
+停車電腦拒絕暫停|The parking computer refuses to be quiet|停车电脑拒绝暂停|주차 컴퓨터가 거부했습니다
+停車電腦答應了，但還在送訊號|The parking computer agreed but goes on sending|停车电脑答应了，但还在发信号|주차 컴퓨터가 수락했지만 계속 신호를 보냅니다
+停車電腦沒有回答|The parking computer did not answer|停车电脑没有回答|주차 컴퓨터가 대답하지 않았습니다
+停車電腦沒有恢復，請熄火再發動|The parking computer did not come back, turn the car off and on|停车电脑没有恢复，请熄火再启动|주차 컴퓨터가 돌아오지 않았습니다. 시동을 껐다 켜세요
+回答|Answer|回答|대답
 方向機|Steering|转向机|조향
 煞車|Brakes|刹车|브레이크
 煞車保持|Brake hold|刹车保持|브레이크 유지
-坐在車上、P 檔、繫安全帶、關好車門。約 50 秒，車子不會動，也不會換檔|Sit in the car, in P, belt on, doors closed. About 50 seconds, the car neither moves nor shifts|坐在车上、P 挡、系安全带、关好车门。约 50 秒，车子不会动，也不会换挡|차에 앉아 P단, 안전벨트 착용, 문 닫음. 약 50초이며 차는 움직이거나 변속하지 않습니다
+坐在車上、P 檔、繫安全帶、關好車門。約 10 秒，請停車電腦暫停一下再恢復，車子不會動|Sit in the car, in P, belt on, doors closed. About 10 seconds, the parking computer is asked to pause for a moment, the car does not move|坐在车上、P 挡、系安全带、关好车门。约 10 秒，请停车电脑暂停一下再恢复，车子不会动|차에 앉아 P단, 안전벨트 착용, 문 닫음. 약 10초이며 주차 컴퓨터를 잠시 멈췄다 되돌립니다. 차는 움직이지 않습니다
 只有一部分回應|Only some answered|只有一部分回应|일부만 응답했습니다
 測試中|Testing|测试中|시험 중
 有回應|Answered|有回应|응답
 沒有回應|No answer|没有回应|응답 없음
-測試停車控制權|Test control for parking|测试停车控制权|주차 제어권 시험
+測試停車電腦能否暫停|Test whether the parking computer can pause|测试停车电脑能否暂停|주차 컴퓨터 일시정지 시험
 往左 20 度|20 degrees to the left|往左 20 度|왼쪽으로 20도
 往右 20 度|20 degrees to the right|往右 20 度|오른쪽으로 20도
 轉回原位|Back to where it was|转回原位|원래 위치로

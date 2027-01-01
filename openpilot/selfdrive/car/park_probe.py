@@ -1,51 +1,49 @@
-"""Finds out, in P and without any movement, whether the EV6 listens to our parking messages without a break.
+"""Finds out, in P and without any movement, whether the EV6's parking computer can be asked to be quiet.
 
-The parking computer goes on sending 'standby' between our messages, 50 times a second. A computer that looks just then lets go of us: the brakes for
-a moment, which can be felt in the pedal, the drive for good after about a second (Tony's EV6, 2027-01-01). So the car must leave those out. How far
-our message counter has to be ahead for that nobody knows, so each distance is held for some seconds and every time somebody lets go is counted.
-At the end the parking computer is asked to be quiet for a second, to know whether that would be a way as well.
+It sends 'standby' 50 times a second, in between whatever we send. The computers of the car take that for the end now and then: the brakes for a
+moment, the drive for good after about a second. Putting our counter further ahead did not help (Tony's EV6, 2027-01-01). Driving works because the
+camera's messages are held back by our harness. The parking computer is not behind it, so it has to be quiet itself while the phone moves the car.
 
-Only a distance without a single break lets the car be moved by phone, see park_move.py. The Panda allows all this in P and standing only, see
-opendbc/safety/safety/safety_hyundai_park_hold.h.
+Nothing else is asked for here: no control, no steering, no brake. A diagnostic session is opened, then the computer is asked to send nothing, in two
+ways one after the other, and for less than a second. 'Please wait' is no refusal. What it answered is told word for word. The Panda allows this in P
+and standing only, and the computer comes back by itself 5 s after our last word, see opendbc/safety/safety/safety_hyundai_park_hold.h.
 """
 from opendbc.car import CanData
-from opendbc.car.hyundai.spas import APRK, DEFAULT, DISABLE, ENABLE, EXTENDED, RESPONSE, checksum
-from openpilot.selfdrive.car.park_hold import ACTIVE, ASK, ASKS, ParkHold, ROOT, STEER, DRIVE, frame
+from opendbc.car.hyundai.spas import APRK, DEFAULT, DISABLE, ENABLE, EXTENDED, RESPONSE
+from openpilot.selfdrive.car.park_hold import DRIVE, STEER, ParkHold, ROOT
 
-PARAM = 'PhoneParkAhead'   # the distance that works, 0: none is known
+PARAM = 'PhoneParkAhead'   # how far our counter is ahead while the phone moves the car. 0: moving from P is locked
 AHEAD = 1, 2, 8, 128
-HOLDS = 8.                 # s of each. The drive let go after 0.8 s, the steering after 5
-SETTLES = .5               # s at the beginning that do not count
-AFTER, PAUSE = 2.5, 1.3    # s until everybody is back, and that the Panda rests
-REPLY, QUIET = .4, 1.      # s
-
-
-def probe_frame(state, ahead):
-  data = bytearray(frame(state).dat)
-  data[17] = ahead
-  data[:2] = checksum(DRIVE, data).to_bytes(2, 'little')
-  return CanData(DRIVE, bytes(data), 0)
+SEND_ONLY = bytes.fromhex('0328010100000000')  # it goes on listening and only sends nothing
+WAYS = (('all', DISABLE), ('send', SEND_ONLY))
+REPLY, PENDING, LATEST = .4, 2., 3.5  # s for an answer, after a 'please wait', and for the last request: the session ends by itself after 5
+QUIET, SILENT = .6, .3     # s that it stays quiet, and without a message of it that count as quiet
+AGAIN = 20.5               # s from one session to the next, the Panda allows no less
+BACK = 7.                  # s until its messages have to be back
 
 
 class ParkProbe(ParkHold):
   def __init__(self, cp, params, root=ROOT):
     super().__init__(cp, root)
     self.params = params
-    self.step, self.breaks, self.asked_at, self.reply, self.quiet_at = 0, {}, 0., None, None
+    self.opened, self.asked_at, self.wait = -AGAIN, 0., 0.
+    self.reply, self.way, self.told_default = None, 0, False
 
   def observe(self, can_list, now):
-    before = dict(self.now)
     super().observe(can_list, now)
-    if not self.enabled:
+    if not self.enabled or self.phase is None:
       return
     for _, frames in can_list:
       for address, data, bus in frames:
-        if bus == 0 and address == RESPONSE and len(data) == 8 and 2 <= data[0] <= 7:
-          self.reply = now, bytes(data[1:1 + data[0]])
-    if self.phase == 'hold' and now - self.begun > SETTLES:
-      for name, was in before.items():
-        if was and not self.now[name]:
-          self.breaks[name] = self.breaks.get(name, 0) + 1
+        if bus != 0 or address != RESPONSE or len(data) != 8 or not 2 <= data[0] <= 7:
+          continue
+        said = bytes(data[1:1 + data[0]])
+        if len(self.seen['said']) < 12:
+          self.seen['said'].append(said.hex())
+        if said[0] == 0x7F and len(said) == 3 and said[2] == 0x78:
+          self.wait = now + PENDING  # please wait
+        else:
+          self.reply = said
 
   def _update(self, cs, sm, lamp, now):
     if not self.enabled:
@@ -54,90 +52,68 @@ class ParkProbe(ParkHold):
     if self.phase is None:
       if action != 'start':
         return []
-      self.seen = {'answers': {}, 'left': [], 'reason': None, 'stopped': None, 'tries': [], 'quiet': None, 'steps': len(AHEAD) + 1, 'ahead': 0}
-      reason = self.trouble(cs, sm, lamp, now) or ('parking' if any(self.now.values()) else None)
+      self.seen = {'reason': None, 'stopped': None, 'said': [], 'quiet': None, 'way': None, 'refused': None}
+      reason = self.trouble(cs, sm, lamp, now) or ('parking' if any(self.now.values()) else None) or \
+        ('too_soon' if now - self.opened < AGAIN else None)
       if reason:
         return self._end(reason, now)
-      self.params.put_int_nonblocking(PARAM, 0)  # an older answer does not count any more
-      self.step = 0
-      self._begin(now)
+      self.params.put_int_nonblocking(PARAM, 0)
+      self.opened, self.way = now, 0
+      return self._ask('open', EXTENDED, now)
     self._tell(now)
-    if self.phase == 'after':
-      return self._after(now)
-    if self.phase.startswith('quiet'):
-      return self._quiet(cs, sm, lamp, action, now)
-    reason = 'stopped' if action == 'stop' else self.trouble(cs, sm, lamp, now)
-    passed = now - self.begun
-    if reason or passed >= ASKS + HOLDS:
-      self._count(now, complete=reason is None)
-      self.phase, self.ended, self.seen['stopped'] = 'after', now, reason
-      return []
-    self.phase = 'ask' if passed < ASKS else 'hold'
-    return [probe_frame(ASK if self.phase == 'ask' else ACTIVE, AHEAD[self.step])]
-
-  def _begin(self, now):
-    self.phase, self.begun, self.breaks = 'ask', now, {}
-    self.seen['answers'] = dict.fromkeys(self.now)
-    self.seen['step'] = self.step + 1
-
-  def _count(self, now, *, complete):
-    silent = [name for name, at in self.seen['answers'].items() if at is None]
-    gone = [name for name, answered in self.now.items() if not answered and name not in silent]
-    self.seen['tries'].append({'ahead': AHEAD[self.step], 'breaks': self.breaks, 'silent': silent, 'gone': gone,
-                               'clean': complete and not self.breaks and not silent and not gone and len(self.now) >= 6})
-
-  def _after(self, now):
-    self.seen['left'] = [name for name, answered in self.now.items() if answered]
-    waited = now - self.ended
-    if waited < PAUSE or self.seen['left'] and waited < AFTER:
-      return []
-    if self.seen['stopped'] or self.fault or self.seen['left']:
-      return self._end(self.seen['stopped'] or ('fault' if self.fault else 'stays'), now)
-    self.step += 1
-    if self.step < len(AHEAD):
-      self._begin(now)
-      return []
-    self.phase, self.asked_at, self.reply, self.seen['step'] = 'quiet_open', now, None, self.step + 1
-    return [CanData(APRK, EXTENDED, 0)]
-
-  def _said(self, prefix):
-    return self.reply is not None and self.reply[0] >= self.asked_at and self.reply[1].startswith(prefix)
-
-  def _quiet(self, cs, sm, lamp, action, now):
-    """Whether the parking computer would be quiet when asked. It is asked back after a second, and goes back by itself otherwise."""
-    waited, stock = now - self.asked_at, max(self.heard[STEER], self.heard[DRIVE])
-    if action == 'stop' and self.phase != 'quiet_back':
-      self.seen['quiet'] = 'stopped'
-    elif self.phase == 'quiet_open':
-      if self._said(b'\x50\x03'):
-        self.phase, self.asked_at = 'quiet_ask', now
-        return [CanData(APRK, DISABLE, 0)]
-      if waited < REPLY:
+    if self.phase == 'back':
+      return self._back(now)
+    stopped = 'stopped' if action == 'stop' else self._moves(cs)
+    if stopped:
+      self.seen['stopped'] = stopped
+      return self._ask('back', ENABLE, now)
+    if self.phase == 'quiet':
+      if now - self.asked_at < QUIET:
         return []
-      self.seen['quiet'] = 'refused' if self._said(b'\x7f') else 'no_answer'
-    elif self.phase == 'quiet_ask':
-      if waited < REPLY + QUIET and not self._said(b'\x7f'):
+      quiet = now - max(self.heard[STEER], self.heard[DRIVE]) > SILENT
+      self.seen['quiet'] = 'quiet' if quiet else 'goes_on'
+      if quiet:
+        self.seen['way'] = WAYS[self.way][0]
+        return self._ask('back', ENABLE, now)
+      return self._next(now)
+    wanted = b'\x50\x03' if self.phase == 'open' else bytes((0x68, WAYS[self.way][1][2]))
+    if self.reply is not None and self.reply.startswith(wanted):
+      if self.phase == 'open':
+        return self._ask('ask', WAYS[0][1], now)
+      self.phase, self.asked_at = 'quiet', now
+      return []
+    refused = self.reply is not None and self.reply[0] == 0x7F
+    if not refused and now < max(self.asked_at + REPLY, self.wait):
+      return []
+    self.seen['quiet'] = 'refused' if refused else 'no_answer'
+    self.seen['refused'] = self.reply[-1] if refused else None
+    return self._ask('back', ENABLE, now) if self.phase == 'open' else self._next(now)
+
+  @staticmethod
+  def _moves(cs):
+    """What ends it at once. The computer's own silence is no reason here"""
+    checks = (cs.canValid, 'can'), (str(cs.gearShifter) == 'park', 'not_park'), (cs.standstill and abs(cs.vEgo) < .05, 'moving')
+    return next((reason for good, reason in checks if not good), None)
+
+  def _ask(self, phase, data, now):
+    self.phase, self.asked_at, self.reply, self.wait, self.told_default = phase, now, None, 0., False
+    return [CanData(APRK, data, 0)]
+
+  def _next(self, now):
+    self.way += 1
+    if self.way < len(WAYS) and now - self.opened < LATEST:
+      return self._ask('ask', WAYS[self.way][1], now)
+    return self._ask('back', ENABLE, now)
+
+  def _back(self, now):
+    """Asked back, then the ordinary session. Both go out whatever happened before"""
+    waited = now - self.asked_at
+    if not self.told_default:
+      if waited < .1:
         return []
-      self.seen['quiet'] = 'refused' if self._said(b'\x7f') else 'quiet' if now - stock > QUIET / 2 else 'goes_on'
-    else:
-      if waited < .3:
-        return [] if self.quiet_at else self._default(now)
-      if now - stock < .1 and waited > .5 or waited > 7.:
-        return self._end(self._result(now - stock < .1), now)
-      return []
-    self.phase, self.asked_at, self.quiet_at = 'quiet_back', now, None
-    return [CanData(APRK, ENABLE, 0)]
-
-  def _default(self, now):
-    if now - self.asked_at < .1:
-      return []
-    self.quiet_at = now
-    return [CanData(APRK, DEFAULT, 0)]
-
-  def _result(self, back):
-    if not back:
-      return 'stays'
-    self.seen['ahead'] = next((t['ahead'] for t in self.seen['tries'] if t['clean']), 0)
-    self.params.put_int_nonblocking(PARAM, self.seen['ahead'])
-    return 'done' if self.seen['ahead'] else 'breaks'
-
+      self.told_default = True
+      return [CanData(APRK, DEFAULT, 0)]
+    here = now - min(self.heard[STEER], self.heard[DRIVE]) < .1
+    if here and waited > .5 or waited > BACK:
+      return self._end('stays' if not here else self.seen['stopped'] or self.seen['quiet'], now)
+    return []

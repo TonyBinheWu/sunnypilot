@@ -15,22 +15,20 @@ export function testWords(last){
   return {title:WHY[last.reason]||'已停止',good:last.reason==='done'?followed:false,gear};
 }
 
-/** Whether the car gives us control as it does for its own parking. In P, and nothing moves. */
-export const HOLD_WHY={...WHY,not_park:'要在 P 檔',hands:'手不要轉方向盤',no_answer:'車子沒有回應',stays:'車子沒有恢復原狀，請熄火再發動',fault:'方向機回報故障，請熄火再發動',done:'可以用手機移車了',breaks:'車子會一直中斷，還不能用手機移車'};
-const ANSWERED={steering:'方向機',brake:'煞車',brake_hold:'煞車保持',f5:'0xF5','60':'0x60','2b5':'0x2B5'};
+/** Whether the parking computer can be asked to be quiet. In P, and nothing moves. */
+export const HOLD_WHY={...WHY,not_park:'要在 P 檔',hands:'手不要轉方向盤',no_answer:'停車電腦沒有回答',stays:'停車電腦沒有恢復，請熄火再發動',fault:'方向機回報故障，請熄火再發動',too_soon:'請等 20 秒再測一次',quiet:'停車電腦可以暫停，也恢復了',refused:'停車電腦拒絕暫停',goes_on:'停車電腦答應了，但還在送訊號'};
 export function createParkHoldTest(root,{json,post,tr=text=>text,every=(f,ms)=>setInterval(f,ms)}){
   const find=name=>root.querySelector(`[data-hold=${name}]`),write=(node,text)=>{if(node.textContent!==text)node.textContent=text;};
   let value=null,asking=false,shown=false,note='';
   function draw(){
-    const why=value?.unavailable,last=value?.last,running=last?.running===true,names=Object.keys(ANSWERED),got=names.filter(n=>Number.isFinite(last?.answers?.[n]));
+    const why=value?.unavailable,last=value?.last,running=last?.running===true;
     root.hidden=!value||why==='car'||why==='unknown';
     find('start').hidden=running;find('stop').hidden=!running;find('start').disabled=asking||!!why;
-    write(find('note'),tr(note||HOLD_WHY[why]||'坐在車上、P 檔、繫安全帶、關好車門。約 50 秒，車子不會動，也不會換檔'));
+    write(find('note'),tr(note||HOLD_WHY[why]||'坐在車上、P 檔、繫安全帶、關好車門。約 10 秒，請停車電腦暫停一下再恢復，車子不會動'));
     find('result').hidden=!last;
     if(last){
-      const all=last.reason==='done'&&last.ahead>0;
-      write(find('title'),tr(running?'測試中':last.reason==='done'&&!all?'只有一部分回應':HOLD_WHY[last.reason]||'已停止')+(running?` ${last.step||1}/${last.steps||5}`:''));find('result').dataset.good=String(running?null:all);
-      write(find('answers'),`${tr('有回應')} ${got.length}/${names.length}`+(got.length<names.length?`　${tr('沒有回應')}：${names.filter(n=>!got.includes(n)).map(n=>tr(ANSWERED[n])).join(', ')}`:''));
+      write(find('title'),tr(running?'測試中':HOLD_WHY[last.reason]||'已停止'));find('result').dataset.good=String(running?null:last.reason==='quiet');
+      write(find('answers'),last.said?.length?`${tr('回答')}：${last.said.join(' ')}`:'');
     }
   }
   async function read(){if(!shown||asking)return;try{value=await json('/api/parking/hold-test');}catch{value=null;}draw();}

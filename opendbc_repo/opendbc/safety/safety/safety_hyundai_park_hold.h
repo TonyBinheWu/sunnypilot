@@ -16,7 +16,7 @@
 #define HYUNDAI_HOLD_STILL 6U            // low bits of byte 18, 0 is 'go'
 #define HYUNDAI_HOLD_LONGEST_US 10000000U
 #define HYUNDAI_HOLD_PAUSE_US 1000000U
-#define HYUNDAI_HOLD_QUIET_US 2000000U    // from the diagnostic session to the request to be quiet
+#define HYUNDAI_HOLD_QUIET_US 4000000U    // from the diagnostic session to the request to be quiet
 #define HYUNDAI_HOLD_AGAIN_US 20000000U
 
 static HyundaiParkInput hyundai_hold_parked, hyundai_hold_standing;
@@ -98,7 +98,7 @@ static bool hyundai_hold_diag_tx(const CANPacket_t *pkt, uint32_t now) {
       hyundai_hold_asked = true;
       hyundai_hold_asked_at = now;
     }
-  } else if (shaped && (cmd == 0x01032803U)) {
+  } else if (shaped && ((cmd == 0x01032803U) || (cmd == 0x01012803U))) {  // send and hear nothing, or only send nothing
     ok = hyundai_hold_ready(now) && hyundai_hold_asked && (get_ts_elapsed(now, hyundai_hold_asked_at) < HYUNDAI_HOLD_QUIET_US);
   } else {
     // nothing else

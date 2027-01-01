@@ -91,21 +91,22 @@ def test_no_other_distance(ahead):
   assert not Car().ask(0x16A, wish(ASK, b17=ahead))
 
 
+SEND_ONLY = bytes.fromhex('0328010100000000')
 OPEN, QUIET, BACK, DEFAULT = (bytes.fromhex(x) for x in ('0210030000000000', '0328030100000000', '0328000100000000', '0210010000000000'))
 
 
 def test_the_parking_ecu_may_be_asked_to_be_quiet_in_p_for_a_moment():
   car = Car()
   assert not car.ask(0x7B1, QUIET) and not car.ask(0x7B1, BACK)
-  assert car.ask(0x7B1, OPEN) and car.ask(0x7B1, QUIET) and not car.ask(0x7B1, OPEN)
-  for _ in range(105):
+  assert car.ask(0x7B1, OPEN) and car.ask(0x7B1, QUIET) and car.ask(0x7B1, SEND_ONLY) and not car.ask(0x7B1, OPEN)
+  for _ in range(205):
     car.cycle()
-  assert not car.ask(0x7B1, QUIET)
+  assert not car.ask(0x7B1, QUIET) and not car.ask(0x7B1, SEND_ONLY)
   car.gear = 5
   car.cycle()
   assert car.ask(0x7B1, BACK) and car.ask(0x7B1, DEFAULT)  # the way back is always open
   assert not car.ask(0x7B1, OPEN)
-  for data in ('023e800000000000', '0328010100000000', '0227010000000000', '0211010000000000', '0210020000000000', '0210030000000001', '0328830100000000'):
+  for data in ('023e800000000000', '0328020100000000', '0328010200000000', '0327010100000000', '0227010000000000', '0211010000000000', '0210020000000000', '0210030000000001', '0328830100000000'):
     assert not car.ask(0x7B1, bytes.fromhex(data))
 
 
