@@ -32,7 +32,7 @@ class Car:
     self.now, self.v, self.a, self.x, self.slope, self.lag, self.delay = 100., 0., 0., 0., slope, lag, delay
     self.enabled, self.hold, self.press, self.connected, self.sent = False, False, 0, True, -1.
     self.cs = NS(canValid=True, canTimeout=False, vEgo=0., aEgo=0., standstill=True, brakePressed=True, gasPressed=False, gearShifter='drive', doorOpen=False,
-                 seatbeltUnlatched=False, parkingBrake=False, stockAeb=False, stockFcw=False)
+                 seatbeltUnlatched=False, parkingBrake=False, brakeHoldActive=False, stockAeb=False, stockFcw=False)
     self.value, self.tick = 0., 0
     self.lead, self.command, self.fastest = NS(status=False, dRel=0.), None, 0.
 
@@ -167,7 +167,7 @@ def test_one_press_is_ten_metres(tmp_path):
 
 @pytest.mark.parametrize('name,value,reason', [
   ('gasPressed', True, 'gas'), ('doorOpen', True, 'door'), ('seatbeltUnlatched', True, 'belt'), ('gearShifter', 'neutral', 'gear'),
-  ('parkingBrake', True, 'parking_brake'), ('stockAeb', True, 'aeb'), ('canValid', False, 'can'), ('canTimeout', True, 'can')])
+  ('parkingBrake', True, 'parking_brake'), ('brakeHoldActive', True, 'auto_hold'), ('stockAeb', True, 'aeb'), ('canValid', False, 'can'), ('canTimeout', True, 'can')])
 def test_what_stops_it_and_it_takes_a_new_press(tmp_path, name, value, reason):
   car = Car(tmp_path)
   car.engage()
@@ -197,6 +197,15 @@ def test_the_brake_ends_it_for_good(tmp_path):
   car.cs.brakePressed = False
   car.run(.1)
   assert car.command is None
+
+
+def test_auto_hold_is_told_before_the_cruise_can_be_engaged(tmp_path):
+  car = Car(tmp_path)
+  car.run(.3)
+  assert car.reason() == 'need_engage'
+  car.cs.brakeHoldActive = True
+  car.run(.2)
+  assert car.reason() == 'auto_hold' and car.command is None
 
 
 def test_a_vehicle_close_ahead(tmp_path):

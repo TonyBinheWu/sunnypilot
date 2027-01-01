@@ -21,7 +21,7 @@ class Drive(threading.Thread):
     cp = NS(carFingerprint="KIA_EV6", flags=int(HyundaiFlags.CANFD), openpilotLongitudinalControl=True, passive=False, dashcamOnly=False)
     self.creep, self.over = pc.PhoneCreep(cp, NS(get_bool=lambda _: True), root), False
     self.cs = NS(canValid=True, canTimeout=False, vEgo=0., aEgo=0., standstill=True, brakePressed=True, gasPressed=False, gearShifter="drive", doorOpen=False,
-                 seatbeltUnlatched=False, parkingBrake=False, stockAeb=False, stockFcw=False)
+                 seatbeltUnlatched=False, parkingBrake=False, brakeHoldActive=False, stockAeb=False, stockFcw=False)
     self.lead, self.enabled, self.x, self.v, self.a, self.fastest = NS(status=False, dRel=0.), False, 0., 0., 0., 0.
 
   def run(self):

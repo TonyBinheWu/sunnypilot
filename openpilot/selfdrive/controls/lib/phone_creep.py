@@ -95,6 +95,7 @@ class PhoneCreep:
       (not cs.doorOpen, 'door'),
       (not cs.seatbeltUnlatched, 'belt'),
       (not cs.parkingBrake, 'parking_brake'),
+      (not cs.brakeHoldActive, 'auto_hold'),
       (not (cs.stockAeb or cs.stockFcw), 'aeb'),
       (active, 'inactive'),
       (cs.vEgo <= TOO_FAST, 'fast'),
@@ -158,7 +159,8 @@ class PhoneCreep:
     if now < self.told_at:
       return
     self.told_at = now + .1
-    reason = self.reason or trouble if self.session else 'engaged_before' if enabled else 'need_engage'
+    # Neither openpilot nor the car engages a cruise while Auto Hold has the brakes
+    reason = self.reason or trouble if self.session else 'engaged_before' if enabled else 'auto_hold' if cs.brakeHoldActive else 'need_engage'
     try:
       atomic_json(self.root / 'state.json', {'stamp': now, 'session': self.session, 'moving': self.going is not None, 'moved': round(self.moved, 1),
                                              'speed': round(cs.vEgo, 2) if math.isfinite(cs.vEgo) else 0., 'reason': reason})
