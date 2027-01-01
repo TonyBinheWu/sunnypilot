@@ -4,7 +4,7 @@
 完整服務：<https://carrot-tw-install.tony-binhe-wu.chatgpt.site>。
 目標固定為 `https://github.com/TonyBinheWu/sunnypilot.git`、`carrot-wip`。
 
-**AGNOS 20.2 以上請用 <https://is.gd/tonyc4new>。** 2027-01-01 查到線上閘道仍是舊程式，遇到 20.2 以上的兩種新樣板會回 `template_too_large` 或 `unverified_template`。此目錄的 Worker 已加入 `linked`（20.2）與 `slim`（20.8）並通過測試，但**尚未重新部署**；部署後 `is.gd/tonyc4` 才會恢復支援。`tonyc4new` 直接轉到 `https://installer.comma.ai/TonyBinheWu/carrot-wip`，由 `verify_official.py` 每次推送時檢查。
+**AGNOS 20.2 以上**使用 `linked`（20.2）與 `slim`（20.8）兩種樣板，2027-01-01 重新部署後由 `is.gd/tonyc4` 提供；已從短網址匿名核對三種裝置共 24 組裝置／版本，新樣板除倉庫欄位外與來源逐位元組相同。備用入口 <https://is.gd/tonyc4new> 直接轉到 `https://installer.comma.ai/TonyBinheWu/carrot-wip`，由 `verify_official.py` 每次推送時檢查。
 
 三種機型使用同一個既有短網址 `is.gd/tonyc4`。`tici`、`tizi`、`mici` 分別對應 C3、C3X、C4。選擇、併發合併、快取與備援均以「裝置＋AGNOS 版本」為鍵。實際來源比對中，`19.6.3` 的 tici 回 current，tizi／mici 回 legacy，因此不能共用版本快取。
 

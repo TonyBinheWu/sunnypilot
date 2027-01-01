@@ -233,13 +233,7 @@ carrotpilot 不是由 comma.ai 開發、審查、批准或正式支援的 openpi
 https://is.gd/tonyc4
 ```
 
-**C3X／C4 系統 20.2 以上：** 上面的入口目前還不認識新版安裝檔，會顯示 `download failed`，請改用：
-
-```text
-https://is.gd/tonyc4new
-```
-
-它轉到 comma 官方安裝服務，同樣安裝本倉庫的 `carrot-wip`。已核對 20.2、20.8、21.0 的下載內容與目標，尚待實機新安裝驗收；20.1 以下請繼續用原入口。
+入口自 2027-01-01 起也支援系統 20.2 以上，已從短網址核對三種機型共 24 組機型與版本的下載內容與目標，尚待實機新安裝驗收。**備用網址**（只適用 C3X／C4 系統 20.2 以上）：`https://is.gd/tonyc4new`，它轉到 comma 官方安裝服務，同樣安裝本倉庫的 `carrot-wip`。
 
 三種機型都在「自訂軟體安裝網址」輸入同一網址，無須手動選擇機型。短網址雖保留原名 `tonyc4`，已供 C3、C3X、C4 通用。此公開入口固定安裝本倉庫 `TonyBinheWu/sunnypilot` 的 `carrot-wip`；不是安裝上游。完整入口為 [CarrotPilot 繁中分支安裝](https://carrot-tw-install.tony-binhe-wu.chatgpt.site)。
 
