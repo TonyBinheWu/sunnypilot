@@ -26,10 +26,10 @@ def params(fingerprint='KIA_EV6', flag=True, **values):
   return Params(CarParams=cp.to_bytes(), **{'CanfdParkSteer': 1, 'CanfdBlinkerKick': 1, 'CanfdBlinkerKickMode': 1, **values})
 
 
-def request(p, body=None, origin='http://c4'):
+def request(p, body=None, origin='http://c4', path='/api/parking/steer-test'):
   async def read():
     return body
-  return NS(app={'params': p}, json=read, headers={'Origin': origin}, host='c4', scheme='http', content_type='application/json')
+  return NS(app={'params': p}, json=read, headers={'Origin': origin}, host='c4', scheme='http', content_type='application/json', path=path)
 
 
 @pytest.mark.parametrize('kw,why', [({}, None), ({'fingerprint': 'HYUNDAI_IONIQ_5'}, 'car'),
@@ -65,3 +65,14 @@ def test_only_the_cockpits_own_page_and_known_actions(monkeypatch, tmp_path):
     asyncio.run(api.api_ask(request(params(), {'action': 'start'}, origin='http://elsewhere')))
   for bad in ({}, [], {'action': 'steer'}):
     assert asyncio.run(api.api_ask(request(params(), bad))).status == 400
+
+
+def test_the_hold_test_has_its_own_folder(monkeypatch, tmp_path):
+  monkeypatch.setattr(api, 'ROOT', tmp_path / 'steer')
+  monkeypatch.setattr(api.park_hold, 'ROOT', tmp_path / 'hold')
+  asked = request(params(), {'action': 'start'}, path='/api/parking/hold-test')
+  assert asyncio.run(api.api_ask(asked)).status == 503  # nobody answers here
+  assert (tmp_path / 'hold/request.json').exists() and not (tmp_path / 'steer').exists()
+  (tmp_path / 'hold/state.json').write_text(json.dumps({'stamp': time.monotonic(), 'running': False, 'reason': 'done'}))
+  assert json.loads(asyncio.run(api.api_state(asked)).text)['last']['reason'] == 'done'
+  assert json.loads(asyncio.run(api.api_state(request(params()))).text)['last'] is None

@@ -15,6 +15,36 @@ export function testWords(last){
   return {title:WHY[last.reason]||'已停止',good:last.reason==='done'?followed:false,gear};
 }
 
+/** Whether the car gives us control as it does for its own parking. In P, and nothing moves. */
+export const HOLD_WHY={...WHY,not_park:'要在 P 檔',hands:'手不要轉方向盤',no_answer:'車子沒有回應',stays:'車子沒有恢復原狀，請熄火再發動',fault:'方向機回報故障，請熄火再發動',done:'車子有回應，也恢復原狀了'};
+const ANSWERED={steering:'方向機',brake:'煞車',brake_hold:'煞車保持',f5:'0xF5','60':'0x60','2b5':'0x2B5'};
+export function createParkHoldTest(root,{json,post,tr=text=>text,every=(f,ms)=>setInterval(f,ms)}){
+  const find=name=>root.querySelector(`[data-hold=${name}]`),write=(node,text)=>{if(node.textContent!==text)node.textContent=text;};
+  let value=null,asking=false,shown=false,note='';
+  function draw(){
+    const why=value?.unavailable,last=value?.last,running=last?.running===true,names=Object.keys(ANSWERED),got=names.filter(n=>Number.isFinite(last?.answers?.[n]));
+    root.hidden=!value||why==='car'||why==='unknown';
+    find('start').hidden=running;find('stop').hidden=!running;find('start').disabled=asking||!!why;
+    write(find('note'),tr(note||HOLD_WHY[why]||'坐在車上、P 檔、繫安全帶、關好車門。約 1 秒，車子不會動，也不會換檔'));
+    find('result').hidden=!last;
+    if(last){
+      const all=last.reason==='done'&&got.length===names.length;
+      write(find('title'),tr(running?'測試中':last.reason==='done'&&!all?'只有一部分回應':HOLD_WHY[last.reason]||'已停止'));find('result').dataset.good=String(running?null:all);
+      write(find('answers'),`${tr('有回應')} ${got.length}/${names.length}`+(got.length<names.length?`　${tr('沒有回應')}：${names.filter(n=>!got.includes(n)).map(n=>tr(ANSWERED[n])).join(', ')}`:''));
+    }
+  }
+  async function read(){if(!shown||asking)return;try{value=await json('/api/parking/hold-test');}catch{value=null;}draw();}
+  async function ask(action){
+    if(asking)return;asking=true;note='';draw();
+    try{const answer=await post('/api/parking/hold-test',{action});value={...value,last:answer.last};}
+    catch(error){note=HOLD_WHY[error?.message]||'沒有成功，請再試一次';}
+    asking=false;draw();
+  }
+  find('start').onclick=()=>ask('start');find('stop').onclick=()=>ask('stop');
+  every(read,400);
+  return {show(on){if(on!==shown){shown=on;note='';if(on)read();}},draw,read};
+}
+
 export function createParkSteerTest(root,{json,post,tr=text=>text,every=(f,ms)=>setInterval(f,ms)}){
   const find=name=>root.querySelector(`[data-steer=${name}]`),write=(node,text)=>{if(node.textContent!==text)node.textContent=text;};
   let value=null,asking=false,shown=false,note='';

@@ -1,9 +1,10 @@
-"""The steering test for parking of the cockpit page, see selfdrive/car/park_steer.py. Only asks, the car's process decides."""
+"""The tests for parking of the cockpit page, see park_steer.py and park_hold.py in selfdrive/car. Only asks, the car's process decides."""
 import asyncio
 import time
 
 from aiohttp import web
 
+from openpilot.selfdrive.car import park_hold
 from openpilot.selfdrive.car.park_steer import ACCEPT, ROOT, available
 from openpilot.selfdrive.carrot.bluetooth.model import atomic_json, read_json
 from openpilot.selfdrive.carrot.server.parked_indicator import require_own_page
@@ -30,16 +31,20 @@ def unavailable(params):
   return None if ready else 'restart'
 
 
-def last(now):
-  value = read_json(ROOT / 'state.json', {})
+def last(now, root=None):
+  value = read_json((root or ROOT) / 'state.json', {})
   if not isinstance(value, dict) or type(value.get('stamp')) is not float or not 0 <= now - value['stamp'] < 600:
     return None
   value['running'] = value.get('running') is True and now - value['stamp'] < 1
   return value
 
 
+def folder(request):
+  return park_hold.ROOT if request.path.endswith('/hold-test') else ROOT
+
+
 async def api_state(request):
-  return web.json_response({'ok': True, 'unavailable': unavailable(request.app.get('params')), 'last': last(time.monotonic())},
+  return web.json_response({'ok': True, 'unavailable': unavailable(request.app.get('params')), 'last': last(time.monotonic(), folder(request))},
                            headers={'Cache-Control': 'no-store'})
 
 
@@ -55,15 +60,16 @@ async def api_ask(request):
   if reason and action == 'start':
     return web.json_response({'ok': False, 'error': reason}, status=409)
   stamp = time.monotonic()
-  atomic_json(ROOT / 'request.json', {'stamp': stamp, 'action': action})
+  atomic_json(folder(request) / 'request.json', {'stamp': stamp, 'action': action})
   for _ in range(round(ACCEPT / .05) + 2):
     await asyncio.sleep(.05)
-    state = last(time.monotonic())
+    state = last(time.monotonic(), folder(request))
     if state is not None and state.get('request') == stamp:
       return web.json_response({'ok': True, 'last': state})
   return web.json_response({'ok': False, 'error': 'no_answer_device'}, status=503)
 
 
 def register(app):
-  app.router.add_get('/api/parking/steer-test', api_state)
-  app.router.add_post('/api/parking/steer-test', api_ask)
+  for path in ('/api/parking/steer-test', '/api/parking/hold-test'):
+    app.router.add_get(path, api_state)
+    app.router.add_post(path, api_ask)

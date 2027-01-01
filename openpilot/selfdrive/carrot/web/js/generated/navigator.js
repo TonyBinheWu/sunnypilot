@@ -272,6 +272,21 @@ RSPA 錄製|RSPA recording|RSPA 录制|RSPA 녹화
 預設關閉，下次發動生效。目前只能做下面的停車測試，不會自己啟動|Off by default, works from the next start. So far only the test below, it never starts by itself|默认关闭，下次发动生效。目前只能做下面的停车测试，不会自己启动|기본값은 꺼짐이며 다음 시동부터 적용됩니다. 지금은 아래 시험만 가능하며 스스로 작동하지 않습니다
 開始測試|Start test|开始测试|시험 시작
 踩住煞車、手離開方向盤，方向盤會左右各轉約 20 度|Hold the brake, hands off the wheel. It turns about 20 degrees to each side|踩住刹车、手离开方向盘，方向盘会左右各转约 20 度|브레이크를 밟고 핸들에서 손을 떼세요. 좌우로 약 20도 돌아갑니다
+要在 P 檔|Shift to P first|要在 P 挡|P단에서만 가능합니다
+手不要轉方向盤|Keep your hands off the wheel|手不要转方向盘|핸들에서 손을 떼세요
+車子沒有回應|The car did not answer|车子没有回应|차량이 응답하지 않았습니다
+車子沒有恢復原狀，請熄火再發動|The car did not go back to normal, turn it off and on|车子没有恢复原状，请熄火再启动|차량이 원래 상태로 돌아가지 않았습니다. 시동을 껐다 켜세요
+方向機回報故障，請熄火再發動|The steering reports a fault, turn the car off and on|转向机报告故障，请熄火再启动|조향 장치 고장입니다. 시동을 껐다 켜세요
+車子有回應，也恢復原狀了|The car answered and went back to normal|车子有回应，也恢复原状了|차량이 응답했고 원래 상태로 돌아갔습니다
+方向機|Steering|转向机|조향
+煞車|Brakes|刹车|브레이크
+煞車保持|Brake hold|刹车保持|브레이크 유지
+坐在車上、P 檔、繫安全帶、關好車門。約 1 秒，車子不會動，也不會換檔|Sit in the car, in P, belt on, doors closed. About 1 second, the car neither moves nor shifts|坐在车上、P 挡、系安全带、关好车门。约 1 秒，车子不会动，也不会换挡|차에 앉아 P단, 안전벨트 착용, 문 닫음. 약 1초이며 차는 움직이거나 변속하지 않습니다
+只有一部分回應|Only some answered|只有一部分回应|일부만 응답했습니다
+測試中|Testing|测试中|시험 중
+有回應|Answered|有回应|응답
+沒有回應|No answer|没有回应|응답 없음
+測試停車控制權|Test control for parking|测试停车控制权|주차 제어권 시험
 往左 20 度|20 degrees to the left|往左 20 度|왼쪽으로 20도
 往右 20 度|20 degrees to the right|往右 20 度|오른쪽으로 20도
 轉回原位|Back to where it was|转回原位|원래 위치로
