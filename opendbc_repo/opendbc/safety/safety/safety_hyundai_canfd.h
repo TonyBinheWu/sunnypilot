@@ -956,6 +956,11 @@ static safety_config hyundai_canfd_init(uint16_t param) {
     }
     if (hyundai_spas_piggyback && hyundai_park_enabled) {
       hyundai_spas_tx_list[count++] = (CanMsg){0x7B1, hyundai_spas_bus, 8};  // in P only, see hyundai_hold_diag_tx
+      // The turn page of the cluster, a display: arrow, distances, bar, destination. Only the head unit sends these, on a bus of its own
+      hyundai_spas_tx_list[count++] = (CanMsg){0x4CC, 0, 8};
+      hyundai_spas_tx_list[count++] = (CanMsg){0x63E, 0, 8};
+      hyundai_spas_tx_list[count++] = (CanMsg){0x640, 0, 8};
+      hyundai_spas_tx_list[count++] = (CanMsg){0x4E8, 0, 8};
     }
     hyundai_spas_tx_list[count++] = (CanMsg){0x165, hyundai_spas_bus, 24};
     hyundai_spas_tx_list[count++] = (CanMsg){0x16A, hyundai_spas_bus, 32};

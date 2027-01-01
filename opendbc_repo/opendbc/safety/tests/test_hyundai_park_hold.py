@@ -206,3 +206,13 @@ def test_a_damaged_wish_or_stock_frame():
   broken[30] ^= 1
   packet, out = libsafety_py.make_CANPacket(0x16A, 0, bytes(broken)), libsafety_py.make_CANPacket(0, 0, bytes(8))
   assert not car.s.hyundai_spas_piggyback_release(packet, out)
+
+
+@pytest.mark.parametrize('address', [0x4CC, 0x63E, 0x640, 0x4E8])
+def test_the_turn_page_of_the_cluster(address):
+  def sent(car, bus=0, length=8):
+    return bool(car.s.safety_tx_hook(libsafety_py.make_CANPacket(address, bus, bytes(length))))
+  car = Car()
+  assert sent(car) and not sent(car, 1) and not sent(car, 2) and not sent(car, 0, 16)
+  assert not car.s.get_controls_allowed()  # nothing is unlocked by it
+  assert not sent(Car(PARK & ~int(Flag.CANFD_PARK_STEER)))  # every other car

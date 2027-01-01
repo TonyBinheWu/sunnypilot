@@ -36,6 +36,7 @@ from openpilot.selfdrive.car.voice_indicator import NativeVoiceIndicator, native
 from openpilot.selfdrive.car.tesla_lane_signals import TeslaLaneSignals
 from openpilot.selfdrive.car.hyundai_spas import SpasSignals
 from openpilot.selfdrive.car.cluster_icon_test import ClusterIconTest
+from openpilot.selfdrive.car.cluster_turn import ClusterTurn
 from openpilot.selfdrive.car.park_probe import ParkProbe
 from openpilot.selfdrive.car.park_move import ParkMove
 from openpilot.selfdrive.car.park_steer import ParkSteer
@@ -208,7 +209,7 @@ class Car:
     self.native_voice_indicator = NativeVoiceIndicator(stock_signal) if stock_signal else None
     self.spas_signals = SpasSignals(self.CP, self.params)
     self.park_steer, self.park_hold, self.park_move = ParkSteer(self.CP), ParkProbe(self.CP, self.params), ParkMove(self.CP, self.params)
-    self.icon_test = ClusterIconTest(self.CP)
+    self.icon_test, self.cluster_turn = ClusterIconTest(self.CP), ClusterTurn(self.CP)
     self.spas_signal_status = None
     self.spas_signal_log_at = 0.
     self.nav_showing_prev = ""
@@ -580,6 +581,7 @@ class Car:
         self.sorento_nav.update(0)
         self.CI.CS.cluster_road_limit_kph = sorento_road_limit_kph(self.sorento_nav, now_nanos)
       self.last_actuators_output, can_sends = self.CI.apply(CC, now_nanos, model_v2, radar_state)
+      can_sends.extend(self.cluster_turn.update(self.sm, CS.vEgo, time.monotonic()))
       if self.tesla_signals.configured:
         fresh = all(self.sm.seen[s] and self.sm.alive[s] and self.sm.valid[s] and
                     0 <= time.monotonic() - self.sm.recv_time[s] <= 0.2 for s in ('carControl', 'modelV2'))
