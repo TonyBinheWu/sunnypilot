@@ -301,8 +301,8 @@ def test_the_switch(monkeypatch):
       answers.refused, answers.car = None, None
       assert await post({"on": True}) == 409 and not stored
       answers.car = False
-      assert await post({"on": True}) == 200 and stored == {"PhoneCreep": True}
-      assert await post({"on": False}) == 200 and stored == {"PhoneCreep": False}
+      assert await post({"on": True}) == 200 and stored == {"PhoneCreep": True, "PhoneParkMove": True}
+      assert await post({"on": False}) == 200 and stored == {"PhoneCreep": False, "PhoneParkMove": False}
   asyncio.run(job())
 
 
@@ -313,3 +313,90 @@ def test_only_the_cars_that_can():
     return NS(get=lambda _: cp.to_bytes(), get_bool=lambda _: True)
   assert api.may_creep(params()) is True and api.may_creep(None) is None
   assert api.may_creep(params(carFingerprint="HYUNDAI_IONIQ_5")) is None and api.may_creep(params(openpilotLongitudinalControl=False)) is None
+
+
+class Park(threading.Thread):
+  """card.py, the Panda and an EV6 in P that agrees, on their own like in the device"""
+  def __init__(self, root):
+    super().__init__(daemon=True)
+    from openpilot.selfdrive.car.tests.test_park_move import Bench
+    self.bench, self.over = Bench(root), False
+    self.bench.t, self.bench.phone = time.monotonic(), False  # the real server tells it
+
+  def run(self):
+    while not self.over:
+      self.bench.t = time.monotonic() - .02
+      self.bench.tick()
+      time.sleep(.02)
+
+
+@pytest.fixture
+def parked(run, tmp_path):
+  def start(job):
+    async def with_park(t):
+      from openpilot.selfdrive.car.park_move import ParkLink
+      park = Park(tmp_path / "park")
+      t.move.park, t.park, t.car.still, t.drive.cs.gearShifter = ParkLink(tmp_path / "park"), park.bench, True, "park"
+      await t.phone.ws.close()
+      t.move.rehearsal = api.Creep(t.move.pins, t.move.link, t.move.park)
+      t.phone = await t.dial()
+      park.start()
+      await asyncio.sleep(.5)
+      try:
+        await job(t)
+      finally:
+        park.over = True
+        park.join()
+    run(with_park)
+  return start
+
+
+def press(t, way):
+  """The phone of these tests only knows forward"""
+  answer = t.phone.send
+  t.phone.send = lambda value: answer(value | {"way": way} if value["type"] == "hold" else value)
+  t.phone.hold()
+
+
+@pytest.mark.parametrize("way,gear", [("forward", "drive"), ("back", "reverse")])
+def test_from_p_forward_and_back_without_a_cruise(parked, way, gear):
+  async def job(t):
+    creep = t.phone.seen["creep"]
+    assert creep["park"] and creep["ready"] and not creep["session"] and t.phone.seen["blocked"] == {"forward": None, "back": None}
+    t.car.zones = [0] * 6
+    press(t, way)
+    await asyncio.sleep(5)
+    assert t.park.car.speed > .5 and t.phone.seen["state"] == "moving" and t.phone.seen["creep"]["gear"] == gear and t.phone.seen["moved"] > .2
+    t.phone.release()
+    await asyncio.sleep(1.8)
+    assert t.park.car.speed == 0 and t.phone.seen["creep"]["reason"] == "released" and t.drive.x == 0
+    t.phone.mute = True
+    await asyncio.sleep(6)
+    assert t.park.car.gear == 0 and t.park.move.phase is None
+  parked(job)
+
+
+@pytest.mark.parametrize("zones,reason", [(None, "sensors"), ([0, 0, 0, 0, 3, 0], "close")])
+def test_back_needs_the_sensors_and_a_free_way(parked, zones, reason):
+  async def job(t):
+    t.car.zones = [0] * 6
+    press(t, "back")
+    await asyncio.sleep(4)
+    assert t.park.car.speed > .3
+    t.car.zones = zones
+    await asyncio.sleep(2)
+    assert t.park.car.speed == 0 and t.phone.seen["creep"]["reason"] == reason
+  parked(job)
+
+
+def test_a_cruise_engaged_out_of_habit_belongs_to_the_phone_and_back_is_off(parked):
+  async def job(t):
+    t.drive.cs.gearShifter, t.park.car.gear = "drive", 5
+    t.park.sm["selfdriveState"].enabled = True
+    await engage(t)
+    await stands(t, 1, .01)  # it does not drive off
+    assert t.phone.seen["creep"].get("park") is None and t.phone.seen["blocked"]["back"] == "unsupported"
+    t.phone.hold()
+    await asyncio.sleep(3)
+    assert t.drive.v > .2 and t.park.move.phase is None
+  parked(job)

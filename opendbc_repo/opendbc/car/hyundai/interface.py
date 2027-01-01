@@ -191,8 +191,8 @@ class CarInterface(CarInterfaceBase):
           ret.safetyConfigs[-1].safetyParam |= HyundaiSafetyFlags.CANFD_SPAS_BLINKERS.value
           if kick_mode == 1:
             ret.safetyConfigs[-1].safetyParam |= HyundaiSafetyFlags.CANFD_SPAS_PIGGYBACK.value
-            # The steering wheel for parking goes the same way. A switch of its own, off by default
-            if params.get_bool("CanfdParkSteer") and CAN.ECAN == 0:
+            # The steering wheel for parking and moving the car by phone go the same way. Switches of their own, off by default
+            if (params.get_bool("CanfdParkSteer") or params.get_bool("PhoneParkMove")) and CAN.ECAN == 0:
               ret.safetyConfigs[-1].safetyParam |= HyundaiSafetyFlags.CANFD_PARK_STEER.value
       elif params.get_bool("CanfdBlinkerControl") and compatible(fingerprint, CAN.ECAN) and not ret.flags & HyundaiFlags.ENABLE_BLINKERS:
         ret.flags |= HyundaiFlags.CANFD_SPAS_BLINKERS.value

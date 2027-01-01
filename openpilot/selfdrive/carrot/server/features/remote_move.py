@@ -3,9 +3,9 @@
 The phone talks to this device directly, in the same network or in the hotspot of the device. What counts as held, what stops and the PIN
 are those of the website, see sunnypilot/formosalink/remote_move.py. As there it is a rehearsal: the car does not move.
 
-Only with PhoneCreep on, in an EV6, a held button really lets the car creep forward, with the driver in the seat and within a cruise that the
-driver engaged. This process decides nothing about the pedals then. It only tells controls/lib/phone_creep.py that the button is held and when
-the phone said so. That one stops the car by itself as soon as this gets old, also when this server hangs.
+Only with PhoneCreep on, in an EV6, a held button really moves the car, with the driver in the seat: from P forward and back by car/park_move.py, or
+forward within a cruise that the driver engaged by controls/lib/phone_creep.py. This process decides nothing about the pedals then. It only tells
+them that the button is held and when the phone said so. They stop the car by themselves as soon as this gets old, also when this server hangs.
 """
 import asyncio
 import ipaddress
@@ -19,6 +19,7 @@ from urllib.parse import urlsplit
 
 from aiohttp import WSMsgType, web
 
+from openpilot.selfdrive.car.park_move import PARAM as PARK_PARAM, ParkLink
 from openpilot.selfdrive.carrot.server.parked_indicator import require_own_page
 from openpilot.selfdrive.controls.lib.phone_creep import PARAM, PhoneLink, available
 from openpilot.sunnypilot.formosalink.remote_move import AWAY, GAP, STEP, TELL, TOO_CLOSE, ZONES, NativeCar, PinStore, Rehearsal, Turn
@@ -82,12 +83,15 @@ def may_creep(params):
 
 
 class Creep(Rehearsal):
-  """A held button lets the car creep forward. The same rules as in the rehearsal, but the car tells how far it went and why it stopped."""
+  """A held button moves the car. The same rules as in the rehearsal, but the car tells how far it went and why it stopped."""
   ANSWER = .6  # s the control has to begin or to answer
+  BLIND = 2.   # s in R until the sensors have to tell something
 
-  def __init__(self, pins, link):
+  def __init__(self, pins, link, park=None):
     super().__init__(pins)
-    self.link, self.control, self.control_at = link, None, -math.inf
+    self.link, self.park, self.control = link, park, None
+    self.cruising = False      # the cruise of the phone is on, so the button belongs to that one
+    self.reversing, self.now = None, 0.  # since when it is in R
     self.said = None           # when this device sent the newest status the phone has answered: the button was held after that
     self.number = 0            # every press has its own for the control, also after another PIN
     self.seen = False          # the car has moved with this press
@@ -118,19 +122,34 @@ class Creep(Rehearsal):
     """Tells the control that the phone is there and whether the button is held. If this fails the control stops the car by itself."""
     try:
       if self.said is not None:  # also after the connection was lost: a cruise engaged now must not become an ordinary one
-        self.link.tell(self.said, self.number, self.press is not None)
+        # Both always know that the phone is there, only one of them that the button is held
+        self.link.tell(self.said, self.number, self.press is not None and self.way == "forward" and (self.cruising or self.park is None))
+        if self.park is not None:
+          self.park.tell(self.said, self.number, self.press is not None and not self.cruising, self.way or "forward")
         self.told = True
       elif self.told:
         self.link.clear()
+        if self.park is not None:
+          self.park.clear()
         self.told = False
     except OSError:
       pass
 
   def session(self):
-    """The driver has engaged the cruise that belongs to the phone."""
+    """The driver has engaged the cruise that belongs to the phone, or the parking messages have the car."""
     return self.control is not None and self.control.get("session") is True
 
+  def parks(self):
+    return self.control is not None and self.control.get("park") is True
+
   def blocked(self, way):
+    if self.parks():
+      if self.control.get("ready") is not True:
+        return "driving"
+      if self.zones and max(self.zones[i] for i in ZONES[way]) >= TOO_CLOSE:
+        return "close"
+      # They come on by themselves in R. It does not go back blindly
+      return "sensors" if way == "back" and self.zones is None and self.reversing is not None and self.now - self.reversing > self.BLIND else None
     if way == "back":
       return "unsupported"
     if not self.session():
@@ -156,13 +175,17 @@ class Creep(Rehearsal):
       if now - self.began > self.ANSWER:
         self._stop("no_answer")
     elif reason := self.blocked(self.way):
-      self._stop(reason if control.get("session") is True else control.get("reason") or "no_answer")
+      self._stop(reason if control.get("session") is True and reason != "driving" else control.get("reason") or "no_answer")
     elif control.get("moving") is not True and (self.seen or now - self.began > self.ANSWER):
       self._stop(control.get("reason") or "no_answer")
 
   def step(self, now, zones, supported, still):
-    before = self.control
+    before, self.now = self.control, now
     self.control = self.link.status(now) if self.active else None
+    self.cruising = self.control is not None and self.control.get("session") is True
+    if self.park is not None and self.active and not self.cruising:
+      self.control = self.park.status(now) or self.control
+    self.reversing = (self.reversing or now) if self.parks() and self.control.get("gear") == "reverse" else None
     changed = super().step(now, zones, supported, still)
     self.tell()
     return changed or (before or {}).get("session") != (self.control or {}).get("session")
@@ -180,16 +203,19 @@ class Creep(Rehearsal):
     """What the page shows in addition"""
     control = self.control or {}
     reason = self.why if self.reason is not None else None
-    return {"session": self.session(), "moving": control.get("moving") is True, "speed": control.get("speed", 0.),
-            "reason": reason or control.get("reason") or (None if self.control else "no_answer")}
+    value = {"session": self.session(), "moving": control.get("moving") is True, "speed": control.get("speed", 0.),
+             "reason": reason or control.get("reason") or (None if self.control else "no_answer")}
+    if self.parks():
+      value |= {"park": True, "ready": control.get("ready") is True, "phase": control.get("phase"), "gear": control.get("gear"), "missing": control.get("missing", [])}
+    return value
 
 
 class LocalMove:
   """One phone at a time. The sensors are only read while somebody looks."""
-  def __init__(self, directory, car=None, clock=time.monotonic, link=None):
+  def __init__(self, directory, car=None, clock=time.monotonic, link=None, park=None):
     self.pins, self.turn, self.clock = PinStore(directory), Turn(directory), clock
     self.car, self.rehearsal = car, Rehearsal(self.pins)
-    self.link, self.creeps = link or PhoneLink(), False
+    self.link, self.park, self.creeps = link or PhoneLink(), park, False
     self.reading = None, True, False
     self.phone, self.asked, self.task, self.news = None, 0., None, asyncio.Event()
 
@@ -243,7 +269,7 @@ class LocalMove:
       await ws.close(code=BUSY)
       return
     if creeps or creeps != self.creeps:
-      self.rehearsal = Creep(self.pins, self.link) if creeps else Rehearsal(self.pins)
+      self.rehearsal = Creep(self.pins, self.link, self.park) if creeps else Rehearsal(self.pins)
     self.phone, self.creeps = ws, creeps
     telling = None
     try:
@@ -305,7 +331,8 @@ async def state(request):
     except Exception as exc:  # noqa: BLE001 - without the messages of openpilot there is nothing to tell
       return web.json_response({"ok": False, "error": type(exc).__name__}, status=503, headers={"Cache-Control": "no-store"})
     left = move.pins.left()
-    body |= {"creep": may_creep(request.app.get("params")), "pin": "none" if left is None else "locked" if left else "blocked", "still": still, "sensors": "unsupported" if not supported else "on" if zones else "off"}
+    creep = may_creep(request.app.get("params"))
+    body |= {"creep": creep, "back": None if creep is None else request.app["params"].get_bool(PARK_PARAM), "pin": "none" if left is None else "locked" if left else "blocked", "still": still, "sensors": "unsupported" if not supported else "on" if zones else "off"}
   return web.json_response(body, headers={"Cache-Control": "no-store"})
 
 
@@ -333,12 +360,14 @@ async def switch(request):
     raise web.HTTPBadRequest()
   if may_creep(params) is None:
     return web.json_response({"ok": False, "error": "car"}, status=409)
-  await asyncio.to_thread(params.put_bool, PARAM, on)
+  # The page asks for both with the same words. Who switched it on before there was a way back is asked again
+  for name in (PARK_PARAM, PARAM):
+    await asyncio.to_thread(params.put_bool, name, on)
   return web.json_response({"ok": True, "on": on})
 
 
 def register(app):
-  app[LOCAL] = LocalMove(DIRECTORY)
+  app[LOCAL] = LocalMove(DIRECTORY, park=ParkLink())
   app.router.add_get("/api/move", state)
   app.router.add_get("/api/move/ws", connect)
   app.router.add_post("/api/move/creep", switch)

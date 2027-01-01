@@ -36,6 +36,7 @@ from openpilot.selfdrive.car.voice_indicator import NativeVoiceIndicator, native
 from openpilot.selfdrive.car.tesla_lane_signals import TeslaLaneSignals
 from openpilot.selfdrive.car.hyundai_spas import SpasSignals
 from openpilot.selfdrive.car.park_hold import ParkHold
+from openpilot.selfdrive.car.park_move import ParkMove
 from openpilot.selfdrive.car.park_steer import ParkSteer
 from openpilot.selfdrive.car import kia_cluster_scene
 from openpilot.selfdrive.controls.lib.lateral_readiness import LateralStartupGate
@@ -204,7 +205,7 @@ class Car:
     stock_signal = native_indicator(self.CP)
     self.native_voice_indicator = NativeVoiceIndicator(stock_signal) if stock_signal else None
     self.spas_signals = SpasSignals(self.CP, self.params)
-    self.park_steer, self.park_hold = ParkSteer(self.CP), ParkHold(self.CP)
+    self.park_steer, self.park_hold, self.park_move = ParkSteer(self.CP), ParkHold(self.CP), ParkMove(self.CP, self.params)
     self.spas_signal_status = None
     self.spas_signal_log_at = 0.
     self.nav_showing_prev = ""
@@ -308,6 +309,7 @@ class Car:
     self.spas_signals.observe(can_list, time.monotonic())
     self.park_steer.observe(can_list, time.monotonic())
     self.park_hold.observe(can_list, time.monotonic())
+    self.park_move.observe(can_list, time.monotonic())
     # Our own nav/phone lamp must not reach carState consumers (no lane change/desire from it);
     # the driver stalk side and hazards pass. Raw phase stays in turnLampState for feedback.
     self.spas_signals.mask_car_state(CS, time.monotonic())
@@ -480,9 +482,10 @@ class Car:
       spas_sends = self.spas_signals.update(CS, self.sm, time.monotonic(), self.initialized_prev, self.CI.CC.frame)
       lamp = bool(spas_sends) or self.spas_signals.session.state != 'idle' or CS.leftBlinker or CS.rightBlinker
       # One of them at a time, they use the same messages
-      steering, holding = self.park_steer.phase is not None, self.park_hold.phase is not None
-      spas_sends = [*spas_sends, *self.park_steer.update(CS, self.sm, lamp or holding, time.monotonic()),
-                    *self.park_hold.update(CS, self.sm, lamp or steering, time.monotonic())]
+      steering, holding, moving = (p.phase is not None for p in (self.park_steer, self.park_hold, self.park_move))
+      spas_sends = [*spas_sends, *self.park_steer.update(CS, self.sm, lamp or holding or moving, time.monotonic()),
+                    *self.park_hold.update(CS, self.sm, lamp or steering or moving, time.monotonic()),
+                    *self.park_move.update(CS, self.sm, lamp or steering or holding, time.monotonic())]
       if spas_sends:
         self.pm.send('sendcan', can_list_to_can_capnp(spas_sends, msgtype='sendcan', valid=CS.canValid))
       CC = CC.as_builder()
@@ -517,6 +520,11 @@ class Car:
         CC.actuators = car.CarControl.Actuators.new_message()
         CC.cruiseControl.resume = CC.cruiseControl.override = False
         CC.cruiseControl.cancel = CS.cruiseState.enabled
+        CC = CC.as_reader()
+      if self.spas_signals.enabled and self.park_move.phase is not None and CC.latActive:
+        # The parking messages have the wheel, AlwaysLateral must not take it in D
+        CC = CC.as_builder()
+        CC.latActive = False
         CC = CC.as_reader()
       # Independently confirm startup once at the final application boundary.
       # Later input failures do not rearm this process-lifetime latch.

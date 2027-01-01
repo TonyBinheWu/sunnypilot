@@ -62,6 +62,8 @@ jobs:
             opendbc_repo/opendbc/safety/tests/test_hyundai_park_hold.py \
             openpilot/selfdrive/car/tests/test_park_steer.py \
             openpilot/selfdrive/car/tests/test_park_hold.py \
+            opendbc_repo/opendbc/safety/tests/test_hyundai_park_move.py \
+            openpilot/selfdrive/car/tests/test_park_move.py \
             openpilot/selfdrive/car/tests/test_hyundai_spas.py \
             openpilot/selfdrive/car/tests/test_spas_interface.py \
             openpilot/selfdrive/pandad/tests/test_sound_interrupt.py \

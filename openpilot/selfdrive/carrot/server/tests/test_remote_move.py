@@ -136,7 +136,7 @@ def test_tells_what_is_missing(run):
       return await (await t.client.get("/api/move")).json()
     await ask()
     await asyncio.sleep(.15)
-    assert await ask() == {"ok": True, "refused": None, "creep": None, "pin": "locked", "still": True, "sensors": "on"}
+    assert await ask() == {"ok": True, "refused": None, "creep": None, "back": None, "pin": "locked", "still": True, "sensors": "on"}
     t.car.zones, t.car.still = None, False
     await asyncio.sleep(.15)
     assert (await ask())["sensors"] == "off" and (await ask())["still"] is False

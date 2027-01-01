@@ -1,17 +1,18 @@
 "use strict";
 // Moving the car by phone, as a card of the Hyundai settings. It is a rehearsal where the car does not move, unless the switch of the EV6 is on:
-// then the car creeps forward while the button is held, with the driver in the seat.
+// then a held button really moves it, with the driver in the seat. From P forward and back, or forward within a cruise.
 // The phone only answers that a button is held. The device decides and stops, see server/features/remote_move.py.
 
 const REMOTE_MOVE_TEXT = {
   "zh-tw": {
     creep: {
-      on: "開啟後車子真的會前進", live: "車子會真的前進", switch_on: "改成真的前進", switch_off: "改回演練", next: "已儲存，下次發動車子生效。",
-      confirm: "開啟後，按住按鈕車子會真的前進。\n\n只在封閉的平坦空地使用。人必須坐在駕駛座、繫好安全帶、腳放在煞車上方，方向盤自己握。系統不會偵測行人和矮的東西。\n\n這個功能還沒有在實車上驗證過。確定開啟？",
-      failed: "沒有儲存，請再試一次", help: "先輸入 PIN，再啟動巡航。只在封閉的平坦空地使用。人坐在駕駛座、繫好安全帶，腳放在煞車上方，方向盤自己握。",
+      on: "開啟後車子真的會前進和後退", more: "加上後退和自動換檔", live: "車子會真的移動", switch_on: "改成真的移動", switch_off: "改回演練", next: "已儲存，下次發動車子生效。",
+      confirm: "開啟後，按住按鈕車子會真的前進或後退。\n\n只在封閉的平坦空地使用。人必須坐在駕駛座、繫好安全帶、腳放在煞車上方。從 P 檔移動時手離開方向盤，用巡航前進時方向盤自己握。系統不會偵測行人和矮的東西。\n\n後退還沒有在實車上驗證過。確定開啟？",
+      failed: "沒有儲存，請再試一次", help: "先輸入 PIN。只在封閉的平坦空地使用。人坐在駕駛座、繫好安全帶，腳放在煞車上方。從 P 檔移動時手離開方向盤，用巡航前進時方向盤自己握。",
       engage: "踩住煞車排到 D 檔，用車上的按鈕啟動巡航。煞車先不要放", ready: "鬆開煞車，腳留在煞車上方，再按住前進", going: "車子前進中，放開就停", blind: "感應器沒開，請自己看前面", speed: "時速",
       held: "車子仍由巡航煞住。請踩煞車並關閉巡航",
       why: {need_engage: "踩住煞車排到 D 檔，按方向盤上的 SET（－）啟動巡航。煞車先不要放", auto_hold: "請先按車上的 AUTO HOLD 按鈕把它關掉。它作用時巡航啟動不了", engaged_before: "先不要放開煞車！這次是一般巡航，放開會加速。請取消巡航，踩住煞車再重新啟動", no_answer: "先不要啟動巡航，車子會照一般巡航加速。控制端沒有回應，剛改過設定的話，請把車子熄火再重新發動", released: "已放開，車子停住", lost: "斷線，車子停住", slow: "連線太慢，沒有開始", limit: "已到 10 公尺，放開再按才會繼續", fast: "速度太快，已停止", close: "前方太接近，已停止", brake: "煞車踩著。鬆開煞車後再重新按", gas: "油門踩著，已停止", gear: "請排在 D 檔", belt: "請繫好安全帶", door: "車門開著，已停止", parking_brake: "請放開手煞車", can: "車子的資料不正常，已停止", aeb: "車子的防撞煞車啟動，已停止", inactive: "巡航沒有啟動，已停止"},
+      park: {ready: "鬆開煞車，手離開方向盤，按住前進或後退。車子會自己換檔，約 3 秒後才動", begin: "車子換檔中，繼續按住", forward: "車子前進中，放開就停", back: "車子後退中，放開就停", end: "車子正在停住並排回 P 檔，請先不要離開", blind: "超聲波沒開，請自己看四周", missing: "沒有回應的", why: {not_park: "請先排到 P 檔", moving: "車子要先停住", brake: "請鬆開煞車，腳留在上方，再重新按", lamp: "請先關閉方向燈和警示燈", busy: "車子的煞車或停車功能正在使用，請稍候再試", parking: "原車自動停車在使用中", openpilot: "請先關閉巡航", gas: "油門踩著，已停止", belt: "請繫好安全帶", door: "車門開著，已停止", can: "車子的資料不正常，已停止", silent: "收不到停車電腦的訊號", fault: "方向機回報故障，請熄火再發動", hands: "請把手離開方向盤", fast: "速度太快，已停止", released: "已放開，車子停住", lost: "斷線，車子停住", limit: "已到 10 公尺，放開再按才會繼續", slow: "連線太慢，沒有開始", close: "太接近，已停止", sensors: "讀不到超聲波，不能後退", no_answer: "車子沒有回應，沒有移動。前進可以改用 D 檔加 SET", let_go: "車子收回控制，已停止", no_gear: "檔位沒有排入，已停止", no_move: "車子沒有動，已停止。請看前後有沒有擋住"}},
     },
     title: "遙控移車", rehearsal: "演練，車子不會動", help: "只在自己的網路使用，不要用公共 Wi-Fi。演練時請有人坐在車上踩住煞車。",
     network: "手機與車機同一個網路", network_no: "請連到車機的熱點或同一個 Wi-Fi，用車機的 IP 位址開啟這一頁", password_no: "車機熱點還在用公開的預設密碼。請先在車機的網路設定更改熱點密碼",
@@ -27,12 +28,13 @@ const REMOTE_MOVE_TEXT = {
   },
   zh: {
     creep: {
-      on: "开启后车子真的会前进", live: "车子会真的前进", switch_on: "改成真的前进", switch_off: "改回演练", next: "已保存，下次启动车子生效。",
-      confirm: "开启后，按住按钮车子会真的前进。\n\n只在封闭的平坦空地使用。人必须坐在驾驶座、系好安全带、脚放在刹车上方，方向盘自己握。系统不会检测行人和矮的东西。\n\n这个功能还没有在实车上验证过。确定开启？",
-      failed: "没有保存，请再试一次", help: "先输入 PIN，再启动巡航。只在封闭的平坦空地使用。人坐在驾驶座、系好安全带，脚放在刹车上方，方向盘自己握。",
+      on: "开启后车子真的会前进和后退", more: "加上后退和自动换挡", live: "车子会真的移动", switch_on: "改成真的移动", switch_off: "改回演练", next: "已保存，下次启动车子生效。",
+      confirm: "开启后，按住按钮车子会真的前进或后退。\n\n只在封闭的平坦空地使用。人必须坐在驾驶座、系好安全带、脚放在刹车上方。从 P 挡移动时手离开方向盘，用巡航前进时方向盘自己握。系统不会检测行人和矮的东西。\n\n后退还没有在实车上验证过。确定开启？",
+      failed: "没有保存，请再试一次", help: "先输入 PIN。只在封闭的平坦空地使用。人坐在驾驶座、系好安全带，脚放在刹车上方。从 P 挡移动时手离开方向盘，用巡航前进时方向盘自己握。",
       engage: "踩住刹车挂到 D 挡，用车上的按钮启动巡航。刹车先不要放", ready: "松开刹车，脚留在刹车上方，再按住前进", going: "车子前进中，松开就停", blind: "传感器没开，请自己看前面", speed: "时速",
       held: "车子仍由巡航刹住。请踩刹车并关闭巡航",
       why: {need_engage: "踩住刹车挂到 D 挡，按方向盘上的 SET（－）启动巡航。刹车先不要放", auto_hold: "请先按车上的 AUTO HOLD 按钮把它关掉。它作用时巡航启动不了", engaged_before: "先不要松开刹车！这次是一般巡航，松开会加速。请取消巡航，踩住刹车再重新启动", no_answer: "先不要启动巡航，车子会按一般巡航加速。控制端没有回应，刚改过设置的话，请把车子熄火再重新启动", released: "已松开，车子停住", lost: "断线，车子停住", slow: "连接太慢，没有开始", limit: "已到 10 米，松开再按才会继续", fast: "速度太快，已停止", close: "前方太接近，已停止", brake: "刹车踩着。松开刹车后再重新按", gas: "油门踩着，已停止", gear: "请挂在 D 挡", belt: "请系好安全带", door: "车门开着，已停止", parking_brake: "请松开手刹", can: "车子的数据不正常，已停止", aeb: "车子的防撞刹车启动，已停止", inactive: "巡航没有启动，已停止"},
+      park: {ready: "松开刹车，手离开方向盘，按住前进或后退。车子会自己换挡，约 3 秒后才动", begin: "车子换挡中，继续按住", forward: "车子前进中，松开就停", back: "车子后退中，松开就停", end: "车子正在停住并挂回 P 挡，请先不要离开", blind: "超声波没开，请自己看四周", missing: "没有回应的", why: {not_park: "请先挂到 P 挡", moving: "车子要先停住", brake: "请松开刹车，脚留在上方，再重新按", lamp: "请先关闭转向灯和警示灯", busy: "车子的刹车或停车功能正在使用，请稍候再试", parking: "原车自动停车在使用中", openpilot: "请先关闭巡航", gas: "油门踩着，已停止", belt: "请系好安全带", door: "车门开着，已停止", can: "车子的数据不正常，已停止", silent: "收不到停车电脑的信号", fault: "转向机报告故障，请熄火再启动", hands: "请把手离开方向盘", fast: "速度太快，已停止", released: "已松开，车子停住", lost: "断线，车子停住", limit: "已到 10 米，松开再按才会继续", slow: "连接太慢，没有开始", close: "太接近，已停止", sensors: "读不到超声波，不能后退", no_answer: "车子没有回应，没有移动。前进可以改用 D 挡加 SET", let_go: "车子收回控制，已停止", no_gear: "挡位没有挂入，已停止", no_move: "车子没有动，已停止。请看前后有没有挡住"}},
     },
     title: "遥控移车", rehearsal: "演练，车子不会动", help: "只在自己的网络使用，不要用公共 Wi-Fi。演练时请有人坐在车上踩住刹车。",
     network: "手机与车机同一个网络", network_no: "请连到车机的热点或同一个 Wi-Fi，用车机的 IP 地址打开这一页", password_no: "车机热点还在用公开的默认密码。请先在车机的网络设置更改热点密码",
@@ -48,12 +50,13 @@ const REMOTE_MOVE_TEXT = {
   },
   ko: {
     creep: {
-      on: "켜면 차가 실제로 전진합니다", live: "차가 실제로 전진합니다", switch_on: "실제 전진으로 전환", switch_off: "연습으로 전환", next: "저장했습니다. 다음 시동부터 적용됩니다.",
-      confirm: "켜면 버튼을 누르는 동안 차가 실제로 전진합니다.\n\n통제된 평평한 공터에서만 사용하세요. 운전석에 앉아 안전벨트를 매고 발을 브레이크 위에 두고 직접 핸들을 잡으세요. 보행자와 낮은 물체는 감지하지 못합니다.\n\n실제 차에서 아직 검증되지 않았습니다. 켤까요?",
-      failed: "저장하지 못했습니다. 다시 시도하세요", help: "PIN을 먼저 입력한 뒤 크루즈를 켜세요. 통제된 평평한 공터에서만 사용하세요. 운전석에 앉아 안전벨트를 매고, 발은 브레이크 위에, 핸들은 직접 잡으세요.",
+      on: "켜면 차가 실제로 전진하고 후진합니다", more: "후진과 자동 변속 추가", live: "차가 실제로 움직입니다", switch_on: "실제 이동으로 전환", switch_off: "연습으로 전환", next: "저장했습니다. 다음 시동부터 적용됩니다.",
+      confirm: "켜면 버튼을 누르는 동안 차가 실제로 전진하거나 후진합니다.\n\n통제된 평평한 공터에서만 사용하세요. 운전석에 앉아 안전벨트를 매고 발을 브레이크 위에 두세요. P단에서 움직일 때는 핸들에서 손을 떼고, 크루즈로 전진할 때는 직접 잡으세요. 보행자와 낮은 물체는 감지하지 못합니다.\n\n후진은 실제 차에서 아직 검증되지 않았습니다. 켤까요?",
+      failed: "저장하지 못했습니다. 다시 시도하세요", help: "먼저 PIN을 입력하세요. 통제된 평평한 공터에서만 사용하세요. 운전석에 앉아 안전벨트를 매고 발을 브레이크 위에 두세요. P단에서 움직일 때는 핸들에서 손을 떼고, 크루즈로 전진할 때는 직접 잡으세요.",
       engage: "브레이크를 밟고 D단으로 바꾼 뒤 차의 버튼으로 크루즈를 켜세요. 아직 브레이크를 떼지 마세요", ready: "브레이크에서 발을 떼되 위에 두고, 전진 버튼을 누르세요", going: "전진 중. 손을 떼면 멈춥니다", blind: "센서가 꺼져 있습니다. 앞을 직접 보세요", speed: "속도",
       held: "크루즈가 아직 차를 잡고 있습니다. 브레이크를 밟고 크루즈를 끄세요",
       why: {need_engage: "브레이크를 밟고 D단으로 바꾼 뒤 핸들의 SET(－) 버튼으로 크루즈를 켜세요. 아직 브레이크를 떼지 마세요", auto_hold: "먼저 차의 AUTO HOLD 버튼을 눌러 끄세요. 작동 중에는 크루즈를 켤 수 없습니다", engaged_before: "브레이크를 떼지 마세요! 일반 크루즈라서 떼면 가속합니다. 크루즈를 끄고 브레이크를 밟은 채 다시 켜세요", no_answer: "크루즈를 켜지 마세요. 일반 크루즈로 가속합니다. 제어 쪽 응답이 없습니다. 설정을 방금 바꿨다면 시동을 껐다 켜세요", released: "손을 떼어 멈췄습니다", lost: "연결이 끊겨 멈췄습니다", slow: "연결이 느려 시작하지 않았습니다", limit: "10 m에 도달했습니다. 손을 떼고 다시 누르세요", fast: "너무 빨라 멈췄습니다", close: "앞이 너무 가까워 멈췄습니다", brake: "브레이크가 밟혀 있습니다. 발을 떼고 다시 누르세요", gas: "가속 페달이 밟혀 멈췄습니다", gear: "D단으로 바꾸세요", belt: "안전벨트를 매세요", door: "문이 열려 멈췄습니다", parking_brake: "주차 브레이크를 푸세요", can: "차의 데이터가 이상해 멈췄습니다", aeb: "차의 충돌 방지 브레이크가 작동해 멈췄습니다", inactive: "크루즈가 꺼져 멈췄습니다"},
+      park: {ready: "브레이크와 핸들에서 손발을 떼고 전진 또는 후진을 누르고 계세요. 차가 스스로 변속하고 약 3초 뒤에 움직입니다", begin: "변속 중입니다. 계속 누르세요", forward: "전진 중. 손을 떼면 멈춥니다", back: "후진 중. 손을 떼면 멈춥니다", end: "차가 멈추고 P단으로 돌아가는 중입니다. 아직 내리지 마세요", blind: "센서가 꺼져 있습니다. 주변을 직접 보세요", missing: "응답 없음", why: {not_park: "먼저 P단으로 바꾸세요", moving: "차가 멈춰 있어야 합니다", brake: "브레이크에서 발을 떼되 위에 두고 다시 누르세요", lamp: "방향지시등과 비상등을 끄세요", busy: "차의 브레이크나 주차 기능이 사용 중입니다. 잠시 후 다시 시도하세요", parking: "순정 자동 주차 사용 중", openpilot: "먼저 크루즈를 끄세요", gas: "가속 페달이 밟혀 멈췄습니다", belt: "안전벨트를 매세요", door: "문이 열려 멈췄습니다", can: "차의 데이터가 이상해 멈췄습니다", silent: "주차 컴퓨터 신호가 없습니다", fault: "조향 장치 고장입니다. 시동을 껐다 켜세요", hands: "핸들에서 손을 떼세요", fast: "너무 빨라 멈췄습니다", released: "손을 떼어 멈췄습니다", lost: "연결이 끊겨 멈췄습니다", limit: "10 m에 도달했습니다. 손을 떼고 다시 누르세요", slow: "연결이 느려 시작하지 않았습니다", close: "너무 가까워 멈췄습니다", sensors: "센서를 읽을 수 없어 후진할 수 없습니다", no_answer: "차가 응답하지 않아 움직이지 않았습니다. 전진은 D단과 SET으로 할 수 있습니다", let_go: "차가 제어를 거두어 멈췄습니다", no_gear: "변속되지 않아 멈췄습니다", no_move: "차가 움직이지 않아 멈췄습니다. 앞뒤를 확인하세요"}},
     },
     title: "원격 이동", rehearsal: "연습, 차는 움직이지 않습니다", help: "본인 네트워크에서만 사용하고 공용 Wi-Fi는 쓰지 마세요. 연습 중에는 운전석에서 브레이크를 밟고 계세요.",
     network: "휴대폰과 장치가 같은 네트워크", network_no: "장치의 핫스팟이나 같은 Wi-Fi에 연결하고 장치의 IP 주소로 이 페이지를 여세요", password_no: "장치 핫스팟이 공개된 기본 비밀번호를 쓰고 있습니다. 장치의 네트워크 설정에서 먼저 변경하세요",
@@ -69,12 +72,13 @@ const REMOTE_MOVE_TEXT = {
   },
   en: {
     creep: {
-      on: "With it the car really moves", live: "The car really moves", switch_on: "Really move the car", switch_off: "Back to rehearsal", next: "Saved. It works from the next start of the car.",
-      confirm: "With this on, the car really goes forward while you hold the button.\n\nOnly on closed, level ground. You have to sit in the driver's seat with the belt on and your foot over the brake, and you steer. People and low objects are not detected.\n\nIt has not been tested in a car yet. Switch it on?",
-      failed: "Not saved, please try again", help: "Enter the PIN before you engage the cruise. Only on closed, level ground. Sit in the driver's seat with the belt on and your foot over the brake. You steer.",
+      on: "With it the car really goes forward and back", more: "Add going back and shifting", live: "The car really moves", switch_on: "Really move the car", switch_off: "Back to rehearsal", next: "Saved. It works from the next start of the car.",
+      confirm: "With this on, the car really goes forward or back while you hold the button.\n\nOnly on closed, level ground. You have to sit in the driver's seat with the belt on and your foot over the brake. From P take your hands off the wheel, within a cruise you steer. People and low objects are not detected.\n\nGoing back has not been tested in a car yet. Switch it on?",
+      failed: "Not saved, please try again", help: "Enter the PIN first. Only on closed, level ground. Sit in the driver's seat with the belt on and your foot over the brake. From P take your hands off the wheel, within a cruise you steer.",
       engage: "Hold the brake, shift to D and engage the cruise with the car's button. Keep the brake pressed", ready: "Release the brake, keep your foot over it, then hold to go forward", going: "The car goes forward. Let go to stop", blind: "The sensors are off. Watch the way ahead yourself", speed: "Speed",
       held: "The cruise still holds the car. Press the brake and switch the cruise off",
       why: {need_engage: "Hold the brake, shift to D and press SET (-) on the steering wheel to engage the cruise. Keep the brake pressed", auto_hold: "Switch AUTO HOLD off with its button in the car first. The cruise cannot be engaged while it is active", engaged_before: "Keep the brake pressed! This is an ordinary cruise and would speed up. Cancel it, hold the brake and engage it again", no_answer: "Do not engage the cruise, it would be an ordinary one and speed up. The control does not answer. If you have just changed the setting, turn the car off and on again", released: "Let go, the car holds", lost: "Connection lost, the car holds", slow: "Connection too slow, not started", limit: "10 m reached. Let go and press again", fast: "Too fast, stopped", close: "Too close ahead, stopped", brake: "The brake is pressed. Release it and press again", gas: "The gas pedal is pressed, stopped", gear: "Shift to D", belt: "Fasten the seat belt", door: "A door is open, stopped", parking_brake: "Release the parking brake", can: "Bad data from the car, stopped", aeb: "The car's collision braking is active, stopped", inactive: "The cruise is off, stopped"},
+      park: {ready: "Release the brake, take your hands off the wheel and hold forward or back. The car shifts by itself and moves after about 3 seconds", begin: "The car is shifting, keep holding", forward: "The car goes forward. Let go to stop", back: "The car goes back. Let go to stop", end: "The car stops and shifts to P. Do not leave it yet", blind: "The sensors are off. Watch all around yourself", missing: "No answer from", why: {not_park: "Shift to P first", moving: "The car has to stand first", brake: "Release the brake, keep your foot over it and press again", lamp: "Switch the turn signals and hazard lamps off first", busy: "The car's brake or parking function is in use, try again in a moment", parking: "The car's own parking is active", openpilot: "Switch the cruise off first", gas: "The gas pedal is pressed, stopped", belt: "Fasten the seat belt", door: "A door is open, stopped", can: "Bad data from the car, stopped", silent: "Nothing heard from the parking computer", fault: "The steering reports a fault, turn the car off and on", hands: "Take your hands off the wheel", fast: "Too fast, stopped", released: "Let go, the car stands", lost: "Connection lost, the car stands", limit: "10 m reached. Let go and press again", slow: "Connection too slow, not started", close: "Too close, stopped", sensors: "No parking sensors, it does not go back", no_answer: "The car did not answer and did not move. For going forward you can still use D and SET", let_go: "The car took the control back, stopped", no_gear: "The gear did not go in, stopped", no_move: "The car did not move, stopped. Look whether something is in the way"}},
     },
     title: "Move by phone", rehearsal: "Rehearsal, the car does not move", help: "Only in your own network, never in a public Wi-Fi. Have somebody in the seat with the brake held.",
     network: "Phone and device in the same network", network_no: "Connect to the hotspot of the device or the same Wi-Fi, and open this page by the IP address of the device", password_no: "The hotspot of the device still has the public default password. Change it in the network settings of the device first",
@@ -151,7 +155,10 @@ function remoteMoveCard({connect = (url) => new WebSocket(url)} = {}) {
     parts.help = make("p", "muted", creeps ? text.creep.help : text.help);
     parts.turn = make("button", "remote-move-turn");
     parts.turn.hidden = true;
-    body.replaceChildren(list, parts.help, start, parts.turn);
+    parts.more = make("button", "remote-move-turn", text.creep.more);
+    parts.more.hidden = true;
+    parts.more.onclick = () => void turn(true);
+    body.replaceChildren(list, parts.help, start, parts.more, parts.turn);
     asked = -ASK;
   }
   /** Whether a held button really moves the car. Said in the head of the card all the time. */
@@ -162,13 +169,13 @@ function remoteMoveCard({connect = (url) => new WebSocket(url)} = {}) {
   }
   async function turn(on) {
     if (on && !confirm(text.creep.confirm)) return;
-    parts.turn.disabled = true;
+    parts.turn.disabled = parts.more.disabled = true;
     let saved = false;
     try {
       const response = await fetch("/api/move/creep", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({on})});
       saved = response.ok && (await response.json()).ok === true;
     } catch { /* Told below. */ }
-    parts.turn.disabled = false;
+    parts.turn.disabled = parts.more.disabled = false;
     closed = null; result = null;
     notice = saved ? text.creep.next : text.creep.failed;
     asked = -ASK;
@@ -195,6 +202,7 @@ function remoteMoveCard({connect = (url) => new WebSocket(url)} = {}) {
     mode(near && value.creep === true);
     write(parts.help, creeps ? text.creep.help : text.help);
     parts.turn.hidden = !near || typeof value.creep !== "boolean";
+    parts.more.hidden = !(near && creeps && value.back === false);  // switched on before there was a way back
     write(parts.turn, creeps ? text.creep.switch_off : text.creep.switch_on);
     parts.turn.dataset.danger = String(!creeps);
     parts.turn.onclick = () => void turn(!creeps);
@@ -230,7 +238,7 @@ function remoteMoveCard({connect = (url) => new WebSocket(url)} = {}) {
   }
   function leave(code) {
     const old = socket;
-    held = status?.creep?.session === true;
+    held = status?.creep?.session === true && !status.creep.park;
     release();
     if (old?.readyState === 1) old.send(JSON.stringify({type: "lock"}));
     socket = null; status = null; pin = ""; closed = code;
@@ -288,7 +296,6 @@ function remoteMoveCard({connect = (url) => new WebSocket(url)} = {}) {
     }
     end.onclick = () => { release(); send({type: "lock"}); };
     Object.assign(parts, {frame, line, near, end});
-    parts.ways.back.button.hidden = creeps;
     body.replaceChildren(parts.ways.forward.button, frame, near, parts.ways.back.button, line, end);
   }
   function hold(way) {
@@ -318,8 +325,15 @@ function remoteMoveCard({connect = (url) => new WebSocket(url)} = {}) {
       return;
     }
     const moving = status.state === "moving", creep = status.creep;
-    drove = creep?.session === true;
-    if (creep) {
+    drove = creep?.session === true && !creep.park;  // only a cruise is left behind
+    parts.ways.back.button.hidden = !!creep && !creep.park;
+    if (creep?.park) {
+      const words = text.creep.park, why = creep.reason, bad = why && why !== "released" && why !== "brake" && why !== "not_park";
+      if (creep.phase === "end") tone("stop", `${words.why[why] ? words.why[why] + "。" : ""}${words.end}`);
+      else if (moving) tone("go", creep.phase === "go" && creep.speed > .05 ? words[status.way] : words.begin);
+      else if (why) tone(bad ? "stop" : "plain", (words.why[why] || why) + (why === "no_answer" && creep.missing?.length ? `（${words.missing}: ${creep.missing.join(", ")}）` : ""));
+      else tone("plain", words.ready);
+    } else if (creep) {
       const why = creep.reason;
       if (moving) tone("go", text.creep.going);
       else if (!creep.session) tone(why && why !== "need_engage" ? "stop" : "plain", text.creep.why[why] || text.creep.engage);
@@ -336,7 +350,7 @@ function remoteMoveCard({connect = (url) => new WebSocket(url)} = {}) {
     }
     write(parts.line, [...(creep ? [`${text.creep.speed} ${(creep.speed * 3.6).toFixed(1)} km/h`] : []), `${text.far} ${status.moved.toFixed(1)} m`, ...(status.delay === null ? [] : [`${text.delay} ${status.delay} ms`])].join("・"));
     const close = status.zones?.map((level, i) => level === 3 ? text.zones[i] : "").filter(Boolean) ?? [];
-    write(parts.near, !status.zones && creep ? text.creep.blind : !status.zones ? text.no[status.blocked.forward === "unsupported" ? "unsupported" : "sensors"] : close.length ? `${text.too_close}: ${close.join("・")}` : text.none_near);
+    write(parts.near, !status.zones && creep ? (creep.park ? text.creep.park.blind : text.creep.blind) : !status.zones ? text.no[status.blocked.forward === "unsupported" ? "unsupported" : "sensors"] : close.length ? `${text.too_close}: ${close.join("・")}` : text.none_near);
     parts.near.dataset.close = String(close.length > 0 || !status.zones && !!creep);
     const shown = JSON.stringify(status.zones);
     if (parts.shown !== shown) { parts.shown = shown; parts.frame.replaceChildren(remoteMovePicture(status.zones, text.picture)); }
