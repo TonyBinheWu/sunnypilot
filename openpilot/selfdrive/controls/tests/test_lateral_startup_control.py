@@ -41,7 +41,7 @@ def control_fixture(phase1=False, cp_override=None, clock=time):
         'resolve_vehicle_model_steer_ratio': resolve_vehicle_model_steer_ratio,
         'lateral_vehicle_parameters': lateral_vehicle_parameters,
         'set_lane_change_blinkers': set_lane_change_blinkers,
-        'inhibit_faulted_controls': inhibit_faulted_controls,
+        'inhibit_faulted_controls': inhibit_faulted_controls, 'LongCtrlState': car.CarControl.Actuators.LongControlState,
         'cloudlog': NS(error=lambda msg: pytest.fail(msg))}
   exec(compile(ast.Module(body=nodes, type_ignores=[]), str(path), 'exec'), ns)
   cp = car.CarParams.new_message(brand='hyundai', steerRatio=12.81, wheelbase=2.84, mass=1600,
@@ -59,7 +59,7 @@ def control_fixture(phase1=False, cp_override=None, clock=time):
           torque_from_lateral_accel=lambda: partial(CarInterfaceBase.torque_from_lateral_accel_linear, None),
           get_pid_accel_limits=lambda *args: (-3.0, 2.0))
   sm = Messages()
-  sm.update(longitudinalPlan=log.LongitudinalPlan.new_message(), radarState=NS(), carrotMan=NS(vTurnSpeed=100), liveDelay=NS(lateralDelay=0.1))
+  sm.update(longitudinalPlan=log.LongitudinalPlan.new_message(), radarState=NS(leadOne=NS(status=False)), carrotMan=NS(vTurnSpeed=100), liveDelay=NS(lateralDelay=0.1))
   sm.frame = 1
   sm.recv_time = {'modelV2': time.monotonic()}
   sm.recv_frame = {'longitudinalPlan': 1}
@@ -78,7 +78,7 @@ def control_fixture(phase1=False, cp_override=None, clock=time):
                LoC=NS(reset=lambda: None, update=lambda *args, model_stop: (0.0, 0.0, 0.0), long_control_state='off'),
                carrot_controls=NS(lat_suspend_control=lambda cs, active: active), is_vw_meb=False,
                desired_curvature=0.0, lateral_startup=LateralStartupGate(), lateral_started=False, can_interlock=CanControlInterlock(),
-               steer_limited_by_safety=False, give_way=None)
+               steer_limited_by_safety=False, give_way=None, phone_creep=NS(update=lambda *args: None), creeping=None)
   return control, lambda: ns['state_control'](control)
 
 

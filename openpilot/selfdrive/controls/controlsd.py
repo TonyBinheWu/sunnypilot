@@ -29,7 +29,8 @@ from openpilot.selfdrive.controls.lib.latcontrol_pid import LatControlPID
 from openpilot.selfdrive.controls.lib.latcontrol_angle import LatControlAngle, STEER_ANGLE_SATURATION_THRESHOLD
 from openpilot.selfdrive.controls.lib.latcontrol_torque import LatControlTorque
 from openpilot.selfdrive.controls.lib.give_way import BEND, GiveWay
-from openpilot.selfdrive.controls.lib.longcontrol import LongControl
+from openpilot.selfdrive.controls.lib.longcontrol import LongControl, LongCtrlState
+from openpilot.selfdrive.controls.lib.phone_creep import PhoneCreep
 from openpilot.selfdrive.controls.lib.steer_ratio import resolve_vehicle_model_steer_ratio
 from openpilot.selfdrive.controls.lib.lateral_readiness import LateralStartupGate, lateral_vehicle_parameters
 
@@ -80,6 +81,7 @@ class Controls:
     self.physical_blinker_hold = HoldReader(self.CP.carFingerprint, self.params)
 
     # More room to a vehicle that drives very close beside us. Without it the radar's list is not even read here.
+    self.phone_creep, self.creeping = PhoneCreep(self.CP, self.params), None
     self.give_way = GiveWay() if self.params.get_bool("GiveWayBeside") else None
     self.sm = messaging.SubMaster([*(['liveTracks'] if self.give_way is not None else []), 'liveDelay', 'liveParameters', 'liveTorqueParameters', 'modelV2', 'selfdriveState',
                                    'liveCalibration', 'livePose', 'longitudinalPlan', 'carState', 'carOutput',
@@ -218,6 +220,11 @@ class Controls:
     if self.params.get_bool("ImpactDashcamReboot"):
       CC.enabled = CC.latActive = CC.longActive = False
 
+    # The driver lets the car creep with the phone. The steering wheel is the driver's then.
+    self.creeping = self.phone_creep.update(CS, CC.enabled, CC.longActive, self.sm['radarState'].leadOne)
+    if self.creeping is not None:
+      CC.latActive = False
+
     actuators = CC.actuators
 
     set_lane_change_blinkers(CC, model_v2.meta)
@@ -242,6 +249,10 @@ class Controls:
     accel, aTarget, jerk = self.LoC.update(CC.longActive, CS, long_plan, pid_accel_limits, t_since_plan, control_leads,
                                            model_stop=model_stop)
     actuators.longControlState = self.LoC.long_control_state
+    if self.creeping is not None and CC.longActive:
+      accel, hold, jerk = self.creeping
+      accel = aTarget = max(pid_accel_limits[0], min(pid_accel_limits[1], accel))
+      actuators.longControlState = LongCtrlState.stopping if hold else LongCtrlState.pid
     actuators.accel = float(accel)
     actuators.aTarget = float(aTarget)
     actuators.jerk = float(jerk)
@@ -410,7 +421,7 @@ class Controls:
     setSpeed = float(desired_kph * CV.KPH_TO_MS)
     speeds = self.sm['longitudinalPlan'].speeds
     if len(speeds):
-      CC.cruiseControl.resume = CC.enabled and CS.cruiseState.standstill and speeds[-1] > 0.1
+      CC.cruiseControl.resume = CC.enabled and CS.cruiseState.standstill and speeds[-1] > 0.1 and (self.creeping is None or not self.creeping[1])
       vCluRatio = CS.vCluRatio if CS.vCluRatio > 0.5 else 1.0
       setSpeed = speeds[-1] / vCluRatio
 

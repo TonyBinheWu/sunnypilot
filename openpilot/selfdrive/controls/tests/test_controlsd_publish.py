@@ -63,7 +63,7 @@ def publish_fixture(brand, flags, enabled):
   sent = {}
   control = NS(CP=cp, sm=Messages(), curvature=0.0, desired_curvature=0.0, calibrated_pose=None, steering_influence='model',
                physical_blinker_hold=NS(read=lambda valid: 0), is_vw_meb=False,
-               params=NS(get_int=lambda key: 0), lanefull_mode_enabled=False,
+               params=NS(get_int=lambda key: 0), lanefull_mode_enabled=False, creeping=None,
                LoC=NS(long_control_state='off', pid=NS(p=0.0, i=0.0, f=0.0)),
                pm=NS(send=lambda service, message: sent.update({service: message})))
   cc = car.CarControl.new_message(enabled=enabled, longActive=enabled)
@@ -98,3 +98,13 @@ def test_complete_publish_checks_message_age_and_publishes_both_services(brand, 
   assert all(message.valid for message in sent.values())
   expected = brand == 'hyundai' and flags != 0 and enabled and valid and 0 <= age <= 20
   assert sent['carControl'].carControl.hudControl.signalStopObject == expected
+
+
+@pytest.mark.parametrize('creeping,resume', [(None, True), ((.3, False, 0.), True), ((-1.5, True, -5.), False)])
+def test_a_car_held_for_the_phone_is_not_told_to_resume(creeping, resume):
+  control, sent, publish = publish_fixture('hyundai', int(HyundaiFlags.CANFD), True)
+  control.sm['carState'].cruiseState.standstill = True
+  control.sm['longitudinalPlan'].speeds = [0., 5.]
+  control.creeping = creeping
+  publish()
+  assert sent['carControl'].carControl.cruiseControl.resume is resume
