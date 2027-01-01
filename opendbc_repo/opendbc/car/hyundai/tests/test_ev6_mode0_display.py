@@ -359,3 +359,16 @@ def test_display_rear_adrv_hide_does_not_mask_ccnc_white_car(reverse):
   ret = NS()
   set_display_rear_slots(ret, rear_slots(first[0], first[0]), {})
   assert vars(ret) == {}
+
+
+def test_icon_codes_replace_only_the_vehicles_beside_us():
+  class Code(dict):
+    code = 5
+  packer = CANPacker("hyundai_canfd_generated")
+  for code in (0, 5, 7):
+    Code.code = code
+    message, = fd._ev6_three_lane_message(packer, 1, None, STAMP, None, scene_slots=Code())
+    data = bytes(message[1])
+    assert (data[9] & 7, data[12] & 7) == (code, 1)
+  plain, = fd._ev6_three_lane_message(packer, 1, None, STAMP, None)
+  assert (plain[1][9] & 7, plain[1][12] & 7) == (0, 0)

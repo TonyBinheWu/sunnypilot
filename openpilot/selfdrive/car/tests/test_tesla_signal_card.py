@@ -124,9 +124,9 @@ def test_final_card_boundary_uses_gated_control_and_fresh_intent(gate, suspend_n
     applied.append(args)
     return car.CarControl.Actuators.new_message().as_reader(), []
 
-  controller = NS(apply=apply)
+  controller = NS(apply=apply, CS=None)
   stages = ("apply", "sendcan", "total")
-  card = NS(spas_signals=NS(enabled=False), cluster_corner_sock=None, cluster_lamps=False, sorento_nav=None,
+  card = NS(spas_signals=NS(enabled=False), icon_test=NS(update=lambda *a: None), cluster_corner_sock=None, cluster_lamps=False, sorento_nav=None,
             native_voice_indicator=None, initialized_prev=True, params=params, sm=sm, CI=controller,
             xiaoge_vision_result=None,
             pm=NS(send=lambda *args: sent.append(args)), tesla_signals=signals,
@@ -178,9 +178,9 @@ def test_production_card_loop_lamp_observations_preserve_controls(direction, gat
     return car.CarControl.Actuators.new_message().as_reader(), []
 
   stages = ("apply", "sendcan", "total")
-  card = NS(spas_signals=NS(enabled=False), cluster_corner_sock=None, cluster_lamps=False, sorento_nav=None, native_voice_indicator=None, initialized_prev=True,
+  card = NS(spas_signals=NS(enabled=False), icon_test=NS(update=lambda *a: None), cluster_corner_sock=None, cluster_lamps=False, sorento_nav=None, native_voice_indicator=None, initialized_prev=True,
             params=NS(get_bool=lambda name: gate == "dashcam" and name == "ImpactDashcamReboot"),
-            sm=sm, CI=NS(apply=apply), pm=NS(send=lambda *args: sent.append(args)), tesla_signals=signals,
+            sm=sm, CI=NS(apply=apply, CS=None), pm=NS(send=lambda *args: sent.append(args)), tesla_signals=signals,
             lateral_startup=LateralStartupGate(ready=gate != "startup"),
             card_diag_stage_names=stages, card_diag_stage_current=dict.fromkeys(stages, 0),
             card_diag_stage_sum_us=dict.fromkeys(stages, 0), card_diag_stage_max_us=dict.fromkeys(stages, 0),

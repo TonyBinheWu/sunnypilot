@@ -35,6 +35,7 @@ from openpilot.selfdrive.car.tesla_turn_signals import TeslaTurnSignals
 from openpilot.selfdrive.car.voice_indicator import NativeVoiceIndicator, native_indicator
 from openpilot.selfdrive.car.tesla_lane_signals import TeslaLaneSignals
 from openpilot.selfdrive.car.hyundai_spas import SpasSignals
+from openpilot.selfdrive.car.cluster_icon_test import ClusterIconTest
 from openpilot.selfdrive.car.park_probe import ParkProbe
 from openpilot.selfdrive.car.park_move import ParkMove
 from openpilot.selfdrive.car.park_steer import ParkSteer
@@ -207,6 +208,7 @@ class Car:
     self.native_voice_indicator = NativeVoiceIndicator(stock_signal) if stock_signal else None
     self.spas_signals = SpasSignals(self.CP, self.params)
     self.park_steer, self.park_hold, self.park_move = ParkSteer(self.CP), ParkProbe(self.CP, self.params), ParkMove(self.CP, self.params)
+    self.icon_test = ClusterIconTest(self.CP)
     self.spas_signal_status = None
     self.spas_signal_log_at = 0.
     self.nav_showing_prev = ""
@@ -561,6 +563,7 @@ class Car:
             side_icon_spacing=kia_hda2_rear_objects(self.CP),
             rear_zones=self.rear_zones.update(self.CI.CS.cp_bsm, now_nanos) if self.rear_zones is not None else (),
           ), now_nanos) if CS.canValid and not CS.canTimeout else {})
+      self.icon_test.update(self.CI.CS, CS, CC.enabled or CC.latActive or CC.longActive, time.monotonic())
       native_cancelled = CS.cruiseCancelState and (CC.leftBlinker or CC.rightBlinker or CC.assistantLaneSignalId)
       if native_cancelled or (CC.assistantLaneSignalId and not (CC.latActive and model_v2 is not None and
           model_v2.meta.assistantLaneSignalRoute == 'native' and model_v2.meta.assistantLaneSignalId == CC.assistantLaneSignalId and

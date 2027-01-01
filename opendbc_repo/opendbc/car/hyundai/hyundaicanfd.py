@@ -1010,6 +1010,9 @@ def _ev6_three_lane_message(packer, bus, parser, now, corners, *, hold=None, cam
   # These two fields command physical lamps. Keep their existing owner on
   # camera wiring, and keep both released on the ADAS-generated frame.
   edits.update(LEFT_BLINK_HOLD=int(hold == 3), RIGHT_BLINK_HOLD=int(hold == 4))
+  icon = getattr(scene_slots, "code", None)  # the test in P of what the codes look like, see car/cluster_icon_test.py
+  if icon is not None:
+    edits.update(LF_DETECT=icon, LF_DETECT_DISTANCE=8., LF_DETECT_LATERAL=3., RF_DETECT=1, RF_DETECT_DISTANCE=8., RF_DETECT_LATERAL=3.)
   if not stock:
     # LANE_CHANGING animates the car; HDA_MODE2 reports the OEM assist lamp.
     if (changing in (3, 4) or lane_curve) and _ev6_indicator_fallback_allowed(parser, name, now):

@@ -2912,7 +2912,7 @@ async function renderItems(group, options = {}) {
   }
   if ((group === "VEH_HYUNDAI" || signals) && !detailMode) itemsBox.appendChild(parkedIndicatorButtons());
   if (!detailMode && !isSettingFavoritesGroup(group) && (group === "VEH_HYUNDAI" || list.some((item) => item.name === "SunnyCruisePlanner"))) itemsBox.appendChild(drivingStyleCard());
-  if (group === "VEH_HYUNDAI" && !detailMode) itemsBox.append(remoteMoveCard(), parkHoldCard());
+  if (group === "VEH_HYUNDAI" && !detailMode) itemsBox.append(remoteMoveCard(), parkHoldCard(), clusterIconCard());
 
   if (!list.length && group === SETTING_INLINE_SEARCH_GROUP) {
     settingViewRuntime.renderEmptyState(itemsBox, {
