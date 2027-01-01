@@ -17,11 +17,11 @@ LABELS = {
 }
 WORDS = {
   "zh-TW": {"none": "設定 6 位數 PIN，手機才能開始演練。車子不會動。", "set": "PIN 已設定。輸入新的 6 位數可以更換。", "blocked": "PIN 錯太多次，已鎖定。設定新的 PIN 就會解鎖。",
-            "again": "再輸入一次同樣的 PIN。", "differs": "兩次不一樣，請重新輸入。", "easy": "這個 PIN 太好猜，請換一個。", "saved": "已儲存。請到網站的「召喚」開始演練。", "failed": "儲存失敗，請再試一次。"},
+            "again": "再輸入一次同樣的 PIN。", "differs": "兩次不一樣，請重新輸入。", "easy": "這個 PIN 太好猜，請換一個。", "saved": "已儲存。到網站的「召喚」或車機網頁的「現代·起亞」設定開始演練。", "failed": "儲存失敗，請再試一次。"},
   "en": {"none": "Set a 6-digit PIN to rehearse with your phone. The car does not move.", "set": "A PIN is set. Enter 6 new digits to change it.", "blocked": "Locked after too many wrong tries. Set a new PIN to unlock.",
-         "again": "Enter the same PIN again.", "differs": "They differ. Please start over.", "easy": "This PIN is too easy to guess.", "saved": "Saved. Open Summon on the website to rehearse.", "failed": "Could not save. Please try again."},
+         "again": "Enter the same PIN again.", "differs": "They differ. Please start over.", "easy": "This PIN is too easy to guess.", "saved": "Saved. Rehearse in Summon on the website or in the Hyundai settings of the device page.", "failed": "Could not save. Please try again."},
   "ja": {"none": "6 桁の PIN を設定すると、スマホで練習できます。車は動きません。", "set": "PIN は設定済みです。新しい 6 桁を入力すると変更できます。", "blocked": "PIN の間違いが多いためロックしました。新しい PIN を設定すると解除されます。",
-         "again": "同じ PIN をもう一度入力してください。", "differs": "一致しません。最初から入力してください。", "easy": "推測されやすい PIN です。変更してください。", "saved": "保存しました。サイトの「サモン」で練習できます。", "failed": "保存できませんでした。もう一度お試しください。"},
+         "again": "同じ PIN をもう一度入力してください。", "differs": "一致しません。最初から入力してください。", "easy": "推測されやすい PIN です。変更してください。", "saved": "保存しました。サイトの「サモン」か、車載機のページの設定で練習できます。", "failed": "保存できませんでした。もう一度お試しください。"},
 }
 
 

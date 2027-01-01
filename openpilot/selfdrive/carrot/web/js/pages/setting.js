@@ -2910,6 +2910,7 @@ async function renderItems(group, options = {}) {
     }));
   }
   if ((group === "VEH_HYUNDAI" || signals) && !detailMode) itemsBox.appendChild(parkedIndicatorButtons());
+  if (group === "VEH_HYUNDAI" && !detailMode) itemsBox.appendChild(remoteMoveCard());
 
   if (!list.length && group === SETTING_INLINE_SEARCH_GROUP) {
     settingViewRuntime.renderEmptyState(itemsBox, {

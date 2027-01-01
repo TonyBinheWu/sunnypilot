@@ -91,6 +91,38 @@ class PinStore:
     return True
 
 
+class Turn:
+  """Only one phone at a time, over the website or directly: both are their own process. The lock ends with the process that has it.
+  Without a directory there is nobody to share with."""
+  def __init__(self, directory=None):
+    self.path, self.file = directory and Path(directory) / "remote_move.lock", None
+
+  def acquire(self):
+    if self.path and self.file is None:
+      import fcntl
+      file = os.open(self.path, os.O_RDWR | os.O_CREAT | os.O_CLOEXEC, 0o600)
+      try:
+        fcntl.flock(file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+      except OSError:
+        os.close(file)
+        return False
+      self.file = file
+    return True
+
+  def release(self):
+    if self.file is not None:
+      os.close(self.file)
+      self.file = None
+
+  def taken(self):
+    """By somebody else"""
+    if self.file is not None:
+      return False
+    free = self.acquire()
+    self.release()
+    return not free
+
+
 class Rehearsal:
   def __init__(self, pins):
     self.pins = pins
@@ -297,14 +329,14 @@ class NativeCar:
     return radar_objects(self.tracks["liveTracks"]) if source_valid(self.tracks, "liveTracks", .5) else None
 
 
-async def serve(identity, private, car, rehearsal, stop, *, clock=time.monotonic, connector=None):
+async def serve(identity, private, car, rehearsal, stop, turn=None, *, clock=time.monotonic, connector=None):
   """One connection to the site. The decision goes on by itself: it does not wait for the network."""
   import aiohttp
 
   from openpilot.sunnypilot.formosalink.protocol import canonical, sign
   from openpilot.sunnypilot.formosalink.service_policy import self_hosted_origin
   url = self_hosted_origin(identity["origin"]).replace("https://", "wss://", 1).replace("http://", "ws://", 1)
-  timeout = aiohttp.ClientTimeout(total=None, connect=5, sock_read=30)
+  timeout, turn = aiohttp.ClientTimeout(total=None, connect=5, sock_read=30), turn or Turn()
   async with aiohttp.ClientSession(timeout=timeout, connector=connector, cookie_jar=aiohttp.DummyCookieJar(), trust_env=False) as session:
     async with session.ws_connect(url + "/api/v1/agent/move/ws", heartbeat=10, max_msg_size=MAX_MESSAGE) as cloud:
       await cloud.send_str(canonical(sign(private, identity["device_id"], PURPOSE, {"service": SERVICE})).decode())
@@ -326,7 +358,7 @@ async def serve(identity, private, car, rehearsal, stop, *, clock=time.monotonic
           if now - looked >= 1:
             looked = now
             rehearsal.pin_changed(now)
-            if viewer is None and not car.ready():
+            if viewer is None and (not car.ready() or turn.taken()):
               return
           await asyncio.sleep(STEP)
 
@@ -349,6 +381,8 @@ async def serve(identity, private, car, rehearsal, stop, *, clock=time.monotonic
           if not isinstance(value, dict):
             raise ValueError("invalid frame")
           if value.get("type") == "open":
+            if not turn.acquire():
+              return
             rehearsal.gone(clock())
             car.watch(True)
             viewer = value["id"]
@@ -357,6 +391,7 @@ async def serve(identity, private, car, rehearsal, stop, *, clock=time.monotonic
               viewer = None
               car.watch(False)
               rehearsal.gone(clock())
+              turn.release()
           elif viewer is not None and value.get("id") == viewer:
             before = rehearsal.press, rehearsal.reason, rehearsal.active
             rehearsal.message(clock(), value.get("data"))
@@ -374,19 +409,20 @@ async def serve(identity, private, car, rehearsal, stop, *, clock=time.monotonic
         await asyncio.gather(*tasks, return_exceptions=True)
         car.watch(False)
         rehearsal.gone(clock())
+        turn.release()
 
 
 def run(directory, stop):
   from openpilot.sunnypilot.formosalink.identity import read
-  pins, car, rehearsal = PinStore(directory), None, None
+  pins, turn, car, rehearsal = PinStore(directory), Turn(directory), None, None
   while not stop.is_set():
     try:
       if pins.left() is not None:
         if car is None:
           car, rehearsal = NativeCar(pins), Rehearsal(pins)
-        if car.ready():
+        if car.ready() and not turn.taken():
           identity, private, _ = read(directory)
-          asyncio.run(serve(identity, private, car, rehearsal, stop))
+          asyncio.run(serve(identity, private, car, rehearsal, stop, turn))
     except Exception as exc:  # noqa: BLE001 - never the messages: they can hold the PIN
       log.info("Rehearsal unavailable (%s)", type(exc).__name__)
     stop.wait(2)

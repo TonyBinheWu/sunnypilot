@@ -14,7 +14,7 @@ STATES = ("none", "blocked", "locked", "ready", "moving", "stopped")
 REASONS = ("released", "lost", "slow", "close", "sensors", "unsupported", "driving", "limit")
 MAX_OBJECTS = 24
 PIN, TOKEN = re.compile(r"[0-9]{6}"), re.compile(r"[0-9a-f]{32}")
-REQUESTS = {"pin": {"pin"}, "resume": {"token"}, "hold": {"press", "seq", "tick", "way"}, "release": {"press"}, "lock": set()}
+REQUESTS = {"pin": {"pin"}, "resume": {"token"}, "here": {"tick"}, "hold": {"press", "seq", "tick", "way"}, "release": {"press"}, "lock": set()}
 STATUS = {"type", "tick", "state", "way", "reason", "zones", "near", "radar", "blocked", "moved", "tries", "token", "delay", "result"}
 
 
