@@ -350,6 +350,7 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"CanfdHDA2", {PERSISTENT, INT, "2"}},
     {"CanfdBlinkerKick", {PERSISTENT, BOOL, "0"}},
     {"CanfdBlinkerKickMode", {PERSISTENT, INT, "0"}},
+    {"CanfdParkSteer", {PERSISTENT, BOOL, "0"}},  // EV6: steering wheel by the parking messages, so far a test at standstill
     {"CanfdBlinkerControl", {PERSISTENT, BOOL, "0"}},
     {"CanfdBlinkerTest", {CLEAR_ON_MANAGER_START, INT, "0"}},
     {"Ev6NavSignal", {PERSISTENT, BOOL, "1"}},  // automatic turn signals for route turns (needs CanfdBlinkerKick)

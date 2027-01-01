@@ -35,6 +35,7 @@ from openpilot.selfdrive.car.tesla_turn_signals import TeslaTurnSignals
 from openpilot.selfdrive.car.voice_indicator import NativeVoiceIndicator, native_indicator
 from openpilot.selfdrive.car.tesla_lane_signals import TeslaLaneSignals
 from openpilot.selfdrive.car.hyundai_spas import SpasSignals
+from openpilot.selfdrive.car.park_steer import ParkSteer
 from openpilot.selfdrive.car import kia_cluster_scene
 from openpilot.selfdrive.controls.lib.lateral_readiness import LateralStartupGate
 from openpilot.selfdrive.controls.lib.desire_lib.tesla_turn import turn_signal_context
@@ -202,6 +203,7 @@ class Car:
     stock_signal = native_indicator(self.CP)
     self.native_voice_indicator = NativeVoiceIndicator(stock_signal) if stock_signal else None
     self.spas_signals = SpasSignals(self.CP, self.params)
+    self.park_steer = ParkSteer(self.CP)
     self.spas_signal_status = None
     self.spas_signal_log_at = 0.
     self.nav_showing_prev = ""
@@ -303,6 +305,7 @@ class Car:
     self.CI.CS.speedcam_v_cruise = self.driver_set_speed.v_cruise_kph
     CS = self.CI.update(can_list)
     self.spas_signals.observe(can_list, time.monotonic())
+    self.park_steer.observe(can_list, time.monotonic())
     # Our own nav/phone lamp must not reach carState consumers (no lane change/desire from it);
     # the driver stalk side and hazards pass. Raw phase stays in turnLampState for feedback.
     self.spas_signals.mask_car_state(CS, time.monotonic())
@@ -473,6 +476,8 @@ class Car:
 
     if self.spas_signals.enabled:
       spas_sends = self.spas_signals.update(CS, self.sm, time.monotonic(), self.initialized_prev, self.CI.CC.frame)
+      lamp = bool(spas_sends) or self.spas_signals.session.state != 'idle' or CS.leftBlinker or CS.rightBlinker
+      spas_sends = [*spas_sends, *self.park_steer.update(CS, self.sm, lamp, time.monotonic())]
       if spas_sends:
         self.pm.send('sendcan', can_list_to_can_capnp(spas_sends, msgtype='sendcan', valid=CS.canValid))
       CC = CC.as_builder()

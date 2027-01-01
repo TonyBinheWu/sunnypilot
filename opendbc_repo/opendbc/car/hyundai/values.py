@@ -107,6 +107,7 @@ class HyundaiSafetyFlags(IntFlag):
   PEDAL_INTERCEPTOR = 8192
   CANFD_SPAS_PIGGYBACK = 8192  # same bit, only read by the CAN FD safety mode, where there is no pedal interceptor
   PEDAL_INTERCEPTOR_RAY = 16384
+  CANFD_PARK_STEER = 16384  # same bit, only read by the CAN FD safety mode
   CANFD_ANGLE_CONTROL = 32768
 
 

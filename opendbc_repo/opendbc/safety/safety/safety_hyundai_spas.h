@@ -1,6 +1,9 @@
 #pragma once
 
-// Opt-in SPAS lease; admits no steering, parking or acceleration payload fields.
+#include "safety_hyundai_park_steer.h"
+
+// Opt-in SPAS lease; admits no steering, parking or acceleration payload fields. The steering wheel for parking has its own
+// flag and checks, see safety_hyundai_park_steer.h.
 static bool hyundai_spas_enabled;
 static int hyundai_spas_bus;
 static uint8_t hyundai_spas_phase;
@@ -113,6 +116,9 @@ static bool hyundai_spas_piggyback_ready(uint32_t now) {
 static bool hyundai_spas_piggyback_tx(const CANPacket_t *pkt, uint32_t now) {
   int idx = (GET_ADDR(pkt) == 0x165) ? 0 : 1;
   hyundai_spas_wish[idx] = false;
+  if (hyundai_park_going_on(now)) {
+    return false;  // the same message steers now
+  }
   bool ok = (GET_BUS(pkt) == 0) && (GET_LEN(pkt) == ((idx == 0) ? 24 : 32)) && hyundai_spas_crc(pkt);
   for (int i = 2; ok && (i < GET_LEN(pkt)); i++) {
     uint8_t b = GET_BYTE(pkt, i);
@@ -143,6 +149,10 @@ bool hyundai_spas_piggyback_release(const CANPacket_t *stock, CANPacket_t *out) 
   if (hyundai_spas_piggyback && (current_safety_mode == HYUNDAI_SPAS_MODE) && (GET_BUS(stock) == 0) && ((addr == 0x165) || (addr == 0x16A))) {
     int idx = (addr == 0x165) ? 0 : 1;
     uint32_t now = microsecond_timer_get();
+    if ((idx == 0) && hyundai_park_wish) {
+      hyundai_spas_wish[0] = false;
+      return hyundai_park_release(stock, out, now);
+    }
     send = hyundai_spas_wish[idx] && (get_ts_elapsed(now, hyundai_spas_wish_at[idx]) < HYUNDAI_SPAS_HOLD_US) &&
            (GET_LEN(stock) == ((idx == 0) ? 24 : 32)) && hyundai_spas_crc(stock) && hyundai_spas_piggyback_ready(now);
     hyundai_spas_wish[idx] = false;
@@ -165,6 +175,7 @@ bool hyundai_spas_piggyback_release(const CANPacket_t *stock, CANPacket_t *out) 
 }
 
 static void hyundai_spas_rx(const CANPacket_t *pkt, uint32_t now) {
+  hyundai_park_rx(pkt, now);
   if (hyundai_spas_enabled && (GET_BUS(pkt) == hyundai_spas_bus)) {
     hyundai_spas_check_override(now);
     int addr = GET_ADDR(pkt);

@@ -45,5 +45,6 @@ def test_kick_requires_camera_wiring_and_supported_mode(bus, camera, mode, stalk
   with car.CarParams.from_bytes(ret.to_bytes()) as cp:
     assert bool(cp.flags & HyundaiFlags.CANFD_BLINKER_KICK) == allowed
     assert bool(cp.safetyConfigs[0].safetyParam & HyundaiSafetyFlags.CANFD_SPAS_PIGGYBACK) == (allowed and mode == 1)
+    assert bool(cp.safetyConfigs[0].safetyParam & HyundaiSafetyFlags.CANFD_PARK_STEER) == (allowed and mode == 1 and bus == 0)
     assert bool(cp.flags & HyundaiFlags.CANFD_SPAS_BLINKERS) == allowed
     assert bool(cp.safetyConfigs[0].safetyParam & HyundaiSafetyFlags.CANFD_SPAS_BLINKERS) == allowed

@@ -133,6 +133,7 @@ static bool hyundai_canfd_steering_tx_check(const CANPacket_t *msg) {
     }
     const int authority = lfa_alt ? GET_BYTE(msg, 6) : GET_BYTE(msg, 12);
     const bool active = angle_active >= 2;
+    hyundai_park_openpilot_steers(active, now);
     const bool violation = (authority > 250) || (active && !allowed) || (!active && (authority != 0));
     // The controller's OEM emergency passthrough may reproduce an original
     // command. Only fresh, CRC-verified control fields from physical CAM may
@@ -142,6 +143,7 @@ static bool hyundai_canfd_steering_tx_check(const CANPacket_t *msg) {
 
   const int desired = (((GET_BYTE(msg, 6) & 0xFU) << 7U) | (GET_BYTE(msg, 5) >> 1U)) - 1024U;
   const bool request = GET_BIT(msg, 52U);
+  hyundai_park_openpilot_steers(request || ((desired != 0) && (desired != -1024)), now);
   if (hyundai_canfd_angle_control && lfa && (desired == -1024) && !request &&
       ((GET_BYTE(msg, 3) & 7U) == 0U) && (GET_BYTE(msg, 12) == 0U)) {
     return false;  // Existing CAMERA_SCC angle mode's disabled legacy LFA sentinel.

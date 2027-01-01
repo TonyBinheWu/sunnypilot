@@ -13,14 +13,14 @@
       "kind": "bundle",
       "source": "src/entries/cab.js",
       "path": "js/generated/cab.js",
-      "hash": "71a64b9e0004129968264bfa3a23571af2b8487242d216c10d59fde48ab7bd3c"
+      "hash": "2062476e083305e5c4b2a82cf7c5566e529532160c16e5a0def7d74eb24defc2"
     },
     {
       "id": "app.navigator",
       "kind": "bundle",
       "source": "src/entries/navigator.js",
       "path": "js/generated/navigator.js",
-      "hash": "e40b58ae2b03965f5cba62ca15eb2fe7286ed23257d401a28f09d248633e79e6"
+      "hash": "8c375524e3aaba9e8bd3a0f4e7adcd2f464dc07db4a5c9f33e5d169a9094ad4b"
     },
     {
       "id": "navigation.offline",

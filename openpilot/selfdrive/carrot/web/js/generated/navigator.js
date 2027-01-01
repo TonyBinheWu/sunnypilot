@@ -267,6 +267,44 @@ RSPA 錄製|RSPA recording|RSPA 录制|RSPA 녹화
 約 120 公分內|within about 120 cm|约 120 厘米内|약 120cm 이내
 約 60 公分內|within about 60 cm|约 60 厘米内|약 60cm 이내
 30 公分內|within 30 cm|30 厘米内|30cm 이내
+停車時自動打方向盤（測試中，限 EV6）|Steering wheel for parking (test, EV6 only)|停车时自动打方向盘（测试中，限 EV6）|주차 시 자동 조향 (시험 중, EV6 전용)
+停車時自動打方向盤|Steering wheel for parking|停车时自动打方向盘|주차 시 자동 조향
+預設關閉，下次發動生效。目前只能做下面的停車測試，不會自己啟動|Off by default, works from the next start. So far only the test below, it never starts by itself|默认关闭，下次发动生效。目前只能做下面的停车测试，不会自己启动|기본값은 꺼짐이며 다음 시동부터 적용됩니다. 지금은 아래 시험만 가능하며 스스로 작동하지 않습니다
+開始測試|Start test|开始测试|시험 시작
+踩住煞車、手離開方向盤，方向盤會左右各轉約 20 度|Hold the brake, hands off the wheel. It turns about 20 degrees to each side|踩住刹车、手离开方向盘，方向盘会左右各转约 20 度|브레이크를 밟고 핸들에서 손을 떼세요. 좌우로 약 20도 돌아갑니다
+往左 20 度|20 degrees to the left|往左 20 度|왼쪽으로 20도
+往右 20 度|20 degrees to the right|往右 20 度|오른쪽으로 20도
+轉回原位|Back to where it was|转回原位|원래 위치로
+正在請方向機接手|Asking the steering|正在请转向机接手|조향 장치에 요청 중
+放掉|let go|放掉|놓음
+次|times|次|회
+還沒認出車子，發動後再試|The car is not known yet, start it first|还没认出车子，发动后再试|아직 차량을 인식하지 못했습니다. 시동 후 다시 시도하세요
+先打開上面的開關|Turn on the switch above first|先打开上面的开关|먼저 위의 스위치를 켜세요
+方向燈設定要先改成「搭載發送（EV6）」|Set the turn signals to "Piggyback (EV6)" first|转向灯设置要先改成「搭载发送（EV6）」|방향지시등 설정을 먼저 "피기백 (EV6)"으로 바꾸세요
+車子要發動|Start the car|车子要发动|시동을 거세요
+已打開，熄火再發動後生效|On, works after the next start|已打开，熄火再发动后生效|켜짐, 다음 시동 후 적용
+車機沒有回應，請再試一次|The device did not answer, try again|车机没有回应，请再试一次|기기가 응답하지 않습니다. 다시 시도하세요
+車輛訊號不正常|Bad signals from the car|车辆信号不正常|차량 신호 이상
+收不到方向盤或停車電腦的訊號|Nothing heard from the steering or the parking computer|收不到方向盘或停车电脑的信号|조향 또는 주차 컴퓨터 신호 없음
+先關閉輔助駕駛|Turn off driving assistance first|先关闭辅助驾驶|먼저 주행 보조를 끄세요
+只能在 D 或 R 檔，測試中不要換檔|Only in D or R, and do not shift meanwhile|只能在 D 或 R 挡，测试中不要换挡|D 또는 R에서만 가능하며 시험 중 변속하지 마세요
+車子要停著|The car has to stand still|车子要停着|차가 정지해 있어야 합니다
+煞車要一直踩住|Keep the brake pressed|刹车要一直踩住|브레이크를 계속 밟으세요
+不要踩油門|Do not press the accelerator|不要踩油门|가속 페달을 밟지 마세요
+請繫安全帶|Fasten your seat belt|请系安全带|안전벨트를 매세요
+請關好車門|Close the doors|请关好车门|문을 닫으세요
+原車自動停車在使用中|The car's own parking is active|原车自动停车在使用中|순정 자동 주차 사용 중
+請關閉方向燈|Turn off the turn signal|请关闭转向灯|방향지시등을 끄세요
+方向機回報故障|The steering reports a fault|转向机报告故障|조향 장치 고장 보고
+你握住了方向盤，已停止|You held the wheel, stopped|你握住了方向盘，已停止|핸들을 잡아 중지했습니다
+方向盤先轉回正的附近|Turn the wheel near straight first|方向盘先转回正的附近|핸들을 먼저 중앙 근처로 돌리세요
+方向機沒有答應。請確認車門都關好，再試一次|The steering did not agree. Check that all doors are closed and try again|转向机没有答应。请确认车门都关好，再试一次|조향 장치가 응하지 않았습니다. 모든 문을 닫고 다시 시도하세요
+方向機一直放掉|The steering keeps letting go|转向机一直放掉|조향 장치가 계속 놓습니다
+方向盤沒有跟著轉|The wheel did not follow|方向盘没有跟着转|핸들이 따라오지 않았습니다
+已停止|Stopped|已停止|중지됨
+左|Left|左|왼쪽
+右|Right|右|오른쪽
+停止|Stop|停止|중지
 帶我停這格|Guide me into this space|带我停这格|이 칸에 주차 안내
 換一格|Another space|换一格|다른 칸
 結束提示|End guide|结束提示|안내 종료

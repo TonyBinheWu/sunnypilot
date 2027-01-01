@@ -17,6 +17,7 @@ import {paintedVehicle} from '../features/cockpit/vehicle_paint.js';
 import {drivingSurface,paintOptions} from '../features/cockpit/showroom.js';
 import {installWidePages} from '../features/cockpit/wide_pages.js';
 import {brakeDemand,createBrakeStripes,createOverhead,createViewTurn} from '../features/cockpit/overhead.js';
+import {createParkSteerTest} from '../features/cab/park_steer.js';
 import {createParkingGuide} from '../features/cockpit/parking_guide.js';
 import {createReverseView,plainSpaces,reverseWay,sensorWords} from '../features/cockpit/reverse_view.js';
 import {createBesideZones,createSlotView} from '../features/cockpit/lane_slot.js';
@@ -571,6 +572,7 @@ $('zoomIn').onclick=()=>map.zoomBy(1.35);$('zoomOut').onclick=()=>map.zoomBy(1/1
 let iconShown='';
 const LAMP_NAMES={red:'紅燈',yellow:'黃燈',green:'綠燈'};
 function icon(kind){if(kind===iconShown)return;iconShown=kind;$('turnIcon').innerHTML=`<path d="${ICONS[kind]||ICONS.straight}"/>`;}
+const parkSteer=createParkSteerTest($('parkSteer'),{json,post,tr});
 const parkingGuide=createParkingGuide($('parkingGuide'),{tr,toast,send:(action,space)=>post('/api/parking/guide',space===undefined?{action}:{action,space})});
 function showGuide(at){
   const car=state.get('carState'),valid=car?.canValid&&!car.canTimeout&&at-state.stamp('carState')<500;
@@ -579,7 +581,7 @@ function showGuide(at){
 }
 function slow(at){
   const t=telemetry(state),speeds=compactInstruments(state,at),car=state.get('carState');
-  intentFeed.update(!document.hidden);intent=intentFeed.read();showGuide(at);
+  intentFeed.update(!document.hidden);intent=intentFeed.read();showGuide(at);parkSteer.show(panel==='settings'&&tab==='device'&&!document.hidden);
   void refreshRoute(at);
   const light=intent?.light,shade=dayNight(at,{choice:prefs.get('appearance'),light,hour:new Date().getHours()}),status=link.status(at);
   night=shade.night;
