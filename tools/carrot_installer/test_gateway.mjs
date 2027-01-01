@@ -25,7 +25,7 @@ for(const id of Object.keys(PROFILES))test(`actual ${id} ELF changes reserved sl
   const before=raw[id].slice(),value=await retarget(raw[id]);
   assert.equal(value.id,id);assert.deepEqual(raw[id],before);assert.equal(value.bytes.length,before.length);
   const text=new TextDecoder('latin1').decode(value.bytes);assert.ok(text.includes(TARGET+(id==='classic'?'\0':'?')));
-  if(id!=='current'){
+  if(!['current','linked','slim'].includes(id)){
     assert.ok(text.includes('/data/.carrot_cache_v3\0'));
     assert.ok(!text.includes('/data/.openpilot_cache\0'));
   }else assert.ok(text.includes('git remote set-url origin'));

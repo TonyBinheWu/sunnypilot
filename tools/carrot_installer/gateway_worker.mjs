@@ -9,6 +9,9 @@ export const PROFILES=Object.freeze({
   current:{size:2051392,sha:'ee2719d369d287b9f52d81dbd221ec16ab43d148da89d0b9bf2efe1bf52f20eb',repo:'https://github.com/ajouatom/openpilot.git?'},
   compat:{size:1401224,sha:'85f6d9e54286a3842920d6967b187478b4e43d6171c331d72d3fb3102106e101',repo:'https://github.com/commaai/openpilot.git?'},
   carrotBt1:{size:1401224,sha:'972678b20da245a1a1f68835b3705233e4ded63077ca610e45ed6bcf242d1fd0',repo:'https://github.com/ajouatom/openpilot.git?'},
+  // AGNOS 20.2 and later. Both draw through the DRM socket and set the repository after using the factory cache.
+  linked:{size:2656056,sha:'8f744f2e88b9f8b6bcec18d30b05b37bd43dbde8a4d4b834f2de4197aef1a981',repo:'https://github.com/ajouatom/openpilot.git?'},
+  slim:{size:1477520,sha:'abc6c8a625b8a0021da45d4e26af2594e833f743276c1f2eff18930d60884b95',repo:'https://github.com/ajouatom/openpilot.git?'},
   classic:{size:1295328,sha:'c8391b7db3bb62af86e71c3aad325815fa736e3ba6e763c1aac5279b8c15ed3e',repo:TARGET},
 });
 const SNAPSHOT={
@@ -16,7 +19,9 @@ const SNAPSHOT={
   tici:{'':'classic','12.8':'legacy','19.6.3':'current','19.6.3-carrot':'current','19.8':'current','20.0':'current','19.8-carrot-bt1':'carrotBt1'},
   tizi:{'':'classic','12.8':'legacy','19.6.3':'legacy','19.6.3-carrot':'legacy','19.8':'current','20.0':'current','19.8-carrot-bt1':'carrotBt1'},
 };
-const LIMIT=2100000,enc=new TextEncoder(),dec=new TextDecoder('latin1');
+// These set the repository themselves after the factory cache was copied.
+const SETS_ORIGIN=new Set(['current','linked','slim']);
+const LIMIT=2700000,enc=new TextEncoder(),dec=new TextDecoder('latin1');
 const digest=async bytes=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),n=>n.toString(16).padStart(2,'0')).join('');
 const EMBEDDED = {};
 
@@ -37,7 +42,7 @@ export async function retarget(raw){
   // Older templates fetch the factory cache's origin unchanged. Use a separate,
   // never-created cache marker so they clone TARGET instead of the factory repo.
   // This edits a same-size data literal; no cache file is moved or written.
-  if(id!=='current'){
+  if(!SETS_ORIGIN.has(id)){
     const old='/data/.openpilot_cache\0',replacement='/data/.carrot_cache_v3\0';
     const text=dec.decode(bytes),start=text.indexOf(old);
     if(start<0||start!==text.lastIndexOf(old)||old.length!==replacement.length)throw Error('invalid_cache_literal');

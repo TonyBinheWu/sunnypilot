@@ -4,6 +4,8 @@
 完整服務：<https://carrot-tw-install.tony-binhe-wu.chatgpt.site>。
 目標固定為 `https://github.com/TonyBinheWu/sunnypilot.git`、`carrot-wip`。
 
+**AGNOS 20.2 以上請用 <https://is.gd/tonyc4new>。** 2027-01-01 查到線上閘道仍是舊程式，遇到 20.2 以上的兩種新樣板會回 `template_too_large` 或 `unverified_template`。此目錄的 Worker 已加入 `linked`（20.2）與 `slim`（20.8）並通過測試，但**尚未重新部署**；部署後 `is.gd/tonyc4` 才會恢復支援。`tonyc4new` 直接轉到 `https://installer.comma.ai/TonyBinheWu/carrot-wip`，由 `verify_official.py` 每次推送時檢查。
+
 三種機型使用同一個既有短網址 `is.gd/tonyc4`。`tici`、`tizi`、`mici` 分別對應 C3、C3X、C4。選擇、併發合併、快取與備援均以「裝置＋AGNOS 版本」為鍵。實際來源比對中，`19.6.3` 的 tici 回 current，tizi／mici 回 legacy，因此不能共用版本快取。
 
 ## 為何需要版本選擇
@@ -38,11 +40,11 @@ python tools/carrot_installer/fetch_profiles.py --output /tmp/carrot-fixtures
 CARROT_INSTALLER_FIXTURES=/tmp/carrot-fixtures node --test tools/carrot_installer/test_gateway.mjs
 ```
 
-34 項案例覆蓋五個真實 ELF 的資料修改邊界、來源不變性、分支處理、快取識別字、
+42 項案例覆蓋七個真實 ELF 的資料修改邊界、來源不變性、分支處理、快取識別字、
 完整性拒絕、請求標頭過濾、併發合併、已知版本備援與只讀診斷。
-另驗證裝置標頭轉送、同版本跨裝置快取隔離、C4 override 隔離、舊式 C3 請求與錯機型樣板拒絕。抓取腳本核對 18 組真實裝置／版本來源回應並保存 `routing-matrix.json`；來源變動會使檢查失敗。測試下載但不執行 ARM64 檔案。CI 每次推送重新抓取並檢查固定來源。
+另驗證裝置標頭轉送、同版本跨裝置快取隔離、C4 override 隔離、舊式 C3 請求與錯機型樣板拒絕。抓取腳本核對 24 組真實裝置／版本來源回應並保存 `routing-matrix.json`；來源變動會使檢查失敗。測試下載但不執行 ARM64 檔案。CI 每次推送重新抓取並檢查固定來源。
 
-服務使用獨立 Sites 來源倉庫與 ESM Worker；五個固定樣板內嵌於建置產物，
+服務使用獨立 Sites 來源倉庫與 ESM Worker；原有五個固定樣板內嵌於建置產物（`linked`、`slim` 只用於線上核對，不提供離線備援），
 來源附原始 SHA-256 與上游 MIT 授權。重新發布必須使用同一個
 `.openai/hosting.json` 的專案 ID，保留存取權限並透過 Sites 流程保存、部署確切提交。
 更新此處 Worker 後，也必須同步服務來源、測試、重建與重新部署；推送車機分支

@@ -233,6 +233,14 @@ carrotpilot 不是由 comma.ai 開發、審查、批准或正式支援的 openpi
 https://is.gd/tonyc4
 ```
 
+**C3X／C4 系統 20.2 以上：** 上面的入口目前還不認識新版安裝檔，會顯示 `download failed`，請改用：
+
+```text
+https://is.gd/tonyc4new
+```
+
+它轉到 comma 官方安裝服務，同樣安裝本倉庫的 `carrot-wip`。已核對 20.2、20.8、21.0 的下載內容與目標，尚待實機新安裝驗收；20.1 以下請繼續用原入口。
+
 三種機型都在「自訂軟體安裝網址」輸入同一網址，無須手動選擇機型。短網址雖保留原名 `tonyc4`，已供 C3、C3X、C4 通用。此公開入口固定安裝本倉庫 `TonyBinheWu/sunnypilot` 的 `carrot-wip`；不是安裝上游。完整入口為 [CarrotPilot 繁中分支安裝](https://carrot-tw-install.tony-binhe-wu.chatgpt.site)。
 
 `https://is.gd/tonyc4check` 是**只讀版本檢查**，回傳 HTTP 409 與 `AGNOS: 版本` 文字，不提供安裝檔。受影響 C4 已回報僅顯示 `download failed`，因此不要反覆嘗試檢查入口，直接使用上方正式安裝網址。這個檢查結果不能判定正式安裝成功或失敗；若介面能顯示版本文字，再記下供診斷。
@@ -243,7 +251,7 @@ https://is.gd/tonyc4
 
 服務依安裝畫面回報的裝置代碼與 AGNOS 版本選擇樣板；不同機型的快取與備援分開。舊式 C3／C3X 若僅回報 `AGNOSSetup`，會使用已核對的原有 C3 安裝器；缺少裝置代碼時停止，避免猜錯機型。下載與雜湊驗證已涵蓋三種裝置，C3／C3X 尚待實機新安裝驗收。
 
-CI 會核對五種實際 ARM64 樣板、18 組裝置／版本來源回應與 34 項測試、允許修改的資料範圍、版本選擇、快取策略及診斷路徑；另檢查 comma 官方檔案的動態函式庫、DRM 顯示通道與目標設定並保存報告。這些檢查不執行下載檔，也不代表已完成實機驗收。先前 v1/v2 留下的 `/data/carrot-installer-error.txt`、`/data/carrot-installer.log` 可供診斷；新入口不使用這兩個包裝程式日誌。維護與驗證方式見 [通用安裝入口說明](../tools/carrot_installer/GATEWAY.md)。
+CI 會核對七種實際 ARM64 樣板、24 組裝置／版本來源回應與 42 項測試、允許修改的資料範圍、版本選擇、快取策略及診斷路徑；另檢查 comma 官方檔案的動態函式庫、DRM 顯示通道與目標設定並保存報告。這些檢查不執行下載檔，也不代表已完成實機驗收。先前 v1/v2 留下的 `/data/carrot-installer-error.txt`、`/data/carrot-installer.log` 可供診斷；新入口不使用這兩個包裝程式日誌。維護與驗證方式見 [通用安裝入口說明](../tools/carrot_installer/GATEWAY.md)。
 
 **C3／C3X 原有安裝入口（保留備用，平常使用上方通用短網址）：**
 
