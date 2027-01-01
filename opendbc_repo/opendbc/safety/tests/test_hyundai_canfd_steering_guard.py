@@ -593,3 +593,87 @@ def test_four_families_switch_stream_retains_panda_and_forwarding_guards(monkeyp
   assert all(0 <= abs(a) - abs(b) <= 3 for a, b in zip(trace[299:325], trace[300:326], strict=True))
   assert max(map(abs, trace[325:400])) <= 270  # factory target reached before the 100 km/h segment
   assert trace[-1] == 0  # disengagement still removes authority
+
+
+def ev6_bends(monkeypatch, camera_period_us, *, paced=True, lost=(), notices=True, seconds=40, speed=41, name='KIA_EV6', hda2=True):
+  """An EV6, or another car, with the camera SCC harness in one bend after the other, against the real Panda. The steering tells whether it is asked for torque.
+  lost: host messages that never reach Panda. Returns for each camera frame (time in s, torque asked for, torque on the wire, request)."""
+  from math import sin
+  from opendbc.car.hyundai.tests.test_low_speed_steer_reserve import torque_fixture
+  from opendbc.car.hyundai.tests.test_steering_handover_controller import step
+  from opendbc.car.hyundai.values import CAR, HyundaiFlags
+  model, kind = CAR[name], HyundaiFlags.CANFD_HDA2 if hda2 else 0
+  cp = CarParams(brand='hyundai', carFingerprint=model, steerControlType='torque', wheelbase=model.config.specs.wheelbase,
+                 steerRatio=model.config.specs.steerRatio, flags=int(HyundaiFlags.CANFD | kind | HyundaiFlags.CAMERA_SCC))
+  cp.lateralTuning.init('torque')
+  controller, cs, cc, _ = torque_fixture(monkeypatch, cp=cp)
+  assert controller.lfa_cadence is not None
+  if not paced:
+    controller.lfa_cadence = None
+  cs.out.vEgo = cs.out.vEgoRaw = speed / 3.6
+  cs.lka_active = False if notices else None
+  guard = Guard(int((F.CANFD_LKA_STEERING if hda2 else 0) | F.LONG | F.CAMERA_SCC))
+  camera, trace, sent = guard.now + 3500, [], 0
+  for frame in range(seconds * 100):
+    cc.actuators.torque = .9 * sin(frame / 100 * 1.1)
+    host, count = guard.now + 10000, 0
+    while camera < host:
+      count += 1
+      guard.s.set_timer(camera)
+      stock = guard.command(0, bus=2, request=False)
+      guard.s.safety_fwd_hook_packet_test(stock)
+      data = stock[0].data
+      torque, request = (((data[6] & 15) << 7) | (data[5] >> 1)) - 1024, bool(data[6] & 0x10)
+      trace.append((frame / 100, controller.apply_torque_last, torque if request else 0, request))
+      if notices:
+        cs.lka_active = request
+      camera += camera_period_us
+    guard.now = host
+    guard.s.set_timer(host)
+    guard.sensors(speed, 0)
+    guard.s.set_controls_allowed(True)
+    for addr, data, bus in step(controller, cs, cc, camera_frames=count)[1]:
+      if addr == 0x12A and bus == 0:
+        sent += 1
+        if sent not in lost:
+          guard.s.safety_tx_hook(libsafety_py.make_CANPacket(addr, bus, data))
+  return trace
+
+
+def without_steering(trace):
+  """The longest time in s in which torque was asked for and none was on the wire."""
+  longest = since = 0.
+  for t, asked, torque, _ in trace:
+    since = (since or t) if abs(asked) > 20 and torque == 0 else 0.
+    longest = max(longest, t - since if since else 0.)
+  return longest
+
+
+@pytest.mark.parametrize('camera_period_us', [10000, 10015, 10050, 10150])
+def test_an_ev6_keeps_its_steering_in_bends_beside_a_slower_camera(monkeypatch, camera_period_us):
+  trace = ev6_bends(monkeypatch, camera_period_us)
+  assert without_steering(trace) < .05 and max(abs(row[2]) for row in trace) > 200
+  steps = [abs(b[2]) - abs(a[2]) for a, b in zip(trace, trace[1:], strict=False) if a[2] * b[2] > 0]
+  assert max(steps) <= 2  # never a dropped command
+
+
+@pytest.mark.parametrize('name,hda2', [('HYUNDAI_IONIQ_5', True), ('HYUNDAI_IONIQ_5', False), ('HYUNDAI_IONIQ_6', True), ('KIA_SPORTAGE_5TH_GEN', False),
+                                       ('GENESIS_GV60_EV_1ST_GEN', True), ('KIA_SORENTO_2024', False), ('KIA_EV9', True)])
+def test_the_same_in_other_cars_with_the_camera_harness(monkeypatch, name, hda2):
+  trace = ev6_bends(monkeypatch, 10015, seconds=25, name=name, hda2=hda2)
+  assert without_steering(trace) < .05 and max(abs(row[2]) for row in trace) > 150
+
+
+def test_what_happened_before_the_torque_went_by_the_cameras_pace(monkeypatch):
+  assert without_steering(ev6_bends(monkeypatch, 10015, paced=False, notices=False)) > .5
+
+
+@pytest.mark.parametrize('lost', [350, 905, 1700])
+def test_a_lost_command_does_not_take_the_steering_away_for_the_rest_of_the_bend(monkeypatch, lost):
+  trace = ev6_bends(monkeypatch, 10015, lost=(lost, lost + 1), seconds=25)
+  assert without_steering(trace) < .35
+
+
+def test_a_steering_that_never_tells_that_it_follows_is_left_alone(monkeypatch):
+  trace = ev6_bends(monkeypatch, 10015, notices=False, seconds=20)
+  assert without_steering(trace) < .05

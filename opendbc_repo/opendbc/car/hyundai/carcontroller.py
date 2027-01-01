@@ -36,6 +36,8 @@ from openpilot.common.params import Params, UnknownKeyName
 MAX_ANGLE = 85
 MAX_ANGLE_FRAMES = 89
 MAX_ANGLE_CONSECUTIVE_FRAMES = 2
+EPS_IGNORES_FRAMES, EPS_IGNORES_TORQUE = 15, 20  # how long the steering may not follow, and the torque from which that counts
+EPS_AGAIN_FRAMES = 15  # more until the next attempt
 STEER_REFUSED_FRAMES = 5  # from sending a steering frame to hearing that Panda refused it, with some room
 DRIVER_TORQUE_FILTER_TAU = 0.12
 PRE_OVERRIDE_PREDICTION_TIME = 0.15
@@ -281,11 +283,13 @@ class CarController(CarControllerBase):
     self.hyundai_jerk = HyundaiJerk()
     self.speedCameraHapticEndFrame = 0
     self.hapticFeedbackWhenSpeedCamera = 0
-    # Panda forwards this Sorento's torque commands on physical camera LFA frames.
+    # Panda puts our torque commands in the place of the stock camera's LFA frames, and that camera is a little slower than 100 Hz. Sending at our
+    # own rate fills Panda's queue until it drops a command. While torque rises at the limit the next one is then a step too far: Panda refuses
+    # it, and everything after it until our torque happens to be near zero. An EV6 had no steering for 6 s in a bend that way (2027-01-01).
     self.lfa_cadence = None
     self.lfa_active_last = False
-    if (CP.carFingerprint == CAR.KIA_SORENTO_2024 and CP.flags & HyundaiFlags.CAMERA_SCC
-        and not CP.flags & HyundaiFlags.ANGLE_CONTROL):
+    self.eps_followed, self.eps_ignored_frames = False, 0
+    if CP.flags & HyundaiFlags.CANFD and CP.flags & HyundaiFlags.CAMERA_SCC and not CP.flags & HyundaiFlags.ANGLE_CONTROL:
       self.lfa_cadence = CameraLfaCadence()
       self.angle_frame_bounds = (92, 94)
     elif self.ev6_adas_torque:
@@ -343,6 +347,20 @@ class CarController(CarControllerBase):
 
     self.steerDeltaUpOrg = self.steerDeltaUp = self.steerDeltaUpLC = self.params.STEER_DELTA_UP
     self.steerDeltaDownOrg = self.steerDeltaDown = self.steerDeltaDownLC = self.params.STEER_DELTA_DOWN
+
+  def _eps_ignores(self, CC, CS):
+    """The steering does not follow although we ask for torque. Panda tells of a command it refuses at once, but not of one it takes out of its
+    queue later. Only after this steering has shown that it tells it, and not for the short cuts at large angles."""
+    follows = getattr(CS, "lka_active", None)
+    if follows or not CC.latActive or abs(self.apply_torque_last) < EPS_IGNORES_TORQUE or follows is None:
+      self.eps_followed |= bool(follows)
+      self.eps_ignored_frames = min(self.eps_ignored_frames, 0) if not follows and CC.latActive else 0
+      return False
+    self.eps_ignored_frames += 1
+    if not self.eps_followed or self.eps_ignored_frames < EPS_IGNORES_FRAMES:
+      return False
+    self.eps_ignored_frames = -EPS_AGAIN_FRAMES
+    return True
 
   def update(self, CC, CS, now_nanos):
 
@@ -463,8 +481,11 @@ class CarController(CarControllerBase):
     band = (kia_taco2.profile(self.CP, CS.out.vEgoRaw, self.band_tune) if self.kia_taco2 else
             kia_taco2.FACTORY if self.ev6_adas_torque else None)
     refused = getattr(CS, "steer_refused_count", 0)
-    if refused != self.steer_refused_seen:
+    ignored = self._eps_ignores(CC, CS)
+    if refused != self.steer_refused_seen or ignored:
       self.steer_refused_seen = refused
+      if ignored:
+        carlog.warning("steering not taken: torque %d at %.1f m/s, starting from zero", self.apply_torque_last, CS.out.vEgoRaw)
       if self.frame >= self.steer_refused_frame:
         # Panda expects the next torque to start from zero after it refused a frame. Going on from where we were would be refused
         # again and again, with no steering at all. The refusals of frames already on their way do not count.

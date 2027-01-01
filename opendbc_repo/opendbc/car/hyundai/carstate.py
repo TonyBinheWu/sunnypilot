@@ -316,6 +316,7 @@ class CarState(CarStateBase):
     #self.rf_lateral = 0
 
     self.steer_refused_count = 0  # updates in which Panda refused a steering torque of ours
+    self.lka_active = None        # CAN FD: whether the steering follows a torque request now
 
     fingerprints_str = Params().get("FingerPrints")
     fingerprints = ast.literal_eval(fingerprints_str)
@@ -1487,6 +1488,7 @@ class CarState(CarStateBase):
 
     ret.steeringTorque = cp.vl["MDPS"]["STEERING_COL_TORQUE"]
     ret.steeringTorqueEps = cp.vl["MDPS"]["STEERING_OUT_TORQUE"]
+    self.lka_active = cp.vl["MDPS"]["LKA_ACTIVE"] != 0
     ret.steeringPressed = self.update_steering_pressed(abs(ret.steeringTorque) > self.params.STEER_THRESHOLD, 5)
     ret.steerFaultTemporary = cp.vl["MDPS"]["LKA_FAULT"] != 0 or cp.vl["MDPS"]["LFA2_FAULT"] != 0
     #ret.steerFaultTemporary = False
