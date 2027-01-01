@@ -93,6 +93,9 @@ def register_all(app: web.Application) -> None:
   clips.register(app)
   from . import takeovers
   takeovers.register(app)
+
+  from . import parking_guide
+  parking_guide.register(app)
   egpu_model.register(app)
   screenrecord.register(app)
   tools.register(app)

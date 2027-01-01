@@ -100,7 +100,12 @@ export function createDrivingIntent(fetchStatus, now = () => performance.now()) 
     const age = lights ? now() - lights.at : Infinity, row = lights?.data?.parkingZones;
     return age >= 0 && age < 800 && Array.isArray(row) && row.length === 6 && row.every(v => Number.isInteger(v) && v >= 0 && v <= 3) ? row : null;
   }
-  return {update, read, clear, rainbow, signals, spaces, facts, reversing, zones};
+  /** The steps into a parking space, null when the answer is late. */
+  function guide() {
+    const age = lights ? now() - lights.at : Infinity;
+    return age >= 0 && age < 1200 ? lights.data.parkingGuide ?? null : null;
+  }
+  return {update, read, clear, rainbow, signals, spaces, facts, reversing, zones, guide};
 }
 
 export function intentText(data, showSignals=true) {

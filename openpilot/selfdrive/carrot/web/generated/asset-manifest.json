@@ -6,21 +6,21 @@
       "kind": "bundle",
       "source": "src/entries/cockpit.js",
       "path": "js/generated/cockpit.js",
-      "hash": "8b5418eede0da85e5e1d0f3e4726bf2a6dc87aaa1233aabab70638709ca729c9"
+      "hash": "eb65a696c034835ca9f95c1ae360dabf911abf48f43a373320ae0a086aeda7a6"
     },
     {
       "id": "app.cab",
       "kind": "bundle",
       "source": "src/entries/cab.js",
       "path": "js/generated/cab.js",
-      "hash": "a4329f4248abe30d7b630f5ca04814aa8f19ad1731f2682b08ba50c6d8bbbe74"
+      "hash": "71a64b9e0004129968264bfa3a23571af2b8487242d216c10d59fde48ab7bd3c"
     },
     {
       "id": "app.navigator",
       "kind": "bundle",
       "source": "src/entries/navigator.js",
       "path": "js/generated/navigator.js",
-      "hash": "a8c6ec6473f4552c9a6e5db4f7ea8676ca22942c75e6d7ba7f2edbaa786d422c"
+      "hash": "e40b58ae2b03965f5cba62ca15eb2fe7286ed23257d401a28f09d248633e79e6"
     },
     {
       "id": "navigation.offline",

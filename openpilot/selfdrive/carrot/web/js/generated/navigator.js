@@ -267,6 +267,54 @@ RSPA 錄製|RSPA recording|RSPA 录制|RSPA 녹화
 約 120 公分內|within about 120 cm|约 120 厘米内|약 120cm 이내
 約 60 公分內|within about 60 cm|约 60 厘米内|약 60cm 이내
 30 公分內|within 30 cm|30 厘米内|30cm 이내
+帶我停這格|Guide me into this space|带我停这格|이 칸에 주차 안내
+換一格|Another space|换一格|다른 칸
+結束提示|End guide|结束提示|안내 종료
+約|About|约|약
+沒有成功，請再試一次|That did not work, try again|没有成功，请再试一次|실패했습니다, 다시 시도하세요
+停車提示|Parking guide|停车提示|주차 안내
+請看四周|Look around|请看四周|주변을 확인하세요
+方向盤和煞車由你操作|You steer and brake|方向盘和刹车由你操作|조향과 제동은 직접 하세요
+感應器沒有資料，請自己看|No sensor data, look yourself|传感器没有数据，请自己看|센서 정보 없음, 직접 확인하세요
+車頭會往右多掃出|The nose swings right by|车头会往右多扫出|앞부분이 오른쪽으로 더 나감
+車頭會往左多掃出|The nose swings left by|车头会往左多扫出|앞부분이 왼쪽으로 더 나감
+停！|Stop!|停！|정지!
+30 公分內有東西|Something within 30 cm|30 厘米内有东西|30cm 이내에 물체
+先看清楚四周|Check all around first|先看清楚四周|먼저 주변을 확인하세요
+停|Stop|停|정지
+停穩再打方向盤|Stop before you steer|停稳再打方向盘|멈춘 뒤 핸들을 돌리세요
+方向盤先不要動|Do not steer yet|方向盘先不要动|아직 핸들을 돌리지 마세요
+慢慢往前|Slowly forward|慢慢往前|천천히 앞으로
+慢慢往後|Slowly back|慢慢往后|천천히 뒤로
+開到藍框再停|Stop in the blue frame|开到蓝框再停|파란 틀에서 멈추세요
+方向盤保持正的|Keep the wheel straight|方向盘保持正的|핸들을 똑바로 유지
+方向盤角度正確|Wheel is right|方向盘角度正确|핸들 각도 맞음
+還要再往左|Further left|还要再往左|왼쪽으로 더
+還要再往右|Further right|还要再往右|오른쪽으로 더
+換 R 檔|Shift to R|换 R 挡|R단으로 변경
+方向盤不要動|Hold the wheel|方向盘不要动|핸들을 움직이지 마세요
+停，往左打到底|Stop, full left|停，往左打到底|정지, 왼쪽 끝까지
+停，往右打到底|Stop, full right|停，往右打到底|정지, 오른쪽 끝까지
+停，往左打|Stop, steer left|停，往左打|정지, 왼쪽으로
+停，往右打|Stop, steer right|停，往右打|정지, 오른쪽으로
+打好再換 R 檔|Then shift to R|打好再换 R 挡|돌린 뒤 R단으로
+慢慢倒車|Slowly back|慢慢倒车|천천히 후진
+停，方向盤回正|Stop, wheel straight|停，方向盘回正|정지, 핸들 바로
+回正再繼續倒車|Then go on backing up|回正再继续倒车|바로 한 뒤 계속 후진
+直直倒車|Straight back|直直倒车|똑바로 후진
+看後方慢慢退|Look behind, go slowly|看后方慢慢退|뒤를 보며 천천히
+車身有點歪，看後照鏡修正|A bit crooked, use the mirrors|车身有点歪，看后视镜修正|조금 기울었습니다, 거울로 맞추세요
+車身有點歪，可以再調整|A bit crooked, adjust if you like|车身有点歪，可以再调整|조금 기울었습니다, 조정할 수 있습니다
+停好了|Parked|停好了|주차 완료
+請打 P 檔|Shift to P|请打 P 挡|P단으로 변경
+離車格太近，往外開一點|Too close to the spaces, move out a little|离车格太近，往外开一点|칸에 너무 가깝습니다, 조금 떨어지세요
+這格太窄|This space is too narrow|这格太窄|이 칸은 너무 좁습니다
+車身再擺正一點|Line the car up with the lane|车身再摆正一点|차를 통로와 나란히 하세요
+再靠近車格一點|Get closer to the space|再靠近车格一点|칸에 더 가까이
+找不到這一格了|This space is gone|找不到这一格了|이 칸을 찾을 수 없습니다
+車輛資料中斷，提示已結束|No data from the car, guide ended|车辆数据中断，提示已结束|차량 정보 끊김, 안내 종료
+車速太快，提示已結束|Too fast, guide ended|车速太快，提示已结束|너무 빠름, 안내 종료
+這格有車，提示已結束|The space is taken, guide ended|这格有车，提示已结束|칸에 차가 있음, 안내 종료
 剛才為什麼接手？|Why did you take over?|刚才为什么接管？|왜 직접 운전했나요?
 可以不理它|You can ignore this|可以不理会|무시해도 됩니다
 已記下|Noted|已记下|기록했습니다
