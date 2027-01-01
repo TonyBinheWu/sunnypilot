@@ -135,8 +135,10 @@ class FormosaPairingDialog(Widget):
     self._training = action(lambda: training_names[language()], open_training, button_style=ButtonStyle.NORMAL)
     from openpilot.sunnypilot.formosalink.fleet_ui import LABELS as FLEET, open_fleet
     self._fleet = action(lambda: FLEET[language()][0], open_fleet, button_style=ButtonStyle.NORMAL)
+    from openpilot.sunnypilot.formosalink.remote_move_ui import LABELS as MOVE, open_move
+    self._move = action(lambda: MOVE[language()][0], lambda: open_move(self.directory), button_style=ButtonStyle.NORMAL)
     if self.compact:
-      for button in (self._close, self._training, self._fleet, self._start, self._remote):
+      for button in (self._close, self._training, self._fleet, self._move, self._start, self._remote):
         button.set_touch_valid_callback(lambda: self.enabled)
 
   def show_event(self):
@@ -259,14 +261,16 @@ class FormosaPairingDialog(Widget):
     if self.compact:
       return self._render_compact(rect, message)
     rl.draw_rectangle_rec(rect, rl.Color(15, 20, 36, 255))
-    rl.draw_text_ex(font, "FormosaLink", rl.Vector2(rect.x+margin, rect.y+12*scale), 27*scale, 0, rl.WHITE)
+    rl.draw_text_ex(font, "FormosaLink", rl.Vector2(rect.x+margin, rect.y+16*scale), 18*scale, 0, rl.WHITE)
     self._close._label.set_font_size(17*scale)
     if not self.embedded:
       self._close.render(rl.Rectangle(rect.x+rect.width-margin-80*scale, rect.y+8*scale, 80*scale, button_height))
     self._training._label.set_font_size(15*scale)
     self._training.render(rl.Rectangle(rect.x+rect.width-margin-191*scale, rect.y+8*scale, 104*scale, 35*scale))
     self._fleet._label.set_font_size(15*scale)
-    self._fleet.render(rl.Rectangle(rect.x+rect.width-margin-283*scale, rect.y+8*scale, 86*scale, 35*scale))
+    self._fleet.render(rl.Rectangle(rect.x+rect.width-margin-261*scale, rect.y+8*scale, 64*scale, 35*scale))
+    self._move._label.set_font_size(15*scale)
+    self._move.render(rl.Rectangle(rect.x+rect.width-margin-366*scale, rect.y+8*scale, 99*scale, 35*scale))
 
     body_top = rect.y + 54*scale
     body_bottom = bottom - (button_height+gap) - 6*scale
@@ -304,9 +308,10 @@ class FormosaPairingDialog(Widget):
     rl.draw_rectangle_rec(rl.Rectangle(rect.x, rect.y, rect.width, 58), BAR)
     self._close.set_text(tr("Back"))
     self._close.render(rl.Rectangle(rect.x+6, rect.y+4, 94, 50))
-    caption(rl.Rectangle(rect.x+106, rect.y, rect.width-356, 58), "FormosaLink", 24, INK)
-    self._training.render(rl.Rectangle(rect.x+rect.width-138, rect.y+4, 132, 50))
-    self._fleet.render(rl.Rectangle(rect.x+rect.width-242, rect.y+4, 98, 50))
+    caption(rl.Rectangle(rect.x+106, rect.y, rect.width-416, 58), "FormosaLink", 21, INK)
+    self._training.render(rl.Rectangle(rect.x+rect.width-118, rect.y+4, 112, 50))
+    self._fleet.render(rl.Rectangle(rect.x+rect.width-206, rect.y+4, 82, 50))
+    self._move.render(rl.Rectangle(rect.x+rect.width-306, rect.y+4, 94, 50))
     qr_space = rect.height-62 if self._qr_texture else 0
     width = rect.width-16-qr_space
     font = font_fallback(gui_app.font(FontWeight.NORMAL), message)

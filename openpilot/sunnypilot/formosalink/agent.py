@@ -95,6 +95,8 @@ def run(directory=None, demo=False, stop=None):
       start_guard(guard, stop)
       from openpilot.sunnypilot.formosalink.fleet import start as start_fleet
       start_fleet(directory, stop)
+      from openpilot.sunnypilot.formosalink.remote_move import start as start_move
+      start_move(directory, stop)
   from openpilot.sunnypilot.formosalink.telemetry import DemoSampler, OpenpilotSampler
   sampler = DemoSampler() if demo else OpenpilotSampler()
   failures = 0
