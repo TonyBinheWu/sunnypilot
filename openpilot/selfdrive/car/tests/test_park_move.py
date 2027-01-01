@@ -16,7 +16,8 @@ class Bench:
   def __init__(self, root, flag=True, on=True, way=None, press=0, **car):
     cp = NS(carFingerprint='KIA_EV6', passive=False, safetyConfigs=[NS(safetyParam=int(HyundaiSafetyFlags.CANFD_PARK_STEER) if flag else 0)])
     self.car, self.root, self.link = PandaCar(**car), root, pm.ParkLink(root)
-    self.move = pm.ParkMove(cp, NS(get_bool=lambda _: on), root)
+    self.on = on
+    self.move = pm.ParkMove(cp, NS(get_bool=lambda _: self.on), root)
     self.t, self.way, self.press, self.phone, self.host = 1000., way, press, True, True
     self.cs = NS(canValid=True, canTimeout=False, gearShifter='park', standstill=True, vEgo=0., gasPressed=False, brakePressed=False, seatbeltUnlatched=False,
                  doorOpen=False, cruiseState=NS(enabled=False))
@@ -228,6 +229,25 @@ def test_nothing_without_the_switch(tmp_path, kw):
   bench = Bench(tmp_path, **kw)
   bench.hold('back').run(2)
   assert bench.car.gear == P and not (tmp_path / 'state.json').exists()
+
+
+def test_the_switch_works_without_another_start_but_not_for_a_held_button(tmp_path):
+  bench = Bench(tmp_path, on=False)
+  bench.hold('back').run(1)
+  bench.on = True
+  bench.run(3)
+  assert bench.car.gear == P and bench.told()['ready']
+  bench.release()
+  bench.run(.2)
+  bench.hold('back').run(5)
+  assert bench.car.speed > .5
+  bench.on = False
+  bench.run(1)
+  assert bench.car.speed > .5  # not in the middle of a move
+  bench.release()
+  assert bench.parked(16)
+  bench.hold('back').run(2)
+  assert bench.car.gear == P
 
 
 def test_an_error_ends_it_in_p(bench):

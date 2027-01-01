@@ -49,7 +49,7 @@ class ParkLink(PhoneLink):
 class ParkMove(ParkHold):
   def __init__(self, cp, params, root=ROOT):
     super().__init__(cp, root)
-    self.enabled = self.enabled and params.get_bool(PARAM)
+    self.params, self.allowed, self.asked_at = params, False, -math.inf  # the switch works at once where the Panda already allows it
     self.heard_phone, self.press, self.hold, self.way = -math.inf, -1, False, 'forward'
     self.over = None      # presses up to this one are used up. None: the first thing heard is never a press
     self.going = None     # the press that moves the car
@@ -123,6 +123,11 @@ class ParkMove(ParkHold):
     dt, self.last = min(max(now - self.last, 0.), .05), now
     self._read(now)
     here = 0 <= now - self.heard_phone <= GAP
+    if self.phase is None and here and now - self.asked_at > .5:
+      self.asked_at, self.allowed = now, self.params.get_bool(PARAM)
+    if self.phase is None and not (here and self.allowed):
+      self.over = max(self.over or 0, self.press)  # a button held before it was allowed does nothing
+      return []
     trouble, gear = self.trouble(cs, sm, lamp, now), str(cs.gearShifter)
     if self.phase is None:
       trouble = trouble or self._not_yet(cs, lamp)

@@ -39,6 +39,7 @@ test('from P both buttons are there, and a held one names its way',()=>{
 test('within a cruise there is only forward, as before',()=>{
   const p=page();p.status({park:undefined,session:true},{blocked:{forward:null,back:'unsupported'}});
   assert.equal(p.ways().back.hidden,true);assert.match(p.say.textContent,/鬆開煞車/);
+  assert.equal(p.body.children[0].textContent,'');p.status({park:undefined,restart:true});assert.match(p.body.children[0].textContent,/熄火再發動/);
 });
 
 test('a car that does not answer is told with what was silent',()=>{

@@ -400,3 +400,14 @@ def test_a_cruise_engaged_out_of_habit_belongs_to_the_phone_and_back_is_off(park
     await asyncio.sleep(3)
     assert t.drive.v > .2 and t.park.move.phase is None
   parked(job)
+
+
+def test_it_tells_when_going_back_waits_for_the_next_start():
+  from opendbc.car.hyundai.values import HyundaiSafetyFlags
+  from openpilot.cereal import car
+  def params(flag, on):
+    cp = car.CarParams.new_message(carFingerprint="KIA_EV6")
+    cp.init("safetyConfigs", 1)
+    cp.safetyConfigs[0].safetyParam = int(HyundaiSafetyFlags.CANFD_PARK_STEER) if flag else 0
+    return NS(get=lambda _: cp.to_bytes(), get_bool=lambda _: on)
+  assert [api.waits_for_start(params(*v)) for v in ((False, True), (True, True), (False, False))] == [True, False, False] and not api.waits_for_start(None)

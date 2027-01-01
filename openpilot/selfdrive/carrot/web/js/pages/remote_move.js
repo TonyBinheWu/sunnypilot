@@ -6,7 +6,7 @@
 const REMOTE_MOVE_TEXT = {
   "zh-tw": {
     creep: {
-      on: "開啟後車子真的會前進和後退", more: "加上後退和自動換檔", live: "車子會真的移動", switch_on: "改成真的移動", switch_off: "改回演練", next: "已儲存，下次發動車子生效。",
+      on: "開啟後車子真的會前進和後退", restart: "後退已打開，請熄火再發動一次才會出現。", more: "加上後退和自動換檔", live: "車子會真的移動", switch_on: "改成真的移動", switch_off: "改回演練", next: "已儲存，下次發動車子生效。",
       confirm: "開啟後，按住按鈕車子會真的前進或後退。\n\n只在封閉的平坦空地使用。人必須坐在駕駛座、繫好安全帶、腳放在煞車上方。從 P 檔移動時手離開方向盤，用巡航前進時方向盤自己握。系統不會偵測行人和矮的東西。\n\n後退還沒有在實車上驗證過。確定開啟？",
       failed: "沒有儲存，請再試一次", help: "先輸入 PIN。只在封閉的平坦空地使用。人坐在駕駛座、繫好安全帶，腳放在煞車上方。從 P 檔移動時手離開方向盤，用巡航前進時方向盤自己握。",
       engage: "踩住煞車排到 D 檔，用車上的按鈕啟動巡航。煞車先不要放", ready: "鬆開煞車，腳留在煞車上方，再按住前進", going: "車子前進中，放開就停", blind: "感應器沒開，請自己看前面", speed: "時速",
@@ -28,7 +28,7 @@ const REMOTE_MOVE_TEXT = {
   },
   zh: {
     creep: {
-      on: "开启后车子真的会前进和后退", more: "加上后退和自动换挡", live: "车子会真的移动", switch_on: "改成真的移动", switch_off: "改回演练", next: "已保存，下次启动车子生效。",
+      on: "开启后车子真的会前进和后退", restart: "后退已打开，请熄火再启动一次才会出现。", more: "加上后退和自动换挡", live: "车子会真的移动", switch_on: "改成真的移动", switch_off: "改回演练", next: "已保存，下次启动车子生效。",
       confirm: "开启后，按住按钮车子会真的前进或后退。\n\n只在封闭的平坦空地使用。人必须坐在驾驶座、系好安全带、脚放在刹车上方。从 P 挡移动时手离开方向盘，用巡航前进时方向盘自己握。系统不会检测行人和矮的东西。\n\n后退还没有在实车上验证过。确定开启？",
       failed: "没有保存，请再试一次", help: "先输入 PIN。只在封闭的平坦空地使用。人坐在驾驶座、系好安全带，脚放在刹车上方。从 P 挡移动时手离开方向盘，用巡航前进时方向盘自己握。",
       engage: "踩住刹车挂到 D 挡，用车上的按钮启动巡航。刹车先不要放", ready: "松开刹车，脚留在刹车上方，再按住前进", going: "车子前进中，松开就停", blind: "传感器没开，请自己看前面", speed: "时速",
@@ -50,7 +50,7 @@ const REMOTE_MOVE_TEXT = {
   },
   ko: {
     creep: {
-      on: "켜면 차가 실제로 전진하고 후진합니다", more: "후진과 자동 변속 추가", live: "차가 실제로 움직입니다", switch_on: "실제 이동으로 전환", switch_off: "연습으로 전환", next: "저장했습니다. 다음 시동부터 적용됩니다.",
+      on: "켜면 차가 실제로 전진하고 후진합니다", restart: "후진을 켰습니다. 시동을 껐다 켜면 나타납니다.", more: "후진과 자동 변속 추가", live: "차가 실제로 움직입니다", switch_on: "실제 이동으로 전환", switch_off: "연습으로 전환", next: "저장했습니다. 다음 시동부터 적용됩니다.",
       confirm: "켜면 버튼을 누르는 동안 차가 실제로 전진하거나 후진합니다.\n\n통제된 평평한 공터에서만 사용하세요. 운전석에 앉아 안전벨트를 매고 발을 브레이크 위에 두세요. P단에서 움직일 때는 핸들에서 손을 떼고, 크루즈로 전진할 때는 직접 잡으세요. 보행자와 낮은 물체는 감지하지 못합니다.\n\n후진은 실제 차에서 아직 검증되지 않았습니다. 켤까요?",
       failed: "저장하지 못했습니다. 다시 시도하세요", help: "먼저 PIN을 입력하세요. 통제된 평평한 공터에서만 사용하세요. 운전석에 앉아 안전벨트를 매고 발을 브레이크 위에 두세요. P단에서 움직일 때는 핸들에서 손을 떼고, 크루즈로 전진할 때는 직접 잡으세요.",
       engage: "브레이크를 밟고 D단으로 바꾼 뒤 차의 버튼으로 크루즈를 켜세요. 아직 브레이크를 떼지 마세요", ready: "브레이크에서 발을 떼되 위에 두고, 전진 버튼을 누르세요", going: "전진 중. 손을 떼면 멈춥니다", blind: "센서가 꺼져 있습니다. 앞을 직접 보세요", speed: "속도",
@@ -72,7 +72,7 @@ const REMOTE_MOVE_TEXT = {
   },
   en: {
     creep: {
-      on: "With it the car really goes forward and back", more: "Add going back and shifting", live: "The car really moves", switch_on: "Really move the car", switch_off: "Back to rehearsal", next: "Saved. It works from the next start of the car.",
+      on: "With it the car really goes forward and back", restart: "Going back is switched on. It appears after the car was turned off and on.", more: "Add going back and shifting", live: "The car really moves", switch_on: "Really move the car", switch_off: "Back to rehearsal", next: "Saved. It works from the next start of the car.",
       confirm: "With this on, the car really goes forward or back while you hold the button.\n\nOnly on closed, level ground. You have to sit in the driver's seat with the belt on and your foot over the brake. From P take your hands off the wheel, within a cruise you steer. People and low objects are not detected.\n\nGoing back has not been tested in a car yet. Switch it on?",
       failed: "Not saved, please try again", help: "Enter the PIN first. Only on closed, level ground. Sit in the driver's seat with the belt on and your foot over the brake. From P take your hands off the wheel, within a cruise you steer.",
       engage: "Hold the brake, shift to D and engage the cruise with the car's button. Keep the brake pressed", ready: "Release the brake, keep your foot over it, then hold to go forward", going: "The car goes forward. Let go to stop", blind: "The sensors are off. Watch the way ahead yourself", speed: "Speed",
@@ -295,8 +295,9 @@ function remoteMoveCard({connect = (url) => new WebSocket(url)} = {}) {
       parts.ways[way] = {button, why};
     }
     end.onclick = () => { release(); send({type: "lock"}); };
+    parts.soon = make("p", "remote-move-near");
     Object.assign(parts, {frame, line, near, end});
-    body.replaceChildren(parts.ways.forward.button, frame, near, parts.ways.back.button, line, end);
+    body.replaceChildren(parts.soon, parts.ways.forward.button, frame, near, parts.ways.back.button, line, end);
   }
   function hold(way) {
     if (holding || !live() || status.blocked[way] || !["ready", "stopped"].includes(status.state)) return;
@@ -351,6 +352,7 @@ function remoteMoveCard({connect = (url) => new WebSocket(url)} = {}) {
     write(parts.line, [...(creep ? [`${text.creep.speed} ${(creep.speed * 3.6).toFixed(1)} km/h`] : []), `${text.far} ${status.moved.toFixed(1)} m`, ...(status.delay === null ? [] : [`${text.delay} ${status.delay} ms`])].join("・"));
     const close = status.zones?.map((level, i) => level === 3 ? text.zones[i] : "").filter(Boolean) ?? [];
     write(parts.near, !status.zones && creep ? (creep.park ? text.creep.park.blind : text.creep.blind) : !status.zones ? text.no[status.blocked.forward === "unsupported" ? "unsupported" : "sensors"] : close.length ? `${text.too_close}: ${close.join("・")}` : text.none_near);
+    write(parts.soon, creep?.restart && !creep.park ? text.creep.restart : "");
     parts.near.dataset.close = String(close.length > 0 || !status.zones && !!creep);
     const shown = JSON.stringify(status.zones);
     if (parts.shown !== shown) { parts.shown = shown; parts.frame.replaceChildren(remoteMovePicture(status.zones, text.picture)); }

@@ -72,6 +72,17 @@ async def refusal(request):
   return None
 
 
+def waits_for_start(params):
+  """Going back is switched on, but the car was started without it: the Panda only learns it at the start."""
+  data = params.get("CarParams") if params is not None else None
+  if not data or not params.get_bool(PARK_PARAM):
+    return False
+  from openpilot.cereal import car
+  from openpilot.selfdrive.car.park_steer import available as allowed
+  with car.CarParams.from_bytes(data) as cp:
+    return not allowed(cp)
+
+
 def may_creep(params):
   """None for a car that cannot, else whether it is switched on."""
   data = params.get("CarParams") if params is not None else None
@@ -92,6 +103,7 @@ class Creep(Rehearsal):
     self.link, self.park, self.control = link, park, None
     self.cruising = False      # the cruise of the phone is on, so the button belongs to that one
     self.reversing, self.now = None, 0.  # since when it is in R
+    self.waits = False         # the way from P works after the next start of the car
     self.said = None           # when this device sent the newest status the phone has answered: the button was held after that
     self.number = 0            # every press has its own for the control, also after another PIN
     self.seen = False          # the car has moved with this press
@@ -205,6 +217,8 @@ class Creep(Rehearsal):
     reason = self.why if self.reason is not None else None
     value = {"session": self.session(), "moving": control.get("moving") is True, "speed": control.get("speed", 0.),
              "reason": reason or control.get("reason") or (None if self.control else "no_answer")}
+    if self.waits:
+      value["restart"] = True
     if self.parks():
       value |= {"park": True, "ready": control.get("ready") is True, "phase": control.get("phase"), "gear": control.get("gear"), "missing": control.get("missing", [])}
     return value
@@ -263,7 +277,7 @@ class LocalMove:
       self.turn.release()
       asyncio.ensure_future(phone.close(code=code))  # the decision does not wait for a phone that is gone
 
-  async def serve(self, ws, creeps=False):
+  async def serve(self, ws, creeps=False, waits=False):
     await self.hang_up(MOVED)
     if not self.turn.acquire():
       await ws.close(code=BUSY)
@@ -271,6 +285,7 @@ class LocalMove:
     if creeps or creeps != self.creeps:
       self.rehearsal = Creep(self.pins, self.link, self.park) if creeps else Rehearsal(self.pins)
     self.phone, self.creeps = ws, creeps
+    self.rehearsal.waits = waits
     telling = None
     try:
       await self.look()
@@ -342,7 +357,7 @@ async def connect(request):
     raise web.HTTPForbidden()
   ws = web.WebSocketResponse(max_msg_size=MAX_MESSAGE, heartbeat=8, compress=False)
   await ws.prepare(request)
-  await request.app[LOCAL].serve(ws, may_creep(request.app.get("params")) is True)
+  await request.app[LOCAL].serve(ws, may_creep(request.app.get("params")) is True, waits_for_start(request.app.get("params")))
   return ws
 
 
