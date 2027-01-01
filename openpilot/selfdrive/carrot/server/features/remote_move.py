@@ -196,7 +196,11 @@ class Creep(Rehearsal):
     self.control = self.link.status(now) if self.active else None
     self.cruising = self.control is not None and self.control.get("session") is True
     if self.park is not None and self.active and not self.cruising:
-      self.control = self.park.status(now) or self.control
+      if (told := self.park.status(now)) is not None:
+        self.control = told
+      elif before is not None and before.get("park") is True:
+        # Late for a moment. That is no reason to talk about the cruise
+        self.control = {**before, "ready": False, "moving": False, "reason": "slow"}
     self.reversing = (self.reversing or now) if self.parks() and self.control.get("gear") == "reverse" else None
     changed = super().step(now, zones, supported, still)
     self.tell()

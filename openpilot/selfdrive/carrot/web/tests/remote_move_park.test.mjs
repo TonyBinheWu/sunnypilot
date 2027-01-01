@@ -46,6 +46,10 @@ test('a car that does not answer is told with what was silent',()=>{
   const p=page();p.status({reason:'no_answer',missing:['2b5']});assert.match(p.say.textContent,/沒有回應.*2b5/);
 });
 
+test('a reason of the cruise is never shown as a code',()=>{
+  const p=page();p.status({reason:'need_engage',ready:false});assert.doesNotMatch(p.say.textContent,/[a-z]_[a-z]/);
+});
+
 test('every reason has words in every language',()=>{
   const {TEXT}=page(),source=read('../../car/park_move.py');
   const reasons=new Set([...source.matchAll(/, '([a-z_]+)'\),\n/g),...source.matchAll(/_stop\('([a-z_]+)'/g)].map(m=>m[1]).concat('lost','slow','close','sensors'));

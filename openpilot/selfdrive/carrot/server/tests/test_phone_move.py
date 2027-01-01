@@ -411,3 +411,14 @@ def test_it_tells_when_going_back_waits_for_the_next_start():
     cp.safetyConfigs[0].safetyParam = int(HyundaiSafetyFlags.CANFD_PARK_STEER) if flag else 0
     return NS(get=lambda _: cp.to_bytes(), get_bool=lambda _: on)
   assert [api.waits_for_start(params(*v)) for v in ((False, True), (True, True), (False, False))] == [True, False, False] and not api.waits_for_start(None)
+
+
+def test_a_late_answer_from_p_does_not_talk_about_the_cruise(parked):
+  async def job(t):
+    assert t.phone.seen["creep"]["park"]
+    (t.move.park.root / "state.json").unlink()
+    t.park.move.told_at = float("inf")
+    await asyncio.sleep(.5)
+    creep = t.phone.seen["creep"]
+    assert creep["park"] and not creep["ready"] and creep["reason"] == "slow" and t.phone.seen["blocked"]["back"] == "driving"
+  parked(job)
