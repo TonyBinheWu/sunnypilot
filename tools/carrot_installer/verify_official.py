@@ -2,6 +2,9 @@
 
 V1/v2's writable-cache tests did not exercise the embedded installer's display
 backend. Check the actual downloaded ELF, its target and its loader dependencies.
+
+Since 2026-12-31 comma serves a statically linked installer. It names no libraries and no loader, so
+its display backend is told by what is built in.
 """
 import argparse
 import hashlib
@@ -35,6 +38,8 @@ def needed_libraries(data):
           break
         entries.append((tag, value))
   needed = [value for tag, value in entries if tag == 1]
+  if not needed and all(kind not in (2, 3) for kind, *_ in headers):
+    return []  # static: no dynamic segment and no loader
   if not needed:
     raise ValueError('dynamic_installer_expected')
   values = dict(entries)
@@ -61,6 +66,8 @@ def validate(data):
   libraries = needed_libraries(data)
   if any('wayland' in name.lower() for name in libraries):
     raise ValueError('legacy_wayland_installer')
+  if not libraries and any(name in data for name in (b'WAYLAND_DISPLAY', b'libwayland')):
+    raise ValueError('legacy_wayland_installer')
   for expected in (b'/tmp/drmfd.sock', b'git remote set-url origin', b'carrot-wip?'):
     if expected not in data:
       raise ValueError('installer_contract_changed')
@@ -68,7 +75,7 @@ def validate(data):
                                       b'https://github.com/TonyBinheWu/sunnypilot.git?')):
     raise ValueError('wrong_repository')
   return {'url': URL, 'bytes': len(data), 'sha256': hashlib.sha256(data).hexdigest(),
-          'needed_libraries': libraries, 'display_contract': 'drmfd_socket_not_wayland',
+          'needed_libraries': libraries, 'linked': 'dynamic' if libraries else 'static', 'display_contract': 'drmfd_socket_not_wayland',
           'branch': 'carrot-wip', 'physical_C4_acceptance': False}
 
 

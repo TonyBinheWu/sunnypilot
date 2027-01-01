@@ -45,3 +45,26 @@ def test_bad_architecture_truncated_headers_and_segments_are_rejected():
   for data in (b'not ELF', elf()[:150], elf()[:900], elf()[:18] + b'\x3e\x00' + elf()[20:]):
     with pytest.raises(ValueError):
       official.validate(data)
+
+
+def static(extra=b'', kind=0x6474e551):
+  """Without a dynamic segment: the second header is of another kind."""
+  data = bytearray(elf())
+  struct.pack_into('<I', data, 120, kind)
+  data[800:800 + len(extra)] = extra
+  return bytes(data)
+
+
+def test_a_static_installer_needs_no_libraries():
+  report = official.validate(static())
+  assert report['needed_libraries'] == [] and report['linked'] == 'static'
+  assert official.validate(elf())['linked'] == 'dynamic'
+  with pytest.raises(ValueError, match='legacy_wayland'):
+    official.validate(static(b'WAYLAND_DISPLAY'))
+  with pytest.raises(ValueError, match='wrong_repository'):
+    official.validate(static().replace(b'TonyBinheWu', b'OtherPerson'))
+
+
+def test_a_loader_without_libraries_is_still_rejected():
+  with pytest.raises(ValueError, match='dynamic_installer_expected'):
+    official.validate(static(kind=3))
