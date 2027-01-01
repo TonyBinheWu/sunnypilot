@@ -333,6 +333,7 @@ RSPA 錄製|RSPA recording|RSPA 录制|RSPA 녹화
 方向盤不要動|Hold the wheel|方向盘不要动|핸들을 움직이지 마세요
 停，往左打到底|Stop, full left|停，往左打到底|정지, 왼쪽 끝까지
 停，往右打到底|Stop, full right|停，往右打到底|정지, 오른쪽 끝까지
+先把車頭甩出去|Swing the nose out first|先把车头甩出去|먼저 앞부분을 바깥쪽으로
 停，往左打|Stop, steer left|停，往左打|정지, 왼쪽으로
 停，往右打|Stop, steer right|停，往右打|정지, 오른쪽으로
 打好再換 R 檔|Then shift to R|打好再换 R 挡|돌린 뒤 R단으로

@@ -11,9 +11,9 @@ export const REASONS={near:'離車格太近，往外開一點',narrow:'這格太
 export function readGuide(value){
   if(!value||typeof value!=='object')return null;
   if(!value.phase)return {phase:null,ended:REASONS[value.ended]?value.ended:null,reason:REASONS[value.reason]?value.reason:null,offers:(Array.isArray(value.offers)?value.offers:[]).filter(Number.isInteger)};
-  if(!['forward','steer','back','straighten','straight','done'].includes(value.phase))return null;
+  if(!['forward','turn','swing','steer','back','straighten','straight','done'].includes(value.phase))return null;
   if(!numbers(value.pose,3)||!numbers(value.start,3)||!Array.isArray(value.way)||!value.way.every(p=>numbers(p,3))||![value.width,value.depth,value.base,value.angle,value.target].every(finite))return null;
-  return {...value,row:(Array.isArray(value.row)?value.row:[]).filter(r=>numbers(r,4)),zones:Array.isArray(value.zones)&&value.zones.length===6?value.zones:null,left:finite(value.left)?value.left:null};
+  return {...value,ahead:(Array.isArray(value.ahead)?value.ahead:[]).filter(p=>numbers(p,3)),stop:numbers(value.stop,3)?value.stop:value.start,row:(Array.isArray(value.row)?value.row:[]).filter(r=>numbers(r,4)),zones:Array.isArray(value.zones)&&value.zones.length===6?value.zones:null,left:finite(value.left)?value.left:null};
 }
 
 /** What the driver has to do now: words, the gear that is missing and whether the steering wheel is right. gear: of the car. */
@@ -27,6 +27,10 @@ export function guideStep(g,gear){
       if(here)return {title:'停',sub:'停穩再打方向盤',wheel:'方向盤先不要動',ok:true};
       return {title:back?'慢慢往後':'慢慢往前',sub:'開到藍框再停',wheel:g.steady?'方向盤保持正的':wheel,ask:back?'reverse':'drive',left:Math.abs(g.left),ok:g.steady};
     }
+    case 'turn':return g.steady?{title:'慢慢往前',sub:'方向盤不要動',wheel,ask:'drive',ok:true}
+      :{title:side==='左'?'停，往左打':'停，往右打',sub:'先把車頭甩出去',wheel,ask:'drive'};
+    case 'swing':return Math.abs(g.left)<=.15||g.left<0?{title:'停',sub:'停穩再打方向盤',wheel:'方向盤先不要動',ok:true}
+      :{title:'慢慢往前',sub:g.steady?'方向盤不要動':wheel,wheel,ask:'drive',left:g.left,ok:g.steady};
     case 'steer':return g.steady?{title:'換 R 檔',sub:'方向盤不要動',wheel,ask:'reverse',ok:true}
       :{title:g.full?(side==='左'?'停，往左打到底':'停，往右打到底'):(side==='左'?'停，往左打':'停，往右打'),sub:'打好再換 R 檔',wheel,ask:gear==='reverse'?null:'reverse'};
     case 'back':return {title:'慢慢倒車',sub:g.steady?'方向盤不要動':wheel,wheel,ask:'reverse',left:g.left,ok:g.steady};
@@ -70,10 +74,11 @@ export function guidePicture(g,alarm=false){
     if(taken)out+=area(box(u-.55*Math.cos(h),v-.55*Math.sin(h),h,1.35,4.1),'class="other"');
   }
   out+=area(box(0,0,0,g.width-.16,g.depth),'class="mine"');
-  const trace=way=>[-HALF,HALF].map(side=>line(way.map(([u,v,h])=>[u-RO*Math.cos(h)-side*Math.sin(h),v-RO*Math.sin(h)+side*Math.cos(h)]),`class="way${alarm?' stop':''}"`)).join('');
-  if(['steer','back','straighten','straight'].includes(g.phase)||g.phase==='forward'&&Math.abs(g.left)<2.5)out+=trace(g.way);
+  const trace=(way,end=-RO)=>[-HALF,HALF].map(side=>line(way.map(([u,v,h])=>[u+end*Math.cos(h)-side*Math.sin(h),v+end*Math.sin(h)+side*Math.cos(h)]),`class="way${alarm?' stop':''}"`)).join('');
+  const ahead=['forward','turn','swing'].includes(g.phase);
+  if(ahead&&g.ahead.length)out+=trace(g.ahead,g.base+NOSE);else if(!ahead)out+=trace(g.way);
   const shape=(pose,body)=>vehicle(...at(pose[0],pose[1]),turn(pose[2]),g.base,body),body=length=>`<rect x="${f(-RO*K)}" y="${f(-HALF*K)}" width="${f(length*K)}" height="${f(2*HALF*K)}" rx="22"`;
-  if(g.phase==='forward'&&Math.abs(g.left)>.15)out+=shape(g.start,l=>body(l)+' class="goal"/>');
+  if(g.phase==='turn'||g.phase!=='done'&&ahead&&Math.abs(g.left)>.15)out+=shape(g.stop,l=>body(l)+' class="goal"/>');
   out+=shape(g.pose,l=>zoneBands(g.base,g.zones)+body(l)+' class="own"/>'+`<path class="glass" d="M${f(2.35*K)} ${f(-.74*K)}Q${f(2.75*K)} 0 ${f(2.35*K)} ${f(.74*K)}L${f(1.55*K)} ${f(.62*K)}Q${f(1.75*K)} 0 ${f(1.55*K)} ${f(-.62*K)}ZM${f(-.35*K)} ${f(-.62*K)}Q${f(-.5*K)} 0 ${f(-.35*K)} ${f(.62*K)}L${f(.15*K)} ${f(.56*K)}V${f(-.56*K)}Z"/><path d="M${f(-RO*K+3)} ${f(-.75*K)}v${f(.35*K)}M${f(-RO*K+3)} ${f(.4*K)}v${f(.35*K)}" stroke="#d3150f" stroke-width="6" stroke-linecap="round"/>`);
   return out;
 }
@@ -112,7 +117,7 @@ export function createParkingGuide(root,{tr=text=>text,send,toast=()=>{}}){
       for(const b of find('gears').children){const own={P:'park',R:'reverse',N:'neutral',D:'drive'}[b.textContent];b.dataset.on=String(own===car.gearShifter);b.dataset.ask=String(own===step.ask&&own!==car.gearShifter);}
       const far=step.left===undefined||step.left===null?'':metric?step.left.toFixed(1)+' m':Math.round(step.left*3.281)+' ft';
       write(find('left'),far&&tr('約')+' '+far);
-      write(find('swing'),g.phase==='steer'&&g.swing>=.3?tr(g.target>0?'車頭會往右多掃出':'車頭會往左多掃出')+' '+(metric?g.swing.toFixed(1)+' m':Math.round(g.swing*3.281)+' ft'):tr(g.zones||!['back','straighten','straight'].includes(g.phase)?'方向盤和煞車由你操作':'感應器沒有資料，請自己看'));
+      write(find('swing'),['turn','steer'].includes(g.phase)&&g.swing>=.3?tr((g.target>0)===(g.phase==='steer')?'車頭會往右多掃出':'車頭會往左多掃出')+' '+(metric?g.swing.toFixed(1)+' m':Math.round(g.swing*3.281)+' ft'):tr(g.zones||!['back','straighten','straight'].includes(g.phase)?'方向盤和煞車由你操作':'感應器沒有資料，請自己看'));
       return true;
     },
     spaceOffered:()=>offers.length?offers[choice%offers.length]:null,

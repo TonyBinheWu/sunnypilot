@@ -53,3 +53,61 @@ class ParkingSensors:
     if latest is not None:
       self.at, self.zones = latest
     return list(self.zones) if self.zones is not None and 0 <= now - self.at < FRESH else None
+
+
+YAW, YAW_RAW = 0x4A, (0x4A).to_bytes(4, 'little')
+YAW_SCALE = .985      # it tells 2 % more than the gyroscope of the device in recordings, and nobody knows which one is right
+SETTLED, ENOUGH = .3, 20  # s of standing before its zero is learned, and how many messages that takes
+
+
+class CanFeed:
+  """One subscription for everything here. Call read() once a round, the readers look at what came."""
+  def __init__(self, receive=None):
+    self.receive, self.raws = receive, []
+
+  def read(self):
+    if self.receive is None:
+      from openpilot.cereal import messaging
+      from openpilot.common.quiet_messaging import quiet
+      sock = quiet(messaging.sub_sock, 'can', conflate=False, timeout=0)
+      self.receive = lambda: messaging.drain_sock_raw(sock)
+    self.raws = self.receive()
+    return self.raws
+
+
+class YawSensor:
+  """How far the car has turned, by its own yaw rate sensor in 0x4A, found by andy741217. In 15 slow turns of an EV6 it was 1.4 degrees off the
+  gyroscope of the device on average, the steering angle 6. Its zero is learned while the car stands."""
+  def __init__(self, bus):
+    self.bus, self.at, self.rate = bus, None, 0.
+    self.zero, self.count, self.stood = 0., 0, None
+
+  def turned(self, raws, standing):
+    """rad to the left since the last call, None while it is not known"""
+    from openpilot.cereal import messaging
+    total, heard = 0., False
+    for raw in raws:
+      if YAW_RAW not in raw:
+        continue
+      event = messaging.log_from_bytes(raw)
+      for message in event.can:
+        if message.address != YAW or message.src != self.bus:
+          continue
+        data = bytes(message.dat)
+        if len(data) != 32 or int.from_bytes(data[:2], 'little') != checksum(YAW, data):
+          continue
+        now, rate = event.logMonoTime / 1e9, math.radians(int.from_bytes(data[8:10], 'little') * .005 - 163.84)
+        step = now - self.at if self.at is not None else 1.
+        if not 0 <= step < .1:
+          self.stood = None
+        elif standing:
+          self.stood = now if self.stood is None else self.stood
+          if now - self.stood >= SETTLED and abs(rate) < .05:
+            self.count = min(self.count + 1, 100)
+            self.zero += (rate - self.zero) / self.count
+        else:
+          self.stood = None
+          total += ((rate + self.rate) / 2 - self.zero) * step
+        heard |= 0 <= step < .1
+        self.at, self.rate = now, rate
+    return total * YAW_SCALE if heard and self.count >= ENOUGH else None

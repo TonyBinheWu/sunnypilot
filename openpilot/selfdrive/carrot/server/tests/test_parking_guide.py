@@ -21,7 +21,7 @@ def test_the_driver_starts_and_ends_it():
 
 
 def test_what_cannot_be_started():
-  world = World(lateral=2.2)
+  world = World(lateral=1.5)
   state = {'parking_guide': world.guide, 'parking_rows': world.spaces()}
   assert ask(state, {'action': 'start', 'space': 10}) == (409, {'ok': False, 'error': 'near'})
   assert ask({}, {'action': 'start', 'space': 10})[0] == 409

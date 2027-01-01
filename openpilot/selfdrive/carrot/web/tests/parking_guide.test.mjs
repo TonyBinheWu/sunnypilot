@@ -22,9 +22,12 @@ test('each step says what to do now',()=>{
   assert.equal(guideStep(g({phase:'forward',left:2,target:0,steady:true}),'drive').title,'慢慢往前');
   assert.equal(guideStep(g({phase:'forward',left:-1,target:0,steady:true}),'drive').title,'慢慢往後');
   assert.equal(guideStep(g({phase:'forward',left:.1,target:0,steady:true}),'drive').title,'停');
+  assert.deepEqual([guideStep(g({phase:'turn',target:200}),'drive').title,guideStep(g({phase:'turn',target:-200}),'drive').title,guideStep(g({phase:'turn',target:200}),'drive').ask],['停，往左打','停，往右打','drive']);
+  assert.equal(guideStep(g({phase:'turn',steady:true}),'drive').title,'慢慢往前');
+  assert.equal(guideStep(g({phase:'swing',left:2,steady:true}),'drive').left,2);assert.equal(guideStep(g({phase:'swing',left:.1}),'drive').title,'停');
   assert.equal(guideStep(g({phase:'straighten',angle:-300,target:0}),'reverse').wheel,'還要再往左');
   assert.equal(guideStep(g({phase:'done',target:0,steady:true}),'reverse').ask,'park');
-  for(const phase of ['forward','steer','back','straighten','straight','done'])assert.equal(guideStep(g({phase,close:true,left:1}),'reverse').title,'停！');
+  for(const phase of ['forward','turn','swing','steer','back','straighten','straight','done'])assert.equal(guideStep(g({phase,close:true,left:1}),'reverse').title,'停！');
 });
 
 test('the arrow turns to the side the wheel has to go',()=>{
@@ -38,6 +41,12 @@ test('our lane goes up, and the space lies on its own side of the picture',()=>{
   for(const value of [right,left])assert.ok(Math.abs(Math.cos((own(value)[2]+90)*Math.PI/180)-1)<.01); // the nose points up
   assert.ok(mine(right)>own(right)[0]&&mine(left)<own(left)[0]);
   assert.doesNotMatch(guidePicture(g({zones:null})),/stroke-opacity/); // unknown is not drawn as free
+});
+
+test('a move ahead shows where to stop, and its way from the front of the car',()=>{
+  const moving=g({phase:'swing',left:2,ahead:[[3.7,-5.3,-1.57],[4,-3.4,-1]],stop:[4,-3.4,-1]});
+  assert.match(guidePicture(moving),/class="goal"/);assert.doesNotMatch(guidePicture(g()),/class="goal"/);
+  assert.equal(guidePicture(moving).match(/class="way"/g).length,2);assert.equal(guidePicture(g({phase:'forward',left:0,ahead:'x'})).includes('class="way'),false);
 });
 
 test('every word is there in the other languages',()=>{

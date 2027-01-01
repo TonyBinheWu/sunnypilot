@@ -126,15 +126,18 @@ def _steering(params):
 
 
 def _parking_sensors(params):
-  """Reads the car's own parking sensors, False for cars that do not tell them this way and None while the car is not known."""
+  """(CAN feed, the car's own parking sensors, its yaw rate), False for cars that do not tell them this way and None while the car is not known."""
   from openpilot.cereal import car
-  from openpilot.selfdrive.ui.parking_sensors import ParkingSensors, sensor_bus
+  from openpilot.selfdrive.ui.parking_sensors import CanFeed, ParkingSensors, YawSensor, sensor_bus
   raw = params.get('CarParams')
   if not raw:
     return None
   with car.CarParams.from_bytes(raw) as cp:
     bus = sensor_bus(cp)
-  return False if bus is None else ParkingSensors(bus)
+  if bus is None:
+    return False
+  feed = CanFeed()
+  return feed, ParkingSensors(bus, lambda: feed.raws), YawSensor(bus)
 
 
 def _suggestion(state, sm, now, translations):
@@ -294,7 +297,7 @@ def _scene_status(state):
     display['radarSceneObjects'] = [*display['radarSceneObjects'],
                                     *((kind, d + RADAR_TO_CAMERA, y, None, f'handover:{number}', 400, v) for kind, d, y, number, v, _ in beside)]
   display['parkingSpaces'], display['parkingSeen'], display['parkingZones'], display['parkingGuide'] = [], None, None, None
-  lot, guide = {}, state.get('parking_guide')
+  lot, turned, guide = {}, None, state.get('parking_guide')
   if guide is None:
     guide = state['parking_guide'] = ParkingGuide()
   if guide.car is None and state.get('steering'):
@@ -305,12 +308,15 @@ def _scene_status(state):
     turn = turn_rate(speed, car.steeringAngleDeg)
     screen = state.setdefault('parking_spaces', ParkingSpaces())
     found = screen.update(now, speed, turn)
-    if guide.phase and state.get('parking_sensors'):
-      display['parkingZones'] = state['parking_sensors'].read(now)
-    if speed < 0 or car.gearShifter in ('reverse', 'park'):  # what the cameras have seen of the ground, for the view while reversing
+    backing = speed < 0 or car.gearShifter in ('reverse', 'park')
+    if state.get('parking_sensors') and (guide.phase or backing):
+      feed, sensors, yaw = state['parking_sensors']
+      raws = feed.read()
+      display['parkingZones'] = sensors.read(now)
+      if guide.phase:
+        turned = yaw.turned(raws, car.vEgo < .03)
+    if backing:  # what the cameras have seen of the ground, for the view while reversing
       display['parkingSeen'] = screen.seen
-      if state.get('parking_sensors') and not guide.phase:
-        display['parkingZones'] = state['parking_sensors'].read(now)
     vehicles = [(row[0], row[1], row[2], row[3]) for row in (*display['sceneObjects'], *display['radarSceneObjects']) if row[0] != 'person']
     vehicles += [('car', d + RADAR_TO_CAMERA, y, None) for d, y, *_ in display['corners']] + (
       [('car', lead.dRel + RADAR_TO_CAMERA, -lead.yRel, None) for lead in (radar.leadOne, radar.leadTwo)
@@ -325,7 +331,8 @@ def _scene_status(state):
     elif not guide.phase:
       guide.offers, guide.reason = [], None
   state['parking_rows'] = lot
-  guide.update(now, speed if car is not None else 0., car.steeringAngleDeg if car is not None else None, str(car.gearShifter) if car is not None else '', lot)
+  guide.update(now, speed if car is not None else 0., car.steeringAngleDeg if car is not None else None, str(car.gearShifter) if car is not None else '',
+               lot, turned)
   display['parkingGuide'] = guide.shared(display['parkingZones'])
   return display
 
