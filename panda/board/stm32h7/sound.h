@@ -61,6 +61,27 @@ static void DMA1_Stream0_IRQ_Handler(void) {
   BDMA_Channel1->CCR |= BDMA_CCR_EN;
 }
 
+// The buffer to fill next, once the DAC is done with it. `last` is the one that was filled before.
+// Receiving and playing run in step, so the DAC is at most a fraction of a millisecond behind. Where interrupts were off for
+// longer than one buffer (10.4 ms, a safety mode change takes up to 17 ms) one was missed and the turns are swapped. Waiting for
+// the DAC then took a whole buffer every time, which left no time for SPI until the next miss: the Panda hung for seconds.
+#define SOUND_MAX_WAIT_US 1000U
+static uint8_t sound_free_buffer(uint8_t last) {
+  uint8_t next = 1U - last;
+  const uint32_t start = microsecond_timer_get();
+  while ((DMA1_Stream1->CR & DMA_SxCR_EN) != 0U) {
+    uint8_t playing_buf = (DMA1_Stream1->CR & DMA_SxCR_CT) >> DMA_SxCR_CT_Pos;
+    if (playing_buf != next) {
+      break;
+    }
+    if (get_ts_elapsed(microsecond_timer_get(), start) > SOUND_MAX_WAIT_US) {
+      next = 1U - playing_buf;  // the turns are swapped, this one is free now
+      break;
+    }
+  }
+  return next;
+}
+
 // Playback processing
 static void BDMA_Channel0_IRQ_Handler(void) {
   static uint8_t playback_buf = 0U;
@@ -68,15 +89,7 @@ static void BDMA_Channel0_IRQ_Handler(void) {
   BDMA->IFCR |= BDMA_IFCR_CGIF0; // clear flag
 
   uint8_t rx_buf_idx = (((BDMA_Channel0->CCR & BDMA_CCR_CT) >> BDMA_CCR_CT_Pos) == 1U) ? 0U : 1U;
-  playback_buf = 1U - playback_buf;
-
-  // wait until we're done playing the current buf
-  for (uint32_t timeout_counter = 100000U; timeout_counter > 0U; timeout_counter--){
-    uint8_t playing_buf = (DMA1_Stream1->CR & DMA_SxCR_CT) >> DMA_SxCR_CT_Pos;
-    if ((playing_buf != playback_buf) || (!(DMA1_Stream1->CR & DMA_SxCR_EN))) {
-      break;
-    }
-  }
+  playback_buf = sound_free_buffer(playback_buf);
 
   // process samples (shift to 12b and bias to be unsigned)
   bool sound_playing = false;

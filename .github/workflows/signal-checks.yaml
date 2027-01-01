@@ -60,6 +60,7 @@ jobs:
             opendbc_repo/opendbc/safety/tests/test_hyundai_spas_piggyback.py \
             openpilot/selfdrive/car/tests/test_hyundai_spas.py \
             openpilot/selfdrive/car/tests/test_spas_interface.py \
+            openpilot/selfdrive/pandad/tests/test_sound_interrupt.py \
             opendbc_repo/opendbc/car/tesla/tests \
             opendbc_repo/opendbc/safety/tests/test_tesla.py \
             opendbc_repo/opendbc/safety/tests/test_tesla_turn_signals.py \
