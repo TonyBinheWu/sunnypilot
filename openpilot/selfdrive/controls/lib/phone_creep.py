@@ -31,8 +31,12 @@ CLOSE = 2.5                # m to a vehicle ahead by radar
 READ = .03                 # s between two looks at what the phone says
 PICK_UP = .3               # m/s^2 that the speed wanted may grow
 KP, KI = 1., .4
-AHEAD = .8                 # s that the car is late, its speed is judged for then
-PUSH, PUSH_MOST = .6, .4   # m/s^2 at most, and how much may be learned on a slope, up or down
+AHEAD, MOST_AHEAD = .8, .25         # s that the car is late, its speed is judged for then
+PUSH, PUSH_MOST = .9, .6   # m/s^2 at most, and how much may be learned on a slope, up or down
+# An EV6 and an EV9 let go of their hold some 0.7 s after they are asked to, whatever they are asked for, and jump to 0.4 m/s then. So nothing is
+# built up while they stand. More is only asked for when they stay, as they may uphill.
+START, STAYS, MORE, START_MOST = .3, 1.2, .25, .9  # m/s^2, s, m/s^3, m/s^2
+ROLLS = .25                # m/s that the speed wanted begins with once it moves
 BRAKE = -1.5               # m/s^2
 AT_ONCE = -5.              # m/s^3 told with it, the car's own message would otherwise build it up over 1.5 s
 STANDS = .1                # m/s
@@ -73,7 +77,7 @@ class PhoneCreep:
     self.going = None      # the press that moves the car
     self.over = -1         # presses up to this one are used up
     self.reason = None
-    self.moved = self.wanted = self.learned = 0.
+    self.moved = self.wanted = self.learned = self.stood = 0.
 
   def _read(self, now, *, force=False):
     if now < self.read_at and not force:
@@ -144,13 +148,19 @@ class PhoneCreep:
       if trouble or not cs.standstill:
         self._end(trouble or 'released')
       else:
-        self.going, self.reason, self.moved, self.wanted, self.learned = self.press, None, 0., 0., 0.
+        self.going, self.reason, self.moved, self.wanted, self.learned, self.stood = self.press, None, 0., 0., 0., 0.
 
     if self.going is None:
       self.wanted = self.learned = 0.
       return BRAKE, cs.standstill or cs.vEgo < STANDS, AT_ONCE
+    if cs.standstill:
+      self.stood += dt
+      push = min(START + MORE * max(self.stood - STAYS, 0.), START_MOST)
+      self.wanted, self.learned = ROLLS, min(max(self.learned, push - START), PUSH_MOST)  # what a slope needed is kept
+      return max(push, self.learned + KP * ROLLS), False, 0.
+    self.stood = max(self.stood - dt, 0.)
     self.wanted = min(SPEED, self.wanted + PICK_UP * dt)
-    error = self.wanted - cs.vEgo - AHEAD * cs.aEgo
+    error = self.wanted - cs.vEgo - min(max(AHEAD * cs.aEgo, -MOST_AHEAD), MOST_AHEAD)
     self.learned = min(max(self.learned + KI * error * dt, -PUSH_MOST), PUSH_MOST)
     accel = min(max(KP * error + self.learned, BRAKE), PUSH)
     return accel, False, AT_ONCE if accel < 0 else 0.

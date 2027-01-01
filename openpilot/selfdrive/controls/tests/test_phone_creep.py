@@ -26,7 +26,8 @@ class Params:
 
 
 class Car:
-  """Follows the request late and with a slope, with the ramp of the car's own cruise message. The phone is a button and a connection with a delay."""
+  """Follows the request late and with a slope, with the ramp of the car's own cruise message. It lets go of its hold
+  late and then jumps, as an EV6 and an EV9 did in recordings. The phone is a button and a connection with a delay."""
   def __init__(self, tmp_path, slope=0., lag=.25, delay=.05, on=True, **kind):
     self.creep, self.link = pc.PhoneCreep(cp(**kind), Params(on), tmp_path), pc.PhoneLink(tmp_path)
     self.now, self.v, self.a, self.x, self.slope, self.lag, self.delay = 100., 0., 0., 0., slope, lag, delay
@@ -34,6 +35,7 @@ class Car:
     self.cs = NS(canValid=True, canTimeout=False, vEgo=0., aEgo=0., standstill=True, brakePressed=True, gasPressed=False, gearShifter='drive', doorOpen=False,
                  seatbeltUnlatched=False, parkingBrake=False, brakeHoldActive=False, stockAeb=False, stockFcw=False)
     self.value, self.tick = 0., 0
+    self.holds, self.letting, self.jump = True, 0., 0.
     self.lead, self.command, self.fastest = NS(status=False, dRel=0.), None, 0.
 
   def run(self, seconds):
@@ -42,7 +44,7 @@ class Car:
       if self.connected and self.now - self.sent >= .05:
         self.sent = self.now
         self.link.tell(self.now - self.delay, self.press, self.hold)
-      self.cs.vEgo, self.cs.aEgo, self.cs.standstill = self.v, self.a - self.slope if self.v else 0., self.v < .02
+      self.cs.vEgo, self.cs.aEgo, self.cs.standstill = self.v, self.a - self.slope if self.v else 0., self.v < .1
       if self.cs.brakePressed and self.v > .02:
         self.enabled = False  # as the Panda and selfdrived do
       self.command = self.creep.update(self.cs, self.enabled, self.enabled and not self.cs.gasPressed, self.lead, self.now)
@@ -54,10 +56,20 @@ class Car:
       if self.cs.brakePressed:
         wanted = -3.
       self.a += (wanted - self.a) * DT / self.lag
-      push = self.a - self.slope
-      self.v = max(0., self.v + push * DT) if not (held and self.v < .05) else 0.
+      if self.cs.brakePressed or held and self.v < .05:
+        self.holds, self.letting, self.v = True, 0., 0.
+      elif self.holds:
+        self.letting += DT
+        if self.letting > .7:
+          self.holds, self.jump, self.a = False, .4, max(self.a, 0.)
+      self.jump = max(0., self.jump - DT)
+      push = self.a - self.slope + (.8 if self.jump else 0.)
+      self.v = 0. if self.holds else max(0., self.v + push * DT)
       self.x += self.v * DT
       self.fastest = max(self.fastest, self.v)
+
+  def drives(self, speed):
+    self.holds, self.v = False, speed
 
   def engage(self):
     self.run(.3)
@@ -167,7 +179,8 @@ def test_one_press_is_ten_metres(tmp_path):
 
 @pytest.mark.parametrize('name,value,reason', [
   ('gasPressed', True, 'gas'), ('doorOpen', True, 'door'), ('seatbeltUnlatched', True, 'belt'), ('gearShifter', 'neutral', 'gear'),
-  ('parkingBrake', True, 'parking_brake'), ('brakeHoldActive', True, 'auto_hold'), ('stockAeb', True, 'aeb'), ('canValid', False, 'can'), ('canTimeout', True, 'can')])
+  ('parkingBrake', True, 'parking_brake'),
+  ('brakeHoldActive', True, 'auto_hold'), ('stockAeb', True, 'aeb'), ('canValid', False, 'can'), ('canTimeout', True, 'can')])
 def test_what_stops_it_and_it_takes_a_new_press(tmp_path, name, value, reason):
   car = Car(tmp_path)
   car.engage()
@@ -208,6 +221,27 @@ def test_auto_hold_is_told_before_the_cruise_can_be_engaged(tmp_path):
   assert car.reason() == 'auto_hold' and car.command is None
 
 
+@pytest.mark.parametrize('after', [.2, .6, .7, .75, .8, .9, 1.1, 1.5, 2.])
+@pytest.mark.parametrize('slope', [0., -.3])
+def test_let_go_while_the_car_starts(tmp_path, after, slope):
+  # The car lets go of its hold late, maybe only after the button was let go
+  car = Car(tmp_path, slope, lag=.45)
+  car.engage()
+  car.push()
+  car.run(after)
+  before, car.hold = car.x, False
+  car.run(3)
+  assert car.v == 0 and car.x - before < .35
+
+
+def test_uphill_it_asks_for_more_until_the_car_moves(tmp_path):
+  car = Car(tmp_path, .6)  # 6 %
+  car.engage()
+  car.push()
+  car.run(8)
+  assert car.v == pytest.approx(pc.SPEED, abs=.1) and car.fastest < 2.1 / 3.6
+
+
 def test_a_vehicle_close_ahead(tmp_path):
   car = Car(tmp_path)
   car.engage()
@@ -229,7 +263,7 @@ def test_too_fast_ends_the_press(tmp_path):
   car.engage()
   car.push()
   car.run(3)
-  car.v = 1.3
+  car.drives(1.3)
   car.run(.05)
   assert car.command[0] == pc.BRAKE and car.reason() == 'fast'
 
@@ -246,7 +280,8 @@ def test_an_ordinary_cruise_is_not_touched(tmp_path):
   assert car.command is None and car.reason() == 'engaged_before'
   # with the phone, but engaged while the car drives
   car = Car(tmp_path)
-  car.cs.brakePressed, car.v = False, 5.
+  car.cs.brakePressed = False
+  car.drives(5.)
   car.run(.3)
   car.enabled = True
   car.run(.3)
@@ -284,7 +319,8 @@ def test_engaged_while_the_car_still_rolls(tmp_path):
   car = Car(tmp_path)
   car.cs.brakePressed = False
   car.run(.2)
-  car.v, car.enabled = .8, True
+  car.drives(.8)
+  car.enabled = True
   car.run(.05)
   assert car.creep.session
   car.run(2)
@@ -311,7 +347,8 @@ def test_the_phone_is_gone_after_it_was_locked_or_the_car_drove(tmp_path):
   car = Car(tmp_path)
   car.cs.brakePressed = False
   car.run(.3)
-  car.connected, car.v = False, 5.
+  car.connected = False
+  car.drives(5.)
   car.run(.1)
   car.v = 0.
   car.run(1)
