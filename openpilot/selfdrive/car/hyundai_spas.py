@@ -183,6 +183,15 @@ class SpasSignals:
         self._nav_status(f'invalid test {test}: use 1 left, 2 right')
 
   @staticmethod
+  def route_lane(sm, now):
+    """Side of the lane change that the route asks for and that is about to start or under way, else None."""
+    if 'modelV2' not in sm.valid or not sm.valid['modelV2'] or not sm.alive['modelV2'] or not 0 <= now-sm.recv_time['modelV2'] < .35:
+      return None
+    meta = sm['modelV2'].meta
+    side = str(meta.autoTurnSignal) if meta.autoTurnSignalLaneChange else ''
+    return side if side in ('left', 'right') else None
+
+  @staticmethod
   def _can_errors(sm):
     try:
       states = [getattr(p, f'canState{i}') for p in sm['pandaStates'] for i in range(3)] \
@@ -445,6 +454,8 @@ class SpasSignals:
         taps = [e for e in taps if isinstance(e, dict) and fresh(e.get('time'), now, .4)]
         if taps:
           request, direction = taps[-1].get('id'), taps[-1].get('direction')
+      if record.get('indicator_origin') in ('lane', 'turn') and self.kick and not self.nav_failed and self.nav.owns_route(now):
+        request = direction = None  # the route is signalled right here, a second one would light up again after it
     source = 'worker' if request else None
     if self.kick and not self.nav_failed:
       try:
@@ -455,7 +466,7 @@ class SpasSignals:
           gear=str(cs.gearShifter), lat_active=bool(cc.latActive), op_enabled=bool(cc.enabled),
           can_valid=bool(cs.canValid), stalk_side=stalk or None,
           stalk_pressed=stalk_pressed or bool(stalk), stalk_fresh=stalk is not None,
-          can_errors=self._can_errors(sm))
+          can_errors=self._can_errors(sm), lane=self.route_lane(sm, now), v_ego=cs.vEgo)
         if self.drive is not None or self.test_request is not None:
           self.nav.phone.stop()  # web/test outrank phone; a press during them does not queue
           if nav_source == 'phone':

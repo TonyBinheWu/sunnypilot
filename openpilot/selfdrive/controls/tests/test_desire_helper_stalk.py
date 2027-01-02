@@ -442,3 +442,75 @@ class TestAtcPhysicalIndicator:
     for _ in range(24):
       self.update(left_blinker=False,lane_change_prob=0.)
     assert self.helper.auto_turn_signal == LCD.none
+
+
+class TestRouteLaneChangeShowsItFirst:
+  """A lane change that only the route asks for: the lamp flashes first, then the car moves."""
+
+  def setup_method(self):
+    self.base = TestDesireHelperStalkRequest()
+    self.base.setup_method()
+    self.helper = self.base.helper
+    self.helper.lamp_first.supported = self.helper.lamp_first.enabled = True
+    self.side = self.helper.right
+    self.base.carrot_man.atcType = 'fork right'
+    self.side.lane_exist_count.counter = 0  # the last lane, until the one of the exit opens
+    self.side.lane_change_available_geom = self.side.lane_change_available = self.side.lane_available = False
+
+  def step(self, lit=None, torque=0., right_blinker=False):
+    car = SimpleNamespace(canValid=True, leftBlinker=False, rightBlinker=right_blinker, vEgo=25., aEgo=0., trailerConnected=False,
+                          steeringTorque=torque, steeringPressed=bool(torque), blinkerLever=0, leftBlinkerStalkCount=0, rightBlinkerStalkCount=0)
+    self.side.road_edge_blocked, self.side.coming, self.side.line_blocked, self.side.bsd_detected_now = False, None, '', False
+    self.side.corner_clear = True
+    self.helper.update(car, SimpleNamespace(), True, .5, self.base.carrot_man, SimpleNamespace(), route_lit=lit)
+    return self.helper.lane_change_state
+
+  def opens(self, trigger=True):
+    self.side.lane_change_available_geom = self.side.lane_change_available = self.side.lane_available = self.side.edge_available = True
+    self.side.lane_available_trigger = trigger
+
+  def approach(self):
+    for _ in range(5):
+      self.step()
+    assert self.helper.lane_change_state == LCS.preLaneChange and self.helper.auto_turn_signal == LCD.none
+    self.opens()
+    assert self.step() == LCS.preLaneChange
+    self.opens(trigger=False)  # only seen for a moment
+
+  def test_lamp_first_then_the_change(self):
+    self.approach()
+    assert self.helper.auto_turn_signal == LCD.right and self.helper.auto_turn_signal_lane_change
+    for _ in range(4):
+      assert self.step() == LCS.preLaneChange
+    count = 0
+    while self.step(lit='right') == LCS.preLaneChange:
+      count += 1
+      assert self.helper.desire == log.Desire.none and self.helper.auto_turn_signal == LCD.right and count < 60
+    assert self.helper.lane_change_state == LCS.laneChangeStarting and count * DT_MDL >= 1.9
+    for _ in range(20):
+      self.step(lit='right')
+      assert self.helper.auto_turn_signal == LCD.right
+
+  def test_without_a_lamp_it_does_not_change(self):
+    self.approach()
+    for _ in range(200):
+      self.opens()
+      assert self.step(lit='left') == LCS.preLaneChange
+    assert self.helper.auto_turn_signal == LCD.none
+    assert self.step(torque=-200.) == LCS.laneChangeStarting  # the driver still can
+
+  def test_somebody_in_the_lane_meanwhile(self):
+    self.approach()
+    for _ in range(20):
+      self.step(lit='right')
+    self.side.lane_change_available, self.side.side_object_detected = False, True
+    for _ in range(60):
+      assert self.step(lit='right') == LCS.preLaneChange
+    assert self.helper.auto_turn_signal == LCD.none
+
+  def test_cars_without_our_lamps_are_as_before(self):
+    self.helper.lamp_first.enabled = False
+    for _ in range(5):
+      self.step()
+    self.opens()
+    assert self.step() == LCS.laneChangeStarting

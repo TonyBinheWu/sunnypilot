@@ -951,3 +951,42 @@ def test_changing_the_send_mode_stops_until_the_next_drive(monkeypatch, tmp_path
   car.params.value = 1
   car.tick(4)
   assert car.press('left')['stamp'] and car.sent == []
+
+
+class RouteDrive(Drive):
+  """With the signals of the route: the lamp is seen and masked as card.py does it."""
+  def __init__(self, monkeypatch, tmp_path):
+    super().__init__(monkeypatch, tmp_path, piggyback=True)
+    self.params.get = lambda key: None
+    self.sig.nav_failed = False
+    self.sm['carControl'].enabled = True
+    self.meta = self.sm['modelV2'].meta
+    self.meta.autoTurnSignal, self.meta.autoTurnSignalLaneChange = 'none', False
+    self.sig.driver_data = bytes(8)
+    self.seen = []
+
+  def drive(self, seconds):
+    for _ in range(round(seconds / .05)):
+      self.tick()
+      assert not self.sig.nav_failed
+      self.cs.leftBlinker, self.cs.rightBlinker = (self.cs.turnLampState == side for side in ('left', 'right'))
+      self.sig.mask_car_state(self.cs, self.now)
+      self.seen.append((self.cs.leftBlinker, self.cs.rightBlinker))
+    return lamps(self.sent).get(0x16A)
+
+
+def test_a_lane_change_of_the_route_lights_the_lamp(monkeypatch, tmp_path):
+  car = RouteDrive(monkeypatch, tmp_path)
+  assert car.drive(1.) is None
+  car.meta.autoTurnSignal, car.meta.autoTurnSignalLaneChange = 'right', True
+  # The worker asks for the same, and a little longer: that must not light it up again afterwards
+  hold = {'id': 'worker:1', 'direction': 'right'}
+  car.sig.worker.latest = lambda: {'stamp': car.now, 'ok': True, 'hold': hold, 'events': [], 'indicator_origin': 'lane'}
+  assert car.drive(3.) == 0x80 and car.sig.nav.showing() == 'right'
+  request = car.sig.session.request
+  assert car.drive(5.) == 0x80 and car.sig.session.request == request
+  car.meta.autoTurnSignal, car.meta.autoTurnSignalLaneChange = 'none', False
+  assert car.drive(.3) is None and car.sig.session.state == 'idle'
+  car.sig.nav.maneuver_at = car.now
+  assert car.drive(1.) is None
+  assert not any(left or right for left, right in car.seen)  # never taken for the lever of the driver

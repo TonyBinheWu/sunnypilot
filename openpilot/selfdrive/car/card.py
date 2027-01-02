@@ -214,6 +214,7 @@ class Car:
     self.spas_signal_log_at = 0.
     self.nav_showing_prev = ""
     self.nav_publish_frame = 0
+    self.nav_status_failed = False
 
     if self.CP.secOcRequired:
       # Copy user key if available
@@ -446,14 +447,19 @@ class Car:
           nav_msg = messaging.new_message("customReservedRawData1", size=len(payload), valid=True)
           nav_msg.customReservedRawData1 = payload
           self.pm.send("customReservedRawData1", nav_msg)
-        if self.nav_publish_frame % 10 == 0:
+      except Exception:
+        cloudlog.exception("nav turn signal")
+        self.spas_signals.nav_failed = True
+        nav_showing = ""
+      if self.nav_publish_frame % 10 == 0 and not self.nav_status_failed:
+        try:  # only what the web page shows, the lamps go on without it
           payload = json.dumps(self.spas_signals.nav.status_dict(), separators=(",", ":")).encode()
           status_msg = messaging.new_message("customReservedRawData2", size=len(payload), valid=True)
           status_msg.customReservedRawData2 = payload
           self.pm.send("customReservedRawData2", status_msg)
-      except Exception:
-        self.spas_signals.nav_failed = True
-        nav_showing = ""
+        except Exception:
+          cloudlog.exception("nav turn signal status")
+          self.nav_status_failed = True
     self.nav_showing_prev = nav_showing
     sources = self.xiaoge_blindspot_sources
     if not nav_showing and (sources != self.xiaoge_blindspot_sources_published or

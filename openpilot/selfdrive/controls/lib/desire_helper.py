@@ -23,6 +23,7 @@ from openpilot.selfdrive.controls.lib.desire_lib.constants import (
 from openpilot.selfdrive.controls.lib.desire_lib.road_edge import RoadEdge
 from openpilot.selfdrive.controls.lib.desire_lib.side_state import SideState
 from openpilot.selfdrive.controls.lib.desire_lib.maneuver_classifier import classify_maneuver_type
+from openpilot.selfdrive.controls.lib.desire_lib.lamp_first import LampFirst
 from openpilot.selfdrive.controls.lib.desire_lib.lane_guard import LaneMarks
 from openpilot.selfdrive.controls.lib.desire_lib.lever import LEVER_REQUEST_WAIT_S, LaneCrossing, LeverForcedTurn, LeverRequestWait, lever_maneuver
 
@@ -36,7 +37,7 @@ AUTO_APP_WAIT_S = 10.0
 
 
 class DesireHelper:
-  def __init__(self, tesla_auto_signals=False, boundary_indicator_supported=False, *, fingerprint='', native_voice_signal=False):
+  def __init__(self, tesla_auto_signals=False, boundary_indicator_supported=False, *, fingerprint='', native_voice_signal=False, route_lamps=False):
     self.params = Params()
     self.boundary_indicator_supported = boundary_indicator_supported
     self.boundary_indicator_enabled = False
@@ -101,6 +102,7 @@ class DesireHelper:
     self.queued_wait = 0.0
     self.lever_wait = LeverRequestWait()
     self.lever_forced_turn = LeverForcedTurn()
+    self.lamp_first = LampFirst(route_lamps)
     self.crossing = LaneCrossing()
     self.lane_completion = LaneChangeCompletion()
     self.lane_notice_direction = LaneChangeDirection.none
@@ -175,6 +177,7 @@ class DesireHelper:
       self.laneChangeDelay = self.params.get_float("LaneChangeDelay") * 0.1
       self.blinkerLatchedTurn = self.params.get_int("BlinkerLatchedTurn") * CV.KPH_TO_MS
       self.near_radar_enabled = self.params.get_bool("LowSpeedRadarGuard")
+      self.lamp_first.enabled = self.lamp_first.supported and self.params.get_bool("Ev6NavSignal")
       self.laneChangeLeverWait = self.params.get_bool("LaneChangeLeverWait")
 
   def _check_desire_state(self, modeldata, carstate, maneuver_type):
@@ -453,7 +456,7 @@ class DesireHelper:
   # ─────────────────────────────────────────────
   def update(self, carstate, modeldata, lateral_active, lane_change_prob, carrotMan, radarState, *,
              indicator_valid=False, indicator_curvature=None, assistant_valid=False, turn_hold_allowed=False, turn_pose=None,
-             indicator_yaw_rate=None, radar_turn_sides=None, small_model=True, route_signal=None):
+             indicator_yaw_rate=None, radar_turn_sides=None, small_model=True, route_signal=None, route_lit=None):
     self.frame += 1
     self.small_model = small_model
     sunny_lane_turn = self.lane_turn_selected and small_model
@@ -807,6 +810,12 @@ class DesireHelper:
                     # 여기서는 시작 직전 안전성 체크
                     if side.lane_change_available or atc_line_release:
                       can_start = True
+              if self.lamp_first.enabled:
+                # Nobody but the route asks for it: show it first. The wheel or the lever of the driver starts it at once as before.
+                alone = atc_lane_change_only and not assistant_direction and not torque_applied
+                clear = not held and not bsd_active and (side.lane_change_available or side_clear_without_line)
+                go = self.lamp_first.update(side.name if alone else None, can_start, clear, route_lit)
+                can_start = go if alone else can_start
               if can_start and assistant_direction and not self.tesla_auto_signals and self.assistant_lane.signal_route != 'ordinary':
                 # Reserve our lamp before publishing its intent. A delayed blink must never become driver input.
                 self.boundary_indicator.own(time.monotonic(), blinker_state)
@@ -899,6 +908,8 @@ class DesireHelper:
       self.lane_notice_source = 'lane_cancelled' if steering_pressed_cancel else 'lane_unverified'
       self.lane_notice_at = time.monotonic()
 
+    if self.lane_change_state != LaneChangeState.preLaneChange:
+      self.lamp_first.reset()
     if self.lane_change_state in (LaneChangeState.off, LaneChangeState.preLaneChange):
       self.crossing = LaneCrossing()
     # A queued request lives until the next change starts; waiting in preLaneChange (blocked) it gets the same
@@ -969,9 +980,9 @@ class DesireHelper:
         self.desire = log.Desire.none
 
     # Origin is latched before injected lamps can look like driver input.
-    # preLaneChange is deliberately excluded: indicate only actual lane changes.
+    # preLaneChange is deliberately excluded: indicate only actual lane changes, and one that waits for nothing but the lamp.
     turning = self.desire in (log.Desire.turnLeft, log.Desire.turnRight)
-    changing = self.lane_change_state in (LaneChangeState.laneChangeStarting, LaneChangeState.laneChangeFinishing)
+    changing = self.lamp_first.pending or self.lane_change_state in (LaneChangeState.laneChangeStarting, LaneChangeState.laneChangeFinishing)
     continuing = changing if self.auto_turn_signal_lane_change else turning
     if not continuing or self.lane_change_direction != self.auto_turn_signal:
       self.auto_turn_signal = LaneChangeDirection.none
@@ -979,7 +990,7 @@ class DesireHelper:
       if turning and self.atc_type in ("turn left", "turn right"):
         self.auto_turn_signal = self.lane_change_direction
         self.auto_turn_signal_lane_change = False
-      elif self.lane_change_state == LaneChangeState.laneChangeStarting and atc_lane_change_only:
+      elif (self.lamp_first.pending or self.lane_change_state == LaneChangeState.laneChangeStarting) and atc_lane_change_only:
         self.auto_turn_signal = self.lane_change_direction
         self.auto_turn_signal_lane_change = True
     return self.desire

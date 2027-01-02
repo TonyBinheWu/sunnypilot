@@ -575,6 +575,7 @@ def main(demo=False):
   long_delay = CP.longitudinalActuatorDelay + LONG_SMOOTH_SECONDS
   prev_action = log.ModelDataV2.Action()
 
+  from opendbc.car.hyundai.values import HyundaiFlags
   from opendbc.car.tesla.values import TeslaFlags
   from openpilot.selfdrive.car.voice_indicator import native_indicator
   # The camera-only profile leaves lane changes to the driver. A neutral
@@ -595,7 +596,8 @@ def main(demo=False):
     speed_sm = SubMaster(services)
   DH = DesireHelper(fingerprint=CP.carFingerprint, native_voice_signal=native_indicator(CP) is not None,
                     tesla_auto_signals=CP.brand == "tesla" and bool(CP.flags & TeslaFlags.AUTO_TURN_SIGNALS),
-                    boundary_indicator_supported=CP.carFingerprint == 'HYUNDAI_IONIQ_5_PE')
+                    boundary_indicator_supported=CP.carFingerprint == 'HYUNDAI_IONIQ_5_PE',
+                    route_lamps=CP.brand == 'hyundai' and bool(CP.flags & HyundaiFlags.CANFD_BLINKER_KICK) and not CP.passive)
   boundary_observer = BoundaryObserver(cloudlog.event) if DH.boundary_indicator_supported else None
   route_lit, route_lit_time, route_side = "", 0., None  # our nav signal (customReservedRawData1)
   nav_input = MapInput()
@@ -839,15 +841,17 @@ def main(demo=False):
                                       sm['carControl'].latActive,
                                       bool(cs_route.leftBlinker or cs_route.rightBlinker or cs_route.blinkerLever),
                                       route_side)
+          route_lamp = route_lit if indicator_now - route_lit_time < .5 else None
         except Exception:
-          route_side = None
+          route_side = route_lamp = None
         DH.update(sm['carState'], modelv2_send.modelV2, sm['carControl'].latActive, lane_change_prob, sm['carrotMan'], sm['radarState'],
                   indicator_valid=indicator_valid, indicator_curvature=sm['carControl'].actuators.curvature,
                   indicator_yaw_rate=indicator_yaw_rate,
                   assistant_valid=indicator_valid and sm.valid['radarState'] and sm.alive['radarState'] and
                   0 <= indicator_now-sm.recv_time['radarState'] < .35,
                   turn_hold_allowed=turn_hold_allowed, turn_pose=turn_pose, radar_turn_sides=radar_turn_sides,
-                  small_model=not inference_usbgpu, route_signal=route_side)
+                  small_model=not inference_usbgpu, route_signal=route_side,
+                  route_lit=route_lamp)
       modelv2_send.modelV2.meta.laneChangeState = DH.lane_change_state
       modelv2_send.modelV2.meta.laneChangeDirection = DH.lane_change_direction
       modelv2_send.modelV2.meta.desireLog = DH.desireLog #carrot

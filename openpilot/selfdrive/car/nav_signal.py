@@ -10,6 +10,9 @@ Behaviour (from the source implementation, adapted):
   unwinds below 15 deg (after actually turning) or 8 s pass, at most 300 s. The stalk always
   wins and suppresses the signal for that maneuver. Fork/off-ramp count, rotary/roundabout
   and u-turn do not (exit side is ambiguous from the instruction alone).
+- Lane changes that the route asks for (lane): DesireHelper says so before it starts one and waits until the
+  lamp has been lit for a while. It stays on until the change is done. At a fork or an exit the signal
+  also comes on earlier the faster the car is.
 - Phone: Ev6PhoneSignal JSON {side, id, time}; a press must be repeated (heartbeat), the lamp
   goes off after 3 s of silence, at most 60 s per press. Light only: masked out of carState,
   so it starts no lane change and no turn.
@@ -29,6 +32,7 @@ PARAM, TEST_PARAM, STATUS_PARAM = "Ev6NavSignal", "Ev6NavSignalTest", "Ev6NavSig
 PHONE_PARAM = "Ev6PhoneSignal"  # {"side": "left"|"right"|"", "id": one per press, "time": monotonic s of last repeat}
 
 DISTANCE = 100.0            # m before the turn the signal comes on
+FORK_LEAD, FORK_DISTANCE = 8.0, 350.0  # s and m at most before a fork or an exit, there the car changes lanes
 PASSED = -30.0              # maneuver distance may go this far past the turn before it counts as passed
 NEXT_MANEUVER = 30.0        # m the distance must grow by (same kind/modifier) to count as another maneuver
 STRAIGHT, TURNED, UNWIND_TIME = 15.0, 25.0, 8.0  # steering deg / deg / s through the turn
@@ -54,6 +58,13 @@ def maneuver_side(kind, modifier, kinds=TURN_KINDS):
   if not isinstance(kind, str) or not isinstance(modifier, str):
     return None
   return SIDES.get(modifier.strip().lower()) if kind.strip().lower() in kinds else None
+
+
+def reach(kind, v_ego):
+  """m before the maneuver that the signal comes on."""
+  if kind not in ("fork", "off ramp") or not isinstance(v_ego, (int, float)) or not math.isfinite(v_ego):
+    return DISTANCE
+  return min(FORK_DISTANCE, max(DISTANCE, v_ego * FORK_LEAD + 20.0))
 
 
 def _maneuver_tuple(distance, kind, modifier):
@@ -125,7 +136,7 @@ class TurnWish:
     if self.side is not None and self.unwind is None:
       self.unwind, self.turned = now + UNWIND_TIME, False
 
-  def update(self, maneuver, steering_deg, now):
+  def update(self, maneuver, steering_deg, now, v_ego=0.0):
     angle = abs(steering_deg) if isinstance(steering_deg, (int, float)) and math.isfinite(steering_deg) else 0.0
     if maneuver is None:
       # Route lost: through the turn if we were already at the junction, else off.
@@ -142,7 +153,7 @@ class TurnWish:
         self.last = (distance, kind, modifier)
       else:
         self.last = (min(distance, self.last[0]), kind, modifier)
-      wanted = maneuver_side(kind, modifier) if PASSED <= distance <= DISTANCE and not self.done else None
+      wanted = maneuver_side(kind, modifier) if PASSED <= distance <= reach(kind, v_ego) and not self.done else None
       if self.unwind is not None:
         if wanted == self.side and wanted is not None:
           self.unwind = None  # the next turn follows at once to the same side
@@ -261,7 +272,10 @@ class NavSignalController:
     self._counted_failure_for = None
     self._auto = ["off"]
     self._drive = False
+    self._v_ego = 0.0
     self._maneuver = None
+    self.maneuver_at = -math.inf         # when a route last told a maneuver
+    self.lane_done = False               # the lane change that is asked for now is no longer signalled by us
 
   # -- lamp feedback -------------------------------------------------------
   def observe_lamps(self, left, right):
@@ -295,7 +309,7 @@ class NavSignalController:
         self.failures += 1
         self.given_up = self.given_up or self.failures >= SESSION_FAIL_LIMIT
         if source == "nav":
-          self.wish.finish()
+          self._finish_nav()
         else:
           self.phone.stop()
     if state == "idle" or source is None:
@@ -310,23 +324,30 @@ class NavSignalController:
   # -- main decision ---------------------------------------------------------
   def update(self, now, *, maneuver=None, steering_deg=0.0, gear="drive", lat_active=False,
              op_enabled=False, can_valid=True, stalk_side=None, stalk_pressed=False,
-             stalk_fresh=True, can_errors=None):
+             stalk_fresh=True, can_errors=None, lane=None, v_ego=0.0):
     """Returns (source, side, request_id) desired now, or (None, None, None)."""
     self._maneuver = maneuver
+    if maneuver is not None:
+      self.maneuver_at = now
+    if lane not in ("left", "right"):
+      lane, self.lane_done = None, False
+    self._v_ego = v_ego
     self._drive = gear == "drive" and (lat_active or op_enabled)
     phone_allowed = can_valid and not self.given_up and gear in ("drive", "park", "neutral")
     phone_side, phone_event = self.phone.update(stalk_pressed, now, allowed=phone_allowed)
     if phone_event:
-      self.wish.finish()  # a phone press also ends the route signal for this maneuver
+      self._finish_nav()  # a phone press also ends the route signal for this maneuver
 
     nav_side = None
     nav_on = self.enabled and self._drive and can_valid and not self.given_up
     if stalk_pressed:
-      self.wish.finish()
+      self._finish_nav()
       self.phone.stop()
       phone_side = None
     elif nav_on:
-      nav_side = self.wish.update(maneuver, steering_deg, now)
+      nav_side = self.wish.update(maneuver, steering_deg, now, v_ego)
+      if lane is not None and not self.lane_done:
+        nav_side = lane  # what the car is about to do goes before what comes later
     elif self.wish.side is not None:
       self.wish.side = self.wish.unwind = None  # switched off / not driving: off at once, may return
 
@@ -362,26 +383,37 @@ class NavSignalController:
     else:
       source = side = None
     key = (source, side, self.phone.seen_id if source == "phone" else None,
-           self.wish.last[1:] if source == "nav" and self.wish.last else None)
+           self.wish.last[1:] if source == "nav" and self.wish.last and self.wish.side == side else None)
     if source is None:
       self._request_key = None
       self.desired = (None, None, None)
     else:
-      if key != self._request_key:
-        self.seq += 1
+      last = self._request_key
+      if key != last:
+        # From the lane change to the exit itself and back the lamp just stays on
+        if last is None or key[:3] != last[:3] or source != "nav" or None not in (key[3], last[3]):
+          self.seq += 1
         self._request_key = key
       request = f"phone:{str(self.phone.seen_id)[:40]}" if source == "phone" else f"nav:{self.seq}"
       self.desired = (source, side, request)
     self._update_auto(now, stalk_fresh)
     return self.desired
 
+  def _finish_nav(self):
+    self.wish.finish()
+    self.lane_done = True
+
+  def owns_route(self, now):
+    """True while the signals of the route are ours, then the worker must not signal the same again."""
+    return self.enabled and not self.given_up and (self.desired[0] == "nav" or 0 <= now - self.maneuver_at < 5.0)
+
   def _stop_ours(self):
     if self.session_source == "nav":
-      self.wish.finish()
+      self._finish_nav()
     elif self.session_source == "phone":
       self.phone.stop()
     else:
-      self.wish.finish()
+      self._finish_nav()
       self.phone.stop()
 
   def showing(self):
@@ -418,7 +450,7 @@ class NavSignalController:
       elif self.wish.done:
         self._auto = ["done"]
       else:
-        self._auto = ["wait", side, max(round(distance - DISTANCE), 0)]
+        self._auto = ["wait", side, max(round(distance - reach(kind, self._v_ego)), 0)]
 
   def status_dict(self):
     """Who signals which side, or why nobody does (customReservedRawData2)."""

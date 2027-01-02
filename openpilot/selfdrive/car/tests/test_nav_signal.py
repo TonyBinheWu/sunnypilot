@@ -34,6 +34,45 @@ def test_100m_start_and_turn_kinds():
     assert ns.maneuver_side(kind, modifier) is None
 
 
+def test_the_messages_it_is_told_with_exist():
+  # customReservedRawData2 was missing in the schema: the first status raised and switched every signal of the route off
+  root = Path(__file__).resolve().parents[3]
+  schema = (root / "cereal" / "log.capnp").read_text(encoding="utf-8")
+  card = (root / "selfdrive" / "car" / "card.py").read_text(encoding="utf-8")
+  for name in ("customReservedRawData1", "customReservedRawData2"):
+    assert f'new_message("{name}"' in card and f"    {name} @" in schema
+
+
+def test_an_exit_is_signalled_earlier_at_speed():
+  assert drive(controller(), 0., (200., "off ramp", "right"), v_ego=25.)[1] == "right"
+  assert drive(controller(), 0., (230., "off ramp", "right"), v_ego=25.)[1] is None
+  assert drive(controller(), 0., (340., "fork", "slight left"), v_ego=60.)[1] == "left"
+  assert drive(controller(), 0., (110., "off ramp", "right"), v_ego=8.)[1] is None
+  assert drive(controller(), 0., (110., "turn", "right"), v_ego=25.)[1] is None  # another street may come before it
+
+
+def test_a_lane_change_of_the_route_is_signalled_until_it_is_done():
+  c = controller()
+  far = (300., "off ramp", "right")
+  assert drive(c, 0., far, v_ego=20.) == (None, None, None)
+  source, side, request = drive(c, 1., far, v_ego=20., lane="right")
+  assert (source, side) == ("nav", "right")
+  # the exit itself comes into reach, the change ends, the exit is signalled on: one and the same signal
+  assert drive(c, 3., (150., "off ramp", "right"), v_ego=20., lane="right") == (source, side, request)
+  assert drive(c, 4., (120., "off ramp", "right"), v_ego=20.) == (source, side, request)
+  c = controller()
+  assert drive(c, 0., far, v_ego=20., lane="right")[1] == "right"
+  assert drive(c, 1., far, v_ego=20.) == (None, None, None)
+  # never without driving, never against the driver, and the next change is signalled again
+  assert drive(c, 2., far, lane="right", lat_active=False)[1] is None
+  assert drive(c, 3., far, lane="right", stalk_pressed=True, stalk_side="left")[1] is None
+  assert drive(c, 4., far, lane="right")[1] is None
+  drive(c, 5., far)
+  assert drive(c, 6., far, lane="right")[1] == "right"
+  c.enabled = False
+  assert drive(c, 7., far, lane="right")[1] is None and not c.owns_route(7.)
+
+
 def test_through_turn_until_unwind_or_8s():
   c = controller()
   drive(c, 0., (80., "turn", "left"))
