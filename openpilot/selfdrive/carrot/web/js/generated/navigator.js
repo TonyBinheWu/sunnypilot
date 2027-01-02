@@ -86,7 +86,7 @@ GPS 訊號中斷|No GPS signal|GPS 信号中断|GPS 신호 없음
 橋 剩 |Bridge, left: |桥 剩 |다리 남은 거리
 左側有空位|Room on the left|左侧有空位|왼쪽에 공간 있음
 右側有空位|Room on the right|右侧有空位|오른쪽에 공간 있음
-打開後，在高速公路上前車慢而左邊有空位時，車子會自己打方向燈，約 3 秒後換過去超車，超完再回到右邊的車道。|With this on the car signals by itself on a motorway when the vehicle ahead is slow and the lane on the left is free, passes about 3 seconds later and returns to the lane on the right.|打开后，在高速公路上前车慢而左边有空位时，车子会自己打转向灯，约 3 秒后变过去超车，超完再回到右边的车道。|켜면 고속도로에서 앞차가 느리고 왼쪽 차로가 비었을 때 차가 스스로 깜빡이를 켜고 약 3초 뒤 추월한 다음 오른쪽 차로로 돌아옵니다.
+打開後，在高速公路上前車慢而旁邊車道有空位時，車子會自己打方向燈，約 3 秒後換過去超車。內側車道超完就離開。|With this on the car signals by itself on a motorway when the vehicle ahead is slow and a lane beside is free, and passes about 3 seconds later. It leaves the inner lane again afterwards.|打开后，在高速公路上前车慢而旁边车道有空位时，车子会自己打转向灯，约 3 秒后变过去超车。内侧车道超完就离开。|켜면 고속도로에서 앞차가 느리고 옆 차로가 비었을 때 차가 스스로 깜빡이를 켜고 약 3초 뒤 추월합니다. 추월 후 안쪽 차로는 다시 비웁니다.
 打開後，車子會照導航自己打方向燈，提前換到出口、岔路或轉彎那一側的車道。|With this on the car signals by itself and changes in time to the side of the exit, the fork or the turn of the route.|打开后，车子会照导航自己打转向灯，提前变到出口、岔路或转弯那一侧的车道。|켜면 경로에 따라 차가 스스로 깜빡이를 켜고 출구, 갈림길, 회전 쪽 차로로 미리 변경합니다.
 標線要是白色虛線，而且鏡頭看到你注視前方時才會做。雷達可能漏看車輛，請隨時準備接手。踩煞車、轉方向盤或撥方向燈桿都會停止。|Only over a white dashed line, and while the camera sees you looking ahead. The radars can miss vehicles, so be ready to take over. The brake, the wheel or the lever stops it.|标线要是白色虚线，而且摄像头看到你注视前方时才会做。雷达可能漏看车辆，请随时准备接手。踩刹车、转方向盘或拨转向灯杆都会停止。|흰색 점선이고 운전자가 앞을 보고 있을 때만 작동합니다. 레이더가 차량을 놓칠 수 있으니 언제든 운전을 넘겨받을 준비를 하세요. 브레이크, 핸들, 레버로 멈춥니다.
 會同時打開「台灣標線規則」和「等後方來車」。要打開嗎？|It also switches on the lane line rules for Taiwan and waiting for vehicles from behind. Switch it on?|会同时打开“台湾标线规则”和“等后方来车”。要打开吗？|'대만 차선 규칙'과 '뒤에서 오는 차량 대기'도 함께 켜집니다. 켤까요?
@@ -115,7 +115,7 @@ GPS 訊號中斷|No GPS signal|GPS 信号中断|GPS 신호 없음
 其他開關|More switches|其他开关|기타 스위치
 目前照原本的跟車設定|Follows the settings as before|目前照原本的跟车设置|기존 설정대로 따라갑니다
 只建議，由你打方向燈|Only suggests, you signal|只建议，由你打转向灯|제안만 하며 깜빡이는 직접 켭니다
-只從左邊超，超完離開內側車道。踩煞車、轉方向盤或撥燈桿都會停止|Passes on the left only and leaves the inner lane again. The brake, the wheel or the lever stops it|只从左边超，超完离开内侧车道。踩刹车、转方向盘或拨灯杆都会停止|왼쪽으로만 추월하고 다시 안쪽 차로를 비웁니다. 브레이크, 핸들, 레버로 멈춥니다
+依所在車道從有空位的一側超，左邊優先，內側車道超完就離開。踩煞車、轉方向盤或撥燈桿都會停止|Passes on the side that is free, the left first, and leaves the inner lane again. The brake, the wheel or the lever stops it|依所在车道从有空位的一侧超，左边优先，内侧车道超完就离开。踩刹车、转方向盘或拨灯杆都会停止|비어 있는 쪽으로 추월하며 왼쪽이 우선이고, 안쪽 차로는 다시 비웁니다. 브레이크, 핸들, 레버로 멈춥니다
 目前只支援有後方角雷達的 EV6|Only for the EV6 with rear corner radars so far|目前只支持有后方角雷达的 EV6|현재 후측방 레이더가 있는 EV6만 지원합니다
 方向燈輸出還沒就緒，請先在「全部設定」打開|The indicator output is not ready, switch it on in all settings|转向灯输出还没就绪，请先在“全部设置”打开|방향지시등 출력이 준비되지 않았습니다. 전체 설정에서 켜세요
 方向燈按鈕亮多久|How long the indicator button holds|转向灯按钮亮多久|방향지시등 버튼 유지 시간

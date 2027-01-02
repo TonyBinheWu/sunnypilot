@@ -49,10 +49,22 @@ def test_it_asks_once_behind_a_slow_vehicle_with_room_beside():
   assert sent[0]['stamp'] > 103.9  # three seconds behind it, one more until the place is sure
 
 
-def test_it_passes_on_motorways_only_and_never_on_the_right():
+def test_it_passes_on_motorways_only():
   for way in (('trunk', False, 2), ('motorway', True, 2), ('motorway', False, None), None):
     assert not run(12, way=way, chance=None if way is None or way[2] is None else (.02, .98))
-  assert not run(12, carState__leftLaneLine=11)  # only the right is free
+
+
+def test_from_any_lane_on_the_side_that_is_free():
+  told, right = [], {'carState__leftLaneLine': 11}  # only the right is free
+  # Three lanes, we are in the middle: the outer one only when it surely is no lane of an entry or an exit
+  assert not run(12, **right)
+  assert [row['side'] for row in run(45, told=told, **right)] == ['right'] and told == ['pass']
+  assert not run(45, way=('motorway', False, 3, 1200.), **right) and run(45, way=('motorway', False, 3, 5000.), **right)
+  # Four lanes, the lane on the right is not the outer one
+  assert run(12, way=('motorway', False, 4, 800.), chance=(.02, .96, .01, .01), **right)[0]['side'] == 'right'
+  assert not run(12, way=('motorway', False, 4, 800.), chance=(.0, .5, .5, .0), **right)
+  # From the outer lane over the one beside it, with both free on the left
+  assert run(12, chance=(.01, .01, .98))[0]['side'] == 'left' and run(12)[0]['side'] == 'left'
 
 
 def test_the_inner_lane_is_left_again():

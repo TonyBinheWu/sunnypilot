@@ -2,7 +2,7 @@
 export const STYLES=[[3,'慢活'],[2,'適度'],[1,'標準'],[0,'趕時間']];
 const SAYS={3:'車距約 2.0 秒，加速和緩，不超車',2:'車距約 1.7 秒，加速和緩，前車明顯慢才換道',1:'車距約 1.45 秒',0:'車距約 1.25 秒，加速較快，早一點換道'};
 const WHY={car:'目前只支援有後方角雷達的 EV6',lamp:'方向燈輸出還沒就緒，請先在「全部設定」打開',unknown:'還沒認出車子，發動後再試'};
-const ASK={auto:'打開後，在高速公路上前車慢而左邊有空位時，車子會自己打方向燈，約 3 秒後換過去超車，超完再回到右邊的車道。',route:'打開後，車子會照導航自己打方向燈，提前換到出口、岔路或轉彎那一側的車道。'};
+const ASK={auto:'打開後，在高速公路上前車慢而旁邊車道有空位時，車子會自己打方向燈，約 3 秒後換過去超車。內側車道超完就離開。',route:'打開後，車子會照導航自己打方向燈，提前換到出口、岔路或轉彎那一側的車道。'};
 const SAFE=['標線要是白色虛線，而且鏡頭看到你注視前方時才會做。雷達可能漏看車輛，請隨時準備接手。踩煞車、轉方向盤或撥方向燈桿都會停止。','會同時打開「台灣標線規則」和「等後方來車」。要打開嗎？'];
 
 /** hosts: places on different pages that show the same. */
@@ -26,7 +26,7 @@ export function createDrivingStyle(doc,hosts,{json,post,tr=t=>t,ask=text=>global
     for(const v of views){
       v.host.hidden=!value;if(!value)continue;
       const say={style:!value.styles?'目前的巡航不支援，請在「全部設定」把巡航速度規劃改成 1、2 或 3':value.style===null?'照原本的跟車設定。方向盤的車距鍵也能切換風格':SAYS[value.style],
-        auto:value.autoReason?WHY[value.autoReason]||WHY.unknown:value.auto?'只從左邊超，超完離開內側車道。踩煞車、轉方向盤或撥燈桿都會停止':'只建議，由你打方向燈',
+        auto:value.autoReason?WHY[value.autoReason]||WHY.unknown:value.auto?'依所在車道從有空位的一側超，左邊優先，內側車道超完就離開。踩煞車、轉方向盤或撥燈桿都會停止':'只建議，由你打方向燈',
         turns:value.turnsReason?WHY[value.turnsReason]||WHY.unknown:value.turns?'路口前約 100 公尺先打燈再轉，從加速車道匯入主線也會打燈。撥燈桿就由你決定':'路口不會自己打燈，也不會照導航轉彎',
         route:value.autoReason?WHY[value.autoReason]||WHY.unknown:value.route?'往出口、岔路或轉彎那一側換，也會從加速車道匯入主線，每次先打燈約 3 秒':'由你換車道',
         hold:value.hold?'等到可以換才換，換完自動熄滅，最久 90 秒。再按一次關閉':'閃 7 下後熄滅，換到一半會亮到換完'};

@@ -1,6 +1,7 @@
 """Asks for a lane change by itself, only with its two switches, both off by default:
 
-AutoLaneChange: passes a slow vehicle on a motorway, on the left only, and leaves the inner lane again. In Taiwan that one is for passing.
+AutoLaneChange: passes a slow vehicle on a motorway from whichever lane we are in: on the left first, else on the right, and leaves the inner lane
+again, which is for passing in Taiwan. Lanes that only speed up, slow down or lead to an exit must not be used to pass there.
 NavLaneChange: gets into the lane for the next exit, fork or turn of the route in time, one lane after the other, and from the acceleration lane
 onto the main road (merging.py). Without it, or when it cannot, that one is at least signalled while Ev6NavSignal is on and the driver steers.
 
@@ -44,6 +45,8 @@ LAST_BLOCK = 200.     # m that the lane is fine in any case
 INNER, THERE = .9, .5
 HESITATES = 2.5       # s that merging by itself may not be possible, then it is only signalled
 UNLIT = 4.5           # s after which the lamp of a press has to be seen
+EXTRA_EXIT = 1500.    # m, the outer lane may already be the one of the exit
+EXTRA_ENTRY = 30.     # s that the number of lanes stayed, else the outer one may end after an entry
 PASSING = 15.         # s until the next slower vehicle on the right is reached: the inner lane is still needed
 
 
@@ -91,6 +94,13 @@ def route_side(road, chance, maneuver, style):
   return side if sum(chance[:-2 if other else -1]) > (INNER if other else THERE) else None
 
 
+def through_lane(road, chance, steady):
+  """Whether the lane on the right is surely one of the road itself. steady: s that the number of lanes did not change."""
+  if sum(chance[:-2]) > INNER:
+    return True  # not the outer one
+  return steady >= EXTRA_ENTRY and (road.exit is None or road.exit > EXTRA_EXIT)
+
+
 def leaves_inner(place, rows, speed):
   """Whether the lane on the right has room and nobody in it whom we would pass soon."""
   for d, y, v in rows:
@@ -111,6 +121,7 @@ class AutoLaneChange:
     self.style, self.read_at, self.rear = None, -1e9, None
     self.wish, self.since, self.passed, self.next = None, 0., -1e9, -1e9
     self.asked, self.changing, self.stopped = False, False, False  # the one that was asked for last
+    self.count, self.count_since = None, -1e9  # of the lanes
     self.asked_at = -1e9
     self.why = ''
 
@@ -191,6 +202,9 @@ class AutoLaneChange:
 
   def _wish(self, sm, now, road, chance):
     """(side, what for) or None."""
+    count = None if chance is None else len(chance)
+    if count != self.count:
+      self.count, self.count_since = count, now
     maneuver = pick_maneuver(sm, now)
     begins = 0.
     if road is not None and maneuver is not None and (turns := maneuver_side(maneuver[1], maneuver[2], KINDS)) is not None:
@@ -200,11 +214,12 @@ class AutoLaneChange:
       return side, 'route'
     motorway = self.on and road is not None and road.motorway
     near = begins > 0 and maneuver[0] < begins + NO_PASSING
-    value = self.suggester.update(sm, now, rear_sensed=True, enabled=motorway, turn_near=near, style=self.style)
+    sides = ('left', 'right') if motorway and through_lane(road, chance, now - self.count_since) else ('left',)
+    value = self.suggester.update(sm, now, rear_sensed=True, enabled=motorway, turn_near=near, style=self.style, sides=sides)
     if not motorway:
       return None
-    if value is not None and value['phase'] == 'offer' and value['side'] == 'left':
-      return ('left', 'pass') if now - self.passed >= PAUSE else None  # never on the right
+    if value is not None and value['phase'] == 'offer' and value['side'] in sides:
+      return (value['side'], 'pass') if now - self.passed >= PAUSE else None
     if chance[0] > INNER and not (near and turns == 'left') and fresh(sm, 'radarState', .5, now):
       car, model = sm['carState'], sm['modelV2']
       place = lane(model, 'right')

@@ -88,7 +88,7 @@ class LaneSuggester:
     self.reset()
 
   def reset(self):
-    self.last = None
+    self.last, self.sides = None, tuple(SIDES)
     self.slow = 0.
     self.free = {'left': 0., 'right': 0.}
     self.side, self.since, self.lost, self.quiet, self.value = None, 0., 0., 0., None
@@ -101,14 +101,14 @@ class LaneSuggester:
             'heading': round(float(np.arctan2(sum(ahead) / 2 - (a + b) / 2, 6.)), 3),
             'lane': [[round(float(d), 1), round(p, 2), round(q, 2)] for d, p, q in rows]}
 
-  def update(self, sm, now, *, rear_sensed, enabled=True, turn_near=False, style=None):
+  def update(self, sm, now, *, rear_sensed, enabled=True, turn_near=False, style=None, sides=tuple(SIDES)):
     """rear_sensed: the car measures what comes from behind. Returns what to show or None:
-    phase 'offer' while the driver may signal, 'go' or 'wait' while the driver signals and the place is free or not."""
+    sides: that may be offered at all. phase 'offer' while the driver may signal, 'go' or 'wait' while the driver signals and the place is free or not."""
     dt = 0. if self.last is None else now - self.last
     if not 0. <= dt < 1.:
       self.reset()
       dt = 0.
-    self.last = now
+    self.last, self.sides = now, sides
     ready = READY.get(style, (SLOWER, SHARE, SLOW_FOR))
     self.value = self._update(sm, now, dt, rear_sensed and ready is not None, turn_near, ready or (SLOWER, SHARE, SLOW_FOR)) if enabled else None
     return self.value
@@ -152,7 +152,7 @@ class LaneSuggester:
     for side in SIDES:
       line = int(getattr(car, side + 'LaneLine', 0))
       crossable = line < 0 or line // 10 != 2 and line % 10 in (0, 5)  # neither yellow nor solid as far as the car tells
-      if allowed[side] and crossable and places[side] is not None:
+      if side in self.sides and allowed[side] and crossable and places[side] is not None:
         found[side] = room(places[side], rows, speed, (lead.dRel, lead.vLead), offered=side == self.side)
       self.free[side] = min(FREE_FOR, self.free[side] + dt) if found.get(side) is not None else 0.
     if self.side is not None:
@@ -176,11 +176,11 @@ class LaneSuggester:
 
 
 def suggestion_text(value, auto=False):
-  """(title, what to do) in English, auto: with AutoLaneChange on a motorway, where it passes on the left, None while there is nothing to say. The words of the lane change itself come from elsewhere."""
+  """(title, what to do) in English, auto: with AutoLaneChange on a motorway, None while there is nothing to say. The words of the lane change itself come from elsewhere."""
   if value is None or value['phase'] != 'offer':
     return None
-  if auto and value['side'] == 'left':
-    return 'Room on the left', 'Changes lanes by itself, the lever stops it'
+  if auto:
+    return 'Room on the left' if value['side'] == 'left' else 'Room on the right', 'Changes lanes by itself, the lever stops it'
   return ('Room on the left', 'Check, then signal left') if value['side'] == 'left' else ('Room on the right', 'Check, then signal right')
 
 
