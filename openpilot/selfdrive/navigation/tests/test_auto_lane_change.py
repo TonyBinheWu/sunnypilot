@@ -3,7 +3,7 @@ from types import SimpleNamespace as NS
 import pytest
 
 from openpilot.selfdrive.navigation import auto_lane_change as module
-from openpilot.selfdrive.navigation.auto_lane_change import AutoLaneChange, dashed, route_side
+from openpilot.selfdrive.navigation.auto_lane_change import AutoLaneChange, attentive, dashed, ramp_side, route_side
 from openpilot.selfdrive.navigation.lane_belief import LaneBelief, Road as Way
 from openpilot.selfdrive.ui.tests.test_lane_suggestion import Road, lead
 
@@ -81,7 +81,7 @@ def test_the_inner_lane_is_left_again():
 
 @pytest.mark.parametrize('distance,chance,more,side', [
   (1400., (.9, .05, .05), {}, 'right'), (1400., (.02, .96, .02), {}, 'right'), (1400., (.0, .1, .9), {}, None),
-  (1600., (.9, .05, .05), {}, None), (200., (.9, .05, .05), {}, None),
+  (2000., (.9, .05, .05), {}, 'right'), (2200., (.9, .05, .05), {}, None), (1600., (.02, .96, .02), {}, None), (200., (.9, .05, .05), {}, None),
   (1400., (.02, .96, .02), {'exit': 700.}, None), (1400., (.98, .01, .01), {'exit': 700.}, 'right'),  # the outer lane leaves at another exit
   (1400., (.02, .96, .02), {'exit': 1350.}, 'right'),
 ])
@@ -102,6 +102,38 @@ def test_earlier_or_later_by_style_and_road():
   assert route_side(motorway, middle, (1000., 'fork', 'slight left'), 1) is None and route_side(motorway, middle, (700., 'fork', 'slight left'), 1) == 'left'
   for other in ((300., 'continue', 'straight'), (300., 'roundabout', 'right'), (300., 'turn', 'uturn'), None):
     assert route_side(town, middle, other, 1) is None
+
+
+def test_the_way_up_to_a_motorway():
+  town = Way(0., 'primary', False, 3)
+  ramp = lambda d: (d, 'on ramp', 'slight right')  # noqa: E731
+  assert route_side(town, (1., .0, .0), ramp(590.), 1) == 'right' and route_side(town, (.0, 1., .0), ramp(590.), 1) is None
+  assert route_side(town, (.0, 1., .0), ramp(100.), 1) == 'right' and route_side(town, (.0, 1., .0), ramp(70.), 1) is None
+  # A junction before it: only as far as beside the outer lane
+  lights = town._replace(signals=(150.,))
+  assert route_side(lights, (1., .0, .0), ramp(390.), 1) == 'right' and route_side(lights, (.0, 1., .0), ramp(390.), 1) is None
+
+
+@pytest.mark.parametrize('lines,lanes,distance,side', [
+  ((11, 10), (False, True), 400., 'right'), ((10, 11), (False, True), 400., None), ((10, 11), (True, False), 400., 'left'),
+  ((11, 10), (False, True), 700., None), ((11, 10), (False, True), 60., None), ((11, 10), (True, True), 400., None), ((11, 10), (), 400., None),
+  ((10, 10), (False, True), 400., None), ((10, 10), (False, False, True), 400., 'right'), ((11, 11), (False, True), 400., None),
+  ((0, 10), (False, True), 400., None), ((11, 10), (False, False, True), 400., 'right'),
+])
+def test_the_two_directions_of_a_motorway(lines, lanes, distance, side):
+  assert ramp_side(NS(leftLaneLine=lines[0], rightLaneLine=lines[1]), lanes, (distance, 'fork', 'slight right')) == side
+
+
+def test_driver_monitoring_that_is_switched_off_holds_nothing_back():
+  def may(**more):
+    state = {'dm2Disabled': False, 'lockout': False, 'alertLevel': 'none', 'visionPolicyState': NS(faceDetected=True, isDistracted=False), **more}
+    sm = type('SM', (dict,), {})(driverMonitoringState=NS(**state))
+    sm.valid = sm.alive = sm.seen = {'driverMonitoringState': True}
+    sm.recv_time, sm.logMonoTime = {'driverMonitoringState': 10.}, {'driverMonitoringState': int(10e9)}
+    return attentive(sm, 10.1)
+  unseen = NS(faceDetected=False, isDistracted=False)
+  assert may() and may(dm2Disabled=True, visionPolicyState=unseen)
+  assert not may(alertLevel='one') and not may(lockout=True) and not may(visionPolicyState=NS(faceDetected=True, isDistracted=True))
 
 
 def test_the_route_needs_its_own_switch_and_stops_passing():
@@ -187,9 +219,8 @@ def test_not_in_a_queue_and_not_without_a_rear_radar():
   assert not run(10, rear=False)
 
 
-@pytest.mark.parametrize('name,value', [('faceDetected', False), ('isDistracted', True), ('cameraUnavailable', True), ('dm2Disabled', True),
-                                        ('lockout', True), ('alertLevel', 'one')])
-def test_only_while_the_driver_looks_ahead(name, value):
+@pytest.mark.parametrize('name,value', [('isDistracted', True), ('lockout', True), ('alertLevel', 'one')])
+def test_not_while_the_driver_is_warned(name, value):
   road = Road()
   road['driverMonitoringState'] = NS(dm2Disabled=False, cameraUnavailable=False, lockout=False, alertLevel='none',
                                      visionPolicyState=NS(faceDetected=True, isDistracted=False))

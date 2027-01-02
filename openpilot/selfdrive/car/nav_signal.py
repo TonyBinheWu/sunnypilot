@@ -8,7 +8,7 @@ stalk > parked test > web/phone > nav > worker intent.
 Behaviour (from the source implementation, adapted):
 - Nav: signal on 100 m before a route turn, kept through the turn until the steering wheel
   unwinds below 15 deg (after actually turning) or 8 s pass, at most 300 s. The stalk always
-  wins and suppresses the signal for that maneuver. Fork/off-ramp count, rotary/roundabout
+  wins and suppresses the signal for that maneuver. Fork and ramps count, rotary/roundabout
   and u-turn do not (exit side is ambiguous from the instruction alone).
 - Lane changes that the route asks for (lane): DesireHelper says so before it starts one and waits until the
   lamp has been lit for a while. It stays on until the change is done. At a fork or an exit the signal
@@ -32,10 +32,13 @@ PARAM, TEST_PARAM, STATUS_PARAM = "Ev6NavSignal", "Ev6NavSignalTest", "Ev6NavSig
 PHONE_PARAM = "Ev6PhoneSignal"  # {"side": "left"|"right"|"", "id": one per press, "time": monotonic s of last repeat}
 
 DISTANCE = 100.0            # m before the turn the signal comes on
-FORK_LEAD, FORK_DISTANCE = 8.0, 350.0  # s and m at most before a fork or an exit, there the car changes lanes
+# s before a fork or an exit, there the car changes lanes: the exit lane of a motorway begins 200 m and more before it. At most FORK_DISTANCE m
+FORK_SLOW, FORK_FAST = (50 / 3.6, 8.0), (80 / 3.6, 12.0)
+RAMP_LEAD, FORK_DISTANCE = 6.0, 400.0  # s before the way up, that may have a street before it
 PASSED = -30.0              # maneuver distance may go this far past the turn before it counts as passed
 NEXT_MANEUVER = 30.0        # m the distance must grow by (same kind/modifier) to count as another maneuver
 STRAIGHT, TURNED, UNWIND_TIME = 15.0, 25.0, 8.0  # steering deg / deg / s through the turn
+FORK_UNWIND_TIME = 2.5      # s after a fork or an exit, we are over when it is passed
 HOLD_TIME = 300.0           # s, a long wait at a light
 NO_LAMP_TIME, NO_LAMP_LIMIT = 2.5, 2   # s of active session without light, times until give-up
 SESSION_FAIL_LIMIT = 2
@@ -45,10 +48,10 @@ PHONE_SILENCE, PHONE_TIME = 3.0, 60.0  # s without a repeat, longest per press
 GO_AHEAD_NEAR, GO_AHEAD_SPEED = 30.0, 32.0 / 3.6  # m, m/s
 NAV_FRESH = 2.0             # s, navInstruction(Carrot) freshness
 
-# Conservative turn kinds: rotary/roundabout excluded (exit side ambiguous), merge/on-ramp excluded.
-TURN_KINDS = frozenset(("turn", "fork", "off ramp", "end of road"))
+# Conservative turn kinds: rotary/roundabout excluded (exit side ambiguous), merge excluded.
+TURN_KINDS = frozenset(("turn", "fork", "off ramp", "on ramp", "end of road"))
 GO_AHEAD_KINDS = frozenset(("turn", "end of road"))
-LANE_KINDS = TURN_KINDS - GO_AHEAD_KINDS  # signalled also without Ev6NavSignal, there the car changes lanes
+LANE_KINDS = frozenset(("fork", "off ramp"))  # signalled also without Ev6NavSignal, there the car changes lanes
 SIDES = {"left": "left", "sharp left": "left", "slight left": "left",
          "right": "right", "sharp right": "right", "slight right": "right"}
 _SKIP_KINDS = frozenset(("depart", "notification", "new name", "continue", "invalid", ""))
@@ -63,9 +66,11 @@ def maneuver_side(kind, modifier, kinds=TURN_KINDS):
 
 def reach(kind, v_ego):
   """m before the maneuver that the signal comes on."""
-  if kind not in ("fork", "off ramp") or not isinstance(v_ego, (int, float)) or not math.isfinite(v_ego):
+  if kind not in ("fork", "off ramp", "on ramp") or not isinstance(v_ego, (int, float)) or not math.isfinite(v_ego):
     return DISTANCE
-  return min(FORK_DISTANCE, max(DISTANCE, v_ego * FORK_LEAD + 20.0))
+  (slow, short), (fast, long) = FORK_SLOW, FORK_FAST
+  lead = RAMP_LEAD if kind == "on ramp" else short + (long - short) * min(max((v_ego - slow) / (fast - slow), 0.0), 1.0)
+  return min(FORK_DISTANCE, max(DISTANCE, v_ego * lead + 20.0))
 
 
 def _maneuver_tuple(distance, kind, modifier):
@@ -81,15 +86,15 @@ def _maneuver_tuple(distance, kind, modifier):
 def extract_maneuver(instruction):
   """(distance m, kind, modifier) of the next actionable maneuver, or None.
 
-  Prefers allManeuvers (skipping depart/continue style steps), falls back to the primary
-  maneuverType/maneuverModifier/maneuverDistance fields.
+  Prefers allManeuvers (skipping depart/continue style steps and those that are behind us: the list keeps
+  them for kilometres), falls back to the primary maneuverType/maneuverModifier/maneuverDistance fields.
   """
   if instruction is None:
     return None
   for step in getattr(instruction, "allManeuvers", None) or ():
     maneuver = _maneuver_tuple(getattr(step, "distance", None), getattr(step, "type", None),
                                getattr(step, "modifier", None))
-    if maneuver is None:
+    if maneuver is None or maneuver[0] < PASSED:
       continue
     if maneuver[1] in _SKIP_KINDS and maneuver[2] in ("", "straight"):
       continue
@@ -99,21 +104,33 @@ def extract_maneuver(instruction):
                          getattr(instruction, "maneuverModifier", None))
 
 
-def pick_maneuver(sm, now, max_age=NAV_FRESH):
-  """Next maneuver from a SubMaster-like object: navInstructionCarrot preferred, native fallback."""
+def _fresh_instructions(sm, now, max_age):
   for service in ("navInstructionCarrot", "navInstruction"):
     try:
-      if service not in sm.valid or not sm.valid[service] or not sm.alive[service]:
-        continue
-      age = now - sm.recv_time[service]
-      if not 0 <= age < max_age:
-        continue
-      maneuver = extract_maneuver(sm[service])
+      if service in sm.valid and sm.valid[service] and sm.alive[service] and 0 <= now - sm.recv_time[service] < max_age:
+        yield sm[service]
+    except Exception:
+      continue
+
+
+def pick_maneuver(sm, now, max_age=NAV_FRESH):
+  """Next maneuver from a SubMaster-like object: navInstructionCarrot preferred, native fallback."""
+  for instruction in _fresh_instructions(sm, now, max_age):
+    try:
+      maneuver = extract_maneuver(instruction)
     except Exception:
       continue
     if maneuver is not None:
       return maneuver
   return None
+
+
+def active_lanes(sm, now, max_age=NAV_FRESH):
+  """Whether the route may use each lane before the next maneuver, from the left. Empty when the map does not tell."""
+  for instruction in _fresh_instructions(sm, now, max_age):
+    if lanes := tuple(bool(lane.active) for lane in getattr(instruction, "lanes", None) or ()):
+      return lanes
+  return ()
 
 
 class TurnWish:
@@ -136,7 +153,7 @@ class TurnWish:
 
   def _start_unwind(self, now):
     if self.side is not None and self.unwind is None:
-      self.unwind, self.turned = now + UNWIND_TIME, False
+      self.unwind, self.turned = now + (FORK_UNWIND_TIME if self.last is not None and self.last[1] in LANE_KINDS else UNWIND_TIME), False
 
   def update(self, maneuver, steering_deg, now, v_ego=0.0, kinds=TURN_KINDS):
     angle = abs(steering_deg) if isinstance(steering_deg, (int, float)) and math.isfinite(steering_deg) else 0.0
@@ -155,7 +172,8 @@ class TurnWish:
         self.last = (distance, kind, modifier)
       else:
         self.last = (min(distance, self.last[0]), kind, modifier)
-      self.reach = reach(kind, v_ego)
+      # Slowing down for the exit does not switch it off again
+      self.reach = max(reach(kind, v_ego), self.reach if self.side is not None and self.unwind is None else 0.0)
       wanted = maneuver_side(kind, modifier, kinds) if PASSED <= distance <= self.reach and not self.done else None
       if self.unwind is not None:
         if wanted == self.side and wanted is not None:

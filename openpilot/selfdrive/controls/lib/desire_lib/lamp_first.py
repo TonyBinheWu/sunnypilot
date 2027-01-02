@@ -22,14 +22,16 @@ class LampFirst:
     if side != self.side:
       self.reset()
       self.side = side
+    self.lit = self.lit + DT_MDL if side is not None and lit == side else 0.  # before an exit it is lit already
     if side is None or self.refused or not (self.pending or asks):
       return False
     self.pending = True
     self.waited += DT_MDL
-    self.lit = self.lit + DT_MDL if lit == side else 0.
     self.blocked = 0. if clear else self.blocked + DT_MDL
     if self.blocked >= BLOCKED_S - 1e-6:
+      lit_for = self.lit
       self.reset()
+      self.side, self.lit = side, lit_for
     elif self.lit >= LIT_S - 1e-6 and clear:
       self.reset()
       return True

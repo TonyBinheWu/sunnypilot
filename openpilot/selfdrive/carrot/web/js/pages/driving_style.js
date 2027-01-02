@@ -13,7 +13,7 @@ const DRIVING_STYLE_TEXT = {
     holdOn: "等到可以換才換，換完自動熄滅，最久 90 秒。再按一次關閉。", holdOff: "閃 7 下後熄滅，換到一半會亮到換完。",
     why: {car: "目前只支援有後方角雷達的 EV6。", lamp: "方向燈輸出還沒就緒，請先打開「Panda/SPAS 方向燈輸出」。", unknown: "還沒認出車子，發動後再試。"}, failed: "車機沒有確認，請重試。",
     ask: "打開後，在高速公路上前車慢而旁邊車道有空位時，車子會自己打方向燈，約 3 秒後換過去超車。內側車道超完就離開。", askRoute: "打開後，車子會照導航自己打方向燈，提前換到出口、岔路或轉彎那一側的車道。",
-    safe: "標線要是白色虛線，而且鏡頭看到你注視前方時才會做。雷達可能漏看車輛，請隨時準備接手。踩煞車、轉方向盤或撥方向燈桿都會停止。\n\n會同時打開「台灣標線規則」和「等後方來車」。要打開嗎？",
+    safe: "標線要是白色虛線才會做。駕駛監控關閉時也會自己換，請自己看好四周。雷達可能漏看車輛，請隨時準備接手。踩煞車、轉方向盤或撥方向燈桿都會停止。\n\n會同時打開「台灣標線規則」和「等後方來車」。要打開嗎？",
   },
   zh: {
     title: "驾驶风格与变道", style: "驾驶风格", auto: "高速公路自己超车（测试中）", turns: "路口照导航打灯转弯", route: "照导航提前变好车道（测试中）", hold: "转向灯按钮亮多久",
@@ -39,7 +39,7 @@ const DRIVING_STYLE_TEXT = {
     holdOn: "가능해질 때까지 기다렸다가 끝나면 꺼집니다. 최대 90초. 다시 누르면 꺼집니다.", holdOff: "7회 점멸 후 꺼지며, 변경 중에는 끝날 때까지 유지됩니다.",
     why: {car: "현재 후측방 레이더가 있는 EV6만 지원합니다.", lamp: "방향지시등 출력이 준비되지 않았습니다. 먼저 Panda/SPAS 방향지시등 출력을 켜세요.", unknown: "차량을 아직 인식하지 못했습니다. 시동 후 다시 시도하세요."}, failed: "기기가 확인하지 않았습니다. 다시 시도하세요.",
     ask: "켜면 고속도로에서 앞차가 느리고 옆 차로가 비었을 때 차가 스스로 깜빡이를 켜고 약 3초 뒤 추월합니다. 추월 후 안쪽 차로는 다시 비웁니다.", askRoute: "켜면 경로에 따라 차가 스스로 깜빡이를 켜고 출구, 갈림길, 회전 쪽 차로로 미리 변경합니다.",
-    safe: "흰색 점선이고 운전자가 앞을 보고 있을 때만 작동합니다. 레이더가 차량을 놓칠 수 있으니 항상 개입할 준비를 하세요. 브레이크, 핸들, 레버로 멈춥니다.\n\n'대만 차선 규칙'과 '뒤에서 오는 차량 대기'도 함께 켜집니다. 켤까요?",
+    safe: "흰색 점선에서만 작동합니다. 운전자 모니터링이 꺼져 있어도 작동하니 주변을 직접 살피세요. 레이더가 차량을 놓칠 수 있으니 항상 개입할 준비를 하세요. 브레이크, 핸들, 레버로 멈춥니다.\n\n'대만 차선 규칙'과 '뒤에서 오는 차량 대기'도 함께 켜집니다. 켤까요?",
   },
   en: {
     title: "Driving style and lane changes", style: "Driving style", auto: "Passes on motorways by itself (trial)", turns: "Signals and turns at junctions of the route", route: "Changes lanes in time for the route (trial)", hold: "How long the indicator button holds",
@@ -52,7 +52,7 @@ const DRIVING_STYLE_TEXT = {
     holdOn: "Waits until the change is possible and turns off afterwards, 90 s at most. Press again to turn it off.", holdOff: "Off after 7 flashes, a change that has begun keeps it on.",
     why: {car: "Only for the EV6 with rear corner radars so far.", lamp: "The indicator output is not ready, switch on Panda/SPAS turn signal output first.", unknown: "The car is not recognized yet, try after starting it."}, failed: "The device did not confirm, try again.",
     ask: "With this on the car signals by itself on a motorway when the vehicle ahead is slow and a lane beside is free, and passes about 3 seconds later. It leaves the inner lane again afterwards.", askRoute: "With this on the car signals by itself and changes in time to the side of the exit, the fork or the turn of the route.",
-    safe: "Only over a white dashed line, and while the camera sees you looking ahead. The radars can miss vehicles, so be ready to take over. The brake, the wheel or the lever stops it.\n\nIt also switches on the lane line rules for Taiwan and waiting for vehicles from behind. Switch it on?",
+    safe: "Only over a white dashed line. It also works with driver monitoring switched off, so watch the road yourself. The radars can miss vehicles, so be ready to take over. The brake, the wheel or the lever stops it.\n\nIt also switches on the lane line rules for Taiwan and waiting for vehicles from behind. Switch it on?",
   },
 };
 

@@ -84,6 +84,9 @@ STAYS_SOLID = 4.
 FIRST, LATELY = .6, 10.   # s, for a line that has not been solid lately, and how long lately is
 YELLOW_MEMORY, YELLOW_PART = 4., .4  # s and part of the reports: white lines are called yellow for up to .9 s
 LINE_AGE = .5             # s
+# The route leaves here and there is room for a lane beyond the line: no edge line that is only called dashed. The dashes of an exit lane are short and
+# thick, after a second or two the camera is undecided about them.
+EXIT_ROOM, EXIT_STAYS = 4., 3.  # m from the line to the edge of the road, s that it may be crossed after it was dashed. A hard shoulder has up to 3.7 m
 BREAK = .35               # s without a line in between that do not matter: a dashed one has gaps
 
 
@@ -94,11 +97,12 @@ class LineWatch:
 
   def reset(self):
     self.last = self.dashed_since = self.seen = self.kind = None
-    self.solid_at = -math.inf
+    self.solid_at = self.exit_until = -math.inf
     self.yellow, self.reports, self.double = 0., 0., 0.
     self.code = 0
 
-  def update(self, code, now):
+  def update(self, code, now, exits=False):
+    """exits: the route leaves the road on this side right here."""
     dt = 0. if self.last is None else now - self.last
     if not 0. <= dt < 1.:
       self.reset()
@@ -122,7 +126,9 @@ class LineWatch:
         self.dashed_since = now
       self.kind = kind
     else:
-      self.dashed_since, self.solid_at = None, now
+      self.dashed_since, self.solid_at, self.exit_until = None, now, -math.inf
+    if exits and self.dashed_since is not None and kind in (DASHED, DOTS) and now - self.dashed_since >= FIRST - 1e-6:
+      self.exit_until = now + EXIT_STAYS
     solid = not self.crossable(now)
     double = self.double > .5 * self.reports
     self.code = (YELLOW if self.is_yellow else colour if colour != YELLOW else WHITE) * 10 + (
@@ -140,6 +146,8 @@ class LineWatch:
 
   def reason(self, now):
     """'' when it may be crossed, else 'yellow', 'double', 'solid' or 'unclear'."""
+    if now < self.exit_until and not self.is_yellow:
+      return ''
     if self.seen is None or now - self.seen > BREAK:
       return 'unclear'
     if self.is_yellow:
@@ -149,6 +157,18 @@ class LineWatch:
     if self.dashed_since is not None and self.dashed_since - self.solid_at >= LATELY:
       return 'unclear'
     return 'double' if self.double > .5 * self.reports else 'solid'
+
+
+def exit_room(model):
+  """[left, right]: whether a lane fits between our line and the edge of the road beside us."""
+  rows = []
+  for line, edge, outer, sign in ((1, 0, 0, -1), (2, 1, 3, 1)):
+    try:
+      room = sign * (float(model.roadEdges[edge].y[0]) - float(model.laneLines[line].y[0]))
+      rows.append(model.laneLineProbs[line] > .3 and (room >= EXIT_ROOM and 0 <= model.roadEdgeStds[edge] < .65 or model.laneLineProbs[outer] > .5))
+    except (IndexError, TypeError, AttributeError):
+      rows.append(False)
+  return rows
 
 
 class LaneMarks:
@@ -162,11 +182,11 @@ class LaneMarks:
     self.left.reset()
     self.right.reset()
 
-  def update(self, car, now):
+  def update(self, car, now, exits=(False, False)):
     stamp = car.laneLineInfoMonoTime
     self.known |= stamp > 0
     if stamp <= 0 or not -.05 <= now - stamp * 1e-9 < LINE_AGE:
       self.reset()
     else:
-      self.left.update(car.leftLaneLine, now)
-      self.right.update(car.rightLaneLine, now)
+      self.left.update(car.leftLaneLine, now, exits[0])
+      self.right.update(car.rightLaneLine, now, exits[1])

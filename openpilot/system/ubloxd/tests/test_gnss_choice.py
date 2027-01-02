@@ -21,6 +21,25 @@ def test_the_configuration_has_the_form_of_the_receiver():
     assert {g.GPS, g.QZSS, g.GALILEO} <= on and off not in on and not {g.GLONASS, g.BEIDOU} <= on
 
 
+def test_only_what_the_receiver_has_is_named():
+  def reply(rows):
+    return g.message(struct.pack('<BBBB', 0, 32, 32, len(rows)) + b''.join(struct.pack('<BBBBI', s, r, m, 0, f) for s, (r, m, f) in rows.items()))
+  # without Galileo, as older ones are
+  has = {g.GPS: (8, 16, 0x1010001), g.SBAS: (1, 3, 0x1010001), g.BEIDOU: (0, 16, 0x1010000), g.QZSS: (0, 3, 0x1010001), g.GLONASS: (8, 14, 0x1010001)}
+  noise = b'\xb5\x62\x06\x3e' + bytes(20)
+  assert g.answer(noise + reply(has) + b'\xb5\x62\x05\x01') == has and g.answer(noise) is None and g.answer(reply(has)[:-3]) is None
+  assert g.answer(g.ASK) is None
+  tries = g.attempts('beidou', has)
+  assert [name for name, _ in tries] == ['beidou', 'glonass']
+  first = g.answer(tries[0][1])
+  assert list(first) == list(has) and first[g.BEIDOU] == (8, 16, 0x1010001) and first[g.GLONASS] == (0, 14, 0x1010000) and first[g.GPS] == has[g.GPS]
+  # With Galileo it is tried first and left out next. Without an answer all of them are tried
+  for known in ({**has, g.GALILEO: (0, 8, 0x1010000)}, None):
+    tries = g.attempts('beidou', known)
+    assert [(name, g.answer(data)[g.GALILEO][2] & 1) for name, data in tries] == [('beidou', 1), ('beidou', 0), ('glonass', 1), ('glonass', 0)]
+  assert [name for name, _ in g.attempts('glonass', None)] == ['glonass', 'glonass']
+
+
 def test_beidou_stays_only_where_it_is_heard(tmp_path):
   for heard, wanted in ((9, 'beidou'), (1, 'glonass')):
     path = tmp_path / str(heard) / 'gnss.json'

@@ -736,6 +736,21 @@ def test_until_changed_it_waits_for_the_lane_change(monkeypatch, tmp_path):
   assert car.report()['reason'] == 'lane_change_done'
 
 
+def test_the_driver_goes_over_the_line_by_himself(monkeypatch, tmp_path):
+  car = Drive(monkeypatch, tmp_path)
+  car.chosen = {'SignalUntilChanged'}
+  lines = [NS(y=[y]) for y in (-5.2, -1.7, 1.7, 5.2)]
+  car.sm['modelV2'] = NS(laneLines=lines, meta=NS(laneChangeState='preLaneChange', laneChangeDirection='right'))
+  car.press('right')
+  for y in (1.7, 1.2, .8, .3, .9):  # towards the line, it still is the same one
+    lines[2].y = [y]
+    car.tick(20)
+    assert not car.report()['done']
+  lines[2].y = [1.9]
+  car.tick()
+  assert car.report()['reason'] == 'lane_change_done'
+
+
 def test_until_changed_still_ends(monkeypatch, tmp_path):
   car = Drive(monkeypatch, tmp_path)
   car.chosen = {'SignalUntilChanged'}

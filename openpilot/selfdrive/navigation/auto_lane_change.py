@@ -10,12 +10,12 @@ that the driver and the others see it, and only then does the ordinary lane chan
 vehicles from behind, and the driver who stops it with the wheel or the lever. Nothing here steers.
 
 When to pass is the free place that is also suggested on the screen (ui/lane_suggestion.py) and depends on the driving style. For all of them more is
-asked: a line that the car reads as dashed, a driver who looks ahead, and the rules for lines and for vehicles from behind switched on.
+asked: a line that the car reads as dashed, no warning to the driver, and the rules for lines and for vehicles from behind switched on.
 """
 import time
 
 from openpilot.common.forced_offroad import fresh
-from openpilot.selfdrive.car.nav_signal import GO_AHEAD_KINDS, TURN_KINDS, maneuver_side, pick_maneuver
+from openpilot.selfdrive.car.nav_signal import GO_AHEAD_KINDS, LANE_KINDS, TURN_KINDS, active_lanes, maneuver_side, pick_maneuver
 from openpilot.selfdrive.car.parked_indicator import ROOT
 from openpilot.selfdrive.carrot.bluetooth.model import atomic_json
 from openpilot.selfdrive.navigation.lane_belief import CHANGING, OLD, LaneBelief
@@ -32,16 +32,18 @@ PAUSE = 45.           # s from one passing to the next
 SETTLE = 5.           # s after a change, for the lines and the lane that we are in
 GIVEN_UP = 30.        # s after one that did not come about or that the driver stopped
 DASHED = (10, 15)     # carState's lane line: white, dashed or double with the dashed one on our side
-KINDS = TURN_KINDS | {'on ramp'}
+KINDS = TURN_KINDS
 # m before the exit or the turn that it begins, by driving style: 3 sloth, 2 chill, 1 standard (also without styles), 0 hurry
 MOTORWAY = {3: 2500., 2: 2000., 1: 1500., 0: 1200.}
 TOWN = {3: 500., 2: 450., 1: 400., 0: 300.}
 LEFT_FORK = 800.      # m, to the left it would be the inner lane of a motorway for long
-NEAREST, NEAREST_TOWN = 250., 120.  # m, then it is too late
+MORE, MORE_TOWN = 600., 200.  # m for every further lane
+NEAREST, NEAREST_TOWN, NEAREST_RAMP = 250., 120., 80.  # m, then it is too late
+RAMP = 600.           # m before a fork of the ramp itself
 NO_PASSING = 1000.    # m before it begins
 OTHER_EXIT = 300.     # m, an exit that much earlier is another one
 LIGHT = 60.           # m, a traffic light that much earlier is another junction
-LAST_BLOCK = 200.     # m that the lane is fine in any case
+LAST_BLOCK = 250.     # m that the lane is fine in any case
 INNER, THERE = .9, .5
 HESITATES = 2.5       # s that merging by itself may not be possible, then it is only signalled
 UNLIT = 4.5           # s after which the lamp of a press has to be seen
@@ -55,12 +57,12 @@ def wanted(params, param=PARAM):
 
 
 def attentive(sm, now):
-  """Somebody is watched who looks ahead. Without the driver camera nobody is."""
+  """Nobody has to be told to look ahead. With driver monitoring switched off nobody is, and that does not hold anything back: the owner of the car
+  decided so on 2027-01-02. The switches of this file are off by default."""
   if not fresh(sm, 'driverMonitoringState', 1., now):
     return False
   driver = sm['driverMonitoringState']
-  return not driver.dm2Disabled and not driver.cameraUnavailable and not driver.lockout and str(driver.alertLevel) == 'none' and \
-    driver.visionPolicyState.faceDetected and not driver.visionPolicyState.isDistracted
+  return driver.dm2Disabled or not driver.lockout and str(driver.alertLevel) == 'none' and not driver.visionPolicyState.isDistracted
 
 
 def dashed(line):
@@ -77,19 +79,47 @@ def reach(road, kind, side, style):
   return TOWN.get(style, TOWN[1])
 
 
+def further(chance, side):
+  """How many lanes there are to cross beyond the next one, from the lane that is most likely ours."""
+  ours = max(range(len(chance)), key=lambda i: chance[i])
+  return max(0, (ours if side == 'left' else len(chance) - 1 - ours) - 1)
+
+
+def ramp_side(car, lanes, maneuver):
+  """On a ramp that forks, as into the two directions of a motorway: side of the lane that the route needs, or None. lanes: whether the route may use
+  each of them, from the left. The lines tell where we are: solid on the outside, dashed between."""
+  if maneuver is None or maneuver[1] not in LANE_KINDS or not NEAREST_RAMP < maneuver[0] <= RAMP or not 2 <= len(lanes) <= 3 or not any(lanes) or all(lanes):
+    return None
+  left, right = int(getattr(car, 'leftLaneLine', -1)), int(getattr(car, 'rightLaneLine', -1))
+  if left <= 0 or right <= 0 or not (dashed(left) or dashed(right)):
+    return None
+  if dashed(left) and dashed(right):
+    if len(lanes) != 3:
+      return None  # there is another lane than those we know of
+    ours = 1
+  else:
+    ours = len(lanes) - 1 if dashed(left) else 0
+  if lanes[ours]:
+    return None
+  return 'right' if min((i for i, good in enumerate(lanes) if good), key=lambda i: abs(i - ours)) > ours else 'left'
+
+
 def route_side(road, chance, maneuver, style):
   """Side of the next lane for the route or None when we are there, it is too early or too late."""
   if maneuver is None or chance is None:
     return None
   distance, kind, modifier = maneuver
   side = maneuver_side(kind, modifier, KINDS)
-  if side is None or not (NEAREST if road.motorway else NEAREST_TOWN) < distance <= reach(road, kind, side, style):
+  if side is None:
     return None
-  if not road.motorway and distance > LAST_BLOCK and any(0 < light < distance - LIGHT for light in road.signals):
-    return None  # the outer lane may only turn off at the junction before
+  nearest = NEAREST if road.motorway else NEAREST_RAMP if kind == 'on ramp' else NEAREST_TOWN
+  if not nearest < distance <= reach(road, kind, side, style) + (MORE if road.motorway else MORE_TOWN) * further(chance, side):
+    return None
+  # The outer lane may only turn off at a junction before: then the one beside it is enough
+  light = not road.motorway and distance > LAST_BLOCK and any(0 < light < distance - LIGHT for light in road.signals)
   if side == 'left':
-    return side if 1 - chance[0] > THERE else None
-  other = road.motorway and road.exit is not None and road.exit < distance - OTHER_EXIT
+    return side if (sum(chance[2:]) > INNER if light else 1 - chance[0] > THERE) else None
+  other = light or road.motorway and road.exit is not None and road.exit < distance - OTHER_EXIT
   # The outer lane may belong to an exit before ours, then the one beside it is enough, and only when we surely are not there
   return side if sum(chance[:-2 if other else -1]) > (INNER if other else THERE) else None
 
@@ -124,6 +154,7 @@ class AutoLaneChange:
     self.count, self.count_since = None, -1e9  # of the lanes
     self.asked_at = -1e9
     self.why = ''
+    self.road = None
 
   @property
   def active(self):
@@ -163,6 +194,7 @@ class AutoLaneChange:
       return None
     self._follow(now, sm)
     merge = self._merge(sm, now, road)
+    self.road = road if road is not None and 0 <= now - road.time < OLD else None
     chance = self.belief.update(now, road, sm['modelV2'] if fresh(sm, 'modelV2', .5, now) else None)
     if merge is not None:
       wish = (merge, 'merge') if self.route and not self.only_signal and self.merging.began > self.asked_at else None
@@ -207,6 +239,9 @@ class AutoLaneChange:
       self.count, self.count_since = count, now
     maneuver = pick_maneuver(sm, now)
     begins = 0.
+    if self.route and self.road is not None and self.road.link and (side := ramp_side(sm['carState'], active_lanes(sm, now), maneuver)) is not None:
+      self.suggester.reset()
+      return side, 'route'
     if road is not None and maneuver is not None and (turns := maneuver_side(maneuver[1], maneuver[2], KINDS)) is not None:
       begins = reach(road, maneuver[1], turns, self.style)
     if road is not None and self.route and (side := route_side(road, chance, maneuver, self.style)) is not None:
@@ -231,7 +266,7 @@ class AutoLaneChange:
   @staticmethod
   def _may(sm, now, side, road, why):
     car, control = sm['carState'], sm['carControl']
-    slowest = SLOWEST_RAMP if why == 'merge' else SLOWEST if road.kind in ('motorway', 'trunk') else SLOWEST_TOWN
+    slowest = SLOWEST_RAMP if why == 'merge' or road.link else SLOWEST if road.kind in ('motorway', 'trunk') else SLOWEST_TOWN
     return (car.canValid and car.vEgo >= slowest and control.latActive and control.longActive and
             not car.steeringPressed and not car.brakePressed and not car.gasPressed and not getattr(car, side + 'Blindspot', False) and
             not (car.leftBlinker or car.rightBlinker) and dashed(int(getattr(car, side + 'LaneLine', -1))) and attentive(sm, now) and

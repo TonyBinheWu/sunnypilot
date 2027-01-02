@@ -19,6 +19,7 @@ from openpilot.system.hardware.tici.pins import GPIO
 
 UBLOX_TTY = "/dev/ttyHS0"
 choice = gnss_choice.GnssChoice()
+gnss_state = ''  # also told once a minute, a recording of a drive rarely has its start
 
 UBLOX_ACK = b"\xb5\x62\x05\x01\x02\x00"
 UBLOX_NACK = b"\xb5\x62\x05\x00\x02\x00"
@@ -161,18 +162,31 @@ def init_baudrate(pigeon: TTYPigeon):
 
 def select_gnss(pigeon: TTYPigeon) -> None:
   """What the receiver refuses stays as it was."""
-  for name in dict.fromkeys((choice.name, 'glonass')):
-    pigeon.send(gnss_choice.config(name))
+  global gnss_state
+  pigeon.send(gnss_choice.ASK)
+  data, until = b'', time.monotonic() + 0.5
+  while (has := gnss_choice.answer(data)) is None and time.monotonic() < until:
+    data += pigeon.receive()
+    time.sleep(0.001)
+  time.sleep(0.05)
+  pigeon.receive()  # the acknowledgement of the question
+  known = 'no answer' if has is None else ' '.join(f"{system}:{reserved}-{most}:{flags:x}" for system, (reserved, most, flags) in has.items())
+  refused = 0
+  for name, message in gnss_choice.attempts(choice.name, has):
+    pigeon.send(message)
     try:
       taken = pigeon.wait_for_ack()
     except TimeoutError:
       taken = False
     time.sleep(0.5)  # it starts the satellite part again
     if taken:
-      cloudlog.warning(f"satellite systems: {name}")
+      gnss_state = f"satellite systems: {name}, refused {refused}, has {known}"
+      cloudlog.warning(gnss_state)
       choice.started(name)
       return
-  cloudlog.error("satellite systems stay as delivered")
+    refused += 1
+  gnss_state = f"satellite systems stay as delivered, refused {refused}, has {known}"
+  cloudlog.error(gnss_state)
   choice.started('')
 
 def init_pigeon(pigeon: TTYPigeon) -> bool:
@@ -298,7 +312,7 @@ def run_receiving(duration: int = 0):
   init(pigeon)
 
   start_time = time.monotonic()
-  last_almanac_save = time.monotonic()
+  last_almanac_save = last_told = time.monotonic()
   while (duration == 0) or (time.monotonic() - start_time < duration):
     dat = pigeon.receive()
     if len(dat) > 0:
@@ -318,6 +332,10 @@ def run_receiving(duration: int = 0):
       except Exception:
         choice.decided = True
         cloudlog.exception("counting satellites failed")
+
+      if time.monotonic() - last_told > 60:
+        cloudlog.warning(gnss_state)
+        last_told = time.monotonic()
 
       # save almanac every 5 minutes
       if (time.monotonic() - last_almanac_save) > 60*5:

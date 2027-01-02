@@ -83,6 +83,29 @@ def test_line_reasons(parts, why):
   assert line.reason(now) == why
 
 
+def test_an_exit_lane_opens():
+  def opens(*parts):
+    line, now = lg.LineWatch(), 0.
+    for code, seconds, exits in parts:
+      for _ in range(round(seconds * 20)):
+        now += .05
+        line.update(code, now, exits)
+    return line.reason(now) == ''
+  solid = (11, 5, True)
+  assert opens(solid, (10, .8, True)) and not opens(solid, (10, .5, True)) and not opens(solid, (10, .8, False))
+  assert opens(solid, (10, .8, True), (12, 2.5, True)) and not opens(solid, (10, .8, True), (12, 3.5, True))  # undecided about its dashes
+  assert not opens(solid, (10, .8, True), (11, .05, True)) and not opens(solid, (15, 1, True)) and not opens((21, 5, True), (20, 1, True))
+
+
+def test_room_for_an_exit_lane():
+  def room(edge, line=1.7, std=.3, probs=(1., 1., 1., .0)):
+    near = lambda y: NS(y=[y])  # noqa: E731
+    return lg.exit_room(NS(laneLines=[near(-5.2), near(-1.7), near(line), near(5.)], laneLineProbs=probs,
+                           roadEdges=[near(-3.), near(edge)], roadEdgeStds=[.2, std]))
+  assert room(5.8) == [True, True] and room(5.2)[1] is False and room(5.8, std=.8)[1] is False
+  assert room(5.2, probs=(0., 1., 1., .9)) == [False, True] and lg.exit_room(NS()) == [False, False]
+
+
 def test_line_code_for_the_screens():
   assert watch((10, 5), (20, .5))[0].code == 10 and watch((24, 3))[0].code == 24 and watch((11, 2), (10, 1))[0].code == 11
   assert watch((2, 1))[0].code == 0

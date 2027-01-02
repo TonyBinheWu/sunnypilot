@@ -11,6 +11,7 @@ LONGEST = 30.   # s, whatever happens
 PATIENT = 90.   # s with until_changed
 AUTO = 20.      # s that an automatic one waits for its lane change to begin
 FIRST = 3.      # s that an automatic one only flashes
+OVER = 1., 1.3  # m that the line came near and then is further away: it is the next one, we crossed it
 NO_LAMP = 3.    # s until the first flash has to be seen
 CHANGING = ('laneChangeStarting', 'laneChangeFinishing')
 
@@ -23,13 +24,20 @@ class DriveIndicator:
     self.lit = self.changing = False
     self.auto, self.until_changed = auto, until_changed or auto
     self.longest = PATIENT if self.until_changed else LONGEST
-    self.lit_at = None
+    self.lit_at = self.nearest = None
 
   def quiet(self, now):
     """The lane change does not know of the lamp yet."""
     return self.auto and (self.lit_at is None or now - self.lit_at < FIRST)
 
-  def update(self, now, lamp, lane=None, *, steering=True):
+  def crossed(self, line):
+    """Whether the driver went over the line by himself. line: m from our middle to the one on that side or None."""
+    if line is None:
+      return False
+    self.nearest = abs(line) if self.nearest is None else min(self.nearest, abs(line))
+    return self.nearest < OVER[0] and abs(line) - self.nearest > OVER[1]
+
+  def update(self, now, lamp, lane=None, *, steering=True, line=None):
     """lamp: 'dark', the lit side or anything else. lane: (state, direction) of a fresh driving model. steering: openpilot steers, else
     there is no lane change to wait for. Returns why it ends."""
     if lamp not in ('dark', self.side):
@@ -45,6 +53,8 @@ class DriveIndicator:
         self.changing = True
       elif self.changing:
         return 'lane_change_done'  # over the line, given up or taken over by the driver
+      elif self.crossed(line):
+        return 'lane_change_done'
     if now - self.started >= self.longest:
       return 'time_over'
     if self.auto and not self.changing and (not steering or now - self.started >= AUTO):

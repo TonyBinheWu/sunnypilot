@@ -27,10 +27,10 @@ def test_100m_start_and_turn_kinds():
   assert drive(c, 2., (40., "turn", "left"))[1] == "left"
   # fork / off ramp / slight / sharp count; rotary, merge, uturn, straight do not
   for kind, modifier, side in (("fork", "slight right", "right"), ("off ramp", "right", "right"),
-                               ("turn", "sharp left", "left"), ("end of road", "left", "left")):
+                               ("turn", "sharp left", "left"), ("end of road", "left", "left"), ("on ramp", "slight right", "right")):
     assert ns.maneuver_side(kind, modifier) == side
   for kind, modifier in (("rotary", "right"), ("roundabout", "left"), ("merge", "left"),
-                         ("turn", "uturn"), ("turn", "straight"), ("on ramp", "right")):
+                         ("turn", "uturn"), ("turn", "straight")):
     assert ns.maneuver_side(kind, modifier) is None
 
 
@@ -44,16 +44,28 @@ def test_the_messages_it_is_told_with_exist():
 
 
 def test_an_exit_is_signalled_earlier_at_speed():
-  assert drive(controller(), 0., (200., "off ramp", "right"), v_ego=25.)[1] == "right"
-  assert drive(controller(), 0., (230., "off ramp", "right"), v_ego=25.)[1] is None
-  assert drive(controller(), 0., (340., "fork", "slight left"), v_ego=60.)[1] == "left"
+  assert drive(controller(), 0., (310., "off ramp", "right"), v_ego=25.)[1] == "right"  # the exit lane of a motorway begins there
+  assert drive(controller(), 0., (330., "off ramp", "right"), v_ego=25.)[1] is None
+  assert drive(controller(), 0., (150., "fork", "right"), v_ego=14.)[1] is None  # on a ramp
+  assert drive(controller(), 0., (110., "on ramp", "right"), v_ego=16.)[1] == "right"
+  assert drive(controller(), 0., (130., "on ramp", "right"), v_ego=16.)[1] is None
+  assert drive(controller(), 0., (390., "fork", "slight left"), v_ego=60.)[1] == "left"
   assert drive(controller(), 0., (110., "off ramp", "right"), v_ego=8.)[1] is None
   assert drive(controller(), 0., (110., "turn", "right"), v_ego=25.)[1] is None  # another street may come before it
 
 
+def test_slowing_down_for_the_exit_keeps_the_lamp_on_and_it_ends_soon_after_it():
+  c = controller()
+  assert drive(c, 0., (280., "off ramp", "right"), v_ego=22.)[1] == "right"
+  assert drive(c, 1., (262., "off ramp", "right"), v_ego=18.)[1] == "right"
+  assert drive(c, 12., (-20., "off ramp", "right"), v_ego=16.)[1] == "right"
+  assert drive(c, 13., (350., "turn", "left"), v_ego=15.)[1] == "right"
+  assert drive(c, 15.6, (320., "turn", "left"), v_ego=14.)[1] is None
+
+
 def test_a_lane_change_of_the_route_is_signalled_until_it_is_done():
   c = controller()
-  far = (300., "off ramp", "right")
+  far = (350., "off ramp", "right")
   assert drive(c, 0., far, v_ego=20.) == (None, None, None)
   source, side, request = drive(c, 1., far, v_ego=20., lane="right")
   assert (source, side) == ("nav", "right")
@@ -188,6 +200,12 @@ def test_maneuver_extraction_and_freshness():
                           NS(distance=80., type="turn", modifier="left")],
             maneuverDistance=999., maneuverType="turn", maneuverModifier="right")
   assert ns.extract_maneuver(inst) == (80., "turn", "left")
+  # the list keeps what is behind us, on 2027-01-02 an exit after a ramp was not signalled for that reason
+  ramp = NS(distance=-402., type="on ramp", modifier="slight right")
+  inst = NS(allManeuvers=[ramp, NS(distance=230., type="fork", modifier="slight right")])
+  assert ns.extract_maneuver(inst) == (230., "fork", "slight right")
+  ramp.distance = -15.
+  assert ns.extract_maneuver(inst)[1] == "on ramp"
   inst = NS(allManeuvers=[], maneuverDistance=50., maneuverType="off ramp", maneuverModifier="slight right")
   assert ns.extract_maneuver(inst) == (50., "off ramp", "slight right")
   class FakeSm(dict):
@@ -202,6 +220,9 @@ def test_maneuver_extraction_and_freshness():
   assert ns.pick_maneuver(sm, 10.) == (20., "turn", "left")
   sm.recv_time["navInstructionCarrot"] = 9.5
   assert ns.pick_maneuver(sm, 10.) == (50., "off ramp", "slight right")
+  assert ns.active_lanes(sm, 10.) == ()
+  sm["navInstructionCarrot"].lanes = [NS(active=False), NS(active=True)]
+  assert ns.active_lanes(sm, 10.) == (False, True) and ns.active_lanes(sm, 30.) == ()
 
 
 def test_no_lamp_give_up_and_max_hold():

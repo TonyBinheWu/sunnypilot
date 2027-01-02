@@ -4,6 +4,9 @@ As delivered it takes GPS, QZSS and GLONASS. Galileo is on the frequency of GPS 
 over Asia BeiDou has more satellites, and some that stay high, but whether the antenna of this device hears them has to be measured. So BeiDou is
 tried, the satellites that the position really uses are counted, and if they are fewer than those of GLONASS usually are, the next start goes back.
 The receiver forgets all of it without power.
+
+On 2027-01-02 the receiver of a C4 refused both choices as a whole. So it is asked first which systems it has, only those are named, and what it refuses
+is tried again with less.
 """
 import json
 import os
@@ -28,14 +31,48 @@ def checksum(body):
   return bytes((a, b))
 
 
-def config(name):
-  """UBX-CFG-GNSS (0x06 0x3E). Every system is named, so that what is not wanted is off. Flags: on, and the civil signal of L1."""
-  payload = struct.pack('<BBBB', 0, 0, 0xFF, len(CHANNELS))
-  for system, (reserved, most) in CHANNELS.items():
-    on = system in SYSTEMS[name]
-    payload += struct.pack('<BBBBI', system, reserved if on else 0, most, 0, 0x00010000 | on)
+def message(payload=b''):
   body = b'\x06\x3e' + struct.pack('<H', len(payload)) + payload
   return b'\xb5\x62' + body + checksum(body)
+
+
+ASK = message()  # the receiver answers with what it has
+
+
+def answer(data):
+  """{system: (reserved, at most, flags)} of the UBX-CFG-GNSS in the data, or None."""
+  at = -1
+  while (at := data.find(ASK[:4], at + 1)) >= 0:
+    if len(data) < at + 10:
+      return None
+    size = 8 + struct.unpack_from('<H', data, at + 4)[0]
+    row = data[at:at + size]
+    if len(row) == size == 12 + 8 * data[at + 9] and checksum(row[2:-2]) == row[-2:]:
+      return {system: (reserved, most, flags) for system, reserved, most, _, flags in struct.iter_unpack('<BBBBI', row[10:-2])}
+  return None
+
+
+def config(name, has=None, galileo=True):
+  """UBX-CFG-GNSS (0x06 0x3E). Every system of the receiver is named, so that what is not wanted is off. Flags: on, and the civil signal of L1.
+  has: what the receiver answered, None without an answer."""
+  rows = []
+  for system, (reserved, most, *flags) in (has or CHANNELS).items():
+    on = system in SYSTEMS[name] and (galileo or system != GALILEO)
+    signal = flags[0] & ~1 if flags and flags[0] >> 16 else 0x00010000
+    if on and not reserved:
+      reserved = min(CHANNELS.get(system, (0, 0))[0], most)
+    rows.append(struct.pack('<BBBBI', system, reserved if on else 0, most, 0, signal | on))
+  return message(struct.pack('<BBBB', 0, 0, 0xFF, len(rows)) + b''.join(rows))
+
+
+def attempts(name, has=None):
+  """(name, message) to try one after the other, the best first."""
+  rows = []
+  for system in dict.fromkeys((name, 'glonass')):
+    for galileo in (True, False):
+      if has is None or (BEIDOU if system == 'beidou' else GLONASS) in has:
+        rows.append((system, config(system, has, galileo)))
+  return list({data: (system, data) for system, data in reversed(rows)}.values())[::-1]
 
 
 def satellites(message):

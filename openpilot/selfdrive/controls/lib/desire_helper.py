@@ -24,7 +24,7 @@ from openpilot.selfdrive.controls.lib.desire_lib.road_edge import RoadEdge
 from openpilot.selfdrive.controls.lib.desire_lib.side_state import SideState
 from openpilot.selfdrive.controls.lib.desire_lib.maneuver_classifier import classify_maneuver_type
 from openpilot.selfdrive.controls.lib.desire_lib.lamp_first import LampFirst
-from openpilot.selfdrive.controls.lib.desire_lib.lane_guard import LaneMarks
+from openpilot.selfdrive.controls.lib.desire_lib.lane_guard import LaneMarks, exit_room
 from openpilot.selfdrive.controls.lib.desire_lib.lever import LEVER_REQUEST_WAIT_S, LaneCrossing, LeverForcedTurn, LeverRequestWait, lever_maneuver
 
 # Without a model-detected crossing, a lever press this early in laneChangeFinishing is still the driver
@@ -137,6 +137,7 @@ class DesireHelper:
     self.laneChangeBsd = 0
     self.laneLineCheck = 0
     self.lane_marks = LaneMarks()
+    self.route_exit = ''  # side on which the route leaves the road soon
     self.rear_guard_enabled = False
     self.laneChangeDelay = 0.0
     self.blinkerLatchedTurn = 0.0  # m/s, 0 = off
@@ -422,7 +423,8 @@ class DesireHelper:
 
     # compute available (include BSD+object)
     now = time.monotonic()
-    self.lane_marks.update(carstate, now)
+    exits = exit_room(modeldata) if self.route_exit else (False, False)
+    self.lane_marks.update(carstate, now, (exits[0] and self.route_exit == 'left', exits[1] and self.route_exit == 'right'))
     if self.lane_change_state in (LaneChangeState.laneChangeStarting, LaneChangeState.laneChangeFinishing):
       self.lane_marks.reset()  # the lines change sides
     taiwan = self.laneLineCheck == 3 and self.lane_marks.known  # a car that tells no lines is judged as with 0
@@ -506,6 +508,7 @@ class DesireHelper:
     lever_decided_turn = False
 
     # per-side compute (좌/우 모두)
+    self.route_exit = {'fork left': 'left', 'fork right': 'right'}.get(carrotMan.atcType, '')
     self._process_sides(carstate, modeldata, radarState)
     if trailer_maneuver_blocked:
       self.left.lane_change_available = False

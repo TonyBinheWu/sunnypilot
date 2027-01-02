@@ -263,10 +263,13 @@ class SpasSignals:
       return 'control_state_not_ready'
     if self.session.request == self.drive.request and self.session.reason:
       return self.session.reason
-    lane = None
+    lane = line = None
     if 'modelV2' in sm.valid and sm.valid['modelV2'] and sm.alive['modelV2'] and 0 <= now-sm.recv_time['modelV2'] < .35:
       meta = sm['modelV2'].meta
       lane = str(meta.laneChangeState), str(meta.laneChangeDirection)
+      lines = getattr(sm['modelV2'], 'laneLines', ())
+      if len(lines) == 4 and len(near := lines[1 if self.drive.side == 'left' else 2].y):
+        line = float(near[0])
     lamp = str(cs.turnLampState) if getattr(cs, 'turnLampPhaseValid', False) else 'unknown'
     if self.nav.session_source is not None and self.session.request != self.drive.request:
       lamp = 'dark'  # still our nav/phone lamp while that session restores, not the driver's
@@ -274,7 +277,7 @@ class SpasSignals:
       return 'pressed_again'  # switched off meanwhile
     if self.drive.auto and not self.drive.changing and (cs.brakePressed or cs.gasPressed or cs.steeringPressed):
       return 'driver_override'  # somebody does something else
-    return self.drive.update(now, lamp, lane, steering=bool(sm['carControl'].latActive))
+    return self.drive.update(now, lamp, lane, steering=bool(sm['carControl'].latActive), line=line)
 
   def update(self, cs, sm, now, initialized, controller_frame=None):
     if not self.enabled:

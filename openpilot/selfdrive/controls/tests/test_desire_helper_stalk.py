@@ -491,6 +491,12 @@ class TestRouteLaneChangeShowsItFirst:
       self.step(lit='right')
       assert self.helper.auto_turn_signal == LCD.right
 
+  def test_a_lamp_that_is_lit_already_needs_no_more_time(self):
+    for _ in range(50):
+      assert self.step(lit='right') in (LCS.off, LCS.preLaneChange)
+    self.opens()
+    assert self.step(lit='right') == LCS.laneChangeStarting
+
   def test_without_a_lamp_it_does_not_change(self):
     self.approach()
     for _ in range(200):
