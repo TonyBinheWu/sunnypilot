@@ -431,7 +431,7 @@ class DesireHelper:
 
     # compute available (include BSD+object)
     now = time.monotonic()
-    exits = exit_room(modeldata) if self.route_exit else (False, False)
+    exits = exit_room(modeldata, ends=bool(self.merge)) if self.route_exit else (False, False)
     self.lane_marks.update(carstate, now, (exits[0] and self.route_exit == 'left', exits[1] and self.route_exit == 'right'))
     if self.lane_change_state in (LaneChangeState.laneChangeStarting, LaneChangeState.laneChangeFinishing):
       self.lane_marks.reset()  # the lines change sides

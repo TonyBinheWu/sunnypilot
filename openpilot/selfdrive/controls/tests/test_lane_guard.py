@@ -103,12 +103,15 @@ def test_an_exit_lane_opens():
 
 
 def test_room_for_an_exit_lane():
-  def room(edge, line=1.7, std=.3, probs=(1., 1., 1., .0)):
+  def room(edge, line=1.7, std=.3, probs=(1., 1., 1., .0), **more):
     near = lambda y: NS(y=[y])  # noqa: E731
     return lg.exit_room(NS(laneLines=[near(-5.2), near(-1.7), near(line), near(5.)], laneLineProbs=probs,
-                           roadEdges=[near(-3.), near(edge)], roadEdgeStds=[.2, std]))
+                           roadEdges=[near(-3.), near(edge)], roadEdgeStds=[.2, std]), **more)
   assert room(5.8) == [True, True] and room(5.2)[1] is False and room(5.8, std=.8)[1] is False
   assert room(5.2, probs=(0., 1., 1., .9)) == [False, True] and lg.exit_room(NS()) == [False, False]
+  # Out of a lane that ends the far edge of the main road is enough, as seen in an EV6 on 2027-01-02: 11 m away, give or take 4
+  assert room(12.7, std=4.5)[1] is False and room(12.7, std=4.5, ends=True)[1] is True
+  assert room(5.4, std=.8, ends=True)[1] is False and room(8., std=3., ends=True)[1] is False and room(5.8, ends=True)[1] is True
 
 
 def test_line_code_for_the_screens():

@@ -162,13 +162,16 @@ class LineWatch:
     return 'double' if self.double > .5 * self.reports else 'solid'
 
 
-def exit_room(model):
-  """[left, right]: whether a lane fits between our line and the edge of the road beside us."""
+def exit_room(model, ends=False):
+  """[left, right]: whether a lane fits between our line and the edge of the road beside us. ends: our lane ends, so the main road is there. Its edge is
+  far away and the model is not sure of it to a metre or so, then it is enough that a lane fits even if the edge is that much closer."""
   rows = []
   for line, edge, outer, sign in ((1, 0, 0, -1), (2, 1, 3, 1)):
     try:
       room = sign * (float(model.roadEdges[edge].y[0]) - float(model.laneLines[line].y[0]))
-      rows.append(model.laneLineProbs[line] > .3 and (room >= EXIT_ROOM and 0 <= model.roadEdgeStds[edge] < .65 or model.laneLineProbs[outer] > .5))
+      doubt = float(model.roadEdgeStds[edge])
+      fits = doubt >= 0 and (room >= EXIT_ROOM and doubt < .65 or ends and room - doubt >= EXIT_ROOM)
+      rows.append(model.laneLineProbs[line] > .3 and (fits or model.laneLineProbs[outer] > .5))
     except (IndexError, TypeError, AttributeError):
       rows.append(False)
   return rows
