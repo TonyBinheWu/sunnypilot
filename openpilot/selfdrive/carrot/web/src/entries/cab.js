@@ -20,7 +20,7 @@ import {createWrapCenter} from '../features/cab/wrap_center.js';
 import {createTouch,guess,warmUp} from '../features/cab/touch.js';
 import {createLinkGuide} from '../features/cab/link_guide.js';
 import {createUpdateCenter} from '../features/cab/update_center.js';
-import {drawShowroom,drivingSurface,paintOptions} from '../features/cockpit/showroom.js';
+import {drawShowroom,paintOptions} from '../features/cockpit/showroom.js';
 import {installWidePages} from '../features/cockpit/wide_pages.js';
 import {brakeDemand,createBrakeStripes,createOverhead,createViewTurn} from '../features/cockpit/overhead.js';
 import {createParkHoldTest,createParkSteerTest} from '../features/cab/park_steer.js';
@@ -806,7 +806,7 @@ function frame(at){
     const place=corner?{x:.5,y:.72}:{x:sheet&&wide?(panel==='music'?.36:.87):layout.carX,y:wide?.7:.62};
     const lead=state.get('radarState')?.leadOne;
     const own=ownSkin();
-    const ready=map.render(at,{width:box.width,height:box.height,ratio,tracks,model,night,speed:car?.vEgo||0,car:{surface:drivingSurface(document,own.id),skin:own,lamps:vehicleLamps(car,!car,at,own.id),speed:car?.vEgo},lead:lead?.status&&lead.radar?'radar:'+lead.radarTrackId:null,brake:car?.brakeLights===true,place,
+    const ready=map.render(at,{width:box.width,height:box.height,ratio,tracks,model,night,speed:car?.vEgo||0,lead:lead?.status&&lead.radar?'radar:'+lead.radarTrackId:null,place,
       keep:corner?{left:0,right:0,top:box.height,bottom:0}:{left:wide?330*u:10,right:120*u,top:wide?90*u:140*u,bottom:(wide?130:230)*u}});
     $('mapPane').dataset.ready=String(ready);
     const linked=link.status(at).state==='ok',remark=$('mapNotice').dataset.remark;

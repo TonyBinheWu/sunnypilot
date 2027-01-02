@@ -13,7 +13,7 @@
       "kind": "bundle",
       "source": "src/entries/cab.js",
       "path": "js/generated/cab.js",
-      "hash": "1644b34dced172a38f176fbe24809d30532a485ebfc1c71c00cd2e654b934d86"
+      "hash": "3cbcbcab99ee660b1a98f6a3e469ac7d66bf580205b4e8088f4ebbdfab77f9b9"
     },
     {
       "id": "app.wrap",
@@ -34,7 +34,7 @@
       "kind": "bundle",
       "source": "src/entries/navigator.js",
       "path": "js/generated/navigator.js",
-      "hash": "b5062d98a4b4a942adfeec2c784e783246332a5c782f7281039e8db7a3998692"
+      "hash": "7bbdf3ce930a43029c4b4cb6c24546c8155b5f5b17cecc7a23370b8b3d02e805"
     },
     {
       "id": "navigation.offline",
