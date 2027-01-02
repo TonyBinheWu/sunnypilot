@@ -11,9 +11,11 @@ ON = {'AutoLaneChange': 1, 'LaneLineCheck': 3, 'LaneChangeRearGuard': 1}
 ROUTE = {'NavLaneChange': 1, 'LaneLineCheck': 3, 'LaneChangeRearGuard': 1}
 
 
-def run(seconds, values=ON, road=None, rear=True, way=('motorway', False, 3), chance=(.02, .96, .02), told=None, maneuver=None, **more):
+def run(seconds, values=ON, road=None, rear=True, way=('motorway', False, 3), chance=(.02, .96, .02), told=None, maneuver=None, radar=True, **more):
   """chance: of the lanes, None: as it is found out. told: what it asked for, maneuver: (m now, kind, modifier) ahead."""
   road = road or Road(**more)
+  if radar and not road.others:
+    road.others = [(100., 14., 15.)]  # far from our lanes, but it shows that the radar sees
   for key, value in {'steeringPressed': False, 'brakePressed': False, 'gasPressed': False}.items():
     if not hasattr(road['carState'], key):
       setattr(road['carState'], key, value)
@@ -47,6 +49,12 @@ def test_it_asks_once_behind_a_slow_vehicle_with_room_beside():
   sent = run(30)
   assert len(sent) == 1 and sent[0]['side'] == 'left' and sent[0]['auto'] is True
   assert sent[0]['stamp'] > 103.9  # three seconds behind it, one more until the place is sure
+
+
+def test_a_lane_is_not_empty_because_nobody_looks():
+  assert run(30) and not run(30, radar=False)
+  inner = {'chance': (.95, .04, .01), 'radarState__leadOne': lead()}
+  assert run(4, **inner) and not run(4, radar=False, **inner)
 
 
 def test_it_passes_on_motorways_only():

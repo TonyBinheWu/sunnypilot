@@ -111,7 +111,7 @@ def main():
   changer = auto_lane_change.AutoLaneChange(params)
   moments = label_moments.LabelMoments(lambda row: cloudlog.event('label_moment', **row))
   while True:
-    started = time.monotonic()
+    began = started = time.monotonic()
     if started >= next_check:
       # The surroundings also tell the tunnels, whether or not a screen draws the map
       gatherer.curves, next_check = params.get_bool('SunnyMapCurve'), started + 3
@@ -120,6 +120,7 @@ def main():
       if not gatherer.signals:
         road_signals.FILE.unlink(missing_ok=True)
     sm.update(0)
+    started = time.monotonic()  # after it: a message that came meanwhile would be from the future, and everything that needs it starts over
     try:
       if (side := changer.update(sm, started, gatherer.road_now)) is not None:
         cloudlog.event('auto_lane_change', side=side, why=changer.why, speed=float(sm['carState'].vEgo),
@@ -151,7 +152,7 @@ def main():
         keeper.update(started, pose, float(sm['carState'].vEgo), str(sm['carState'].gearShifter) == 'park')
     except Exception:  # the scene also works without a map
       cloudlog.exception('sceneworldd')
-    time.sleep(max(0.01, PERIOD - (time.monotonic() - started)))
+    time.sleep(max(0.01, PERIOD - (time.monotonic() - began)))
 
 
 if __name__ == '__main__':

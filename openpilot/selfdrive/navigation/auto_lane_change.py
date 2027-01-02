@@ -22,6 +22,7 @@ from openpilot.selfdrive.navigation.lane_belief import CHANGING, OLD, LaneBelief
 from openpilot.selfdrive.navigation import merge_gap
 from openpilot.selfdrive.navigation.merging import Merging
 from openpilot.selfdrive.ui.lane_suggestion import LaneSuggester, lane, room, senses_rear, traffic
+from openpilot.selfdrive.ui.vehicle_headings import radar_targets
 
 PARAM, ROUTE_PARAM, SIGNAL_PARAMS = 'AutoLaneChange', 'NavLaneChange', ('CanfdBlinkerKick', 'Ev6NavSignal')
 NEEDS = (('LaneLineCheck', 3), ('LaneChangeRearGuard', 1))  # without these rules it never asks
@@ -48,6 +49,7 @@ LAST_BLOCK = 250.     # m that the lane is fine in any case
 INNER, THERE = .9, .5
 EXTRA_EXIT = 1500.    # m, the outer lane may already be the one of the exit
 EXTRA_ENTRY = 30.     # s that the number of lanes stayed, else the outer one may end after an entry
+SEES = 10.            # s since the radar last saw anything at all. Without it an empty lane only means that nobody looks
 PASSING = 15.         # s until the next slower vehicle on the right is reached: the inner lane is still needed
 
 
@@ -154,6 +156,7 @@ class AutoLaneChange:
     self.wish, self.since, self.passed, self.next = None, 0., -1e9, -1e9
     self.asked, self.changing, self.stopped = False, False, False  # the one that was asked for last
     self.count, self.count_since = None, -1e9  # of the lanes
+    self.saw = -1e9  # when the radar last had a target
     self.asked_at = -1e9
     self.why = ''
     self.road = None
@@ -254,7 +257,9 @@ class AutoLaneChange:
     if road is not None and self.route and (side := route_side(road, chance, maneuver, self.style)) is not None:
       self.suggester.reset()
       return side, 'route'
-    motorway = self.on and road is not None and road.motorway
+    if fresh(sm, 'liveTracks', .35, now) and radar_targets(sm['liveTracks']):
+      self.saw = now
+    motorway = self.on and road is not None and road.motorway and now - self.saw < SEES
     near = begins > 0 and maneuver[0] < begins
     sides = ('left', 'right') if motorway and through_lane(road, chance, now - self.count_since) else ('left',)
     value = self.suggester.update(sm, now, rear_sensed=True, enabled=motorway, turn_near=near, style=self.style, sides=sides)
