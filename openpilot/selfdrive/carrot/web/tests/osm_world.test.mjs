@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {WorldPose,buildWorld,createOsmWorld,surePose,decodeTile,outdoorColors,outerLanes,roadHalfWidth,roadShift,roadStrip,tilePosition,worldPalette} from '../src/features/drive/contents/vision/hud/osm_world.js';
+import {SteadyShift,routeRoads,WorldPose,buildWorld,createOsmWorld,surePose,decodeTile,outdoorColors,outerLanes,roadHalfWidth,roadShift,roadStrip,tilePosition,worldPalette} from '../src/features/drive/contents/vision/hud/osm_world.js';
 
 const HOME=[25.0375,121.5637],near=(a,b,e=.05)=>assert.ok(Math.abs(a-b)<=e,`${a} is not ${b}`);
 const palette=worldPalette({path:'#465b72',lane:'#ffffff',...outdoorColors(false)},false);
@@ -141,4 +141,12 @@ test('the parked place is only for the map, the view of the road waits for a sur
   pose={lat:25,lon:121,heading:0,speed:0,yawRate:0,age:0,estimated:false};await look();assert.equal(map.rough,'');
   assert.equal(surePose(pose),pose);assert.equal(surePose({...pose,direction:false}),null);assert.equal(surePose(null),null);
   map.dispose();view.dispose();
+});
+
+test('of two roads side by side the one of the route is ours, and the map does not jump between them',()=>{
+  const line=east=>({centre:[-60,-30,0,30,60].map(n=>[n,east]),half:4}),cross={centre:[-60,-30,0,30,60].map(e=>[0,e]),half:4},lines=[line(0),line(16),cross];
+  assert.deepEqual(routeRoads(lines,[[-100,16],[100,16]]),[lines[1]]);assert.deepEqual(routeRoads(lines,null),[]);
+  assert.ok(roadShift(lines,0,5,0)>2);assert.ok(roadShift([lines[1]],0,5,0,null,null)<-8);assert.equal(roadShift([],0,5,0,null,null),null);
+  const steady=new SteadyShift();assert.equal(steady.update(5,0),5);assert.equal(steady.update(-3,100),5);assert.equal(steady.update(5.5,900),5.5);
+  assert.equal(steady.update(-3,1000),5.5);assert.equal(steady.update(-3,2400),5.5);assert.equal(steady.update(-3,2600),-3);
 });

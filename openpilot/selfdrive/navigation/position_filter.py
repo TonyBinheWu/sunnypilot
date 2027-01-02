@@ -13,6 +13,9 @@ SLOW = .3                  # m/s, below it the gyroscope only shows its offset
 LASTING, LONGEST = 2., 20.  # s that an error of the receiver stays the same: with a good fix, and between buildings
 GATE = 16.                 # squared deviations, a fix farther away is a jump
 JUMP = 6.                  # s of such fixes after which they are believed
+STANDS = .05               # m/s, and m that a fix may be off before a standing car is moved on the map
+STAYS = 12.
+ROAD, ROAD_LASTING = 2.5, 3.  # m that the map and the edge of a road are sure to, and so many looks that say the same
 GAP, LOST = .5, 3.         # s between two calls: a pause, and too long to go on
 
 
@@ -76,6 +79,13 @@ class PositionFilter:
     self.cover = (np.eye(5) - gain @ h) @ self.cover
     self.state[3], self.state[4] = np.clip(self.state[3], .9, 1.1), np.clip(self.state[4], -.01, .01)
 
+  def see_road(self, aside):
+    """The road is so many m to the right of us, see road_match.py."""
+    if self.state is None or not aside:
+      return
+    heading = self.state[2]
+    self._learn(np.array([[-math.sin(heading), math.cos(heading), 0., 0., 0.]]), np.array([aside]), np.array([[ROAD ** 2 * ROAD_LASTING]]))
+
   def see(self, now, position, accuracy, course, speed, fixed):
     """A new fix. position: latitude, longitude at the time `fixed`, course in rad or None. Call move() first."""
     if not (math.isfinite(accuracy) and accuracy > 0):
@@ -91,6 +101,9 @@ class PositionFilter:
     old = min(max(now - fixed, 0.), 1.) * speed
     ahead = self._metres(*position) + np.array([math.cos(self.state[2]), math.sin(self.state[2])]) * old
     error, h = ahead - self.state[:2], np.eye(2, 5)
+    if abs(speed) < STANDS and math.hypot(*error) < max(STAYS, 2 * accuracy):
+      self.doubt = 0.0
+      return  # the car stands, only the error of the receiver moves
     if error @ np.linalg.inv(self.cover[:2, :2] + np.eye(2) * accuracy ** 2) @ error > GATE:
       self.doubt += every
       if self.doubt < JUMP:

@@ -21,6 +21,7 @@ from aiohttp import web
 from openpilot.selfdrive.navigation import courtesy
 from openpilot.selfdrive.navigation.last_place import MapPose, snapshot
 from openpilot.selfdrive.navigation.road_facts import RoadFacts, RoadLanes
+from openpilot.selfdrive.navigation.road_match import RoadMatch
 from openpilot.selfdrive.navigation.road_signals import RoadSignals, switched_off
 from openpilot.selfdrive.navigation.scene_pose import SERVICES
 from openpilot.selfdrive.navigation.scene_world import ZOOM, installed, kept
@@ -36,7 +37,8 @@ DEMAND = 3.0               # s after the last viewer
 
 class PoseReader:
   """One subscriber however many screens watch, idle while none does."""
-  def __init__(self):
+  def __init__(self, maps=None):
+    self.maps = maps
     self.lock = threading.Lock()
     self.wanted = 0.0
     self.thread = None
@@ -57,9 +59,10 @@ class PoseReader:
       sm = messaging.SubMaster(list(SERVICES))
     except Exception:
       return  # not on a device
-    place = MapPose()
+    place = MapPose(roads=None if self.maps is None else RoadMatch(self.maps))
     while True:
-      if time.monotonic() - self.wanted > DEMAND:
+      # Until the first position nobody else knows where the parked car went, so it is followed while no screen looks as well
+      if time.monotonic() - self.wanted > DEMAND and not place.remembered:
         self.pose = None
         time.sleep(.5)
         continue
@@ -152,8 +155,9 @@ def near(pose, x, y):
 
 
 def register(app, directory=None, reader=None):
-  reader = reader or PoseReader()
-  tiles = SceneTiles(directory if directory is not None else Path(CARROT_DATA_DIR) / 'maps')
+  maps = directory if directory is not None else Path(CARROT_DATA_DIR) / 'maps'
+  reader = reader or PoseReader(maps)
+  tiles = SceneTiles(maps)
 
   async def pose(_request):
     return web.json_response({'ok': True, 'pose': snapshot(reader.read(), time.monotonic())}, headers={'Cache-Control': 'no-store'})

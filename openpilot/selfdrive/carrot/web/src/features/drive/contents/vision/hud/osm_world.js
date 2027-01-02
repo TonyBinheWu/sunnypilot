@@ -249,7 +249,7 @@ export function outerLanes(model){
   return found.length>1?[Math.min(...found),Math.max(...found)]:null;
 }
 /** Smallest sideways move, metres to the right, that puts the car inside the nearest road running its way. */
-export function roadShift(lines,north,east,heading,lanes=null){
+export function roadShift(lines,north,east,heading,lanes=null,none=0){
   const s=Math.sin(heading),c=Math.cos(heading);
   let best=null;
   for(const {centre,half} of lines)for(let i=1;i<centre.length;i++){
@@ -265,7 +265,21 @@ export function roadShift(lines,north,east,heading,lanes=null){
     const move=clamp(y,low,high)-y;
     if(Math.abs(move)<12&&(best===null||Math.abs(move)<Math.abs(best)))best=move;
   }
-  return best??0;
+  return best??none;
+}
+/** The roads that our route takes. lines: of buildWorld, along: the route in the same metres. */
+export function routeRoads(lines,along,reach=6){
+  if(!(along?.length>1))return [];
+  return lines.filter(({centre})=>{const some=centre.filter((_,i)=>i%3===0||i===centre.length-1);return some.filter(p=>besideRoute([p],along,reach)).length>=.6*some.length;});
+}
+/** Another road than the one the car was on has to be it for a while, else the map jumps between two that run side by side. */
+export class SteadyShift{
+  constructor(wait=1500,step=3){this.wait=wait;this.step=step;this.held=null;this.since=null;}
+  update(wanted,now){
+    if(this.held===null||Math.abs(wanted-this.held)<this.step){this.held=wanted;this.since=null;}
+    else{this.since??=now;if(now-this.since>=this.wait){this.held=wanted;this.since=null;}}
+    return this.held;
+  }
 }
 
 /** Moves with the car between fixes and eases onto each new one. Metres north and east of the first fix. */
@@ -330,7 +344,7 @@ export function worldPalette(palette,night){
     lanes(): the middle of our lane as [{centre, half}] on the built map, or null. */
 export function createOsmWorld(target,{radius:reachOf=WORLD_RADIUS,rebuild=REBUILD,haze=[45,205],names=false,coast=null,rough=false,colors:paint=null,storey=3.1,route=null,lanes=null}={}){
   const pose=new WorldPose(),tiles=new Map(),scene=new T.Scene(),world=new T.Group(),map=new T.Group();
-  let told='',next=0,misses=0,busy=false,built=null,buildKey='',shift=0,shiftAt=0,reveal=0,revealAt=0,closed=false,generation=0;
+  let told='',next=0,misses=0,busy=false,built=null,buildKey='',shift=0,shiftAt=0,reveal=0,revealAt=0,steady=new SteadyShift(),closed=false,generation=0;
   pose.keep=!!coast;
   scene.background=new T.Color();scene.fog=new T.Fog(0,33,108);
   scene.add(new T.HemisphereLight('#ffffff','#8d8f94',1.9));
@@ -343,7 +357,7 @@ export function createOsmWorld(target,{radius:reachOf=WORLD_RADIUS,rebuild=REBUI
   flat.renderOrder=-2;solid.renderOrder=-1;
   for(const mesh of [flat,solid]){mesh.frustumCulled=false;mesh.visible=false;map.add(mesh);}
   function drop(mesh){mesh.geometry.dispose();mesh.geometry=new T.BufferGeometry();mesh.visible=false;}
-  function clear(){generation++;pose.clear();built=null;buildKey='';shift=reveal=0;drop(flat);drop(solid);}
+  function clear(){generation++;pose.clear();built=null;buildKey='';shift=reveal=0;steady=new SteadyShift();drop(flat);drop(solid);}
   async function poll(now){
     if(busy||now<next||closed||!target.fetch)return;
     busy=true;const tag=generation;
@@ -381,7 +395,7 @@ export function createOsmWorld(target,{radius:reachOf=WORLD_RADIUS,rebuild=REBUI
     if(!ready.length)return;
     const way=route?.()||null,key=[keys.join(),palette.sky,palette.road,palette.verge,night,low,way?.key||''].join('|');
     if(built&&key===buildKey&&Math.hypot((lat-built.lat)*DEGREE,(lon-built.lon)*DEGREE*Math.cos(lat*RAD))<rebuild)return;
-    const colors=paint?paint(night):worldPalette(palette,night),data=buildWorld(ready,lat,lon,colors,{radius,storey,along:way&&way.points.map(p=>[(p[0]-lat)*DEGREE,(p[1]-lon)*DEGREE*Math.cos(lat*RAD)])});
+    const along=way&&way.points.map(p=>[(p[0]-lat)*DEGREE,(p[1]-lon)*DEGREE*Math.cos(lat*RAD)]),colors=paint?paint(night):worldPalette(palette,night),data=buildWorld(ready,lat,lon,colors,{radius,storey,along});
     drop(flat);drop(solid);
     attribute(flat.geometry,'position',data.flat);attribute(flat.geometry,'color',data.flatColors);flat.visible=data.flat.length>0;
     attribute(solid.geometry,'position',data.solid);attribute(solid.geometry,'normal',data.normals);attribute(solid.geometry,'color',data.solidColors);solid.visible=data.solid.length>0;
@@ -393,7 +407,7 @@ export function createOsmWorld(target,{radius:reachOf=WORLD_RADIUS,rebuild=REBUI
       const points=[];for(let i=0;i<line.length;i+=2)points.push([(py-line[i+1])*metres,(line[i]-px)*metres]);
       if(points.some(p=>Math.abs(p[0])<radius&&Math.abs(p[1])<radius))streets.push({name,points});
     }
-    built={lat,lon,lines:data.lines,labels,streets,triangles:(data.flat.length+data.solid.length)/9};buildKey=key;
+    built={lat,lon,lines:data.lines,ours:routeRoads(data.lines,along),labels,streets,triangles:(data.flat.length+data.solid.length)/9};buildKey=key;
   }
   /** Where the car is now. False: there is nothing trustworthy to draw. */
   function place(now,model){
@@ -401,7 +415,9 @@ export function createOsmWorld(target,{radius:reachOf=WORLD_RADIUS,rebuild=REBUI
     if(!view||!built){reveal=0;revealAt=now;return false;}
     const [north,east]=pose.local(built.lat,built.lon),n=view.north-north,e=view.east-east,s=Math.sin(view.heading),c=Math.cos(view.heading);
     if(model!==undefined){
-      const ours=lanes?.(),exact=ours?.length?roadShift(ours,n,e,view.heading):0,wanted=exact||roadShift(built.lines,n,e,view.heading,outerLanes(model));
+      const ours=lanes?.(),exact=ours?.length?roadShift(ours,n,e,view.heading):0,wide=outerLanes(model);
+      // The route knows which of two roads side by side is ours
+      const wanted=steady.update(exact||(roadShift(built.ours,n,e,view.heading,wide,null)??roadShift(built.lines,n,e,view.heading,wide)),now);
       shift+=(wanted-shift)*(1-Math.exp(-clamp((now-shiftAt)/1000,0,1)/1.2));shiftAt=now;
     }
     map.rotation.z=-view.heading;

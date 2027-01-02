@@ -6,6 +6,7 @@ from openpilot.selfdrive.navigation.position_filter import PositionFilter
 
 MAX_AGE = 2.5              # s a fix may be extrapolated
 MAX_ACCURACY = 15.0        # m
+ROUGH = 2.5                # m, a better fix knows more than the map does
 MOVING = 2.0               # m/s for a usable course
 STANDING = 25.0            # m a fix may be off before the car has moved without us noticing
 UNSEEN = 500.0             # m driven too slowly for a course
@@ -21,7 +22,9 @@ def distance(a, b):
 
 class Heading:
   """GPS course while driving, the turn rate in between and below walking pace. Goes on for a while without a fix."""
-  def __init__(self):
+  def __init__(self, roads=None):
+    """roads: road_match.RoadMatch or None."""
+    self.roads = roads
     self.value = self.at = self.position = self.fix = None
     self.moved = 0.0          # m since the last course
     self.place = None         # latitude, longitude and their time, moved on by ourselves without a fix
@@ -61,12 +64,18 @@ class Heading:
       self.filter.see(now, position, accuracy, course if speed >= MOVING else None, speed, seen)
     if not self.filter.ready:
       return position
+    if accuracy >= ROUGH:
+      self._on_road(now, speed)
     better = self.filter.place_at(min(max(now - seen, 0.0), 1.0), speed)
     if distance(better, position) > max(3 * accuracy, STANDING):  # never far from what the receiver says
       self.filter.reset()
       return position
     self.place = (*better, seen)
     return better
+
+  def _on_road(self, now, speed):
+    if self.roads is not None and (aside := self.roads.update(now, *self.filter.place, self.filter.heading, speed)) is not None:
+      self.filter.see_road(aside)
 
   def coast(self, now, speed, yaw_rate):
     """Latitude and longitude from our own speed and turn rate since the last fix, or None."""

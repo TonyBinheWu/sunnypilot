@@ -5,7 +5,7 @@ from types import SimpleNamespace as NS
 import pytest
 
 from openpilot.selfdrive.navigation import last_place, scene_pose
-from openpilot.selfdrive.navigation.last_place import MapPose, PlaceKeeper, read_place, snapshot
+from openpilot.selfdrive.navigation.last_place import MapPose, PlaceKeeper, is_rough, read_place, snapshot
 
 HOME = (25.04, 121.56, 1.2)
 
@@ -128,7 +128,7 @@ def test_the_device_scene_and_the_curve_speed_never_see_the_parked_place():
   assert set(scene_pose.snapshot(row, 1.)) == {'lat', 'lon', 'heading', 'speed', 'yawRate', 'age', 'estimated'}
 
 
-def test_the_place_is_kept_when_parked_and_dropped_when_nobody_knows(tmp_path):
+def test_the_place_is_kept_when_parked_and_rough_when_nobody_knows(tmp_path):
   path = tmp_path / 'state/last_place.json'
   keeper, now = PlaceKeeper(path), [0.]
   pose = dict(zip(('lat', 'lon', 'heading'), HOME, strict=True))
@@ -138,7 +138,6 @@ def test_the_place_is_kept_when_parked_and_dropped_when_nobody_knows(tmp_path):
       now[0] += .1
       keeper.update(now[0], row, speed, park)
 
-  run(60, pose, 10.)
   run(5, pose, 0.)                                                      # a short stop
   assert read_place(path) is None
   run(2, pose, 0., park=True)
@@ -149,8 +148,45 @@ def test_the_place_is_kept_when_parked_and_dropped_when_nobody_knows(tmp_path):
   run(20, None, 10.)
   assert read_place(path) == HOME
   run(20, None, 10.)
-  assert read_place(path) is None
-  assert PlaceKeeper(path).kept is None
+  assert read_place(path) == HOME and is_rough(path)                    # still better than no map
+  run(2, pose, 0., park=True)
+  assert read_place(path) == HOME and not is_rough(path)
+
+
+def test_a_place_is_kept_on_the_way_but_seldom(tmp_path):
+  path = tmp_path / 'state/last_place.json'
+  keeper, written = PlaceKeeper(path), 0
+  for i in range(6000):  # ten minutes with 20 m/s
+    place = north(2. * i)
+    before = path.stat().st_mtime_ns if path.exists() else 0
+    keeper.update(i * .1, {'lat': place[0], 'lon': place[1], 'heading': 0.}, 20., False)
+    written += before != (path.stat().st_mtime_ns if path.exists() else 0)
+  assert 9 <= written <= 11 and scene_pose.distance(read_place(path)[:2], north(12000.)) < 1300
+
+
+def test_a_rough_place_has_no_direction(monkeypatch, parked):
+  parked.write_text(json.dumps({**json.loads(parked.read_text()), 'rough': True}))
+  drive = Drive(monkeypatch, parked)
+  row = drive.run()
+  assert row['remembered'] and row['direction'] is False
+  drive.gps(north(8))
+  assert drive.run()['direction'] is False  # the direction of a place that is only about right is not taken
+
+
+def test_the_first_bad_positions_already_show_the_map(monkeypatch, tmp_path, parked):
+  drive = Drive(monkeypatch, tmp_path / 'none')
+  drive.gps(HOME[:2])
+  drive['gpsLocation'].horizontalAccuracy = 60.
+  row = drive.run()
+  assert row['direction'] is False and row['lat'] == pytest.approx(HOME[0])
+  drive['gpsLocation'].horizontalAccuracy = 400.
+  assert Drive(monkeypatch, tmp_path / 'none').run() is None
+  drive = Drive(monkeypatch, parked)  # it stands where it was parked, the bad position only agrees
+  drive.gps(north(30))
+  drive['gpsLocation'].horizontalAccuracy = 60.
+  assert drive.run()['lat'] == HOME[0]
+  drive.gps(north(5000))              # it was moved
+  assert drive.run()['lat'] == pytest.approx(north(5000)[0], abs=1e-6)
 
 
 @pytest.mark.parametrize('text', ['', '[]', '{"lat": 1}', '{"lat": NaN, "lon": 1, "heading": 0}', '{"lat": 0, "lon": 0, "heading": 0}'])
