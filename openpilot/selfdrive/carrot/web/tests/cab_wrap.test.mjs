@@ -5,6 +5,8 @@ import {showroomFragment} from '../src/features/cockpit/showroom.js';
 import {designOf,modelOf,settingsOf,withPattern} from '../src/features/cab/wrap_center.js';
 import {inviteDue,USES} from '../src/features/cab/link_guide.js';
 import {updateView} from '../src/features/cab/update_center.js';
+import {cabLayout} from '../src/features/cab/layout.js';
+import {placeCards} from '../src/features/cab/placing.js';
 import {createTouch,guess,warmUp} from '../src/features/cab/touch.js';
 
 const ONE='shards/satin/#20262e/#00a79a/#14171b/-/45';
@@ -61,4 +63,17 @@ test('a guess is taken back, pages are laid out only while nobody touches them',
   assert.deepEqual([a.v,b.v],['false','true']);undo();assert.deepEqual([a.v,b.v],['true','false']);
   let free=false,done=0;const timers=[];warmUp({setTimeout:f=>timers.push(f)},[()=>done++,()=>done++],()=>free);
   timers.shift()();assert.equal(done,0);free=true;for(let i=0;i<8&&timers.length;i++)timers.shift()();assert.equal(done,2);
+});
+test('cards without a place of their own stand in rows, never on each other',()=>{
+  const bounds={x:20,y:16,w:1208,h:448},taken=[{x:730,y:400,w:498,h:66},{x:895,y:342,w:333,h:50},{x:1180,y:16,w:48,h:146}],cards=[130,100,105,90,110,95].map((w,i)=>({id:'c'+i,w,h:i%2?70:80,place:null}));
+  for(const corner of ['right','left']){
+    const at=placeCards(cards,bounds,taken,corner),lines=new Set(cards.map(c=>Math.round(at[c.id][1]+c.h)));
+    assert.equal(Object.keys(at).length,6);assert.ok(lines.size<=3,corner+' '+[...lines]);
+    const boxes=[...taken,...cards.map(c=>({x:at[c.id][0],y:at[c.id][1],w:c.w,h:c.h}))];
+    boxes.forEach((a,i)=>boxes.slice(Math.max(i+1,taken.length)).forEach(b=>assert.ok(a.x+a.w<=b.x||b.x+b.w<=a.x||a.y+a.h<=b.y||b.y+b.h<=a.y)));
+  }
+  assert.deepEqual(placeCards([{id:'own',w:100,h:60,place:[0,0]}],bounds,[],'right').own,[20,16]);
+});
+test('a screen like a strip has our own car beside the keys, not below them',()=>{
+  const strip=cabLayout(1248,480),wide=cabLayout(1280,720);assert.deepEqual([strip.ultra,strip.carX],[true,.4]);assert.deepEqual([wide.ultra,wide.carX],[false,.56]);assert.equal(cabLayout(390,800).ultra,false);
 });

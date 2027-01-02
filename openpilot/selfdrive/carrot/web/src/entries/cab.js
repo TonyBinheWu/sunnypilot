@@ -180,7 +180,7 @@ let media=null,volume=1;
 
 function applyLayout(){
   layout=cabLayout(innerWidth,innerHeight,{edge:Number(prefs.get('edge')),text:Number(prefs.get('text'))});
-  body.dataset.mode=layout.mode;body.dataset.speed=prefs.get('speed');body.dataset.drive=prefs.get('side');body.dataset.accent=prefs.get('accent');
+  body.dataset.mode=layout.mode;body.dataset.ultra=String(layout.ultra);body.dataset.speed=prefs.get('speed');body.dataset.drive=prefs.get('side');body.dataset.accent=prefs.get('accent');
   document.documentElement.style.setProperty('--entries',String(prefs.get('dock').length));
   body.dataset.portrait=String(layout.portrait);
   const root=document.documentElement.style;root.setProperty('--u',layout.unit+'px');root.setProperty('--edge-x',layout.insetX+'px');root.setProperty('--edge-y',layout.insetY+'px');
@@ -191,7 +191,7 @@ addEventListener('resize',applyLayout);
 // Until the first picture of the 3D view the map stays below it
 function showMap(){$('mapPane').hidden=panel==='camera'?prefs.get('corner')!=='on':panel==='scene'&&sceneFrames>=SCENE_READY;}
 const SCENE_READY=4;
-const SHEETS={search:' ',music:'音樂',trips:'行程',signal:'方向燈',welcome:'選擇你的座艙',vehicles:'車輛設定檔',account:'FormosaLink',update:'軟體更新',settings:'設定'};
+const SHEETS={search:' ',music:'音樂',trips:'行程',signal:'方向燈',welcome:'選擇你的座艙',vehicles:'車輛設定檔',account:'FormosaLink',update:'軟體更新',settings:'設定',hub:'設定'};
 function open(next){
   if(next==='car'){open('settings');openTab('car');return;} // the vehicle page of the settings has its own button
   if(next===panel&&next!=='map')next='map';
@@ -201,9 +201,9 @@ function open(next){
   showMap();if(next!=='camera'){bareWhenLive=false;$('cameraToast').hidden=true;}
   $('sheet').hidden=!SHEETS[next];write($('sheetTitle'),SHEETS[next]||'');
   $('sheet').dataset.sheetFull='false';
-  for(const id of ['search','music','trips','signal','welcome','vehicles','account','update','settings'])$(id+'Panel').hidden=next!==id;
+  for(const id of ['search','music','trips','signal','welcome','vehicles','account','update','settings','hub'])$(id+'Panel').hidden=next!==id;
   for(const button of document.querySelectorAll('#dock button')){
-    if(button.dataset.open===(next==='search'?'map':next))button.setAttribute('aria-current','page');else button.removeAttribute('aria-current');
+    if(button.dataset.open===(next==='search'?'map':['hub','account','update'].includes(next)?'settings':next))button.setAttribute('aria-current','page');else button.removeAttribute('aria-current');
   }
   if(next==='scene')openScene();else leaveScene();
   showMap();
@@ -221,7 +221,10 @@ function open(next){
 }
 // The app's own screens for the settings lie over this page. A browser and an older app open the panel of the page.
 const appSettings=hasAppSettings(navigator.userAgent),openSettings=()=>{if(appSettings)location.href=settingsLink(night);else open('settings');};
-for(const button of document.querySelectorAll('#dock button'))button.onclick=()=>button.dataset.open==='settings'&&panel!=='settings'?openSettings():open(button.dataset.open);
+for(const button of document.querySelectorAll('#dock button'))button.onclick=()=>open(button.dataset.open==='settings'?'hub':button.dataset.open);
+// What is behind the key of the settings: one page of large keys, the newest first
+const DOORS={wrap:()=>{open('map');void openWraps();},account:()=>open('account'),update:()=>open('update'),car:()=>open('car'),signal:()=>open('signal'),cab:()=>{if(appSettings)openSettings();else{open('settings');openTab('cab');}},device:()=>{open('settings');openTab('device');},all:()=>{if(appSettings)openSettings();else{open('settings');openTab('all');}}};
+for(const b of document.querySelectorAll('#hubPanel [data-door]'))b.onclick=()=>DOORS[b.dataset.door]();
 $('sheetClose').onclick=()=>open('map');$('turn').onclick=()=>navigate(destination?'overview':'pick');$('link').onclick=()=>{open('settings');openTab('device');};
 
 // ---- where to go, compare routes and stops on the way: the navigation page over the map
@@ -333,8 +336,7 @@ const stands=()=>parkedNow(state.get('carState'),state.get('deviceState'));
 const wraps=createWrapCenter(document,window,{root:$('wrapPanel'),json,post,tr,found:()=>skins.current().id,held:()=>driving()?'請先停妥車輛再改外觀':'',changed:()=>{carNext=0;void readCar();},closed:()=>{}});
 const linkGuide=createLinkGuide(document,window,{panel:$('accountPanel'),json,post,tr});
 const updates=createUpdateCenter(document,window,{panel:$('updatePanel'),json,post,tr,parked:stands,app:()=>/CarrotCockpit/.test(navigator.userAgent)});
-async function openWraps(){const why=await wraps.show();if(why)write($('carNote'),why);}
-$('wrapOpen').onclick=()=>void openWraps();$('accountOpen').onclick=()=>open('account');$('updateOpen').onclick=()=>open('update');
+async function openWraps(){const why=await wraps.show();if(why)remark(tr(why));}
 $('linkLater').onclick=()=>{linkGuide.later();$('linkInvite').hidden=true;};$('linkOpen').onclick=()=>{linkGuide.later();$('linkInvite').hidden=true;open('account');};
 function openTab(next){
   tab=next;
@@ -494,7 +496,7 @@ const cards=createCards(document,window,{host:$('cards'),prefs,tr,placing,room()
   const x=layout.insetX+18*layout.unit,y=layout.insetY+16*layout.unit,bounds={x,y,w:innerWidth-2*x,h:innerHeight-2*y},u=layout.unit;
   const taken=['drive','dock','turn','vehicle','link','mapTools','tripBar','signalBar','mapHelp','quickPlaces',...(panel==='camera'?['mapPane','cameraChoice']:[])].map($).filter(n=>!n.hidden&&n.offsetParent!==null||n.id==='mapPane'&&!n.hidden).map(box).filter(b=>b.w&&b.h);
   // Our own car and the way ahead of it stay free
-  if(panel!=='camera'){const wide=layout.mode==='wide',cx=innerWidth*(panel==='scene'?.5:wide?.56:.5),cy=innerHeight*(wide?panel==='map'?.7:.66:.62);taken.push({x:cx-95*u,y:cy-190*u,w:190*u,h:270*u});if(panel==='map')taken.push({x:cx-60*u,y:cy-420*u,w:120*u,h:420*u});}
+  if(panel!=='camera'){const wide=layout.mode==='wide',cx=innerWidth*(panel==='scene'?.5:layout.carX),cy=innerHeight*(wide?panel==='map'?.7:.66:.62);taken.push({x:cx-95*u,y:cy-190*u,w:190*u,h:270*u});if(panel==='map')taken.push({x:cx-60*u,y:cy-420*u,w:120*u,h:420*u});}
   else taken.push({x:innerWidth*.3,y:innerHeight*.28,w:innerWidth*.4,h:innerHeight*.45}); // the vehicle ahead
   // Places are chosen on the map. On the live picture the cards line up by themselves
   return {bounds,taken,mode:panel==='camera'?'live':layout.mode,corner:prefs.get('side')==='right'?'left':'right'};
@@ -786,7 +788,7 @@ function frame(at){
   const ratio=Math.min(devicePixelRatio||1,1.5);
   if(!$('mapPane').hidden){
     const box=$('mapPane').getBoundingClientRect(),u=layout.unit,wide=layout.mode==='wide',corner=panel==='camera',sheet=!$('sheet').hidden&&panel!=='search';
-    const place=corner?{x:.5,y:.72}:{x:sheet&&wide?(panel==='music'?.36:.87):wide?.56:.5,y:wide?.7:.62};
+    const place=corner?{x:.5,y:.72}:{x:sheet&&wide?(panel==='music'?.36:.87):layout.carX,y:wide?.7:.62};
     const lead=state.get('radarState')?.leadOne;
     const own=ownSkin();
     const ready=map.render(at,{width:box.width,height:box.height,ratio,tracks,model,night,speed:car?.vEgo||0,car:{surface:drivingSurface(document,own.id),skin:own,lamps:vehicleLamps(car,!car,at,own.id),speed:car?.vEgo},lead:lead?.status&&lead.radar?'radar:'+lead.radarTrackId:null,brake:car?.brakeLights===true,place,

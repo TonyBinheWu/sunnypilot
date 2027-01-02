@@ -858,7 +858,15 @@ QR Code 已過期，請重新產生|The code has expired. Make a new one|QR Code
 請稍後再試，或檢查車機的網路|Try again later or check the network of the device|请稍后再试，或检查车机的网络|나중에 다시 시도하거나 네트워크를 확인하세요
 和車機的連線中斷，請重新檢查|The connection was lost. Check again|和车机的连接中断，请重新检查|연결이 끊겼습니다. 다시 확인하세요
 要現在重開車機嗎？約一分鐘後會自動連回來|Restart the device now? It is back in about a minute|要现在重启车机吗？约一分钟后会自动连回来|지금 기기를 재시작할까요? 약 1분 뒤 다시 연결됩니다
-車機沒有重開，請確認已排入 P 檔|The device did not restart. Shift to P|车机没有重启，请确认已排入 P 挡|재시작하지 않았습니다. P단인지 확인하세요`.split('\n').map(line=>line.split('|'));
+車機沒有重開，請確認已排入 P 檔|The device did not restart. Shift to P|车机没有重启，请确认已排入 P 挡|재시작하지 않았습니다. P단인지 확인하세요
+電量、胎壓和里程|Charge, tires and distance|电量、胎压和里程|배터리, 타이어, 거리
+方向燈與駕駛風格|Signals and style|转向灯与驾驶风格|방향지시등과 주행 스타일
+自動超車、換道和打燈|Passing, lanes and signals|自动超车、换道和打灯|추월, 차로 변경, 깜빡이
+座艙設定|Cockpit|座舱设置|콕핏 설정
+版面、卡片、語音和語言|Layout, cards, voice, language|版面、卡片、语音和语言|화면, 카드, 음성, 언어
+車機設定|Device|车机设置|기기 설정
+顯示方式、地圖資訊和哨兵|Display, map facts, sentry|显示方式、地图信息和哨兵|화면, 지도 정보, 감시
+所有駕駛與車輛設定|Everything for driving and the car|所有驾驶与车辆设置|모든 주행 및 차량 설정`.split('\n').map(line=>line.split('|'));
 export const LANGUAGES=Object.freeze(['zh-tw','en','zh','ko']);
 const TABLE={};LANGUAGES.forEach((lang,i)=>{if(i)TABLE[lang]=new Map(ROWS.map(r=>[r[0],r[i]]));});
 /** Texts with something inside. One rule per language in the order en, zh, ko. */
