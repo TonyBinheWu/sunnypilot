@@ -117,11 +117,27 @@ def test_what_the_messages_mean(tmp_path):
   assert all(bs.read({0x411: a, 0x414: b})['locked'] is False for a, b in ((1 << 22, 0), (1 << 30, 0), (0, 1 << 37)))
 
 
+def drive(path, every, seconds, quiet=()):
+  """Each message at its own pace until t=10, then nothing, or only one of them missing. What the file says at the end."""
+  now = 0.
+  state = bs.BodyState(NS(carFingerprint='KIA_EV6'), path, clock=lambda: now)
+  for i in range(round(seconds * 100)):
+    now = i / 100
+    frames = [(a, {**LOCKED, 0x401: 1 << 20, 0x3A6: 0}[a].to_bytes(8, 'little'), 0) for a, gap in every.items()
+              if i % gap == 0 and (now <= 10 or quiet and a not in quiet)]
+    state.observe([(0, frames)], now)
+  return json.loads(path.read_text())
+
+
 def test_a_car_that_fell_asleep_keeps_its_last_state_and_time(tmp_path):
-  b = Bench(tmp_path)
-  b.run(1)
-  for _ in range(300):
-    b.t += .02
-    b.state.observe([(0, [])], b.t)
-  value = json.loads((tmp_path / 'shown.json').read_text())
-  assert value['stamp'] < b.t - 3 and value['locked'] is False and value['tailgate'] == 'closed'
+  known = {'locked': True, 'tailgate': 'closed', 'mirrors': 'open', 'doors': dict.fromkeys(bs.DOORS, False)}
+  every = {0x411: 20, 0x401: 20, 0x414: 10, 0x3A6: 10}
+  for seconds in (10.5, 11.5, 12.9, 13.1, 20):  # the messages do not stop at the same moment
+    for shift in (0, 3, 7):
+      value = drive(tmp_path / 'shown.json', {a: gap + shift * (a == 0x411) for a, gap in every.items()}, seconds)
+      assert {k: value[k] for k in known} == known and 9 <= value['stamp'] <= 10, (seconds, shift, value)
+
+
+def test_one_message_that_goes_missing_is_not_known(tmp_path):
+  value = drive(tmp_path / 'shown.json', {0x411: 20, 0x401: 20, 0x414: 10, 0x3A6: 10}, 20, quiet=(0x401,))
+  assert value['mirrors'] is None and value['locked'] is True and value['stamp'] > 18.5  # written once a second

@@ -13,6 +13,7 @@ CARS = ('KIA_EV6',)
 SIZES = {0x401: 8, 0x411: 8, 0x414: 8, 0x3A6: 8}
 DOORS = {'fl': 24, 'fr': 34, 'rl': 52, 'rr': 56}  # the driver sits on the left
 STALE = 3.   # s without a message: unknown
+ASLEEP = 1.  # s without any of them: the car is off. The last state stays as it was, with the time of the last message
 EVERY = 1.
 
 
@@ -46,11 +47,13 @@ class BodyState:
         for address, data, bus in frames:
           if address in SIZES and bus == 0 and len(data) == SIZES[address]:
             self.heard[address], self.at[address] = int.from_bytes(data, 'little'), now
+      newest = max(self.at.values(), default=None)
+      if newest is None or now - newest > ASLEEP:
+        return
       value = read({a: v for a, v in self.heard.items() if now - self.at[a] < STALE})
       if value != self.value or now - self.told >= EVERY:
         self.value, self.told = value, now
-        if any(now - t < STALE for t in self.at.values()):  # the last state of a car that fell asleep stays as it was, with its own time
-          atomic_json(self.file, {'stamp': self.clock(), 'car': self.car, **value}, 0o644)
+        atomic_json(self.file, {'stamp': self.clock() - (now - newest), 'car': self.car, **value}, 0o644)
     except OSError:
       self.told = now
     except Exception:
