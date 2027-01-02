@@ -586,6 +586,7 @@ static bool hyundai_canfd_tx_hook(const CANPacket_t *to_send_const) {
   int addr = GET_ADDR(to_send);
   bool violation = false;
 
+  if (addr == HYUNDAI_BODY_ADDR) { return hyundai_body_tx(to_send, microsecond_timer_get()); }  // in P only
   if (hyundai_spas_piggyback && (addr == 0x7B1) && hyundai_park_enabled) {
     return !hyundai_move_active && hyundai_hold_diag_tx(to_send, microsecond_timer_get());
   }
@@ -851,6 +852,7 @@ static safety_config hyundai_canfd_init(uint16_t param) {
                     hyundai_camera_scc && GET_FLAG(param, 8192));  // HyundaiSafetyFlags.CANFD_SPAS_PIGGYBACK
   hyundai_park_init(hyundai_spas_piggyback && hyundai_ev_gas_signal && GET_FLAG(param, 16384));  // HyundaiSafetyFlags.CANFD_PARK_STEER
   hyundai_hold_init();
+  hyundai_body_init(hyundai_camera_scc && hyundai_canfd_hda2 && hyundai_ev_gas_signal && GET_FLAG(param, 256));  // HyundaiSafetyFlags.CANFD_BODY
   hyundai_move_init();
 
   gen_crc_lookup_table_16(0x1021, hyundai_canfd_crc_lut);
@@ -964,6 +966,17 @@ static safety_config hyundai_canfd_init(uint16_t param) {
     }
     hyundai_spas_tx_list[count++] = (CanMsg){0x165, hyundai_spas_bus, 24};
     hyundai_spas_tx_list[count++] = (CanMsg){0x16A, hyundai_spas_bus, 32};
+    ret.tx_msgs = hyundai_spas_tx_list;
+    ret.tx_msgs_len = count;
+  }
+  if (hyundai_body_enabled && (ret.tx_msgs_len < 128)) {
+    int count = ret.tx_msgs_len;
+    if (ret.tx_msgs != hyundai_spas_tx_list) {
+      for (int i = 0; i < count; i++) {
+        hyundai_spas_tx_list[i] = ret.tx_msgs[i];
+      }
+    }
+    hyundai_spas_tx_list[count++] = (CanMsg){HYUNDAI_BODY_ADDR, 0, 8};  // in P only, see hyundai_body_tx
     ret.tx_msgs = hyundai_spas_tx_list;
     ret.tx_msgs_len = count;
   }

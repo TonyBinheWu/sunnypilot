@@ -12,6 +12,8 @@ from openpilot.selfdrive.car import car_health_brands as brands
 
 BATTERY, CONVERTER, CONVERTER_NEW = (brands.BATTERY, '220105'), (brands.ecu(0x7e5), '22e011'), (brands.ecu(0x7e5), '22e101')
 TIRES, CLUSTER = (brands.ecu(0x7a0), '22c00b'), (brands.ecu(0x7c6), '22b002')
+# The body computer of the EV6: how the doors are. Only whether it answers counts, see body_control.py
+BODY = (brands.ecu(0x770), '22bc03'), (brands.ecu(0x770), '22bc04')
 PENDING = 0x78
 # Rear wheels in the older layout: which side comes first is not the same everywhere. Not listed: only the front is told.
 RIGHT_FIRST = ('GENESIS_G70', 'HYUNDAI_IONIQ_EV', 'HYUNDAI_IONIQ_HEV', 'HYUNDAI_IONIQ_PHEV', 'HYUNDAI_PALISADE', 'HYUNDAI_SANTA_FE', 'HYUNDAI_VELOSTER',
@@ -19,10 +21,11 @@ RIGHT_FIRST = ('GENESIS_G70', 'HYUNDAI_IONIQ_EV', 'HYUNDAI_IONIQ_HEV', 'HYUNDAI_
 LEFT_FIRST = ('HYUNDAI_ELANTRA', 'HYUNDAI_KONA', 'HYUNDAI_SANTA_FE_HEV', 'KIA_CEED', 'KIA_NIRO_EV', 'KIA_OPTIMA')
 
 
-def requests(brand, kind):
+def requests(brand, kind, car=''):
   """[(ECU, request)] for a car. kind: 'electric', 'hybrid' or anything else."""
   if brand == 'hyundai':
-    return [*((BATTERY, CONVERTER, CONVERTER_NEW) if kind == 'electric' else (BATTERY,) if kind == 'hybrid' else ()), TIRES, CLUSTER]
+    return [*((BATTERY, CONVERTER, CONVERTER_NEW) if kind == 'electric' else (BATTERY,) if kind == 'hybrid' else ()), TIRES, CLUSTER,
+            *(BODY if car == 'KIA_EV6' else ())]
   return [(ecu, request) for ecu, request, _ in brands.requests(brand, kind == 'electric')]
 
 
@@ -209,4 +212,4 @@ def readings(answers, brand, kind, car):
   twelve = converter(answers.get(CONVERTER)) or converter(answers.get(CONVERTER_NEW))
   wheels = tires(answers.get(TIRES), car)
   return {**battery(answers.get(BATTERY), electric), **({'twelve': twelve} if twelve else {}), **({'tires': wheels} if wheels else {}),
-          **cluster(answers.get(CLUSTER), fuel=not electric)}
+          **cluster(answers.get(CLUSTER), fuel=not electric), **({'body': True} if any(answers.get(key) for key in BODY) else {})}

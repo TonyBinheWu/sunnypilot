@@ -275,6 +275,47 @@ GPS 訊號中斷|No GPS signal|GPS 信号中断|GPS 신호 없음
 Live View、車燈環視與駐車模型|Live View, lamps and the parked car|Live View、车灯环视与驻车模型|Live View, 등화와 주차 모델
 開啟|Open|打开|열기
 RSPA 錄製|RSPA recording|RSPA 录制|RSPA 녹화
+車門鎖|Door locks|车门锁|문 잠금
+四個車門|Doors|四个车门|문 네 개
+尾門|Tailgate|尾门|테일게이트
+後照鏡|Mirrors|后视镜|사이드미러
+已上鎖|Locked|已上锁|잠김
+未上鎖|Unlocked|未上锁|잠기지 않음
+都關好|All closed|都关好|모두 닫힘
+開著|open|开着|열림
+移動中|Moving|移动中|움직이는 중
+關好|Closed|关好|닫힘
+收起|Folded|收起|접힘
+尾門沒關好|Tailgate is open|尾门没关好|테일게이트가 열려 있습니다
+車門沒關好|A door is open|车门没关好|문이 열려 있습니다
+收不到車子的訊號，這是最後看到的狀態|Nothing heard from the car. Last seen at|收不到车子的信号，这是最后看到的状态|차 신호가 없습니다. 마지막 상태
+啟用|Switch on|启用|켜기
+停用|Switch off|停用|끄기
+車門與尾門控制|Locks and tailgate|车门与尾门控制|문 잠금과 테일게이트 제어
+只有 P 檔停妥能用，解鎖和尾門要輸入遙控移車的 PIN|Only parked in P. Unlocking and the tailgate need the PIN for moving by phone|只有 P 挡停稳能用，解锁和尾门要输入遥控移车的 PIN|P단 정차 시에만 됩니다. 잠금 해제와 테일게이트는 원격 이동 PIN이 필요합니다
+上鎖|Lock|上锁|잠그기
+解鎖|Unlock|解锁|잠금 해제
+按住 1 秒|Hold 1 s|按住 1 秒|1초 누르기
+開尾門|Open tailgate|开尾门|테일게이트 열기
+關尾門|Close tailgate|关尾门|테일게이트 닫기
+先打開「車門與尾門控制」，熄火再發動後生效|Switch on "Locks and tailgate" first. It works after the car was turned off and on|先打开“车门与尾门控制”，熄火再启动后生效|먼저 "문 잠금과 테일게이트 제어"를 켜세요. 시동을 껐다 켜면 적용됩니다
+車子發動後才能用|Only while the car is on|车子启动后才能用|시동을 켜야 쓸 수 있습니다
+這次發動時車身電腦沒有回答，所以沒有控制按鈕|The body computer did not answer at this start, so there are no keys|这次启动时车身电脑没有回答，所以没有控制按钮|이번 시동 때 차체 컴퓨터가 답하지 않아 제어 버튼이 없습니다
+請用和車機同一個 Wi-Fi 的手機開啟|Open it on a phone in the same Wi-Fi as the device|请用和车机同一个 Wi-Fi 的手机打开|기기와 같은 Wi-Fi의 휴대폰에서 여세요
+車機熱點還在用預設密碼，請先更改|The hotspot still has the public password. Change it first|车机热点还在用默认密码，请先更改|핫스팟이 기본 비밀번호입니다. 먼저 바꾸세요
+讀不到熱點密碼，暫時不能用|The hotspot password cannot be read, not available now|读不到热点密码，暂时不能用|핫스팟 비밀번호를 읽을 수 없어 지금은 쓸 수 없습니다
+請輸入 PIN|Enter the PIN|请输入 PIN|PIN을 입력하세요
+先在車機的 FormosaLink 設定移車 PIN|Set the PIN for moving in FormosaLink on the device first|先在车机的 FormosaLink 设置移车 PIN|먼저 기기의 FormosaLink에서 이동 PIN을 설정하세요
+PIN 不對|Wrong PIN|PIN 不对|PIN이 틀렸습니다
+錯太多次，請到車機重新設定 PIN|Too many tries. Set a new PIN on the device|错太多次，请到车机重新设置 PIN|너무 많이 틀렸습니다. 기기에서 PIN을 다시 설정하세요
+請等兩秒再按|Wait two seconds|请等两秒再按|2초 뒤에 누르세요
+車機沒有回應|The device does not answer|车机没有回应|기기가 응답하지 않습니다
+車身電腦拒絕了|The body computer refused|车身电脑拒绝了|차체 컴퓨터가 거부했습니다
+車子收到了，但沒有動作|The car took it, but nothing happened|车子收到了，但没有动作|차가 받았지만 움직이지 않았습니다
+正在請車子動作…|Asking the car…|正在请车子动作…|차에 요청하는 중…
+車身電腦沒有回答|The body computer did not answer|车身电脑没有回答|차체 컴퓨터가 답하지 않습니다
+沒有成功|That did not work|没有成功|실패했습니다
+打開|Open|打开|열림
 把原廠停車輔助的動作錄進 rlog|Record the car's own parking assistant in the rlog|把原厂停车辅助的动作录进 rlog|순정 주차 보조 동작을 rlog에 기록
 關閉車機|Turn off the device|关闭车机|장치 끄기
 停妥並排入 P 檔後可用|Available in P|停稳并挂入 P 挡后可用|P단 정차 시 사용할 수 있습니다

@@ -26,6 +26,8 @@ from opendbc.car.hyundai.values import CAR as HYUNDAI, HyundaiFlags, kia_hda2_re
 from opendbc.car.interfaces import CarInterfaceBase
 from openpilot.selfdrive.pandad import can_capnp_to_list, can_list_to_can_capnp
 from openpilot.selfdrive.car import battery_level
+from openpilot.selfdrive.car.body_control import BodyControl
+from openpilot.selfdrive.car.body_state import BodyState
 from openpilot.selfdrive.car.alternative_experience import get_alternative_experience
 from openpilot.selfdrive.car.card_diagnostics import should_log_card_diagnostics
 from openpilot.selfdrive.car.cruise import VCruiseCarrot, VCruiseHelper
@@ -209,6 +211,8 @@ class Car:
     self.native_voice_indicator = NativeVoiceIndicator(stock_signal) if stock_signal else None
     self.spas_signals = SpasSignals(self.CP, self.params)
     self.park_steer, self.park_hold, self.park_move = ParkSteer(self.CP), ParkProbe(self.CP, self.params), ParkMove(self.CP, self.params)
+    self.body_state = BodyState(self.CP)
+    self.body_control = BodyControl(self.CP, self.body_state)
     self.icon_test, self.cluster_turn = ClusterIconTest(self.CP), ClusterTurn(self.CP)
     self.spas_signal_status = None
     self.spas_signal_log_at = 0.
@@ -312,6 +316,8 @@ class Car:
     self.CI.CS.speedcam_v_cruise = self.driver_set_speed.v_cruise_kph
     CS = self.CI.update(can_list)
     self.spas_signals.observe(can_list, time.monotonic())
+    self.body_state.observe(can_list, time.monotonic())
+    self.body_control.observe(can_list, time.monotonic())
     self.park_steer.observe(can_list, time.monotonic())
     self.park_hold.observe(can_list, time.monotonic())
     self.park_move.observe(can_list, time.monotonic())
@@ -487,6 +493,11 @@ class Car:
 
   def controls_update(self, CS: car.CarState, CC: car.CarControl):
     """control update loop, driven by carControl"""
+
+    if self.body_control.enabled and self.initialized_prev:
+      body_sends = self.body_control.update(CS, self.sm, time.monotonic())
+      if body_sends:
+        self.pm.send('sendcan', can_list_to_can_capnp(body_sends, msgtype='sendcan', valid=CS.canValid))
 
     if self.spas_signals.enabled:
       spas_sends = self.spas_signals.update(CS, self.sm, time.monotonic(), self.initialized_prev, self.CI.CC.frame)

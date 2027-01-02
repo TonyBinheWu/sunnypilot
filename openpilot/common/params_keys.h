@@ -352,6 +352,7 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"CanfdBlinkerKickMode", {PERSISTENT, INT, "0"}},
     {"PhoneCreep", {PERSISTENT, BOOL, "0"}},  // EV6: forward at 2 km/h while the driver in the car holds a button on the phone
     {"PhoneParkMove", {PERSISTENT, BOOL, "0"}},  // and from P forward and back by the parking messages, agreed to on its own
+    {"CanfdBodyControl", {PERSISTENT, BOOL, "0"}},  // EV6: locks, unlocks and moves the tailgate in P
     {"DrivingStyles", {PERSISTENT, BOOL, "0"}},  // the four gap levels are four driving styles, see controls/lib/driving_style.py
     {"SignalUntilChanged", {PERSISTENT, BOOL, "0"}},  // the indicator button of the web page stays on until the lane change is done
     {"AutoLaneChange", {PERSISTENT, BOOL, "0"}},  // passes slow vehicles on a motorway by itself and leaves the inner lane again

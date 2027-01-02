@@ -100,6 +100,7 @@ class HyundaiSafetyFlags(IntFlag):
   ALT_LIMITS = 64
   CANFD_LKA_STEERING_ALT = 128
   FCEV_GAS = 256
+  CANFD_BODY = 256  # same bit, only read by the CAN FD safety mode of an electric car
   ALT_LIMITS_2 = 512
   CANFD_ALWAYS_LATERAL = 1024
   CANFD_CLUSTER_DIRECT_TX = 2048

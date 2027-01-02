@@ -180,6 +180,9 @@ class CarInterface(CarInterfaceBase):
         ret.safetyConfigs[-1].safetyParam |= HyundaiSafetyFlags.CANFD_ALWAYS_LATERAL.value
       if ret.flags & HyundaiFlags.ANGLE_CONTROL:
         ret.safetyConfigs[-1].safetyParam |= HyundaiSafetyFlags.CANFD_ANGLE_CONTROL.value
+      # Locks and the tailgate in P, a switch of its own, off by default
+      if candidate == CAR.KIA_EV6 and params.get_bool("CanfdBodyControl") and camera_scc > 0 and CAN.ECAN == 0:
+        ret.safetyConfigs[-1].safetyParam |= HyundaiSafetyFlags.CANFD_BODY.value
       from opendbc.car.hyundai.spas import compatible
       if params.get_bool("CanfdBlinkerKick"):
         # An unsupported selection must never fall through to the legacy tests.

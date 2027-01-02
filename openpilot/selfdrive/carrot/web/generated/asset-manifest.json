@@ -13,21 +13,21 @@
       "kind": "bundle",
       "source": "src/entries/cab.js",
       "path": "js/generated/cab.js",
-      "hash": "c9eeffeb8193c0ff47774cb486a9148a0f17ff4d4727972b13a753691f5aaed2"
+      "hash": "10d107d60b564e52eecf7bdba5168d757e35fbcf0fe2c2da824952f24ab2a2f6"
     },
     {
       "id": "app.wrap",
       "kind": "bundle",
       "source": "src/entries/wrap.js",
       "path": "js/generated/wrap.js",
-      "hash": "8afb7874185fd1d259af0e7f7fc8e02939225fb23948b84b533926b0266a62ae"
+      "hash": "ec1cb66b472b8971b35530d0c6394439490fe08378d51f08db9667cc6271dc8f"
     },
     {
       "id": "app.navigator",
       "kind": "bundle",
       "source": "src/entries/navigator.js",
       "path": "js/generated/navigator.js",
-      "hash": "785aa9f814c3e3f298b38fa5fdc68a9ab02d4dc304105fcb46bf57da53aa6731"
+      "hash": "83fa895026b8f58636bdd5c29f8bfcc0f63855c093755e75f6bf17d3550f0259"
     },
     {
       "id": "navigation.offline",

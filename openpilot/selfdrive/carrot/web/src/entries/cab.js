@@ -15,11 +15,12 @@ import {createLocalMedia} from '../features/cockpit/local_media.js';
 import {createVehicleSkinCache,selectedSkin} from '../features/cockpit/vehicle.js';
 import {paintedVehicle} from '../features/cockpit/vehicle_paint.js';
 import {readWrap,SETTING} from '../features/cockpit/wrap.js';
+import {createBody} from '../features/cab/body.js';
 import {createWrapCenter} from '../features/cab/wrap_center.js';
 import {createTouch,guess,warmUp} from '../features/cab/touch.js';
 import {createLinkGuide} from '../features/cab/link_guide.js';
 import {createUpdateCenter} from '../features/cab/update_center.js';
-import {drivingSurface,paintOptions} from '../features/cockpit/showroom.js';
+import {drawShowroom,drivingSurface,paintOptions} from '../features/cockpit/showroom.js';
 import {installWidePages} from '../features/cockpit/wide_pages.js';
 import {brakeDemand,createBrakeStripes,createOverhead,createViewTurn} from '../features/cockpit/overhead.js';
 import {createParkHoldTest,createParkSteerTest} from '../features/cab/park_steer.js';
@@ -338,6 +339,12 @@ const linkGuide=createLinkGuide(document,window,{panel:$('accountPanel'),json,po
 const updates=createUpdateCenter(document,window,{panel:$('updatePanel'),json,post,tr,parked:stands,app:()=>/CarrotCockpit/.test(navigator.userAgent)});
 async function openWraps(){const why=await wraps.show();if(why)remark(tr(why));}
 $('linkLater').onclick=()=>{linkGuide.later();$('linkInvite').hidden=true;};$('linkOpen').onclick=()=>{linkGuide.later();$('linkInvite').hidden=true;open('account');};
+const ownBody=createBody(document,window,{root:$('carBody'),notice:$('bodyNotice'),json,post,tr,speed:()=>{const v=state.get('carState')?.vEgo;return at_car()?v:null;},
+  // Our own car from above, drawn once when the page is opened
+  draw:canvas=>{const dpr=Math.min(devicePixelRatio||1,2),w=Math.round(canvas.clientWidth*dpr),h=Math.round(canvas.clientHeight*dpr);if(!w||!h)return false;
+    if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}const ctx=canvas.getContext('2d');ctx.clearRect(0,0,w,h);
+    return drawShowroom(ctx,{view:[0,Math.cos(1.5),Math.sin(1.5)],zoom:1.12},ownSkin(),{});}});
+const at_car=()=>now()-state.stamp('carState')<1500;
 function openTab(next){
   tab=next;
   for(const b of document.querySelectorAll('#settingsTabs button'))b.setAttribute('aria-selected',String(b.dataset.tab===next));
@@ -652,6 +659,7 @@ function showGuide(at){
 function slow(at){
   const t=telemetry(state),speeds=compactInstruments(state,at),car=state.get('carState');
   intentFeed.update(!document.hidden);intent=intentFeed.read();showGuide(at);parkSteer.show(panel==='settings'&&tab==='device'&&!document.hidden);parkHold.show(panel==='settings'&&tab==='device'&&!document.hidden);
+  ownBody.show(panel==='settings'&&tab==='car'&&!document.hidden);ownBody.tick({visible:!document.hidden,quiet:(alert?.level||0)>=2||cards.editing});
   void refreshRoute(at);
   const light=intent?.light,shade=dayNight(at,{choice:prefs.get('appearance'),light,hour:new Date().getHours()}),status=link.status(at);
   night=shade.night;

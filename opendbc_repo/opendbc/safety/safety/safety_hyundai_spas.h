@@ -2,6 +2,7 @@
 
 #include "safety_hyundai_park_steer.h"
 #include "safety_hyundai_park_move.h"
+#include "safety_hyundai_body.h"
 
 // Opt-in SPAS lease; admits no steering, parking or acceleration payload fields. The steering wheel for parking has its own
 // flag and checks, see safety_hyundai_park_steer.h.
@@ -187,6 +188,7 @@ static void hyundai_spas_rx(const CANPacket_t *pkt, uint32_t now) {
   hyundai_park_rx(pkt, now);
   hyundai_hold_rx(pkt, now);
   hyundai_move_rx(pkt, now);
+  hyundai_body_rx(pkt, now);
   if (hyundai_spas_enabled && (GET_BUS(pkt) == hyundai_spas_bus)) {
     hyundai_spas_check_override(now);
     int addr = GET_ADDR(pkt);

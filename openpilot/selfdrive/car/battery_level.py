@@ -37,8 +37,8 @@ def switch_obd(params, enabled, clock=time.monotonic, sleep=time.sleep):
   return True
 
 
-def query(can_recv, can_send, brand, kind, bus=OBD_BUS):
-  return car_health.ask(can_send, can_recv, bus, car_health.requests(brand, kind), ANSWER_SECONDS, TOTAL_SECONDS)
+def query(can_recv, can_send, brand, kind, bus=OBD_BUS, car=''):
+  return car_health.ask(can_send, can_recv, bus, car_health.requests(brand, kind, car), ANSWER_SECONDS, TOTAL_SECONDS)
 
 
 def _read(path):
@@ -64,7 +64,7 @@ def read_at_start(CP, params, can_recv, can_send, path=PATH, switch=switch_obd):
       try:
         connected = bus == CAR_BUS or switch(params, True)
         if connected:
-          answers = query(can_recv, can_send, CP.brand, kind_of(CP), bus)
+          answers = query(can_recv, can_send, CP.brand, kind_of(CP), bus, name)
       finally:
         # pandad applies this before it applies the car's safety model, even if the confirmation comes late.
         if bus == OBD_BUS:
@@ -92,6 +92,12 @@ def saved(car, path=PATH):
     return False, None
   level = value.get('level')
   return True, float(level) if type(level) in (int, float) and math.isfinite(level) and 0 < level <= 1 else None
+
+
+def body_answers(car, path=PATH):
+  """Whether the body computer answered at the last start, on the bus where it can be asked while the car is on."""
+  value = _read(path)
+  return value.get('car') == car and value.get('silent') == 0 and value.get('bus') == CAR_BUS and value.get('body') is True
 
 
 def details(car, path=PATH):
