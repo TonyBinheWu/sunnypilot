@@ -68,8 +68,8 @@ def map_curve_cap(sm):
 
 
 # m/s² that it may slow down for a speed of navigation/merge_gap.py and road_manners.py. The cruise alone gives .5, too little to be in time
-EASING = {'mergeGap': 1., 'motorcycles': 1., 'exitQueue': 1., 'junctionClear': 2.}
-EASING_GAIN, EASING_JERK = 1.5, 2.  # 1/s, m/s³
+EASING = {'mergeGap': 1., 'motorcycles': 1., 'exitQueue': 1., 'junctionClear': 2., 'signalPrepare': 3.5, 'signalHold': 3.5}
+EASING_GAIN, EASING_JERK, SIGNAL_JERK = 1.5, 2., 4.  # 1/s, m/s³
 
 
 def assisted_ceiling(sm, cruise, map_curve, speed_limit):
@@ -424,7 +424,7 @@ class LongitudinalPlanner:
     if ceiling_reason in EASING and direct and not (cs.gasPressed or cs.brakePressed):
       wish = float(np.clip(EASING_GAIN * (v_cruise - v_ego), -EASING[ceiling_reason], 0.))
       before = min(0., a_prev) if self.easing is None else self.easing
-      self.easing = max(wish, before - EASING_JERK * self.dt)
+      self.easing = max(wish, before - (SIGNAL_JERK if ceiling_reason.startswith('signal') else EASING_JERK) * self.dt)
       candidates.append((self.easing if wish < 0. else ACCEL_MAX, LongitudinalPlanSource.cruise, v_cruise < .1 and should_stop(v_ego, self.easing)))
     else:
       self.easing = None

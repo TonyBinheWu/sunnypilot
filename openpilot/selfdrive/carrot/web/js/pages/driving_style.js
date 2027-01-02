@@ -3,7 +3,7 @@
 // Driving style, passing, turning and lane changes for the route by itself, and how long the indicator button holds. The same as in the cockpit, the device keeps them.
 const DRIVING_STYLE_TEXT = {
   "zh-tw": {
-    taiwan: "台灣路況（測試中）", junction: "路口淨空", tunnel: "長隧道規則", bikes: "機車優先起步", queue: "出口排隊排在隊尾", junctionOn: "有紅綠燈的路口，前方塞住、過不完時停在停止線前。踩油門就照常走。", junctionOff: "照原本跟著前車走，可能停在路口中間。", tunnelOn: "一公里以上的隧道裡，跟車拉到約 2.2 秒，不自己超車。", tunnelOff: "隧道裡和平常一樣。", bikesOn: "停等時機車在車頭前方，讓它先走；旁邊有機車時起步不超過 15 公里，市區跟機車多留 0.3 秒。", bikesOff: "和平常一樣起步和跟車。", queueOn: "出口前 1.5 公里內，右邊車道排隊時提早從隊尾排進去，需要時降到 80 公里。", queueOff: "照原本的距離靠過去。",
+    taiwan: "台灣路況（測試中）", junction: "路口淨空", tunnel: "長隧道規則", bikes: "機車優先起步", queue: "出口排隊排在隊尾", signals: "紅黃綠燈", signalsOn: "紅燈停在停止線前；黃燈時來得及溫和停下就準備停，來不及就不加速通過；綠燈再走。看不清燈色或紅燈同時有綠色箭頭時不介入。", signalsOff: "照原本由模型判斷。", junctionOn: "有紅綠燈的路口，前方塞住、過不完時停在停止線前。平交道也一樣，不停在鐵軌上。踩油門就照常走。", junctionOff: "照原本跟著前車走，可能停在路口中間。", tunnelOn: "一公里以上的隧道裡，跟車拉到約 2.2 秒，不自己超車。", tunnelOff: "隧道裡和平常一樣。", bikesOn: "停等時機車在車頭前方，讓它先走；旁邊有機車時起步不超過 15 公里，市區跟機車多留 0.3 秒。", bikesOff: "和平常一樣起步和跟車。", queueOn: "出口前 1.5 公里內，右邊車道排隊時提早從隊尾排進去，需要時降到 80 公里。", queueOff: "照原本的距離靠過去。",
     title: "駕駛風格與換車道", style: "駕駛風格", auto: "高速公路自己超車（測試中）", turns: "路口照導航打燈轉彎", route: "照導航提前換好車道（測試中）", hold: "方向燈按鈕亮多久",
     styles: {3: "慢活", 2: "適度", 1: "標準", 0: "趕時間", null: "原本設定"}, autos: {false: "關閉", true: "開啟"}, holds: {false: "閃 7 下", true: "換完車道才熄"},
     say: {3: "車距約 2.0 秒，加速和緩，不超車。", 2: "車距約 1.7 秒，加速和緩，前車明顯慢才換道。", 1: "車距約 1.45 秒。", 0: "車距約 1.25 秒，加速較快，早一點換道。", null: "照原本的跟車設定。方向盤的車距鍵也能切換風格。"},
@@ -17,7 +17,7 @@ const DRIVING_STYLE_TEXT = {
     safe: "標線要是白色虛線才會做。駕駛監控關閉時也會自己換，請自己看好四周。雷達可能漏看車輛，請隨時準備接手。踩煞車、轉方向盤或撥方向燈桿都會停止。\n\n會同時打開「台灣標線規則」和「等後方來車」。要打開嗎？",
   },
   zh: {
-    taiwan: "台湾路况（测试中）", junction: "路口净空", tunnel: "长隧道规则", bikes: "摩托车优先起步", queue: "出口排队排在队尾", junctionOn: "有红绿灯的路口，前方堵住、过不完时停在停止线前。踩油门就照常走。", junctionOff: "照原本跟着前车走，可能停在路口中间。", tunnelOn: "一公里以上的隧道里，跟车拉到约 2.2 秒，不自己超车。", tunnelOff: "隧道里和平常一样。", bikesOn: "停等时摩托车在车头前方，让它先走；旁边有摩托车时起步不超过 15 公里，市区跟摩托车多留 0.3 秒。", bikesOff: "和平常一样起步和跟车。", queueOn: "出口前 1.5 公里内，右边车道排队时提早从队尾排进去，需要时降到 80 公里。", queueOff: "照原本的距离靠过去。",
+    taiwan: "台湾路况（测试中）", junction: "路口净空", tunnel: "长隧道规则", bikes: "摩托车优先起步", queue: "出口排队排在队尾", signals: "红黄绿灯", signalsOn: "红灯停在停止线前；黄灯时来得及温和停下就准备停，来不及就不加速通过；绿灯再走。看不清灯色或红灯同时有绿色箭头时不介入。", signalsOff: "照原本由模型判断。", junctionOn: "有红绿灯的路口，前方堵住、过不完时停在停止线前。铁路道口也一样，不停在铁轨上。踩油门就照常走。", junctionOff: "照原本跟着前车走，可能停在路口中间。", tunnelOn: "一公里以上的隧道里，跟车拉到约 2.2 秒，不自己超车。", tunnelOff: "隧道里和平常一样。", bikesOn: "停等时摩托车在车头前方，让它先走；旁边有摩托车时起步不超过 15 公里，市区跟摩托车多留 0.3 秒。", bikesOff: "和平常一样起步和跟车。", queueOn: "出口前 1.5 公里内，右边车道排队时提早从队尾排进去，需要时降到 80 公里。", queueOff: "照原本的距离靠过去。",
     title: "驾驶风格与变道", style: "驾驶风格", auto: "高速公路自己超车（测试中）", turns: "路口照导航打灯转弯", route: "照导航提前变好车道（测试中）", hold: "转向灯按钮亮多久",
     styles: {3: "慢活", 2: "适度", 1: "标准", 0: "赶时间", null: "原本设置"}, autos: {false: "关闭", true: "开启"}, holds: {false: "闪 7 下", true: "换完车道才灭"},
     say: {3: "车距约 2.0 秒，加速和缓，不超车。", 2: "车距约 1.7 秒，加速和缓，前车明显慢才变道。", 1: "车距约 1.45 秒。", 0: "车距约 1.25 秒，加速较快，早一点变道。", null: "照原本的跟车设置。方向盘的车距键也能切换风格。"},
@@ -31,7 +31,7 @@ const DRIVING_STYLE_TEXT = {
     safe: "标线要是白色虚线，而且摄像头看到你注视前方时才会做。雷达可能漏看车辆，请随时准备接手。踩刹车、转方向盘或拨转向灯杆都会停止。\n\n会同时打开“台湾标线规则”和“等后方来车”。要打开吗？",
   },
   ko: {
-    taiwan: "대만 도로 상황 (시험)", junction: "교차로 비우기", tunnel: "긴 터널 규칙", bikes: "오토바이 먼저 출발", queue: "출구 줄 끝에 서기", junctionOn: "신호등이 있는 교차로에서 앞이 막혀 다 지나갈 수 없으면 정지선 앞에 멈춥니다. 가속 페달을 밟으면 그대로 갑니다.", junctionOff: "앞차를 따라가며 교차로 안에 멈출 수 있습니다.", tunnelOn: "1km가 넘는 터널에서는 차간을 약 2.2초로 늘리고 스스로 추월하지 않습니다.", tunnelOff: "터널에서도 평소와 같습니다.", bikesOn: "정지 중 앞에 오토바이가 있으면 먼저 보내고, 옆에 있으면 15km/h 이하로 출발하며, 시내에서는 0.3초 더 떨어집니다.", bikesOff: "평소처럼 출발하고 따라갑니다.", queueOn: "출구 1.5km 안에서 오른쪽 차로가 밀리면 줄 끝으로 일찍 들어가며 필요하면 80km/h까지 줄입니다.", queueOff: "평소 거리에서 이동합니다.",
+    taiwan: "대만 도로 상황 (시험)", junction: "교차로 비우기", tunnel: "긴 터널 규칙", bikes: "오토바이 먼저 출발", queue: "출구 줄 끝에 서기", signals: "신호등", signalsOn: "빨간불이면 정지선 앞에 멈추고, 노란불이면 부드럽게 멈출 수 있을 때 멈출 준비를 하며, 초록불에 출발합니다. 색이 불분명하거나 빨간불과 초록 화살표가 함께 켜지면 개입하지 않습니다.", signalsOff: "평소처럼 모델이 판단합니다.", junctionOn: "신호등이 있는 교차로에서 앞이 막혀 다 지나갈 수 없으면 정지선 앞에 멈춥니다. 철도 건널목에서도 선로 위에 멈추지 않습니다. 가속 페달을 밟으면 그대로 갑니다.", junctionOff: "앞차를 따라가며 교차로 안에 멈출 수 있습니다.", tunnelOn: "1km가 넘는 터널에서는 차간을 약 2.2초로 늘리고 스스로 추월하지 않습니다.", tunnelOff: "터널에서도 평소와 같습니다.", bikesOn: "정지 중 앞에 오토바이가 있으면 먼저 보내고, 옆에 있으면 15km/h 이하로 출발하며, 시내에서는 0.3초 더 떨어집니다.", bikesOff: "평소처럼 출발하고 따라갑니다.", queueOn: "출구 1.5km 안에서 오른쪽 차로가 밀리면 줄 끝으로 일찍 들어가며 필요하면 80km/h까지 줄입니다.", queueOff: "평소 거리에서 이동합니다.",
     title: "주행 스타일과 차로 변경", style: "주행 스타일", auto: "고속도로에서 스스로 추월 (시험)", turns: "교차로에서 경로대로 깜빡이와 회전", route: "경로에 맞춰 미리 차로 변경 (시험)", hold: "방향지시등 버튼 유지 시간",
     styles: {3: "느긋하게", 2: "여유롭게", 1: "표준", 0: "서두르기", null: "기존 설정"}, autos: {false: "끔", true: "켬"}, holds: {false: "7회 점멸", true: "변경이 끝날 때까지"},
     say: {3: "차간 약 2.0초, 부드러운 가속, 추월 안 함.", 2: "차간 약 1.7초, 부드러운 가속, 앞차가 확실히 느릴 때만 변경.", 1: "차간 약 1.45초.", 0: "차간 약 1.25초, 빠른 가속, 더 일찍 변경.", null: "기존 차간 설정을 따릅니다. 핸들의 차간 버튼으로도 바꿀 수 있습니다."},
@@ -45,7 +45,7 @@ const DRIVING_STYLE_TEXT = {
     safe: "흰색 점선에서만 작동합니다. 운전자 모니터링이 꺼져 있어도 작동하니 주변을 직접 살피세요. 레이더가 차량을 놓칠 수 있으니 항상 개입할 준비를 하세요. 브레이크, 핸들, 레버로 멈춥니다.\n\n'대만 차선 규칙'과 '뒤에서 오는 차량 대기'도 함께 켜집니다. 켤까요?",
   },
   en: {
-    taiwan: "Roads in Taiwan (trial)", junction: "Keep junctions clear", tunnel: "Rules for long tunnels", bikes: "Motorcycles go first", queue: "Join the exit queue at its end", junctionOn: "At junctions with traffic lights it stops before the line when there is no room beyond. The gas pedal goes on.", junctionOff: "Follows the vehicle ahead and may stop on the junction.", tunnelOn: "In tunnels of more than a kilometre it keeps about 2.2 s and passes nobody by itself.", tunnelOff: "In tunnels as everywhere.", bikesOn: "A motorcycle in front of us at the light goes first, beside one we start at 15 km/h at most, and in town it keeps 0.3 s more behind one.", bikesOff: "Starts and follows as usual.", queueOn: "Within 1.5 km of the exit it joins a queue on the right at its end, and comes down to 80 km/h for it.", queueOff: "Moves over at the usual distance.",
+    taiwan: "Roads in Taiwan (trial)", junction: "Keep junctions clear", tunnel: "Rules for long tunnels", bikes: "Motorcycles go first", queue: "Join the exit queue at its end", signals: "Traffic lights", signalsOn: "Stops before the line at red. At yellow it gets ready to stop where that is possible gently, else it goes on without speeding up. Starts at green. It stays out of it when the colour is unclear or a green arrow is lit beside red.", signalsOff: "The model decides as before.", junctionOn: "At junctions with traffic lights it stops before the line when there is no room beyond, and never on a level crossing. The gas pedal goes on.", junctionOff: "Follows the vehicle ahead and may stop on the junction.", tunnelOn: "In tunnels of more than a kilometre it keeps about 2.2 s and passes nobody by itself.", tunnelOff: "In tunnels as everywhere.", bikesOn: "A motorcycle in front of us at the light goes first, beside one we start at 15 km/h at most, and in town it keeps 0.3 s more behind one.", bikesOff: "Starts and follows as usual.", queueOn: "Within 1.5 km of the exit it joins a queue on the right at its end, and comes down to 80 km/h for it.", queueOff: "Moves over at the usual distance.",
     title: "Driving style and lane changes", style: "Driving style", auto: "Passes on motorways by itself (trial)", turns: "Signals and turns at junctions of the route", route: "Changes lanes in time for the route (trial)", hold: "How long the indicator button holds",
     styles: {3: "Sloth", 2: "Chill", 1: "Standard", 0: "Hurry", null: "As before"}, autos: {false: "Off", true: "On"}, holds: {false: "7 flashes", true: "Until the change is done"},
     say: {3: "About 2.0 s behind, gentle acceleration, no passing.", 2: "About 1.7 s behind, gentle acceleration, changes lanes only behind a clearly slower vehicle.", 1: "About 1.45 s behind.", 0: "About 1.25 s behind, brisker acceleration, changes lanes earlier.", null: "Follows the settings as before. The gap button on the wheel changes the style too."},
@@ -74,8 +74,8 @@ function drivingStyleCard() {
   card.append(make("strong", "", text.title));
   let value = null, busy = false, note = "";
   const rows = [["style", text.styles, [3, 2, 1, 0, null]], ["auto", text.autos, [false, true]], ["turns", text.autos, [false, true]], ["route", text.autos, [false, true]], ["hold", text.holds, [false, true]],
-    ...["junction", "tunnel", "bikes", "queue"].map((name) => [name, text.autos, [false, true]])].map(([name, words, keys]) => {
-    if (name === "junction") card.append(make("strong", "", text.taiwan));
+    ...["signals", "junction", "tunnel", "bikes", "queue"].map((name) => [name, text.autos, [false, true]])].map(([name, words, keys]) => {
+    if (name === "signals") card.append(make("strong", "", text.taiwan));
     const box = make("div"), say = make("p", "muted");
     box.style.cssText = "display:flex;flex-wrap:wrap;gap:8px;margin:8px 0";
     box.setAttribute("role", "group");
@@ -92,7 +92,7 @@ function drivingStyleCard() {
   });
   // Why a switch cannot be used now
   const REASON = {auto: "autoReason", route: "autoReason", turns: "turnsReason", queue: "queueReason"};
-  const reasonOf = (name) => ["junction", "tunnel", "bikes"].includes(name) ? value.styles ? null : "planner" : value[REASON[name]];
+  const reasonOf = (name) => ["signals", "junction", "tunnel", "bikes"].includes(name) ? value.styles ? null : "planner" : value[REASON[name]];
   function draw() {
     for (const row of rows) {
       const blocked = !value || row.name === "style" && !value.styles || Boolean(reasonOf(row.name));

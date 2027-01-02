@@ -30,7 +30,7 @@ def make(name='KIA_EV6', planner=FORMOSA_10, bsm=True):
 def test_a_style_is_a_gap_level_and_can_be_left_again(params):
   assert api.state(params) == {'ok': True, 'styles': True, 'style': None, 'auto': False, 'route': False, 'autoReason': None,
                                'turns': False, 'turnsReason': None, 'hold': False,
-                               'junction': False, 'tunnel': False, 'bikes': False, 'queue': False, 'queueReason': 'route'}
+                               'junction': False, 'tunnel': False, 'bikes': False, 'queue': False, 'signals': False, 'queueReason': 'route'}
   assert api.choose(params, {'style': 3}) is None and api.state(params)['style'] == 3 and params['LongitudinalPersonality'] == 3
   assert api.choose(params, {'style': None}) is None and api.state(params)['style'] is None
 

@@ -1,6 +1,8 @@
-"""How one drives in Taiwan, as far as it only means to go a little slower or to keep more room. Four switches, all off by default:
+"""How one drives in Taiwan, as far as it only means to go a little slower or to keep more room. Five switches, all off by default:
 
-JunctionClear   traffic ahead stands and there is no room for us behind it beyond the junction: stop before it. Only at junctions with traffic lights.
+JunctionClear   traffic ahead stands and there is no room for us behind it beyond the junction: stop before it. Only at junctions with traffic lights,
+                and at every level crossing.
+SignalRules     stop at red, get ready to stop at yellow where that is possible gently, start again at green. See Signals.
 TunnelRules     in a tunnel of more than a kilometre: more distance to the vehicle ahead, and nobody is passed (auto_lane_change.py).
 MotorcycleCare  motorcycles that gathered in front of us at the light go first, beside them we start gently, and behind them there is more distance.
 ExitQueue       the queue for our exit is joined at its end (auto_lane_change.py), for that we come down to 80 km/h.
@@ -17,7 +19,7 @@ import numpy as np
 from openpilot.selfdrive.navigation import courtesy
 
 FILE = Path('/dev/shm/carrot-road-manners.json')
-JUNCTION, TUNNEL, BIKES, QUEUE = PARAMS = 'JunctionClear', 'TunnelRules', 'MotorcycleCare', 'ExitQueue'
+JUNCTION, TUNNEL, BIKES, QUEUE, SIGNALS = PARAMS = 'JunctionClear', 'TunnelRules', 'MotorcycleCare', 'ExitQueue', 'SignalRules'
 MAX_AGE = 1.
 STAND = 0.                 # m/s, the planner stands still
 # ---- junctions
@@ -27,6 +29,22 @@ BRAKE, MOST_BRAKE = 1.2, 1.8  # m/s² that it is planned with, and above which w
 STILL, STILL_FOR, STILL_SLOW, SLOW = 1., .3, 1.5, 4.  # m/s and s that the one ahead stands. Below SLOW longer: he may just start at a green light
 GOES, FREE = 4., 1.        # m/s of the one ahead, and m of room beyond the junction, for going on
 LONGEST = 90.              # s
+TRACKS = 6.                # m from the middle of a level crossing to its edge
+CRAWLS = 2.5               # m/s, at a level crossing the one ahead does not have to stand
+# ---- traffic lights
+WATCHED = 110.             # m to the line from which a colour counts
+MIDDLE = 14.               # m from a light of the map to the line where the junction is not known
+SIDEWAYS, ANGLE, APART = 12., .3, 45.  # m and tangent from our way, and m that camera and map may disagree: else it is for another road
+SURE, GREEN_SURE = .3, .5  # s that a colour is seen before it counts
+# s without a colour, then the model and the driver go on alone. Near the line the lamp is often above the picture
+GONE, GONE_STANDING = 1.5, 3.
+# At yellow we go on if the line is passed in time, article 231: 3 s up to 50 km/h and 4 s above it, less what it took to see it. Otherwise we stop.
+YELLOW, FASTER_YELLOW, FAST, LATE = 3., 4., 53 / 3.6, .5
+YELLOW_BRAKE, RED_BRAKE = 3., 3.5  # m/s² above which stopping is not tried, the driver has to see to it
+REACTS = .6                # s until the car brakes as it is asked to
+BEYOND, SHORT = 6., .8     # m: so far over the line we still stop, before the other road, and where we aim at before it
+FLASHING = 6.              # s, no yellow light is that long: it flashes, which means to go on slowly and carefully
+CAREFUL = 30 / 3.6
 # ---- tunnels
 LONG, AHEAD, ASIDE = 1000., 300., 8.  # m: of the tunnel, before its mouth, beside its middle
 TUNNEL_TIME = 2.2          # s, 50 m at 80 km/h
@@ -49,9 +67,12 @@ class Junctions:
     self.brake, self.still = BRAKE, None
     self.passed = []       # where the driver or the time decided to go on
 
-  def update(self, now, speed, driven, places, lights, lead, gas):
-    """m/s or None. places: [(from, to)] of junctions and lights: both in metres of driven, from our front bumper. lead: (distance, speed) or None."""
+  def update(self, now, speed, driven, places, lights, lead, gas, rails=()):
+    """m/s or None. places: [(from, to)] of junctions, lights, and rails: level crossings, all in metres of driven from our front bumper.
+    lead: (distance, speed) or None."""
     self.passed = [p for p in self.passed if p > driven - 30.]
+    tracks = [(rail - TRACKS, rail + TRACKS) for rail in rails]
+    places = [*places, *tracks]
     self.still = None if lead is None or lead[1] > STILL else now if self.still is None else self.still
     if self.at is not None:
       a, b = self.at
@@ -64,10 +85,13 @@ class Junctions:
         self.at = None
       elif room:
         self.at = None
-    if self.at is None and not gas and self.still is not None and now - self.still >= (STILL_SLOW if speed < SLOW else STILL_FOR) and speed < courtesy.SLOW:
+    stands = self.still is not None and now - self.still >= (STILL_SLOW if speed < SLOW else STILL_FOR)
+    if self.at is None and not gas and lead is not None and speed < courtesy.SLOW:
       for a, b in places:
-        ahead = a - driven
-        if ahead < STOP_LINE or any(abs(a - p) < 20. for p in self.passed) or not any(a - LIGHT < light < b + LIGHT for light in lights):
+        ahead, rail = a - driven, (a, b) in tracks
+        if ahead < STOP_LINE or any(abs(a - p) < 20. for p in self.passed):
+          continue
+        if not (lead[1] <= CRAWLS if rail else stands and any(a - LIGHT < light < b + LIGHT for light in lights)):
           continue
         found = courtesy.keep_clear((ahead, b - driven), speed, lead)
         if found is not None and speed ** 2 / (2 * max(.1, ahead - STOP_LINE)) < MOST_BRAKE and ahead < max(25., speed * 6):
@@ -76,8 +100,85 @@ class Junctions:
           break
     if self.at is None:
       return None
-    left = self.at[0] - driven - STOP_LINE
-    return min(math.sqrt(2 * self.brake * left), .25 + .7 * left) if left > .15 else STAND  # the last metres gently
+    return approach(self.at[0] - driven - STOP_LINE, self.brake)
+
+
+def lamp(rows, distance):
+  """'red', 'yellow' or 'green' of the lights for our way, None without one or with several colours: a green arrow beside a red light allows its
+  direction, and which one it is the camera does not tell. rows: of scene_signals.visible_signals, distance: m to the light of the map."""
+  colors = set()
+  for row in rows:
+    near, aside, color = row[0], row[1], row[4]
+    if isinstance(near, str):
+      ours = abs(aside if near == 'bearing' else aside - .5) < ANGLE
+    else:
+      ours = abs(aside) < SIDEWAYS and abs(near - distance) < APART
+    if ours and color in ('red', 'yellow', 'green'):
+      colors.add(color)
+  return colors.pop() if len(colors) == 1 else None
+
+
+class Signals:
+  """Colour from the camera, place from the map, and only with both of them. Where either is missing everything is as without it: the model stops at
+  red lights by itself. After the rules for signals of Taiwan, articles 206, 211 and 231: red forbids to cross the line, a green arrow beside it
+  allows its direction, yellow announces red for at least three seconds, flashing yellow means slowly and carefully."""
+  def __init__(self):
+    self.color = self.seen = self.since = self.kept = None  # what is seen now and since when, and the colour that counts
+    self.yellow = None     # since when
+    self.line = None       # in metres of driven
+    self.going = None      # line that we do not stop at any more
+    self.stopping = None   # line that we stop at. Decided once, not again in the last metres
+    self.pace = None       # m/s that we went when it was too late to stop at yellow: we do not hurry
+    self.brake = BRAKE
+
+  def _watch(self, now, color, standing):
+    if color != self.color:
+      self.color, self.since = color, now
+    if color is not None and now - self.since >= (GREEN_SURE if color == 'green' else SURE):
+      self.kept, self.seen = color, now
+    elif self.seen is not None and now - self.seen > (GONE_STANDING if standing else GONE):
+      self.kept = self.seen = None
+    self.yellow = None if self.kept != 'yellow' else now if self.yellow is None else self.yellow
+    return self.kept
+
+  def update(self, now, speed, driven, places, lights, rows, gas):
+    """(m/s or None, why)."""
+    ahead = min((light for light in lights if light - driven > -5.), default=None)
+    if ahead is None or ahead - driven > WATCHED + MIDDLE:
+      self.line = None
+      self._watch(now, None, speed < .3)
+      return None, ''
+    edge = min((a for a, b in places if a - LIGHT < ahead < b + LIGHT), key=lambda a: abs(a - ahead), default=None)
+    self.line = ahead - MIDDLE if edge is None else edge - STOP_LINE
+    color = self._watch(now, lamp(rows, ahead - driven), speed < .3)
+    left = self.line - driven
+    if self.going is not None and abs(self.going - self.line) > 30.:
+      self.going = self.pace = None  # that one lies behind us
+    if gas and color in ('red', 'yellow'):
+      self.going, self.pace = self.line, None
+    if color == 'yellow' and self.going is not None and self.pace is not None and left > -3.:
+      return self.pace, 'signalPrepare'
+    if color == 'green' or color is None or self.going is not None or left > WATCHED or left < -BEYOND:
+      self.brake, self.stopping = BRAKE, None
+      return None, ''
+    if color == 'yellow' and now - self.yellow > FLASHING:
+      self.stopping = None
+      return CAREFUL, 'signalPrepare'
+    if self.stopping is None or abs(self.stopping - self.line) > 15.:
+      needed = speed ** 2 / (2 * max(.1, left - REACTS * speed)) if speed > 2. else 0.
+      intime = color == 'yellow' and left < speed * ((FASTER_YELLOW if speed > FAST else YELLOW) - LATE)
+      if intime or needed > (YELLOW_BRAKE if color == 'yellow' else RED_BRAKE):
+        self.going = self.line
+        self.pace = speed if color == 'yellow' else None
+        return (None, '') if self.pace is None else (self.pace, 'signalPrepare')
+      self.brake = max(BRAKE, needed)
+    self.stopping = self.line
+    return approach(left - SHORT, self.brake), 'signalPrepare' if color == 'yellow' else 'signalHold'
+
+
+def approach(left, brake):
+  """m/s with which a place left metres ahead is reached standing."""
+  return min(math.sqrt(2 * brake * left), .25 + .7 * left) if left > .15 else STAND  # the last metres gently
 
 
 def long_tunnel(world, lat, lon, heading):
@@ -159,6 +260,7 @@ class Manners:
   def __init__(self, params, tell=None):
     self.params, self.read_at, self.on = params, -1e9, dict.fromkeys(PARAMS, False)
     self.junctions, self.tunnels, self.bikes = Junctions(), Tunnels(), Bikes()
+    self.signals = Signals()
     self.tell, self.told = tell or write, False
     self.tunnel = False    # for auto_lane_change.py
     self.value = None
@@ -169,14 +271,19 @@ class Manners:
       self.read_at, self.on = now, {name: self.params.get_bool(name) for name in PARAMS}
     return any(self.on.values())
 
-  def update(self, now, car, lead, places, lights, driven, objects, found_tunnel, queue):
-    """car: carState or None, queue: whether the queue of our exit is beside us and has no room yet."""
+  def update(self, now, car, lead, places, lights, driven, objects, found_tunnel, queue, rails=(), rows=()):
+    """car: carState or None, queue: whether the queue of our exit is beside us and has no room yet, rails: as lights, level crossings,
+    rows: lamps that the camera sees."""
     caps, more, least = [], 0., 0.
     self.tunnel = self.tunnels.update(now, found_tunnel, driven) and self.on[TUNNEL]
     if car is not None and car.canValid and str(car.gearShifter) == 'drive':
       speed, gas = max(0., float(car.vEgo)), bool(car.gasPressed)
-      if self.on[JUNCTION] and (cap := self.junctions.update(now, speed, driven, places, lights, lead, gas)) is not None:
+      if self.on[JUNCTION] and (cap := self.junctions.update(now, speed, driven, places, lights, lead, gas, rails)) is not None:
         caps.append((cap, 'junctionClear'))
+      if self.on[SIGNALS]:
+        cap, name = self.signals.update(now, speed, driven, places, lights, rows, gas)
+        if cap is not None:
+          caps.append((cap, name))
       if self.on[BIKES]:
         cap, more = self.bikes.update(now, speed, objects, gas)
         if cap is not None:

@@ -42,7 +42,7 @@ class Gatherer:
     self.place, self.road_now = False, None  # whether lane changes by itself need to know the road, and lane_belief.Road
     self.facts, self.off = None, road_facts.OFF  # exits, bridges and so on, switches of those that are not wanted
     self.curves, self.meets = False, None  # places of junctions and how far the car had driven
-    self.manners, self.world, self.lit = False, None, None  # road_manners.py: wanted, the surroundings, and lights and how far we had driven
+    self.manners, self.world, self.lit, self.rails = False, None, None, ()  # road_manners.py: wanted, the surroundings, and lights and how far we had driven
     self.pool, self.job, self.next = ThreadPoolExecutor(1, thread_name_prefix='scene-world'), None, 0.0
 
   def _gather(self, pose, now, driven):
@@ -57,6 +57,9 @@ class Gatherer:
         self.lights = self.lights or road_signals.RoadSignals()
         lights = road_signals.row(pose['time'], self.road, self.lights, pose['lat'], pose['lon'])
         self.lit = lights['signals'], driven
+        if self.manners and self.facts is not None:  # also when the screens do not show them
+          found = self.facts.ahead(pose['lat'], pose['lon'], self.road.path, self.road.road, self.road.kinds, self.road.bridge)
+          self.rails = [point[0] for point in found['points'] if point[1] == 'rail']
       if self.signals:
         write(road_signals.FILE, lambda f: f.write(json.dumps(lights).encode()))
       if told:
@@ -153,7 +156,9 @@ def main():
                        (float(radar.dRel), float(radar.vLead)) if radar is not None and radar.status else None, recorder.places,
                        [d + at - courtesy.FRONT for d in lit], recorder.driven,
                        [(row[0], row[1] - courtesy.FRONT, row[2]) for row in read_objects(started)] if manners.on[road_manners.BIKES] else (),
-                       None if pose is None else road_manners.long_tunnel(gatherer.world, pose['lat'], pose['lon'], pose['heading']), changer.queued)
+                       None if pose is None else road_manners.long_tunnel(gatherer.world, pose['lat'], pose['lon'], pose['heading']), changer.queued,
+                       [d + at - courtesy.FRONT for d in gatherer.rails],
+                       read_scene(started, include_signals=True)[3] if manners.on[road_manners.SIGNALS] else ())
       if sm.updated['carState'] and sm['carState'].canValid:
         taken.update(started, time.time(), sm['carState'], sm['carControl'] if sm.alive['carControl'] else None,  # noqa: TID251 - shown to people
                      sm.alive['modelV2'] and str(sm['modelV2'].meta.laneChangeState) != 'off')

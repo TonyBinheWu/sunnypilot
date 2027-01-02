@@ -5,7 +5,8 @@ from aiohttp import web
 from openpilot.selfdrive.carrot.server.parked_indicator import require_own_page, unavailable_reason
 
 ALONE = {'auto': 'AutoLaneChange', 'route': 'NavLaneChange'}  # lane changes by itself
-MANNERS = {'junction': 'JunctionClear', 'tunnel': 'TunnelRules', 'bikes': 'MotorcycleCare', 'queue': 'ExitQueue'}  # navigation/road_manners.py
+# navigation/road_manners.py
+MANNERS = {'junction': 'JunctionClear', 'tunnel': 'TunnelRules', 'bikes': 'MotorcycleCare', 'queue': 'ExitQueue', 'signals': 'SignalRules'}
 LEVELS = (0, 1, 2, 3)  # LongitudinalPersonality: hurry, standard, chill, sloth
 
 
@@ -31,7 +32,7 @@ def lamp(params):
 
 
 def manners_reason(params, name, styles, reason):
-  """Why one of the four rules of the road does not work or None."""
+  """Why one of the five rules of the road does not work or None."""
   if not styles:
     return 'planner'
   return None if name != 'queue' else reason or (None if params.get_bool('NavLaneChange') else 'route')

@@ -118,7 +118,7 @@ def test_switches_and_what_is_told(tmp_path):
   told, on = [], {}
   manners = rm.Manners(NS(get_bool=lambda k: on.get(k, False)), told.append)
   car = NS(canValid=True, gearShifter='drive', vEgo=0., gasPressed=False)
-  args = {'car': car, 'lead': (52., 0.), 'places': [PLACE], 'lights': [36.], 'driven': 10., 'objects': [('motorcycle', 2., .4)], 'found_tunnel': True, 'queue': True}
+  args = {'car': car, 'lead': (52., 0.), 'places': [PLACE], 'lights': [36.], 'driven': 10., 'objects': [('motorcycle', 2., .4)], 'found_tunnel': True, 'queue': True, 'rows': heads('red')}
   assert manners.read(0.) is False
   manners.update(0., **args)
   assert not told and not manners.tunnel
@@ -180,3 +180,119 @@ def test_the_real_planner_stops_before_the_junction_stands_and_starts_again(monk
       why.add(planner.speed_reason)
   assert 29. < stood < PLACE[0] - 4. and hardest > -2.6 and why == {'junctionClear'}
   assert x > PLACE[1] + 10. and v > 4.
+
+
+def test_never_on_a_level_crossing():
+  rail = [46.]
+  def drive(lead, seconds=30., gas=False):
+    junctions, x, v = rm.Junctions(), 0., 9.
+    for i in range(round(seconds * 10)):
+      at, goes = lead(i * .1)
+      cap = junctions.update(i * .1, v, x, [], [], (at - x, goes), gas, rail)
+      wish = min(9., goes + math.sqrt(3. * max(0., at - x - 5.)), 99. if cap is None else cap)
+      v = max(0., v + max(-3. if cap is None else -2., min(1.2, (wish - v) * 1.5)) * .1)
+      x += v * .1
+    return junctions, x, v
+  junctions, x, v = drive(lambda t: (58., 0.))  # he stands 6 m behind the tracks
+  assert junctions.at and v < .01 and x < 46. - rm.TRACKS - 3.
+  junctions, x, v = drive(lambda t: (52. + .6 * t, .6), seconds=12.)  # he crawls over them, we wait on this side
+  assert junctions.at and x < 46. - rm.TRACKS - 3.
+  assert drive(lambda t: (58., 0.), gas=True)[1] > 46. and drive(lambda t: (58. + 6. * t, 6.))[1] > 60.
+
+
+def heads(*colors, aside=2., near=60.):
+  return [(near, aside, 5., True, color, .5) for color in colors]
+
+
+def test_which_lamp_counts():
+  assert rm.lamp(heads('red'), 50.) == 'red' and rm.lamp(heads('red', 'red', 'unknown'), 50.) == 'red' and rm.lamp([], 50.) is None
+  # A green arrow beside red: which way it points is not known
+  assert rm.lamp(heads('red', 'green'), 50.) is None
+  # For another road
+  assert rm.lamp(heads('red', aside=20.), 50.) is None and rm.lamp(heads('red', near=5.), 90.) is None
+  assert rm.lamp([('bearing', .1, .2, True, 'yellow', .5, 1.4)], 50.) == 'yellow' and rm.lamp([('bearing', .6, .2, True, 'red', .5, 1.4)], 50.) is None
+  assert rm.lamp([('image', .55, .2, True, 'red', .5, None)], 50.) == 'red'
+
+
+def crossing(colors, speed=12., seconds=40., line=True, gas=lambda t: False, lights=(50.,)):
+  """colors(t, m to the light). Returns (signals, where at the end, speed, hardest braking, names told)."""
+  signals, x, v, hardest, names, last = rm.Signals(), 0., speed, 0., set(), 0.
+  for i in range(round(seconds * 10)):
+    t = i * .1
+    cap, why = signals.update(t, v, x, [PLACE] if line else [], list(lights), heads(*colors(t, 50. - x), near=max(3., 60. - x)), gas(t))
+    names.add(why)
+    limit = {'signalHold': 3.5, 'signalPrepare': 3.5}.get(why, 0.)
+    a = 1.2 * min(1., speed - v) if cap is None or cap >= speed else max(-limit, min(1., (cap - v) * 1.5))
+    a = max(a, last - .4)  # the jerk of the planner
+    last = a
+    v, x, hardest = max(0., v + a * .1), x + v * .1, min(hardest, a)
+  return signals, x, v, hardest, names - {''}
+
+
+def test_red_stops_before_the_line_and_green_goes_on():
+  _, x, v, hardest, names = crossing(lambda t, d: ('red',), speed=11.)
+  assert v < .01 and 31. < x < PLACE[0] - 4. and hardest >= -3.5 and names == {'signalHold'}
+  _, x, v, *_ = crossing(lambda t, d: ('red',) if t < 15. else ('green',), speed=11.)
+  assert x > 100. and v > 10.
+  # Without the junction of the map the line is guessed from the light, without a light of the map nothing happens
+  assert 30. < crossing(lambda t, d: ('red',), speed=11., line=False)[1] < 38. and crossing(lambda t, d: ('red',), lights=())[1] > 400.
+
+
+def test_yellow_gets_ready_to_stop_or_goes_on_without_hurry():
+  slow = crossing(lambda t, d: ('yellow',) if t < 3. else ('red',), speed=10.)
+  assert slow[2] < .01 and slow[1] < PLACE[0] - 4. and slow[4] == {'signalPrepare', 'signalHold'} and slow[3] >= -3.5
+  # 50 km/h and 20 m left: over the line in 1.5 s
+  def late(t, d):
+    return ('green',) if d > 36. else ('yellow',) if d > 2. else ()
+  _, x, v, hardest, names = crossing(late, speed=13.9)
+  assert x > 300. and hardest > -.5 and names == {'signalPrepare'}
+  signals = rm.Signals()
+  for i in range(6):
+    told = signals.update(i * .1, 13.9, 14. + 1.39 * i, [PLACE], [50.], heads('yellow'), False)
+  assert told == (13.9, 'signalPrepare')  # no faster than it was
+
+
+def test_flashing_yellow_is_slow_and_careful():
+  signals, x, v, _, names = crossing(lambda t, d: ('yellow',) if t % 1. < .5 else (), speed=8., seconds=60.)
+  assert x > PLACE[1] + 20. and names == {'signalPrepare'}
+
+
+def test_unclear_lamps_and_the_gas_pedal():
+  assert crossing(lambda t, d: ('red', 'green'))[1] > 400. and crossing(lambda t, d: ('unknown',))[1] > 400.
+  assert crossing(lambda t, d: ('red',) if t % 2. < .15 else ())[1] > 400.  # single pictures
+  assert crossing(lambda t, d: ('red',), speed=11., gas=lambda t: 20. < t < 21.)[1] > 100.
+  # We stand, the lamp is above the picture: after some seconds the model goes on alone
+  _, x, *_ = crossing(lambda t, d: ('red',) if d > 16. else (), speed=11.)
+  assert x > 100.
+
+
+@pytest.mark.parametrize('kph', [25, 30, 40, 50, 60, 70])
+def test_the_real_planner_never_passes_the_line_at_red_because_of_yellow(monkeypatch, kph):
+  from openpilot.selfdrive.controls.lib import upstream_planner as module
+  from openpilot.selfdrive.controls.tests.test_sunny_planner import inputs
+  monkeypatch.setattr(module, 'Params', lambda: NS(get_bool=lambda _: False))
+  lasts = 3. if kph <= 50 else 4.
+  for line in range(5, 100, 5):
+    planner = module.LongitudinalPlanner(NS(openpilotLongitudinalControl=True, longitudinalActuatorDelay=.2), init_v=kph / 3.6, sunny=True)
+    sm, signals, x, v, edge, passed = inputs(), rm.Signals(), 0., kph / 3.6, line + rm.STOP_LINE, None
+    model = sm['modelV2']
+    model.action.desiredAcceleration, model.action.shouldStop, model.orientationRate.z, model.velocity.x = .8, False, [0.], [v]
+    sm.valid = dict.fromkeys(sm, True)
+    for i in range(round(25 / .05)):
+      t = i * .05
+      sm.logMonoTime = dict.fromkeys(sm, 10_000_000_000 + i * 50_000_000)
+      sm['radarState'].mdMonoTime = sm.logMonoTime['modelV2']
+      sm['carState'].vEgo, sm['carState'].vCruise, sm['carState'].standstill = v, float(kph), v < .01
+      cap, why = signals.update(t, v, x, [(edge, edge + 18.)], [edge + 10.], heads('yellow' if t < lasts else 'red', near=max(3., edge + 20. - x)), False)
+      planner.manners = NS(cap=cap, why=why, update=lambda now, follow: follow)
+      planner.update(sm)
+      a = -1.5 if planner.output_should_stop and v < .4 else float(planner.output_a_target)
+      assert a >= -3.51
+      v = max(0., v + a * .05)
+      x += v * .05
+      passed = t if passed is None and x > line else passed
+    if v > .5:
+      assert passed < lasts + .2, (kph, line)      # went on, and was over the line while it was yellow
+    else:
+      assert line - 4. < x < line + 3.5, (kph, line)  # or stands, in the worst case on the first metres after the line
+
