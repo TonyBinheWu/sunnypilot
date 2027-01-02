@@ -48,7 +48,7 @@ class World(NamedTuple):
   lon: float
   flat: dict                 # layer: (n, 4, 2) quads
   walls: np.ndarray          # (n, 6): both ends, height, number of the building
-  lines: np.ndarray          # (n, 5): both ends and half width of road pieces
+  lines: np.ndarray          # (n, 6): both ends and half width of road pieces, and 1 or -1 where one may only drive along or against them
   tunnels: np.ndarray        # (n, 7): both ends, half width, number of the tunnel, 1 / 2 when it goes on beyond its first / last piece
 
 
@@ -160,7 +160,8 @@ class Tile:
           if p.get('tunnel') is True:
             self.tunnels.append((line, half, *(bool((np.abs(end - self.origin - .5) > .498).any()) for end in (line[0], line[-1]))))
             continue
-          self.roads.append((line, line.min(axis=0), line.max(axis=0), half, p.get('bridge') is True))
+          self.roads.append((line, line.min(axis=0), line.max(axis=0), half, p.get('bridge') is True,
+                             1 if p.get('oneway') is True else -1 if p.get('oneway_reverse') is True else 0))
     elif name in WATER_LAYERS or kind in GREEN:
       for ring in _rings(integers(geometry)):
         if len(ring) > 2:
@@ -299,7 +300,7 @@ def build(tiles, lat, lon) -> World:
         shape = clip_box(local(ring), RADIUS)
         if 3 <= len(shape) <= MAX_CORNERS:
           flat[kind].extend(triangulate(shape))
-    for line, low, high, half, bridge in tile.roads:
+    for line, low, high, half, bridge, way in tile.roads:
       shape = road_strip(local(line)) if near(low, high) else None
       if shape is None:
         continue
@@ -310,7 +311,7 @@ def build(tiles, lat, lon) -> World:
         l, r = middle + side * width, middle - side * width
         name = 'bridge' + ('_curb' if name == 'curb' else '') if bridge else name
         flat[name].extend(np.stack((l[:-1], r[:-1], r[1:], l[1:]), axis=1)[use])
-      lines.append(np.column_stack((middle[:-1], middle[1:], np.full(len(middle) - 1, half)))[use])
+      lines.append(np.column_stack((middle[:-1], middle[1:], np.full(len(middle) - 1, half), np.full(len(middle) - 1, way)))[use])
 
   tunnels = []
   for line, half, first, last in join_tunnels([(local(line), half, first, last) for tile in tiles for line, half, first, last in tile.tunnels]):
@@ -342,7 +343,7 @@ def build(tiles, lat, lon) -> World:
     walls.append(np.column_stack((shape, after, np.full(len(shape), 3.1 * storeys(corner, abs(size))), np.full(len(shape), len(seen))))[long])
   return World(lat, lon, {name: np.array(quads, dtype=np.float32).reshape(-1, 4, 2) for name, quads in flat.items()},
                np.concatenate(walls).astype(np.float32) if walls else np.empty((0, 6), np.float32),
-               np.concatenate(lines).astype(np.float32) if lines else np.empty((0, 5), np.float32),
+               np.concatenate(lines).astype(np.float32) if lines else np.empty((0, 6), np.float32),
                np.concatenate(tunnels).astype(np.float32) if tunnels else np.empty((0, 7), np.float32))
 
 

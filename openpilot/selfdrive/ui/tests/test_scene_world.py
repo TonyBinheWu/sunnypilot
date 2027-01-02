@@ -146,6 +146,10 @@ def test_road_shift_moves_the_road_under_the_car():
   assert scene_place.road_shift(ends, half) == pytest.approx(-(6 - (3.6 - 1.33)))
   assert scene_place.road_shift(np.array([[[0., -10.], [0., 10.]]]), half) == 0
   assert scene_place.road_shift(ends + [0, 20], half) == 0
+  # Two carriageways, theirs is nearer; then one road for both directions, where ours is the right half
+  two = np.array([[[-50., -6.], [50., -6.]], [[-50., 8.], [50., 8.]]])
+  assert scene_place.road_shift(two, np.array([5., 5.]), None, np.array([-1, 1])) == pytest.approx(-(8 - 3.67))
+  assert scene_place.road_shift(two[:1] + [0, 8], np.array([5.]), None, np.array([0])) == pytest.approx(-3.5)
 
 
 def test_quads_are_cut_at_the_near_plane():

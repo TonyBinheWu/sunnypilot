@@ -150,3 +150,14 @@ test('of two roads side by side the one of the route is ours, and the map does n
   const steady=new SteadyShift();assert.equal(steady.update(5,0),5);assert.equal(steady.update(-3,100),5);assert.equal(steady.update(5.5,900),5.5);
   assert.equal(steady.update(-3,1000),5.5);assert.equal(steady.update(-3,2400),5.5);assert.equal(steady.update(-3,2600),-3);
 });
+
+test('the car is never put on the other side of the road',()=>{
+  const line=(east,way,half=5)=>({centre:[[-60,east],[0,east],[60,east]],half,way});
+  // We drive north, one carriageway each way: theirs is nearer
+  const both=[line(-6,-1),line(8,1)];
+  assert.ok(roadShift(both,0,0,0)<-4,'onto ours on the right');assert.ok(roadShift(both,0,2,Math.PI)<-4,'on the way back it is on our right as well');
+  assert.equal(roadShift([line(0,-1)],0,0,0),0,'a road against us is no road for us');
+  // One road for both directions: the right half
+  assert.ok(Math.abs(roadShift([line(0,0)],0,-2,0)+3.5)<1e-9);assert.equal(roadShift([line(0,0)],0,2,0),0);assert.ok(Math.abs(roadShift([line(0,0)],0,2,Math.PI)+3.5)<1e-9);
+  assert.ok(Math.abs(roadShift([line(0,0,3)],0,-1,0)+1)<1e-9,'a narrow one is driven in the middle');
+});

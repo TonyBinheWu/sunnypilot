@@ -76,7 +76,7 @@ export function decodeTile(bytes,tileX,tileY,{names=false}={}){
     if(p.tunnel)return;
     const rail=p.rail===true||p.kind==='rail'||p.kind==='light_rail'||p.kind==='tram',half=rail?1.5:roadHalfWidth(p);
     if(!half||p.kind==='subway')return;
-    for(const line of read())if(line.length>=4)roads.push({line,box:bounds(line),half,rail,order:(rail?0:ROADS[p.kind][3])+(p.bridge?20:0)});
+    for(const line of read())if(line.length>=4)roads.push({line,box:bounds(line),half,rail,way:p.oneway?1:p.oneway_reverse?-1:0,order:(rail?0:ROADS[p.kind][3])+(p.bridge?20:0)});
   });
   if(names)each('street_labels',(p,read)=>{
     const rank=ROADS[p.kind]?.[3]||0;
@@ -207,7 +207,7 @@ export function buildWorld(tiles,lat,lon,palette,{radius=WORLD_RADIUS,withBuildi
     for(const way of group)if(!way.rail)strip(way,way.half+CURB,way.order%20>=MAIN_ROAD?mainCurb:curb);
     for(const way of group)strip(way,way.half,way.rail?rail:way.order%20>=MAIN_ROAD?main:road);
   }
-  for(const way of roads)if(!way.rail)lines.push({centre:way.centre,half:way.half});
+  for(const way of roads)if(!way.rail)lines.push({centre:way.centre,half:way.half,way:way.way});
   if(withBuildings)for(const tile of tiles)for(const building of tile.buildings){
     if(!near(building.box)||!once('b',building.box))continue;
     const size=building.size*metres*metres;
@@ -248,19 +248,21 @@ export function outerLanes(model){
   });
   return found.length>1?[Math.min(...found),Math.max(...found)]:null;
 }
-/** Smallest sideways move, metres to the right, that puts the car inside the nearest road running its way. */
+const WIDE=4,RIGHT=1.5; // m: half width of a road with painted halves, and how far right of its middle the car is at least
+/** Smallest sideways move, metres to the right, that puts the car inside the nearest road running its way.
+    way of a line: 1 or -1 where one may only drive along or against it, 0 for both directions, then ours is the right half. */
 export function roadShift(lines,north,east,heading,lanes=null,none=0){
   const s=Math.sin(heading),c=Math.cos(heading);
   let best=null;
-  for(const {centre,half} of lines)for(let i=1;i<centre.length;i++){
+  for(const {centre,half,way} of lines)for(let i=1;i<centre.length;i++){
     const local=p=>{const n=p[0]-north,e=p[1]-east;return [n*c+e*s,e*c-n*s];};
     const [x0,y0]=local(centre[i-1]),[x1,y1]=local(centre[i]);
-    if((x0<=0)===(x1<=0)||Math.abs(x1-x0)<.93*Math.hypot(x1-x0,y1-y0))continue;
+    if((x0<=0)===(x1<=0)||Math.abs(x1-x0)<.93*Math.hypot(x1-x0,y1-y0)||way*(x1-x0)<0)continue;
     const y=y0+(y1-y0)*-x0/(x1-x0),room=Math.max(half-1.33,0);
-    let low=-room,high=room;
+    const most=way===0?half>=WIDE?-Math.min(RIGHT,room):0:room;let low=-room,high=most;
     if(lanes){
       low=Math.max(low,lanes[1]-half);high=Math.min(high,lanes[0]+half);
-      if(low>high)low=high=clamp((low+high)/2,-room,room);
+      if(low>high)low=high=clamp((low+high)/2,-room,most);
     }
     const move=clamp(y,low,high)-y;
     if(Math.abs(move)<12&&(best===null||Math.abs(move)<Math.abs(best)))best=move;

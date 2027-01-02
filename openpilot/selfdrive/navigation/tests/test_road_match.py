@@ -24,6 +24,13 @@ def test_two_roads_side_by_side_are_not_guessed():
   assert beside(np.array([road(0.), road(30.)]), 0., 5., 0.) == pytest.approx(-(5 - 2.67))
 
 
+def test_the_other_carriageway_is_not_ours():
+  lines = np.array([[*road(-6., 5.), -1], [*road(8., 5.), 1]])
+  assert beside(lines, 0., 0., 0.) == pytest.approx(8 - 3.67) and beside(lines, 0., 2., math.pi) == pytest.approx(8 - 3.67)
+  both = np.array([[*road(0., 5.), 0]])  # one road for both directions, we drive on its right half
+  assert beside(both, 0., -2., 0.) == pytest.approx(2.) and beside(both, 0., 2., 0.) == 0.
+
+
 def drive(stands=False, roads=False):
   """Straight north with 10 m/s, or standing, while the receiver wanders 6 m to the east."""
   f, off = PositionFilter(), []

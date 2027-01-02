@@ -56,20 +56,28 @@ def outer_lanes(model):
   return (min(near), max(near)) if len(near) > 1 else None
 
 
-def road_shift(ends, half, lanes=None):
-  """Smallest sideways move that puts the car inside the nearest road running its way. ends: (n, 2, 2) forward / right"""
+WIDE, RIGHT = 4., 1.5  # m: half width of a road with painted halves, and how far right of its middle the car is at least
+
+
+def road_shift(ends, half, lanes=None, way=None):
+  """Smallest sideways move that puts the car inside the nearest road running its way. ends: (n, 2, 2) forward / right
+  way: 1 or -1 where one may only drive along or against them, 0 for both, where we keep to the right half."""
   a, b = ends[:, 0], ends[:, 1]
   along = b[:, 0] - a[:, 0]
   use = ((a[:, 0] <= 0) != (b[:, 0] <= 0)) & (np.abs(along) >= .93 * np.hypot(along, b[:, 1] - a[:, 1]))
+  way = np.full(len(ends), np.nan) if way is None else way
+  use &= ~(way * along < 0)  # never the other carriageway
   if not use.any():
     return 0.0
+  way = way[use]
   a, b, half, along = a[use], b[use], half[use], along[use]
   y = a[:, 1] - (b[:, 1] - a[:, 1]) * a[:, 0] / along
   room = np.maximum(half - 1.33, 0)
-  low, high = -room, room
+  low, high = -room, np.where(way == 0, np.where(half >= WIDE, -np.minimum(RIGHT, room), 0.), room)
+  top = high
   if lanes is not None:
     low, high = np.maximum(low, lanes[1] - half), np.minimum(high, lanes[0] + half)
-    middle = np.clip((low + high) / 2, -room, room)
+    middle = np.clip((low + high) / 2, -room, top)
     low, high = np.where(low > high, middle, low), np.where(low > high, middle, high)
   move = np.clip(y, low, high) - y
   best = float(move[np.argmin(np.abs(move))])
@@ -185,7 +193,7 @@ class MapPlace:
 
     lines = world['lines']
     if len(lines) and model is not None:
-      target = road_shift(ahead(lines[:, :4].reshape(-1, 2, 2)), lines[:, 4], outer_lanes(model))
+      target = road_shift(ahead(lines[:, :4].reshape(-1, 2, 2)), lines[:, 4], outer_lanes(model), lines[:, 5] if lines.shape[1] > 5 else None)
       self.shift += (target - self.shift) * (1 - math.exp(-min(max(now - self.shift_at, 0.), 1.) / 1.2))
       self.shift_at = now
     tunnels = world.get('tunnels', ())

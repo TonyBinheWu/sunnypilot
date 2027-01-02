@@ -18,7 +18,7 @@ EVERY = .5       # s
 
 def beside(lines, north, east, heading):
   """m to the right that put the car on the road it drives on, 0 when it is on one, None when nothing or more than one road fits.
-  lines: rows of north, east, north, east, half width in m."""
+  lines: rows of north, east, north, east, half width in m, and 1 or -1 where one may only drive along or against the piece."""
   if not len(lines):
     return None
   s, c = math.sin(heading), math.cos(heading)
@@ -26,11 +26,16 @@ def beside(lines, north, east, heading):
   x, y = ends[..., 0] * c + ends[..., 1] * s, ends[..., 1] * c - ends[..., 0] * s
   along = x[:, 1] - x[:, 0]
   use = ((x[:, 0] <= 0) != (x[:, 1] <= 0)) & (np.abs(along) >= ALONG * np.hypot(along, y[:, 1] - y[:, 0]))
+  if lines.shape[1] > 5:
+    use &= lines[:, 5] * along >= 0
   if not use.any():
     return None
   x, y, along, room = x[use], y[use], along[use], np.maximum(lines[use, 4].astype(float) - ROOM, 0.)
   middle = y[:, 0] - (y[:, 1] - y[:, 0]) * x[:, 0] / along
-  move = np.where(np.abs(middle) <= room, 0., middle - np.sign(middle) * room)
+  # On a road for both directions ours is the right half, so its middle is on our left
+  both = lines[use, 5] == 0 if lines.shape[1] > 5 else np.zeros(len(middle), bool)
+  high = np.where(both, 0., room)
+  move = middle - np.clip(middle, -room, high)
   best = int(np.argmin(np.abs(move)))
   value = float(move[best])
   if value == 0.:

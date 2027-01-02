@@ -21,7 +21,7 @@ const at=(road,i,away)=>[road.centre[i][0]+road.side[i][0]*away,road.centre[i][1
 /** The middle of our lane on every road with that many, to put our car there. own from the left, from 1. */
 export function laneLines(roads,lane){
   if(!lane||!(lane[0]>=1&&lane[0]<=lane[1]))return [];
-  return roads.filter(r=>r.count===lane[1]).map(r=>({half:0,centre:r.centre.map((_,i)=>at(r,i,r.offset+(lane[0]-.5-r.count/2)*LANE))}));
+  return roads.filter(r=>r.count===lane[1]).map(r=>({half:0,way:1,centre:r.centre.map((_,i)=>at(r,i,r.offset+(lane[0]-.5-r.count/2)*LANE))}));
 }
 /** Whether another road crosses at a place, there are no lines then. roads: [{centre, half}] */
 export function crossings(roads){
