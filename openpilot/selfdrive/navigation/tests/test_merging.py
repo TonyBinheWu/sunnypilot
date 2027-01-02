@@ -223,3 +223,57 @@ def test_beside_a_queue_it_finds_the_gap_that_is_large_enough():
 
 def test_it_never_goes_into_one_that_is_too_small():
   assert jam([5.] * 40)[0] is None
+
+
+def road(gaps, traffic, start=0., beside=-3., seconds=14., behind=None):
+  """Above a jam: drives beside vehicles at traffic m/s with gaps in m between them, from the front on. start: m/s that we are faster at first.
+  Returns (s until the lane change would begin, lowest speed, hardest braking)."""
+  from openpilot.selfdrive.controls.lib.desire_lib.lane_guard import CARS, needed
+  place, v, now = (lambda d: (-1.8, -5.2)), traffic + start, 100.
+  rears = [beside]
+  for gap in gaps:
+    rears.append(rears[-1] - gap - merge_gap.CAR)
+  rears.insert(0, beside + 60.)
+  fit, lowest, hardest, own = merge_gap.Fitting(), v, 0., v
+  for i in range(round(seconds / .1)):
+    now += .1
+    rows = [(d, -3.5, traffic) for d in rears] + ([] if behind is None else [(behind, 0., v)])
+    # As the lane change itself wants it: 6 m to the one ahead, and who comes from behind far enough away
+    if all(d >= 6. or -d - CARS >= needed(traffic - v, v) for d in rears):
+      return i * .1, lowest, hardest
+    if i % 2 == 0:
+      cap = fit.update(now, rows, place, v)
+    a = max(-1.2, min(0., (own if cap is None else cap) - v))
+    v += a * .1
+    rears = [d + (traffic - v) * .1 for d in rears]
+    lowest, hardest = min(lowest, v), min(hardest, a)
+  return None, lowest, hardest
+
+
+@pytest.mark.parametrize('traffic', [15., 20., 25., 30.])
+def test_above_a_jam_it_eases_off_and_lets_the_one_beside_us_go_first(traffic):
+  found, lowest, hardest = road([60., 60.], traffic)
+  assert found is not None and found < 8. and lowest >= traffic - 3.01 and hardest >= -1.2
+  # Without it we would stay beside that vehicle until the lane is over
+  assert lowest < traffic - 1.
+
+
+def test_above_a_jam_it_does_nothing_without_need_or_hope():
+  # He passes us by himself, nobody is there, or the gaps are too short: the speed stays
+  assert road([60.], 24., start=-5.)[1] == 19.
+  assert road([80.], 24., beside=45.)[:2] == (0., 24.)
+  found, lowest, _ = road([8., 8., 8., 8., 8., 8.], 22.)
+  assert found is None and lowest == 22.
+  # Somebody close behind us in our own lane: only the smaller step
+  assert road([60., 60.], 22., behind=-12.)[1] >= 22. - 1.51
+
+
+def test_the_speed_is_told_above_a_jam_as_well(tmp_path):
+  path = tmp_path / 'speed.json'
+  merge_gap.tell(20., 10., path)
+  assert merge_gap.cap_kph(10.5, path) == 72.
+  merge_gap.tell(60., 10., path)
+  assert merge_gap.cap_kph(10.5, path) == 0.
+  fit, place = merge_gap.Fitting(), lambda d: (-1.8, -5.2)
+  assert fit.update(1., [(-3., -3.5, 4.)], place, 5.) == merge_gap.speed([(-3., -3.5, 4.)], place, 5.)
+  assert fit.update(1., [(-3., -3.5, 20.)], None, 20.) is None and fit.update(1., [], place, 50.) is None

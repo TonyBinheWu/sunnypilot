@@ -77,7 +77,7 @@ def assisted_ceiling(sm, cruise, map_curve, speed_limit):
     # A limit that arrives between the model and us is newer than the model. Without the margin it would be gone for one frame.
     if -150e6 <= stamp - sm.logMonoTime['navInstruction'] < 2e9 and 0 < cap < cruise:
       cruise, reason = cap, 'speedLimit'
-  # Our lane ends in a jam and somebody is beside us: to the gap. Only told for some tenths of a second, never more than the cruise wants
+  # Our lane ends and somebody is beside us: to the gap. Only told for some tenths of a second, never more than the cruise wants
   if 0 < (cap := merge_gap.cap_kph(time.monotonic()) * CV.KPH_TO_MS) < cruise:
     cruise, reason = cap, 'mergeGap'
   return cruise, reason

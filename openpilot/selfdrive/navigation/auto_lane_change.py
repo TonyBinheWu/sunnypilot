@@ -3,7 +3,7 @@
 AutoLaneChange: passes a slow vehicle on a motorway from whichever lane we are in: on the left first, else on the right, and leaves the inner lane
 again, which is for passing in Taiwan. Lanes that only speed up, slow down or lead to an exit must not be used to pass there.
 NavLaneChange: gets into the lane for the next exit, fork or turn of the route in time, one lane after the other, and out of a lane that ends
-(merging.py), in a jam into a gap (merge_gap.py). Without it, or when it cannot, that one is at least signalled while Ev6NavSignal is on.
+(merging.py), into a gap (merge_gap.py). Without it, or when it cannot, that one is at least signalled while Ev6NavSignal is on.
 
 It only presses the indicator button, as somebody on the web page would (car/parked_indicator.py). The car lights the lamp, waits some seconds so
 that the driver and the others see it, and only then does the ordinary lane change get to know about it, with all of its own checks: lines, blind spot,
@@ -148,7 +148,7 @@ class AutoLaneChange:
     self.params, self.clock = params, clock
     self.pace = pace or (lambda value: merge_gap.tell(value, clock()))
     self.signal = signal or (lambda row: atomic_json(ROOT / 'merge.json', row))
-    self.merging, self.signalled, self.slow = Merging(), -1e9, None
+    self.merging, self.signalled, self.slow, self.fitting = Merging(), -1e9, None, merge_gap.Fitting()
     self.send = send or (lambda row: atomic_json(ROOT / 'request.json', row))
     self.suggester, self.belief = LaneSuggester(), LaneBelief()
     self.on = self.route = self.turns = False
@@ -221,11 +221,12 @@ class AutoLaneChange:
 
   def _merge(self, sm, now, road):
     """Side to leave our lane to while it ends. It is signalled at once. go: with its switch the lane change may use the signal, see
-    DesireHelper.merge, and in a jam the speed is fitted to a gap."""
+    DesireHelper.merge, and the speed is fitted to a gap."""
     car = sm['carState']
     model = sm['modelV2'] if fresh(sm, 'modelV2', .5, now) else None
     side = self.merging.update(now, road if road is not None and 0 <= now - road.time < OLD else None, car, self.changing, model)
     if side is None:
+      self.fitting.reset()
       return None
     if now - self.signalled >= .2:
       self.signalled = now
@@ -234,9 +235,9 @@ class AutoLaneChange:
             not car.gasPressed and attentive(sm, now))
       self.signal({'time': self.clock(), 'side': side, 'go': bool(go)})
       slow = None
-      if go and model is not None and fresh(sm, 'radarState', .5, now):
+      if go and not self.changing and model is not None and fresh(sm, 'radarState', .5, now):
         tracks = sm['liveTracks'] if fresh(sm, 'liveTracks', .35, now) else None
-        slow = merge_gap.speed(traffic(sm['radarState'], tracks, model, car), lane(model, side), float(car.vEgo))
+        slow = self.fitting.update(now, traffic(sm['radarState'], tracks, model, car), lane(model, side), float(car.vEgo))
       if slow is not None or self.slow is not None:
         self.pace(slow)
       self.slow = slow
