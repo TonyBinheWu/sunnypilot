@@ -1,5 +1,6 @@
 import {frontLampLevels} from './vehicle_lamps.js';
 import joints from './sorento_parts.json' with {type:'json'};
+import {bodySize,wrapGlsl,wrapValues} from './wrap.js';
 import catalog from '../../../assets/showroom/catalog.json' with {type:'json'};
 // All IDs are from the local asset catalog. Never build a URL from a vehicle name.
 export const showroomModels=Object.freeze(catalog);
@@ -71,7 +72,12 @@ uniform float roof;
 uniform bool sorento,facelift,tailOn;
 uniform vec4 lamps;
 uniform vec3 frontLight;
+// The wrap: 1 on, 2 with another roof, 4 with other rims
+uniform int wrapOn,wrapPattern,wrapFilm_;
+uniform vec3 wrapSecond,wrapAccent,wrapRoof,wrapRims,wrapBody;
+uniform float wrapGlass;
 out vec4 color;
+${wrapGlsl}
 // Coordinates stay in the closed body frame as the panels articulate.
 // The mask is applied only to painted panels, before lighting and reflections.
 vec3 bodyPaint(){
@@ -203,23 +209,28 @@ void main(){
   float sky=smoothstep(-.15,.46,R.z);
   float strip=pow(max(0.,1.-abs(R.z-.45)*6.),2.)+.5*pow(max(0.,1.-abs(R.z+.24)*12.),3.);
   vec3 env=mix(vec3(.09,.12,.16),vec3(.78,.89,1.),sky);
-  vec3 base=paint;
-  if(m==0){
+  vec3 base=paint,more=vec3(0.);
+  vec3 q=p/wrapBody*vec3(2.18,.86,1.44);
+  bool rims=(wrapOn&4)!=0 && (m==3||m==7) && q.z<.66 && abs(q.y)>.62 && abs(abs(q.x)-1.27)<.42;
+  if(m==0&&wrapOn!=0){
+    base=(wrapOn&2)!=0&&q.z>1.267?wrapRoof:wrapArt(wrapPattern,paint,wrapSecond,wrapAccent,q);
+    wrapFilm(wrapFilm_,wrapAccent,q,N,eye,R,base,gloss,more);
+  }else if(m==0){
     base=bodyPaint();
     if(finish==1)gloss=.22;
     if(!sorento && finish==2 && p.z>roof*.88)base=vec3(.08,.10,.13);
   }else if(m==1||m==6){
     base=vec3(.092,.106,.125);gloss=.15;
   }else if(m==2){
-    base=vec3(.03,.07,.105);gloss=.8;
+    base=wrapOn!=0?mix(vec3(.10,.17,.23),vec3(.012,.016,.022),wrapGlass):vec3(.03,.07,.105);gloss=.8;
   }else if(m==3||m==7){
-    base=vec3(.55,.59,.65);gloss=1.4;
+    base=rims?wrapRims:vec3(.55,.59,.65);gloss=rims?.9:1.4;
   }else if(m==4){
     base=vec3(.46,.027,.05);gloss=.35;
   }else if(m==5){
     base=vec3(.49,.55,.63);
   }
-  vec3 rgb=base*shade+gloss*(env*(.12+.18*pow(1.-clamp(dot(N,eye),0.,1.),3.))+strip*vec3(.24,.25,.26));
+  vec3 rgb=base*shade+gloss*(env*(.12+.18*pow(1.-clamp(dot(N,eye),0.,1.),3.))+strip*vec3(.24,.25,.26))+more;
   rgb*=.69+.31*smoothstep(0.,.52,p.z);
   if(m==4)rgb+=lamps.x*vec3(.74,.055,.03);
   if(m==5 && p.x>0.)rgb+=lamps.y*vec3(.55,.62,.66);
@@ -231,7 +242,9 @@ void main(){
     float rim=pow(1.-clamp(dot(N,eye),0.,1.),3.);
     // MQ4 wheel finishes are independent of paint, roof and body graphics.
     vec2 hub=vec2(p.x>0.?1.4825:-1.3325,.37055);
-    if(facelift && abs(p.y)>.70 && length(p.xz-hub)<.291 && m!=6){
+    if(rims){
+      // as in any other car
+    }else if(facelift && abs(p.y)>.70 && length(p.xz-hub)<.291 && m!=6){
       vec2 offset=p.xz-hub;
       float radius=length(offset);
       float sweep=exp(-abs(offset.y-.42*offset.x+.11*R.x-.05)*19.);
@@ -252,10 +265,10 @@ void main(){
       value+=side*(.14*exp(-abs(p.z-belt)*15.)-.08*exp(-abs(p.z-belt-.10)*15.));
       float sweep=exp(-abs(R.z+.045-.09*R.x)*15.);
       float shoulder=exp(-abs(p.z-1.015+.036*p.x)*20.)*side;
-      rgb=base*value+gloss*(.052*env+(.127*band+.144*rim+.126*sweep+.122*shoulder)*vec3(.88,.95,1.));
+      rgb=base*value+gloss*(.052*env+(.127*band+.144*rim+.126*sweep+.122*shoulder)*vec3(.88,.95,1.))+more;
       // The glass option follows the roof crown between the rails. Leave the
       // painted rear crosspiece, fin and the stop-light spoiler in body colour.
-      if(finish==2 && p.z>1.625 && abs(p.y)<.58 && p.x> -1.195 && p.x<.164){
+      if(finish==2 && wrapOn==0 && p.z>1.625 && abs(p.y)<.58 && p.x> -1.195 && p.x<.164){
         float pane=step(.008,abs(p.x+.49))*step(abs(p.y),.541);
         float reflection=smoothstep(-.22,-.145,p.x-.41*p.y)-smoothstep(.015,.091,p.x-.41*p.y);
         rgb=vec3(.025,.029,.038)+pane*vec3(.043,.052,.064)+(.035*band+.063*reflection)*pane;
@@ -416,10 +429,8 @@ function load(id,doc){
       if(gl.isContextLost())return;
       const geometry=withFrontGuides(data,id);
       gl.bufferData(gl.ARRAY_BUFFER,geometry,gl.STATIC_DRAW);
-      const bytes=new DataView(data);
-      let height=0;
-      for(let i=4;i<data.byteLength;i+=10)height=Math.max(height,bytes.getInt16(i,true)*.0001);
-      Object.assign(gpu,{id,count:geometry.byteLength/10,height,data});
+      const body=bodySize(data);
+      Object.assign(gpu,{id,count:geometry.byteLength/10,height:body[2],body,data});
       revision++;
       doc.dispatchEvent(new Event('carrot:showroomready'));
     }).catch(()=>{if(request===pending)failed=id;})
@@ -432,7 +443,7 @@ export function drawShowroom(ctx,project,skin,lamps={}){
   if(!doc || !Object.hasOwn(showroomModels,id))return false;
   if(request && request.id!==id)request=null;
   if(gpu?.id!==id){load(id,doc);return false;}
-  const {gl,canvas,loc,count,height}=gpu;
+  const {gl,canvas,loc,count,height,body}=gpu;
   if(gl.isContextLost())return false;
   const [x,y,z]=project.view, r=Math.hypot(x,y);
   const w=ctx.canvas.width,h=ctx.canvas.height;
@@ -443,7 +454,7 @@ export function drawShowroom(ctx,project,skin,lamps={}){
   gl.uniform3f(loc('upDir'),-x*z/r,-y*z/r,r);
   gl.uniform3f(loc('eye'),x,y,z);
   const fit=id==='qt500'?1.23:id.startsWith('staria')?1.08:1;
-  const scale=Math.min(w/5.35,h/(z>.4?3.96:2.94))/fit;
+  const scale=(project.zoom||1)*Math.min(w/5.35,h/(z>.4?3.96:2.94))/fit;
   gl.uniform2f(loc('scale'),2*scale/w,2*scale/h);
   gl.uniform1f(loc('roof'),height);
   gl.uniform1i(loc('sorento'),Object.hasOwn(joints,id)?1:0);
@@ -451,6 +462,11 @@ export function drawShowroom(ctx,project,skin,lamps={}){
   gl.uniform1i(loc('tailOn'),lamps.tail?1:0);
   gl.uniform1i(loc('finish'),finishes.indexOf(finishValue(skin.finish)));
   gl.uniform1i(loc('livery'),liveryIndex(skin));
+  const wrap=wrapValues(skin.wrap);
+  for(const name of ['wrapOn','wrapPattern','wrapFilm_'])gl.uniform1i(loc(name),wrap[name]);
+  for(const name of ['wrapSecond','wrapAccent','wrapRoof','wrapRims'])gl.uniform3fv(loc(name),wrap[name]);
+  gl.uniform1f(loc('wrapGlass'),wrap.wrapGlass);
+  gl.uniform3fv(loc('wrapBody'),body);
   const hex=skin.paint||'#e7edf4';
   gl.uniform3fv(loc('paint'),[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)/255));
   gl.uniform3fv(loc('frontLight'),frontLampLevels(lamps));
@@ -464,5 +480,5 @@ export function drawShowroom(ctx,project,skin,lamps={}){
 export function drivingSurface(doc,id){
   if(!Object.hasOwn(showroomModels,id))return null;
   if(gpu?.id!==id){load(id,doc);return null;}
-  return {id,height:gpu.height,data:gpu.data};
+  return {id,height:gpu.height,body:gpu.body,data:gpu.data};
 }

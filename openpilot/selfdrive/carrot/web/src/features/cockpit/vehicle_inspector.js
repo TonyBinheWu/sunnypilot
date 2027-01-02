@@ -1,4 +1,5 @@
 import {drawShowroom,showroomModels} from './showroom.js';
+import {wrapText} from './wrap.js';
 import {drawCockpitVehicle, VEHICLE_SKINS} from './vehicle.js';
 import {vehicleLamps} from './vehicle_lamps.js';
 
@@ -110,7 +111,7 @@ export function createVehicleInspector(mount) {
     update(next, car, stamp) {
       if (!next?.scale) return;
       const nextLamps=vehicleLamps(car,!car,Number.isFinite(stamp)?stamp:0,next.id);
-      const key=[next.id,next.name,next.paint,next.finish,next.livery,JSON.stringify(nextLamps)].join('/');
+      const key=[next.id,next.name,next.paint,next.finish,next.livery,next.wrap&&wrapText(next.wrap),JSON.stringify(nextLamps)].join('/');
       if (key===signature) return;
       signature=key; skin=next; lamps=nextLamps;
       label.textContent=next.name;

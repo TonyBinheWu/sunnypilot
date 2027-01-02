@@ -6,21 +6,28 @@
       "kind": "bundle",
       "source": "src/entries/cockpit.js",
       "path": "js/generated/cockpit.js",
-      "hash": "52f41d3ff9805784f00e5675995b867dca9fc0bee7e0841ccfde8d0c2faad8ff"
+      "hash": "764fef926d21ff5b86c29105fdfb355321ea43feb44137384f2de821f63b5cc9"
     },
     {
       "id": "app.cab",
       "kind": "bundle",
       "source": "src/entries/cab.js",
       "path": "js/generated/cab.js",
-      "hash": "f97ad927ae10af0d54e374d5a440468cccfed35bc09d014ffb231b19ff7e9e31"
+      "hash": "f0ea887cfb1fefa1d2c1c4bdea549dabef04de1aaf57c3aaf18be146eadd6427"
+    },
+    {
+      "id": "app.wrap",
+      "kind": "bundle",
+      "source": "src/entries/wrap.js",
+      "path": "js/generated/wrap.js",
+      "hash": "bf27d297b78b485c553ec6071364b9ea877be2ffe6e95d2d742977ed06ad1b3e"
     },
     {
       "id": "app.navigator",
       "kind": "bundle",
       "source": "src/entries/navigator.js",
       "path": "js/generated/navigator.js",
-      "hash": "f54f52c9322a4fb90526686d10f9f7fd396c8de0870824584f66af30b397c2b4"
+      "hash": "a3822d2913a6f095583c2890fcf575db075d497e26a1c5d2c03c293a718973f3"
     },
     {
       "id": "navigation.offline",
@@ -34,7 +41,7 @@
       "kind": "bundle",
       "source": "src/entries/intersection.js",
       "path": "js/generated/intersection.js",
-      "hash": "ed33e258c5ce41e454b2c2ae430e6cc3113cc059e42e200fabea907765d054c0"
+      "hash": "282385dc67600bdc1ce95106a8c4668f768b9409e9ed17a213b5bcc69891cfad"
     },
     {
       "id": "tools.lane-mapping",
@@ -62,7 +69,7 @@
       "kind": "bundle",
       "source": "src/entries/drive.js",
       "path": "js/generated/drive.js",
-      "hash": "51aac2e9823b197672b3c7abdbb55abdd26647b2108417f66a918d1bca11a780"
+      "hash": "efb6a8a1f6852b54e350240bfe453384a6b7e280b2369917dc16d457716f7e77"
     },
     {
       "id": "replay.runtime",
@@ -83,7 +90,7 @@
       "kind": "bundle",
       "source": "src/entries/tools.js",
       "path": "js/generated/tools.js",
-      "hash": "009d60a9a3ae2c8d583ae55ef6c81807a95449b7e3e2865f780dc8215e798cf8"
+      "hash": "1352cf5124183a4c20aca97afb1a7269d624ca3dafa93da0719e3283b63eccb4"
     },
     {
       "id": "logs.runtime",

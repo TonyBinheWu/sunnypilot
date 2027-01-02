@@ -34,6 +34,7 @@ from openpilot.selfdrive.ui.onroad.scene_parking import ParkingSpaces
 from openpilot.selfdrive.ui.beside_zone import MIDDLE, BesideZones
 from openpilot.selfdrive.ui.near_car import NearView
 from openpilot.selfdrive.ui.own_car import own_car, own_paint
+from openpilot.selfdrive.ui.own_wrap import own_wrap
 from openpilot.selfdrive.ui.surroundings import Surroundings
 from openpilot.selfdrive.ui.onroad import scene_surroundings
 from openpilot.selfdrive.ui.lane_suggestion import LaneSuggester, SlotView, lane, senses_rear, suggestion_text
@@ -515,6 +516,7 @@ class RealityScene:
     self.show_world = True
     self.ego_scale = self.chosen_scale = (1, 1, 1)
     self.chosen_car, self.own_car, self.chosen_paint = 'auto', None, None
+    self.chosen_wrap = None
     try:
       self.vehicle_scales = json.loads((Path(WEB_DIR) / "src/features/cockpit/vehicle_scales.json").read_bytes())
     except (OSError, ValueError):
@@ -531,6 +533,7 @@ class RealityScene:
         settings = json.loads(path.read_bytes())
         self.chosen_car = settings.get("vision_vehicle_model") or 'auto'
         self.chosen_paint = own_paint(settings.get("vision_vehicle_color"))
+        self.chosen_wrap = own_wrap(settings.get("vision_vehicle_wrap"))
         self.chosen_scale = self.vehicle_scales.get(self.chosen_car, (1, 1, 1))
         self.show_world = settings.get("vision_osm_world") is not False
         self.settings_stamp = stamp
@@ -693,6 +696,8 @@ class RealityScene:
     fingerprint = getattr(getattr(state, "CP", None), "carFingerprint", "")
     self.ego_art = EGO_ART.get(fingerprint, 0)
     self.own_car = own_car(fingerprint, self.chosen_car) if self.raised else None
+    if self.solid is not None:
+      self.solid.wrap = self.chosen_wrap
     self.ego_scale = (self.solid.fit(self.own_car) if self.own_car else None) or self.chosen_scale
     objects, linked = self.objects, ()
     class_keys = ()
@@ -743,7 +748,7 @@ class RealityScene:
     guard = (self.real_shown, self.rainbow, self.steering, round(self.light.value, 1), len(self.signs), lift,
              round(self.low, 2), round(self.above.way, 2), round(self.slot.level, 1), round(self.zones.level[-1], 1), round(self.zones.level[1], 1), self.close.key, self.raised, tuple(self.spaces), model_only,
              model_ok, radar_ok, car_ok, lamps, self.objects, class_keys, self.junction, self.cells,
-             self.surface_points, self.surface_bands, self.signals_key, self.signal_hint, self.ego_art, self.own_car, self.chosen_paint,
+             self.surface_points, self.surface_bands, self.signals_key, self.signal_hint, self.ego_art, self.own_car, self.chosen_paint, self.chosen_wrap,
              self.ego_scale, self.zoom, rect.x, rect.y, rect.width, rect.height, state.started_frame, len(rear), bool(self.corners),
              len(beside), len(self.standing), lane_codes, self.paint, detailed,
              shown_around and (tuple(shown_around['still']), shown_around['hold'] and (shown_around['hold']['side'], shown_around['hold']['why'])))

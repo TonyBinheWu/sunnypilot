@@ -8,6 +8,7 @@ from pathlib import Path
 import numpy as np
 import pyray as rl
 
+from openpilot.selfdrive.ui.own_wrap import GLSL
 from openpilot.system.hardware import TICI
 
 FILE = Path(__file__).resolve().parents[2] / 'assets/vehicle_models/scene_models.npz'
@@ -25,16 +26,19 @@ UNLIT = (.10, .115, .13, 1.)
 UNKNOWN = (.55, .60, .65, 1.)  # lamps of a light of which only the place is known
 FLAT, PAINTED, GREY = 2., 1., 0.  # how a mesh is colored
 
+WRAP_UNIFORMS = ('wrapBody', 'wrapKind', 'wrapSecond', 'wrapAccent', 'wrapRoof', 'wrapRims')
+
 VERSION = "#version 300 es\nprecision highp float;\n" if TICI else "#version 330 core\n"
 VERTEX = VERSION + """
 in vec3 vertexPosition; in vec3 vertexNormal; in vec4 vertexColor;
 uniform mat4 clip; uniform mat4 matModel;
-out vec3 normal; out vec4 color; out float away; out float up; out float side; out vec3 at;
+out vec3 normal; out vec4 color; out float away; out float up; out float side; out vec3 at; out vec3 local;
 void main() {
   vec4 p = matModel * vec4(vertexPosition, 1.0);
   normal = mat3(matModel) * vertexNormal;
   color = vertexColor;
   side = vertexPosition.x;
+  local = vertexPosition;
   away = p.z;
   up = p.y;
   at = p.xyz;
@@ -42,9 +46,12 @@ void main() {
 }
 """
 FRAGMENT = VERSION + """
-in vec3 normal; in vec4 color; in float away; in float up; in float side; in vec3 at;
+in vec3 normal; in vec4 color; in float away; in float up; in float side; in vec3 at; in vec3 local;
 uniform vec4 tint; uniform vec4 fog; uniform vec4 look; uniform vec3 camera;
+// The wrap of our own car: body (half length, half width, height, glass), kind (pattern, film, 1 on + 2 roof + 4 rims)
+uniform vec4 wrapBody; uniform vec3 wrapKind; uniform vec3 wrapSecond; uniform vec3 wrapAccent; uniform vec3 wrapRoof; uniform vec3 wrapRims;
 out vec4 result;
+""" + GLSL + """
 void main() {
   if (look.x > 1.5) { result = vec4(tint.rgb, tint.a * color.a); return; }
   vec3 n = normalize(normal);
@@ -58,7 +65,17 @@ void main() {
     float strip = pow(max(0.0, 1.0 - abs(back.y - 0.45) * 6.0), 2.0) + 0.5 * pow(max(0.0, 1.0 - abs(back.y + 0.24) * 12.0), 3.0);
     float gloss = paint ? 1.0 : code < 242.0 ? 0.8 : code < 247.0 ? 1.3 : code < 252.0 ? 0.35 : 0.15;
     float lit = 0.46 + 0.40 * max(dot(n, normalize(vec3(-0.5, 0.9, -0.58))), 0.0) + 0.14 * n.y;
-    vec3 shown = (paint ? tint.rgb : color.rgb) * lit;
+    vec3 base = paint ? tint.rgb : color.rgb, more = vec3(0.0);
+    int on = int(wrapKind.z + 0.5);
+    if (on > 0) {
+      vec3 q = vec3(local.z, -local.x, local.y) / wrapBody.xyz * vec3(2.18, 0.86, 1.44);
+      if (paint) {
+        base = (on & 2) != 0 && q.z > 1.267 ? wrapRoof : wrapArt(int(wrapKind.x + 0.5), tint.rgb, wrapSecond, wrapAccent, q);
+        wrapFilm(int(wrapKind.y + 0.5), wrapAccent, q, vec3(n.z, -n.x, n.y), vec3(eye.z, -eye.x, eye.y), vec3(back.z, -back.x, back.y), base, gloss, more);
+      } else if (code > 237.0 && code < 242.0) base = mix(vec3(0.08, 0.13, 0.18), vec3(0.012, 0.016, 0.022), wrapBody.w);
+      else if ((on & 4) != 0 && code > 242.0 && code < 247.0 && q.z < 0.66 && abs(q.y) > 0.62 && abs(abs(q.x) - 1.27) < 0.42) { base = wrapRims; gloss = 0.9; }
+    }
+    vec3 shown = base * lit + more;
     shown += gloss * (mix(vec3(0.09, 0.12, 0.16), vec3(0.78, 0.89, 1.0), sky) * (0.10 + 0.18 * edge * edge * edge) + strip * vec3(0.20, 0.21, 0.22));
     shown *= mix(0.70, 1.0, smoothstep(0.0, 0.52, up));
     bool turn = (side < 0.0 ? mod(look.w, 2.0) : floor(look.w / 2.0)) > 0.5 && abs(side) > 0.48;
@@ -155,6 +172,8 @@ class SolidModels:
     self.at = {name: rl.get_shader_location(self.shader, name) for name in ('clip', 'tint', 'fog', 'look', 'camera')}
     if min(self.at.values()) < 0:
       raise RuntimeError('scene model shader')
+    self.wrap, self.wrapped, self.own_body = None, None, (1., 1., 1.)
+    self.wrap_at = {name: rl.get_shader_location(self.shader, name) for name in WRAP_UNIFORMS}
     self.material = rl.load_material_default()
     self.material.shader = self.shader
     self.tint, self.look = rl.ffi.new('float[4]'), rl.ffi.new('float[4]')
@@ -174,6 +193,7 @@ class SolidModels:
           with np.load(OWN / f'{name}.npz') as data:
             self.meshes['own'] = upload(data['where'] * float(data['unit']), data['normal'] / 127., data['color'], data['index'])
             self.own_fit = tuple(float(data['size'][k]) / OWN_SIZE[k] for k in (2, 0, 1))
+            self.own_body = float(data['size'][2]) / 2, float(data['size'][0]) / 2, float(data['size'][1])
         except (OSError, ValueError, KeyError):
           pass
     return self.own_fit
@@ -187,6 +207,22 @@ class SolidModels:
     rl.set_shader_value(self.shader, self.at['tint'], self.tint, kind)
     rl.set_shader_value(self.shader, self.at['look'], self.look, kind)
     rl.draw_mesh(self.meshes[mesh][0], self.material, self.place[0])
+
+  def _wrap(self):
+    """Tells the shader about the wrap, when something changed."""
+    key = self.wrap, self.own_name
+    if key == self.wrapped:
+      return
+    self.wrapped = key
+    w = self.wrap
+    rgb = lambda color: tuple(((color or 0) >> shift & 255) / 255 for shift in (16, 8, 0))  # noqa: E731
+    parts = 0 if w is None else 1 + 2 * (w.roof is not None) + 4 * (w.rims is not None)
+    rows = {'wrapKind': (0., 0., 0.)} if w is None else {
+      'wrapBody': (*self.own_body, w.glass), 'wrapKind': (w.pattern, w.film, parts),
+      'wrapSecond': rgb(w.second), 'wrapAccent': rgb(w.accent), 'wrapRoof': rgb(w.roof), 'wrapRims': rgb(w.rims)}
+    for name, values in rows.items():
+      kind = rl.ShaderUniformDataType.SHADER_UNIFORM_VEC4 if len(values) == 4 else rl.ShaderUniformDataType.SHADER_UNIFORM_VEC3
+      rl.set_shader_value(self.shader, self.wrap_at[name], rl.ffi.new('float[]', [float(v) for v in values]), kind)
 
   def _mix(self, pair):
     return tuple(a + (b - a) * self.night for a, b in zip(*pair, strict=True))
@@ -255,6 +291,7 @@ class SolidModels:
     if name is not None and name == self.own_name and self.own_fit is not None:
       color = tuple((paint >> shift & 255) / 255 for shift in (16, 8, 0))
       length, width, height = self.own_fit
+      self._wrap()
       self._put('own', x, 0., z + OWN_LENGTH / 2 * scale[2], scale=(scale[0] / width, scale[1] / height, scale[2] / length), tint=(*color, 1.),
                 look=(PAINTED, 0., 1.35 if brake else .8, float(bool(left)) + 2. * bool(right)))
       return

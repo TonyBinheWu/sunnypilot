@@ -23,7 +23,7 @@ export function createStyleCard(doc,{drive,card,style,tr=t=>t,more,now=()=>perfo
     if(!open)return;
     write(title,tr('駕駛風格'));card.setAttribute('aria-label',tr('駕駛風格'));write(close,tr('關閉'));write(rest,tr('其他開關'));
     const note=style.failed?'車機沒有確認，請重試':value.style===null?'目前照原本的跟車設定':'';say.hidden=!note;write(say,tr(note));
-    for(const k of keys){write(k.name,tr(k.text));write(k.small,tr(BRIEF[k.key]));k.b.setAttribute('aria-pressed',String(value.style===k.key));k.b.disabled=style.busy;}
+    for(const k of keys){write(k.name,tr(k.text));write(k.small,tr(BRIEF[k.key]));k.b.setAttribute('aria-pressed',String(value.style===k.key));}
   }
   return {shut,
     tick(at,visible){

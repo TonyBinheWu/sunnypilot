@@ -1,5 +1,6 @@
 import {installNavKeyboard} from '../features/cockpit/nav_keyboard.js';
 import {installWidePages,installWideNavigation} from '../features/cockpit/wide_pages.js';
+import {readWrap,SETTING,wrapText} from '../features/cockpit/wrap.js';
 import {drawShowroom,preloadShowroom,showroomModels,paintOptions,showroomRevision} from '../features/cockpit/showroom.js';
 import {inspectorCamera} from '../features/cockpit/vehicle_inspector.js';
 import {VEHICLE_PAINTS} from '../features/cockpit/vehicle_paint.js';
@@ -620,7 +621,7 @@ function updatePaintPreview(skin,lamps){
   const canvas=$('paintPreview');
   const w=canvas.clientWidth*2,h=canvas.clientHeight*2;
   if(!w||!h)return;
-  const key=[w,h,skin.id,skin.paint,skin.paintId,skin.finish,skin.livery,showroomRevision(),savingPaint,JSON.stringify(lamps)].join('/');
+  const key=[w,h,skin.id,skin.paint,skin.paintId,skin.finish,skin.livery,skin.wrap&&wrapText(skin.wrap),showroomRevision(),savingPaint,JSON.stringify(lamps)].join('/');
   if(key===previewKey)return;
   previewKey=key;
   canvas.width=w;canvas.height=h;
@@ -629,17 +630,17 @@ function updatePaintPreview(skin,lamps){
   if(!available)drawCockpitVehicle(ctx,project,{skin,lamps});
   for(const button of finishButtons){
     if(button.dataset.finish==='roof')button.textContent=skin.style==='sorento'?'全景天窗':'黑車頂';
-    button.disabled=!available;
-    button.setAttribute('aria-pressed',String(available&&button.dataset.finish===decoration.finish));
+    button.disabled=!available||!!skin.wrap;
+    button.setAttribute('aria-pressed',String(available&&!skin.wrap&&button.dataset.finish===decoration.finish));
   }
   for(const button of liveryButtons){
-    button.disabled=!available;
-    button.setAttribute('aria-pressed',String(available&&button.dataset.livery===decoration.livery));
+    button.disabled=!available||!!skin.wrap;
+    button.setAttribute('aria-pressed',String(available&&!skin.wrap&&button.dataset.livery===decoration.livery));
   }
   for(const [id,button] of swatches){
     button.disabled=savingPaint;button.setAttribute('aria-pressed',String(id===skin.paintId));
   }
-  $('finishHelp').textContent=available?showroomModels[skin.id]+' · 彩繪保留在此裝置':'簡化外觀 · 進階塗裝需載入展示模型';
+  $('finishHelp').textContent=skin.wrap?'目前使用貼膜中心的外觀，請到那裡修改':available?showroomModels[skin.id]+' · 彩繪保留在此裝置':'簡化外觀 · 進階塗裝需載入展示模型';
 }
 function showPaint(value){
   const id=vehiclePaint(value);
@@ -767,7 +768,7 @@ window.addEventListener('pagehide',()=>{cancelLiveEntry();livePanel.stop();disco
 $('connection').onclick=()=>{$('connectionDetails').showModal();};
 $('retryConnection').onclick=()=>{reconnect();coreWindow()?.CarrotVisionRaw?.reconnect?.();};
 function render(){
-  if(paused||document.hidden)return;vehicleSkin.refresh();const choice=coreWindow()?.getWebSettingByKey?.("vision_vehicle_model")||"auto";if(!modelSelect.disabled&&document.activeElement!==modelSelect)modelSelect.value=choice;const skin=paintedVehicle(selectedSkin(vehicleSkin.current(),choice),coreWindow()?.getWebSettingByKey?.("vision_vehicle_color"));Object.assign(skin,decoration);currentShowroomSkin=skin;$('vehicleSkinStatus').textContent=`${skin.manual?'手動選擇':skin.identity?'自動選擇':'車型未確認'} · ${skin.name}（示意）`;$('skinLabel').textContent=skin.name+' · 示意外觀';if(!savingPaint&&document.activeElement!==$('vehiclePaint'))showPaint(skin.paintId);const t=telemetry(state),model=state.get('modelV2'),radar=state.get('radarState');
+  if(paused||document.hidden)return;vehicleSkin.refresh();const choice=coreWindow()?.getWebSettingByKey?.("vision_vehicle_model")||"auto";if(!modelSelect.disabled&&document.activeElement!==modelSelect)modelSelect.value=choice;const wrapped=readWrap(coreWindow()?.getWebSettingByKey?.(SETTING));const skin=paintedVehicle(selectedSkin(vehicleSkin.current(),choice),coreWindow()?.getWebSettingByKey?.("vision_vehicle_color"));Object.assign(skin,decoration,wrapped?{wrap:wrapped}:null);currentShowroomSkin=skin;$('vehicleSkinStatus').textContent=`${skin.manual?'手動選擇':skin.identity?'自動選擇':'車型未確認'} · ${skin.name}（示意）`;$('skinLabel').textContent=skin.name+' · 示意外觀';if(!savingPaint&&document.activeElement!==$('vehiclePaint'))showPaint(skin.paintId);const t=telemetry(state),model=state.get('modelV2'),radar=state.get('radarState');
   const frameWindow=coreWindow();
   const started = state.get('deviceState')?.started;
   drivingOnDevice=started===true && !t.parked;

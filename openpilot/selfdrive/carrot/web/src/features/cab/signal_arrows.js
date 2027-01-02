@@ -20,7 +20,7 @@ export function createSignalArrows(target,{bar,json,post,tr,metric}){
   const say=words=>{note=words;noteUntil=target.performance.now()+4000;show();};
   function show(){
     bar.hidden=!value;if(!value)return;
-    for(const b of arrows){const side=b.dataset.arrow;b.setAttribute('aria-pressed',String(value.on===side));b.dataset.lit=String([side,'both'].includes(value.on||value.driver));}
+    for(const b of arrows){const side=b.dataset.arrow;b.setAttribute('aria-pressed',String(value.on===side));b.dataset.lit=String([side,'both'].includes(value.on||value.driver));b.dataset.waiting=String(press?.side===side&&!press.lit);}
     const on=value.auto?.[0]!=='off';
     text.textContent=note&&target.performance.now()<noteUntil?tr(note):signalText(value,metric(),tr);
     small.textContent=tr(on?'自動打燈：開':'自動打燈：關');middle.setAttribute('aria-pressed',String(on));
@@ -38,7 +38,7 @@ export function createSignalArrows(target,{bar,json,post,tr,metric}){
   }
   async function push(side){
     const off=press?press.side===side:value?.on===side;release();
-    const mine=off?null:{side,since:target.performance.now(),id:0,lit:false};press=mine;
+    const mine=off?null:{side,since:target.performance.now(),id:0,lit:false};press=mine;show();
     try{
       const {id}=await post('/api/hyundai/signals/press',{side:off?'':side});
       if(mine&&press===mine){
@@ -51,7 +51,8 @@ export function createSignalArrows(target,{bar,json,post,tr,metric}){
   for(const b of arrows)b.onclick=()=>push(b.dataset.arrow);
   middle.onclick=async()=>{
     if(!value)return;
-    try{await post('/api/hyundai/signals/automatic',{on:value.auto?.[0]==='off'});}catch{say('車機沒有確認，請重試');}
+    const on=value.auto?.[0]==='off';value={...value,auto:on?['']:['off']};show();
+    try{await post('/api/hyundai/signals/automatic',{on});}catch{say('車機沒有確認，請重試');}
     next=0;
   };
   return {get pressed(){return press?.side||'';},look,

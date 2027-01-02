@@ -316,7 +316,15 @@ async def handle_index(request: web.Request) -> web.Response:
 
 async def handle_cockpit(request: web.Request) -> web.Response:
   # The Android app only opens /cockpit. The earlier cockpit stays available from the settings of the new one.
-  name = "cockpit.html" if request.query.get("classic") == "1" else "cab.html"
+  return await _page("cockpit.html" if request.query.get("classic") == "1" else "cab.html")
+
+
+async def handle_wrap(_request: web.Request) -> web.Response:
+  """The wrap center alone, for a phone and for FormosaLink."""
+  return await _page("wrap.html")
+
+
+async def _page(name: str) -> web.Response:
   try:
     def load():
       with open(os.path.join(WEB_DIR, name), encoding="utf-8") as source:
@@ -338,6 +346,7 @@ async def handle_model_y_preview(request: web.Request) -> web.FileResponse:
 
 def register(app: web.Application) -> None:
   app.router.add_get("/cockpit", handle_cockpit)
+  app.router.add_get("/wrap", handle_wrap)
   app.router.add_get("/cockpit/models/sorento.bin", handle_sorento_mesh)
   app.router.add_get("/previews/model-y/", handle_model_y_preview)
   app.router.add_get("/", handle_index)

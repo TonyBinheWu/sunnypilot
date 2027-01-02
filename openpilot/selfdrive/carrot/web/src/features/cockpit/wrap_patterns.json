@@ -1,0 +1,290 @@
+{
+ "patterns": [
+  {
+   "id": "plain",
+   "name": "素色",
+   "colors": []
+  },
+  {
+   "id": "stripes",
+   "name": "雙飾條",
+   "colors": [
+    "#f1f4f7",
+    "#1c3f7c",
+    "#d8e2ea"
+   ]
+  },
+  {
+   "id": "rally",
+   "name": "競速斜紋",
+   "colors": [
+    "#e9eef3",
+    "#1b2027",
+    "#ff5a1f"
+   ]
+  },
+  {
+   "id": "split",
+   "name": "雙色分割",
+   "colors": [
+    "#2f6f9f",
+    "#12161c",
+    "#d8e2ea"
+   ]
+  },
+  {
+   "id": "shards",
+   "name": "鑽石切面",
+   "colors": [
+    "#dfe5ea",
+    "#20262e",
+    "#00a79a"
+   ]
+  },
+  {
+   "id": "hex",
+   "name": "蜂巢漸變",
+   "colors": [
+    "#1c2530",
+    "#ffb000",
+    "#ff5a2b"
+   ]
+  },
+  {
+   "id": "camo",
+   "name": "迷彩",
+   "colors": [
+    "#8b9a86",
+    "#4f6152",
+    "#c8c6b0"
+   ]
+  },
+  {
+   "id": "tiger",
+   "name": "虎紋",
+   "colors": [
+    "#f08a24",
+    "#15130f",
+    "#15130f"
+   ]
+  },
+  {
+   "id": "contour",
+   "name": "等高線",
+   "colors": [
+    "#13202c",
+    "#27d3c3",
+    "#7c8cff"
+   ]
+  },
+  {
+   "id": "stars",
+   "name": "星空",
+   "colors": [
+    "#0a0f24",
+    "#3a1f7a",
+    "#0b6f9a"
+   ]
+  },
+  {
+   "id": "sakura",
+   "name": "櫻花",
+   "colors": [
+    "#f7eef0",
+    "#c9557d",
+    "#f27fa3"
+   ]
+  },
+  {
+   "id": "aurora",
+   "name": "極光漸層",
+   "colors": [
+    "#16202b",
+    "#05c2c4",
+    "#6a2fd0"
+   ]
+  },
+  {
+   "id": "ridge",
+   "name": "山稜線",
+   "colors": [
+    "#d9e2e6",
+    "#4f7f8c",
+    "#16343d"
+   ]
+  }
+ ],
+ "films": [
+  {
+   "id": "gloss",
+   "name": "亮面"
+  },
+  {
+   "id": "matte",
+   "name": "霧面"
+  },
+  {
+   "id": "satin",
+   "name": "緞面"
+  },
+  {
+   "id": "pearl",
+   "name": "珠光"
+  },
+  {
+   "id": "metal",
+   "name": "金屬"
+  },
+  {
+   "id": "chrome",
+   "name": "電鍍"
+  },
+  {
+   "id": "carbon",
+   "name": "碳纖維"
+  },
+  {
+   "id": "flip",
+   "name": "變色龍"
+  }
+ ],
+ "sets": [
+  {
+   "name": "夜行者",
+   "design": "#14181e/split/satin/#2a323c/#ff5a1f/-/#14171b/70"
+  },
+  {
+   "name": "冰川",
+   "design": "#dfe5ea/shards/pearl/#20262e/#00a79a/#14171b/#3a424c/45"
+  },
+  {
+   "name": "蜂后",
+   "design": "#1c2530/hex/gloss/#ffb000/#ff5a2b/-/#14171b/60"
+  },
+  {
+   "name": "深空",
+   "design": "#0a0f24/stars/pearl/#3a1f7a/#0b6f9a/-/#8f98a4/60"
+  },
+  {
+   "name": "春日",
+   "design": "#f7eef0/sakura/pearl/#c9557d/#f27fa3/-/-/20"
+  },
+  {
+   "name": "越野",
+   "design": "#8b9a86/camo/matte/#4f6152/#c8c6b0/#14171b/#14171b/50"
+  },
+  {
+   "name": "賽道",
+   "design": "#e9eef3/rally/gloss/#1b2027/#ff5a1f/#14171b/#ff5a1f/45"
+  },
+  {
+   "name": "鏡面",
+   "design": "#c6ced6/plain/chrome/#20262e/#8f98a4/#14171b/#14171b/70"
+  },
+  {
+   "name": "極光",
+   "design": "#16202b/aurora/satin/#05c2c4/#6a2fd0/-/#14171b/60"
+  },
+  {
+   "name": "變色龍",
+   "design": "#2b2fa8/plain/flip/#14181e/#19b38a/#14171b/#14171b/60"
+  }
+ ],
+ "glsl": [
+  "// Films and patterns of the wrap center, shared by the cockpit (showroom.js) and the 3D view of the device (onroad/scene_wrap.py).",
+  "// q: place on the body in metres of a car as large as an EV6, x forward, y to the left, z up. N, E, B: normal, to the viewer, mirrored, same axes.",
+  "float wrapHash(vec2 v){v=fract(v*vec2(123.34,456.21));v+=dot(v,v+45.32);return fract(v.x*v.y);}",
+  "vec2 wrapHash2(vec2 v){float a=wrapHash(v);return vec2(a,wrapHash(v+a+7.1));}",
+  "float wrapNoise(vec2 v){vec2 i=floor(v),f=fract(v);f=f*f*(3.-2.*f);return mix(mix(wrapHash(i),wrapHash(i+vec2(1.,0.)),f.x),mix(wrapHash(i+vec2(0.,1.)),wrapHash(i+1.),f.x),f.y);}",
+  "float wrapCloud(vec2 v){float s=0.,a=.5;for(int i=0;i<4;i++){s+=a*wrapNoise(v);v=v*2.03+3.7;a*=.5;}return s;}",
+  "float wrapLine(float d,float w){float a=fwidth(d)+.0001;return 1.-smoothstep(w-a,w+a,abs(d));}",
+  "float wrapEdge(float d){float a=fwidth(d)+.0001;return smoothstep(-a,a,d);}",
+  "// The film goes over the shoulder to the bonnet and the roof, and round the corners of the car.",
+  "vec2 wrapSheet(vec3 q){",
+  "  float y=abs(q.y);",
+  "  return vec2(q.x+sign(q.x)*max(0.,abs(q.x)-1.88)*(.83-y),q.z+.75*max(0.,.80-y)*smoothstep(.55,.95,q.z));",
+  "}",
+  "vec3 wrapArt(int kind,vec3 c1,vec3 c2,vec3 c3,vec3 body){",
+  "  vec2 q=wrapSheet(body);",
+  "  float side=body.y<0.?31.7:0.;",
+  "  if(kind==1)return mix(c1,c2,wrapEdge(.09-abs(abs(body.y)-.16))*step(.59,body.z));",
+  "  if(kind==2){float b=q.y+.20*q.x;return mix(mix(c1,c2,wrapEdge(.64-b)),c3,wrapLine(b-.70,.022));}",
+  "  if(kind==3){float d=q.x*.62+q.y-.78;return mix(mix(c1,c2,wrapEdge(-d)),c3,wrapLine(d-.045,.016));}",
+  "  if(kind==4){",
+  "    vec2 g=vec2(q.x+q.y*.5,q.y)*vec2(4.6,5.3)+side,i=floor(g),f=fract(g);",
+  "    float t=step(f.x+f.y,1.),a=wrapHash(i+t*.37),k=smoothstep(.9,-1.9,q.x+a*1.3);",
+  "    return mix(c1,mix(c2,c3,step(.72,wrapHash(i+t+4.))),step(.5,k))*(.90+.2*a);",
+  "  }",
+  "  if(kind==5){",
+  "    vec2 g=q*7.2,s=vec2(1.,1.732);",
+  "    vec4 h=floor(vec4(g,g-vec2(.5,1.))/s.xyxy)+.5,a=vec4(g-h.xy*s,g-(h.zw+.5)*s);",
+  "    vec2 r=abs(dot(a.xy,a.xy)<dot(a.zw,a.zw)?a.xy:a.zw);",
+  "    float size=.5*clamp(.62-.33*q.x-.35*(q.y-.6),0.,.92);",
+  "    return mix(c1,mix(c2,c3,clamp(-.15-.3*q.x,0.,1.)),wrapEdge(size-max(dot(r,s*.5),r.x))*step(.02,size));",
+  "  }",
+  "  if(kind==6){",
+  "    vec3 c=mix(c1,c2,wrapEdge(wrapCloud(q*2.3+side)-.49));",
+  "    c=mix(c,c3,wrapEdge(wrapCloud(q*2.9+17.+side)-.53));",
+  "    return mix(c,c1*.35,wrapEdge(wrapCloud(q*3.3+41.+side)-.60));",
+  "  }",
+  "  if(kind==7){float w=wrapCloud(q*vec2(1.3,2.)+side);return mix(c1,c2,wrapEdge(sin((q.x+w*2.2+.45*q.y)*9.)-.25-.3*smoothstep(.55,1.15,q.y)-.2*w));}",
+  "  if(kind==8){",
+  "    float w=wrapCloud(q*1.55+side)*13.,a=fwidth(w);",
+  "    return mix(c1,mix(c2,c3,smoothstep(-1.2,1.3,q.x)),(1.-smoothstep(.055,.055+a,.5-abs(fract(w)-.5)))*clamp(1.6-1.5*a,.35,1.));",
+  "  }",
+  "  if(kind==9){",
+  "    vec3 c=mix(c1,c2,smoothstep(.38,.68,wrapCloud(q*1.3+side)));",
+  "    c=mix(c,c3,.8*smoothstep(.48,.72,wrapCloud(q*2.1+9.+side)));",
+  "    for(int k=0;k<2;k++){",
+  "      vec2 g=q*(k==0?17.:31.)+side,r=wrapHash2(floor(g));",
+  "      float far=clamp(1.3-1.2*fwidth(g.y),0.,1.);",
+  "      c+=far*step(.72,r.x)*(1.-smoothstep(.02,.10+.05*r.y,length(fract(g)-.2-.6*r)));",
+  "    }",
+  "    return c;",
+  "  }",
+  "  if(kind==10){",
+  "    vec3 c=mix(c1,c2,smoothstep(1.35,-2.1,q.x+.5*q.y)*.85);",
+  "    for(int k=0;k<2;k++){",
+  "      vec2 g=q*(k==0?3.4:5.6)+side+float(k)*3.,r=wrapHash2(floor(g)),f=fract(g)-.5-.35*(r-.5);",
+  "      float t=r.x*6.28;",
+  "      f=mat2(cos(t),-sin(t),sin(t),cos(t))*f;",
+  "      float five=abs(cos(2.5*atan(f.y,f.x+.00001))),on=step(.50+.3*smoothstep(-1.5,1.6,q.x),r.y),R=length(f);",
+  "      c=mix(c,k==0?c3:mix(c3,c1,.45),on*wrapEdge(.30*(.62+.38*five)-.05*smoothstep(.93,1.,five)-R));",
+  "      c=mix(c,c2,on*wrapEdge(.045-R));",
+  "    }",
+  "    return c;",
+  "  }",
+  "  if(kind==11){float w=clamp(.46-.21*body.x+.34*(body.z-.82),0.,1.);return mix(c1,mix(c2,c3,smoothstep(.35,1.,w)),.95*smoothstep(.08,.85,w));}",
+  "  if(kind==12){",
+  "    float far=.77+.32*wrapCloud(vec2(q.x*1.1+2.,3.))+.26*abs(fract(q.x*.55)-.5);",
+  "    float mid=.71+.34*abs(fract(q.x*.43+.3)-.5)+.10*wrapNoise(vec2(q.x*5.,1.));",
+  "    float near=.525+.30*abs(fract(q.x*.61+.1)-.5)+.07*wrapNoise(vec2(q.x*7.,8.));",
+  "    return mix(mix(mix(c1,mix(c1,c2,.45),wrapEdge(far-q.y)),c2,wrapEdge(mid-q.y)),c3,wrapEdge(near-q.y));",
+  "  }",
+  "  return c1;",
+  "}",
+  "// b: color of the body, gloss: how much it mirrors, more: light that is added",
+  "void wrapFilm(int kind,vec3 c3,vec3 q,vec3 N,vec3 E,vec3 B,inout vec3 b,inout float gloss,out vec3 more){",
+  "  float F=1.-clamp(dot(N,E),0.,1.);",
+  "  more=vec3(0.);",
+  "  if(kind==1)gloss=.18;",
+  "  else if(kind==2){gloss=.45;more=b*.16*pow(F,1.5);}",
+  "  else if(kind==3){more=(.5+.5*cos(6.28*(F*1.1+B.z*.3+vec3(0.,.33,.67))))*.13*(.4+F);gloss=1.1;}",
+  "  else if(kind==4){",
+  "    vec2 g=(abs(N.y)>.6?q.xz:q.xy)*420.;",
+  "    float far=clamp(1.4-.9*max(fwidth(g.x),fwidth(g.y)),0.,1.);",
+  "    more=b*(.28*pow(1.-F,2.))+vec3(.16)*far*step(.93,wrapHash(floor(g)))*(1.-F);gloss=1.15;",
+  "  }",
+  "  else if(kind==5){",
+  "    vec3 mirror=mix(vec3(.05,.06,.08),vec3(.93,.97,1.),smoothstep(-.06,.10,B.z+.05*sin(7.*B.x)));",
+  "    b=mix(b,vec3(1.),.15)*mirror*(.75+.25*sin(9.*B.z+2.*B.x))*1.5;gloss=.9;",
+  "  }",
+  "  else if(kind==6){",
+  "    vec2 c=mat2(.707,-.707,.707,.707)*(abs(N.y)>.6?q.xz:q.xy)*26.,f=fract(c);",
+  "    float weave=mod(floor(c.x)+floor(c.y),2.),far=clamp(1.5-1.6*max(fwidth(c.x),fwidth(c.y)),0.,1.);",
+  "    b*=mix(.93,.55+.28*weave+.45*(.5-abs((weave>.5?f.x:f.y)-.5)),far);gloss=1.1;",
+  "  }",
+  "  else if(kind==7){b=mix(b,c3,smoothstep(.02,.62,F+.16*B.z));gloss=1.2;more=b*.12;}",
+  "}"
+ ]
+}

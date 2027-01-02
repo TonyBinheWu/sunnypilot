@@ -8,6 +8,7 @@ import threading
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from openpilot.selfdrive.carrot.web_upload import DEFAULT_WEB_UPLOAD_URL, normalize_base_url
+from openpilot.selfdrive.ui.own_wrap import design_list, wrap_text
 
 from ..config import CARROT_WEB_SETTINGS_PATH, WEB_DIR
 from .web_capabilities import is_known_web_capability
@@ -469,6 +470,9 @@ WEB_SETTINGS_SPEC: List[_Field] = [
   _Field("vision_rainbow_lane", "bool", False),
   _Field("vision_vehicle_model", "enum", "auto", choices={'stariavan', 'stariacamper', 'tucsonpremium', 'porter2', 'qt500', 'ioniq5n', 'inster', 'sportage', 'stonic', 'picanto', 'k2500', 'ev3', 'niro', 'auto', 'modely', 'mufasa', 'custin', 'suv', 'ev6', 'model3', 'carnival', 'ioniq6', 'venue', 'ioniq5', 'palisade', 'kona', 'tucson', 'k5', 'seltos', 'sorento', 'sorento2022', 'santafe', 'ev5', 'staria', 'generic', 'ev9'}),
   _Field("vision_vehicle_color", "str", "white", normalize=_vehicle_color),
+  # The wrap center. '' is the car as it came, the other one the collection
+  _Field("vision_vehicle_wrap", "str", "", normalize=wrap_text, hidden=True),
+  _Field("vision_vehicle_wraps", "str", "", normalize=design_list, hidden=True),
   _Field("vision_object_detection", "bool", False),
   _Field("vision_road_detection", "bool", False),
   _Field("vision_environment_occupancy", "bool", False),

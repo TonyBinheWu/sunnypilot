@@ -1,3 +1,4 @@
+import {readWrap,SETTING} from '../../../../cockpit/wrap.js';
 import { createLaneChangePath } from '../lane_change_path.js';
 import {navigationCue} from '../../../../cockpit/navigation_cue.js';
 import {intentInstruments, intentText} from '../../../../cockpit/driving_intent.js';
@@ -309,6 +310,7 @@ export function createTeslaView(doc,target) {
   root.appendChild(volumeLegend);
   const turnCue=el(doc,'output',{class:'cockpit-turn-cue'});
   root.append(lens,turnCue,scene3d.canvas,parkingPanel,notice,perceptionStatus,predictionLegend,imageObservations,metrics,toggle,editor,bev.root);
+  let wrapped={};
   function render(next={},isStale=true,units='km/h',visible=metricVisible,active=viewActive){
     data=next||{};stale=isStale;unit=units;metricVisible=visible;viewActive=active;
     const settings=target.CarrotWebSettingsState||{},isBev=visionPresentation(target)==='bev',tesla=['tesla','bev'].includes(visionPresentation(target));
@@ -316,6 +318,8 @@ export function createTeslaView(doc,target) {
     if(tesla&&viewActive)vehicleSkin.refresh();
     const rawSkin=(target.CarrotVisionReplay?.isActive?.()||target.CarrotVisionReplay?.status?.()?.active===true)?VEHICLE_SKINS.generic:vehicleSkin.current();
     const skin=paintedVehicle(selectedSkin(rawSkin,settings.vision_vehicle_model),settings.vision_vehicle_color);
+    if(wrapped.text!==settings[SETTING])wrapped={text:settings[SETTING],wrap:readWrap(settings[SETTING])};
+    if(wrapped.wrap)skin.wrap=wrapped.wrap;
     const night=doc.documentElement?.classList.contains('cockpit-night')===true;
     canvas.setAttribute('aria-label',text(isBev?'bev_name':'vision_tesla_name',isBev?'BEV annotation view':'Bird’s-eye view'));
     root.hidden=!custom&&!tesla;canvas.hidden=!tesla;notice.hidden=!tesla;metrics.hidden=!custom||!visible;toggle.hidden=!custom||!visible;

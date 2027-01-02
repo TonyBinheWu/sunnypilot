@@ -7,7 +7,7 @@ const SAFE=['標線要是白色虛線才會做。駕駛監控關閉時也會自�
 
 /** hosts: places on different pages that show the same. */
 export function createDrivingStyle(doc,hosts,{json,post,tr=t=>t,ask=text=>globalThis.confirm(text)}){
-  let value=null,busy=false,note='';const views=[];
+  let value=null,busy=false,note='',queued=null;const views=[];
   const make=(tag,className)=>{const n=doc.createElement(tag);if(className)n.className=className;if(tag==='button')n.type='button';return n;};
   const write=(node,text)=>{if(node.textContent!==text)node.textContent=text;};
   const row=(parent,title,choices)=>{
@@ -31,7 +31,7 @@ export function createDrivingStyle(doc,hosts,{json,post,tr=t=>t,ask=text=>global
         route:value.autoReason?WHY[value.autoReason]||WHY.unknown:value.route?'往出口、岔路或轉彎那一側換，也會從加速車道匯入主線，每次先打燈約 3 秒':'由你換車道',
         hold:value.hold?'等到可以換才換，換完自動熄滅，最久 90 秒。再按一次關閉':'閃 7 下後熄滅，換到一半會亮到換完'};
       for(const name of ['style','auto','turns','route','hold']){
-        const r=v[name],off=busy||name==='style'&&!value.styles||['auto','route'].includes(name)&&!!value.autoReason||name==='turns'&&!!value.turnsReason;
+        const r=v[name],off=name==='style'&&!value.styles||['auto','route'].includes(name)&&!!value.autoReason||name==='turns'&&!!value.turnsReason;
         write(r.head,tr(r.title));r.box.setAttribute('aria-label',tr(r.title));write(r.say,tr(note||say[name]));
         for(const k of r.keys){write(k.b,tr(k.text));k.b.setAttribute('aria-pressed',String(value[name]===k.key));k.b.disabled=off;}
       }
@@ -40,10 +40,12 @@ export function createDrivingStyle(doc,hosts,{json,post,tr=t=>t,ask=text=>global
   async function read(){if(busy)return;try{const v=await json('/api/driving-style');if(!busy)value=v;}catch{/* The next look may work. */}draw();}
   async function choose(body){
     const alone=Object.keys(ASK).find(k=>body[k]===true);
+    if(busy&&!alone){queued={...queued,...body};value={...value,...body};draw();return;} // pressed again before the device answered
     if(busy||alone&&!ask([ASK[alone],...SAFE].map(t=>tr(t)).join('\n\n')))return;
-    busy=true;note='';draw();
-    try{value=await post('/api/driving-style',body);}catch{note='車機沒有確認，請重試';}
-    busy=false;draw();
+    const before=value;busy=true;note='';if(value)value={...value,...body};draw(); // at once, the device confirms it
+    try{value=await post('/api/driving-style',body);}catch{value=before;note='車機沒有確認，請重試';}
+    busy=false;const more=queued;queued=null;if(more)value={...value,...more};draw();
+    if(more)await choose(more);
   }
   draw();
   return {read,choose,draw,get value(){return value;},get busy(){return busy;},get failed(){return !!note;}};

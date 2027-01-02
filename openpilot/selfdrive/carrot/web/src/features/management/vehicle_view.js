@@ -3,14 +3,17 @@ import { drawShowroom, paintOptions, showroomModels } from "../cockpit/showroom.
 import { drawCockpitVehicle, resolveVehicleSkin, selectedSkin } from "../cockpit/vehicle.js";
 import { inspectorCamera } from "../cockpit/vehicle_inspector.js";
 import { paintedVehicle } from "../cockpit/vehicle_paint.js";
+import { readWrap, SETTING } from "../cockpit/wrap.js";
 
 const BEARING = .96, ELEVATION = .22; // same view as the cockpit overview
 const MODEL_WAIT_MS = 9000;           // the showroom request itself gives up after 8 s
 
+const wrapped = text => { const wrap = readWrap(text); return wrap ? { wrap } : {}; };
+
 /** The vehicle as the cockpit app shows it, including a model or colour chosen there. */
 export function homeVehicle(values, setting = () => undefined, stored = () => null) {
   const skin = paintedVehicle(selectedSkin(resolveVehicleSkin(values), setting("vision_vehicle_model")), setting("vision_vehicle_color"));
-  return { ...skin, ...paintOptions(stored("carrot_showroom_finish"), stored("carrot_showroom_livery")) };
+  return { ...skin, ...paintOptions(stored("carrot_showroom_finish"), stored("carrot_showroom_livery")), ...wrapped(setting(SETTING)) };
 }
 
 export function createVehicleView(canvas, credit) {

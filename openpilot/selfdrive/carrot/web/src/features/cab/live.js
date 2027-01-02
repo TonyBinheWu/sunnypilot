@@ -1,10 +1,10 @@
 // The live road picture with the planned path, lanes and the lead: the drive page of the web in its own frame, without its controls.
-const EVERY=700,ROUTE=100,STUCK=15000,BLANK=20000; // ms: look, a session that shows nothing, a frame that did not load
+const EVERY=700,ROUTE=100,STUCK=15000,BLANK=20000,KEPT=60000; // ms: look, a session that shows nothing, a frame that did not load
 const HIDE='html,body{background:#05080b!important;overflow:hidden!important}.topbar,.clive,.chud::before,#visionStartOverlay,.carrot-stage__controls,.nav-rail,.fab{display:none!important}html:root{--app-nav-left-gap:0px;--app-nav-bottom-gap:0px;--nav-bar-height:0px;--nav-bar-height-desktop:0px;--nav-rail-width:0px}';
 
 /** changed(state): 'wait', 'live', 'busy' (another screen has the only stream) or 'off' (not allowed on the device). */
 export function createLiveCamera(doc,target,host,changed,rainbow=()=>false,turn=()=>null,route=()=>null){
-  let frame=null,timer=null,began=0,tried=0,state='',busy=false,ready=false;
+  let kept=null,leaving=null,frame=null,timer=null,began=0,tried=0,state='',busy=false,ready=false;
   const now=()=>target.performance.now();
   const say=next=>{if(next===state)return;state=next;if(frame)frame.style.visibility=next==='live'?'visible':'hidden';changed(next);};
   const page=()=>{try{const w=frame?.contentWindow;return typeof w?.showPage==='function'&&w.document.documentElement.hasAttribute('data-carrot-bootstrapped')?w:null;}catch{return null;}};
@@ -52,12 +52,21 @@ export function createLiveCamera(doc,target,host,changed,rainbow=()=>false,turn=
     host.prepend(frame);
   }
   return {
-    start(){if(frame)return;state='';load();say('wait');guide();timer=target.setTimeout(tick,EVERY);},
-    stop(){
+    start(){
+      if(frame)return;
+      target.clearTimeout(leaving);state='';
+      if(kept){frame=kept;kept=null;frame.style.display='';began=now();tried=-Infinity;}else load();
+      say('wait');guide();timer=target.setTimeout(tick,EVERY);},
+    /** keep: the page stays loaded for a minute, without a picture, for somebody who comes back. */
+    stop(keep=false){
+      target.clearTimeout(leaving);if(!keep){kept?.remove();kept=null;}
       target.clearTimeout(timer);timer=null;target.clearTimeout(quick);quick=null;
       const w=page(),old=frame;frame=null;state='';
       try{if(w?.CarrotVisionState?.active)void w.CarrotVisionStop?.('cab camera closed');}catch{}
-      old?.remove();
+      if(keep&&old&&ready){
+        kept?.remove();kept=old;kept.style.visibility='hidden';kept.style.display='none';
+        leaving=target.setTimeout(()=>{kept?.remove();kept=null;},KEPT);
+      }else old?.remove();
     },
     retry(){tried=-Infinity;},
     get state(){return state;},

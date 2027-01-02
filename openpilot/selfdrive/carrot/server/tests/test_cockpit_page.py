@@ -25,6 +25,13 @@ def test_cockpit_page_is_uncached_and_fingerprints_assets(tmp_path, monkeypatch,
   assert '/js/cockpit.js?v=' in response.text
 
 
+def test_the_wrap_center_has_a_page_of_its_own(tmp_path, monkeypatch):
+  (tmp_path / 'wrap.html').write_text('<title>x</title>', encoding='utf-8')
+  monkeypatch.setattr(static, 'WEB_DIR', str(tmp_path))
+  response = asyncio.run(static.handle_wrap(SimpleNamespace(query={})))
+  assert response.status == 200 and response.text == '<title>x</title>'
+
+
 def test_missing_cockpit_page_has_explicit_update_failure(tmp_path, monkeypatch):
   monkeypatch.setattr(static, 'WEB_DIR', str(tmp_path))
   with pytest.raises(web.HTTPServiceUnavailable) as error:

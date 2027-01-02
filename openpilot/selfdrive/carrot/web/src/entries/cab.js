@@ -14,6 +14,11 @@ import {createRearFraming} from '../features/cockpit/rear_framing.js';
 import {createLocalMedia} from '../features/cockpit/local_media.js';
 import {createVehicleSkinCache,selectedSkin} from '../features/cockpit/vehicle.js';
 import {paintedVehicle} from '../features/cockpit/vehicle_paint.js';
+import {readWrap,SETTING} from '../features/cockpit/wrap.js';
+import {createWrapCenter} from '../features/cab/wrap_center.js';
+import {createTouch,guess,warmUp} from '../features/cab/touch.js';
+import {createLinkGuide} from '../features/cab/link_guide.js';
+import {createUpdateCenter} from '../features/cab/update_center.js';
 import {drivingSurface,paintOptions} from '../features/cockpit/showroom.js';
 import {installWidePages} from '../features/cockpit/wide_pages.js';
 import {brakeDemand,createBrakeStripes,createOverhead,createViewTurn} from '../features/cockpit/overhead.js';
@@ -68,6 +73,7 @@ const state=createCockpitState(),prefs=createCabPreferences(window,layout=>drive
 const link=createDeviceLink(window,state,SERVICES);
 const intentFeed=createDrivingIntent((...a)=>fetch(...a)),dayNight=createDayNight();
 const askApp=createAppLink(window);
+const touch=createTouch(document,window);
 const words=createTranslator(document,$('cab')),tr=words.tr;
 const write=(node,text)=>{const t=tr(text);if(node.textContent!==t)node.textContent=t;};
 let info=null,infoAt=-Infinity;
@@ -95,10 +101,18 @@ function swingView(car,at){
   swingClock+=Math.min(100,Math.max(0,at-swingAt));swingAt=at;
   return parking.update(swingCar,swingClock,swingClock,calm?.matches===true);
 }
-function openScene(){if(!scene){scene=createDrivingScene3D(document,window,{localScene:true,look:'device'});sceneFrames=0;$('scenePane').dataset.ready='false';$('scenePane').prepend(scene.canvas);}}
+let sceneLeaving=null;
+function openScene(){clearTimeout(sceneLeaving);sceneLeaving=null;if(!scene){scene=createDrivingScene3D(document,window,{localScene:true,look:'device'});sceneFrames=0;$('scenePane').dataset.ready='false';$('scenePane').prepend(scene.canvas);}}
 const nearFade=createNearFade();let nearAt=0;
 const reverseView=createReverseView(),overhead=createOverhead(),viewTurn=createViewTurn(),brakeStripes=createBrakeStripes();let stripes=null,movedAt=0,slot=null;const slotView=createSlotView(),besideZones=createBesideZones();let zones=[];
-function closeScene(){overhead.reset();reverseView.reset();$('reverseNote').hidden=true;viewTurn.home();scene?.destroy();scene?.canvas.remove();scene=null;parking.reset();swing=swingFrom=null;}
+/** Left for another page the 3D view is kept for two minutes: making it again takes a slow phone half a second. */
+function leaveScene(){
+  overhead.reset();reverseView.reset();$('reverseNote').hidden=true;viewTurn.home();parking.reset();swing=swingFrom=null;
+  if(scene&&!sceneLeaving)sceneLeaving=setTimeout(closeScene,120000);
+}
+function closeScene(){clearTimeout(sceneLeaving);sceneLeaving=null;leaveScene();clearTimeout(sceneLeaving);sceneLeaving=null;scene?.destroy();scene?.canvas.remove();scene=null;}
+/** After the page itself is on the screen. */
+const afterPaint=run=>requestAnimationFrame(()=>setTimeout(run,0));
 // ---- cameras
 let camera='road',bareWhenLive=false;const autoLive=createAutoLive();
 const cameraFrames=createFramePoller(window,{image:$('cameraImage'),notice:$('cameraNotice'),tr,status:code=>{$('cameraEnable').hidden=code!==403;}}),deviceFrames=createFramePoller(window,{image:$('deviceImage'),notice:$('deviceNotice'),tr});
@@ -177,7 +191,7 @@ addEventListener('resize',applyLayout);
 // Until the first picture of the 3D view the map stays below it
 function showMap(){$('mapPane').hidden=panel==='camera'?prefs.get('corner')!=='on':panel==='scene'&&sceneFrames>=SCENE_READY;}
 const SCENE_READY=4;
-const SHEETS={search:' ',music:'音樂',trips:'行程',signal:'方向燈',welcome:'選擇你的座艙',vehicles:'車輛設定檔',settings:'設定'};
+const SHEETS={search:' ',music:'音樂',trips:'行程',signal:'方向燈',welcome:'選擇你的座艙',vehicles:'車輛設定檔',account:'FormosaLink',update:'軟體更新',settings:'設定'};
 function open(next){
   if(next==='car'){open('settings');openTab('car');return;} // the vehicle page of the settings has its own button
   if(next===panel&&next!=='map')next='map';
@@ -187,16 +201,19 @@ function open(next){
   showMap();if(next!=='camera'){bareWhenLive=false;$('cameraToast').hidden=true;}
   $('sheet').hidden=!SHEETS[next];write($('sheetTitle'),SHEETS[next]||'');
   $('sheet').dataset.sheetFull='false';
-  for(const id of ['search','music','trips','signal','welcome','vehicles','settings'])$(id+'Panel').hidden=next!==id;
+  for(const id of ['search','music','trips','signal','welcome','vehicles','account','update','settings'])$(id+'Panel').hidden=next!==id;
   for(const button of document.querySelectorAll('#dock button')){
     if(button.dataset.open===(next==='search'?'map':next))button.setAttribute('aria-current','page');else button.removeAttribute('aria-current');
   }
-  if(next==='scene')openScene();else closeScene();
+  if(next==='scene')openScene();else leaveScene();
   showMap();
   bare(false);
-  if(next==='camera')selectCamera(camera);else{cameraFrames.stop();live.stop();}
+  if(next==='camera')afterPaint(()=>{if(panel==='camera')selectCamera(camera);});else{cameraFrames.stop();live.stop(true);}
   if(next==='music'&&!media)openMusic();
   if(next==='vehicles')void vehicles.refresh();else vehicles.close();
+  if(next==='account')linkGuide.show();else linkGuide.close();
+  if(next==='update')updates.show();else updates.close();
+  if(wraps.open)wraps.shut();
   if(next==='settings')openTab(tab);else{deviceFrames.stop();closeAllSettings();}
   if(next==='trips')trips.open();else trips.close();
   if(next==='signal'){signalKeys.open();void drivingStyle.read();}else signalKeys.close();
@@ -266,11 +283,11 @@ function followMusic(at){
   if(panel==='music'&&at-musicDrawn>500){musicDrawn=at;nowPlaying.draw();}
 }
 // Our own car as it was chosen on the vehicle page: model, color, finish and graphics
-let carChoice={model:'auto',color:'white'},carNext=0,deviceType='mici';
+let carChoice={model:'auto',color:'white',wrap:null},carNext=0,deviceType='mici';
 async function readCar(){
   if(now()<carNext)return;carNext=now()+20000;
   try{deviceType=(await json('/api/params_bulk?names=DeviceType')).values?.DeviceType||deviceType;}catch{}
-  try{const s=(await json('/api/web_settings')).settings||{};carChoice={model:s.vision_vehicle_model||'auto',color:s.vision_vehicle_color||'white'};}catch{}
+  try{const s=(await json('/api/web_settings')).settings||{};carChoice={model:s.vision_vehicle_model||'auto',color:s.vision_vehicle_color||'white',wrap:readWrap(s[SETTING])};}catch{}
 }
 /** The paint of the lines beside us as the car reports it, while it belongs to this picture of the model. */
 function laneCodes(car,model,at){
@@ -279,7 +296,7 @@ function laneCodes(car,model,at){
 }
 function ownSkin(){
   const stored=key=>{try{return localStorage.getItem(key);}catch{return null;}};
-  return Object.assign(paintedVehicle(selectedSkin(skins.current(),carChoice.model),carChoice.color),paintOptions(stored('carrot_showroom_finish'),stored('carrot_showroom_livery')));
+  return Object.assign(paintedVehicle(selectedSkin(skins.current(),carChoice.model),carChoice.color),paintOptions(stored('carrot_showroom_finish'),stored('carrot_showroom_livery')),carChoice.wrap?{wrap:carChoice.wrap}:null);
 }
 function openMusic(){media=createLocalMedia($('localMusic'));}
 const audio=()=>$('musicPanel').querySelector('audio');
@@ -311,6 +328,14 @@ const signalArrows=createSignalArrows(window,{bar:$('signalBar'),json,post,tr,me
 const drivers=createDrivers(window,{prefs,json,post,changed:()=>applyChoices()});
 const voice=createVoice(window,askApp);
 $('vehicle').onclick=()=>open('vehicles');
+// ---- the car in our colors, the account for the phone, and updates. All three are on the page of the vehicle
+const stands=()=>parkedNow(state.get('carState'),state.get('deviceState'));
+const wraps=createWrapCenter(document,window,{root:$('wrapPanel'),json,post,tr,found:()=>skins.current().id,held:()=>driving()?'請先停妥車輛再改外觀':'',changed:()=>{carNext=0;void readCar();},closed:()=>{}});
+const linkGuide=createLinkGuide(document,window,{panel:$('accountPanel'),json,post,tr});
+const updates=createUpdateCenter(document,window,{panel:$('updatePanel'),json,post,tr,parked:stands,app:()=>/CarrotCockpit/.test(navigator.userAgent)});
+async function openWraps(){const why=await wraps.show();if(why)write($('carNote'),why);}
+$('wrapOpen').onclick=()=>void openWraps();$('accountOpen').onclick=()=>open('account');$('updateOpen').onclick=()=>open('update');
+$('linkLater').onclick=()=>{linkGuide.later();$('linkInvite').hidden=true;};$('linkOpen').onclick=()=>{linkGuide.later();$('linkInvite').hidden=true;open('account');};
 function openTab(next){
   tab=next;
   for(const b of document.querySelectorAll('#settingsTabs button'))b.setAttribute('aria-selected',String(b.dataset.tab===next));
@@ -337,13 +362,13 @@ async function loadDevice(){
 }
 function showView(value){for(const b of document.querySelectorAll('#deviceView button'))b.setAttribute('aria-pressed',String(Number(b.dataset.view)===value));}
 for(const b of document.querySelectorAll('#deviceView button'))b.onclick=async()=>{
-  const value=Number(b.dataset.view);write($('deviceStatus'),'正在切換…');
+  const value=Number(b.dataset.view),undo=guess(document.querySelectorAll('#deviceView button'),x=>x===b);write($('deviceStatus'),'正在切換…');
   try{
     await post('/api/param_set',{name:'DrivingSceneView',value,source:'cockpit'});
     const saved=Number((await json('/api/params_bulk?names=DrivingSceneView')).values.DrivingSceneView);
     if(saved!==value)throw Error();
     showView(saved);write($('deviceStatus'),'已設定，車機幾秒內更新');
-  }catch{write($('deviceStatus'),'車機沒有確認，請重試');}
+  }catch{undo();write($('deviceStatus'),'車機沒有確認，請重試');}
 };
 let laneKey='';
 /** How many lanes go our way, ours in blue when the map and the camera agree on it. */
@@ -373,9 +398,9 @@ function showHint(hint,km){
 }
 function showSignals(){for(const b of document.querySelectorAll('#mapSignals button'))b.setAttribute('aria-pressed',String(webSettings['vision_map_'+b.dataset.fact]!==false));}
 for(const b of document.querySelectorAll('#mapSignals button'))b.onclick=async()=>{
-  const key='vision_map_'+b.dataset.fact;
-  try{webSettings=(await post('/api/web_settings',{[key]:webSettings[key]===false})).settings||{};showSignals();lightsNext=0;write($('signalsStatus'),'已設定，車機幾秒內更新');}
-  catch{write($('signalsStatus'),'車機沒有確認，請重試');}
+  const key='vision_map_'+b.dataset.fact,on=webSettings[key]===false;webSettings={...webSettings,[key]:on};showSignals();
+  try{webSettings=(await post('/api/web_settings',{[key]:on})).settings||{};showSignals();lightsNext=0;write($('signalsStatus'),'已設定，車機幾秒內更新');}
+  catch{webSettings={...webSettings,[key]:!on};showSignals();write($('signalsStatus'),'車機沒有確認，請重試');}
 };
 // Traffic lights around the car for the map. They come with the software of the device.
 let lightsNext=0;
@@ -385,23 +410,23 @@ async function readLights(at){
 }
 function showParams(values){for(const row of paramRows)for(const b of row.children)b.setAttribute('aria-pressed',String(Number(values?.[row.dataset.param])===Number(b.dataset.number)));}
 for(const row of paramRows)for(const b of row.children)b.onclick=async()=>{
-  const name=row.dataset.param,value=Number(b.dataset.number),note=row.nextElementSibling;
+  const name=row.dataset.param,value=Number(b.dataset.number),note=row.nextElementSibling,undo=guess(row.children,x=>x===b);
   try{
     await post('/api/param_set',{name,value,source:'cockpit'});
     const saved=(await json('/api/params_bulk?names='+name)).values;
     if(Number(saved[name])!==value)throw Error();
     for(const other of row.children)other.setAttribute('aria-pressed',String(other===b));write(note,'車機已儲存');
-  }catch{write(note,'車機沒有確認，請重試');}
+  }catch{undo();write(note,'車機沒有確認，請重試');}
 };
 function showLight(value){for(const b of document.querySelectorAll('#deviceLight button'))b.setAttribute('aria-pressed',String(Number(b.dataset.light)===value));}
 for(const b of document.querySelectorAll('#deviceLight button'))b.onclick=async()=>{
-  const value=Number(b.dataset.light);write($('lightStatus'),'正在切換…');
+  const value=Number(b.dataset.light),undo=guess(document.querySelectorAll('#deviceLight button'),x=>x===b);write($('lightStatus'),'正在切換…');
   try{
     await post('/api/param_set',{name:'DeviceSceneLight',value,source:'cockpit'});
     const saved=Number((await json('/api/params_bulk?names=DeviceSceneLight')).values.DeviceSceneLight);
     if(saved!==value)throw Error();
     showLight(saved);write($('lightStatus'),'已設定，車機幾秒內更新');
-  }catch{write($('lightStatus'),'車機沒有確認，請重試');}
+  }catch{undo();write($('lightStatus'),'車機沒有確認，請重試');}
 };
 const groups=[];
 function choice(id,key,changed){
@@ -431,7 +456,7 @@ function showChoices(){
   showDrivers();
 }
 const showSwitches=addSwitches(document,$('sheet')),cabPage=document.querySelector('[data-page=cab]');
-const SHOWN={device:()=>{open('settings');openTab('device');},cab:()=>{open('settings');openTab('cab');},car:()=>open('car'),vehicles:()=>open('vehicles'),
+const SHOWN={device:()=>{open('settings');openTab('device');},cab:()=>{open('settings');openTab('cab');},car:()=>open('car'),vehicles:()=>open('vehicles'),wrap:()=>void openWraps(),account:()=>open('account'),update:()=>open('update'),
   edit:()=>$('editCards').click(),classic:()=>$('classic').click()};
 let driverForm='';
 function showDrivers(){
@@ -505,20 +530,21 @@ async function loadQuality(){
 }
 function showViewers(value){const n=String(Math.max(1,Math.min(3,Number(value)||1)));for(const b of document.querySelectorAll('#viewers button'))b.setAttribute('aria-pressed',String(b.dataset.value===n));}
 for(const b of document.querySelectorAll('#viewers button'))b.onclick=async()=>{
+  const undo=guess(document.querySelectorAll('#viewers button'),x=>x===b);
   try{
     await post('/api/param_set',{name:'CarrotVisionViewers',value:Number(b.dataset.value),source:'cockpit'});
     const saved=(await json('/api/params_bulk?names=CarrotVisionViewers')).values.CarrotVisionViewers;
     if(String(saved)!==b.dataset.value)throw Error();
     showViewers(saved);
-  }catch{write($('viewersNote'),'車機沒有確認，請重試');}
+  }catch{undo();write($('viewersNote'),'車機沒有確認，請重試');}
 };
 for(const b of document.querySelectorAll('#streamQuality button'))b.onclick=async()=>{
-  write($('streamNote'),'正在設定…');
+  const undo=guess(document.querySelectorAll('#streamQuality button'),x=>x===b);write($('streamNote'),'正在設定…');
   try{
     webSettings=(await post('/api/web_settings',{vision_stream_resolution:b.dataset.value})).settings||{};
     if(webSettings.vision_stream_resolution!==b.dataset.value)throw Error();
     showQuality(b.dataset.value);write($('streamNote'),'已設定，下次開啟實況時套用');
-  }catch{write($('streamNote'),'車機沒有確認，請重試');}
+  }catch{undo();write($('streamNote'),'車機沒有確認，請重試');}
 };
 $('classic').onclick=()=>{location.href='/cockpit?classic=1';};
 $('parkingRecord').onclick=()=>{location.href='/parking-record.html';};
@@ -683,6 +709,8 @@ function slow(at){
   if(prefs.get('welcomed')==='no'&&panel==='map'&&(car?car.vEgo<.1:state.get('deviceState')?.started===false)){prefs.set('welcomed','yes');open('welcome');showChoices();}
   const parked=parkedNow(car,state.get('deviceState'));body.dataset.parked=String(parked);
   $('appUpdate').hidden=!(panel==='map'&&!cards.editing&&appUpdate.due(parked));
+  $('linkInvite').hidden=!(panel==='map'&&!cards.editing&&$('appUpdate').hidden&&prefs.get('welcomed')!=='no'&&linkGuide.due(parked));
+  wraps.tick();linkGuide.tick(at);if(panel==='update')void updates.tick(at,status.state!=='lost');
   // Warnings of the device come first, then why the car slows down or waits
   alert=deviceAlert(state.get('selfdriveState'));
   const shown=prefs.get('alerts')==='on'?alert:null,full=shown?.level===3;
@@ -746,6 +774,7 @@ function frame(at){
   if(paused||document.hidden)return;
   requestAnimationFrame(frame);
   if(at-lastSlow>=100){lastSlow=at;slow(at);}
+  if(touch.still&&at-lastFrame<400)return; // the key that was just pressed comes first
   // 30 pictures a second are enough for a map and leave room for the box's other work
   if(at-lastFrame<(panel==='scene'?swing&&!swing.done||overhead.moving||reverseView.moving||viewTurn.moving?15:48:panel==='camera'?98:31))return; // the corner map leaves the video its time
   lastFrame=at;
@@ -767,7 +796,7 @@ function frame(at){
     const helping=mapHelp.update(at,{visible:panel==='map'&&linked&&!remark&&!cards.editing,reason:ready?'':map.reason,parked:parkedNow(car,state.get('deviceState'))});
     write($('mapNotice'),remark?remark:ready||helping||panel==='camera'?'':!linked?'等待車機連線':map.reason==='loading'?'正在載入地圖':'');
   }else{write($('mapNotice'),'');$('mapHelp').hidden=true;}
-  if(scene){
+  if(scene&&panel==='scene'){
     const box=$('scenePane').getBoundingClientRect(),preview={model,radar:state.get('radarState'),tracks,signals:signalIndicators(intentFeed.signals()),spaces:intentFeed.spaces(),displayPath:scenePath(model),steering:state.get('carControl')?.latActive===true};
     // The buttons cover the lower edge: our own car and a vehicle behind have to be seen above them.
     const points=rear(tracks,at),skin=ownSkin(),around=readSurroundings(intent?.surroundings);
@@ -829,6 +858,7 @@ window.CarrotCockpit={layoutVersion:24,pause,resume(){paused=true;resume();},lis
   music(value){nowPlaying?.set(value);},
   unheard(why){write($('voiceNote'),why==='voice'?'這台裝置沒有這個語言的語音，請到系統設定安裝':'這台裝置沒有語音辨識服務');remark(tr(why==='voice'?'這台裝置沒有這個語言的語音，請到系統設定安裝':'這台裝置沒有語音辨識服務'));},
 back(){
+  if(wraps.open){wraps.shut();return true;}
   if(panel==='search'){if(navigator2()?.back())return true;open(guideFrom);return true;}
   if(body.dataset.bare==='true'){bare(false);return true;}
   if(cards.editing){edit(false);return true;}
@@ -839,6 +869,17 @@ back(){
   choices(){showChoices();void loadQuality();return readChoices(cabPage,tr);},choose:(id,value)=>pressChoice(cabPage,id,value),
   show(view){if(!Object.hasOwn(SHOWN,view)||view==='edit'&&$('editCards').disabled)return false;if(panel==='settings')open('map');SHOWN[view]();return true;},
   updateAllowed:()=>state.get('carState')||state.get('deviceState')?.started===false?parkedNow(state.get('carState'),state.get('deviceState'))?'yes':'driving':'wait'};
-applyChoices();open('map');void refreshDestination();void drivers.refresh();
+applyChoices();open('map');void refreshDestination();void drivers.refresh();void linkGuide.read(true);
+// The pages are laid out once, unseen, so that the first opening is as quick as the next ones
+{
+  const look=(panelId,page)=>()=>{
+    const sheet=$('sheet'),host=$(panelId),style=sheet.getAttribute('style');if(!sheet.hidden)return;
+    sheet.style.visibility='hidden';sheet.style.animation='none';sheet.hidden=host.hidden=false;const shown=pages.map(p=>p.hidden);if(page)for(const p of pages)p.hidden=p.dataset.page!==page;
+    void sheet.offsetHeight;
+    pages.forEach((p,i)=>{p.hidden=shown[i];});sheet.hidden=host.hidden=true;if(style===null)sheet.removeAttribute('style');else sheet.setAttribute('style',style);
+  };
+  setTimeout(()=>warmUp(window,[()=>{showChoices();},look('settingsPanel','cab'),look('settingsPanel','device'),look('settingsPanel','car'),look('tripsPanel'),look('signalPanel'),look('musicPanel')],
+    ()=>touch.idle(1500)&&panel==='map'&&$('sheet').hidden&&!document.hidden),3500);
+}
 if(prefs.get('start')!=='map')open(prefs.get('start'));
 resume();

@@ -700,7 +700,165 @@ N 後打右燈|Right signal in N|N 后打右灯|N 후 오른쪽 점등
 地圖伺服器暫時不能下載，車機之後會再試|The map server refuses the download. The device tries again later|地图服务器暂时不能下载，车机之后会再试|지도 서버에서 받을 수 없습니다. 나중에 다시 시도합니다
 下載失敗，請確認車機的網路後再試|Download failed. Check the network of the device|下载失败，请确认车机的网络后再试|다운로드 실패. 기기의 네트워크를 확인하세요
 地圖檔案損壞，請重新下載|The map file is damaged. Download it again|地图文件损坏，请重新下载|지도 파일이 손상되었습니다. 다시 받으세요
-導航語音已開啟|Voice guidance is on|导航语音已开启|음성 안내가 켜졌습니다`.split('\n').map(line=>line.split('|'));
+導航語音已開啟|Voice guidance is on|导航语音已开启|음성 안내가 켜졌습니다
+貼膜中心|Wrap center|贴膜中心|랩핑 센터
+改車色、材質和花樣|Colors, films and patterns|改车色、材质和花样|색상, 재질, 무늬 변경
+整車套裝|Sets|整车套装|세트
+顏色|Color|颜色|색상
+材質|Film|材质|재질
+花樣|Pattern|花样|무늬
+細部|Details|细部|세부
+我的收藏|My collection|我的收藏|내 보관함
+正面|Front|正面|앞
+側面|Side|侧面|옆
+車尾|Rear|车尾|뒤
+車頂|Roof|车顶|지붕
+主色|Main|主色|기본색
+副色|Second|副色|보조색
+點綴|Accent|点缀|포인트
+原樣|Original|原样|원래대로
+黑|Black|黑|검정
+白|White|白|흰색
+金|Gold|金|금색
+亮銀|Silver|亮银|은색
+古銅|Bronze|古铜|브론즈
+同車身|As the body|同车身|차체와 같게
+透明|Clear|透明|투명
+淺|Light|浅|연하게
+深|Dark|深|진하게
+全黑|Black|全黑|완전 검정
+輪圈|Rims|轮圈|휠
+車窗膜|Window tint|车窗膜|틴팅
+素色|Plain|素色|단색
+雙飾條|Twin stripes|双饰条|더블 스트라이프
+競速斜紋|Rally|竞速斜纹|랠리
+雙色分割|Two-tone|双色分割|투톤
+鑽石切面|Diamond cut|钻石切面|다이아몬드 컷
+蜂巢漸變|Honeycomb|蜂巢渐变|허니콤
+迷彩|Camouflage|迷彩|위장
+虎紋|Tiger|虎纹|호랑이
+等高線|Contour lines|等高线|등고선
+星空|Starry sky|星空|별하늘
+櫻花|Cherry blossom|樱花|벚꽃
+極光漸層|Aurora|极光渐层|오로라
+山稜線|Ridge|山棱线|산등성이
+亮面|Gloss|亮面|유광
+霧面|Matte|雾面|무광
+緞面|Satin|缎面|새틴
+珠光|Pearl|珠光|펄
+金屬|Metallic|金属|메탈릭
+電鍍|Chrome|电镀|크롬
+碳纖維|Carbon|碳纤维|카본
+變色龍|Color shift|变色龙|카멜레온
+夜行者|Night rider|夜行者|나이트 라이더
+冰川|Glacier|冰川|빙하
+蜂后|Queen bee|蜂后|여왕벌
+深空|Deep space|深空|심우주
+春日|Spring|春日|봄날
+越野|Off-road|越野|오프로드
+賽道|Race track|赛道|서킷
+鏡面|Mirror|镜面|미러
+極光|Aurora|极光|오로라
+套用到愛車|Use on my car|应用到爱车|내 차에 적용
+收藏|Keep|收藏|보관
+還原|Reset|还原|되돌리기
+已改回原本外觀，按套用才會儲存|Back to the original look. Use it to save|已改回原本外观，按应用才会保存|원래 모습으로 돌아왔습니다. 적용해야 저장됩니다
+自訂顏色|Own color|自定义颜色|직접 고르기
+素色只用主色，選了花樣才看得到副色和點綴|Plain only uses the main color. The others show with a pattern|素色只用主色，选了花样才看得到副色和点缀|단색은 기본색만 씁니다. 무늬를 고르면 나머지 색이 보입니다
+變色龍用主色和點綴|Color shift uses the main and the accent color|变色龙用主色和点缀|카멜레온은 기본색과 포인트색을 씁니다
+設計碼|Design code|设计码|디자인 코드
+複製|Copy|复制|복사
+已複製，傳給朋友就能貼上同一款|Copied. Send it to a friend for the same look|已复制，发给朋友就能贴上同一款|복사했습니다. 친구에게 보내면 같은 디자인을 쓸 수 있습니다
+請長按文字複製|Hold the text to copy it|请长按文字复制|글자를 길게 눌러 복사하세요
+使用這組碼|Use this code|使用这组码|이 코드 사용
+這組設計碼不完整|This code is not complete|这组设计码不完整|코드가 완전하지 않습니다
+還沒有收藏。調好後按「收藏」，最多 12 款|Nothing kept yet. Press Keep when you like one, 12 at most|还没有收藏。调好后按“收藏”，最多 12 款|보관한 디자인이 없습니다. 마음에 들면 보관을 누르세요. 최대 12개
+這台車還沒有 3D 模型|No 3D model of this car yet|这台车还没有 3D 模型|이 차의 3D 모델이 아직 없습니다
+可以先選一款外形接近的車|Choose one that looks similar|可以先选一款外形接近的车|비슷한 차를 고르세요
+請選擇車型|Choose a model|请选择车型|차종 선택
+已套用，車機和座艙幾秒內換上|Done. The device and the cockpit change within seconds|已应用，车机和座舱几秒内换上|적용했습니다. 몇 초 안에 기기와 콕핏에 반영됩니다
+已收藏|Kept|已收藏|보관했습니다
+已刪除|Deleted|已删除|삭제했습니다
+這款已經收藏過|You already keep this one|这款已经收藏过|이미 보관한 디자인입니다
+收藏已滿，請先刪除一款|The collection is full. Delete one first|收藏已满，请先删除一款|보관함이 가득 찼습니다. 하나를 삭제하세요
+讀不到車機設定，請確認連線|The device does not answer. Check the connection|读不到车机设置，请确认连接|기기 설정을 읽을 수 없습니다. 연결을 확인하세요
+車身模型，左右拖曳轉車，上下拖曳看車頂|Model of the car. Drag sideways to turn it, up and down for the roof|车身模型，左右拖动转车，上下拖动看车顶|차체 모델. 좌우로 끌어 돌리고 위아래로 지붕을 봅니다
+請先停妥車輛再改外觀|Stop the car first|请先停妥车辆再改外观|차를 세운 뒤 변경하세요
+不在車上也能看車|See your car from anywhere|不在车上也能看车|차 밖에서도 내 차 보기
+綁定 FormosaLink 後，用手機看車況、停車鏡頭和哨兵通知。|Bind FormosaLink to see the car, its cameras while parked and alerts on your phone.|绑定 FormosaLink 后，用手机看车况、停车摄像头和哨兵通知。|FormosaLink를 연결하면 휴대폰으로 차량 상태, 주차 카메라, 감시 알림을 볼 수 있습니다.
+不用了|No thanks|不用了|괜찮습니다
+了解更多|More|了解更多|자세히
+FormosaLink|FormosaLink|FormosaLink|FormosaLink
+用手機看車，綁定帳戶|The car on your phone|用手机看车，绑定账户|휴대폰으로 차 보기, 계정 연결
+軟體更新|Software update|软件更新|소프트웨어 업데이트
+更新車機與座艙|Update device and cockpit|更新车机与座舱|기기와 콕핏 업데이트
+隨時看車況|The car at any time|随时看车况|언제든 차량 상태
+電量、車門和停車位置，人不在車上也看得到|Charge, doors and where it is parked, from anywhere|电量、车门和停车位置，人不在车上也看得到|배터리, 도어, 주차 위치를 어디서나 확인
+停車看鏡頭|Cameras while parked|停车看摄像头|주차 중 카메라
+停車熄火後看車外和車內畫面，要裝 comma power|Outside and inside with the ignition off. Needs comma power|停车熄火后看车外和车内画面，要装 comma power|시동을 끈 뒤 차 안팎을 봅니다. comma power 필요
+停車哨兵通知|Sentry alerts|停车哨兵通知|주차 감시 알림
+有動靜就存下片段並通知手機|Keeps a clip and tells your phone when something moves|有动静就存下片段并通知手机|움직임이 있으면 영상을 저장하고 알립니다
+行程紀錄|Trips|行程记录|주행 기록
+每趟去了哪裡、輔助駕駛用了多少|Where each one went and how much was assisted|每趟去了哪里、辅助驾驶用了多少|어디에 갔고 보조 주행을 얼마나 썼는지
+遠端改設定|Settings from afar|远程改设置|원격 설정
+停車熄火時，在家就能開車機的網頁和貼膜中心|With the ignition off, open the page of the device and the wrap center at home|停车熄火时，在家就能开车机的网页和贴膜中心|시동이 꺼져 있으면 집에서 기기 페이지와 랩핑 센터를 엽니다
+和家人共用|Share with the family|和家人共用|가족과 공유
+把車分享給家人的帳號，隨時可以收回|Share the car with their accounts and take it back at any time|把车分享给家人的账号，随时可以收回|가족 계정과 공유하고 언제든 해제할 수 있습니다
+這台車機已經綁定帳戶|This device belongs to an account|这台车机已经绑定账户|이 기기는 계정에 연결되어 있습니다
+等你在手機上登入並確認|Waiting for you to sign in and confirm on the phone|等你在手机上登录并确认|휴대폰에서 로그인하고 확인하기를 기다리는 중
+綁定已解除，可以重新綁定|No longer bound. You can bind it again|绑定已解除，可以重新绑定|연결이 해제되었습니다. 다시 연결할 수 있습니다
+這台車機還沒綁定帳戶|This device has no account yet|这台车机还没绑定账户|이 기기는 아직 계정이 없습니다
+已有綁定資料，目前沒有連上伺服器|Bound before, but the server does not answer now|已有绑定资料，目前没有连上服务器|연결 정보가 있지만 지금은 서버에 연결되지 않았습니다
+請先熄火再綁定|Turn the car off first|请先熄火再绑定|먼저 시동을 끄세요
+請稍等幾秒再試|Wait a few seconds and try again|请稍等几秒再试|몇 초 뒤에 다시 시도하세요
+連不上伺服器，請確認車機有網路|The server does not answer. Check the network of the device|连不上服务器，请确认车机有网络|서버에 연결할 수 없습니다. 기기의 네트워크를 확인하세요
+綁定用的 QR Code|QR code for binding|绑定用的 QR Code|연결용 QR 코드
+正在讀取|Loading|正在读取|읽는 중
+目前連線中，用下面的網站或 APP 就能看|Online now. Use the website or the app below|目前连接中，用下面的网站或 APP 就能看|지금 연결됨. 아래 웹사이트나 앱에서 볼 수 있습니다
+用下面的網站或 APP 就能看|Use the website or the app below|用下面的网站或 APP 就能看|아래 웹사이트나 앱에서 볼 수 있습니다
+綁定只開放查看車況，不能遠端開車。遠端網頁要在車機上另外允許|Binding only lets you see the car, nobody can drive it from afar. The remote page has its own permission on the device|绑定只开放查看车况，不能远程开车。远程网页要在车机上另外允许|연결하면 차량 상태만 볼 수 있고 원격 운전은 할 수 없습니다. 원격 페이지는 기기에서 따로 허용해야 합니다
+用手機掃描，或直接在這裡開啟|Scan it with your phone, or open it here|用手机扫描，或直接在这里打开|휴대폰으로 스캔하거나 여기서 여세요
+登入 GitHub 帳號，按下確認就完成|Sign in with GitHub and confirm|登录 GitHub 账号，按下确认就完成|GitHub로 로그인하고 확인하면 끝납니다
+分鐘內有效|min left|分钟内有效|분 동안 유효
+在這台裝置開啟|Open on this device|在这台设备打开|이 기기에서 열기
+車子熄火，車機連上網路|Turn the car off and connect the device to a network|车子熄火，车机连上网络|시동을 끄고 기기를 인터넷에 연결
+按「綁定帳戶」，用手機掃描 QR Code|Press Bind account and scan the QR code|按“绑定账户”，用手机扫描 QR Code|계정 연결을 누르고 QR 코드를 스캔
+登入 GitHub 帳號並確認|Sign in with GitHub and confirm|登录 GitHub 账号并确认|GitHub로 로그인하고 확인
+開啟 FormosaLink 網站|Open the FormosaLink website|打开 FormosaLink 网站|FormosaLink 웹사이트 열기
+下載 Android APP|Android app|下载 Android APP|Android 앱 받기
+iPhone 用 Safari 開啟網站，再加入主畫面|On an iPhone open the website in Safari and add it to the home screen|iPhone 用 Safari 打开网站，再加入主屏幕|iPhone은 Safari로 열고 홈 화면에 추가하세요
+可以做什麼|What it does|可以做什么|할 수 있는 일
+重新產生|New code|重新产生|다시 만들기
+檢查綁定|Check again|检查绑定|다시 확인
+綁定帳戶|Bind account|绑定账户|계정 연결
+熄火後才能綁定|Turn the car off to bind|熄火后才能绑定|시동을 꺼야 연결할 수 있습니다
+讀不到車機，請確認連線|The device does not answer. Check the connection|读不到车机，请确认连接|기기를 읽을 수 없습니다. 연결을 확인하세요
+QR Code 已過期，請重新產生|The code has expired. Make a new one|QR Code 已过期，请重新产生|코드가 만료되었습니다. 다시 만드세요
+正在更新，請不要熄火或拔掉電源|Updating. Do not turn the car off or cut the power|正在更新，请不要熄火或拔掉电源|업데이트 중입니다. 시동을 끄거나 전원을 뽑지 마세요
+讀不到版本，請確認車機連線|The version is unknown. Check the connection|读不到版本，请确认车机连接|버전을 읽을 수 없습니다. 연결을 확인하세요
+更新沒有完成，原本的版本還在|The update did not finish. The old version is still there|更新没有完成，原本的版本还在|업데이트가 끝나지 않았습니다. 이전 버전이 그대로 있습니다
+有新版可以更新|A new version is available|有新版可以更新|새 버전이 있습니다
+新版已經下載，重開車機後使用|The new version is downloaded and used after a restart|新版已经下载，重启车机后使用|새 버전을 받았습니다. 재시작 후 사용됩니다
+車機連不上網路，無法檢查新版|The device has no network, so it cannot look for updates|车机连不上网络，无法检查新版|기기가 인터넷에 연결되지 않아 확인할 수 없습니다
+車機和座艙都是最新版|Device and cockpit are up to date|车机和座舱都是最新版|기기와 콕핏이 최신입니다
+熄火後會自動重開並套用|It restarts by itself once the car is off|熄火后会自动重启并应用|시동을 끄면 자동으로 재시작합니다
+停妥並排入 P 檔後可以更新，熄火後也會自動更新|Update in P, or it happens by itself once the car is off|停妥并排入 P 挡后可以更新，熄火后也会自动更新|P단에서 업데이트할 수 있고, 시동을 끄면 자동으로 됩니다
+車機正在重開，約一分鐘後自動回來|The device restarts and is back in about a minute|车机正在重启，约一分钟后自动回来|기기가 재시작 중입니다. 약 1분 뒤 돌아옵니다
+更新中…|Updating…|更新中…|업데이트 중…
+現在重開車機|Restart now|现在重启车机|지금 재시작
+檢查新版|Check for updates|检查新版|업데이트 확인
+使用中的版本|In use|使用中的版本|사용 중인 버전
+已下載的版本|Downloaded|已下载的版本|받은 버전
+還沒更新的修改|Changes to come|还没更新的修改|남은 변경
+分支|Branch|分支|브랜치
+座艙 APP|Cockpit app|座舱 APP|콕핏 앱
+外殼程式另外更新，平常不用動|The app around this page has its own update and rarely needs one|外壳程序另外更新，平常不用动|이 페이지를 감싼 앱은 따로 업데이트합니다
+檢查 APP|Check the app|检查 APP|앱 확인
+等同在車機執行 git pull。設定、行程和收藏都會保留|The same as git pull on the device. Settings, trips and your collection stay|等同在车机执行 git pull。设置、行程和收藏都会保留|기기에서 git pull을 하는 것과 같습니다. 설정과 기록은 유지됩니다
+請稍後再試，或檢查車機的網路|Try again later or check the network of the device|请稍后再试，或检查车机的网络|나중에 다시 시도하거나 네트워크를 확인하세요
+和車機的連線中斷，請重新檢查|The connection was lost. Check again|和车机的连接中断，请重新检查|연결이 끊겼습니다. 다시 확인하세요
+要現在重開車機嗎？約一分鐘後會自動連回來|Restart the device now? It is back in about a minute|要现在重启车机吗？约一分钟后会自动连回来|지금 기기를 재시작할까요? 약 1분 뒤 다시 연결됩니다
+車機沒有重開，請確認已排入 P 檔|The device did not restart. Shift to P|车机没有重启，请确认已排入 P 挡|재시작하지 않았습니다. P단인지 확인하세요`.split('\n').map(line=>line.split('|'));
 export const LANGUAGES=Object.freeze(['zh-tw','en','zh','ko']);
 const TABLE={};LANGUAGES.forEach((lang,i)=>{if(i)TABLE[lang]=new Map(ROWS.map(r=>[r[0],r[i]]));});
 /** Texts with something inside. One rule per language in the order en, zh, ko. */

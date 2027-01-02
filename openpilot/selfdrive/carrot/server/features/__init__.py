@@ -102,6 +102,8 @@ def register_all(app: web.Application) -> None:
 
   from . import driving_style
   driving_style.register(app)
+  from . import link_guide
+  link_guide.register(app)
 
   from . import cluster_icons
   cluster_icons.register(app)
