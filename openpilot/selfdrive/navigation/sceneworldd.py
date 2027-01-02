@@ -9,7 +9,8 @@ from pathlib import Path
 
 import numpy as np
 
-from openpilot.selfdrive.navigation import auto_lane_change, courtesy, label_moments, lane_belief, takeovers, road_ahead, road_facts, road_signals, scene_pose
+from openpilot.selfdrive.navigation import auto_lane_change, courtesy, label_moments, lane_belief, takeovers, road_ahead, road_facts, road_manners, road_signals
+from openpilot.selfdrive.navigation import scene_pose
 from openpilot.selfdrive.navigation.last_place import PlaceKeeper
 from openpilot.selfdrive.navigation.scene_world import Surroundings
 
@@ -41,11 +42,12 @@ class Gatherer:
     self.place, self.road_now = False, None  # whether lane changes by itself need to know the road, and lane_belief.Road
     self.facts, self.off = None, road_facts.OFF  # exits, bridges and so on, switches of those that are not wanted
     self.curves, self.meets = False, None  # places of junctions and how far the car had driven
+    self.manners, self.world, self.lit = False, None, None  # road_manners.py: wanted, the surroundings, and lights and how far we had driven
     self.pool, self.job, self.next = ThreadPoolExecutor(1, thread_name_prefix='scene-world'), None, 0.0
 
   def _gather(self, pose, now, driven):
     slow = pose.get('speed', courtesy.SLOW) < courtesy.SLOW
-    told = self.place or not self.off >= road_facts.OFF
+    told = self.place or self.manners or not self.off >= road_facts.OFF
     if self.curves or slow or self.signals or told:  # first, the car waits for it
       row = {'time': pose['time'], 'bends': self.road.update(pose['lat'], pose['lon'], pose['heading'], now, meets=slow)}
       if self.curves:
@@ -54,6 +56,7 @@ class Gatherer:
       if self.signals or told:
         self.lights = self.lights or road_signals.RoadSignals()
         lights = road_signals.row(pose['time'], self.road, self.lights, pose['lat'], pose['lon'])
+        self.lit = lights['signals'], driven
       if self.signals:
         write(road_signals.FILE, lambda f: f.write(json.dumps(lights).encode()))
       if told:
@@ -67,6 +70,7 @@ class Gatherer:
             tuple(lights['signals']), self.road.joins)
     world = self.surroundings.update(pose['lat'], pose['lon'], now)
     if world is not None:
+      self.world = world
       self.write(world)
 
   def update(self, pose, now, driven=0.):
@@ -96,7 +100,7 @@ def main():
   cores = os.sched_getaffinity(0) & {0, 1, 2, 3}
   if cores:
     os.sched_setaffinity(0, cores)
-  for path in (WORLD, POSE, road_ahead.FILE, road_signals.FILE, road_facts.FILE, takeovers.ASK):
+  for path in (WORLD, POSE, road_manners.FILE, road_ahead.FILE, road_signals.FILE, road_facts.FILE, takeovers.ASK):
     path.unlink(missing_ok=True)
   sm = messaging.SubMaster(list(dict.fromkeys([*scene_pose.SERVICES, *courtesy.SERVICES, *auto_lane_change.SERVICES])))
   heading, gatherer = scene_pose.Heading(), Gatherer(Surroundings(Path(CARROT_DATA_DIR) / 'maps'))
@@ -109,6 +113,7 @@ def main():
     takeovers.append(row)
   taken = takeovers.Takeovers(keep_takeover, takeovers.ask, lambda: takeovers.recording(Paths.log_root()))
   changer = auto_lane_change.AutoLaneChange(params)
+  manners = road_manners.Manners(params)
   moments = label_moments.LabelMoments(lambda row: cloudlog.event('label_moment', **row))
   while True:
     began = started = time.monotonic()
@@ -121,6 +126,8 @@ def main():
         road_signals.FILE.unlink(missing_ok=True)
     sm.update(0)
     started = time.monotonic()  # after it: a message that came meanwhile would be from the future, and everything that needs it starts over
+    gatherer.manners = manners.read(started)
+    changer.calm, changer.joins_queue = manners.tunnel, manners.on[road_manners.QUEUE]
     try:
       if (side := changer.update(sm, started, gatherer.road_now)) is not None:
         cloudlog.event('auto_lane_change', side=side, why=changer.why, speed=float(sm['carState'].vEgo),
@@ -139,6 +146,14 @@ def main():
         recorder.junctions_from(*meets)
       if (now_ := courtesy.sample(sm, started, read_objects, radar_targets)) is not None:
         recorder.update(started, *now_)
+      if gatherer.manners or manners.told:
+        car, radar = sm['carState'], sm['radarState'].leadOne if sm.alive['radarState'] and sm.valid['radarState'] else None
+        lit, at = gatherer.lit or ((), 0.)
+        manners.update(started, car if sm.valid['carState'] and sm.alive['carState'] else None,
+                       (float(radar.dRel), float(radar.vLead)) if radar is not None and radar.status else None, recorder.places,
+                       [d + at - courtesy.FRONT for d in lit], recorder.driven,
+                       [(row[0], row[1] - courtesy.FRONT, row[2]) for row in read_objects(started)] if manners.on[road_manners.BIKES] else (),
+                       None if pose is None else road_manners.long_tunnel(gatherer.world, pose['lat'], pose['lon'], pose['heading']), changer.queued)
       if sm.updated['carState'] and sm['carState'].canValid:
         taken.update(started, time.time(), sm['carState'], sm['carControl'] if sm.alive['carControl'] else None,  # noqa: TID251 - shown to people
                      sm.alive['modelV2'] and str(sm['modelV2'].meta.laneChangeState) != 'off')

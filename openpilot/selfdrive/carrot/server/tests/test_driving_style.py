@@ -29,7 +29,8 @@ def make(name='KIA_EV6', planner=FORMOSA_10, bsm=True):
 
 def test_a_style_is_a_gap_level_and_can_be_left_again(params):
   assert api.state(params) == {'ok': True, 'styles': True, 'style': None, 'auto': False, 'route': False, 'autoReason': None,
-                               'turns': False, 'turnsReason': None, 'hold': False}
+                               'turns': False, 'turnsReason': None, 'hold': False,
+                               'junction': False, 'tunnel': False, 'bikes': False, 'queue': False, 'queueReason': 'route'}
   assert api.choose(params, {'style': 3}) is None and api.state(params)['style'] == 3 and params['LongitudinalPersonality'] == 3
   assert api.choose(params, {'style': None}) is None and api.state(params)['style'] is None
 
@@ -68,3 +69,15 @@ def test_needs_the_lamp_and_a_known_car(params, monkeypatch):
 def test_nothing_else_is_taken(params, body):
   before = dict(params)
   assert api.choose(params, body) == 'unknown' and dict(params) == before
+
+
+def test_the_rules_of_the_road_have_their_own_switches(params):
+  for name, key in api.MANNERS.items():
+    if name == 'queue':
+      assert api.choose(params, {name: True}) == 'route' and key not in params
+      assert api.choose(params, {'route': True}) is None
+    assert api.choose(params, {name: True}) is None and params[key] and api.state(params)[name]
+    assert api.choose(params, {name: False}) is None and not params[key]
+  other = make(planner=SUNNY_BLENDED)
+  assert api.choose(other, {'junction': True}) == 'planner' and 'JunctionClear' not in other and not api.state(other)['junction']
+  assert api.choose(make('TOYOTA_RAV4_TSS2'), {'bikes': True}) is None and api.choose(make('TOYOTA_RAV4_TSS2'), {'queue': True}) == 'car'

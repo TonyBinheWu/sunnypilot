@@ -11,7 +11,8 @@ ON = {'AutoLaneChange': 1, 'LaneLineCheck': 3, 'LaneChangeRearGuard': 1}
 ROUTE = {'NavLaneChange': 1, 'LaneLineCheck': 3, 'LaneChangeRearGuard': 1}
 
 
-def run(seconds, values=ON, road=None, rear=True, way=('motorway', False, 3), chance=(.02, .96, .02), told=None, maneuver=None, radar=True, **more):
+def run(seconds, values=ON, road=None, rear=True, way=('motorway', False, 3), chance=(.02, .96, .02), told=None, maneuver=None,
+        radar=True, calm=False, queued=None, **more):
   """chance: of the lanes, None: as it is found out. told: what it asked for, maneuver: (m now, kind, modifier) ahead."""
   road = road or Road(**more)
   if radar and not road.others:
@@ -27,6 +28,7 @@ def run(seconds, values=ON, road=None, rear=True, way=('motorway', False, 3), ch
   params = NS(get_bool=lambda k: bool(values.get(k)), get_int=lambda k: int(values.get(k, 0)), get=lambda k: None)
   changer = AutoLaneChange(params, sent.append, lambda: road.now)
   changer.rear = rear
+  changer.calm, changer.joins_queue = calm, queued is not None
   if chance is not None:
     changer.belief = NS(reset=lambda: None, update=lambda now, way, model: None if way is None else list(chance))
   start = road.now
@@ -39,6 +41,8 @@ def run(seconds, values=ON, road=None, rear=True, way=('motorway', False, 3), ch
                                       maneuverType=maneuver[1], maneuverModifier=maneuver[2])
     if changer.update(sm, now, None if way is None else Way(now, *way)) is not None and told is not None:
       told.append(changer.why)
+    if changer.queued:
+      queued.append(now - start)
   if maneuver is not None:
     road.alive = road.recv_time = road.valid
   road.drive(seconds, NS(reset=lambda: None, update=step))
@@ -55,6 +59,27 @@ def test_a_lane_is_not_empty_because_nobody_looks():
   assert run(30) and not run(30, radar=False)
   inner = {'chance': (.95, .04, .01), 'radarState__leadOne': lead()}
   assert run(4, **inner) and not run(4, radar=False, **inner)
+
+
+def test_nobody_is_passed_in_a_long_tunnel():
+  assert run(30) and not run(30, calm=True)
+
+
+def test_the_queue_of_the_exit_is_joined_at_its_end():
+  # We are in the outer lane, the lane of the exit has begun beside us. Its queue stands further ahead
+  far = {'way': ('motorway', False, 3, 900.), 'chance': (.0, .02, .98), 'maneuver': (900., 'off ramp', 'slight right')}
+  def road(first, speed):
+    r = Road(radarState__leadOne=lead())
+    r.others = [(first, 3.5, speed), (first + 9., 3.5, speed), (first + 18., 3.5, speed)]
+    return r
+  told, queued = [], []
+  assert [s['side'] for s in run(3, values=ROUTE, road=road(85., 9.), told=told, queued=queued, **far)] == ['right'] and told == ['queue']
+  queued = []
+  assert not run(3, values=ROUTE, road=road(30., 3.), queued=queued, **far) and queued  # no room there, but it is seen
+  # Without its switch, without a queue, and too early
+  assert not run(3, values=ROUTE, road=road(85., 9.), **far) and not run(3, values=ROUTE, road=road(85., 24.), queued=[], **far)
+  assert not run(3, values=ROUTE, road=road(85., 9.), queued=[], **{**far,
+         'maneuver': (2500., 'off ramp', 'slight right'), 'way': ('motorway', False, 3, 2500.)})
 
 
 def test_it_passes_on_motorways_only():

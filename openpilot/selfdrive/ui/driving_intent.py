@@ -17,6 +17,7 @@ SPEED_REASONS = {
   'lead0': 'Following traffic', 'lead1': 'Following traffic', 'lead2': 'Following traffic',
   'visionLead': 'Following a camera lead', 'closingLead': 'Approaching slower traffic',
   'cutIn': 'Vehicle cutting in', 'openingLead': 'Gap opening, resuming cruise',
+  'junctionClear': 'Keeping the junction clear', 'motorcycles': 'Letting motorcycles go first', 'exitQueue': 'Slowing for the exit queue',
   'mergeGap': 'Slowing for a gap to merge', 'mapCurve': 'Map curve speed', 'hkgCurve': 'Curve speed limit', 'e2eCurve': 'Model slowing for a curve',
   'speedLimit': 'Road speed limit', 'modelCoast': 'Model requests coasting', 'e2e': 'Model speed plan',
   'accComfort': 'Cruise acceleration limited', 'cruiseRamp': 'Gradual cruise acceleration',

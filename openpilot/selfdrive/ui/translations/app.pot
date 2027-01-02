@@ -1641,6 +1641,18 @@ msgstr ""
 msgid "Map curve speed"
 msgstr ""
 
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Keeping the junction clear"
+msgstr ""
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Letting motorcycles go first"
+msgstr ""
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Slowing for the exit queue"
+msgstr ""
+
 msgid "Slowing for a gap to merge"
 msgstr ""
 

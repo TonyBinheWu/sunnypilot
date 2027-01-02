@@ -203,7 +203,7 @@ def jam(gaps, traffic=4., seconds=60.):
     rows = [(rear if rear > 0 else rear + car / 2, -3.5, traffic) for rear in rears]
     cap = merge_gap.speed(rows, place, speed)
     wish = traffic + 2. if cap is None else cap
-    speed = max(0., speed + max(-1.2, min(.8, wish - speed)) * .1)
+    speed = max(0., speed + max(-1., min(.8, 1.5 * (wish - speed))) * .1)
     lowest = min(lowest, speed)
     rears = [rear + (traffic - speed) * .1 for rear in rears]
     ahead = min((d for d, *_ in rows if d > 0), default=99.)
@@ -243,7 +243,7 @@ def road(gaps, traffic, start=0., beside=-3., seconds=14., behind=None):
       return i * .1, lowest, hardest
     if i % 2 == 0:
       cap = fit.update(now, rows, place, v)
-    a = max(-1.2, min(0., (own if cap is None else cap) - v))
+    a = max(-1., min(0., 1.5 * ((own if cap is None else cap) - v)))  # as upstream_planner.EASING
     v += a * .1
     rears = [d + (traffic - v) * .1 for d in rears]
     lowest, hardest = min(lowest, v), min(hardest, a)

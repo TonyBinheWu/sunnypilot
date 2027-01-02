@@ -50,6 +50,8 @@ INNER, THERE = .9, .5
 EXTRA_EXIT = 1500.    # m, the outer lane may already be the one of the exit
 EXTRA_ENTRY = 30.     # s that the number of lanes stayed, else the outer one may end after an entry
 SEES = 10.            # s since the radar last saw anything at all. Without it an empty lane only means that nobody looks
+# The queue for our exit: m before it, m ahead that count, m/s that it is slower than we are, its speed at most, m between two vehicles
+QUEUE, QUEUE_AHEAD, QUEUE_SLOWER, QUEUE_SPEED, QUEUE_APART = 1500., (4., 100.), 6., 60 / 3.6, 6.
 PASSING = 15.         # s until the next slower vehicle on the right is reached: the inner lane is still needed
 
 
@@ -134,6 +136,17 @@ def through_lane(road, chance, steady):
   return steady >= EXTRA_ENTRY and (road.exit is None or road.exit > EXTRA_EXIT)
 
 
+def queue(place, rows, speed):
+  """Whether at least two vehicles one behind the other crawl in the lane there, much slower than we are."""
+  found = []
+  for d, y, v in sorted(rows, key=lambda row: row[0]):
+    a, b = place(max(0., min(d, 60.)))
+    if QUEUE_AHEAD[0] < d < QUEUE_AHEAD[1] and min(a, b) - .2 < y < max(a, b) + .2 and v is not None and v < min(QUEUE_SPEED, speed - QUEUE_SLOWER):
+      if not found or d - found[-1] > QUEUE_APART:
+        found.append(d)
+  return len(found) >= 2
+
+
 def leaves_inner(place, rows, speed):
   """Whether the lane on the right has room and nobody in it whom we would pass soon."""
   for d, y, v in rows:
@@ -156,6 +169,8 @@ class AutoLaneChange:
     self.wish, self.since, self.passed, self.next = None, 0., -1e9, -1e9
     self.asked, self.changing, self.stopped = False, False, False  # the one that was asked for last
     self.count, self.count_since = None, -1e9  # of the lanes
+    self.calm = False  # in a long tunnel nobody is passed, see road_manners.py
+    self.joins_queue = self.queued = False  # whether the queue of an exit is joined at its end, and whether it is beside us without room
     self.saw = -1e9  # when the radar last had a target
     self.asked_at = -1e9
     self.why = ''
@@ -245,6 +260,7 @@ class AutoLaneChange:
 
   def _wish(self, sm, now, road, chance):
     """(side, what for) or None."""
+    self.queued = False
     count = None if chance is None else len(chance)
     if count != self.count:
       self.count, self.count_since = count, now
@@ -260,7 +276,17 @@ class AutoLaneChange:
       return side, 'route'
     if fresh(sm, 'liveTracks', .35, now) and radar_targets(sm['liveTracks']):
       self.saw = now
-    motorway = self.on and road is not None and road.motorway and now - self.saw < SEES
+    if self.route and self.joins_queue and road is not None and road.motorway and maneuver is not None and begins > 0 and turns == 'right':
+      if NEAREST < maneuver[0] < QUEUE and fresh(sm, 'radarState', .5, now) and now - self.saw < SEES:
+        car, model = sm['carState'], sm['modelV2']
+        place, tracks = lane(model, 'right'), sm['liveTracks'] if fresh(sm, 'liveTracks', .35, now) else None
+        rows = traffic(sm['radarState'], tracks, model, car)
+        if place is not None and dashed(int(getattr(car, 'rightLaneLine', -1))) and queue(place, rows, float(car.vEgo)):
+          if room(place, rows, float(car.vEgo), None) is not None:
+            self.suggester.reset()
+            return 'right', 'queue'
+          self.queued = True
+    motorway = self.on and not self.calm and road is not None and road.motorway and now - self.saw < SEES
     near = begins > 0 and maneuver[0] < begins
     sides = ('left', 'right') if motorway and through_lane(road, chance, now - self.count_since) else ('left',)
     value = self.suggester.update(sm, now, rear_sensed=True, enabled=motorway, turn_near=near, style=self.style, sides=sides)

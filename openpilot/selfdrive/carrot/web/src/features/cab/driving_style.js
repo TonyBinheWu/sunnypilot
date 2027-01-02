@@ -1,9 +1,12 @@
 // Driving style, passing, turning and lane changes for the route by itself, and how long the indicator button holds. The device keeps them, they can be changed at any time.
 export const STYLES=[[3,'慢活'],[2,'適度'],[1,'標準'],[0,'趕時間']];
 const SAYS={3:'車距約 2.0 秒，加速和緩，不超車',2:'車距約 1.7 秒，加速和緩，前車明顯慢才換道',1:'車距約 1.45 秒',0:'車距約 1.25 秒，加速較快，早一點換道'};
-const WHY={car:'目前只支援有後方角雷達的 EV6',lamp:'方向燈輸出還沒就緒，請先在「全部設定」打開',unknown:'還沒認出車子，發動後再試'};
+const WHY={planner:'目前的巡航不支援，請在「全部設定」把巡航速度規劃改成 1、2 或 3',route:'要先打開「照導航提前換好車道」',car:'目前只支援有後方角雷達的 EV6',lamp:'方向燈輸出還沒就緒，請先在「全部設定」打開',unknown:'還沒認出車子，發動後再試'};
 const ASK={auto:'打開後，在高速公路上前車慢而旁邊車道有空位時，車子會自己打方向燈，約 3 秒後換過去超車。內側車道超完就離開。',route:'打開後，車子會照導航自己打方向燈，提前換到出口、岔路或轉彎那一側的車道。'};
 const SAFE=['標線要是白色虛線才會做。駕駛監控關閉時也會自己換，請自己看好四周。雷達可能漏看車輛，請隨時準備接手。踩煞車、轉方向盤或撥方向燈桿都會停止。','會同時打開「台灣標線規則」和「等後方來車」。要打開嗎？'];
+
+// The four rules of navigation/road_manners.py
+const MANNERS={junction:['路口淨空','有紅綠燈的路口，前方塞住、過不完時停在停止線前。踩油門就照常走','照原本跟著前車走，可能停在路口中間'],tunnel:['長隧道規則','一公里以上的隧道裡，跟車拉到約 2.2 秒，不自己超車','隧道裡和平常一樣'],bikes:['機車優先起步','停等時機車在車頭前方，讓它先走；旁邊有機車時起步不超過 15 公里，市區跟機車多留 0.3 秒','和平常一樣起步和跟車'],queue:['出口排隊排在隊尾','出口前 1.5 公里內，右邊車道排隊時提早從隊尾排進去，需要時降到 80 公里','照原本的距離靠過去']};
 
 /** hosts: places on different pages that show the same. */
 export function createDrivingStyle(doc,hosts,{json,post,tr=t=>t,ask=text=>globalThis.confirm(text)}){
@@ -21,6 +24,8 @@ export function createDrivingStyle(doc,hosts,{json,post,tr=t=>t,ask=text=>global
       turns:row(host,'路口照導航打燈轉彎',[[false,'關閉',{turns:false}],[true,'開啟',{turns:true}]]),
       route:row(host,'照導航提前換好車道（測試中）',[[false,'關閉',{route:false}],[true,'開啟',{route:true}]]),
       hold:row(host,'方向燈按鈕亮多久',[[false,'閃 7 下',{hold:false}],[true,'換完車道才熄',{hold:true}]])});
+    const title=make('h2');write(title,'台灣路況（測試中）');host.append(title);views.at(-1).title=title;
+    for(const [name,[text]] of Object.entries(MANNERS))views.at(-1)[name]=row(host,text,[[false,'關閉',{[name]:false}],[true,'開啟',{[name]:true}]]);
   }
   function draw(){
     for(const v of views){
@@ -30,8 +35,11 @@ export function createDrivingStyle(doc,hosts,{json,post,tr=t=>t,ask=text=>global
         turns:value.turnsReason?WHY[value.turnsReason]||WHY.unknown:value.turns?'路口前約 100 公尺先打燈再轉，從加速車道匯入主線也會打燈。撥燈桿就由你決定':'路口不會自己打燈，也不會照導航轉彎',
         route:value.autoReason?WHY[value.autoReason]||WHY.unknown:value.route?'往出口、岔路或轉彎那一側提早換，車道縮減時也會打燈匯入，塞車會等空檔':'由你換車道',
         hold:value.hold?'等到可以換才換，換完自動熄滅，最久 90 秒。再按一次關閉':'閃 7 下後熄滅，換到一半會亮到換完'};
-      for(const name of ['style','auto','turns','route','hold']){
-        const r=v[name],off=name==='style'&&!value.styles||['auto','route'].includes(name)&&!!value.autoReason||name==='turns'&&!!value.turnsReason;
+      write(v.title,tr('台灣路況（測試中）'));
+      const why=Object.fromEntries(Object.keys(MANNERS).map(n=>[n,n==='queue'?value.queueReason:value.styles?null:'planner']));
+      for(const [n,[,on,off]] of Object.entries(MANNERS))say[n]=why[n]?WHY[why[n]]||WHY.unknown:value[n]?on:off;
+      for(const name of ['style','auto','turns','route','hold',...Object.keys(MANNERS)]){
+        const r=v[name],off=name==='style'&&!value.styles||['auto','route'].includes(name)&&!!value.autoReason||name==='turns'&&!!value.turnsReason||!!why[name];
         write(r.head,tr(r.title));r.box.setAttribute('aria-label',tr(r.title));write(r.say,tr(note||say[name]));
         for(const k of r.keys){write(k.b,tr(k.text));k.b.setAttribute('aria-pressed',String(value[name]===k.key));k.b.disabled=off;}
       }

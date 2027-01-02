@@ -13,7 +13,7 @@ from openpilot.common.constants import CV
 from openpilot.common.filter_simple import FirstOrderFilter
 from openpilot.common.realtime import DT_MDL
 from openpilot.selfdrive.modeld.constants import ModelConstants
-from openpilot.selfdrive.navigation import merge_gap
+from openpilot.selfdrive.navigation import merge_gap, road_manners
 from openpilot.selfdrive.navigation.helpers import nearby_maneuver
 from openpilot.selfdrive.controls.lib.autospeed import AccelBoost, J_CRUISE_BP, J_CRUISE_VALS, get_cruise_accel
 from openpilot.selfdrive.controls.lib.cruise_coasting import no_coasting_lead
@@ -65,6 +65,11 @@ def map_curve_cap(sm):
       -150e6 <= stamp - sm.logMonoTime['carrotMan'] < 2e9):
     return road.routeCurveKph * CV.KPH_TO_MS
   return None
+
+
+# m/s² that it may slow down for a speed of navigation/merge_gap.py and road_manners.py. The cruise alone gives .5, too little to be in time
+EASING = {'mergeGap': 1., 'motorcycles': 1., 'exitQueue': 1., 'junctionClear': 2.}
+EASING_GAIN, EASING_JERK = 1.5, 2.  # 1/s, m/s³
 
 
 def assisted_ceiling(sm, cruise, map_curve, speed_limit):
@@ -149,6 +154,8 @@ class LongitudinalPlanner:
     self.curve_speed = CurveSpeed(dt)
     self.accel_boost = AccelBoost(dt)
     self.style = DrivingStyle(Params(), dt)
+    self.manners = road_manners.Reader(dt)
+    self.easing = None  # m/s²
     self.opening_track = None
     self.opening_since = self.last_radar_time = 0
     self.clear_since_ns = self.last_clear_sample_ns = 0
@@ -273,6 +280,8 @@ class LongitudinalPlanner:
     if personality == log.LongitudinalPersonality.moreRelaxed:
       personality = log.LongitudinalPersonality.relaxed
     self.t_follow = self.style.follow(level, get_T_FOLLOW(personality))
+    if self.sunny:
+      self.t_follow = self.manners.update(time.monotonic(), self.t_follow)
     raw_ceiling = sm['carState'].vCruise
     self.ceiling_available = math.isfinite(raw_ceiling) and 0 <= raw_ceiling < V_CRUISE_UNSET
     self.cruise_target = min(raw_ceiling, V_CRUISE_MAX) if self.ceiling_available else 0.
@@ -282,6 +291,8 @@ class LongitudinalPlanner:
     ceiling_reason = 'cruise'
     if self.sunny:
       v_cruise, ceiling_reason = assisted_ceiling(sm, v_cruise, self.map_curve and small_model(sm), self.speed_limit)
+      if self.manners.cap is not None and self.manners.cap < v_cruise:
+        v_cruise, ceiling_reason = self.manners.cap, self.manners.why
     if sm['controlsState'].forceDecel:
       v_cruise = 0.0
 
@@ -408,6 +419,15 @@ class LongitudinalPlanner:
     curve_request = self.curve_request(sm, direct) if self.sunny else None
     if curve_request is not None:
       candidates.append((curve_request[0], LongitudinalPlanSource.cruise, False))
+
+    cs = sm['carState']
+    if ceiling_reason in EASING and direct and not (cs.gasPressed or cs.brakePressed):
+      wish = float(np.clip(EASING_GAIN * (v_cruise - v_ego), -EASING[ceiling_reason], 0.))
+      before = min(0., a_prev) if self.easing is None else self.easing
+      self.easing = max(wish, before - EASING_JERK * self.dt)
+      candidates.append((self.easing if wish < 0. else ACCEL_MAX, LongitudinalPlanSource.cruise, v_cruise < .1 and should_stop(v_ego, self.easing)))
+    else:
+      self.easing = None
 
     output_a_target, self.plan_source, _ = min(candidates, key=lambda c: c[0])
     self.speed_reason = {LongitudinalPlanSource.lead0: 'lead0', LongitudinalPlanSource.lead1: 'lead1',

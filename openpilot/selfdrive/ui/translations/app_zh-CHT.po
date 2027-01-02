@@ -2959,6 +2959,19 @@ msgstr "前車拉遠，恢復巡航"
 msgid "Map curve speed"
 msgstr "地圖彎道限速"
 
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Keeping the junction clear"
+msgstr "路口淨空"
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Letting motorcycles go first"
+msgstr "讓機車先走"
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Slowing for the exit queue"
+msgstr "準備排進出口車隊"
+
+#: openpilot/selfdrive/ui/driving_intent.py
 msgid "Slowing for a gap to merge"
 msgstr "配合空檔匯入"
 
