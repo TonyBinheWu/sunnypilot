@@ -103,6 +103,7 @@ class DesireHelper:
     self.lever_wait = LeverRequestWait()
     self.lever_forced_turn = LeverForcedTurn()
     self.lamp_first = LampFirst(route_lamps)
+    self.route_turns = not route_lamps or self.params.get_bool("Ev6NavSignal")  # whether the route may turn at junctions
     self.crossing = LaneCrossing()
     self.lane_completion = LaneChangeCompletion()
     self.lane_notice_direction = LaneChangeDirection.none
@@ -177,7 +178,7 @@ class DesireHelper:
       self.laneChangeDelay = self.params.get_float("LaneChangeDelay") * 0.1
       self.blinkerLatchedTurn = self.params.get_int("BlinkerLatchedTurn") * CV.KPH_TO_MS
       self.near_radar_enabled = self.params.get_bool("LowSpeedRadarGuard")
-      self.lamp_first.enabled = self.lamp_first.supported and self.params.get_bool("Ev6NavSignal")
+      self.route_turns = not self.lamp_first.supported or self.params.get_bool("Ev6NavSignal")
       self.laneChangeLeverWait = self.params.get_bool("LaneChangeLeverWait")
 
   def _check_desire_state(self, modeldata, carstate, maneuver_type):
@@ -269,6 +270,8 @@ class DesireHelper:
 
   def _update_atc_blinker(self, carrotMan, driver_blinker_state, remote=None):
     atc_type = carrotMan.atcType
+    if not self.route_turns and atc_type in ("turn left", "turn right"):
+      atc_type = "none"
     atc_blinker_state = BLINKER_NONE
 
     # 유지 카운트는 DesireHelper에서 관리

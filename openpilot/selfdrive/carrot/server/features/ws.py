@@ -146,7 +146,7 @@ def _suggestion(state, sm, now, translations):
   from openpilot.selfdrive.ui.lane_suggestion import LaneSuggester, suggestion_text
   value = state.setdefault('suggester', LaneSuggester()).update(sm, now, rear_sensed=bool(state.get('rear_sensed')), enabled=state.get('suggest', False),
                                                                 turn_near=turn_near(sm, now), style=state.get('style'))
-  words = suggestion_text(value, state.get('auto_lane', False))
+  words = suggestion_text(value, state.get('auto_lane', False) and 'map_facts' in state and state['map_facts'].motorway)
   return None if value is None else {**value, 'words': [translations.get(word) or word for word in words] if words else None}
 
 

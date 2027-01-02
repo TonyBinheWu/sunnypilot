@@ -48,6 +48,7 @@ NAV_FRESH = 2.0             # s, navInstruction(Carrot) freshness
 # Conservative turn kinds: rotary/roundabout excluded (exit side ambiguous), merge/on-ramp excluded.
 TURN_KINDS = frozenset(("turn", "fork", "off ramp", "end of road"))
 GO_AHEAD_KINDS = frozenset(("turn", "end of road"))
+LANE_KINDS = TURN_KINDS - GO_AHEAD_KINDS  # signalled also without Ev6NavSignal, there the car changes lanes
 SIDES = {"left": "left", "sharp left": "left", "slight left": "left",
          "right": "right", "sharp right": "right", "slight right": "right"}
 _SKIP_KINDS = frozenset(("depart", "notification", "new name", "continue", "invalid", ""))
@@ -120,6 +121,7 @@ class TurnWish:
 
   def __init__(self):
     self.side = None
+    self.reach = DISTANCE
     self.last = None       # (min distance, kind, modifier) of the current maneuver
     self.done = False      # nothing more for this maneuver (stalk took over / gave up)
     self.unwind = None     # deadline for the wheel to come back after the maneuver changed
@@ -130,13 +132,13 @@ class TurnWish:
     nothing about the turn, so only suppress a maneuver already within signalling range."""
     self.side = self.unwind = None
     self.turned = False
-    self.done = self.done or (self.last is not None and self.last[0] <= DISTANCE)
+    self.done = self.done or (self.last is not None and self.last[0] <= self.reach)
 
   def _start_unwind(self, now):
     if self.side is not None and self.unwind is None:
       self.unwind, self.turned = now + UNWIND_TIME, False
 
-  def update(self, maneuver, steering_deg, now, v_ego=0.0):
+  def update(self, maneuver, steering_deg, now, v_ego=0.0, kinds=TURN_KINDS):
     angle = abs(steering_deg) if isinstance(steering_deg, (int, float)) and math.isfinite(steering_deg) else 0.0
     if maneuver is None:
       # Route lost: through the turn if we were already at the junction, else off.
@@ -153,7 +155,8 @@ class TurnWish:
         self.last = (distance, kind, modifier)
       else:
         self.last = (min(distance, self.last[0]), kind, modifier)
-      wanted = maneuver_side(kind, modifier) if PASSED <= distance <= reach(kind, v_ego) and not self.done else None
+      self.reach = reach(kind, v_ego)
+      wanted = maneuver_side(kind, modifier, kinds) if PASSED <= distance <= self.reach and not self.done else None
       if self.unwind is not None:
         if wanted == self.side and wanted is not None:
           self.unwind = None  # the next turn follows at once to the same side
@@ -253,7 +256,7 @@ class NavSignalController:
   """Decides the nav/phone desired signal; SpasSignals runs the session and reports back."""
 
   def __init__(self):
-    self.enabled = True    # Ev6NavSignal default "1"; SpasSignals overwrites from the param
+    self.enabled = True    # Ev6NavSignal: also at junctions. SpasSignals overwrites it from the param
     self.wish = TurnWish()
     self.phone = PhoneSignal()
     self.mask = LampMask()
@@ -339,17 +342,17 @@ class NavSignalController:
       self._finish_nav()  # a phone press also ends the route signal for this maneuver
 
     nav_side = None
-    nav_on = self.enabled and self._drive and can_valid and not self.given_up
+    nav_on = self._drive and can_valid and not self.given_up
     if stalk_pressed:
       self._finish_nav()
       self.phone.stop()
       phone_side = None
     elif nav_on:
-      nav_side = self.wish.update(maneuver, steering_deg, now, v_ego)
+      nav_side = self.wish.update(maneuver, steering_deg, now, v_ego, TURN_KINDS if self.enabled else LANE_KINDS)
       if lane is not None and not self.lane_done:
         nav_side = lane  # what the car is about to do goes before what comes later
     elif self.wish.side is not None:
-      self.wish.side = self.wish.unwind = None  # switched off / not driving: off at once, may return
+      self.wish.side = self.wish.unwind = None  # not driving: off at once, may return
 
     # Fail-safes while our session is actually sending.
     if self.session_source is not None and self.active_since is not None and self.session_state == "active":
@@ -405,7 +408,7 @@ class NavSignalController:
 
   def owns_route(self, now):
     """True while the signals of the route are ours, then the worker must not signal the same again."""
-    return self.enabled and not self.given_up and (self.desired[0] == "nav" or 0 <= now - self.maneuver_at < 5.0)
+    return not self.given_up and (self.desired[0] == "nav" or 0 <= now - self.maneuver_at < 5.0)
 
   def _stop_ours(self):
     if self.session_source == "nav":

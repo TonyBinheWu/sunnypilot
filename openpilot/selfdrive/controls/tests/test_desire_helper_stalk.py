@@ -514,3 +514,15 @@ class TestRouteLaneChangeShowsItFirst:
       self.step()
     self.opens()
     assert self.step() == LCS.laneChangeStarting
+
+  def test_turning_at_junctions_has_a_switch(self):
+    for on, desire in ((True, log.Desire.turnRight), (False, log.Desire.none)):
+      self.setup_method()
+      self.helper.route_turns = on
+      self.base.carrot_man.atcType = 'turn right'
+      self.side.dist_to_edge_far = 9.
+      for _ in range(5):
+        car = SimpleNamespace(canValid=True, leftBlinker=False, rightBlinker=False, vEgo=5., aEgo=0., trailerConnected=False, steeringTorque=0.,
+                              steeringPressed=False, blinkerLever=0, leftBlinkerStalkCount=0, rightBlinkerStalkCount=0)
+        self.helper.update(car, SimpleNamespace(), True, .5, self.base.carrot_man, SimpleNamespace())
+      assert self.helper.desire == desire

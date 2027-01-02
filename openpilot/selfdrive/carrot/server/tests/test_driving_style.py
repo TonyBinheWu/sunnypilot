@@ -28,20 +28,31 @@ def make(name='KIA_EV6', planner=FORMOSA_10, bsm=True):
 
 
 def test_a_style_is_a_gap_level_and_can_be_left_again(params):
-  assert api.state(params) == {'ok': True, 'styles': True, 'style': None, 'auto': False, 'autoReason': None, 'hold': False}
+  assert api.state(params) == {'ok': True, 'styles': True, 'style': None, 'auto': False, 'route': False, 'autoReason': None,
+                               'turns': False, 'turnsReason': None, 'hold': False}
   assert api.choose(params, {'style': 3}) is None and api.state(params)['style'] == 3 and params['LongitudinalPersonality'] == 3
   assert api.choose(params, {'style': None}) is None and api.state(params)['style'] is None
 
 
-def test_lane_changes_by_itself_bring_their_rules(params):
-  assert api.choose(params, {'auto': True}) is None
-  assert params['AutoLaneChange'] and params['LaneLineCheck'] == 3 and params['LaneChangeRearGuard']
-  assert api.choose(params, {'auto': False}) is None and not params['AutoLaneChange'] and params['LaneLineCheck'] == 3
+@pytest.mark.parametrize('name,key', [('auto', 'AutoLaneChange'), ('route', 'NavLaneChange')])
+def test_lane_changes_by_itself_bring_their_rules(params, name, key):
+  assert api.choose(params, {name: True}) is None and api.state(params)[name]
+  assert params[key] and params['LaneLineCheck'] == 3 and params['LaneChangeRearGuard']
+  assert api.choose(params, {name: False}) is None and not params[key] and params['LaneLineCheck'] == 3
+
+
+def test_junctions_need_the_lamp_only(params, monkeypatch):
+  other = make('TOYOTA_RAV4_TSS2')
+  assert api.choose(other, {'turns': True}) is None and other['Ev6NavSignal'] and api.state(other)['turns'] and 'LaneLineCheck' not in other
+  monkeypatch.setattr(api, 'unavailable_reason', lambda _: 'spas_not_active')
+  assert api.choose(params, {'turns': True}) == 'lamp' and 'Ev6NavSignal' not in params and api.state(other)['turns'] is False
+  assert api.choose(other, {'turns': False}) is None and not other['Ev6NavSignal']
 
 
 @pytest.mark.parametrize('more,reason', [({'name': 'TOYOTA_RAV4_TSS2'}, 'car'), ({'bsm': False}, 'car')])
 def test_not_for_cars_that_do_not_see_behind(params, more, reason):
   other = make(**more)
+  assert api.choose(other, {'route': True}) == reason and 'NavLaneChange' not in other
   assert api.choose(other, {'auto': True}) == reason and 'AutoLaneChange' not in other and 'LaneLineCheck' not in other
   assert api.choose(other, {'hold': True}) is None and other['SignalUntilChanged']
 
@@ -53,7 +64,7 @@ def test_needs_the_lamp_and_a_known_car(params, monkeypatch):
     assert api.vehicle(params)[1] == expected
 
 
-@pytest.mark.parametrize('body', [None, [], {}, {'style': 4}, {'style': True}, {'style': '3'}, {'auto': 1}, {'hold': None}, {'other': True}, {'auto': False, 'hold': True}])
+@pytest.mark.parametrize('body', [None, [], {}, {'style': 4}, {'style': True}, {'style': '3'}, {'auto': 1}, {'route': 'on'}, {'turns': None}, {'hold': None}, {'other': True}, {'auto': False, 'hold': True}])
 def test_nothing_else_is_taken(params, body):
   before = dict(params)
   assert api.choose(params, body) == 'unknown' and dict(params) == before

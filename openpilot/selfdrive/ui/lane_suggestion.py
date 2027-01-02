@@ -176,11 +176,11 @@ class LaneSuggester:
 
 
 def suggestion_text(value, auto=False):
-  """(title, what to do) in English, auto: with AutoLaneChange, None while there is nothing to say. The words of the lane change itself come from elsewhere."""
+  """(title, what to do) in English, auto: with AutoLaneChange on a motorway, where it passes on the left, None while there is nothing to say. The words of the lane change itself come from elsewhere."""
   if value is None or value['phase'] != 'offer':
     return None
-  if auto:
-    return 'Room on the left' if value['side'] == 'left' else 'Room on the right', 'Changes lanes by itself, the lever stops it'
+  if auto and value['side'] == 'left':
+    return 'Room on the left', 'Changes lanes by itself, the lever stops it'
   return ('Room on the left', 'Check, then signal left') if value['side'] == 'left' else ('Room on the right', 'Check, then signal right')
 
 

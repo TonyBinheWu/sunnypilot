@@ -57,6 +57,7 @@ import {icon as drawIcon} from '../features/navigator/format.js';
 import {appTellsMusic,createNowPlaying,musicLink} from '../features/cab/now_playing.js';
 import {appListens,createAppLink,createStopCalls,createVoice,listenLink} from '../features/cab/voice.js';
 import {createDrivingStyle} from '../features/cab/driving_style.js';
+import {createStyleCard} from '../features/cab/style_card.js';
 import {createSignalKeys,sideView} from '../features/cab/signals.js';
 import {createSignalArrows} from '../features/cab/signal_arrows.js';
 import {createTranslator,pickLanguage} from '../features/cab/i18n.js';
@@ -290,6 +291,7 @@ const trips=createTrips(document,window,{panel:$('tripsPanel'),tabs:$('tripTabs'
 const takeoverAsk=createTakeoverAsk(document,window,{box:$('takeoverAsk'),post,tr});
 const stopCalls=createStopCalls(),paramRows=[...document.querySelectorAll('[data-param]')];let lastSign=null;
 const drivingStyle=createDrivingStyle(document,[...document.querySelectorAll('[data-driving]')],{json,post,tr});
+const styleCard=createStyleCard(document,{drive:$('drive'),card:$('styleCard'),style:drivingStyle,tr,more:()=>open('signal')});
 const signalKeys=createSignalKeys(window,{keys:[...document.querySelectorAll('#signalPanel [data-side]')],say:text=>write($('signalStatus'),text),json,post});
 const signalArrows=createSignalArrows(window,{bar:$('signalBar'),json,post,tr,metric});
 const drivers=createDrivers(window,{prefs,json,post,changed:()=>applyChoices()});
@@ -660,7 +662,7 @@ function slow(at){
   const sides=sideView(car,prefs.get('blind')==='on');
   for(const [id,side] of [['sideLeft',sides.left],['sideRight',sides.right]]){const n=$(id),show=side.lamp||side.near;n.hidden=!show;if(show){n.dataset.lamp=String(side.lamp);n.dataset.near=String(side.near);}}
   $('editCards').disabled=$('editLive').disabled=car?.vEgo>.3;write($('editNote'),car?.vEgo>.3?'停妥後可以編輯':'在地圖上拖曳卡片，點一下換大小');
-  signalKeys.tick(at);signalArrows.tick(at,(panel==='map'||panel==='scene')&&!cards.editing);
+  signalKeys.tick(at);signalArrows.tick(at,(panel==='map'||panel==='scene')&&!cards.editing);styleCard.tick(at,panel==='scene'&&!cards.editing);
   // A new screen is asked once how it should look, but never while the car moves
   if(prefs.get('welcomed')==='no'&&panel==='map'&&(car?car.vEgo<.1:state.get('deviceState')?.started===false)){prefs.set('welcomed','yes');open('welcome');showChoices();}
   const parked=parkedNow(car,state.get('deviceState'));

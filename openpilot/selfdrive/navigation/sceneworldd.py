@@ -9,7 +9,7 @@ from pathlib import Path
 
 import numpy as np
 
-from openpilot.selfdrive.navigation import auto_lane_change, courtesy, label_moments, takeovers, road_ahead, road_facts, road_signals, scene_pose
+from openpilot.selfdrive.navigation import auto_lane_change, courtesy, label_moments, lane_belief, takeovers, road_ahead, road_facts, road_signals, scene_pose
 from openpilot.selfdrive.navigation.last_place import PlaceKeeper
 from openpilot.selfdrive.navigation.scene_world import Surroundings
 
@@ -38,13 +38,14 @@ class Gatherer:
     self.road = road_ahead.RoadAhead(lambda x, y, now: surroundings._tile(x, y, now))
     self.lights, self.signals = None, False  # places of traffic lights, whether they are wanted
     self.lanes = None  # how many the road has
+    self.place, self.road_now = False, None  # whether lane changes by itself need to know the road, and lane_belief.Road
     self.facts, self.off = None, road_facts.OFF  # exits, bridges and so on, switches of those that are not wanted
     self.curves, self.meets = False, None  # places of junctions and how far the car had driven
     self.pool, self.job, self.next = ThreadPoolExecutor(1, thread_name_prefix='scene-world'), None, 0.0
 
   def _gather(self, pose, now, driven):
     slow = pose.get('speed', courtesy.SLOW) < courtesy.SLOW
-    told = not self.off >= road_facts.OFF
+    told = self.place or not self.off >= road_facts.OFF
     if self.curves or slow or self.signals or told:  # first, the car waits for it
       row = {'time': pose['time'], 'bends': self.road.update(pose['lat'], pose['lon'], pose['heading'], now, meets=slow)}
       if self.curves:
@@ -60,6 +61,10 @@ class Gatherer:
         self.lanes = self.lanes or road_facts.RoadLanes()
         facts = road_facts.row(pose['time'], self.road, self.facts, pose['lat'], pose['lon'], self.off, lights['signals'], self.lanes)
         write(road_facts.FILE, lambda f: f.write(json.dumps(facts, ensure_ascii=False).encode()))
+        if self.place:
+          self.road_now = None if self.road.road is None else lane_belief.Road(
+            pose['time'], *self.road.road, facts['lanes'], self.facts.next_exit(pose['lat'], pose['lon'], self.road.path, self.road.road),
+            tuple(lights['signals']))
     world = self.surroundings.update(pose['lat'], pose['lon'], now)
     if world is not None:
       self.write(world)
@@ -116,8 +121,10 @@ def main():
         road_signals.FILE.unlink(missing_ok=True)
     sm.update(0)
     try:
-      if (side := changer.update(sm, started)) is not None:
-        cloudlog.event('auto_lane_change', side=side, speed=float(sm['carState'].vEgo))
+      if (side := changer.update(sm, started, gatherer.road_now)) is not None:
+        cloudlog.event('auto_lane_change', side=side, why=changer.why, speed=float(sm['carState'].vEgo),
+                       lanes=[round(value, 2) for value in changer.belief.chance or ()])
+      gatherer.place = changer.active
     except Exception:
       cloudlog.exception('auto lane change')
     try:

@@ -161,7 +161,7 @@ class SpasSignals:
         pass
 
   def _read_nav_params(self):
-    """Ev6NavSignal (default on) / Ev6PhoneSignal / Ev6NavSignalTest, kick path only."""
+    """Ev6NavSignal (default off) / Ev6PhoneSignal / Ev6NavSignalTest, kick path only."""
     try:
       self.nav.enabled = bool(self.params.get_bool(NAV_PARAM))
       self.nav.phone.value = parse_phone_value(self.params.get(PHONE_PARAM))
@@ -328,7 +328,7 @@ class SpasSignals:
       synthetic = False
       auto = tap is not None and self.web_indicator.auto
       self.until_changed = self.params.get_bool('SignalUntilChanged')
-      self.auto_allowed = self.params.get_bool('AutoLaneChange')
+      self.auto_allowed = self.params.get_bool('AutoLaneChange') or self.params.get_bool('NavLaneChange')
       if auto and (self.drive is not None or not self.auto_allowed or str(cs.gearShifter) != 'drive'):
         self.web_indicator.reply(tap[0], False, 'not_possible', mode='drive')  # it never ends or replaces what somebody pressed
         tap = None

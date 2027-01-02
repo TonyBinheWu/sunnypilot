@@ -1,8 +1,10 @@
-"""Driving style, lane changes by itself and how long the indicator button holds: one address for the cockpit and the settings page."""
+"""Driving style, what the car does by itself (passing, turning, lanes for the route) and how long the indicator button holds: one address for the
+cockpit and the settings page."""
 from aiohttp import web
 
 from openpilot.selfdrive.carrot.server.parked_indicator import require_own_page, unavailable_reason
 
+ALONE = {'auto': 'AutoLaneChange', 'route': 'NavLaneChange'}  # lane changes by itself
 LEVELS = (0, 1, 2, 3)  # LongitudinalPersonality: hurry, standard, chill, sloth
 
 
@@ -17,14 +19,21 @@ def vehicle(params):
     styles = cp.openpilotLongitudinalControl and cp.drivingPlannerMode in (SUNNY_RELEASE, SUNNY_RELEASE_VISION, FORMOSA_10)
     if cp.carFingerprint != 'KIA_EV6' or not cp.enableBsm:
       return styles, 'car'  # who comes from behind is checked with the radars of the EV6 only
-  reason = unavailable_reason(params)
-  return styles, None if reason in (None, 'offroad') else 'lamp'
+  return styles, lamp(params)
+
+
+def lamp(params):
+  """Why the car cannot signal by itself or None."""
+  if not (params.get('CarParams') or params.get('CarParamsPersistent')):
+    return 'unknown'
+  return None if unavailable_reason(params) in (None, 'offroad') else 'lamp'
 
 
 def state(params):
   styles, reason = vehicle(params)
   return {'ok': True, 'styles': styles, 'style': params.get_int('LongitudinalPersonality') if params.get_bool('DrivingStyles') else None,
-          'auto': params.get_bool('AutoLaneChange') and reason is None, 'autoReason': reason, 'hold': params.get_bool('SignalUntilChanged')}
+          **{name: params.get_bool(key) and reason is None for name, key in ALONE.items()}, 'autoReason': reason,
+          'turns': params.get_bool('Ev6NavSignal') and lamp(params) is None, 'turnsReason': lamp(params), 'hold': params.get_bool('SignalUntilChanged')}
 
 
 def choose(params, body):
@@ -38,13 +47,17 @@ def choose(params, body):
     params.put_bool('DrivingStyles', value is not None)
   elif name == 'hold' and type(value) is bool:
     params.put_bool('SignalUntilChanged', value)
-  elif name == 'auto' and type(value) is bool:
+  elif name == 'turns' and type(value) is bool:
+    if value and (reason := lamp(params)) is not None:
+      return reason
+    params.put_bool('Ev6NavSignal', value)
+  elif name in ALONE and type(value) is bool:
     if value and (reason := vehicle(params)[1]) is not None:
       return reason
     if value:  # never without the rules for lines and for vehicles from behind
       params.put_int('LaneLineCheck', 3)
       params.put_bool('LaneChangeRearGuard', True)
-    params.put_bool('AutoLaneChange', value)
+    params.put_bool(ALONE[name], value)
   else:
     return 'unknown'
   return None

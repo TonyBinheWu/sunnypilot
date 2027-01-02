@@ -354,12 +354,13 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"PhoneParkMove", {PERSISTENT, BOOL, "0"}},  // and from P forward and back by the parking messages, agreed to on its own
     {"DrivingStyles", {PERSISTENT, BOOL, "0"}},  // the four gap levels are four driving styles, see controls/lib/driving_style.py
     {"SignalUntilChanged", {PERSISTENT, BOOL, "0"}},  // the indicator button of the web page stays on until the lane change is done
-    {"AutoLaneChange", {PERSISTENT, BOOL, "0"}},  // signals and changes lanes by itself behind a slow vehicle
+    {"AutoLaneChange", {PERSISTENT, BOOL, "0"}},  // passes slow vehicles on a motorway by itself and leaves the inner lane again
+    {"NavLaneChange", {PERSISTENT, BOOL, "0"}},  // changes lanes by itself in time for the exit or the turn of the route
     {"PhoneParkAhead", {PERSISTENT, INT, "0"}},  // found by the test in P: how far our counter has to be ahead so that the car listens without a break
     {"CanfdParkSteer", {PERSISTENT, BOOL, "0"}},  // EV6: steering wheel by the parking messages, so far a test at standstill
     {"CanfdBlinkerControl", {PERSISTENT, BOOL, "0"}},
     {"CanfdBlinkerTest", {CLEAR_ON_MANAGER_START, INT, "0"}},
-    {"Ev6NavSignal", {PERSISTENT, BOOL, "1"}},  // automatic turn signals for route turns (needs CanfdBlinkerKick)
+    {"Ev6NavSignal", {PERSISTENT, BOOL, "0"}},  // signals and turns at the junctions of the route (needs CanfdBlinkerKick)
     {"Ev6NavSignalTest", {CLEAR_ON_MANAGER_START, INT, "0"}},  // in P: 1 left, 2 right
     {"Ev6NavSignalStatus", {CLEAR_ON_MANAGER_START, STRING}},
     {"Ev6PhoneSignal", {CLEAR_ON_MANAGER_START, JSON}},  // phone turn-signal buttons {side, id, time}

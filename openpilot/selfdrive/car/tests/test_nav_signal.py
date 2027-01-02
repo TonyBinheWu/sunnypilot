@@ -69,8 +69,21 @@ def test_a_lane_change_of_the_route_is_signalled_until_it_is_done():
   assert drive(c, 4., far, lane="right")[1] is None
   drive(c, 5., far)
   assert drive(c, 6., far, lane="right")[1] == "right"
+
+
+def test_without_the_switch_only_lane_changes_and_exits_are_signalled():
+  c = controller()
   c.enabled = False
-  assert drive(c, 7., far, lane="right")[1] is None and not c.owns_route(7.)
+  assert drive(c, 0., (80., "turn", "left"))[1] is None and c.owns_route(0.) and c.status_dict()["auto"] == ["off"]
+  assert drive(c, 1., (80., "turn", "left"), lane="left")[1] == "left"
+  assert drive(controller(), 0., (80., "off ramp", "right"))[1] == "right"
+
+
+def test_the_lever_before_an_exit_ends_it_for_that_exit():
+  c = controller()
+  assert drive(c, 0., (200., "off ramp", "right"), v_ego=25.)[1] == "right"
+  drive(c, 1., (180., "off ramp", "right"), v_ego=25., stalk_pressed=True, stalk_side="left")
+  assert drive(c, 3., (90., "off ramp", "right"), v_ego=25.)[1] is None
 
 
 def test_through_turn_until_unwind_or_8s():
@@ -103,10 +116,9 @@ def test_stalk_suppresses_that_maneuver_only():
   assert drive(c, 5., (90., "turn", "left"))[1] == "left"
 
 
-def test_default_on():
-  assert controller().enabled is True
+def test_off_by_default():
   keys = (Path(__file__).resolve().parents[3] / "common" / "params_keys.h").read_text(encoding="utf-8")
-  assert '{"Ev6NavSignal", {PERSISTENT, BOOL, "1"}}' in keys
+  assert '{"Ev6NavSignal", {PERSISTENT, BOOL, "0"}}' in keys
   assert '{"Ev6NavSignalTest", {CLEAR_ON_MANAGER_START, INT, "0"}}' in keys
   assert '{"Ev6PhoneSignal", {CLEAR_ON_MANAGER_START, JSON}}' in keys
 

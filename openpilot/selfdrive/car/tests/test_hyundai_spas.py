@@ -664,7 +664,7 @@ class Drive:
     self.sig, self.params, self.cs, self.sm = setup(monkeypatch, 'KIA_EV6', piggyback)
     self.sig.kick = kick
     self.chosen = set()
-    self.params.get_bool = lambda key: key in self.chosen if key in ('SignalUntilChanged', 'AutoLaneChange') else kick
+    self.params.get_bool = lambda key: key in self.chosen if key in ('SignalUntilChanged', 'AutoLaneChange', 'NavLaneChange') else kick
     self.sig.web_indicator.root, self.sig.web_indicator.started, self.root = tmp_path, 9., tmp_path
     self.cs.gearShifter, self.cs.vEgo, self.cs.standstill = 'drive', 20., False
     self.sm['carControl'].latActive = self.sm['selfdriveState'].active = self.sm['pandaStates'][0].controlsAllowed = True

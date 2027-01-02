@@ -132,6 +132,14 @@ class RoadFacts(Lines):
     result['points'] = self.dots(lat, lon, path, d, length, start, headings, kinds, signals)
     return result
 
+  def next_exit(self, lat, lon, path, road):
+    """m to the next exit of our road, also when the screens do not show it."""
+    if not self.known or path is None or len(path) < 2 or road is None or road[0] not in ('motorway', 'trunk'):
+      return None
+    d = path[1] - path[0]
+    found = self.on(self.pieces(lat, lon, 60., KINDS.index(road[0]) * 2 + bool(road[1])), path[0], math.atan2(d[1], d[0]), EXIT)
+    return found[0] if found is not None and found[0] > 0 else None
+
   def dots(self, lat, lon, path, d, length, start, headings, kinds, signals):
     reach = max(SEEN) + 50
     i, j = np.searchsorted(self.lat, (lat - reach / METRES, lat + reach / METRES))
@@ -178,4 +186,4 @@ def row(time, road, facts, lat, lon, off=frozenset(), signals=(), lanes=None):
     if switch in off:
       result[key] = None
   result['points'] = [point for point in result['points'] if DOT_SWITCHES[point[1]] not in off]
-  return {'time': time, **result, 'lanes': None if lanes is None else lanes.count(lat, lon, road.path, road.road)}
+  return {'time': time, **result, 'motorway': road.highway, 'lanes': None if lanes is None else lanes.count(lat, lon, road.path, road.road)}

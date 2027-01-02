@@ -1,8 +1,9 @@
-// Driving style, lane changes by itself and how long the indicator button holds. The device keeps them, they can be changed at any time.
-const STYLES=[[3,'慢活'],[2,'適度'],[1,'標準'],[0,'趕時間']];
-const SAYS={3:'車距約 2.0 秒，加速和緩，不建議換道',2:'車距約 1.7 秒，加速和緩，前車明顯慢才建議換道',1:'車距約 1.45 秒',0:'車距約 1.25 秒，加速較快，早一點建議換道'};
+// Driving style, passing, turning and lane changes for the route by itself, and how long the indicator button holds. The device keeps them, they can be changed at any time.
+export const STYLES=[[3,'慢活'],[2,'適度'],[1,'標準'],[0,'趕時間']];
+const SAYS={3:'車距約 2.0 秒，加速和緩，不超車',2:'車距約 1.7 秒，加速和緩，前車明顯慢才換道',1:'車距約 1.45 秒',0:'車距約 1.25 秒，加速較快，早一點換道'};
 const WHY={car:'目前只支援有後方角雷達的 EV6',lamp:'方向燈輸出還沒就緒，請先在「全部設定」打開',unknown:'還沒認出車子，發動後再試'};
-const ASK=['打開後，前車慢而旁邊有空位時，車子會自己打方向燈，約 3 秒後自己換車道。','只在時速 60 公里以上、標線是白色虛線，而且鏡頭看到你注視前方時才會做。雷達可能漏看車輛，請隨時準備接手。踩煞車、轉方向盤或撥方向燈桿都會停止。','會同時打開「台灣標線規則」和「等後方來車」。要打開嗎？'];
+const ASK={auto:'打開後，在高速公路上前車慢而左邊有空位時，車子會自己打方向燈，約 3 秒後換過去超車，超完再回到右邊的車道。',route:'打開後，車子會照導航自己打方向燈，提前換到出口、岔路或轉彎那一側的車道。'};
+const SAFE=['標線要是白色虛線，而且鏡頭看到你注視前方時才會做。雷達可能漏看車輛，請隨時準備接手。踩煞車、轉方向盤或撥方向燈桿都會停止。','會同時打開「台灣標線規則」和「等後方來車」。要打開嗎？'];
 
 /** hosts: places on different pages that show the same. */
 export function createDrivingStyle(doc,hosts,{json,post,tr=t=>t,ask=text=>globalThis.confirm(text)}){
@@ -16,17 +17,21 @@ export function createDrivingStyle(doc,hosts,{json,post,tr=t=>t,ask=text=>global
   };
   for(const host of hosts){
     views.push({host,style:row(host,'駕駛風格',[...STYLES.map(([n,t])=>[n,t,{style:n}]),[null,'原本設定',{style:null}]]),
-      auto:row(host,'自己換車道（測試中）',[[false,'關閉',{auto:false}],[true,'開啟',{auto:true}]]),
+      auto:row(host,'高速公路自己超車（測試中）',[[false,'關閉',{auto:false}],[true,'開啟',{auto:true}]]),
+      turns:row(host,'路口照導航打燈轉彎',[[false,'關閉',{turns:false}],[true,'開啟',{turns:true}]]),
+      route:row(host,'照導航提前換好車道（測試中）',[[false,'關閉',{route:false}],[true,'開啟',{route:true}]]),
       hold:row(host,'方向燈按鈕亮多久',[[false,'閃 7 下',{hold:false}],[true,'換完車道才熄',{hold:true}]])});
   }
   function draw(){
     for(const v of views){
       v.host.hidden=!value;if(!value)continue;
       const say={style:!value.styles?'目前的巡航不支援，請在「全部設定」把巡航速度規劃改成 1、2 或 3':value.style===null?'照原本的跟車設定。方向盤的車距鍵也能切換風格':SAYS[value.style],
-        auto:value.autoReason?WHY[value.autoReason]||WHY.unknown:value.auto?'會先打燈約 3 秒再換。踩煞車、轉方向盤或撥燈桿都會停止':'只建議，由你打方向燈',
+        auto:value.autoReason?WHY[value.autoReason]||WHY.unknown:value.auto?'只從左邊超，超完離開內側車道。踩煞車、轉方向盤或撥燈桿都會停止':'只建議，由你打方向燈',
+        turns:value.turnsReason?WHY[value.turnsReason]||WHY.unknown:value.turns?'路口前約 100 公尺先打燈再轉，撥燈桿就由你決定':'路口不會自己打燈，也不會照導航轉彎',
+        route:value.autoReason?WHY[value.autoReason]||WHY.unknown:value.route?'往出口、岔路或轉彎那一側換，一次一個車道，每次先打燈約 3 秒':'由你換車道',
         hold:value.hold?'等到可以換才換，換完自動熄滅，最久 90 秒。再按一次關閉':'閃 7 下後熄滅，換到一半會亮到換完'};
-      for(const name of ['style','auto','hold']){
-        const r=v[name],off=busy||name==='style'&&!value.styles||name==='auto'&&!!value.autoReason;
+      for(const name of ['style','auto','turns','route','hold']){
+        const r=v[name],off=busy||name==='style'&&!value.styles||['auto','route'].includes(name)&&!!value.autoReason||name==='turns'&&!!value.turnsReason;
         write(r.head,tr(r.title));r.box.setAttribute('aria-label',tr(r.title));write(r.say,tr(note||say[name]));
         for(const k of r.keys){write(k.b,tr(k.text));k.b.setAttribute('aria-pressed',String(value[name]===k.key));k.b.disabled=off;}
       }
@@ -34,11 +39,12 @@ export function createDrivingStyle(doc,hosts,{json,post,tr=t=>t,ask=text=>global
   }
   async function read(){if(busy)return;try{const v=await json('/api/driving-style');if(!busy)value=v;}catch{/* The next look may work. */}draw();}
   async function choose(body){
-    if(busy||body.auto===true&&!ask(ASK.map(t=>tr(t)).join('\n\n')))return;
+    const alone=Object.keys(ASK).find(k=>body[k]===true);
+    if(busy||alone&&!ask([ASK[alone],...SAFE].map(t=>tr(t)).join('\n\n')))return;
     busy=true;note='';draw();
     try{value=await post('/api/driving-style',body);}catch{note='車機沒有確認，請重試';}
     busy=false;draw();
   }
   draw();
-  return {read,choose,draw};
+  return {read,choose,draw,get value(){return value;},get busy(){return busy;},get failed(){return !!note;}};
 }

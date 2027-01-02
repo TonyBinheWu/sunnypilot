@@ -57,6 +57,7 @@ class MapFacts:
 
   def clear(self):
     self.lanes = None                # that go our way
+    self.motorway = False
     self.hint = self.limit = None    # {'kind', 'distance', ...} of the one that is told, km/h
     self.zebras = ()                 # m
     self.bridge = None               # start, end, how far its walls are up, left and right edge
@@ -85,7 +86,7 @@ class MapFacts:
     try:
       if row is not None:
         self.limit = row['limit']
-        self.lanes = row.get('lanes')
+        self.lanes, self.motorway = row.get('lanes'), row.get('motorway') is True
         points = [(glide(kind, distance), kind, value) for distance, kind, value in row['points']]
         self.zebras = tuple(d for d, kind, _ in points if kind == 'zebra' and 2 < d <= ZEBRA)
         told = [{'kind': kind, 'distance': d, 'limit': value} for d, kind, value in sorted(points) if kind != 'zebra' and d > 4]
@@ -103,6 +104,7 @@ class MapFacts:
           self.hint = first
     except (KeyError, TypeError, ValueError, IndexError):
       self.hint = self.limit = self.lanes = span = None
+      self.motorway = False
       self.zebras = ()
     if span is None and self.span is not None:  # its walls go down where it was
       span = [self.span[0] - moved, min(self.span[1] - moved, SHOWN)] if self.rise > 0 else None

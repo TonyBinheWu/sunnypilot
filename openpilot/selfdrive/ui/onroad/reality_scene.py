@@ -1655,7 +1655,7 @@ def draw_scene_instruments(rect, state, hud, *, pane=None, scene=None, **shown):
     state.scc_monitor = SccLeadMonitor()
     state.scc_monitor_frame = state.started_frame
   data = driving_intent(state.sm, now, state.started_frame, scc_monitor=state.scc_monitor)
-  data['suggestion'] = suggestion_text(lane_suggestion(state, now), getattr(state, 'auto_lane_change', False))
+  data['suggestion'] = suggestion_text(lane_suggestion(state, now), getattr(state, 'auto_lane_change', False) and scene is not None and scene.facts.motorway)
   data['mapLimitKph'] = scene.facts.limit if scene is not None else None
   if scene is not None:
     shown.setdefault('night', scene.night)

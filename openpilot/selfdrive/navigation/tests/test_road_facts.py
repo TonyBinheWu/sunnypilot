@@ -67,7 +67,7 @@ def test_points_on_our_road(tmp_path):
 def test_switches(tmp_path):
   from types import SimpleNamespace as NS
   data = facts(tmp_path, ((LIMIT, MOTORWAY, ((-900, 0), (2000, 0)), 100),), ((90, 0, ZEBRA, ('motorway',), None, 0), (200, 0, RAIL, ('motorway',), None, 0)))
-  road = NS(path=NORTH, road=MOTORWAY, kinds={'motorway'}, bridge=False)
+  road = NS(highway=True, path=NORTH, road=MOTORWAY, kinds={'motorway'}, bridge=False)
   assert row(1., road, data, LAT, LON)['limit'] == 100
   less = row(1., road, data, LAT, LON, {'vision_map_limits', 'vision_map_crossings'})
   assert less['limit'] is None and [p[1] for p in less['points']] == ['rail']
