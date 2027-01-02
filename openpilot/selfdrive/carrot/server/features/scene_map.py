@@ -20,7 +20,7 @@ from aiohttp import web
 
 from openpilot.selfdrive.navigation import courtesy
 from openpilot.selfdrive.navigation.last_place import MapPose, snapshot
-from openpilot.selfdrive.navigation.road_facts import RoadFacts
+from openpilot.selfdrive.navigation.road_facts import RoadFacts, RoadLanes
 from openpilot.selfdrive.navigation.road_signals import RoadSignals, switched_off
 from openpilot.selfdrive.navigation.scene_pose import SERVICES
 from openpilot.selfdrive.navigation.scene_world import ZOOM, installed, kept
@@ -179,6 +179,11 @@ def register(app, directory=None, reader=None):
         if name not in sources:
           sources[name] = make()
         result[name] = sources[name].around(place['lat'], place['lon'], 700.)
+    result['lanes'] = []
+    if place is not None:
+      if 'lanes' not in sources:
+        sources['lanes'] = RoadLanes()
+      result['lanes'] = sources['lanes'].around(place['lat'], place['lon'], 1100.)
     return result
 
   async def signal_places(_request):

@@ -72,6 +72,9 @@ class Lines:
     return float(left[k] - t[k] * length[k]), int(line[k])
 
 
+MAIN = ('motorway', 'trunk', 'primary', 'secondary')
+
+
 class RoadLanes(Lines):
   """How many lanes go our way. Roads with one, and those whose map entry does not tell, are not in it."""
   def __init__(self, path=LANES):
@@ -88,6 +91,29 @@ class RoadLanes(Lines):
     d = path[1] - path[0]
     found = self.on(self.pieces(lat, lon, 60., KINDS.index(road[0]) * 2 + bool(road[1])), path[0], math.atan2(d[1], d[0]), 0)
     return None if found is None else int(self.value[found[1]])
+
+
+  def around(self, lat, lon, reach, most=400):
+    """[lanes, one way, main road, points] of the roads around for the map. points: latitude and longitude in turn, in the direction of travel."""
+    if not self.known:
+      return []
+    i, j = np.searchsorted(self.low, (lat - reach / METRES - self.tall, lat + reach / METRES))
+    scale = np.array([METRES, METRES * math.cos(math.radians(lat))])
+    a, b = (self.a[i:j] - (lat, lon)) * scale, (self.b[i:j] - (lat, lon)) * scale
+    near = np.flatnonzero((np.minimum(a, b) <= reach).all(axis=1) & (np.maximum(a, b) >= -reach).all(axis=1))
+    # A road for both directions is in the map twice, once per direction on the same points
+    ends = {(*np.round(self.a[i + k], 5).tolist(), *np.round(self.b[i + k], 5).tolist()) for k in near}
+    # Motorways last, they mostly go over the others
+    near = near[np.lexsort((-self.left[i:j][near], self.line[i:j][near], -(self.road[self.line[i:j][near]] // 2).astype(int)))]
+    rows, before = [], None
+    for k in near:
+      start, end, line = np.round(self.a[i + k], 5).tolist(), np.round(self.b[i + k], 5).tolist(), self.line[i + k]
+      if before == (line, start):
+        rows[-1][3] += end
+      else:
+        rows.append([int(self.value[line]), (*end, *start) not in ends, KINDS[self.road[line] // 2] in MAIN, start + end])
+      before = (line, end)
+    return rows[-most:]
 
 
 class RoadFacts(Lines):

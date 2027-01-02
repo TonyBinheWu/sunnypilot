@@ -98,7 +98,7 @@ def test_the_receiver_of_the_car_is_used_until_ours_is_ready(monkeypatch, tmp_pa
   drive.car.vehicleGps.headingValid, drive.car.vEgo = True, 5.
   assert drive.run()['heading'] == pytest.approx(math.pi / 4, abs=1e-3)
   drive.gps(north(3))
-  assert drive.run()['lat'] == pytest.approx(north(3)[0], abs=1e-6)
+  assert drive.run()['lat'] == pytest.approx(north(3)[0], abs=2e-5)  # eased over from the other receiver
   for change in ({'valid': False}, {'sampleMonoTime': 1}, {'latitude': math.nan}, {'latitude': 0., 'longitude': 0.}):
     drive = Drive(monkeypatch, tmp_path / 'none')
     good = {'valid': True, 'latitude': HOME[0], 'longitude': HOME[1], 'headingDeg': 45., 'headingValid': True, 'sampleMonoTime': int(100e9)}

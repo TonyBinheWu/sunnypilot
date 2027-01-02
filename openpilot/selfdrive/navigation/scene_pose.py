@@ -2,6 +2,8 @@
 import math
 import time
 
+from openpilot.selfdrive.navigation.position_filter import PositionFilter
+
 MAX_AGE = 2.5              # s a fix may be extrapolated
 MAX_ACCURACY = 15.0        # m
 MOVING = 2.0               # m/s for a usable course
@@ -24,6 +26,7 @@ class Heading:
     self.moved = 0.0          # m since the last course
     self.place = None         # latitude, longitude and their time, moved on by ourselves without a fix
     self.blind = 0.0          # m since the last fix
+    self.filter = PositionFilter()
 
   def update(self, now, position, course, speed, yaw_rate, fix):
     dt = 0.0 if self.at is None else now - self.at
@@ -48,11 +51,36 @@ class Heading:
     self.blind = 0.0
     return self.value
 
+  def improve(self, now, position, accuracy, course, speed, yaw_rate, fix):
+    """After update(): the position at the time of the fix with the speed and the turn rate taken into account."""
+    if self.value is None:
+      self.filter.reset()
+      return position
+    self.filter.move(now, speed, yaw_rate if math.isfinite(yaw_rate) else 0.0)
+    if (seen := fix * 1e-9) != self.filter.fixed:
+      self.filter.see(now, position, accuracy, course if speed >= MOVING else None, speed, seen)
+    if not self.filter.ready:
+      return position
+    better = self.filter.place_at(min(max(now - seen, 0.0), 1.0), speed)
+    if distance(better, position) > max(3 * accuracy, STANDING):  # never far from what the receiver says
+      self.filter.reset()
+      return position
+    self.place = (*better, seen)
+    return better
+
   def coast(self, now, speed, yaw_rate):
     """Latitude and longitude from our own speed and turn rate since the last fix, or None."""
     if self.place is None or self.value is None or not math.isfinite(speed) or not 0 <= now - self.place[2] < 3 or self.blind > BLIND:
       self.place = None
       return None
+    if self.filter.ready and math.isfinite(yaw_rate) and 0 <= now - self.at < 1:
+      self.filter.move(now, speed, yaw_rate)
+      if self.filter.ready:
+        self.value, self.place = self.filter.heading, (*self.filter.place, now)
+        self.moved += abs(speed) * (now - self.at)
+        self.blind += abs(speed) * (now - self.at)
+        self.at = now
+        return self.place[:2]
     if math.isfinite(yaw_rate) and 0 <= now - self.at < 1:
       self.value = (self.value + yaw_rate * (now - self.at)) % (2 * math.pi)
     lat, lon, since = self.place
@@ -77,7 +105,8 @@ def sample(sm, heading, latest_gps_source, gps_course):
   speed = max(0.0, float(sm['carState'].vEgo if car else gps.speed))
   course = gps_course(gps)
   value = heading.update(now, (gps.latitude, gps.longitude), None if course is None else math.radians(course), speed, yaw_rate, fix)
-  return None if value is None else pose_row(gps.latitude, gps.longitude, value, speed, yaw_rate, fix, now)
+  place = heading.improve(now, (gps.latitude, gps.longitude), gps.horizontalAccuracy, None if course is None else math.radians(course), speed, yaw_rate, fix)
+  return None if value is None else pose_row(*place, value, speed, yaw_rate, fix, now)
 
 
 def pose_row(lat, lon, heading, speed, yaw_rate, fix, now):

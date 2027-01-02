@@ -381,7 +381,7 @@ for(const b of document.querySelectorAll('#mapSignals button'))b.onclick=async()
 let lightsNext=0;
 async function readLights(at){
   if(at<lightsNext||panel!=='map')return;lightsNext=at+15000;
-  try{const marks=await json('/api/navigation/scene/signals');map.setSignals(marks.signals);map.setPlaces(marks.places);}catch{}
+  try{const marks=await json('/api/navigation/scene/signals');map.setSignals(marks.signals);map.setPlaces(marks.places);map.setLanes(marks.lanes);if(!marks.lanes?.length)lightsNext=at+4000;}catch{}
 }
 function showParams(values){for(const row of paramRows)for(const b of row.children)b.setAttribute('aria-pressed',String(Number(values?.[row.dataset.param])===Number(b.dataset.number)));}
 for(const row of paramRows)for(const b of row.children)b.onclick=async()=>{
@@ -660,7 +660,7 @@ function slow(at){
   // The entries come back for some seconds, and stay on the other views
   const beside=panel==='search'&&navView==='along',bar=!!trip&&(beside||['map','camera'].includes(panel))&&!cards.editing&&(panel!=='map'||at>menuUntil);
   $('tripAlong').setAttribute('aria-current',String(beside));
-  $('tripBar').hidden=!bar;body.dataset.trip=String(bar);placeSignalBar(bar&&panel==='map');map.setTurn(step&&!['straight','end'].includes(turnKind(step))?Math.max(0,step.distance-(at-route.at)/1000*(car?.vEgo||0)):null);
+  $('tripBar').hidden=!bar;body.dataset.trip=String(bar);placeSignalBar(bar&&panel==='map');map.setOwnLane(readSurroundings(intent?.surroundings)?.lane,at);map.setTurn(step&&!['straight','end'].includes(turnKind(step))?Math.max(0,step.distance-(at-route.at)/1000*(car?.vEgo||0)):null);
   const quick=!destination&&!step&&panel==='map'&&!cards.editing;$('quickPlaces').hidden=!quick;if(quick)void readSpots(at);
   if(bar){write($('tripArrival'),trip.arrival);write($('tripTime'),trip.time);$('tripWay').textContent=tr('剩餘 ')+tr(trip.distance);$('tripVoice').setAttribute('aria-pressed',String(prefs.get('voice')==='on'));}
   if(panel==='search')navigator2()?.setMoving(driving());

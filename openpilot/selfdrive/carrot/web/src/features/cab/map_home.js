@@ -2,6 +2,7 @@
 import * as T from 'three';
 import {createOsmWorld,outdoorColors,roadStrip} from '../drive/contents/vision/hud/osm_world.js';
 import {routeAhead,turnArrow} from './route.js';
+import {laneLines,laneRoads,laneShapes} from './map_lanes.js';
 import {displayX} from '../cockpit/spacing.js';
 import {createClusterBody} from '../cockpit/cluster_body.js';
 import {createFader} from '../cockpit/fade_materials.js';
@@ -15,13 +16,13 @@ const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 
 /** Distance and height of the camera for a zoom, wider at speed so that the next turn is in the picture. */
 export function mapCamera(width,height,{zoom=1,speed=0,yaw=0}={}){
-  const portrait=height>width,wide=1+.7*clamp((speed-8)/22,0,1),range=(portrait?205:185)*wide/clamp(zoom,VIEWS.min,VIEWS.max);
+  const portrait=height>width,wide=1+.7*clamp((speed-8)/22,0,1),range=(portrait?190:165)*wide/clamp(zoom,VIEWS.min,VIEWS.max);
   const pitch=.86-.10*clamp(1/zoom-1,-1,1);
   return {position:[-range*Math.cos(pitch)*Math.cos(yaw),range*Math.cos(pitch)*Math.sin(yaw),range*Math.sin(pitch)],fov:portrait?52:38,range};
 }
 
 const HEAVY=60000,SLOW=.045; // triangles and s per picture: a slow screen keeps the simple shape of a large model
-const SCALE=1.8,EGO_SCALE=2.7; // on the map, larger than life
+const SCALE=1.6,EGO_SCALE=2; // on the map, larger than life
 const BODY={car:[4.6,1.9,1.45],van:[5.1,2,2],truck:[8.2,2.5,3],bus:[10.5,2.55,3.1],motorcycle:[2.1,.75,1.35],bicycle:[1.8,.6,1.3],person:[.6,.6,1.7]};
 export function vehicleBody(kind){return BODY[kind]?kind:'car';}
 
@@ -51,7 +52,8 @@ export function createMapHome(doc,target,{coast=null,rendererFactory=options=>ne
   const posts=doc.createElement('div');posts.className='cab-signals';posts.setAttribute('aria-hidden','true');let lights=[];
   const spots=doc.createElement('div');spots.className='cab-places';spots.setAttribute('aria-hidden','true');let places=[];
   let renderer=null,failed=false;
-  const world=createOsmWorld(target,{radius:620,rebuild:140,haze:[430,640],names:true,coast,rough:true,colors:mapColors,storey:1.9,route:()=>({key:routeKey,points:route.map(([lon,lat])=>[lat,lon])})});
+  const world=createOsmWorld(target,{radius:620,rebuild:140,haze:[430,640],names:true,coast,rough:true,colors:mapColors,storey:1.9,route:()=>({key:routeKey,points:route.map(([lon,lat])=>[lat,lon])}),lanes:()=>ownLane&&laneLines(roads,ownLane)});
+  let roads=[],laneRows=[],laneKey='',lanesDrawn='',ownLane=null,laneAt=-Infinity;
   const camera=new T.PerspectiveCamera(38,1,2,1400),traffic=new T.Group();traffic.scale.y=-1;world.scene.add(traffic);
   const geometries=new Map(),nodes=new Map(),pool=[],fader=createFader();
   const material=color=>new T.MeshBasicMaterial({color,vertexColors:true,side:T.DoubleSide});
@@ -64,6 +66,7 @@ export function createMapHome(doc,target,{coast=null,rendererFactory=options=>ne
   });
   const arrow=new T.Mesh(new T.BufferGeometry(),new T.MeshBasicMaterial({color:'#fff',side:T.DoubleSide,depthTest:false,depthWrite:false}));
   arrow.renderOrder=-.7;arrow.frustumCulled=false;arrow.visible=false;world.map.add(arrow);let turnIn=null;
+  const painted=[-1.9,-.75].map(order=>{const m=new T.Mesh(new T.BufferGeometry(),new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide,depthTest:false,depthWrite:false}));m.renderOrder=order;m.frustumCulled=false;m.visible=false;world.map.add(m);return m;});
   let route=[],routeKey='',routeAt=-Infinity,drawn='',zoom=1,yaw=0,turnAt=-Infinity,last=0,labelAt=0,eased=null;
 
   const showroom=createClusterBody();let own=null,pace=.016,plain=false;
@@ -108,6 +111,18 @@ export function createMapHome(doc,target,{coast=null,rendererFactory=options=>ne
       fader.apply(n,o.opacity);
     }
     for(const [id,n] of nodes)if(!seen.has(id)&&id!=='ego'){fader.restore(n);n.userData.led=false;traffic.remove(n);nodes.delete(id);if(pool.length<24)pool.push(n);}
+  }
+  /** Surface and lines of the roads whose lanes the map knows. */
+  function paintLanes(night){
+    const built=world.built;if(!built)return;
+    const key=[laneKey,routeKey,built.lat,built.lon,night].join('|');if(key===lanesDrawn)return;lanesDrawn=key;
+    const c=mapColors(night),mark=night?{line:'#8a9aa6',mainLine:'#cfcaa0',centre:'#d9a520'}:{line:'#b4c0c8',mainLine:'#b98f35',centre:'#d08a00'};
+    roads=laneRoads(laneRows,world.local);
+    const shapes=laneShapes(roads,built.lines,route.map(([lon,lat])=>world.local(lat,lon)),{main:c.main,plain:c.road,taken:[1,1,1],...Object.fromEntries(Object.entries(mark).map(([k,v])=>[k,rgb(v)]))});
+    [shapes.ground,shapes.over].forEach(({points,colors},i)=>{
+      const m=painted[i];m.geometry.dispose();m.geometry=new T.BufferGeometry();m.visible=points.length>0;
+      m.geometry.setAttribute('position',new T.Float32BufferAttribute(points,3));m.geometry.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+    });
   }
   function pointTurn(points){
     const shape=points.length>3?roadStrip(points,1.1):null;arrow.visible=!!shape;arrow.geometry.dispose();arrow.geometry=new T.BufferGeometry();
@@ -192,6 +207,10 @@ export function createMapHome(doc,target,{coast=null,rendererFactory=options=>ne
     /** [[latitude, longitude]] nearest first */
     setSignals(list){lights=Array.isArray(list)?list.filter(p=>Array.isArray(p)&&p.every(Number.isFinite)).slice(0,80):[];},
     setRoute(coordinates,id=''){const key=id+':'+coordinates.length;if(key!==routeKey){route=coordinates;routeKey=key;routeAt=-Infinity;}},
+    /** Roads with their lanes around us, as the device gives them. */
+    setLanes(rows){laneRows=Array.isArray(rows)?rows:[];laneKey=laneRows.length+':'+JSON.stringify(laneRows[0]||'')+JSON.stringify(laneRows.at(-1)||'');},
+    /** [our lane from the left, lanes] or null. A moment without it does not move the car on the map. */
+    setOwnLane(lane,now){if(Array.isArray(lane)&&lane[0]>=1){ownLane=lane;laneAt=now;}else if(now-laneAt>4000)ownLane=null;},
     /** Metres to the next turn, null without one. */
     setTurn(metres){turnIn=Number.isFinite(metres)?metres:null;},
     zoomBy(factor){zoom=clamp(zoom*factor,VIEWS.min,VIEWS.max);},
@@ -218,7 +237,7 @@ export function createMapHome(doc,target,{coast=null,rendererFactory=options=>ne
       const ego=nodes.get('ego');dress(ego,'car',paints.ego,brake);ego.scale.setScalar(EGO_SCALE);dressOwn(ego,car,dt,now);
       vehicles(tracks,dt,{night,lead});
       traffic.visible=ready;
-      if(ready){ribbon(now);world.scene.updateMatrixWorld();names(now,width,height,{...keep,...place});signals(width,height,keep);marks(width,height,{...keep,...place});}
+      if(ready){paintLanes(night);ribbon(now);world.scene.updateMatrixWorld();names(now,width,height,{...keep,...place});signals(width,height,keep);marks(width,height,{...keep,...place});}
       else{for(const n of spots.children)n.style.display='none';for(const tag of tags.children)tag.hidden=true;for(const n of posts.children)n.style.display='none';}
       renderer.render(world.scene,camera);
       return ready;
@@ -229,11 +248,11 @@ export function createMapHome(doc,target,{coast=null,rendererFactory=options=>ne
     get rough(){return world.rough;},
     /** Name of the road below us, '' when the map does not tell. */
     get road(){return world.road;},
-    snapshot:()=>({own:!!own,...world.snapshot(),vehicles:nodes.size-1,route:lines[0].visible,arrow:arrow.visible,names:[...tags.children].filter(t=>!t.hidden).map(t=>t.textContent)}),
+    snapshot:()=>({own:!!own,...world.snapshot(),vehicles:nodes.size-1,route:lines[0].visible,arrow:arrow.visible,lanes:roads.length,names:[...tags.children].filter(t=>!t.hidden).map(t=>t.textContent)}),
     dispose(){
       fader.dispose();showroom.dispose();world.dispose();renderer?.dispose();renderer=null;failed=true;
       for(const g of geometries.values())g.dispose();for(const m of [...Object.values(paints),lamp,shadow])m.dispose();plane.dispose();lampBox.dispose();
-      for(const line of [...lines,arrow]){line.geometry.dispose();line.material.dispose();}
+      for(const line of [...lines,arrow,...painted]){line.geometry.dispose();line.material.dispose();}
     },
   };
 }

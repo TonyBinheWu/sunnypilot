@@ -14,9 +14,11 @@ from openpilot.common.params import Params
 from openpilot.common.swaglog import cloudlog
 from openpilot.system.hardware import TICI
 from openpilot.common.gpio import gpio_init, gpio_set
+from openpilot.system.ubloxd import gnss_choice
 from openpilot.system.hardware.tici.pins import GPIO
 
 UBLOX_TTY = "/dev/ttyHS0"
+choice = gnss_choice.GnssChoice()
 
 UBLOX_ACK = b"\xb5\x62\x05\x01\x02\x00"
 UBLOX_NACK = b"\xb5\x62\x05\x00\x02\x00"
@@ -46,7 +48,7 @@ def get_assistnow_messages(token: str) -> list[bytes]:
   # TODO: implement adding the last known location
   r = requests.get("https://online-live2.services.u-blox.com/GetOnlineData.ashx", params=urllib.parse.urlencode({
     'token': token,
-    'gnss': 'gps,glo',
+    'gnss': 'gps,qzss,gal,' + ('bds' if choice.name == 'beidou' else 'glo'),
     'datatype': 'eph,alm,aux',
   }, safe=':,'), timeout=5)
   assert r.status_code == 200, "Got invalid status code"
@@ -157,6 +159,22 @@ def init_baudrate(pigeon: TTYPigeon):
   pigeon.set_baud(460800)
 
 
+def select_gnss(pigeon: TTYPigeon) -> None:
+  """What the receiver refuses stays as it was."""
+  for name in dict.fromkeys((choice.name, 'glonass')):
+    pigeon.send(gnss_choice.config(name))
+    try:
+      taken = pigeon.wait_for_ack()
+    except TimeoutError:
+      taken = False
+    time.sleep(0.5)  # it starts the satellite part again
+    if taken:
+      cloudlog.warning(f"satellite systems: {name}")
+      choice.started(name)
+      return
+  cloudlog.error("satellite systems stay as delivered")
+  choice.started('')
+
 def init_pigeon(pigeon: TTYPigeon) -> bool:
   # try initializing a few times
   for _ in range(10):
@@ -171,8 +189,10 @@ def init_pigeon(pigeon: TTYPigeon) -> bool:
       pigeon.send_with_ack(b"\xb5\x62\x06\x00\x01\x00\x01\x08\x22")
       pigeon.send_with_ack(b"\xb5\x62\x06\x00\x01\x00\x03\x0A\x24")
 
-      # UBX-CFG-RATE (0x06 0x08)
-      pigeon.send_with_ack(b"\xB5\x62\x06\x08\x06\x00\x64\x00\x01\x00\x00\x00\x79\x10")
+      select_gnss(pigeon)
+
+      # UBX-CFG-RATE (0x06 0x08), 5 Hz. At 10 Hz it left out every other position anyway once it had many satellites
+      pigeon.send_with_ack(add_ubx_checksum(b"\xB5\x62\x06\x08\x06\x00" + struct.pack("<HHH", 200, 1, 0)))
 
       # UBX-CFG-NAV5 (0x06 0x24)
       pigeon.send_with_ack(b"\xB5\x62\x06\x24\x24\x00\x05\x00\x04\x03\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x5A\x63")
@@ -291,6 +311,13 @@ def run_receiving(duration: int = 0):
       msg = messaging.new_message('ubloxRaw', len(dat), valid=True)
       msg.ubloxRaw = dat[:]
       pm.send('ubloxRaw', msg)
+
+      try:
+        if (name := choice.listen(dat)) is not None:
+          cloudlog.warning(f"satellite systems from the next start: {name}")
+      except Exception:
+        choice.decided = True
+        cloudlog.exception("counting satellites failed")
 
       # save almanac every 5 minutes
       if (time.monotonic() - last_almanac_save) > 60*5:

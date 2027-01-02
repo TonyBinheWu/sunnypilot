@@ -99,3 +99,18 @@ def test_lanes_of_a_real_motorway_and_in_the_row():
   assert lanes.count(*a, path, ('residential', False)) is None and lanes.count(*a, None, ('motorway', False)) is None
   assert lanes.count(0., 0., path, ('motorway', False)) is None
   assert not RoadLanes('/nowhere.npz').known
+
+
+def test_the_lanes_around_are_roads_with_their_direction():
+  from openpilot.selfdrive.navigation.road_facts import METRES, RoadLanes
+  lanes = RoadLanes()
+  rows = lanes.around(25.0418, 121.549, 600.)
+  assert lanes.known and len(rows) > 20
+  for count, one_way, main, points in rows:
+    assert 2 <= count <= 7 and type(one_way) is bool and type(main) is bool and len(points) >= 4 and len(points) % 2 == 0
+    assert all(abs(lat - 25.0418) * METRES < 6000 for lat in points[::2])
+  # A road for both directions is there once each way, the other way round
+  both = [points for _, one_way, _, points in rows if not one_way]
+  ends = {(*points[:2], *points[-2:]) for points in both}
+  assert both and any((*points[-2:], *points[:2]) in ends for points in both)
+  assert lanes.around(0., 0., 600.) == []

@@ -17,6 +17,7 @@ APART = 3.0        # m to the kept place, less is not worth a write
 UNKNOWN = 300.0    # m driven without a position after which the kept place is wrong
 SAME = 40.0        # m between the kept place and the first position for the car to stand as it was left
 VEHICLE_AGE = 2.5  # s
+VEHICLE_ACCURACY = 8.0  # m, the car does not tell
 
 
 def read_place(path=FILE):
@@ -121,9 +122,10 @@ class MapPose:
     if source is not None and 0 < sm[source].horizontalAccuracy <= scene_pose.MAX_ACCURACY:
       gps, course = sm[source], gps_course(sm[source])
       found = gps.latitude, gps.longitude, None if course is None else math.radians(course), sm.logMonoTime[source]
+      accuracy = gps.horizontalAccuracy
       speed = speed if car else max(0.0, float(gps.speed))
     else:
-      found = vehicle_position(sm, now)
+      found, accuracy = vehicle_position(sm, now), VEHICLE_ACCURACY
     if found is None:
       if heading.place is None:
         self._remember(now, driven=car)
@@ -148,6 +150,7 @@ class MapPose:
       else:
         heading.value = heading.position = None
     value = heading.update(now, (lat, lon), course, speed, yaw_rate, fix)
+    lat, lon = heading.improve(now, (lat, lon), accuracy, course, speed, yaw_rate, fix)
     row = scene_pose.pose_row(lat, lon, value or 0.0, speed, yaw_rate, fix, now)
     return row if value is not None else row | {'direction': False}
 

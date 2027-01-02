@@ -326,8 +326,9 @@ export function worldPalette(palette,night){
 
 /** coast(): our own speed and turn rate, keeps the map going without a position. colors(night): own palette for buildWorld.
     rough: also show the place where the car was parked, see `place`.
-    route(): {key, points: [[lat, lon]]}, buildings beside it are drawn low. */
-export function createOsmWorld(target,{radius:reachOf=WORLD_RADIUS,rebuild=REBUILD,haze=[45,205],names=false,coast=null,rough=false,colors:paint=null,storey=3.1,route=null}={}){
+    route(): {key, points: [[lat, lon]]}, buildings beside it are drawn low.
+    lanes(): the middle of our lane as [{centre, half}] on the built map, or null. */
+export function createOsmWorld(target,{radius:reachOf=WORLD_RADIUS,rebuild=REBUILD,haze=[45,205],names=false,coast=null,rough=false,colors:paint=null,storey=3.1,route=null,lanes=null}={}){
   const pose=new WorldPose(),tiles=new Map(),scene=new T.Scene(),world=new T.Group(),map=new T.Group();
   let told='',next=0,misses=0,busy=false,built=null,buildKey='',shift=0,shiftAt=0,reveal=0,revealAt=0,closed=false,generation=0;
   pose.keep=!!coast;
@@ -400,7 +401,7 @@ export function createOsmWorld(target,{radius:reachOf=WORLD_RADIUS,rebuild=REBUI
     if(!view||!built){reveal=0;revealAt=now;return false;}
     const [north,east]=pose.local(built.lat,built.lon),n=view.north-north,e=view.east-east,s=Math.sin(view.heading),c=Math.cos(view.heading);
     if(model!==undefined){
-      const wanted=roadShift(built.lines,n,e,view.heading,outerLanes(model));
+      const ours=lanes?.(),exact=ours?.length?roadShift(ours,n,e,view.heading):0,wanted=exact||roadShift(built.lines,n,e,view.heading,outerLanes(model));
       shift+=(wanted-shift)*(1-Math.exp(-clamp((now-shiftAt)/1000,0,1)/1.2));shiftAt=now;
     }
     map.rotation.z=-view.heading;

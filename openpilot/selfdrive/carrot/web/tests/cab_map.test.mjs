@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import {routeAhead,turnArrow} from '../src/features/cab/route.js';
 import {countryOf,createMapHelp,mapHelp} from '../src/features/cab/map_help.js';
 import {cardView} from '../src/features/cab/cards.js';
-import {besideRoute} from '../src/features/drive/contents/vision/hud/osm_world.js';
+import {LANE,crossings,laneLines,laneRoads,laneShapes} from '../src/features/cab/map_lanes.js';
+import {besideRoute,roadShift} from '../src/features/drive/contents/vision/hud/osm_world.js';
 
 const corner=[[0,0],[180,0],[180,400]],here=[0,0,0]; // north, then to the east
 
@@ -56,4 +57,21 @@ test('the map shows tyres only when one is low',()=>{
   const car={tpms:{fl:36,fr:36,rl:29,rr:36}},low=cardView('lowtyres',{car});
   assert.deepEqual(low.cells.map(c=>c.text),['左後','29']);assert.equal(low.warn,true);
   assert.equal(cardView('lowtyres',{car:{tpms:{fl:36,fr:36,rl:35,rr:36}}}),null);assert.equal(cardView('lowtyres',{}),null);
+});
+
+const plane=(a,b)=>[a,b],colors={main:[1,1,0],plain:[1,1,1],line:[.5,.5,.5],mainLine:[.6,.5,.2],centre:[.8,.6,0],taken:[0,0,1]};
+test('lanes lie on the right half of a road for both directions, and our car in its own',()=>{
+  const [one,two]=laneRoads([[3,true,true,[0,0,300,0]],[2,false,false,[0,100,300,100]],[9,true,true,[0,0,1,1]],[2,true,true,[5000,0,5100,0]],'x'],plane);
+  const reach=shape=>{const e=[];for(let i=1;i<shape.points.length;i+=3)e.push(shape.points[i]);return [Math.min(...e),Math.max(...e)];};
+  assert.deepEqual(reach(laneShapes([one],[],[],colors).ground).map(Math.round),[-1.5*LANE,1.5*LANE]);
+  const both=reach(laneShapes([two],[],[],colors).ground);assert.ok(both[0]>99&&Math.round(both[1])===100+2*LANE,'north is up, the right is east');
+  const line=laneLines([one,two],[3,3]);assert.equal(line.length,1);assert.ok(Math.abs(line[0].centre[1][1]-LANE)<1e-9);
+  for(const [own,move] of [[1,LANE],[2,0],[3,-LANE]])assert.ok(Math.abs(roadShift(laneLines([one],[own,3]),150,0,0)-move)<1e-6,'the map moves, the car stays: lane '+own);
+  assert.deepEqual(laneLines([one],[0,3]),[]);assert.deepEqual(laneLines([one],null),[]);assert.deepEqual(laneRoads(null,plane),[]);
+});
+test('no lines where another road crosses, and white ones on the route',()=>{
+  const roads=laneRoads([[2,true,true,[0,0,300,0]]],plane),street=[{half:5,centre:[[150,-60],[150,-20],[150,20],[150,60]]}];
+  const cross=crossings(street);assert.equal(cross([150,0],0),true);assert.equal(cross([130,0],0),false);assert.equal(cross([150,0],Math.PI/2),false,'the road itself');
+  const free=laneShapes(roads,[],[],colors),cut=laneShapes(roads,street,[],colors);assert.ok(cut.ground.points.length<free.ground.points.length);assert.equal(free.over.points.length,0);
+  const ours=laneShapes(roads,[],[[0,0],[300,0]],colors);assert.ok(ours.over.points.length>0);assert.deepEqual(ours.over.colors.slice(0,3),[0,0,1]);
 });
