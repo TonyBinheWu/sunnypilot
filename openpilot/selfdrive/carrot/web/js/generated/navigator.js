@@ -106,7 +106,7 @@ GPS 訊號中斷|No GPS signal|GPS 信号中断|GPS 신호 없음
 照導航提前換好車道（測試中）|Changes lanes in time for the route (trial)|照导航提前变好车道（测试中）|경로에 맞춰 미리 차로 변경 (시험)
 路口前約 100 公尺先打燈再轉，從加速車道匯入主線也會打燈。撥燈桿就由你決定|Signals about 100 m before the junction, then turns. Signals from the acceleration lane too. With the lever you decide|路口前约 100 米先打灯再转，从加速车道汇入主线也会打灯。拨灯杆就由你决定|교차로 약 100m 전에 깜빡인 뒤 회전합니다. 가속 차로에서 본선으로 들어갈 때도 깜빡입니다. 레버를 쓰면 운전자가 정합니다
 路口不會自己打燈，也不會照導航轉彎|Neither signals nor turns at junctions by itself|路口不会自己打灯，也不会照导航转弯|교차로에서 스스로 깜빡이를 켜거나 회전하지 않습니다
-往出口、岔路或轉彎那一側換，也會從加速車道匯入主線，每次先打燈約 3 秒|To the side of the exit, fork or turn, and from the acceleration lane onto the main road, signals about 3 s first each time|往出口、岔路或转弯那一侧变，也会从加速车道汇入主线，每次先打灯约 3 秒|출구, 갈림길, 회전 쪽으로, 그리고 가속 차로에서 본선으로 변경하며 매번 약 3초 먼저 깜빡입니다
+往出口、岔路或轉彎那一側提早換，車道縮減時也會打燈匯入，塞車會等空檔|Early into the lane for the exit, fork or turn, and out of a lane that ends. In a jam it waits for a gap|往出口、岔路或转弯那一侧提早变道，车道缩减时也会打灯汇入，堵车会等空档|출구, 분기, 회전 쪽 차로로 미리 옮기고 줄어드는 차로에서도 깜빡이를 켜고 합류합니다. 정체 중에는 틈을 기다립니다
 由你換車道|You change lanes|由你变道|운전자가 차로를 변경합니다
 不超車|No passing|不超车|추월 안 함
 車距較遠|Further behind|车距较远|차간 길게

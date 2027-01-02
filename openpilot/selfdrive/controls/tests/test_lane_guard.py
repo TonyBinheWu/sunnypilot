@@ -83,6 +83,11 @@ def test_line_reasons(parts, why):
   assert line.reason(now) == why
 
 
+def test_shorter_distances_only_in_a_jam():
+  assert lg.needed(0., 30 / 3.6, True) == lg.needed(0., 30 / 3.6) and lg.needed(0., 15 / 3.6, True) == pytest.approx(4.5) and lg.needed(0., 15 / 3.6) == lg.CLOSEST
+  assert lg.needed(2., 15 / 3.6, True) > 7. and 4.5 < lg.needed(0., 22 / 3.6, True) < 8.
+
+
 def test_an_exit_lane_opens():
   def opens(*parts):
     line, now = lg.LineWatch(), 0.

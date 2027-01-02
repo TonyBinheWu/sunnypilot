@@ -2959,6 +2959,9 @@ msgstr "前車拉遠，恢復巡航"
 msgid "Map curve speed"
 msgstr "地圖彎道限速"
 
+msgid "Slowing for a gap to merge"
+msgstr "配合空檔匯入"
+
 #: openpilot/selfdrive/ui/driving_intent.py
 msgid "Curve speed limit"
 msgstr "彎道限速"

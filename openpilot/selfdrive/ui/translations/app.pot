@@ -1641,6 +1641,9 @@ msgstr ""
 msgid "Map curve speed"
 msgstr ""
 
+msgid "Slowing for a gap to merge"
+msgstr ""
+
 #: openpilot/selfdrive/ui/driving_intent.py
 msgid "Curve speed limit"
 msgstr ""

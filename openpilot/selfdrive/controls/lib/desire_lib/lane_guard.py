@@ -11,6 +11,7 @@ from opendbc.car.moving_contacts import ground_speed, turn_rate
 # reacts after 1.4 s, then brakes with 3 m/s² and stays 1 s behind us.
 REACTS, BRAKES, STAYS = 1.4, 3., 1.  # s, m/s², s
 CLOSEST = 8.              # m between the two, also when the other one is slower
+JAM = (15 / 3.6, 30 / 3.6), 4.5  # m/s, and m between the two at the lower one: only out of a lane that ends in a jam
 LANE = 1.6, 5.4           # m to the side
 WIDER = .02               # m per m of distance behind us
 CARS = 6.9                # m from its middle to its front and from our front bumper to our rear
@@ -27,13 +28,15 @@ def supported(cp):
   return cp.carFingerprint == CAR.KIA_EV6 and bool(cp.flags & HyundaiFlags.CANFD_HDA2)
 
 
-def needed(faster, v_ego):
+def needed(faster, v_ego, jam=False):
   """m between the two when the lane change starts. faster: m/s that the other one is faster than we are."""
   closing = max(faster, 0.)
-  return max(faster * REACTS + closing ** 2 / (2 * BRAKES) + v_ego * STAYS, CLOSEST)
+  (low, high), least = JAM
+  closest = least + (CLOSEST - least) * min(max((v_ego - low) / (high - low), 0.), 1.) if jam else CLOSEST
+  return max(faster * REACTS + closing ** 2 / (2 * BRAKES) + v_ego * STAYS, closest)
 
 
-def coming(points, v_ego, steering_deg):
+def coming(points, v_ego, steering_deg, jam=False):
   """[left, right], each None or (s until it is beside us, 0 when it is already, m behind us, m/s that it is faster) of the most urgent one."""
   turn = turn_rate(v_ego, steering_deg)
   bend = turn / max(v_ego, 1.)
@@ -45,7 +48,7 @@ def coming(points, v_ego, steering_deg):
     if ground_speed(v_ego + v, y, turn) < SLOWEST or (abs(bend) > STRAIGHT and d < -NEAR):
       continue
     lateral, room, gap = y - bend * d ** 2 / 2, WIDER * max(-d, 0.), -d - CARS
-    if not LANE[0] - min(room, .8) < abs(lateral) < LANE[1] + room or gap >= needed(v, v_ego):
+    if not LANE[0] - min(room, .8) < abs(lateral) < LANE[1] + room or gap >= needed(v, v_ego, jam):
       continue
     row = 0. if gap <= 0 else gap / v if v > .5 else 99., max(gap, 0.), v
     i = int(lateral < 0)  # the radar counts to the left
@@ -61,10 +64,10 @@ class RearGuard:
     self.since, self.until = [None, None], [-math.inf, -math.inf]
     self.left = self.right = None
 
-  def update(self, tracks, stamp, v_ego, steering_deg, now):
+  def update(self, tracks, stamp, v_ego, steering_deg, now, jam=False):
     """tracks: liveTracks or None, stamp: s when it was published. Without the radars nothing is held back that was not before."""
     good = tracks is not None and 0. <= now - stamp < RADAR_AGE and not any(getattr(tracks.errors, name) for name in FAULTS)
-    seen = coming(tracks.behind, v_ego, steering_deg) if good else [None, None]
+    seen = coming(tracks.behind, v_ego, steering_deg, jam) if good else [None, None]
     shown = [self.left, self.right]
     for i, row in enumerate(seen):
       self.since[i] = None if row is None else now if self.since[i] is None else self.since[i]

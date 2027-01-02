@@ -81,7 +81,8 @@ def test_the_inner_lane_is_left_again():
 
 @pytest.mark.parametrize('distance,chance,more,side', [
   (1400., (.9, .05, .05), {}, 'right'), (1400., (.02, .96, .02), {}, 'right'), (1400., (.0, .1, .9), {}, None),
-  (2000., (.9, .05, .05), {}, 'right'), (2200., (.9, .05, .05), {}, None), (1600., (.02, .96, .02), {}, None), (200., (.9, .05, .05), {}, None),
+  (4900., (.9, .05, .05), {}, 'right'), (5200., (.9, .05, .05), {}, None), (3900., (.02, .96, .02), {}, 'right'), (4100., (.02, .96, .02), {}, None),
+  (200., (.9, .05, .05), {}, None),
   (1400., (.02, .96, .02), {'exit': 700.}, None), (1400., (.98, .01, .01), {'exit': 700.}, 'right'),  # the outer lane leaves at another exit
   (1400., (.02, .96, .02), {'exit': 1350.}, 'right'),
 ])
@@ -92,14 +93,14 @@ def test_in_time_for_the_exit(distance, chance, more, side):
 def test_earlier_or_later_by_style_and_road():
   motorway, town = Way(0., 'motorway', False, 3), Way(0., 'primary', False, 3)
   middle = (.0, 1., .0)
-  first = [max(d for d in range(100, 3000, 50) if route_side(motorway, middle, (float(d), 'off ramp', 'slight right'), style)) for style in (3, 2, 1, 0, None)]
-  assert first == [2500, 2000, 1500, 1200, 1500]
+  first = [max(d for d in range(100, 8000, 50) if route_side(motorway, middle, (float(d), 'off ramp', 'slight right'), style)) for style in (3, 2, 1, 0, None)]
+  assert first == [6000, 5000, 4000, 3000, 4000]
   assert route_side(town, middle, (390., 'turn', 'left'), 1) == 'left' and route_side(town, middle, (390., 'turn', 'right'), 1) == 'right'
   assert route_side(town, middle, (450., 'turn', 'left'), 1) is None and route_side(town, (1., .0, .0), (300., 'turn', 'left'), 1) is None
   # Another junction first: its outer lane may only turn off
   lights = town._replace(signals=(120., 395.))
   assert route_side(lights, middle, (390., 'turn', 'left'), 1) is None and route_side(lights, middle, (190., 'turn', 'left'), 1) == 'left'
-  assert route_side(motorway, middle, (1000., 'fork', 'slight left'), 1) is None and route_side(motorway, middle, (700., 'fork', 'slight left'), 1) == 'left'
+  assert route_side(motorway, middle, (2100., 'fork', 'slight left'), 1) is None and route_side(motorway, middle, (1900., 'fork', 'slight left'), 1) == 'left'
   for other in ((300., 'continue', 'straight'), (300., 'roundabout', 'right'), (300., 'turn', 'uturn'), None):
     assert route_side(town, middle, other, 1) is None
 
@@ -107,7 +108,8 @@ def test_earlier_or_later_by_style_and_road():
 def test_the_way_up_to_a_motorway():
   town = Way(0., 'primary', False, 3)
   ramp = lambda d: (d, 'on ramp', 'slight right')  # noqa: E731
-  assert route_side(town, (1., .0, .0), ramp(590.), 1) == 'right' and route_side(town, (.0, 1., .0), ramp(590.), 1) is None
+  assert route_side(town, (1., .0, .0), ramp(1690.), 1) == 'right' and route_side(town, (.0, 1., .0), ramp(1690.), 1) is None
+  assert route_side(town, (.0, 1., .0), ramp(1490.), 1) == 'right'
   assert route_side(town, (.0, 1., .0), ramp(100.), 1) == 'right' and route_side(town, (.0, 1., .0), ramp(70.), 1) is None
   # A junction before it: only as far as beside the outer lane
   lights = town._replace(signals=(150.,))

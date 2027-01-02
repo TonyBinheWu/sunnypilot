@@ -3,6 +3,7 @@ from unittest.mock import patch
 
 from openpilot.cereal import log
 from openpilot.common.realtime import DT_MDL
+from openpilot.selfdrive.controls.lib import desire_helper as desire_helper_module
 from openpilot.selfdrive.controls.lib.desire_helper import DesireHelper, STALK_QUEUE_GUARD_S
 from openpilot.selfdrive.controls.lib.desire_lib.lever import LEVER_REQUEST_WAIT_S
 from openpilot.selfdrive.controls.lib.desire_lib.constants import TurnDirection
@@ -520,6 +521,44 @@ class TestRouteLaneChangeShowsItFirst:
       self.step()
     self.opens()
     assert self.step() == LCS.laneChangeStarting
+
+  def merging(self, seconds=1., v_ego=4., lit='left', want='left', torque=0., steps=None):
+    """Our lane ends: the signal is lit, the lane beside it is free unless said otherwise."""
+    self.side = self.helper.left
+    self.base.carrot_man.atcType = 'none'
+    for _ in range(steps or round(seconds / DT_MDL)):
+      car = SimpleNamespace(canValid=True, leftBlinker=False, rightBlinker=False, vEgo=v_ego, aEgo=0., trailerConnected=False, steeringTorque=torque,
+                            steeringPressed=bool(torque), blinkerLever=0, leftBlinkerStalkCount=0, rightBlinkerStalkCount=0)
+      self.side.road_edge_blocked, self.side.coming, self.side.line_blocked = False, self.coming, ''
+      self.side.bsd_detected_now, self.side.corner_clear = self.beside, not self.beside
+      free = not self.beside and self.coming is None
+      self.side.lane_change_available_geom = self.side.lane_available = self.side.edge_available = True
+      self.side.lane_change_available = free
+      with patch.object(desire_helper_module, 'merge_wanted', lambda now: want):
+        self.helper.update(car, SimpleNamespace(), True, .5, self.base.carrot_man, SimpleNamespace(), route_lit=lit)
+    return self.helper.lane_change_state
+
+  def test_out_of_a_lane_that_ends_in_a_jam(self):
+    self.coming, self.beside = None, True
+    assert self.merging(4.) == LCS.preLaneChange and self.helper.desire == log.Desire.none  # somebody is beside us
+    self.beside = False
+    assert self.merging(.2) == LCS.laneChangeStarting and self.helper.desire == log.Desire.laneChangeLeft
+    self.beside = True  # he closes the gap before we are over the line
+    assert self.merging(.3) == LCS.preLaneChange and self.helper.desire == log.Desire.none
+    self.beside = False
+    assert self.merging(1.) == LCS.preLaneChange and self.merging(1.5) == LCS.laneChangeStarting  # the next gap, after another look
+
+  def test_a_lane_that_ends_needs_speed_light_and_the_drivers_will(self):
+    self.coming, self.beside = None, False
+    assert self.merging(3., v_ego=1.5) == LCS.off
+    assert self.merging(3., lit=None) == LCS.preLaneChange
+    self.setup_method()
+    assert self.merging(3., want='') == LCS.off
+    self.setup_method()
+    assert self.merging(2.5) == LCS.laneChangeStarting
+    assert self.merging(.2, torque=-200.) == LCS.off and self.merging(4.) == LCS.off  # steered against it: not again at this place
+    self.merging(.2, want='')
+    assert self.merging(3.) == LCS.laneChangeStarting
 
   def test_turning_at_junctions_has_a_switch(self):
     for on, desire in ((True, log.Desire.turnRight), (False, log.Desire.none)):

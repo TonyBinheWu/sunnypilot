@@ -5,6 +5,7 @@ from openpilot.cereal import log
 from openpilot.common.constants import CV
 from openpilot.common.realtime import DT_MDL
 from openpilot.common.params import Params
+from openpilot.selfdrive.car.parked_indicator import merge_wanted
 from openpilot.selfdrive.carrot.bluetooth.model import CommandReader, RUNTIME, read_json
 from openpilot.selfdrive.carrot.bluetooth.physical import HOLD_PATH
 from openpilot.selfdrive.controls.lib.desire_lib.boundary_indicator import BoundaryIndicator
@@ -30,6 +31,9 @@ from openpilot.selfdrive.controls.lib.desire_lib.lever import LEVER_REQUEST_WAIT
 # Without a model-detected crossing, a lever press this early in laneChangeFinishing is still the driver
 # re-lighting the lamp of the change that just crossed, not a request for the next one.
 STALK_QUEUE_GUARD_S = 0.3
+# Out of a lane that ends also in a jam. Slower the car stands or creeps, and the path of the model says little
+MERGE_SPEED_MIN = 8 * CV.KPH_TO_MS
+MERGE_LOST_S = .2  # s that the gap is taken before we are over the line
 TURN_ENDING_SHARE, TURN_ENDING_S = 0.6, 0.3
 TURN_LEFT_OVER, TURN_AHEAD = math.radians(30), 20  # rad that the model still wants to turn, point of its plan 3.9 s ahead
 # An accepted App action may wait for interlocks, but must not start unexpectedly much later.
@@ -137,6 +141,8 @@ class DesireHelper:
     self.laneChangeBsd = 0
     self.laneLineCheck = 0
     self.lane_marks = LaneMarks()
+    self.merge_refused = False  # the driver steered against it
+    self.merge, self.merging, self.merge_lost = '', False, 0.  # side to leave a lane that ends, whether that change is under way
     self.route_exit = ''  # side on which the route leaves the road soon
     self.rear_guard_enabled = False
     self.laneChangeDelay = 0.0
@@ -273,6 +279,8 @@ class DesireHelper:
     atc_type = carrotMan.atcType
     if not self.route_turns and atc_type in ("turn left", "turn right"):
       atc_type = "none"
+    if self.merge and atc_type not in ("turn left", "turn right"):
+      atc_type = "merge " + self.merge
     atc_blinker_state = BLINKER_NONE
 
     # 유지 카운트는 DesireHelper에서 관리
@@ -294,9 +302,9 @@ class DesireHelper:
         atc_blinker_state = BLINKER_LEFT if atc_type == "turn left" else BLINKER_RIGHT
         self.atc_active = 1
         self.blinker_ignore = False
-    elif atc_type in ("fork left", "fork right", "atc left", "atc right"):
+    elif atc_type in ("fork left", "fork right", "atc left", "atc right", "merge left", "merge right"):
       if self.atc_active != 2:
-        atc_blinker_state = BLINKER_LEFT if atc_type in ("fork left", "atc left") else BLINKER_RIGHT
+        atc_blinker_state = BLINKER_LEFT if atc_type in ("fork left", "atc left", "merge left") else BLINKER_RIGHT
         self.atc_active = 1
     else:
       self.atc_active = 0
@@ -496,7 +504,11 @@ class DesireHelper:
     self.lane_change_delay = max(0.0, self.lane_change_delay - DT_MDL)
 
     v_ego = carstate.vEgo
-    below_lane_change_speed = v_ego < LANE_CHANGE_SPEED_MIN
+    if self.lamp_first.enabled and self.frame % 2 == 0:
+      wanted = merge_wanted(time.monotonic())
+      self.merge_refused &= bool(wanted)
+      self.merge = '' if self.merge_refused else wanted
+    below_lane_change_speed = v_ego < (MERGE_SPEED_MIN if self.merge and not (carstate.leftBlinker or carstate.rightBlinker) else LANE_CHANGE_SPEED_MIN)
     trailer_maneuver_blocked = carstate.trailerConnected
 
     prev_lane_change_state = self.lane_change_state
@@ -508,7 +520,7 @@ class DesireHelper:
     lever_decided_turn = False
 
     # per-side compute (좌/우 모두)
-    self.route_exit = {'fork left': 'left', 'fork right': 'right'}.get(carrotMan.atcType, '')
+    self.route_exit = self.merge or {'fork left': 'left', 'fork right': 'right'}.get(carrotMan.atcType, '')
     self._process_sides(carstate, modeldata, radarState)
     if trailer_maneuver_blocked:
       self.left.lane_change_available = False
@@ -592,8 +604,9 @@ class DesireHelper:
     side = self._get_selected_side(blinker_state) if blinker_state in (BLINKER_LEFT, BLINKER_RIGHT) else None
     atc_lane_change_requested = (
       atc_enabled and not self._auto_app_direction and
-      self.atc_type in ("fork left", "fork right", "atc left", "atc right")
+      self.atc_type in ("fork left", "fork right", "atc left", "atc right", "merge left", "merge right")
     )
+    lane_ends = atc_lane_change_requested and not driver_enabled and self.atc_type.startswith("merge")
     atc_lane_change_manual_only = (
       atc_lane_change_requested and
       not driver_enabled and
@@ -660,7 +673,7 @@ class DesireHelper:
         )
       else:
         new_type = "none"
-      if self.tesla_auto_signals and self._auto_app_direction:
+      if self.tesla_auto_signals and self._auto_app_direction or lane_ends:
         new_type = "lane_change"
       if self.assistant_lane.active and not self.assistant_lane.active['began'] and new_type != 'lane_change':
         try:
@@ -731,7 +744,7 @@ class DesireHelper:
         if self.lane_change_state == LaneChangeState.off:
           # A lever press while the lamp is still flashing has no lamp edge but is still a fresh request.
           driver_desire_started = driver_enabled and (driver_changed or stalk_press == blinker_state)
-          if desire_enabled and (not self.prev_desire_enabled or driver_desire_started) and \
+          if desire_enabled and (not self.prev_desire_enabled or driver_desire_started or lane_ends) and \
              not below_lane_change_speed and side is not None:
             self.lane_change_state = LaneChangeState.preLaneChange
             self.lane_change_ll_prob = 1.0
@@ -811,7 +824,7 @@ class DesireHelper:
                     can_start = True
                 else:
                   if torque_applied or ((not atc_lane_change_manual_only) and (
-                    auto_lane_change_trigger or side.lane_line_info_edge_detect or block_released_auto
+                    auto_lane_change_trigger or side.lane_line_info_edge_detect or block_released_auto or lane_ends
                   )):
                     # 여기서는 시작 직전 안전성 체크
                     if side.lane_change_available or atc_line_release:
@@ -835,6 +848,7 @@ class DesireHelper:
                 self.lane_change_direction = LaneChangeDirection.none
               if can_start:
                 self.lane_change_state = LaneChangeState.laneChangeStarting
+                self.merging, self.merge_lost = lane_ends, 0.
 
         elif self.lane_change_state == LaneChangeState.laneChangeStarting:
           # A press before the car centre crossed the line re-lights this change's lamp and is ignored (never a second
@@ -844,6 +858,14 @@ class DesireHelper:
           since_crossing = self.crossing.update(modeldata, self.lane_change_direction == LaneChangeDirection.left)
           if stalk_press != BLINKER_NONE and since_crossing >= 0.0:
             self.queued_lane_change = stalk_press
+          if self.merging and since_crossing < 0. and v_ego < LANE_CHANGE_SPEED_MIN:
+            # In a jam somebody may close the gap while we are still in our lane: then we stay there and look for the next one
+            target = self.left if self.lane_change_direction == LaneChangeDirection.left else self.right
+            taken = target.bsd_detected_now or target.corner_clear is False or target.coming is not None and target.coming[0] < 1.
+            self.merge_lost = self.merge_lost + DT_MDL if taken else 0.
+            if self.merge_lost >= MERGE_LOST_S - 1e-6:
+              self.lane_change_state, self.merging = LaneChangeState.preLaneChange, False
+              lane_change_prob = 1.
           self.lane_change_ll_prob = max(self.lane_change_ll_prob - 2 * DT_MDL, 0.0)
           if lane_change_prob < 0.02 and self.lane_change_ll_prob < 0.01:
             self.lane_change_state = LaneChangeState.laneChangeFinishing
@@ -907,6 +929,7 @@ class DesireHelper:
       self.lane_change_direction = LaneChangeDirection.none
       self.lane_change_state = LaneChangeState.off
       self.blinker_ignore = True
+      self.merge_refused = bool(self.merge)
       self.desireLog += "driver_opposite_cancel, "
     if (not completion_confirmed and prev_lane_change_state in (LaneChangeState.laneChangeStarting,
         LaneChangeState.laneChangeFinishing) and self.lane_change_state in (LaneChangeState.off, LaneChangeState.preLaneChange)):

@@ -12,6 +12,14 @@ ACCEPT_WINDOW = .5
 MERGE_AGE = .7  # s, told five times a second
 
 
+def merge_wanted(now, root=ROOT):
+  """Side of the lane change out of a lane that ends, '' without one. Only what was told a moment ago, and only when it may be driven."""
+  message = read_json(root / "merge.json", {})
+  if not isinstance(message, dict) or message.get("go") is not True or type(message.get("time")) not in (float, int):
+    return ''
+  return message["side"] if 0 <= now - message["time"] < MERGE_AGE and message.get("side") in ("left", "right") else ''
+
+
 class ParkedIndicator:
   def __init__(self, root=ROOT):
     self.root = root

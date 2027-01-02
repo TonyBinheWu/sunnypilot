@@ -2,8 +2,8 @@
 
 AutoLaneChange: passes a slow vehicle on a motorway from whichever lane we are in: on the left first, else on the right, and leaves the inner lane
 again, which is for passing in Taiwan. Lanes that only speed up, slow down or lead to an exit must not be used to pass there.
-NavLaneChange: gets into the lane for the next exit, fork or turn of the route in time, one lane after the other, and from the acceleration lane
-onto the main road (merging.py). Without it, or when it cannot, that one is at least signalled while Ev6NavSignal is on and the driver steers.
+NavLaneChange: gets into the lane for the next exit, fork or turn of the route in time, one lane after the other, and out of a lane that ends
+(merging.py), in a jam into a gap (merge_gap.py). Without it, or when it cannot, that one is at least signalled while Ev6NavSignal is on.
 
 It only presses the indicator button, as somebody on the web page would (car/parked_indicator.py). The car lights the lamp, waits some seconds so
 that the driver and the others see it, and only then does the ordinary lane change get to know about it, with all of its own checks: lines, blind spot,
@@ -19,14 +19,15 @@ from openpilot.selfdrive.car.nav_signal import GO_AHEAD_KINDS, LANE_KINDS, TURN_
 from openpilot.selfdrive.car.parked_indicator import ROOT
 from openpilot.selfdrive.carrot.bluetooth.model import atomic_json
 from openpilot.selfdrive.navigation.lane_belief import CHANGING, OLD, LaneBelief
-from openpilot.selfdrive.navigation.merging import SLOWEST as SLOWEST_RAMP, Merging
+from openpilot.selfdrive.navigation import merge_gap
+from openpilot.selfdrive.navigation.merging import Merging
 from openpilot.selfdrive.ui.lane_suggestion import LaneSuggester, lane, room, senses_rear, traffic
 
 PARAM, ROUTE_PARAM, SIGNAL_PARAMS = 'AutoLaneChange', 'NavLaneChange', ('CanfdBlinkerKick', 'Ev6NavSignal')
 NEEDS = (('LaneLineCheck', 3), ('LaneChangeRearGuard', 1))  # without these rules it never asks
 SERVICES = ('carControl', 'modelV2', 'radarState', 'liveTracks', 'longitudinalPlan', 'selfdriveState', 'driverMonitoringState', 'navInstructionCarrot',
             'navInstruction')
-SLOWEST, SLOWEST_TOWN = 60 / 3.6, 35 / 3.6
+SLOWEST, SLOWEST_TOWN, SLOWEST_RAMP = 60 / 3.6, 35 / 3.6, 40 / 3.6
 SURE = 1.             # s that the place has to be offered
 PAUSE = 45.           # s from one passing to the next
 SETTLE = 5.           # s after a change, for the lines and the lane that we are in
@@ -34,19 +35,17 @@ GIVEN_UP = 30.        # s after one that did not come about or that the driver s
 DASHED = (10, 15)     # carState's lane line: white, dashed or double with the dashed one on our side
 KINDS = TURN_KINDS
 # m before the exit or the turn that it begins, by driving style: 3 sloth, 2 chill, 1 standard (also without styles), 0 hurry
-MOTORWAY = {3: 2500., 2: 2000., 1: 1500., 0: 1200.}
+MOTORWAY = {3: 6000., 2: 5000., 1: 4000., 0: 3000.}
 TOWN = {3: 500., 2: 450., 1: 400., 0: 300.}
-LEFT_FORK = 800.      # m, to the left it would be the inner lane of a motorway for long
-MORE, MORE_TOWN = 600., 200.  # m for every further lane
+WAY_UP = {3: 2000., 2: 1800., 1: 1500., 0: 1000.}  # before a ramp onto a motorway
+LEFT_FORK = 2000.     # m, to the left it would be the inner lane of a motorway for long
+MORE, MORE_TOWN = 1000., 200.  # m for every further lane
 NEAREST, NEAREST_TOWN, NEAREST_RAMP = 250., 120., 80.  # m, then it is too late
 RAMP = 600.           # m before a fork of the ramp itself
-NO_PASSING = 1000.    # m before it begins
 OTHER_EXIT = 300.     # m, an exit that much earlier is another one
 LIGHT = 60.           # m, a traffic light that much earlier is another junction
 LAST_BLOCK = 250.     # m that the lane is fine in any case
 INNER, THERE = .9, .5
-HESITATES = 2.5       # s that merging by itself may not be possible, then it is only signalled
-UNLIT = 4.5           # s after which the lamp of a press has to be seen
 EXTRA_EXIT = 1500.    # m, the outer lane may already be the one of the exit
 EXTRA_ENTRY = 30.     # s that the number of lanes stayed, else the outer one may end after an entry
 PASSING = 15.         # s until the next slower vehicle on the right is reached: the inner lane is still needed
@@ -76,6 +75,8 @@ def reach(road, kind, side, style):
     return LEFT_FORK if side == 'left' else MOTORWAY.get(style, MOTORWAY[1])
   if road.kind == 'trunk' and kind not in GO_AHEAD_KINDS:
     return MOTORWAY.get(style, MOTORWAY[1]) / 2
+  if kind == 'on ramp':
+    return WAY_UP.get(style, WAY_UP[1])
   return TOWN.get(style, TOWN[1])
 
 
@@ -141,10 +142,11 @@ def leaves_inner(place, rows, speed):
 
 
 class AutoLaneChange:
-  def __init__(self, params, send=None, clock=time.monotonic, signal=None):
+  def __init__(self, params, send=None, clock=time.monotonic, signal=None, pace=None):
     self.params, self.clock = params, clock
+    self.pace = pace or (lambda value: merge_gap.tell(value, clock()))
     self.signal = signal or (lambda row: atomic_json(ROOT / 'merge.json', row))
-    self.merging, self.only_signal, self.merge_since, self.signalled, self.lit = Merging(), False, None, -1e9, False
+    self.merging, self.signalled, self.slow = Merging(), -1e9, None
     self.send = send or (lambda row: atomic_json(ROOT / 'request.json', row))
     self.suggester, self.belief = LaneSuggester(), LaneBelief()
     self.on = self.route = self.turns = False
@@ -197,15 +199,15 @@ class AutoLaneChange:
     self.road = road if road is not None and 0 <= now - road.time < OLD else None
     chance = self.belief.update(now, road, sm['modelV2'] if fresh(sm, 'modelV2', .5, now) else None)
     if merge is not None:
-      wish = (merge, 'merge') if self.route and not self.only_signal and self.merging.began > self.asked_at else None
+      wish = None  # the lane change knows about it from the signal
     else:
       wish = self._wish(sm, now, road if chance is not None else None, chance)  # else old, or nothing to choose from
-    if wish is None or now < self.next and wish[1] != 'merge' or not self._may(sm, now, wish[0], road, wish[1]):
+    if wish is None or now < self.next or not self._may(sm, now, wish[0], road, wish[1]):
       self.wish = None
       return None
     if wish != self.wish:
       self.wish, self.since = wish, now
-    if now - self.since < (0. if wish[1] == 'merge' else SURE):  # merging.py was sure already, the lane is short
+    if now - self.since < SURE:
       return None
     side, self.why = wish
     self.wish, self.asked, self.asked_at, self.next = None, True, now, now + GIVEN_UP
@@ -215,21 +217,26 @@ class AutoLaneChange:
     return side
 
   def _merge(self, sm, now, road):
-    """Side of the main road while we have to get there. Signals it when there is no lane change by itself."""
+    """Side to leave our lane to while it ends. It is signalled at once. go: with its switch the lane change may use the signal, see
+    DesireHelper.merge, and in a jam the speed is fitted to a gap."""
     car = sm['carState']
-    side = self.merging.update(now, road if road is not None and 0 <= now - road.time < OLD else None, car, self.changing)
+    model = sm['modelV2'] if fresh(sm, 'modelV2', .5, now) else None
+    side = self.merging.update(now, road if road is not None and 0 <= now - road.time < OLD else None, car, self.changing, model)
     if side is None:
-      self.only_signal, self.merge_since = False, None
       return None
-    self.merge_since = now if self.merge_since is None else self.merge_since
-    asked = self.asked_at >= self.merging.began
-    self.lit = asked and (self.lit or bool(getattr(car, side + 'Blinker')))
-    if not self.route or not asked and now - self.merge_since > HESITATES or \
-       asked and now - self.asked_at > UNLIT and not self.changing and not self.lit:
-      self.only_signal = True
-    if self.only_signal and not self.changing and now - self.signalled >= .2:
+    if now - self.signalled >= .2:
       self.signalled = now
-      self.signal({'time': self.clock(), 'side': side})
+      control = sm['carControl']
+      go = (self.route and car.canValid and control.latActive and control.longActive and not car.brakePressed and
+            not car.gasPressed and attentive(sm, now))
+      self.signal({'time': self.clock(), 'side': side, 'go': bool(go)})
+      slow = None
+      if go and model is not None and fresh(sm, 'radarState', .5, now):
+        tracks = sm['liveTracks'] if fresh(sm, 'liveTracks', .35, now) else None
+        slow = merge_gap.speed(traffic(sm['radarState'], tracks, model, car), lane(model, side), float(car.vEgo))
+      if slow is not None or self.slow is not None:
+        self.pace(slow)
+      self.slow = slow
     return side
 
   def _wish(self, sm, now, road, chance):
@@ -248,7 +255,7 @@ class AutoLaneChange:
       self.suggester.reset()
       return side, 'route'
     motorway = self.on and road is not None and road.motorway
-    near = begins > 0 and maneuver[0] < begins + NO_PASSING
+    near = begins > 0 and maneuver[0] < begins
     sides = ('left', 'right') if motorway and through_lane(road, chance, now - self.count_since) else ('left',)
     value = self.suggester.update(sm, now, rear_sensed=True, enabled=motorway, turn_near=near, style=self.style, sides=sides)
     if not motorway:
@@ -266,7 +273,7 @@ class AutoLaneChange:
   @staticmethod
   def _may(sm, now, side, road, why):
     car, control = sm['carState'], sm['carControl']
-    slowest = SLOWEST_RAMP if why == 'merge' or road.link else SLOWEST if road.kind in ('motorway', 'trunk') else SLOWEST_TOWN
+    slowest = SLOWEST_RAMP if road.link else SLOWEST if road.kind in ('motorway', 'trunk') else SLOWEST_TOWN
     return (car.canValid and car.vEgo >= slowest and control.latActive and control.longActive and
             not car.steeringPressed and not car.brakePressed and not car.gasPressed and not getattr(car, side + 'Blindspot', False) and
             not (car.leftBlinker or car.rightBlinker) and dashed(int(getattr(car, side + 'LaneLine', -1))) and attentive(sm, now) and

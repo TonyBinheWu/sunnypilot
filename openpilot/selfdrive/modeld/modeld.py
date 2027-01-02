@@ -822,7 +822,7 @@ def main(demo=False):
             try:
               if DH.rear_guard_enabled:
                 rear_guard.update(corner_sm['liveTracks'] if tracks_good else None, corner_sm.logMonoTime['liveTracks'] * 1e-9,
-                                  v_ego, sm['carState'].steeringAngleDeg, now_ns * 1e-9)
+                                  v_ego, sm['carState'].steeringAngleDeg, now_ns * 1e-9, jam=bool(DH.merge))
               else:
                 rear_guard.reset()
             except Exception:  # the driving model goes on without
