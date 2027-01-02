@@ -4785,6 +4785,7 @@ RSPA 錄製|RSPA recording|RSPA 录制|RSPA 녹화
 收不到車子的訊號，這是最後看到的狀態|Nothing heard from the car. Last seen at|收不到车子的信号，这是最后看到的状态|차 신호가 없습니다. 마지막 상태
 啟用|Switch on|启用|켜기
 停用|Switch off|停用|끄기
+車門與尾門|Doors and tailgate|车门与尾门|문과 테일게이트
 車門與尾門控制|Locks and tailgate|车门与尾门控制|문 잠금과 테일게이트 제어
 只有 P 檔停妥能用，解鎖和尾門要輸入遙控移車的 PIN|Only parked in P. Unlocking and the tailgate need the PIN for moving by phone|只有 P 挡停稳能用，解锁和尾门要输入遥控移车的 PIN|P단 정차 시에만 됩니다. 잠금 해제와 테일게이트는 원격 이동 PIN이 필요합니다
 上鎖|Lock|上锁|잠그기

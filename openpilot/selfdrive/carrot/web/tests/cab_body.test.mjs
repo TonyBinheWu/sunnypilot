@@ -61,6 +61,19 @@ test('leaving the page forgets a half entered PIN and a held key, a warning of t
   p.state.answer={...ready,state:{...closed,tailgate:'open'}};p.drive(5);await p.step(2000);assert.equal(p.notice.hidden,false);await p.step(10,{quiet:true});assert.equal(p.notice.hidden,true);
 });
 
+test('the card of the settings page is the same thing, and only there for a car that has it',async()=>{
+  let now=0,tick,answer=ready,asked=0,stopped=0;
+  const doc={hidden:false,createElement:t=>Object.assign(new Node(t),{isConnected:true})};
+  const win={performance:{now:()=>now},setTimeout:()=>1,clearTimeout(){},setInterval:f=>{tick=f;return 7;},clearInterval:i=>{assert.equal(i,7);stopped++;}};
+  globalThis.window=win;globalThis.document=doc;globalThis.fetch=async()=>{asked++;return {ok:true,json:async()=>structuredClone(answer)};};
+  const {bodyCard}=await import('../src/entries/body_card.js'),step=async()=>{now+=1000;tick();await settle();tick();};
+  const card=bodyCard(doc,win,'en');assert.equal(card.hidden,true);await step();assert.equal(card.hidden,false);
+  const text=n=>[n.textContent,...n.children.flatMap(text)];assert.ok(text(card).includes('Locked'));assert.ok(text(card).includes('Unlock'));assert.ok(!text(card).some(t=>/[㐀-鿿]/.test(t)));
+  answer={ok:true,state:null,unavailable:'car',last:null};await step();assert.equal(card.hidden,true);
+  card.isConnected=false;const before=asked;for(let i=0;i<25;i++)await step();assert.equal(asked,before);assert.ok(stopped>0);
+  const html=readFileSync(new URL('../index.html',import.meta.url),'utf8');assert.ok(html.indexOf('generated/body-card.js')<html.indexOf('pages/setting.js"'));assert.ok(html.includes('/css/body-card.css'));
+});
+
 test('every reason of the device has words, and every word its translations',()=>{
   const server=readFileSync(new URL('../../server/features/body.py',import.meta.url),'utf8'),car=readFileSync(new URL('../../../car/body_control.py',import.meta.url),'utf8'),move=readFileSync(new URL('../../server/features/remote_move.py',import.meta.url),'utf8');
   const reasons=new Set([...server.matchAll(/(?:return|answer\(|None,) ?'([a-z_]+)'/g),...car.matchAll(/, '([a-z_]+)'\)(?:,|\)|\n)/g),...car.matchAll(/_end\('([a-z_]+)'/g)].map(m=>m[1]));reasons.delete('car');reasons.delete('unknown');

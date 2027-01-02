@@ -1,0 +1,19 @@
+/* Doors, locks and tailgate on the settings page, see src/entries/body_card.js */
+.body-card[hidden],.body-card [hidden]{display:none!important}
+.body-card,.body-card .body,.body-card .body-side{display:flex;flex-direction:column;gap:12px}
+.body-card .body-car{display:none}
+.body-card .body-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}
+.body-card .body-tiles div{border:1px solid var(--md-outline-var);border-radius:14px;padding:10px 14px}
+.body-card .body-tiles small{display:block;font-size:14px;color:var(--md-on-surface-var)}
+.body-card .body-tiles b{font-size:20px}
+.body-card [data-tone=good]{color:#17a673}.body-card [data-tone=warn]{color:#d98a1f}
+.body-card p{margin:0;line-height:1.5}.body-card .body-old,.body-card .body-say{color:var(--md-on-surface-var)}.body-card p:empty{display:none}
+.body-card button{min-height:52px;border:0;border-radius:18px;font-size:18px;font-weight:600;color:#fff;background:#2b3a48;cursor:pointer;justify-content:center;text-align:center;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.body-card button:disabled{opacity:.45}.body-card button:focus-visible{outline:3px solid #2f97ff;outline-offset:2px}
+.body-card .body-keys{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.body-card .body-keys button{display:flex;flex-direction:column;align-items:center;min-height:76px;padding:0 6px;background:#1769c2;position:relative;overflow:hidden;touch-action:none}
+.body-card .body-keys small{font-size:14px;font-weight:400;color:#fff}.body-card .body-keys small:empty{display:none}
+.body-card .body-keys button::after{content:"";position:absolute;left:0;bottom:0;height:6px;width:0;background:#fff}.body-card .body-keys [data-held=true]::after{width:100%;transition:width 1s linear}
+.body-card .cab-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px}.body-card .cab-row span{flex:1 1 12em;font-weight:600}.body-card .cab-row small{display:block;font-weight:400;font-size:14px;color:var(--md-on-surface-var)}.body-card .cab-row button{min-height:44px;padding:0 20px;font-size:16px}
+.body-card .body-pad{display:flex;flex-direction:column;align-items:center;gap:12px}.body-card .body-dots{display:flex;gap:14px}.body-card .body-dots i{width:16px;height:16px;border-radius:50%;border:2px solid currentColor;box-sizing:border-box}.body-card .body-dots [data-on=true]{background:currentColor}
+.body-card .body-digits{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;width:100%;max-width:360px}

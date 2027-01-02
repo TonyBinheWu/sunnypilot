@@ -2911,7 +2911,7 @@ async function renderItems(group, options = {}) {
     }));
   }
   if ((group === "VEH_HYUNDAI" || signals) && !detailMode) itemsBox.appendChild(parkedIndicatorButtons());
-  if (group === "VEH_HYUNDAI" && !detailMode) itemsBox.appendChild(bodyRecordCard());
+  if (group === "VEH_HYUNDAI" && !detailMode) itemsBox.append(window.bodyCard(LANG), bodyRecordCard());
   if (!detailMode && !isSettingFavoritesGroup(group) && (group === "VEH_HYUNDAI" || list.some((item) => item.name === "SunnyCruisePlanner"))) itemsBox.appendChild(drivingStyleCard());
   if (group === "VEH_HYUNDAI" && !detailMode) itemsBox.append(remoteMoveCard(), parkHoldCard(), clusterIconCard());
 
