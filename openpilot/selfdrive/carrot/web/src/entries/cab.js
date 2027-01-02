@@ -28,6 +28,7 @@ import {createDrivingScene3D} from '../features/drive/contents/vision/hud/scene_
 import {createLaneChangePath} from '../features/drive/contents/vision/lane_change_path.js';
 import {signalIndicators} from '../features/drive/contents/vision/hud/traffic_signal.js';
 import {createGpuIconControl} from '../shared/web/gpu_icon.js';
+import {createMapHelp} from '../features/cab/map_help.js';
 import {createMapHome} from '../features/cab/map_home.js';
 import {cabLayout} from '../features/cab/layout.js';
 import {deviceAlert,duckedVolume} from '../features/cab/alerts.js';
@@ -229,9 +230,9 @@ let guideFrom='map';
 function navigate(view){guideFrom=panel==='camera'?'camera':'map';if(panel==='search')open('map');navView=view;body.dataset.nav=view;open('search');}
 
 // ---- the bar with the arrival while a route is driven
-for(const [id,name] of [['tripAll','all'],['tripVoice','voice'],['tripAlong','along'],['tripEnd','x'],['tripMore','more'],['tripBack','all']])$(id)?.prepend(drawIcon(document,name));
+for(const [id,name] of [['tripAll','all'],['tripVoice','voice'],['tripAlong','along'],['tripEnd','x'],['tripMore','more'],['tripBack','all'],['mapAll','all']])$(id)?.prepend(drawIcon(document,name));
 let endAsked=-Infinity,menuUntil=-Infinity;
-$('tripAll').onclick=()=>navigate('overview');$('tripAlong').onclick=()=>{if(panel==='search'&&navView==='along')open(guideFrom);else navigate('along');};
+$('tripAll').onclick=$('mapAll').onclick=()=>navigate('overview');$('tripAlong').onclick=()=>{if(panel==='search'&&navView==='along')open(guideFrom);else navigate('along');};
 $('tripVoice').onclick=()=>{const on=prefs.get('voice')!=='on';prefs.set('voice',on?'on':'off');if(!on)voice.stop();};
 $('tripMore').onclick=()=>{menuUntil=now()+9000;};
 $('tripEnd').onclick=async()=>{
@@ -242,6 +243,19 @@ $('tripEnd').onclick=async()=>{
   catch{toast('車機沒有確認，請重試');}
 };
 
+// Home and work are one touch away while there is no route. The ways there are shown first
+let spotsNext=0;
+async function readSpots(at){
+  if(at<spotsNext)return;spotsNext=at+30000;
+  try{const v=await json('/api/navigation/saved');for(const b of document.querySelectorAll('#quickPlaces button'))b.hidden=!v[b.dataset.spot];}catch{}
+}
+for(const b of document.querySelectorAll('#quickPlaces button')){b.prepend(drawIcon(document,b.dataset.spot));b.onclick=()=>window.CarrotCockpit.heard(b.dataset.spot);}
+const mapHelp=createMapHelp(window,{box:$('mapHelp'),json,post,tr,open(view){if(view==='maps'){open('settings');openTab('all');}else open(view);}});
+/** The arrows for the lamps stand in the bar of the route on the map, over the entries elsewhere. */
+function placeSignalBar(inside){
+  const bar=$('signalBar'),trip=$('tripBar');if((bar.parentNode===trip)===inside)return;
+  if(inside)trip.insertBefore(bar,trip.lastElementChild);else $('dock').before(bar);
+}
 // The app tells what the streaming apps play, only while it is on the screen
 const nowPlaying=appTellsMusic(navigator.userAgent)?createNowPlaying($('nowPlaying'),{ask:askApp,write,tr}):null;$('nowPlaying').hidden=!nowPlaying;
 let musicWanted=false,musicDrawn=0;
@@ -453,9 +467,9 @@ function applyChoices(){
 const box=node=>{const r=node.getBoundingClientRect();return {x:r.left,y:r.top,w:r.width,h:r.height};};
 const cards=createCards(document,window,{host:$('cards'),prefs,tr,placing,room(){
   const x=layout.insetX+18*layout.unit,y=layout.insetY+16*layout.unit,bounds={x,y,w:innerWidth-2*x,h:innerHeight-2*y},u=layout.unit;
-  const taken=['drive','dock','turn','vehicle','link','mapTools','tripBar','signalBar',...(panel==='camera'?['mapPane','cameraChoice']:[])].map($).filter(n=>!n.hidden&&n.offsetParent!==null||n.id==='mapPane'&&!n.hidden).map(box).filter(b=>b.w&&b.h);
+  const taken=['drive','dock','turn','vehicle','link','mapTools','tripBar','signalBar','mapHelp','quickPlaces',...(panel==='camera'?['mapPane','cameraChoice']:[])].map($).filter(n=>!n.hidden&&n.offsetParent!==null||n.id==='mapPane'&&!n.hidden).map(box).filter(b=>b.w&&b.h);
   // Our own car and the way ahead of it stay free
-  if(panel!=='camera'){const wide=layout.mode==='wide',cx=innerWidth*(panel==='scene'?.5:wide?.56:.5),cy=innerHeight*(wide?.66:.62);taken.push({x:cx-95*u,y:cy-190*u,w:190*u,h:270*u});}
+  if(panel!=='camera'){const wide=layout.mode==='wide',cx=innerWidth*(panel==='scene'?.5:wide?.56:.5),cy=innerHeight*(wide?panel==='map'?.7:.66:.62);taken.push({x:cx-95*u,y:cy-190*u,w:190*u,h:270*u});if(panel==='map')taken.push({x:cx-60*u,y:cy-420*u,w:120*u,h:420*u});}
   else taken.push({x:innerWidth*.3,y:innerHeight*.28,w:innerWidth*.4,h:innerHeight*.45}); // the vehicle ahead
   // Places are chosen on the map. On the live picture the cards line up by themselves
   return {bounds,taken,mode:panel==='camera'?'live':layout.mode,corner:prefs.get('side')==='right'?'left':'right'};
@@ -640,12 +654,14 @@ function slow(at){
   const turnSign=nextSign(at);showTurnLanes(turnSign);
   const next=step?.then;$('then').hidden=!next;
   if(next){const k=turnKind(next);if($('then').dataset.kind!==k+words.lang){$('then').dataset.kind=k+words.lang;$('then').innerHTML=`<span></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[k]||ICONS.straight}"/></svg><span></span>`;$('then').firstChild.textContent=tr('接著');$('then').lastChild.textContent=tr(TURN_WORDS[k]);}}
-  $('turn').dataset.idle=String(!step);body.dataset.guiding=String(!!step);
+  {const exit=panel==='map'?roadHint(intentFeed.facts()?.hint):null,far=exit?.kind==='exit'&&exit.name&&exit.name!==turnSign?.name?distanceText(exit.distance,km):'';$('nextExit').hidden=!far;if(far)write($('nextExit'),tr('下個出口')+'　'+exit.name+'　'+tr(far));}
+  $('turn').dataset.exit=String(step?.type==='off ramp');$('turn').dataset.idle=String(!step);body.dataset.guiding=String(!!step);
   const trip=tripSummary(step,new Date(),km);
   // The entries come back for some seconds, and stay on the other views
   const beside=panel==='search'&&navView==='along',bar=!!trip&&(beside||['map','camera'].includes(panel))&&!cards.editing&&(panel!=='map'||at>menuUntil);
   $('tripAlong').setAttribute('aria-current',String(beside));
-  $('tripBar').hidden=!bar;body.dataset.trip=String(bar);
+  $('tripBar').hidden=!bar;body.dataset.trip=String(bar);placeSignalBar(bar&&panel==='map');map.setTurn(step&&!['straight','end'].includes(turnKind(step))?Math.max(0,step.distance-(at-route.at)/1000*(car?.vEgo||0)):null);
+  const quick=!destination&&!step&&panel==='map'&&!cards.editing;$('quickPlaces').hidden=!quick;if(quick)void readSpots(at);
   if(bar){write($('tripArrival'),trip.arrival);write($('tripTime'),trip.time);$('tripWay').textContent=tr('剩餘 ')+tr(trip.distance);$('tripVoice').setAttribute('aria-pressed',String(prefs.get('voice')==='on'));}
   if(panel==='search')navigator2()?.setMoving(driving());
   if(at-infoAt>15000)void waitForInfo(at);
@@ -665,7 +681,7 @@ function slow(at){
   signalKeys.tick(at);signalArrows.tick(at,(panel==='map'||panel==='scene')&&!cards.editing);styleCard.tick(at,panel==='scene'&&!cards.editing);
   // A new screen is asked once how it should look, but never while the car moves
   if(prefs.get('welcomed')==='no'&&panel==='map'&&(car?car.vEgo<.1:state.get('deviceState')?.started===false)){prefs.set('welcomed','yes');open('welcome');showChoices();}
-  const parked=parkedNow(car,state.get('deviceState'));
+  const parked=parkedNow(car,state.get('deviceState'));body.dataset.parked=String(parked);
   $('appUpdate').hidden=!(panel==='map'&&!cards.editing&&appUpdate.due(parked));
   // Warnings of the device come first, then why the car slows down or waits
   alert=deviceAlert(state.get('selfdriveState'));
@@ -684,7 +700,7 @@ function slow(at){
   }
   if(prefs.get('voice')==='on'&&body.dataset.steps!=='true')voice.update(step,{speed:car?.vEgo,lang:words.lang,metric:km,route:route.id,quiet:(alert?.level||0)>=2});
   const at_stop=stopCalls.update({stops:destination?.stops,goal:destination?.place_name,active:!!step,position,lang:words.lang});if(at_stop&&prefs.get('voice')==='on'&&(alert?.level||0)<2)voice.speak(at_stop,words.lang);
-  $('link').dataset.state=status.state;write($('linkText'),light?.tunnel?'隧道中':ROUGH[map.rough]?ROUGH[map.rough]:map.coasting?'GPS 訊號中斷':status.text);
+  $('link').dataset.state=status.state;write($('linkText'),light?.tunnel?'隧道中':ROUGH[map.rough]?ROUGH[map.rough]:map.coasting?'GPS 訊號中斷':status.text);$('link').dataset.calm=String(status.state==='ok'&&!light?.tunnel&&!map.rough&&!map.coasting);
   if(autoLive(at,{on:prefs.get('autolive')==='on',started:state.get('deviceState')?.started,home:panel==='map'||panel===prefs.get('start')&&panel==='scene'})){open('camera');bareWhenLive=true;}
   trips.block(Number.isFinite(car?.vEgo)&&car.vEgo>.3);
   // P, D and tunnels have their animations in the 3D view
@@ -741,14 +757,16 @@ function frame(at){
   const ratio=Math.min(devicePixelRatio||1,1.5);
   if(!$('mapPane').hidden){
     const box=$('mapPane').getBoundingClientRect(),u=layout.unit,wide=layout.mode==='wide',corner=panel==='camera',sheet=!$('sheet').hidden&&panel!=='search';
-    const place=corner?{x:.5,y:.72}:{x:sheet&&wide?(panel==='music'?.36:.87):wide?.56:.5,y:wide?.66:.62};
+    const place=corner?{x:.5,y:.72}:{x:sheet&&wide?(panel==='music'?.36:.87):wide?.56:.5,y:wide?.7:.62};
     const lead=state.get('radarState')?.leadOne;
     const own=ownSkin();
     const ready=map.render(at,{width:box.width,height:box.height,ratio,tracks,model,night,speed:car?.vEgo||0,car:{surface:drivingSurface(document,own.id),skin:own,lamps:vehicleLamps(car,!car,at,own.id),speed:car?.vEgo},lead:lead?.status&&lead.radar?'radar:'+lead.radarTrackId:null,brake:car?.brakeLights===true,place,
       keep:corner?{left:0,right:0,top:box.height,bottom:0}:{left:wide?330*u:10,right:120*u,top:wide?90*u:140*u,bottom:(wide?130:230)*u}});
     $('mapPane').dataset.ready=String(ready);
-    write($('mapNotice'),$('mapNotice').dataset.remark?$('mapNotice').dataset.remark:ready||panel==='camera'?'':link.status(at).state==='ok'?'等待 GPS 定位':'等待車機連線');
-  }else write($('mapNotice'),'');
+    const linked=link.status(at).state==='ok',remark=$('mapNotice').dataset.remark;
+    const helping=mapHelp.update(at,{visible:panel==='map'&&linked&&!remark&&!cards.editing,reason:ready?'':map.reason,parked:parkedNow(car,state.get('deviceState'))});
+    write($('mapNotice'),remark?remark:ready||helping||panel==='camera'?'':!linked?'等待車機連線':map.reason==='loading'?'正在載入地圖':'');
+  }else{write($('mapNotice'),'');$('mapHelp').hidden=true;}
   if(scene){
     const box=$('scenePane').getBoundingClientRect(),preview={model,radar:state.get('radarState'),tracks,signals:signalIndicators(intentFeed.signals()),spaces:intentFeed.spaces(),displayPath:scenePath(model),steering:state.get('carControl')?.latActive===true};
     // The buttons cover the lower edge: our own car and a vehicle behind have to be seen above them.

@@ -131,8 +131,36 @@ function storeys(box,size){
   return size<45?1:size<400?2+Math.floor(seed*3):size<2500?2+Math.floor(seed*4):2+Math.floor(seed*2);
 }
 
+const MAIN_ROAD=6,LOW=2,BESIDE=45; // secondary and above; m, the height of a building that near to the route
+/** Whether a building stands so near to the route that it could hide it. */
+export function besideRoute(points,along,reach=BESIDE){
+  if(!along?.length||!points.length)return false;
+  let a=Infinity,b=Infinity,c=-Infinity,d=-Infinity;
+  for(const [n,e] of points){a=Math.min(a,n);b=Math.min(b,e);c=Math.max(c,n);d=Math.max(d,e);}
+  for(let i=1;i<along.length;i++){
+    const [n,e]=along[i-1],dn=along[i][0]-n,de=along[i][1]-e;
+    if(Math.max(n,n+dn)<a-reach||Math.min(n,n+dn)>c+reach||Math.max(e,e+de)<b-reach||Math.min(e,e+de)>d+reach)continue;
+    const size=dn*dn+de*de||1;
+    for(const p of points){const t=clamp(((p[0]-n)*dn+(p[1]-e)*de)/size,0,1);if(Math.hypot(n+dn*t-p[0],e+de*t-p[1])<reach)return true;}
+  }
+  return false;
+}
+
+/** Whether a large outline lies over a street, as underground malls and stations do in the map. It would hide the street. */
+function overRoad(ring,roads){
+  let a=Infinity,b=Infinity,c=-Infinity,d=-Infinity,found=0;
+  for(const [n,e] of ring){a=Math.min(a,n);b=Math.min(b,e);c=Math.max(c,n);d=Math.max(d,e);}
+  for(const way of roads)if(!way.rail&&way.order%20>=5)for(const [n,e] of way.centre){
+    if(n<a||n>c||e<b||e>d)continue;
+    let inside=false;
+    for(let i=0,j=ring.length-1;i<ring.length;j=i++){const p=ring[i],q=ring[j];if((p[1]>e)!==(q[1]>e)&&n<(q[0]-p[0])*(e-p[1])/(q[1]-p[1])+p[0])inside=!inside;}
+    if(inside&&++found>2)return true;
+  }
+  return false;
+}
+
 /** Everything within the radius as two vertex lists. Coordinates are metres north and east of the centre. */
-export function buildWorld(tiles,lat,lon,palette,{radius=WORLD_RADIUS,withBuildings=true,storey=3.1}={}){
+export function buildWorld(tiles,lat,lon,palette,{radius=WORLD_RADIUS,withBuildings=true,storey=3.1,along=null}={}){
   const [cx,cy]=tilePosition(lat,lon),metres=CIRCUMFERENCE*Math.cos(lat*RAD)/TILES,reach=radius/metres;
   const near=box=>box[0]<=cx+reach&&box[2]>=cx-reach&&box[1]<=cy+reach&&box[3]>=cy-reach;
   const at=(ring,i)=>[(cy-ring[i+1])*metres,(ring[i]-cx)*metres];
@@ -154,7 +182,7 @@ export function buildWorld(tiles,lat,lon,palette,{radius=WORLD_RADIUS,withBuildi
   const flatten=polygon=>polygon.rings.flatMap(ring=>{const out=[];for(let i=0;i<ring.length;i+=2)out.push(at(ring,i));return out;});
   const seen=new Set();
   const once=(kind,box)=>{const key=kind+box.map(n=>n.toFixed(7)).join();return !seen.has(key)&&!!seen.add(key);};
-  const {field,green,water,plaza,curb,road,rail,wall,roof}=palette,foot=wall.map(n=>n*.62);
+  const {field,green,water,plaza,curb,road,rail,wall,roof}=palette,foot=wall.map(n=>n*.62),main=palette.main||road,mainCurb=palette.mainCurb||curb;
   const shades={field,green,water,plaza};
   for(const kind of ['field','green','plaza','water'])for(const tile of tiles)for(const polygon of tile.areas){
     if(polygon.kind!==kind||!polygon.rings||!near(polygon.box))continue;
@@ -176,15 +204,17 @@ export function buildWorld(tiles,lat,lon,palette,{radius=WORLD_RADIUS,withBuildi
   // Every curb first, then every surface, so that junctions merge into one shape. Bridges go over all of it.
   for(const level of [0,1]){
     const group=roads.filter(way=>(way.order>=20)===Boolean(level));
-    for(const way of group)if(!way.rail)strip(way,way.half+CURB,curb);
-    for(const way of group)strip(way,way.half,way.rail?rail:road);
+    for(const way of group)if(!way.rail)strip(way,way.half+CURB,way.order%20>=MAIN_ROAD?mainCurb:curb);
+    for(const way of group)strip(way,way.half,way.rail?rail:way.order%20>=MAIN_ROAD?main:road);
   }
   for(const way of roads)if(!way.rail)lines.push({centre:way.centre,half:way.half});
   if(withBuildings)for(const tile of tiles)for(const building of tile.buildings){
     if(!near(building.box)||!once('b',building.box))continue;
     const size=building.size*metres*metres;
     if(size<12)continue;
-    const points=flatten(building),height=storeys(building.box,size)*storey;
+    const points=flatten(building);
+    if(size>1500&&along!==null&&overRoad(points.slice(0,building.rings[0].length/2),roads))continue;
+    const height=besideRoute(points,along)?LOW:storeys(building.box,size)*storey;
     for(const face of corners(building).triangles)for(const i of face){
       solid.push(points[i][0],points[i][1],height);normals.push(0,0,1);solidColors.push(...roof);
     }
@@ -295,8 +325,9 @@ export function worldPalette(palette,night){
 }
 
 /** coast(): our own speed and turn rate, keeps the map going without a position. colors(night): own palette for buildWorld.
-    rough: also show the place where the car was parked, see `place`. */
-export function createOsmWorld(target,{radius:reachOf=WORLD_RADIUS,rebuild=REBUILD,haze=[45,205],names=false,coast=null,rough=false,colors:paint=null,storey=3.1}={}){
+    rough: also show the place where the car was parked, see `place`.
+    route(): {key, points: [[lat, lon]]}, buildings beside it are drawn low. */
+export function createOsmWorld(target,{radius:reachOf=WORLD_RADIUS,rebuild=REBUILD,haze=[45,205],names=false,coast=null,rough=false,colors:paint=null,storey=3.1,route=null}={}){
   const pose=new WorldPose(),tiles=new Map(),scene=new T.Scene(),world=new T.Group(),map=new T.Group();
   let told='',next=0,misses=0,busy=false,built=null,buildKey='',shift=0,shiftAt=0,reveal=0,revealAt=0,closed=false,generation=0;
   pose.keep=!!coast;
@@ -329,12 +360,12 @@ export function createOsmWorld(target,{radius:reachOf=WORLD_RADIUS,rebuild=REBUI
   function request(x,y,now){
     const key=x+'/'+y,entry=tiles.get(key);
     if(entry&&(entry.data||entry.loading||now<entry.retry))return entry;
-    const fresh={loading:true,data:null,retry:0,used:now};
+    const fresh={loading:true,data:null,retry:0,used:now,failed:entry?.failed===true};
     tiles.set(key,fresh);
     target.fetch('/api/navigation/scene/tiles/'+key+'.pbf').then(async response=>{
       if(!response.ok)throw Error();
-      fresh.data=decodeTile(new Uint8Array(await response.arrayBuffer()),x,y,{names});
-    }).catch(()=>{fresh.retry=(target.performance?.now?.()??Date.now())+20000;}).finally(()=>{fresh.loading=false;});
+      fresh.data=decodeTile(new Uint8Array(await response.arrayBuffer()),x,y,{names});fresh.failed=false;
+    }).catch(()=>{fresh.failed=true;fresh.retry=(target.performance?.now?.()??Date.now())+20000;}).finally(()=>{fresh.loading=false;});
     return fresh;
   }
   function attribute(geometry,name,values){geometry.setAttribute(name,new T.BufferAttribute(values,3));}
@@ -347,9 +378,9 @@ export function createOsmWorld(target,{radius:reachOf=WORLD_RADIUS,rebuild=REBUI
     }
     for(const [key,entry] of tiles)if(tiles.size>9&&entry.used<now&&!entry.loading)tiles.delete(key);
     if(!ready.length)return;
-    const key=[keys.join(),palette.sky,palette.road,palette.verge,night,low].join('|');
+    const way=route?.()||null,key=[keys.join(),palette.sky,palette.road,palette.verge,night,low,way?.key||''].join('|');
     if(built&&key===buildKey&&Math.hypot((lat-built.lat)*DEGREE,(lon-built.lon)*DEGREE*Math.cos(lat*RAD))<rebuild)return;
-    const colors=paint?paint(night):worldPalette(palette,night),data=buildWorld(ready,lat,lon,colors,{radius,storey});
+    const colors=paint?paint(night):worldPalette(palette,night),data=buildWorld(ready,lat,lon,colors,{radius,storey,along:way&&way.points.map(p=>[(p[0]-lat)*DEGREE,(p[1]-lon)*DEGREE*Math.cos(lat*RAD)])});
     drop(flat);drop(solid);
     attribute(flat.geometry,'position',data.flat);attribute(flat.geometry,'color',data.flatColors);flat.visible=data.flat.length>0;
     attribute(solid.geometry,'position',data.solid);attribute(solid.geometry,'normal',data.normals);attribute(solid.geometry,'color',data.solidColors);solid.visible=data.solid.length>0;
@@ -398,6 +429,8 @@ export function createOsmWorld(target,{radius:reachOf=WORLD_RADIUS,rebuild=REBUI
     clear,
     get fog(){return scene.fog;},
     get speed(){return pose.fix?.speed||0;},
+    /** Why there is no map: 'position', 'tiles' (no map data and no network), 'loading', or ''. */
+    get reason(){return !pose.fix&&!pose.view?'position':built?'':[...tiles.values()].some(t=>t.failed)?'tiles':'loading';},
     snapshot:()=>({ready:!!built&&!!pose.view,tiles:[...tiles.values()].filter(t=>t.data).length,triangles:built?.triangles||0,shift:+shift.toFixed(2)}),
     dispose(){closed=true;clear();tiles.clear();flat.material.dispose();solid.material.dispose();ground.geometry.dispose();ground.material.dispose();},
   };

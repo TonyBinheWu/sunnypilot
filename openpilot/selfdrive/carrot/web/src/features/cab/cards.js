@@ -11,6 +11,11 @@ export function cardView(id,{info,car,trip,metric=true,tyreUnit:unit='psi',now=n
     const cells=['fl','fr','rl','rr'].map(k=>tyre(car?.tpms?.[k],unit));
     return cells.some(Boolean)?{title:'胎壓 '+tyreUnit(unit),cells:cells.map(c=>c||{text:'—',low:false}),warn:cells.some(c=>c?.low)}:null;
   }
+  // On the map only what needs a look: the tyres that are low
+  if(id==='lowtyres'){
+    const rows=[['fl','左前'],['fr','右前'],['rl','左後'],['rr','右後']].map(([k,name])=>[name,tyre(car?.tpms?.[k],unit)]).filter(([,c])=>c?.low);
+    return rows.length?{title:'胎壓偏低',cells:rows.flatMap(([name,c])=>[{text:name,low:false},c]),warn:true}:null;
+  }
   if(id==='battery')return Number.isFinite(info?.voltage)?{title:'小電瓶',value:info.voltage.toFixed(1),unit:'V',warn:info.voltage<11.9}:null;
   if(id==='distance'){const d=info?.distance?.last;return d?.driven?{title:info.distance.driving?'本次行程':'上次行程',...far(d.driven),note:'輔助 '+Math.round(100*Math.min(1,d.assisted/d.driven))+'%'}:null;}
   if(id==='week'){const w=weekTotal(info?.distance?.week);return w.driven?{title:'本週',...far(w.driven,w.driven<100?1:0),note:'輔助 '+Math.round(100*Math.min(1,w.assisted/w.driven))+'%'}:null;}
@@ -30,7 +35,7 @@ export function createCards(doc,target,{host,prefs,room,tr,placing}){
   const el=(tag,name,text='')=>{const n=doc.createElement(tag);if(name)n.className=name;if(text)n.textContent=text;return n;};
   function fill(node,view){
     const parts=[el('small','cab-card-title',tr(view.title))];
-    if(view.cells){const g=el('div','cab-card-cells');for(const c of view.cells){const b=el('b','',c.text);b.dataset.low=String(c.low);g.append(b);}parts.push(g);}
+    if(view.cells){const g=el('div','cab-card-cells');for(const c of view.cells){const b=el('b','',tr(c.text));b.dataset.low=String(c.low);g.append(b);}parts.push(g);}
     else{const line=el('div','cab-card-value');line.append(el('b','',tr(view.value)));if(view.unit)line.append(el('span','',tr(view.unit)));
       if(Number.isFinite(view.bar)){const bar=el('i','cab-card-bar');const fill=el('i');fill.style.width=Math.round(100*Math.max(0,Math.min(1,view.bar)))+'%';bar.append(fill);line.append(bar);}
       parts.push(line);}
@@ -71,7 +76,7 @@ export function createCards(doc,target,{host,prefs,room,tr,placing}){
     /** extra: whatever else moves the free places, e.g. the panel */
     render(data,visible,extra='',only=null){
       host.hidden=!visible;if(!visible||drag)return;
-      const views=(only||prefs.get('cards')).map(id=>[id,cardView(id,data)||(editing?{title:CARD_NAMES[id],value:'—',note:'目前沒有資料'}:null)]).filter(([,v])=>v);
+      const views=(only||prefs.get('cards')).map(id=>[id,cardView(id==='tyres'&&extra==='map'&&!editing?'lowtyres':id,data)||(editing?{title:CARD_NAMES[id],value:'—',note:'目前沒有資料'}:null)]).filter(([,v])=>v);
       const {bounds,taken}=room(),signature=JSON.stringify([views,prefs.get('sizes'),prefs.get('places'),editing,extra,bounds,taken.map(r=>[r.x,r.y,r.w,r.h].map(Math.round)),tr('時間')]);
       if(signature===shown)return;shown=signature;
       const wanted=new Set(views.map(([id])=>id));

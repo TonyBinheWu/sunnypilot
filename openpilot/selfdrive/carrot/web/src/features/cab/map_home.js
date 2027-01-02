@@ -1,27 +1,27 @@
 // The home screen: the real streets around the car, its route and the vehicles it sees. Display only.
 import * as T from 'three';
 import {createOsmWorld,outdoorColors,roadStrip} from '../drive/contents/vision/hud/osm_world.js';
-import {routeAhead} from './route.js';
+import {routeAhead,turnArrow} from './route.js';
 import {displayX} from '../cockpit/spacing.js';
 import {createClusterBody} from '../cockpit/cluster_body.js';
 import {createFader} from '../cockpit/fade_materials.js';
 
 const rgb=color=>new T.Color(color).toArray();
-const DAY={sky:'#dce8ee',ground:'#e6ebee',field:'#dfe7d6',green:'#c9dfc6',water:'#9cc3dc',plaza:'#dfe5e9',curb:'#b9c7d0',road:'#ffffff',rail:'#c9c2ba',wall:'#e6ecf0',roof:'#ffffff'};
-const NIGHT={sky:'#0b1622',ground:'#121c26',field:'#17241f',green:'#16302b',water:'#17466a',plaza:'#1a2630',curb:'#1a2732',road:'#3d4d59',rail:'#2c2a2c',wall:'#2b3b48',roof:'#364858'};
+const DAY={sky:'#dfe9ef',ground:'#eaeef0',field:'#dfe7d6',green:'#c9dfc6',water:'#9cc3dc',plaza:'#dfe5e9',curb:'#b9c7d0',road:'#ffffff',main:'#ffe3a0',mainCurb:'#dcb95e',rail:'#c9c2ba',wall:'#eef3f6',roof:'#ffffff'};
+const NIGHT={sky:'#0b1622',ground:'#121c26',field:'#17241f',green:'#16302b',water:'#17466a',plaza:'#1a2630',curb:'#1a2732',road:'#3d4d59',main:'#6a6748',mainCurb:'#2f312b',rail:'#2c2a2c',wall:'#2b3b48',roof:'#364858'};
 export const mapColors=night=>Object.fromEntries(Object.entries(night?NIGHT:DAY).map(([key,value])=>[key,key==='ground'||key==='sky'?value:rgb(value)]));
 const VIEWS=Object.freeze({min:.45,max:2.6,normal:1});
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 
 /** Distance and height of the camera for a zoom, wider at speed so that the next turn is in the picture. */
 export function mapCamera(width,height,{zoom=1,speed=0,yaw=0}={}){
-  const portrait=height>width,wide=1+.55*clamp((speed-8)/22,0,1),range=(portrait?150:128)*wide/clamp(zoom,VIEWS.min,VIEWS.max);
+  const portrait=height>width,wide=1+.7*clamp((speed-8)/22,0,1),range=(portrait?205:185)*wide/clamp(zoom,VIEWS.min,VIEWS.max);
   const pitch=.86-.10*clamp(1/zoom-1,-1,1);
   return {position:[-range*Math.cos(pitch)*Math.cos(yaw),range*Math.cos(pitch)*Math.sin(yaw),range*Math.sin(pitch)],fov:portrait?52:38,range};
 }
 
 const HEAVY=60000,SLOW=.045; // triangles and s per picture: a slow screen keeps the simple shape of a large model
-const SCALE=1.45,EGO_SCALE=1.65; // on the map, larger than life
+const SCALE=1.8,EGO_SCALE=2.7; // on the map, larger than life
 const BODY={car:[4.6,1.9,1.45],van:[5.1,2,2],truck:[8.2,2.5,3],bus:[10.5,2.55,3.1],motorcycle:[2.1,.75,1.35],bicycle:[1.8,.6,1.3],person:[.6,.6,1.7]};
 export function vehicleBody(kind){return BODY[kind]?kind:'car';}
 
@@ -51,17 +51,19 @@ export function createMapHome(doc,target,{coast=null,rendererFactory=options=>ne
   const posts=doc.createElement('div');posts.className='cab-signals';posts.setAttribute('aria-hidden','true');let lights=[];
   const spots=doc.createElement('div');spots.className='cab-places';spots.setAttribute('aria-hidden','true');let places=[];
   let renderer=null,failed=false;
-  const world=createOsmWorld(target,{radius:620,rebuild:140,haze:[430,640],names:true,coast,rough:true,colors:mapColors,storey:1.9});
+  const world=createOsmWorld(target,{radius:620,rebuild:140,haze:[430,640],names:true,coast,rough:true,colors:mapColors,storey:1.9,route:()=>({key:routeKey,points:route.map(([lon,lat])=>[lat,lon])})});
   const camera=new T.PerspectiveCamera(38,1,2,1400),traffic=new T.Group();traffic.scale.y=-1;world.scene.add(traffic);
   const geometries=new Map(),nodes=new Map(),pool=[],fader=createFader();
   const material=color=>new T.MeshBasicMaterial({color,vertexColors:true,side:T.DoubleSide});
   const paints={ego:material('#ffffff'),lead:material('#5de0b0'),day:material('#5f7385'),night:material('#a9bac8'),dayStill:material('#8f9ca7'),nightStill:material('#6b7882'),soft:material('#cb99f3')};
   const lamp=new T.MeshBasicMaterial({color:'#ff4038'}),shadow=new T.MeshBasicMaterial({color:'#000',transparent:true,opacity:.22,depthWrite:false});
   const plane=new T.PlaneGeometry(1,1),lampBox=new T.BoxGeometry(.1,.42,.16);
-  const lines=[['#0b57b0',4.4,-1.9],['#2f97ff',3.2,-1.8]].map(([color,half,order])=>{
+  const lines=[['#0d4fb3',6.2,-.9],['#2f8dff',4.5,-.8]].map(([color,half,order])=>{
     const m=new T.Mesh(new T.BufferGeometry(),new T.MeshBasicMaterial({color,side:T.DoubleSide,depthTest:false,depthWrite:false}));
     m.renderOrder=order;m.frustumCulled=false;m.visible=false;m.userData.half=half;world.map.add(m);return m;
   });
+  const arrow=new T.Mesh(new T.BufferGeometry(),new T.MeshBasicMaterial({color:'#fff',side:T.DoubleSide,depthTest:false,depthWrite:false}));
+  arrow.renderOrder=-.7;arrow.frustumCulled=false;arrow.visible=false;world.map.add(arrow);let turnIn=null;
   let route=[],routeKey='',routeAt=-Infinity,drawn='',zoom=1,yaw=0,turnAt=-Infinity,last=0,labelAt=0,eased=null;
 
   const showroom=createClusterBody();let own=null,pace=.016,plain=false;
@@ -107,6 +109,14 @@ export function createMapHome(doc,target,{coast=null,rendererFactory=options=>ne
     }
     for(const [id,n] of nodes)if(!seen.has(id)&&id!=='ego'){fader.restore(n);n.userData.led=false;traffic.remove(n);nodes.delete(id);if(pool.length<24)pool.push(n);}
   }
+  function pointTurn(points){
+    const shape=points.length>3?roadStrip(points,1.1):null;arrow.visible=!!shape;arrow.geometry.dispose();arrow.geometry=new T.BufferGeometry();
+    if(!shape)return;
+    const out=[],{centre,side}=shape,edge=(i,w)=>[centre[i][0]+side[i][0]*w,centre[i][1]+side[i][1]*w,0],last=centre.length-1;
+    for(let i=1;i<centre.length;i++){const a=edge(i-1,1.1),b=edge(i-1,-1.1),c=edge(i,1.1),d=edge(i,-1.1);for(const p of [a,b,d,a,d,c])out.push(...p);}
+    const [n,e]=side[last],size=Math.hypot(n,e)||1;out.push(...edge(last,3.6),...edge(last,-3.6),centre[last][0]+e/size*8,centre[last][1]-n/size*8,0);
+    arrow.geometry.setAttribute('position',new T.Float32BufferAttribute(out,3));
+  }
   function ribbon(now){
     const built=world.built,here=world.here,key=built?routeKey+'|'+built.lat+'|'+built.lon:'';
     if(!built||!here||(key===drawn&&now-routeAt<1000))return;
@@ -119,6 +129,7 @@ export function createMapHome(doc,target,{coast=null,rendererFactory=options=>ne
       for(let i=1;i<centre.length;i++){const a=edge(i-1,1),b=edge(i-1,-1),c=edge(i,1),d=edge(i,-1);for(const p of [a,b,d,a,d,c])out.push(...p);}
       line.geometry.setAttribute('position',new T.Float32BufferAttribute(out,3));
     }
+    pointTurn(turnArrow(ahead,here,turnIn));
   }
   const spot=new T.Vector3();
   function names(now,width,height,keep){
@@ -181,6 +192,8 @@ export function createMapHome(doc,target,{coast=null,rendererFactory=options=>ne
     /** [[latitude, longitude]] nearest first */
     setSignals(list){lights=Array.isArray(list)?list.filter(p=>Array.isArray(p)&&p.every(Number.isFinite)).slice(0,80):[];},
     setRoute(coordinates,id=''){const key=id+':'+coordinates.length;if(key!==routeKey){route=coordinates;routeKey=key;routeAt=-Infinity;}},
+    /** Metres to the next turn, null without one. */
+    setTurn(metres){turnIn=Number.isFinite(metres)?metres:null;},
     zoomBy(factor){zoom=clamp(zoom*factor,VIEWS.min,VIEWS.max);},
     turnBy(angle,now){yaw=Math.atan2(Math.sin(yaw+angle),Math.cos(yaw+angle));turnAt=now;},
     recentre(){zoom=1;yaw=0;turnAt=-Infinity;},
@@ -211,14 +224,16 @@ export function createMapHome(doc,target,{coast=null,rendererFactory=options=>ne
       return ready;
     },
     get coasting(){return world.coasting;},
+    /** Why there is no map: 'drawing' when this screen cannot draw it, else see createOsmWorld. */
+    get reason(){return failed?'drawing':world.reason;},
     get rough(){return world.rough;},
     /** Name of the road below us, '' when the map does not tell. */
     get road(){return world.road;},
-    snapshot:()=>({own:!!own,...world.snapshot(),vehicles:nodes.size-1,route:lines[0].visible,names:[...tags.children].filter(t=>!t.hidden).map(t=>t.textContent)}),
+    snapshot:()=>({own:!!own,...world.snapshot(),vehicles:nodes.size-1,route:lines[0].visible,arrow:arrow.visible,names:[...tags.children].filter(t=>!t.hidden).map(t=>t.textContent)}),
     dispose(){
       fader.dispose();showroom.dispose();world.dispose();renderer?.dispose();renderer=null;failed=true;
       for(const g of geometries.values())g.dispose();for(const m of [...Object.values(paints),lamp,shadow])m.dispose();plane.dispose();lampBox.dispose();
-      for(const line of lines){line.geometry.dispose();line.material.dispose();}
+      for(const line of [...lines,arrow]){line.geometry.dispose();line.material.dispose();}
     },
   };
 }

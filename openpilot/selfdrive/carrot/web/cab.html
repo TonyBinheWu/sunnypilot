@@ -13,6 +13,7 @@
 <button type="button" id="cameraSettings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9m4 0h3M4 17h3m4 0h9M15 5v4M9 15v4"/></svg>設定</button></nav></section>
 <p id="cameraToast" role="status" hidden></p>
 <p id="mapNotice" role="status"></p>
+<section id="mapHelp" role="status" hidden><b></b><p></p><div><button type="button"></button><button type="button"></button></div></section>
 <section id="appUpdate" role="dialog" aria-label="座艙 APP 有新版" hidden><b>座艙 APP 有新版</b><p>點「前往更新」，再選「檢查更新」或「安裝更新」。之後有新版時 APP 會自動詢問。</p><div><button type="button" id="appLater">稍後</button><a href="carrotassist://app/menu" id="appOpen">前往更新</a></div></section>
 <div id="sideLeft" class="cab-side" aria-hidden="true" hidden><svg viewBox="0 0 24 24"><path d="M10 4 2 12l8 8v-5h12V9H10Z"/></svg></div><div id="sideRight" class="cab-side" aria-hidden="true" hidden><svg viewBox="0 0 24 24"><path d="M14 4l8 8-8 8v-5H2V9h12Z"/></svg></div>
 <div id="parkingGuide"><div data-guide="offer" hidden><button type="button" data-guide="start">帶我停這格</button><button type="button" data-guide="next">換一格</button><button type="button" data-guide="keep" hidden>記住這格</button></div><div data-guide="pane" role="region" aria-label="停車提示" hidden><svg class="guide-picture" viewBox="-450 -450 840 740" aria-hidden="true"><g data-guide="picture"></g></svg><div class="guide-card"><b data-guide="title" aria-live="assertive"></b><span data-guide="sub"></span><svg viewBox="-150 -135 300 270" aria-hidden="true"><g data-guide="wheel"></g></svg><b data-guide="wheelText"></b><p data-guide="gears"><i>P</i><i>R</i><i>N</i><i>D</i></p><strong data-guide="left"></strong></div><p class="guide-note"><b>請看四周</b><span data-guide="swing"></span></p><button type="button" data-guide="back" hidden>倒回這格</button><button type="button" data-guide="stop">結束提示</button></div></div>
@@ -20,11 +21,12 @@
 <div id="cards" aria-label="首頁卡片"></div>
 <div class="cab-top">
 <div class="cab-left"><button type="button" id="turn" aria-label="導航與目的地"><svg viewBox="0 0 24 24" aria-hidden="true" id="turnIcon"></svg><span><b id="turnDistance"></b><span id="turnText">要去哪裡？</span></span><span id="turnLanes" hidden></span></button>
-<p id="then" hidden></p>
+<p id="then" hidden></p><p id="nextExit" hidden></p>
+<div id="quickPlaces" role="group" aria-label="常用地點" hidden><button type="button" data-spot="home" hidden><span>回家</span></button><button type="button" data-spot="work" hidden><span>公司</span></button></div>
 <button type="button" id="vehicle" aria-label="車輛設定檔" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 16v-4l2-5h12l2 5v4Zm0-4h16M7 16v2m10-2v2"/></svg><span></span></button></div>
 <div id="message" role="status" hidden></div>
 <div class="cab-corner"><button type="button" id="link" aria-label="車機連線"><i></i><span id="linkText">連線中</span></button>
-<div id="mapTools" role="group" aria-label="地圖工具"><button type="button" id="zoomIn" aria-label="放大">＋</button><button type="button" id="zoomOut" aria-label="縮小">－</button><button type="button" id="recentre" aria-label="回到目前位置"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 7 17-7-4-7 4Z"/></svg></button></div></div>
+<div id="mapTools" role="group" aria-label="地圖工具"><button type="button" id="mapAll" aria-label="全覽"></button><button type="button" id="zoomIn" aria-label="放大">＋</button><button type="button" id="zoomOut" aria-label="縮小">－</button><button type="button" id="recentre" aria-label="回到目前位置"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 7 17-7-4-7 4Z"/></svg></button></div></div>
 </div>
 <div class="cab-bottom">
 <div id="drive" aria-label="車速"><div class="cab-limits"><span id="signLimit" aria-label="鏡頭辨識的速限牌" hidden><b></b><small>速限牌</small></span><span id="limit" aria-label="道路速限" hidden></span><span class="cab-set"><small id="setLabel">未啟用</small><b id="setSpeed">—</b></span><span id="lamp" role="img" hidden><i></i><i></i><i></i></span></div><div class="cab-speed"><svg id="speedArc" viewBox="0 0 200 118" aria-hidden="true"><path class="cab-arc-track" d="M14 104A86 86 0 1 1 186 104"/><path class="cab-arc-value" pathLength="100" d="M14 104A86 86 0 1 1 186 104"/></svg><b id="speed">—</b><small id="speedUnit">km/h</small><span id="gear"></span></div><small id="driveState" role="status"></small></div>

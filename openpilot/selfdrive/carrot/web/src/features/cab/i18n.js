@@ -674,6 +674,32 @@ GPU 圖示|GPU sign|GPU 图标|GPU 아이콘
 只要亮燈、不變道，請用地圖下方的箭頭。|For light only without a lane change, use the arrows under the map.|只要亮灯、不变道，请用地图下方的箭头。|차로 변경 없이 점등만 하려면 지도 아래 화살표를 사용하세요.
 N 後打左燈|Left signal in N|N 后打左灯|N 후 왼쪽 점등
 N 後打右燈|Right signal in N|N 后打右灯|N 후 오른쪽 점등
+胎壓偏低|Low tyre|胎压偏低|공기압 낮음
+左前|Front left|左前|앞 왼쪽
+右前|Front right|右前|앞 오른쪽
+左後|Rear left|左后|뒤 왼쪽
+右後|Rear right|右后|뒤 오른쪽
+下個出口|Next exit|下个出口|다음 출구
+常用地點|Places|常用地点|자주 가는 곳
+正在載入地圖|Loading the map|正在载入地图|지도 불러오는 중
+這台裝置無法顯示地圖|This screen cannot show the map|这台设备无法显示地图|이 기기는 지도를 표시할 수 없습니다
+瀏覽器不支援 3D 繪圖，導航仍可使用|The browser cannot draw in 3D. The navigation still works|浏览器不支持 3D 绘图，导航仍可使用|브라우저가 3D를 지원하지 않습니다. 길 안내는 사용할 수 있습니다
+改看鏡頭實況|Show the camera|改看镜头实况|카메라 보기
+正在等待 GPS 定位|Waiting for GPS|正在等待 GPS 定位|GPS 대기 중
+車機還沒收到位置，請開到空曠處|The device has no position yet. Drive to an open place|车机还没收到位置，请开到空旷处|아직 위치를 받지 못했습니다. 트인 곳으로 이동하세요
+正在下載離線地圖|Downloading the offline map|正在下载离线地图|오프라인 지도 받는 중
+完成後會自動顯示|It shows by itself when it is done|完成后会自动显示|완료되면 자동으로 표시됩니다
+地圖暫時載不到|The map cannot be loaded right now|地图暂时载不到|지금은 지도를 불러올 수 없습니다
+導航可以照常使用，車機會自動再試|The navigation still works. The device tries again by itself|导航可以照常使用，车机会自动再试|길 안내는 사용할 수 있습니다. 기기가 자동으로 다시 시도합니다
+這裡沒有地圖資料|No map data here|这里没有地图数据|이 지역의 지도 데이터가 없습니다
+已下載的地圖不包含這裡，車機也連不上網路|The downloaded map does not cover this place and the device has no network|已下载的地图不包含这里，车机也连不上网络|받은 지도에 이 지역이 없고 기기가 인터넷에 연결되어 있지 않습니다
+還沒下載離線地圖|No offline map yet|还没下载离线地图|오프라인 지도가 없습니다
+導航可以照常使用。下載約 175 MB，建議車機連上 Wi‑Fi 再下載|The navigation still works. About 175 MB, best over Wi‑Fi|导航可以照常使用。下载约 175 MB，建议车机连上 Wi‑Fi 再下载|길 안내는 사용할 수 있습니다. 약 175 MB, Wi‑Fi 권장
+導航可以照常使用。停車並讓車機連上 Wi‑Fi 後再下載|The navigation still works. Park and connect the device to Wi‑Fi to download it|导航可以照常使用。停车并让车机连上 Wi‑Fi 后再下载|길 안내는 사용할 수 있습니다. 주차 후 Wi‑Fi에 연결해 받으세요
+車機空間不足，請先刪除不用的檔案|Not enough storage. Delete files you do not need|车机空间不足，请先删除不用的文件|저장 공간이 부족합니다. 필요 없는 파일을 삭제하세요
+地圖伺服器暫時不能下載，車機之後會再試|The map server refuses the download. The device tries again later|地图服务器暂时不能下载，车机之后会再试|지도 서버에서 받을 수 없습니다. 나중에 다시 시도합니다
+下載失敗，請確認車機的網路後再試|Download failed. Check the network of the device|下载失败，请确认车机的网络后再试|다운로드 실패. 기기의 네트워크를 확인하세요
+地圖檔案損壞，請重新下載|The map file is damaged. Download it again|地图文件损坏，请重新下载|지도 파일이 손상되었습니다. 다시 받으세요
 導航語音已開啟|Voice guidance is on|导航语音已开启|음성 안내가 켜졌습니다`.split('\n').map(line=>line.split('|'));
 export const LANGUAGES=Object.freeze(['zh-tw','en','zh','ko']);
 const TABLE={};LANGUAGES.forEach((lang,i)=>{if(i)TABLE[lang]=new Map(ROWS.map(r=>[r[0],r[i]]));});

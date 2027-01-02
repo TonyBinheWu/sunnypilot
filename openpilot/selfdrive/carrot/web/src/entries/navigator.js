@@ -298,7 +298,7 @@ function frame(at){
   void followRoute(at);
   if(at-(frame.slow||0)>200){frame.slow=at;guide();}
   const tall=root.classList.contains('tall'),ready=map.render(at,{width:innerWidth,height:innerHeight,ratio:Math.min(devicePixelRatio||1,1.5),night,place:{x:.5,y:tall?.6:.66},keep:{left:10,right:10,top:150*unit(),bottom:140*unit()}});
-  write($('mapNotice'),ready?'':'等待 GPS 定位');
+  write($('mapNotice'),ready?'':{tiles:'還沒下載離線地圖',loading:'正在載入地圖',drawing:'這台裝置無法顯示地圖'}[map.reason]||'等待 GPS 定位');
 }
 document.addEventListener('visibilitychange',()=>{paused=document.hidden;if(!paused){light();requestAnimationFrame(frame);}else voice.stop();});
 addEventListener('pagehide',()=>{paused=true;plan.stop();map?.dispose();voice.stop();clearTimeout(dataTimer);},{once:true});

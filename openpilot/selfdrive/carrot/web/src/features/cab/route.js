@@ -24,6 +24,21 @@ export function routeAhead(points,here,reach=ROUTE_REACH){
   return out.length>1?out:[];
 }
 
+/** The way through the next turn for a white arrow on the route: [north, east] metres. points: as from routeAhead, distance: m to the turn.
+    The turn is taken where the route bends most near that distance. Empty without a bend. */
+export function turnArrow(points,here,distance,{before=42,after=34}={}){
+  if(!here||!Number.isFinite(distance)||distance<0||!(points?.length>2))return [];
+  const at=[0];for(let i=1;i<points.length;i++)at.push(at[i-1]+Math.hypot(points[i][0]-points[i-1][0],points[i][1]-points[i-1][1]));
+  const point=d=>{let i=1;while(i<at.length-1&&at[i]<d)i++;const k=Math.max(0,Math.min(1,(d-at[i-1])/(at[i]-at[i-1]||1)));return [points[i-1][0]+(points[i][0]-points[i-1][0])*k,points[i-1][1]+(points[i][1]-points[i-1][1])*k];};
+  const course=(a,b)=>{const p=point(a),q=point(b);return Math.atan2(q[1]-p[1],q[0]-p[0]);},bend=d=>{const c=course(d,d+18)-course(d-18,d);return Math.abs(Math.atan2(Math.sin(c),Math.cos(c)));};
+  let own=0,near=Infinity;points.forEach((p,i)=>{const d=Math.hypot(p[0]-here[0],p[1]-here[1]);if(d<near){near=d;own=at[i];}});
+  let best=null,most=.3;const wanted=own+distance;
+  for(let d=Math.max(own+1,wanted-30);d<=Math.min(at.at(-1)-20,wanted+30);d+=3){const b=bend(d);if(b>most){most=b;best=d;}}
+  if(best===null)return [];
+  const out=[];for(let d=Math.max(0,best-before);d<=Math.min(at.at(-1),best+after);d+=3)out.push(point(d));
+  return out;
+}
+
 export function routeCoordinates(view){
   return (Array.isArray(view?.coordinates)?view.coordinates:[]).filter(p=>Array.isArray(p)&&Number.isFinite(p[0])&&Number.isFinite(p[1])&&Math.abs(p[1])<=85&&Math.abs(p[0])<=180);
 }
