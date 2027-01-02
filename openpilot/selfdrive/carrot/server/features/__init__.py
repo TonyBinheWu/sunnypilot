@@ -53,6 +53,8 @@ def register_all(app: web.Application) -> None:
   forced_offroad.register(app)
   from . import parking_record
   parking_record.register(app)
+  from . import body_record
+  body_record.register(app)
   from . import vehicle
   vehicle.register(app)
   from . import vehicle_info

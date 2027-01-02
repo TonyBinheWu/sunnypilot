@@ -37,3 +37,17 @@
 .remote-move-body [hidden]{display:none!important}
 .remote-move-body .remote-move-turn{min-height:44px;font-size:16px;background:transparent;color:inherit;border:1px solid currentColor}
 .remote-move-body .remote-move-turn[data-danger=true]{color:#e0403a}
+.body-record{display:flex;flex-direction:column;gap:12px}
+.body-record button{justify-content:center;text-align:center}
+.body-record-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;padding:10px 0;border-top:1px solid var(--md-outline-var,rgba(128,128,128,.35))}
+.body-record-row b{flex:1 1 9em;font-weight:600}
+.body-record-row span{color:var(--md-on-surface-var)}
+.body-record-row span[data-tone=good]{color:#17a673;font-weight:700}
+.body-record-row span[data-tone=warn]{color:#d98a1f;font-weight:700}
+.remote-move-body .body-record-row button{min-height:44px;padding:0 14px;font-size:16px}
+.body-record-bar{height:8px;border-radius:4px;background:rgba(128,128,128,.25);overflow:hidden}
+.body-record-bar i{display:block;height:100%;background:#1769c2}
+.remote-move-body .body-record-move{font-size:28px;font-weight:700;line-height:1.3}
+.remote-move-body .body-record-done{min-height:76px;font-size:22px;font-weight:700}
+.body-record-keys{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.body-record-file{display:flex;align-items:center;justify-content:center;min-height:52px;border-radius:18px;font-size:18px;font-weight:600;text-decoration:none;color:#fff;background:#1769c2}

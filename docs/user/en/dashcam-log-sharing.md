@@ -129,3 +129,10 @@ Marked steps, small pictures of both road cameras and the vehicle and radar mess
 Stay in the driver's seat with a foot on the brake, in an empty place, with driving assistance off. The buttons work only while the car stands.
 End the recording, turn the car off and download every listed rlog. The files contain your location and pictures, so do not post them publicly.
 A recording ends by itself after 30 minutes.
+
+## Recording windows, mirrors, locks and the tailgate
+
+On the device web page open the Hyundai/Kia vehicle settings. **Body movement recording** is below the indicator buttons. The car has to be on and parked in P.
+Touch nothing for the first five seconds, then make the movement the page asks for and press **Done**. Every movement is made three times there and back, about six minutes for everything. One item can be recorded alone.
+The device compares by itself and tells for every item whether a signal followed. It only listens, it cannot move a window or open a lock, and a signal that was found does not mean that it can be controlled.
+The downloaded file holds only changed bits of the car's messages: no pictures, no place and no vehicle number.
