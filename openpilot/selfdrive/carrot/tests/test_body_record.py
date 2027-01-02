@@ -41,7 +41,7 @@ class Car:
 
   def movements(self, state=None, there=None, back=None, count=6):
     for i in range(count):
-      self.run(1.5)
+      self.run(1.5 + .35 * (i * i % 5))  # nobody keeps time like a counter
       pulse = there if i % 2 == 0 else back
       if state is not None:
         self.bits ^= 1 << state
@@ -192,9 +192,21 @@ def test_a_recorder_that_started_again_does_not_judge_what_it_missed(car):
   assert c.see()['results'] == {}
 
 
+def test_counters_and_checksums_are_no_result():
+  marks = [{'item': 'tailgate', 'from': 10. * i, 'to': 10. * i + 10} for i in range(6)]
+  counter = [(4. + 10.02 * i, i % 2) for i in range(6)]
+  hand = [(4. + t, i % 2) for i, t in enumerate((0., 13.1, 21.7, 34.2, 41.5, 55.3))]
+  fd = {(0, 9, 32, 200): [(1., 1)]}
+  assert record.judge('tailgate', marks, {(0, 1, 8, 20): counter})['result'] == 'none'
+  assert record.judge('tailgate', marks, {(0, 1, 8, 20): hand})['result'] == 'found'
+  for size, bit in ((8, 3), (8, 13), (32, 22)):
+    assert record.judge('tailgate', marks, {(0, 1, size, bit): hand, **fd})['result'] == 'none'
+  assert record.judge('tailgate', marks, {(0, 1, 8, 13): hand})['result'] == 'found'  # an older car without CAN FD
+
+
 def test_changes_that_come_with_anything_are_no_result():
   windows = [{'item': item, 'from': 10. * n + i, 'to': 10. * n + i + 1} for n, item in enumerate(('locks', 'mirrors', 'tailgate')) for i in range(6)]
-  rows = [(10. * n + i + .5, (i + 1) % 2) for n in range(3) for i in range(6)]
+  rows = [(10. * n + i + .5 + .1 * (i * i % 5 - 2), (i + 1) % 2) for n in range(3) for i in range(6)]
   assert record.judge('locks', windows, {(0, 1, 8, 2): rows})['result'] == 'none'
   assert record.judge('locks', windows, {(0, 1, 8, 2): rows[:6]})['result'] == 'found'
   assert json.dumps(record.judge('locks', windows, {}))

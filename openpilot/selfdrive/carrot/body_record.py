@@ -25,7 +25,7 @@ STATE_AGE = 3.
 BURST, BURST_TIME = 16, 5.  # more changes of one bit than this are a counter or a sensor
 MOST = 400
 KEPT = 60              # changes of one bit in the saved file, others have nothing to do with the movements
-SHOWN = 4
+SHOWN = 6
 
 
 def number(value):
@@ -76,6 +76,20 @@ class Watcher:
         del self.changes[bit]
 
 
+def regular(rows):
+  """A slow counter: every change after a whole number of the same steps. It can keep time with the driver by chance."""
+  steps = [b[0] - a[0] for a, b in zip(rows, rows[1:], strict=False)]
+  if len(steps) < 3 or min(steps) < .3:
+    return False
+  step = min(steps)
+  return sum(abs(s - round(s / step) * step) < .05 for s in steps) >= .85 * len(steps)
+
+
+def frame(size, bit, canfd):
+  """Checksum and counter of a Hyundai/Kia message. They change whenever anything else in it does, and by themselves."""
+  return canfd and (bit < 24 if size > 8 else bit < 8 or 12 <= bit < 16)
+
+
 def follows(rows, windows):
   """How one bit follows the movements there (even windows) and back (odd): 'state', 'there', 'back', 'both' or None."""
   inside = [sum(start <= t < end for t, _ in rows) for start, end in windows]
@@ -111,8 +125,10 @@ def judge(item, marks, changes):
   for m in marks:
     if m['item'] != item:
       others.setdefault(m['item'], []).append((m['from'], m['to']))
-  found = []
+  found, canfd = [], any(size > 8 for _, _, size, _ in changes)
   for (bus, address, size, bit), rows in changes.items():
+    if frame(size, bit, canfd) or regular(rows):
+      continue
     kind = follows(rows, own)
     if kind is None:
       continue
