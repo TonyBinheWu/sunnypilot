@@ -4,7 +4,7 @@ const HOLD=1000,PIN=6;
 const TILES=[['locked','車門鎖'],['doors','四個車門'],['tailgate','尾門'],['mirrors','後照鏡']];
 const DOOR_NAMES={fl:'左前',fr:'右前',rl:'左後',rr:'右後'};
 export const WHY={
-  off:'先打開「車門與尾門控制」，熄火再發動後生效',restart:'已打開，熄火再發動後生效',offroad:'車子發動後才能用',no_answer:'這次發動時車身電腦沒有回答，所以沒有控制按鈕',
+  off:'先打開「車門與尾門控制」，熄火再發動後生效',restart:'已打開，熄火再發動後生效',offroad:'車子發動後才能用',no_answer:'這次發動時問過，車身電腦沒有回答，所以沒有控制按鈕',not_asked:'這次發動時沒有問車身電腦，熄火再發動一次',
   network:'請用和車機同一個 Wi-Fi 的手機開啟',password:'車機熱點還在用預設密碼，請先更改',password_unknown:'讀不到熱點密碼，暫時不能用',
   pin:'請輸入 PIN',pin_none:'先在車機的 FormosaLink 設定移車 PIN',pin_wrong:'PIN 不對',pin_blocked:'錯太多次，請到車機重新設定 PIN',
   can:'車輛訊號不正常',not_park:'要在 P 檔',moving:'車子要停著',openpilot:'先關閉輔助駕駛',too_soon:'請等兩秒再按',no_answer_device:'車機沒有回應',
@@ -32,13 +32,13 @@ export function createBody(doc,win,{root,notice,json,post,tr=t=>t,draw=()=>false
   const write=(node,text)=>{if(node.textContent!==text)node.textContent=text;};
   const now=()=>win.performance.now();
   let value=null,shown=false,asked=-1e9,looking=false,busy=false,key=null,said='',saidUntil=0,pin=null,painted=false,holding=0,pressed=0;
-  const car=make('canvas','body-car'),grid=make('div','body-tiles'),old=make('p','body-old'),keys=make('div','body-keys'),say=make('p','body-say'),pad=make('div','body-pad'),
+  const car=make('canvas','body-car'),grid=make('div','body-tiles'),old=make('p','body-old'),keys=make('div','body-keys'),say=make('p','body-say'),heard=make('p','body-old'),pad=make('div','body-pad'),
     row=make('div','cab-row'),label=make('span','','車門與尾門控制'),help=make('small','','只有 P 檔停妥能用，解鎖和尾門要輸入遙控移車的 PIN'),turn=make('button');
   say.setAttribute('role','status');label.append(help);row.append(label,turn);
   const tiles=Object.fromEntries(TILES.map(([id,name])=>{const box=make('div'),small=make('small','',name),b=make('b');box.append(small,b);grid.append(box);return [id,b];}));
   const buttons=Object.fromEntries([['lock','上鎖'],['unlock','解鎖'],['tailgate','尾門']].map(([id,name])=>{
     const b=make('button','',''),text=make('span','',name),small=make('small','',id==='lock'?'':'按住 1 秒');b.append(text,small);b.dataset.action=id;keys.append(b);return [id,b];}));
-  const side=make('div','body-side');side.append(grid,old,keys,say,pad);root.append(car,side,row);root.hidden=true;notice.hidden=true;pad.hidden=true;
+  const side=make('div','body-side');side.append(grid,old,keys,say,pad,heard);root.append(car,side,row);root.hidden=true;notice.hidden=true;pad.hidden=true;
 
   const tell=text=>{said=text;saidUntil=now()+8000;};
   const time=age=>{const d=new Date(Date.now()-age*1000);return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');};
@@ -47,12 +47,14 @@ export function createBody(doc,win,{root,notice,json,post,tr=t=>t,draw=()=>false
     root.hidden=!state;if(!state)return;
     for(const [id] of TILES){const [text,tone,open]=view[id];write(tiles[id],open?open.map(k=>tr(DOOR_NAMES[k])).join('、')+' '+tr(text):tr(text));tiles[id].dataset.tone=tone;}
     old.hidden=state.fresh;if(!state.fresh)write(old,tr('收不到車子的訊號，這是最後看到的狀態')+' '+time(state.age));
-    keys.hidden=why!==null||!state.fresh;row.hidden=why==='car'||why==='no_answer';
+    keys.hidden=why!==null||!state.fresh;row.hidden=['car','no_answer','not_asked'].includes(why);
     write(turn,tr(why==='off'?'啟用':'停用'));turn.disabled=busy;
     for(const b of Object.values(buttons))b.disabled=busy||last?.running===true;
     write(buttons.tailgate.children[0],tr(state.tailgate==='closed'?'開尾門':'關尾門'));
     write(say,now()<saidUntil?tr(said):last&&(last.running||pressed&&now()-pressed<8000)?tr(resultText(last)):why&&why!=='car'?tr(WHY[why]||''):'');
     // Nothing else beside the digits, a wide screen has no room below
+    // Which computers of the car can be reached at all
+    heard.hidden=why!=='no_answer'||!value.answered?.length;if(!heard.hidden)write(heard,tr('發動時的回答')+' '+value.answered.map(([id,said])=>id.toUpperCase()+' '+(said||'—')).join('　'));
     pad.hidden=pin===null;grid.hidden=pin!==null;if(pin){keys.hidden=true;row.hidden=true;}
     if(!painted&&shown)painted=draw(car)===true;
   }

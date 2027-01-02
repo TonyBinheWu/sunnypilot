@@ -13,8 +13,8 @@ async function page(answer,replies=[]){
   const body=createBody({createElement:t=>new Node(t)},win,{root,notice,json:async()=>{if(!state.answer)throw Error();return structuredClone(state.answer);},post:async(...a)=>{posted.push(a);},speed:()=>speed,draw:()=>true});
   const step=async(ms=1000,options)=>{now+=ms;for(const [i,[at,f]] of [...timers])if(at<=now){timers.delete(i);f();}body.tick(options);await settle();body.tick(options);};
   body.show(true);await step();
-  const [car,side,row]=root.children,[grid,old,keys,say,pad]=side.children;
-  return {root,notice,body,step,sent,posted,state,old,keys,say,pad,row,turn:row.children[1],tile:i=>grid.children[i].children[1],key:i=>keys.children[i],digit:t=>pad.children[2].children.find(b=>b.textContent===t),drive:v=>{speed=v;}};
+  const [car,side,row]=root.children,[grid,old,keys,say,pad,heard]=side.children;
+  return {root,notice,body,step,sent,posted,state,old,keys,say,pad,heard,row,turn:row.children[1],tile:i=>grid.children[i].children[1],key:i=>keys.children[i],digit:t=>pad.children[2].children.find(b=>b.textContent===t),drive:v=>{speed=v;}};
 }
 const ready={ok:true,state:closed,unavailable:null,last:null};
 
@@ -46,7 +46,8 @@ test('locking is one press, unlocking has to be held for a second and needs the 
 });
 
 test('no keys without an answer of the car, and the reason is told',async()=>{
-  for(const why of ['no_answer','off','restart','offroad']){const p=await page({...ready,unavailable:why});assert.equal(p.keys.hidden,true);assert.equal(p.say.textContent,WHY[why]);assert.equal(p.row.hidden,why==='no_answer');}
+  for(const why of ['no_answer','not_asked','off','restart','offroad']){const p=await page({...ready,unavailable:why});assert.equal(p.keys.hidden,true);assert.equal(p.say.textContent,WHY[why]);assert.equal(p.row.hidden,['no_answer','not_asked'].includes(why));}
+  const q=await page({...ready,unavailable:'no_answer',answered:[['770',null],['7b1','7e00']]});assert.equal(q.heard.textContent,'發動時的回答 770 —　7B1 7e00');assert.equal(q.heard.hidden,false);
   const p=await page({...ready,unavailable:'off'});await p.turn.onclick();assert.deepEqual(p.posted,[['/api/body/switch',{on:true}]]);
 });
 

@@ -15,6 +15,7 @@ PATH = Path('/data/carrot/battery_level.json')
 CAR_BUS, OBD_BUS = 0, 1
 ANSWER_SECONDS, TOTAL_SECONDS = .25, .8
 SWITCH_SECONDS = 1.
+BODY_TRIES = 8  # starts at which an EV6 is asked about its doors, also if nothing answers
 SILENT, RETRY = 4, 9  # starts without any answer before it is asked less often, and how often then
 
 
@@ -37,14 +38,33 @@ def switch_obd(params, enabled, clock=time.monotonic, sleep=time.sleep):
   return True
 
 
-def query(can_recv, can_send, brand, kind, bus=OBD_BUS, car=''):
-  return car_health.ask(can_send, can_recv, bus, car_health.requests(brand, kind, car), ANSWER_SECONDS, TOTAL_SECONDS)
+def query(can_recv, can_send, brand, kind, bus=OBD_BUS):
+  return car_health.ask(can_send, can_recv, bus, car_health.requests(brand, kind), ANSWER_SECONDS, TOTAL_SECONDS)
 
 
 def _read(path):
   from openpilot.selfdrive.carrot.bluetooth.model import read_json
   value = read_json(path)
   return value if isinstance(value, dict) else {}
+
+
+def ask_body(name, before, can_recv, can_send):
+  """{tries, said: {address: its first answer or None}} for an EV6, else {}. Apart from the other questions and not as seldom: cars without the
+  OBD connection never answer those, and whether the body computer can be reached decides about the keys for locks and tailgate."""
+  if name != 'KIA_EV6':
+    return {}
+  old = before.get('body') if isinstance(before.get('body'), dict) else {}
+  tries = old.get('tries') if type(old.get('tries')) is int else 0
+  if tries >= BODY_TRIES and tries % RETRY:
+    return {'body': {'tries': tries + 1, 'said': None}}
+  said = {}
+  try:
+    car_health.ask(can_send, can_recv, CAR_BUS, car_health.BODY, ANSWER_SECONDS, TOTAL_SECONDS, said=said)
+  except Exception:
+    cloudlog.exception("body computer query failed")
+  told = {f'{ecu.tx:x}': None if data is None else data[:8].hex() for ecu, data in said.items()}
+  cloudlog.event("body computer", said=told)
+  return {'body': {'tries': 0 if told.get('770') else tries + 1, 'said': told}}
 
 
 def read_at_start(CP, params, can_recv, can_send, path=PATH, switch=switch_obd):
@@ -64,7 +84,7 @@ def read_at_start(CP, params, can_recv, can_send, path=PATH, switch=switch_obd):
       try:
         connected = bus == CAR_BUS or switch(params, True)
         if connected:
-          answers = query(can_recv, can_send, CP.brand, kind_of(CP), bus, name)
+          answers = query(can_recv, can_send, CP.brand, kind_of(CP), bus)
       finally:
         # pandad applies this before it applies the car's safety model, even if the confirmation comes late.
         if bus == OBD_BUS:
@@ -76,6 +96,7 @@ def read_at_start(CP, params, can_recv, can_send, path=PATH, switch=switch_obd):
     cloudlog.event("battery level", level=found.get('level'), connected=connected, bus=bus,
                    answers=[f'{ecu.tx:x}:{request}:{len(data)}' for (ecu, request), data in answers.items()],
                    seconds=round(time.monotonic() - started, 3))
+  found |= ask_body(name, before if before.get('car') == name else {}, can_recv, can_send)
   try:
     from openpilot.selfdrive.carrot.bluetooth.model import atomic_json
     atomic_json(path, {'car': name, 'level': found.pop('level', None), 'silent': 0 if answers else silent + 1,
@@ -95,9 +116,11 @@ def saved(car, path=PATH):
 
 
 def body_answers(car, path=PATH):
-  """Whether the body computer answered at the last start, on the bus where it can be asked while the car is on."""
+  """{address: first answer or None} of the last start, on the bus where it can be asked while the car is on. None: it was not asked."""
   value = _read(path)
-  return value.get('car') == car and value.get('silent') == 0 and value.get('bus') == CAR_BUS and value.get('body') is True
+  body = value.get('body') if value.get('car') == car else None
+  said = body.get('said') if isinstance(body, dict) else None
+  return {k: v if isinstance(v, str) else None for k, v in said.items()} if isinstance(said, dict) and said else None
 
 
 def details(car, path=PATH):

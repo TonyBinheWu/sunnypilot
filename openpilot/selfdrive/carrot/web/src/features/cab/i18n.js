@@ -301,7 +301,9 @@ RSPA 錄製|RSPA recording|RSPA 录制|RSPA 녹화
 關尾門|Close tailgate|关尾门|테일게이트 닫기
 先打開「車門與尾門控制」，熄火再發動後生效|Switch on "Locks and tailgate" first. It works after the car was turned off and on|先打开“车门与尾门控制”，熄火再启动后生效|먼저 "문 잠금과 테일게이트 제어"를 켜세요. 시동을 껐다 켜면 적용됩니다
 車子發動後才能用|Only while the car is on|车子启动后才能用|시동을 켜야 쓸 수 있습니다
-這次發動時車身電腦沒有回答，所以沒有控制按鈕|The body computer did not answer at this start, so there are no keys|这次启动时车身电脑没有回答，所以没有控制按钮|이번 시동 때 차체 컴퓨터가 답하지 않아 제어 버튼이 없습니다
+這次發動時問過，車身電腦沒有回答，所以沒有控制按鈕|Asked at this start, the body computer did not answer, so there are no keys|这次启动时问过，车身电脑没有回答，所以没有控制按钮|이번 시동 때 물었지만 차체 컴퓨터가 답하지 않아 제어 버튼이 없습니다
+這次發動時沒有問車身電腦，熄火再發動一次|The body computer was not asked at this start. Turn the car off and on|这次启动时没有问车身电脑，熄火再启动一次|이번 시동 때 차체 컴퓨터에 묻지 않았습니다. 시동을 껐다 켜세요
+發動時的回答|Answers at the start|启动时的回答|시동 때의 답
 請用和車機同一個 Wi-Fi 的手機開啟|Open it on a phone in the same Wi-Fi as the device|请用和车机同一个 Wi-Fi 的手机打开|기기와 같은 Wi-Fi의 휴대폰에서 여세요
 車機熱點還在用預設密碼，請先更改|The hotspot still has the public password. Change it first|车机热点还在用默认密码，请先更改|핫스팟이 기본 비밀번호입니다. 먼저 바꾸세요
 讀不到熱點密碼，暫時不能用|The hotspot password cannot be read, not available now|读不到热点密码，暂时不能用|핫스팟 비밀번호를 읽을 수 없어 지금은 쓸 수 없습니다

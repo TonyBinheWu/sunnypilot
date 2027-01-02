@@ -12,8 +12,10 @@ from openpilot.selfdrive.car import car_health_brands as brands
 
 BATTERY, CONVERTER, CONVERTER_NEW = (brands.BATTERY, '220105'), (brands.ecu(0x7e5), '22e011'), (brands.ecu(0x7e5), '22e101')
 TIRES, CLUSTER = (brands.ecu(0x7a0), '22c00b'), (brands.ecu(0x7c6), '22b002')
-# The body computer of the EV6: how the doors are. Only whether it answers counts, see body_control.py
-BODY = (brands.ecu(0x770), '22bc03'), (brands.ecu(0x770), '22bc04')
+# The EV6: how the doors are, and which of the other computers can be reached this way at all. Questions only: read a value, or 'are you there' (3e00).
+# 0x770 body, 0x7a0 tires and lamps, 0x7a5 key, 0x7b1 parking, which is known to answer on this bus. See body_control.py
+BODY = tuple((brands.ecu(address), request) for address, requests in
+             ((0x770, ('22bc03', '22bc04', '3e00')), (0x7a0, ('22c00b', '3e00')), (0x7a5, ('3e00',)), (0x7b1, ('3e00',))) for request in requests)
 PENDING = 0x78
 # Rear wheels in the older layout: which side comes first is not the same everywhere. Not listed: only the front is told.
 RIGHT_FIRST = ('GENESIS_G70', 'HYUNDAI_IONIQ_EV', 'HYUNDAI_IONIQ_HEV', 'HYUNDAI_IONIQ_PHEV', 'HYUNDAI_PALISADE', 'HYUNDAI_SANTA_FE', 'HYUNDAI_VELOSTER',
@@ -21,11 +23,10 @@ RIGHT_FIRST = ('GENESIS_G70', 'HYUNDAI_IONIQ_EV', 'HYUNDAI_IONIQ_HEV', 'HYUNDAI_
 LEFT_FIRST = ('HYUNDAI_ELANTRA', 'HYUNDAI_KONA', 'HYUNDAI_SANTA_FE_HEV', 'KIA_CEED', 'KIA_NIRO_EV', 'KIA_OPTIMA')
 
 
-def requests(brand, kind, car=''):
+def requests(brand, kind):
   """[(ECU, request)] for a car. kind: 'electric', 'hybrid' or anything else."""
   if brand == 'hyundai':
-    return [*((BATTERY, CONVERTER, CONVERTER_NEW) if kind == 'electric' else (BATTERY,) if kind == 'hybrid' else ()), TIRES, CLUSTER,
-            *(BODY if car == 'KIA_EV6' else ())]
+    return [*((BATTERY, CONVERTER, CONVERTER_NEW) if kind == 'electric' else (BATTERY,) if kind == 'hybrid' else ()), TIRES, CLUSTER]
   return [(ecu, request) for ecu, request, _ in brands.requests(brand, kind == 'electric')]
 
 
@@ -35,7 +36,7 @@ class _Talk:
     self.ecu, self.asked, self.wait, self.waiting = ecu, list(asked), wait, []
     client = CanClient(send, self._take, ecu.tx, ecu.rx, bus, sub_addr=ecu.sub)
     self.message = IsoTpMessage(client, timeout=0, separation_time=0.01)
-    self.found, self.answered, self.until = {}, False, 0.
+    self.found, self.said, self.answered, self.until = {}, None, False, 0.  # said: the first answer, also a refusal
 
   def _take(self):
     taken, self.waiting = self.waiting, []
@@ -58,7 +59,7 @@ class _Talk:
     if moving:
       self.answered, self.until = True, now + self.wait
     if data is not None:
-      self.answered = True
+      self.answered, self.said = True, self.said or bytes(data)
       request = bytes.fromhex(self.asked[0])
       if len(data) > 2 and data[0] == 0x7f and data[2] == PENDING:
         self.until = now + self.wait
@@ -75,7 +76,7 @@ class _Talk:
     return bool(self.asked)
 
 
-def ask(can_send, can_recv, bus, asked, answer_seconds, total_seconds, clock=time.monotonic):
+def ask(can_send, can_recv, bus, asked, answer_seconds, total_seconds, clock=time.monotonic, said=None):
   """{(ECU, request): the answer after the repeated request}. All computers at the same time."""
   def send(address, data, on):
     can_send([CanData(address, data, on)])
@@ -98,6 +99,8 @@ def ask(can_send, can_recv, bus, asked, answer_seconds, total_seconds, clock=tim
               talk.waiting.append((message.address, message.dat, message.src))
     now = clock()
     busy = [talk for talk in busy if talk.step(now)]
+  if said is not None:
+    said.update({talk.ecu: talk.said for talk in talks})
   return {key: data for talk in talks for key, data in talk.found.items()}
 
 
@@ -212,4 +215,4 @@ def readings(answers, brand, kind, car):
   twelve = converter(answers.get(CONVERTER)) or converter(answers.get(CONVERTER_NEW))
   wheels = tires(answers.get(TIRES), car)
   return {**battery(answers.get(BATTERY), electric), **({'twelve': twelve} if twelve else {}), **({'tires': wheels} if wheels else {}),
-          **cluster(answers.get(CLUSTER), fuel=not electric), **({'body': True} if any(answers.get(key) for key in BODY) else {})}
+          **cluster(answers.get(CLUSTER), fuel=not electric)}

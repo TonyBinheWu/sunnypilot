@@ -86,7 +86,7 @@ def test_wrong_tries_are_counted_and_then_it_is_blocked(device):
 
 def test_nothing_over_the_internet_or_without_an_answer_of_the_car(device):
   device.pins.set(PIN)
-  for why in ('no_answer', 'off', 'offroad', 'restart', 'car'):
+  for why in ('no_answer', 'not_asked', 'off', 'offroad', 'restart', 'car'):
     device.why = why
     assert device.ask('unlock', pin=PIN)[1]['error'] == why
   device.why = None

@@ -13,28 +13,28 @@
       "kind": "bundle",
       "source": "src/entries/cab.js",
       "path": "js/generated/cab.js",
-      "hash": "b7110a9b4feaaf1bc7b3423cebdfd281e7a7a1aa9940e5d823421c004b817350"
+      "hash": "5ee2f858b63daf485f6046d0a948df637a25371be1152448fd4158b60779c323"
     },
     {
       "id": "app.wrap",
       "kind": "bundle",
       "source": "src/entries/wrap.js",
       "path": "js/generated/wrap.js",
-      "hash": "7cfe82e8770b4f79e8589bb2a581cbfa0348a038009c128aac1184b7bec8f172"
+      "hash": "e68526b7be0070e34b2b80b690adebc8c0e9e2f83997bd08dba0b29d6f2227e3"
     },
     {
       "id": "settings.body-card",
       "kind": "bundle",
       "source": "src/entries/body_card.js",
       "path": "js/generated/body-card.js",
-      "hash": "b077a815445d82873c7149b8287e7fda994cb6959c1e1b893624c71bed880da0"
+      "hash": "4a81ca53abcaf167ce5e7bf9ca81ccd55ed7fa73b403c01f70d225f085f83eb0"
     },
     {
       "id": "app.navigator",
       "kind": "bundle",
       "source": "src/entries/navigator.js",
       "path": "js/generated/navigator.js",
-      "hash": "3ca58906fe51c6e5cfbb4650c70737a295b2a525bbc74e4945eb932484220136"
+      "hash": "6bce6e11363faa404b5418cc8ee7221b43d786aa33ea7d009bebd82ef36ba781"
     },
     {
       "id": "navigation.offline",

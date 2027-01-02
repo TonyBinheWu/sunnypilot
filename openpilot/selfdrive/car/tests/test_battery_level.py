@@ -82,7 +82,9 @@ def test_recorded_answers(tmp_path, charge, frames):
   assert level == pytest.approx(charge) and battery.saved('KIA_EV6', path) == (True, level)
   assert battery.saved('KIA_EV9', path) == (False, None)
   # Read requests and their flow control, the only frames ever sent. The panda's ELM327 mode requires 8 bytes.
-  assert all((m.src, len(m.dat)) == (1, 8) and (m.dat[:2] == b'\x03\x22' or m.dat[0] == 0x30) for m in car.sent)
+  # On the car's own bus only the questions of ask_body: read a value, or 'are you there'.
+  assert all(len(m.dat) == 8 and (m.dat[:2] == b'\x03\x22' or m.dat[0] == 0x30 or (m.src, m.dat[:3]) == (0, b'\x02\x3e\x00')) for m in car.sent)
+  assert {m.address for m in car.sent if m.src == 0} == {0x770, 0x7a0, 0x7a5, 0x7b1}
   asked = [m.dat[:4] for m in car.sent if m.address == 0x7e4]
   assert asked[0] == b'\x03\x22\x01\x05' and len(asked) == 2 and asked[1][0] == 0x30
   assert car.params.switches == [True, False]
@@ -108,7 +110,7 @@ def test_a_silent_pandad_or_a_failing_bus_does_not_stop_the_start(tmp_path, monk
   params = Params()
   params.pandad = False
   level, car, _ = ask(tmp_path, RECORDED[0][1].split(), params=params)
-  assert level is None and not car.sent and params.switches == [True, False]
+  assert level is None and not [m for m in car.sent if m.src == 1] and params.switches == [True, False]
 
   def broken(_messages):
     raise RuntimeError('bus')
@@ -272,3 +274,50 @@ def test_damaged_details(tmp_path):
   path = tmp_path / 'b.json'
   path.write_text(json.dumps({'car': 'A', 'health': 'x', 'energy': True, 'twelve': [1], 'tires': {'fl': 5, 'fr': None}, 'silent': 'x'}))
   assert battery.details('A', path) == {'tires': {'fl': 5}}
+
+
+class Ev6:
+  """Only the listed computers can be reached on the car's own bus: {address: {request: answer}}"""
+  def __init__(self, answers):
+    self.answers, self.sent, self.waiting = answers, [], []
+
+  def send(self, messages):
+    for m in messages:
+      self.sent.append((m.address, bytes(m.dat)))
+      assert m.src == 0 and m.dat[1] in (0x22, 0x3e), 'questions only'
+      reply = self.answers.get(m.address, {}).get(m.dat[1:1 + m.dat[0]].hex())
+      if reply:
+        self.waiting.append(CanData(m.address + 8, bytes.fromhex(reply), 0))
+
+  def receive(self, wait_for_one=False):
+    out, self.waiting = self.waiting, []
+    return [out]
+
+
+def body_start(path, answers, name='KIA_EV6'):
+  car = Ev6(answers)
+  before = json.loads(path.read_text()) if path.exists() else {}
+  found = battery.ask_body(name, before, car.receive, car.send)
+  path.write_text(json.dumps({'car': name, **found}))
+  return car, battery.body_answers(name, path)
+
+
+def test_the_body_computer_of_an_ev6_is_asked_even_if_nothing_else_answers(tmp_path, monkeypatch):
+  monkeypatch.setattr(battery, 'ANSWER_SECONDS', .01)
+  path = tmp_path / 'level.json'
+  path.write_text(json.dumps({'car': 'KIA_EV6', 'silent': 25}))  # as it was on Tony's device
+  starts = [body_start(path, {0x7b1: {'3e00': '027e000000000000'}}) for _ in range(20)]
+  assert starts[0][1] == {'770': None, '7a0': None, '7a5': None, '7b1': '7e00'}
+  assert [bool(car.sent) for car, _ in starts] == [i < 8 or i in (9, 18) for i in range(20)]
+  assert starts[8][1] is None  # not asked is another thing than no answer
+  car, said = body_start(tmp_path / 'other.json', {}, name='KIA_EV9')
+  assert not car.sent and said is None
+
+
+def test_a_refusal_shows_that_it_is_there(tmp_path, monkeypatch):
+  monkeypatch.setattr(battery, 'ANSWER_SECONDS', .01)
+  path = tmp_path / 'level.json'
+  for _ in range(12):
+    car, said = body_start(path, {0x770: {'22bc03': '037f223100000000', '22bc04': '037f223100000000', '3e00': '027e000000000000'}})
+    assert said['770'] == '7f2231' and len(car.sent) >= 6
+  assert json.loads(path.read_text())['body']['tries'] == 0

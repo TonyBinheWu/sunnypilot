@@ -35,7 +35,8 @@ def state(now, file=None):
 
 
 def unavailable(params):
-  """Why there are no buttons. 'car': there is nothing to say about it, 'no_answer': the body computer did not answer the question at the start."""
+  """Why there are no buttons. 'car': there is nothing to say about it, 'not_asked', 'no_answer': the body computer was not asked at the start, or
+  said nothing."""
   data = params.get('CarParams') or params.get('CarParamsPersistent') if params is not None else None
   if not data:
     return 'car'
@@ -45,13 +46,21 @@ def unavailable(params):
       return 'car'
     ready = body_control.available(cp)
     name = str(cp.carFingerprint)
-  if not battery_level.body_answers(name):
+  said = battery_level.body_answers(name)
+  if said is None:
+    return 'not_asked'
+  if not said.get('770'):
     return 'no_answer'
   if not params.get_bool(body_control.PARAM):
     return 'off'
   if params.get_bool('IsOffroad') or params.get_bool('ForceOffroadObserver'):
     return 'offroad'
   return None if ready else 'restart'
+
+
+def answered():
+  """Which computers of the car could be reached at the start, for whoever looks into it: [[address, answer or None]]."""
+  return [[address, said] for address, said in (battery_level.body_answers('KIA_EV6') or {}).items()]
 
 
 def last(now):
@@ -100,7 +109,8 @@ def answer(error, status=409):
 async def api_state(request):
   value = await asyncio.to_thread(state, clock())
   why = await asyncio.to_thread(unavailable, request.app.get('params'))
-  return web.json_response({'ok': True, 'state': value, 'unavailable': why, 'last': last(time.monotonic())}, headers={'Cache-Control': 'no-store'})
+  return web.json_response({'ok': True, 'state': value, 'unavailable': why, 'last': last(time.monotonic()),
+                            'answered': [] if why == 'car' else await asyncio.to_thread(answered)}, headers={'Cache-Control': 'no-store'})
 
 
 async def api_switch(request):
@@ -110,7 +120,7 @@ async def api_switch(request):
   except (ValueError, KeyError, TypeError):
     return answer('unknown', 400)
   params = request.app.get('params')
-  if type(on) is not bool or unavailable(params) in ('car', *(('no_answer',) if on else ())):
+  if type(on) is not bool or unavailable(params) in ('car', *(('no_answer', 'not_asked') if on else ())):
     return answer('unknown', 400)
   await asyncio.to_thread(params.put_bool, body_control.PARAM, on)
   return web.json_response({'ok': True})
