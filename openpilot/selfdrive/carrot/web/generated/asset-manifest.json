@@ -13,7 +13,7 @@
       "kind": "bundle",
       "source": "src/entries/cab.js",
       "path": "js/generated/cab.js",
-      "hash": "d035476ff95f0e7f3f3193462cdefe94702d8fd6693246399a3c1f4e0c2622ca"
+      "hash": "c9eeffeb8193c0ff47774cb486a9148a0f17ff4d4727972b13a753691f5aaed2"
     },
     {
       "id": "app.wrap",
