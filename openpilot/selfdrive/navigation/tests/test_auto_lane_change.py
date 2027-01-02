@@ -112,6 +112,20 @@ def test_the_inner_lane_is_left_again():
     assert len(run(4, chance=inner, road=Road(others, **free))) == count, others
 
 
+def test_the_inner_lane_is_given_to_somebody_faster():
+  def go(d, v, y=0., seconds=6, others=((40., 3.4, 22.),), motion='moving', **more):
+    road, told = Road(list(others), **{'radarState__leadOne': lead(), **more}), []
+    road.behind = [NS(measured=True, motion=motion, dRel=d, yRel=-y, vRel=v, trackId=1)]
+    return [row['side'] for row in run(seconds, road=road, told=told, chance=more.pop('chance', (.95, .04, .01)))], told
+  # The one on the right is slower, so that we would stay. He comes with 15 km/h more and is there in 7 s
+  assert go(-36., 4.2) == (['right'], ['yield'])
+  assert go(-80., 4.2)[1] == [] and go(-36., 1.)[1] == [] and go(-36., 4.2, y=3.4)[1] == [] and go(-36., 4.2, motion='oncoming')[1] == []
+  # Close behind for some time, and one who falls back
+  assert go(-22., 0., seconds=7)[1] == ['yield'] and go(-22., 0., seconds=3)[1] == [] and go(-22., -2., seconds=7)[1] == []
+  # Somebody beside us, a solid line: then he has to wait
+  assert go(-36., 4.2, others=[(-3., 3.4, 26.)])[1] == [] and go(-36., 4.2, carState__rightLaneLine=11)[1] == []
+
+
 @pytest.mark.parametrize('distance,chance,more,side', [
   (1400., (.9, .05, .05), {}, 'right'), (1400., (.02, .96, .02), {}, 'right'), (1400., (.0, .1, .9), {}, None),
   (4900., (.9, .05, .05), {}, 'right'), (5200., (.9, .05, .05), {}, None), (3900., (.02, .96, .02), {}, 'right'), (4100., (.02, .96, .02), {}, None),

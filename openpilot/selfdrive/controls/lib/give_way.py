@@ -3,8 +3,13 @@
 A small curvature is added to the one that is asked for anyway. It passes every limit of the lateral control and of the Panda afterwards, is
 never more than .2 m/s² and only exists while a radar measures the vehicle, both lane lines are seen well and nobody is on the other side.
 It does not avoid a collision: whoever drives into our lane has to be answered by the driver.
+
+Centre does the opposite in slow traffic: motorcycles that filter past on both sides need us to stay where we are, so what is off the middle of the lane
+goes back to it, and never towards the only side with one.
 """
+import json
 from math import isfinite
+from pathlib import Path
 
 MOST = .25                    # m to the side
 NEAR, FULL = 1.15, .75        # m between the two bodies at which it starts and is complete
@@ -19,6 +24,11 @@ CONFIRM, FORGET = .4, .6      # s
 RATE = .12                    # m/s that the place moves
 HOLD, PULL = .4, .25          # 1/s²: what the driving model answers with, and our own correction
 ACCEL, JERK, LEAVE = .2, .3, 1.  # m/s², m/s³, m/s³ when it has to stop at once
+# ---- among motorcycles
+BIKES_FILE, BIKES_AGE = Path('/dev/shm/carrot-road-manners.json'), .5  # written by navigation/road_manners.py with MotorcycleCare, s
+CRAWLING = 5 / 3.6, 42 / 3.6  # m/s
+SPARE = .08                   # m off the middle that do not matter
+STIFF, SHARPEST, TURNS = .01, .003, .01  # 1/m², 1/m that is added at most, 1/m of the way above which we do not add anything
 FAULTS = ('canError', 'wrongConfig', 'radarFault', 'radarUnavailableTemporary')
 
 
@@ -111,4 +121,42 @@ class GiveWay:
     step = (JERK if ready else LEAVE) * dt
     self.accel += max(-step, min(step, wanted - self.accel))
     self.curvature = self.accel / max(v_ego, SLOWEST) ** 2
+    return self.curvature
+
+
+def bikes_beside(now, path=BIKES_FILE):
+  """[left, right]: whether a motorcycle is beside us. now: time.monotonic()."""
+  try:
+    row = json.loads(path.read_bytes())
+    if 0 <= now - row['time'] < BIKES_AGE:
+      left, right = row['bikes']
+      return [left is True, right is True]
+  except (OSError, ValueError, KeyError, TypeError):
+    pass
+  return [False, False]
+
+
+class Centre:
+  def __init__(self):
+    self.reset()
+
+  def reset(self):
+    self.goal = self.curvature = 0.
+
+  def observe(self, v_ego, model, bikes):
+    """With every picture of the driving model. bikes: as bikes_beside()."""
+    self.goal = 0.
+    lane = lane_place(model) if any(bikes) and CRAWLING[0] <= v_ego <= CRAWLING[1] else None
+    if lane is None:
+      return
+    off = lane[0] - max(-SPARE, min(SPARE, lane[0]))
+    if off and not (bikes[0] if off > 0 else bikes[1]) or all(bikes):  # back to the left needs the left to be empty, or both sides to be as full
+      most = min(SHARPEST, ACCEL / v_ego ** 2)
+      self.goal = max(-most, min(most, -off * min(STIFF, PULL / v_ego ** 2)))
+
+  def update(self, dt, allowed):
+    """Curvature to add, to the right is positive. allowed: as for GiveWay and no turn."""
+    step = SHARPEST * dt * (1. if allowed else 4.)
+    goal = self.goal if allowed else 0.
+    self.curvature += max(-step, min(step, goal - self.curvature))
     return self.curvature

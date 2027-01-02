@@ -1155,10 +1155,12 @@ struct ModelDataV2 {
     assistantLaneSignalId @35 :Text; # Set only after ordinary lane-change admission; direction is laneChangeDirection.
     assistantLaneSignalRoute @36 :Text; # Empty outside voice maneuvers, otherwise ordinary, native or the selected adapter instance.
     laneChangeTrafficBlocked @37 :Bool; # Display only: target-side traffic observed while a lane change is pending.
-    laneChangeHold @38 :Text; # Display only: why a pending lane change waits. coming, beside, solid, double, yellow, unclear
-    laneChangeHoldSeconds @39 :Float32; # until who comes from behind is beside us
+    laneChangeHold @38 :Text; # Display only: why a pending lane change waits. coming, beside, solid, double, yellow, unclear, narrow, recent, push, slow, expired
+    laneChangeHoldSeconds @39 :Float32; # until who comes from behind is beside us, or until the blind spot counts as free
     leftLaneMark @40 :UInt8; # Display only: line of our lane as the car's camera calls it, colour * 10 + type, without its short mistakes. 0 unknown
     rightLaneMark @41 :UInt8;
+    laneChangeHoldWidth @42 :Float32; # m that the model sees beside us while laneChangeHold is narrow, 0 when it is not known
+    laneChangeWaitLeft @43 :Float32; # s until a request by a tap of the lever is given up, 0 when it is not limited
 
 
     deprecated :group {

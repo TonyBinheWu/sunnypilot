@@ -9,7 +9,8 @@ from pathlib import Path
 
 import numpy as np
 
-from openpilot.selfdrive.navigation import auto_lane_change, courtesy, label_moments, lane_belief, takeovers, road_ahead, road_facts, road_manners, road_signals
+from openpilot.selfdrive.navigation import auto_lane_change, bus_signal, courtesy, label_moments, lane_belief, takeovers, road_ahead, road_facts
+from openpilot.selfdrive.navigation import road_manners, road_signals
 from openpilot.selfdrive.navigation import scene_pose
 from openpilot.selfdrive.navigation.last_place import PlaceKeeper
 from openpilot.selfdrive.navigation.scene_world import Surroundings
@@ -95,7 +96,7 @@ def main():
   from openpilot.common.params import Params
   from openpilot.common.swaglog import cloudlog
   from openpilot.selfdrive.carrot.server.config import CARROT_DATA_DIR, CARROT_WEB_SETTINGS_PATH
-  from openpilot.selfdrive.ui.onroad.scene_objects import read_objects, read_scene
+  from openpilot.selfdrive.ui.onroad.scene_objects import PACKET, read_objects, read_scene
   from openpilot.selfdrive.ui.vehicle_headings import radar_targets
   from openpilot.selfdrive.navigation.helpers import gps_course, latest_gps_source
 
@@ -116,7 +117,7 @@ def main():
     takeovers.append(row)
   taken = takeovers.Takeovers(keep_takeover, takeovers.ask, lambda: takeovers.recording(Paths.log_root()))
   changer = auto_lane_change.AutoLaneChange(params)
-  manners = road_manners.Manners(params)
+  manners, eye = road_manners.Manners(params), bus_signal.Eye()
   moments = label_moments.LabelMoments(lambda row: cloudlog.event('label_moment', **row))
   while True:
     began = started = time.monotonic()
@@ -158,7 +159,8 @@ def main():
                        [(row[0], row[1] - courtesy.FRONT, row[2]) for row in read_objects(started)] if manners.on[road_manners.BIKES] else (),
                        None if pose is None else road_manners.long_tunnel(gatherer.world, pose['lat'], pose['lon'], pose['heading']), changer.queued,
                        [d + at - courtesy.FRONT for d in gatherer.rails],
-                       read_scene(started, include_signals=True)[3] if manners.on[road_manners.SIGNALS] else ())
+                       read_scene(started, include_signals=True)[3] if manners.on[road_manners.SIGNALS] else (),
+                       bus_signal.read(started, PACKET) if manners.on[road_manners.BUS] else (None, ()), eye)
       if sm.updated['carState'] and sm['carState'].canValid:
         taken.update(started, time.time(), sm['carState'], sm['carControl'] if sm.alive['carControl'] else None,  # noqa: TID251 - shown to people
                      sm.alive['modelV2'] and str(sm['modelV2'].meta.laneChangeState) != 'off')

@@ -18,7 +18,7 @@ class Road(dict):
   """26 m/s behind a vehicle with 25 m/s, the driver has set 115 km/h."""
   def __init__(self, others=(), **more):
     line = lambda y: NS(x=XS, y=np.full(33, y))  # noqa: E731
-    self.now, self.others = 100., others
+    self.now, self.others, self.behind = 100., others, []
     super().__init__(
       carState=NS(vEgo=26., vCruise=115., canValid=True, canTimeout=False, gearShifter='drive', steeringAngleDeg=0., leftBlinker=False, rightBlinker=False,
                   leftBlindspot=False, rightBlindspot=False, leftLaneLine=10, rightLaneLine=10),
@@ -36,7 +36,7 @@ class Road(dict):
     suggester, seen = suggester or LaneSuggester(), []
     for _ in range(round(seconds * 10)):
       self.now += .1
-      self['liveTracks'] = NS(errors=NS(**FAULTS), hasDisplayData=False, points=[
+      self['liveTracks'] = NS(errors=NS(**FAULTS), hasDisplayData=False, behind=self.behind, points=[
         NS(measured=True, radarSource='corner430', trackId=i, dRel=d, yRel=-y, vLead=v) for i, (d, y, v) in enumerate(self.others)])
       self.logMonoTime = dict.fromkeys(self, int(self.now * 1e9))
       seen.append(suggester.update(self, self.now, **{'rear_sensed': True, **more}))

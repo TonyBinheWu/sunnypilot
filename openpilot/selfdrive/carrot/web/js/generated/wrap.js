@@ -599,13 +599,16 @@ RSPA 錄製|RSPA recording|RSPA 录制|RSPA 녹화
 機車優先起步|Motorcycles go first|摩托车优先起步|오토바이 먼저 출발
 出口排隊排在隊尾|Join the exit queue at its end|出口排队排在队尾|출구 줄 끝에 서기
 有紅綠燈的路口，前方塞住、過不完時停在停止線前。平交道也一樣，不停在鐵軌上。踩油門就照常走|At junctions with traffic lights it stops before the line when there is no room beyond, and never on a level crossing. The gas pedal goes on|有红绿灯的路口，前方堵住、过不完时停在停止线前。铁路道口也一样，不停在铁轨上。踩油门就照常走|신호등이 있는 교차로에서 앞이 막혀 다 지나갈 수 없으면 정지선 앞에 멈춥니다. 철도 건널목에서도 선로 위에 멈추지 않습니다. 가속 페달을 밟으면 그대로 갑니다
+公車出站先讓它|Let buses leave their stop|公交出站先让它|정류장을 떠나는 버스 먼저
+右前方停著的公車打左方向燈時，溫和減速，最多等約 8 秒。踩油門就照常走。白天的錄影確認過，夜間還沒有|Slows gently when a bus that stands ahead on the right signals to the left, and waits about 8 s at most. The gas pedal goes on. Checked with recordings by day, not yet at night|右前方停着的公交打左转向灯时，温和减速，最多等约 8 秒。踩油门就照常走。白天的录像确认过，夜间还没有|오른쪽 앞에 서 있는 버스가 왼쪽 방향지시등을 켜면 부드럽게 감속하고 최대 약 8초 기다립니다. 가속 페달을 밟으면 그대로 갑니다. 낮 영상으로만 확인했습니다
+照原本開過去|Drives on as before|照原本开过去|평소처럼 지나갑니다
 紅黃綠燈|Traffic lights|红黄绿灯|신호등
 紅燈停在停止線前；黃燈時來得及溫和停下就準備停，來不及就不加速通過；綠燈再走。看不清燈色或紅燈同時有綠色箭頭時不介入|Stops before the line at red. At yellow it gets ready to stop where that is possible gently, else it goes on without speeding up. Starts at green. It stays out of it when the colour is unclear or a green arrow is lit beside red|红灯停在停止线前；黄灯时来得及温和停下就准备停，来不及就不加速通过；绿灯再走。看不清灯色或红灯同时有绿色箭头时不介入|빨간불이면 정지선 앞에 멈추고, 노란불이면 부드럽게 멈출 수 있을 때 멈출 준비를 하며, 초록불에 출발합니다. 색이 불분명하거나 빨간불과 초록 화살표가 함께 켜지면 개입하지 않습니다
 照原本由模型判斷|The model decides as before|照原本由模型判断|평소처럼 모델이 판단합니다
 照原本跟著前車走，可能停在路口中間|Follows the vehicle ahead and may stop on the junction|照原本跟着前车走，可能停在路口中间|앞차를 따라가며 교차로 안에 멈출 수 있습니다
 一公里以上的隧道裡，跟車拉到約 2.2 秒，不自己超車|In tunnels of more than a kilometre it keeps about 2.2 s and passes nobody by itself|一公里以上的隧道里，跟车拉到约 2.2 秒，不自己超车|1km가 넘는 터널에서는 차간을 약 2.2초로 늘리고 스스로 추월하지 않습니다
 隧道裡和平常一樣|In tunnels as everywhere|隧道里和平常一样|터널에서도 평소와 같습니다
-停等時機車在車頭前方，讓它先走；旁邊有機車時起步不超過 15 公里，市區跟機車多留 0.3 秒|A motorcycle in front of us at the light goes first, beside one we start at 15 km/h at most, and in town it keeps 0.3 s more behind one|停等时摩托车在车头前方，让它先走；旁边有摩托车时起步不超过 15 公里，市区跟摩托车多留 0.3 秒|정지 중 앞에 오토바이가 있으면 먼저 보내고, 옆에 있으면 15km/h 이하로 출발하며, 시내에서는 0.3초 더 떨어집니다
+停等時機車在車頭前方，讓它先走；旁邊有機車時保持在車道中間、起步不超過 15 公里，市區跟機車多留 0.3 秒|A motorcycle in front of us at the light goes first, beside one we keep to the middle of the lane and start at 15 km/h at most, and in town it keeps 0.3 s more behind one|停等时摩托车在车头前方，让它先走；旁边有摩托车时保持在车道中间、起步不超过 15 公里，市区跟摩托车多留 0.3 秒|정지 중 앞에 오토바이가 있으면 먼저 보내고, 옆에 있으면 15km/h 이하로 출발하며, 시내에서는 0.3초 더 떨어집니다
 和平常一樣起步和跟車|Starts and follows as usual|和平常一样起步和跟车|평소처럼 출발하고 따라갑니다
 出口前 1.5 公里內，右邊車道排隊時提早從隊尾排進去，需要時降到 80 公里|Within 1.5 km of the exit it joins a queue on the right at its end, and comes down to 80 km/h for it|出口前 1.5 公里内，右边车道排队时提早从队尾排进去，需要时降到 80 公里|출구 1.5km 안에서 오른쪽 차로가 밀리면 줄 끝으로 일찍 들어가며 필요하면 80km/h까지 줄입니다
 照原本的距離靠過去|Moves over at the usual distance|照原本的距离靠过去|평소 거리에서 이동합니다

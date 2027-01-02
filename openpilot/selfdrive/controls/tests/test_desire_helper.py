@@ -123,6 +123,37 @@ def test_lane_change_waits_for_who_comes_from_behind(traffic_fsm):
   assert f.step(equipped=False) == log.LaneChangeState.laneChangeStarting
 
 
+def test_every_wait_has_its_reason(traffic_fsm):
+  from openpilot.selfdrive.controls.lib.desire_lib.constants import LaneChangeState
+  f = traffic_fsm
+  f.step(lamp=False, equipped=False)
+  for _ in range(10):
+    f.step(equipped=False, bsd=True)
+  assert f.helper.hold_reason()[0] == 'beside'
+  f.step(equipped=False)
+  why, seconds = f.helper.hold_reason()
+  assert (why, 1. < seconds <= 2.) in (('recent', True), ('beside', False), ('beside', True)) and f.helper.hold_numbers() == (0., 0.)
+  for _ in range(20):
+    f.step(equipped=False)
+  assert f.helper.hold_reason()[0] == 'recent'
+  f.helper.lane_change_state = LaneChangeState.preLaneChange
+  f.side.bsd_hold_counter, f.side.lane_available, f.side.edge_available, f.side.lane_width, f.side.dist_to_edge = 0, False, False, 2.04, 1.2
+  assert f.helper.hold_reason() == ('narrow', 0.) and f.helper.hold_numbers()[0] == pytest.approx(2.04)
+  f.helper.lane_change_state, f.helper.expired = LaneChangeState.off, 1.
+  assert f.helper.hold_reason() == ('expired', 0.) and f.helper.hold_numbers() == (0., 0.)
+
+
+def test_a_nudge_is_asked_for_only_when_it_is_needed(traffic_fsm):
+  f = traffic_fsm
+  f.helper.laneChangeNeedTorque = 1
+  f.step(lamp=False, equipped=False)
+  for _ in range(20):
+    f.step(equipped=False)
+  assert f.helper.lane_change_state == log.LaneChangeState.preLaneChange and f.helper.hold_reason() == ('push', 0.)
+  f.step(equipped=False, torque=True)
+  assert f.helper.hold_reason() == ('', 0.)
+
+
 @pytest.mark.parametrize('mode,code,starts', [(3, 10, True), (3, 11, False), (3, 14, False), (3, 21, False), (0, 11, True), (0, 21, False), (1, 11, False)])
 def test_line_rules(traffic_fsm, monkeypatch, mode, code, starts):
   from openpilot.selfdrive.controls.lib import desire_helper

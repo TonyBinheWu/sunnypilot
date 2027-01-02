@@ -357,6 +357,7 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"MotorcycleCare", {PERSISTENT, BOOL, "0"}},
     {"ExitQueue", {PERSISTENT, BOOL, "0"}},
     {"SignalRules", {PERSISTENT, BOOL, "0"}},
+    {"BusFirst", {PERSISTENT, BOOL, "0"}},
     {"CanfdBodyControl", {PERSISTENT, BOOL, "0"}},  // EV6: locks, unlocks and moves the tailgate in P
     {"DrivingStyles", {PERSISTENT, BOOL, "0"}},  // the four gap levels are four driving styles, see controls/lib/driving_style.py
     {"SignalUntilChanged", {PERSISTENT, BOOL, "0"}},  // the indicator button of the web page stays on until the lane change is done

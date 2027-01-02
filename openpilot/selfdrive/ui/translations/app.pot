@@ -1939,3 +1939,63 @@ msgstr ""
 #: openpilot/selfdrive/ui/lib/model_choices.py
 msgid "Could not manage downloads"
 msgstr ""
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Slowing for a bus that leaves its stop"
+msgstr ""
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Too narrow on the left"
+msgstr ""
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Too narrow on the right"
+msgstr ""
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Blind spot on the left just had a vehicle"
+msgstr ""
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Blind spot on the right just had a vehicle"
+msgstr ""
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Free, nudge the wheel to the left"
+msgstr ""
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Free, nudge the wheel to the right"
+msgstr ""
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Too slow to change left"
+msgstr ""
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Too slow to change right"
+msgstr ""
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "No gap in time, lane change given up"
+msgstr ""
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Signal again when there is room"
+msgstr ""
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "About {} m, 2.5 m are needed"
+msgstr ""
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Waits {} s more"
+msgstr ""
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Your setting: the lane changes after a nudge"
+msgstr ""
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Possible from 30 km/h"
+msgstr ""

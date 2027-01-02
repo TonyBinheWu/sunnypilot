@@ -51,7 +51,7 @@ class Surroundings:
     if tracks is not None:
       result['still'] = still(tracks)
     why, side = getattr(meta, 'laneChangeHold', ''), direction_name(meta.laneChangeDirection)
-    if why and side:
+    if why and side and why not in ('push', 'slow', 'expired'):  # nobody is in the way
       seconds = float(getattr(meta, 'laneChangeHoldSeconds', 0.))
       hold = result['hold'] = {'side': side, 'why': str(why), 'seconds': round(seconds, 1), 'at': None}
       if why == 'coming' and tracks is not None:

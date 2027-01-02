@@ -1,7 +1,8 @@
 """Asks for a lane change by itself, only with its two switches, both off by default:
 
 AutoLaneChange: passes a slow vehicle on a motorway from whichever lane we are in: on the left first, else on the right, and leaves the inner lane
-again, which is for passing in Taiwan. Lanes that only speed up, slow down or lead to an exit must not be used to pass there.
+again, which is for passing in Taiwan, sooner when somebody faster comes up behind us. Lanes that only speed up,
+slow down or lead to an exit must not be used to pass there.
 NavLaneChange: gets into the lane for the next exit, fork or turn of the route in time, one lane after the other, and out of a lane that ends
 (merging.py), into a gap (merge_gap.py). Without it, or when it cannot, that one is at least signalled while Ev6NavSignal is on.
 
@@ -15,10 +16,12 @@ asked: a line that the car reads as dashed, no warning to the driver, and the ru
 import time
 
 from openpilot.common.forced_offroad import fresh
+from opendbc.car.moving_contacts import turn_rate
 from openpilot.selfdrive.car.nav_signal import GO_AHEAD_KINDS, LANE_KINDS, TURN_KINDS, active_lanes, maneuver_side, pick_maneuver
 from openpilot.selfdrive.car.parked_indicator import ROOT
 from openpilot.selfdrive.carrot.bluetooth.model import atomic_json
 from openpilot.selfdrive.navigation.lane_belief import CHANGING, OLD, LaneBelief
+from openpilot.selfdrive.controls.lib.desire_lib.lane_guard import CARS, FAULTS, STRAIGHT
 from openpilot.selfdrive.navigation import merge_gap
 from openpilot.selfdrive.navigation.merging import Merging
 from openpilot.selfdrive.ui.lane_suggestion import LaneSuggester, lane, room, senses_rear, traffic
@@ -52,6 +55,9 @@ EXTRA_ENTRY = 30.     # s that the number of lanes stayed, else the outer one ma
 SEES = 10.            # s since the radar last saw anything at all. Without it an empty lane only means that nobody looks
 # The queue for our exit: m before it, m ahead that count, m/s that it is slower than we are, its speed at most, m between two vehicles
 QUEUE, QUEUE_AHEAD, QUEUE_SLOWER, QUEUE_SPEED, QUEUE_APART = 1500., (4., 100.), 6., 60 / 3.6, 6.
+# Who comes up behind us in our lane: m to each side, m/s faster and s until he is there, or s behind us and m/s that he at least keeps up, and s each
+BEHIND, COMES, PRESSES = 1.5, (8 / 3.6, 8.), (.8, -.5)
+COMES_FOR, PRESSES_FOR = .5, 4.
 PASSING = 15.         # s until the next slower vehicle on the right is reached: the inner lane is still needed
 
 
@@ -156,6 +162,27 @@ def leaves_inner(place, rows, speed):
   return room(place, rows, speed, None) is not None
 
 
+class Behind:
+  """Somebody faster in our own lane, or who follows very close for some time. Only radars that look back tell it."""
+  def __init__(self):
+    self.comes = self.presses = None
+
+  def update(self, now, tracks, speed, steering_deg):
+    comes = presses = False
+    bend = turn_rate(speed, steering_deg) / max(speed, 1.)
+    if tracks is not None and abs(bend) < STRAIGHT and not any(getattr(tracks.errors, name) for name in FAULTS):
+      for p in tracks.behind:
+        d, v = p.dRel, p.vRel
+        gap = -d - CARS
+        if not p.measured or str(p.motion) in ('stands', 'oncoming', 'stopped') or gap < 0 or abs(p.yRel - bend * d ** 2 / 2) > BEHIND:
+          continue
+        comes |= v > COMES[0] and gap / v < COMES[1]
+        presses |= gap < PRESSES[0] * speed and v > PRESSES[1]
+    self.comes = None if not comes else now if self.comes is None else self.comes
+    self.presses = None if not presses else now if self.presses is None else self.presses
+    return self.comes is not None and now - self.comes >= COMES_FOR or self.presses is not None and now - self.presses >= PRESSES_FOR
+
+
 class AutoLaneChange:
   def __init__(self, params, send=None, clock=time.monotonic, signal=None, pace=None):
     self.params, self.clock = params, clock
@@ -169,6 +196,7 @@ class AutoLaneChange:
     self.wish, self.since, self.passed, self.next = None, 0., -1e9, -1e9
     self.asked, self.changing, self.stopped = False, False, False  # the one that was asked for last
     self.count, self.count_since = None, -1e9  # of the lanes
+    self.behind = Behind()
     self.calm = False  # in a long tunnel nobody is passed, see road_manners.py
     self.joins_queue = self.queued = False  # whether the queue of an exit is joined at its end, and whether it is beside us without room
     self.saw = -1e9  # when the radar last had a target
@@ -229,7 +257,7 @@ class AutoLaneChange:
       return None
     side, self.why = wish
     self.wish, self.asked, self.asked_at, self.next = None, True, now, now + GIVEN_UP
-    if self.why == 'pass':
+    if self.why in ('pass', 'yield'):  # and not back in front of him at once
       self.passed = now
     self.send({'stamp': self.clock(), 'side': side, 'auto': True})
     return side
@@ -288,18 +316,23 @@ class AutoLaneChange:
           self.queued = True
     motorway = self.on and not self.calm and road is not None and road.motorway and now - self.saw < SEES
     near = begins > 0 and maneuver[0] < begins
+    tracks = sm['liveTracks'] if fresh(sm, 'liveTracks', .35, now) else None
+    pressed = self.behind.update(now, tracks if motorway and chance[0] > INNER else None, float(sm['carState'].vEgo), float(sm['carState'].steeringAngleDeg))
     sides = ('left', 'right') if motorway and through_lane(road, chance, now - self.count_since) else ('left',)
     value = self.suggester.update(sm, now, rear_sensed=True, enabled=motorway, turn_near=near, style=self.style, sides=sides)
     if not motorway:
       return None
-    if value is not None and value['phase'] == 'offer' and value['side'] in sides:
+    if value is not None and value['phase'] == 'offer' and value['side'] in sides and not pressed:
       return (value['side'], 'pass') if now - self.passed >= PAUSE else None
     if chance[0] > INNER and not (near and turns == 'left') and fresh(sm, 'radarState', .5, now):
       car, model = sm['carState'], sm['modelV2']
       place = lane(model, 'right')
-      tracks = sm['liveTracks'] if fresh(sm, 'liveTracks', .35, now) else None
-      if place is not None and model.meta.laneChangeAvailableRight and leaves_inner(place, traffic(sm['radarState'], tracks, model, car), float(car.vEgo)):
-        return 'right', 'inner'
+      if place is not None and model.meta.laneChangeAvailableRight:
+        rows = traffic(sm['radarState'], tracks, model, car)
+        if leaves_inner(place, rows, float(car.vEgo)):
+          return 'right', 'inner'
+        if pressed and room(place, rows, float(car.vEgo), None) is not None:  # there is room, even if it is slower there
+          return 'right', 'yield'
     return None
 
   @staticmethod

@@ -123,7 +123,7 @@ def message(data, metric):
   if data['lane']:
     words = data.get('laneDetail')
     detail = '' if words is None else tr(words[0]).format(words[1]) if words[1] is not None else tr(words[0])
-    return tr(data['lane']), detail, None, AMBER, DARK_INK
+    return tr(data['lane']), detail, None, *((BLUE, WHITE) if data.get('laneAct') else (AMBER, DARK_INK))
   reason = data['reason']
   if reason in URGENT:
     return tr(reason), '', None, AMBER, DARK_INK
@@ -147,20 +147,21 @@ def message(data, metric):
   return None
 
 
-def notice(center, y, s, value, maximum):
+def notice(center, y, s, value, maximum, wait=None):
+  """wait: (s left, part of it) as a ring at the end."""
   title, detail, kind, background, ink = value
   bold, medium = font_fallback(gui_app.font(FontWeight.BOLD), title), font_fallback(gui_app.font(FontWeight.MEDIUM), detail or ' ')
 
   def widths(k):
     return (measure_text_cached(bold, title, int(24 * k)).x, measure_text_cached(medium, detail, int(18 * k)).x + 10 * k if detail else 0.,
-            34 * k if kind else 0.)
+            34 * k if kind else 0., 42 * k if wait else 0.)
 
   k = s
   total = sum(widths(k)) + 28 * k
   if total > maximum:
     k = max(.5 * s, k * maximum / total)
     total = sum(widths(k)) + 28 * k
-  first, _, icon = widths(k)
+  first, second, icon, _ = widths(k)
   x = center - total / 2
   rl.draw_rectangle_rounded(rl.Rectangle(x, y, total, 40 * s), .42, 10, color(background, 238))
   middle, left = y + 20 * s, x + 14 * k
@@ -169,6 +170,11 @@ def notice(center, y, s, value, maximum):
   text(title, left + icon, middle - 12 * k, 24 * k, ink, weight=FontWeight.BOLD)
   if detail:
     text(detail, left + icon + first + 10 * k, middle - 9 * k, 18 * k, 0xCFE2F5 if ink == WHITE else ink)
+  if wait:
+    middle_x = left + icon + first + second + 26 * k
+    rl.draw_ring(rl.Vector2(middle_x, middle), 11 * k, 15 * k, 0, 360, 28, color(ink, 70))
+    rl.draw_ring(rl.Vector2(middle_x, middle), 11 * k, 15 * k, -90, -90 + 360 * wait[1], 28, color(ink))
+    text(str(max(1, round(wait[0]))), middle_x, middle - 8 * k, 16 * k, ink, align=.5, weight=FontWeight.BOLD)
 
 
 def selector_area(rect, s):
@@ -314,7 +320,7 @@ class SceneHud:
       if value:
         split = pane.width < rect.width
         center = pane.x + pane.width / 2 + (20 * s if split else 0)
-        notice(center, rect.y + 10 * s, s, value, pane.width - (56 if split else 232) * s)
+        notice(center, rect.y + 10 * s, s, value, pane.width - (56 if split else 232) * s, data.get('laneWait') if data['lane'] else None)
     return bool(data['lane'])
 
 

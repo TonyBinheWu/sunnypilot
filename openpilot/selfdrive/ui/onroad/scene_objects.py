@@ -364,6 +364,7 @@ class LensFrame:
   signal_count: int = 0
   preview_requested: bool = False
   parking: tuple | None = None
+  buses: list | None = None  # seen whole by the road camera, for navigation/bus_signal.py
 
 
 def resized_bgr(buf, width, height, crop=None):
@@ -503,6 +504,9 @@ class Lens:
     detections = detect_frame(frame) if detect_frame else detector.detect(frame.image)
     frame.image_detections = len(detections)
     frame.signal_count = sum(kind == "traffic light" for kind, _ in detections)
+    if frame.name == 'road' and frame.inverse is not None and any(kind == 'bus' for kind, _ in detections):
+      from openpilot.selfdrive.navigation.bus_signal import boxes
+      frame.buses = boxes(detections, lambda box: project(box, frame.size, frame.inverse, calib[-1]))
     if self.signal_tracker is not None:
       frame.signal_boxes = tuple(box for kind, box in detections if kind == 'traffic light')
       frame.signals = self.signal_tracker.update(frame, frame.signal_boxes)
@@ -599,6 +603,9 @@ def combine(observations):
   signs = next((s for f, _, _ in current if (s := getattr(f, 'stop_signs', ()))), ())
   if signs:
     packet['stopSigns'] = signs[:4]
+  for f, _, _ in current:
+    if getattr(f, 'buses', None):
+      packet['buses'] = [f.stamp, f.buses]
   requested = [f.name for f, _, _ in current if getattr(f, 'preview_requested', False)]
   if requested:
     packet['previewLenses'] = requested

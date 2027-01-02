@@ -920,7 +920,9 @@ def main(demo=False):
       if not vision_only and DH.lane_change_state == log.LaneChangeState.preLaneChange:
         modelv2_send.modelV2.meta.laneChangeTrafficBlocked = DH.waiting_for_side_traffic(
           sm.valid['radarState'] and 0 <= indicator_now - sm.recv_time['radarState'] < .35, indicator_valid)
+      if not vision_only:
         modelv2_send.modelV2.meta.laneChangeHold, modelv2_send.modelV2.meta.laneChangeHoldSeconds = DH.hold_reason()
+        modelv2_send.modelV2.meta.laneChangeHoldWidth, modelv2_send.modelV2.meta.laneChangeWaitLeft = DH.hold_numbers()
       modelv2_send.modelV2.meta.leftLaneMark, modelv2_send.modelV2.meta.rightLaneMark = DH.lane_marks.left.code, DH.lane_marks.right.code
       mt3 = time.perf_counter()
       drivingdata_send.drivingModelData.modelExecutionTime = mt3 - mt1

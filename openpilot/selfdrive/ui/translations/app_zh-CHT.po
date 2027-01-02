@@ -3534,3 +3534,63 @@ msgstr "駕駛模型沒有啟動"
 #: openpilot/selfdrive/selfdrived/events.py
 msgid "Update or restart while parked"
 msgstr "請停車後更新或重新啟動"
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Slowing for a bus that leaves its stop"
+msgstr "減速讓公車出站"
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Too narrow on the left"
+msgstr "左邊太窄，還不能換"
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Too narrow on the right"
+msgstr "右邊太窄，還不能換"
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Blind spot on the left just had a vehicle"
+msgstr "左邊盲點剛有車"
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Blind spot on the right just had a vehicle"
+msgstr "右邊盲點剛有車"
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Free, nudge the wheel to the left"
+msgstr "可以換了，輕撥方向盤向左"
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Free, nudge the wheel to the right"
+msgstr "可以換了，輕撥方向盤向右"
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Too slow to change left"
+msgstr "車速太慢，還不能往左換"
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Too slow to change right"
+msgstr "車速太慢，還不能往右換"
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "No gap in time, lane change given up"
+msgstr "沒等到空檔，已取消換車道"
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Signal again when there is room"
+msgstr "有空檔時再打一次燈"
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "About {} m, 2.5 m are needed"
+msgstr "目前約 {} 公尺，要 2.5 公尺以上"
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Waits {} s more"
+msgstr "再等 {} 秒"
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Your setting: the lane changes after a nudge"
+msgstr "你的設定是撥方向盤才換車道"
+
+#: openpilot/selfdrive/ui/driving_intent.py
+msgid "Possible from 30 km/h"
+msgstr "時速 30 公里以上才能換"

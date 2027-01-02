@@ -1,3 +1,4 @@
+import time
 from types import SimpleNamespace as NS
 
 import pytest
@@ -113,7 +114,7 @@ def test_controlsd_only_allows_it_while_the_car_steers_straight_on():
   from openpilot.cereal import car, log
   path = Path(__file__).parents[1] / 'controlsd.py'
   cls = next(n for n in ast.parse(path.read_text(encoding='utf8')).body if isinstance(n, ast.ClassDef) and n.name == 'Controls')
-  space = {'car': car, 'log': log, 'DT_MDL': .05, 'DT_CTRL': DT, 'BEND': module.BEND}
+  space = {'car': car, 'log': log, 'DT_MDL': .05, 'DT_CTRL': DT, 'BEND': module.BEND, 'TURNS': module.TURNS, 'time': time, 'bikes_beside': lambda now: [False, False]}
   exec(compile(ast.Module(body=[n for n in cls.body if getattr(n, 'name', '') == 'beside'], type_ignores=[]), str(path), 'exec'), space)
 
   def seen(lat=True, valid=True, curvature=0., limited=False, lane_change='off', **state):
@@ -125,9 +126,53 @@ def test_controlsd_only_allows_it_while_the_car_steers_straight_on():
     cs = NS(**{'vEgo': 25., 'canValid': True, 'leftBlinker': False, 'rightBlinker': False, 'steeringPressed': False, 'leftBlindspot': False,
                'rightBlindspot': False, 'gearShifter': car.CarState.GearShifter.drive, **state})
     model_v2 = NS(meta=NS(laneChangeState=getattr(log.LaneChangeState, lane_change)), action=NS(desiredCurvature=curvature))
-    value = space['beside'](NS(give_way=way, sm=sm, steer_limited_by_safety=limited), NS(latActive=lat), cs, model_v2)
+    value = space['beside'](NS(give_way=way, centre=module.Centre(), sm=sm, steer_limited_by_safety=limited), NS(latActive=lat), cs, model_v2)
     return asked, value
   assert seen() == (['tracks', True], 1e-4) and seen(valid=False)[0] == [None, True] and seen(lat=False) == (['reset'], 0.)
   for more in ({'leftBlinker': True}, {'rightBlinker': True}, {'steeringPressed': True}, {'canValid': False}, {'limited': True}, {'curvature': .003},
                {'lane_change': 'laneChangeStarting'}, {'lane_change': 'preLaneChange'}, {'gearShifter': car.CarState.GearShifter.reverse}):
     assert seen(**more)[0][-1] is False, more
+
+
+class Crawl:
+  """Slow traffic. The driving model keeps the car where it likes to, off the middle."""
+  def __init__(self, v, usual):
+    self.middle, self.v, self.usual, self.y, self.vy, self.late, self.log = module.Centre(), v, usual, usual, 0., [0.] * 30, []
+
+  def run(self, seconds, bikes, allowed=True):
+    for i in range(round(seconds / DT)):
+      if i % 5 == 0:
+        self.middle.observe(self.v, model(self.y), list(bikes))
+      extra = self.middle.update(DT, allowed) * self.v ** 2
+      self.late.append(-min(.4, .03 * self.v ** 2) * (self.y - self.usual) - min(1.2, .25 * self.v) * self.vy + extra)
+      self.vy += self.late.pop(0) * DT
+      self.y += self.vy * DT
+      self.log.append((self.y, extra))
+    return self
+
+
+@pytest.mark.parametrize('v', [3., 6., 11.])
+@pytest.mark.parametrize('usual', [-.35, .35])
+def test_between_motorcycles_the_middle_is_kept(v, usual):
+  car = Crawl(v, usual).run(25, (True, True))
+  assert abs(car.y) < .85 * abs(usual) and all(y * usual > -.01 for y, _ in car.log)  # nearer to it and never beyond
+  settled = [y for y, _ in car.log[-300:]]
+  assert max(settled) - min(settled) < .03
+  assert max(abs(a) for _, a in car.log) <= ACCEL + 1e-9 and max(abs(a) for _, a in car.log) <= module.SHARPEST * v ** 2 + 1e-9
+  assert car.run(3, (False, False)).middle.curvature == 0.
+
+
+def test_never_towards_the_only_motorcycle_and_only_when_slow():
+  away, towards = Crawl(6., .35), Crawl(6., .35)
+  assert away.run(10, (False, True)).y < .33 and towards.run(10, (True, False)).y == pytest.approx(.35) and towards.middle.curvature == 0.
+  assert Crawl(25., .35).run(5, (True, True)).y == pytest.approx(.35) and Crawl(6., .35).run(5, (True, True), allowed=False).y == pytest.approx(.35)
+
+
+def test_motorcycles_are_only_believed_while_they_are_fresh(tmp_path):
+  import json
+  path = tmp_path / 'manners.json'
+  assert module.bikes_beside(10., path) == [False, False]
+  path.write_text(json.dumps({'time': 9.8, 'bikes': [True, False]}))
+  assert module.bikes_beside(10., path) == [True, False] and module.bikes_beside(10.5, path) == [False, False]
+  path.write_text(json.dumps({'time': 9.8}))
+  assert module.bikes_beside(10., path) == [False, False]

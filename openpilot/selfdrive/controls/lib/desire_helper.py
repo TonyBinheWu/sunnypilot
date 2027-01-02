@@ -40,6 +40,10 @@ TURN_LEFT_OVER, TURN_AHEAD = math.radians(30), 20  # rad that the model still wa
 AUTO_APP_WAIT_S = 10.0
 
 
+NEXT_TOLD_S, EXPIRED_TOLD_S = 3., 3.  # s, see hold_reason()
+SLOW_TOLD = 15 * CV.KPH_TO_MS
+
+
 class DesireHelper:
   def __init__(self, tesla_auto_signals=False, boundary_indicator_supported=False, *, fingerprint='', native_voice_signal=False, route_lamps=False):
     self.params = Params()
@@ -98,6 +102,9 @@ class DesireHelper:
     # auto lane change
     self.auto_lane_change_enable = False
     self.next_lane_change = False
+    self.waits = 0.           # s in preLaneChange, for hold_reason()
+    self.slow_signal = False  # the driver signals for a lane change below its lowest speed
+    self.expired = 0.         # s that a request which was given up is still told
 
     # turn-signal lever presses (carState.*BlinkerStalkCount): an explicit request for the next lane change
     self.stalk_counts = None
@@ -379,6 +386,8 @@ class DesireHelper:
 
   def hold_reason(self):
     """(why a lane change that is asked for waits, s until who comes from behind is here). Words for lane_change_hold.py, '' without one."""
+    if self.lane_change_state == LaneChangeState.off and (self.expired > 0 or self.slow_signal):
+      return 'expired' if self.expired > 0 else 'slow', 0.
     if self.lane_change_state != LaneChangeState.preLaneChange or self.lane_change_direction not in (
         LaneChangeDirection.left, LaneChangeDirection.right):
       return '', 0.
@@ -390,7 +399,37 @@ class DesireHelper:
     if (side.lane_available or side.edge_available) and not side.lane_change_available_geom:
       watch = self.lane_marks.left if side is self.left else self.lane_marks.right
       return (watch.reason(time.monotonic()) or 'solid') if self.lane_marks.known else '', 0.
+    if side.bsd_detected_now or side.corner_clear is False or side.side_object_detected:
+      return 'beside', 0.
+    if side.road_edge_blocked or not (side.lane_available or side.edge_available):
+      return 'narrow', 0.
+    if side.bsd_hold_counter and self.laneChangeBsd >= 0:
+      return 'recent', side.bsd_hold_counter * DT_MDL
+    # After a change the lamp is often still on for a moment, that is no wish for another one
+    if side.lane_change_available and self.lane_change_delay == 0 and self.driver_blinker_state in (BLINKER_LEFT, BLINKER_RIGHT) and (
+        self.laneChangeNeedTorque > 0 or self.next_lane_change and self.waits > NEXT_TOLD_S):
+      return 'push', 0.
     return '', 0.
+
+  def hold_numbers(self):
+    """(m beside us while it is too narrow, s until a request by a tap of the lever is given up), 0 for what does not apply."""
+    if self.lane_change_state != LaneChangeState.preLaneChange:
+      return 0., 0.
+    side = self.left if self.lane_change_direction == LaneChangeDirection.left else self.right
+    width = 0. if side.road_edge_blocked or self.hold_reason()[0] != 'narrow' else max(side.lane_width, side.dist_to_edge)
+    wait = self.lever_wait
+    left = LEVER_REQUEST_WAIT_S + self.laneChangeDelay - wait.timer if self.laneChangeLeverWait and wait.side != BLINKER_NONE else 0.
+    return min(max(float(width), 0.), 9.), max(left, 0.)
+
+  def _watch_requests(self, carstate, lateral_active, driver_st, gave_up):
+    """Requests that lead to nothing, only to tell why."""
+    self.waits = self.waits + DT_MDL if self.lane_change_state == LaneChangeState.preLaneChange else 0.
+    self.expired = EXPIRED_TOLD_S if self.lever_wait.gave_up and not gave_up else max(0., self.expired - DT_MDL)
+    side = self._get_selected_side(driver_st) if driver_st in (BLINKER_LEFT, BLINKER_RIGHT) else None
+    # Slower or beside a solid line it is rather for a turn
+    self.slow_signal = bool(side is not None and lateral_active and self.lane_change_state == LaneChangeState.off and
+                            self.turn_direction == TurnDirection.none and SLOW_TOLD <= carstate.vEgo < LANE_CHANGE_SPEED_MIN and
+                            self.lane_marks.known and side.lane_available and side.lane_change_available_geom and not side.line_blocked)
 
   def _process_sides(self, carstate, modeldata, radarState):
     # geometry (좌/우)
@@ -539,6 +578,7 @@ class DesireHelper:
     physical_stalk_press = self._update_stalk(carstate)
     stalk_press = self.boundary_indicator.filter_lamp(physical_stalk_press)
     lever = getattr(carstate, "blinkerLever", 0)
+    gave_up = self.lever_wait.gave_up
     forced_turn = self.lever_forced_turn.update(lever, getattr(carstate, "blinkerLamp", 0))
     if self.lever_wait.update(self.laneChangeLeverWait, stalk_press, lever, driver_st, self.lane_change_state,
                               self.laneChangeDelay):
@@ -975,6 +1015,8 @@ class DesireHelper:
         self.route_turn_direction = route_signal
     except Exception:
       self.route_turn_direction = None
+
+    self._watch_requests(carstate, lateral_active, driver_st, gave_up)
 
     # final desire
     if self.turn_direction != TurnDirection.none:

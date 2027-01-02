@@ -1,10 +1,11 @@
-"""How one drives in Taiwan, as far as it only means to go a little slower or to keep more room. Five switches, all off by default:
+"""How one drives in Taiwan, as far as it only means to go a little slower or to keep more room. Six switches, all off by default:
 
 JunctionClear   traffic ahead stands and there is no room for us behind it beyond the junction: stop before it. Only at junctions with traffic lights,
                 and at every level crossing.
 SignalRules     stop at red, get ready to stop at yellow where that is possible gently, start again at green. See Signals.
 TunnelRules     in a tunnel of more than a kilometre: more distance to the vehicle ahead, and nobody is passed (auto_lane_change.py).
 MotorcycleCare  motorcycles that gathered in front of us at the light go first, beside them we start gently, and behind them there is more distance.
+BusFirst        a bus that stands at its stop ahead on the right and signals to the left may leave it first (bus_signal.py).
 ExitQueue       the queue for our exit is joined at its end (auto_lane_change.py), for that we come down to 80 km/h.
 
 What comes out is a speed that is never higher than the cruise wants and a time to keep, for the planner (upstream_planner.py). Nothing here brakes
@@ -16,10 +17,10 @@ from pathlib import Path
 
 import numpy as np
 
-from openpilot.selfdrive.navigation import courtesy
+from openpilot.selfdrive.navigation import bus_signal, courtesy
 
 FILE = Path('/dev/shm/carrot-road-manners.json')
-JUNCTION, TUNNEL, BIKES, QUEUE, SIGNALS = PARAMS = 'JunctionClear', 'TunnelRules', 'MotorcycleCare', 'ExitQueue', 'SignalRules'
+JUNCTION, TUNNEL, BIKES, QUEUE, SIGNALS, BUS = PARAMS = 'JunctionClear', 'TunnelRules', 'MotorcycleCare', 'ExitQueue', 'SignalRules', 'BusFirst'
 MAX_AGE = 1.
 STAND = 0.                 # m/s, the planner stands still
 # ---- junctions
@@ -226,8 +227,9 @@ class Tunnels:
 
 class Bikes:
   def __init__(self):
-    self.front = self.beside = self.ahead = None  # since when
+    self.front = self.beside = self.ahead = self.left = self.right = None  # since when
     self.until = {}
+    self.sides = [False, False]  # for controls/lib/give_way.py, which then keeps to the middle of the lane
 
   def _held(self, name, there, now):
     since = getattr(self, name)
@@ -247,6 +249,8 @@ class Bikes:
       return any(low < d < high and abs(y) < side for d, y in bikes)
     front, beside = self._held('front', zone(*IN_FRONT), now), self._held('beside', zone(*AROUND), now)
     ahead = self._held('ahead', zone(0., BIKE_AHEAD, 1.8), now)
+    self.sides = [self._held(name, any(AROUND[0] < d < AROUND[1] and .8 < side * y < AROUND[2] for d, y in bikes), now)
+                  for name, side in (('left', -1), ('right', 1))]
     cap = None
     if not gas:
       if front and speed < .5:
@@ -260,7 +264,7 @@ class Manners:
   def __init__(self, params, tell=None):
     self.params, self.read_at, self.on = params, -1e9, dict.fromkeys(PARAMS, False)
     self.junctions, self.tunnels, self.bikes = Junctions(), Tunnels(), Bikes()
-    self.signals = Signals()
+    self.signals, self.buses = Signals(), bus_signal.Buses()
     self.tell, self.told = tell or write, False
     self.tunnel = False    # for auto_lane_change.py
     self.value = None
@@ -271,10 +275,11 @@ class Manners:
       self.read_at, self.on = now, {name: self.params.get_bool(name) for name in PARAMS}
     return any(self.on.values())
 
-  def update(self, now, car, lead, places, lights, driven, objects, found_tunnel, queue, rails=(), rows=()):
+  def update(self, now, car, lead, places, lights, driven, objects, found_tunnel, queue, rails=(), rows=(), buses=(None, ()),
+             picture=lambda place: None):
     """car: carState or None, queue: whether the queue of our exit is beside us and has no room yet, rails: as lights, level crossings,
-    rows: lamps that the camera sees."""
-    caps, more, least = [], 0., 0.
+    rows: lamps that the camera sees, buses: of bus_signal.read(), picture: bus_signal.Eye."""
+    caps, more, least, sides = [], 0., 0., [False, False]
     self.tunnel = self.tunnels.update(now, found_tunnel, driven) and self.on[TUNNEL]
     if car is not None and car.canValid and str(car.gearShifter) == 'drive':
       speed, gas = max(0., float(car.vEgo)), bool(car.gasPressed)
@@ -286,16 +291,22 @@ class Manners:
           caps.append((cap, name))
       if self.on[BIKES]:
         cap, more = self.bikes.update(now, speed, objects, gas)
+        sides = self.bikes.sides
         if cap is not None:
           caps.append((cap, 'motorcycles'))
+      if self.on[BUS]:
+        stamp, seen = buses
+        self.buses.see(stamp, seen, 0. if stamp is None else driven - speed * (now - stamp))
+        if (cap := self.buses.update(now, speed, driven, gas, picture)) is not None:
+          caps.append((cap, 'busLeaves'))
       if self.on[QUEUE] and queue and not gas and speed > QUEUE_SPEED - 3.:
         caps.append((QUEUE_SPEED, 'exitQueue'))
       least = TUNNEL_TIME if self.tunnel else 0.
     cap, why = min(caps, default=(None, ''))
-    self.value = {'time': now, 'cap': None if cap is None else round(cap, 2), 'why': why, 'least': least, 'more': more}
-    if cap is not None or least or more or self.told:
+    self.value = {'time': now, 'cap': None if cap is None else round(cap, 2), 'why': why, 'least': least, 'more': more, 'bikes': sides}
+    if cap is not None or least or more or any(sides) or self.told:
       self.tell(self.value)
-      self.told = bool(cap is not None or least or more)  # once more when it is over
+      self.told = bool(cap is not None or least or more or any(sides))  # once more when it is over
     return self.value
 
 

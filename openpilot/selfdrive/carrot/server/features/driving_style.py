@@ -6,7 +6,8 @@ from openpilot.selfdrive.carrot.server.parked_indicator import require_own_page,
 
 ALONE = {'auto': 'AutoLaneChange', 'route': 'NavLaneChange'}  # lane changes by itself
 # navigation/road_manners.py
-MANNERS = {'junction': 'JunctionClear', 'tunnel': 'TunnelRules', 'bikes': 'MotorcycleCare', 'queue': 'ExitQueue', 'signals': 'SignalRules'}
+MANNERS = {'junction': 'JunctionClear', 'tunnel': 'TunnelRules', 'bikes': 'MotorcycleCare', 'queue': 'ExitQueue', 'signals': 'SignalRules',
+           'bus': 'BusFirst'}
 LEVELS = (0, 1, 2, 3)  # LongitudinalPersonality: hurry, standard, chill, sloth
 
 

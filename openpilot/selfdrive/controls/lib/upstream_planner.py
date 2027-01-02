@@ -68,7 +68,7 @@ def map_curve_cap(sm):
 
 
 # m/s² that it may slow down for a speed of navigation/merge_gap.py and road_manners.py. The cruise alone gives .5, too little to be in time
-EASING = {'mergeGap': 1., 'motorcycles': 1., 'exitQueue': 1., 'junctionClear': 2., 'signalPrepare': 3.5, 'signalHold': 3.5}
+EASING = {'mergeGap': 1., 'motorcycles': 1., 'exitQueue': 1., 'junctionClear': 2., 'busLeaves': 2.2, 'signalPrepare': 3.5, 'signalHold': 3.5}
 EASING_GAIN, EASING_JERK, SIGNAL_JERK = 1.5, 2., 4.  # 1/s, m/s³
 
 

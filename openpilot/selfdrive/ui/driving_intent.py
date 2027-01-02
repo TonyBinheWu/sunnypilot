@@ -18,6 +18,7 @@ SPEED_REASONS = {
   'visionLead': 'Following a camera lead', 'closingLead': 'Approaching slower traffic',
   'cutIn': 'Vehicle cutting in', 'openingLead': 'Gap opening, resuming cruise',
   'junctionClear': 'Keeping the junction clear', 'motorcycles': 'Letting motorcycles go first', 'exitQueue': 'Slowing for the exit queue',
+  'busLeaves': 'Slowing for a bus that leaves its stop',
   'mergeGap': 'Slowing for a gap to merge', 'mapCurve': 'Map curve speed', 'hkgCurve': 'Curve speed limit', 'e2eCurve': 'Model slowing for a curve',
   'speedLimit': 'Road speed limit', 'modelCoast': 'Model requests coasting', 'e2e': 'Model speed plan',
   'accComfort': 'Cruise acceleration limited', 'cruiseRamp': 'Gradual cruise acceleration',
@@ -91,18 +92,43 @@ HOLD_WORDS = {
   'double': ('Double line on the left', 'Double line on the right'),
   'yellow': ('Yellow line on the left', 'Yellow line on the right'),
   'unclear': ('Line on the left not clear', 'Line on the right not clear'),
+  'narrow': ('Too narrow on the left', 'Too narrow on the right'),
+  'recent': ('Blind spot on the left just had a vehicle', 'Blind spot on the right just had a vehicle'),
+  'push': ('Free, nudge the wheel to the left', 'Free, nudge the wheel to the right'),
+  'slow': ('Too slow to change left', 'Too slow to change right'),
 }
+EXPIRED = 'No gap in time, lane change given up'
+NO_CHANGE = ('slow', 'expired')  # told although no lane change waits
+WAITS = 4.  # s that one tap of the lever asks for, lever.LEVER_REQUEST_WAIT_S
 
 
 def _hold_detail(meta, lane):
   """(words, number) that go with HOLD_WORDS, the number may be None."""
   why = str(getattr(meta, 'laneChangeHold', '')) if meta is not None else ''
+  if why == 'expired' and lane == EXPIRED:
+    return 'Signal again when there is room', None
   if not lane or why not in HOLD_WORDS or lane not in HOLD_WORDS[why]:
     return None
   seconds = getattr(meta, 'laneChangeHoldSeconds', 0.)
   if why == 'coming':
     return ('Here in about {} s', max(1, round(seconds))) if seconds < 15 else ('Too close to change', None)
+  if why == 'narrow' and (width := getattr(meta, 'laneChangeHoldWidth', 0.)) > .5:
+    return 'About {} m, 2.5 m are needed', f'{width:.1f}'
+  if why == 'recent':
+    return 'Waits {} s more', max(1, round(seconds))
+  if why == 'push':
+    return 'Your setting: the lane changes after a nudge', None
+  if why == 'slow':
+    return 'Possible from 30 km/h', None
   return None if why == 'beside' else ('Waits, not changing lanes', None)
+
+
+def _lane_wait(meta, lane):
+  """(s left, part of it) until a tap of the lever is given up, None when nothing waits for that."""
+  left = getattr(meta, 'laneChangeWaitLeft', 0.) if meta is not None else 0.
+  if not lane or left <= 0 or str(meta.laneChangeState) != 'preLaneChange' or getattr(meta, 'laneChangeHold', '') not in HOLD_WORDS:
+    return None
+  return [round(left, 1), round(min(1., left / WAITS), 2)]
 
 
 def _lane(meta, car, control, event):
@@ -113,6 +139,11 @@ def _lane(meta, car, control, event):
     notice = notice_state(meta)
     if notice and notice[0] == 'forecast':
       return TITLES[notice]
+  if phase == 'off' and (told := str(getattr(meta, 'laneChangeHold', ''))) in NO_CHANGE:
+    if told == 'expired':
+      return EXPIRED
+    if car.leftBlinker != car.rightBlinker:
+      return HOLD_WORDS['slow'][car.rightBlinker]
   side = direction_name(meta.laneChangeDirection)
   if not side:
     return ''
@@ -290,4 +321,5 @@ def driving_intent(sm, now, started_frame=None, *, scc_monitor=None):
   camera_limit = getattr(plan, 'cameraLimitKph', 0) if plan and plan.plannerProfile == 'formosa10' else 0
   limit = camera_limit or _road_limit(sample('carrotNavi', 2), instruction, sample('navInstruction', 2), now)
   return {'speedKph': speed, 'cruiseKph': ceiling, 'limitKph': limit,
-          'navigation': navigation, 'lane': lane, 'laneDetail': detail, 'reason': reason}
+          'navigation': navigation, 'lane': lane, 'laneDetail': detail, 'laneWait': _lane_wait(model.meta if model else None, lane),
+          'laneAct': lane in HOLD_WORDS['push'], 'reason': reason}

@@ -727,14 +727,14 @@ function slow(at){
   $('alert').hidden=!full;if(full){write($('alert').firstElementChild,shown.title);write($('alert').lastElementChild,shown.detail);}
   // The picture can stand still or show an old warning while the link is down
   const cut=status.state==='lost'&&['camera','scene'].includes(panel)?{level:2,title:'車機連線中斷',detail:'畫面可能已停住，請看車機螢幕與路況'}:null;
-  const text=cut||(shown&&!full)?cut||shown:sides.text?{level:2,title:sides.text,detail:''}:intent?.lane?{level:2,title:intent.lane,detail:intent.laneDetail||''}:SLOWING.test(intent?.reason||'')?{level:1,title:intent.reason,detail:''}:intent?.suggestion?.words?{level:'tip',title:intent.suggestion.words[0],detail:intent.suggestion.words[1]}:null;
+  const text=cut||(shown&&!full)?cut||shown:sides.text?{level:2,title:sides.text,detail:''}:intent?.lane?{level:intent.laneAct?'act':2,title:intent.lane,detail:intent.laneDetail||'',wait:intent.laneWait}:SLOWING.test(intent?.reason||'')?{level:1,title:intent.reason,detail:''}:intent?.suggestion?.words?{level:'tip',title:intent.suggestion.words[0],detail:intent.suggestion.words[1]}:null;
   $('message').hidden=!text||full;
   // Never beside a warning, and not over a page that somebody uses
   body.dataset.asking=String(takeoverAsk.update(readAsk(intent?.takeover),(alert?.level||0)<2&&!cut&&$('sheet').hidden&&!cards.editing&&['map','scene','camera'].includes(panel)));
   if(text){
     const key=[text.title,text.detail,words.lang].join('|');
     if($('message').dataset.key!==key){$('message').dataset.key=key;$('message').replaceChildren(tr(text.title));if(text.detail){const s=document.createElement('small');s.textContent=tr(text.detail);$('message').append(s);}}
-    $('message').dataset.level=String(text.level);
+    $('message').dataset.level=String(text.level);showWait($('message'),text.wait);
   }
   if(prefs.get('voice')==='on'&&body.dataset.steps!=='true')voice.update(step,{speed:car?.vEgo,lang:words.lang,metric:km,route:route.id,quiet:(alert?.level||0)>=2});
   const at_stop=stopCalls.update({stops:destination?.stops,goal:destination?.place_name,active:!!step,position,lang:words.lang});if(at_stop&&prefs.get('voice')==='on'&&(alert?.level||0)<2)voice.speak(at_stop,words.lang);
@@ -756,6 +756,13 @@ function slow(at){
 const appUpdate=createAppUpdate(window);
 $('appLater').onclick=$('appOpen').onclick=()=>{appUpdate.later();$('appUpdate').hidden=true;};
 let destinationAt=-Infinity,stateAt=-Infinity;
+// How long a tap of the lever still waits for room, as a ring
+function showWait(box,wait){
+  let ring=box.querySelector('.cab-wait');
+  if(!Array.isArray(wait)){ring?.remove();return;}
+  if(!ring){ring=document.createElement('span');ring.className='cab-wait';box.append(ring);}
+  ring.style.setProperty('--part',String(Math.round(Math.max(0,Math.min(1,wait[1]))*360))+'deg');const left=String(Math.max(1,Math.round(wait[0])));if(ring.dataset.left!==left)ring.dataset.left=left;
+}
 const SLOWING=/減速|煞|停|接近|切入|號誌|彎|限速|測速|路口/;
 
 const steady=createSteadyTracks();
