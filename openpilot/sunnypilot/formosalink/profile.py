@@ -37,6 +37,8 @@ class CarrotStatusProvider:
     from openpilot.selfdrive.carrot.server.config import CARROT_WEB_SETTINGS_PATH
     from openpilot.sunnypilot.formosalink.vehicle_look import vehicle_look
     health.update(vehicle_look(self.params, CARROT_WEB_SETTINGS_PATH))
+    from openpilot.sunnypilot.formosalink.body_report import body_report
+    health.update(body_report())
     from openpilot.sunnypilot.formosalink.camera_status import snapshot as camera_snapshot
     return {"version": 1, "session": self.session, "sampled_at": time.time(), "offroad": parked, "remote_enabled": False,
             "catalog_revision": catalog_hash, "revision": revision({"catalog": catalog_hash, "values": {}}),
