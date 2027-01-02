@@ -9,6 +9,7 @@ ROOT = Path("/dev/shm/carrot-parked-indicator")
 FLASH_COUNT = 7
 DURATION = 10.  # hard request deadline, including ECU setup
 ACCEPT_WINDOW = .5
+MERGE_AGE = .7  # s, told five times a second
 
 
 class ParkedIndicator:
@@ -30,6 +31,12 @@ class ParkedIndicator:
     self.seen = stamp
     self.auto = message.get("auto") is True
     return stamp, side
+
+  def merging(self, now):
+    """Side that only has to be signalled, for the way from the acceleration lane onto the main road (navigation/auto_lane_change.py), or None."""
+    message = read_json(self.root / "merge.json", {})
+    stamp, side = (message.get("time"), message.get("side")) if isinstance(message, dict) else (None, None)
+    return side if type(stamp) in (float, int) and 0 <= now - stamp < MERGE_AGE and side in ("left", "right") else None
 
   def finish(self, stamp, observed, reason, *, flashes, stock_restored=False):
     try:

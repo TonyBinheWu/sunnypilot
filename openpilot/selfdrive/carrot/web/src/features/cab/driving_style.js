@@ -27,8 +27,8 @@ export function createDrivingStyle(doc,hosts,{json,post,tr=t=>t,ask=text=>global
       v.host.hidden=!value;if(!value)continue;
       const say={style:!value.styles?'目前的巡航不支援，請在「全部設定」把巡航速度規劃改成 1、2 或 3':value.style===null?'照原本的跟車設定。方向盤的車距鍵也能切換風格':SAYS[value.style],
         auto:value.autoReason?WHY[value.autoReason]||WHY.unknown:value.auto?'只從左邊超，超完離開內側車道。踩煞車、轉方向盤或撥燈桿都會停止':'只建議，由你打方向燈',
-        turns:value.turnsReason?WHY[value.turnsReason]||WHY.unknown:value.turns?'路口前約 100 公尺先打燈再轉，撥燈桿就由你決定':'路口不會自己打燈，也不會照導航轉彎',
-        route:value.autoReason?WHY[value.autoReason]||WHY.unknown:value.route?'往出口、岔路或轉彎那一側換，一次一個車道，每次先打燈約 3 秒':'由你換車道',
+        turns:value.turnsReason?WHY[value.turnsReason]||WHY.unknown:value.turns?'路口前約 100 公尺先打燈再轉，從加速車道匯入主線也會打燈。撥燈桿就由你決定':'路口不會自己打燈，也不會照導航轉彎',
+        route:value.autoReason?WHY[value.autoReason]||WHY.unknown:value.route?'往出口、岔路或轉彎那一側換，也會從加速車道匯入主線，每次先打燈約 3 秒':'由你換車道',
         hold:value.hold?'等到可以換才換，換完自動熄滅，最久 90 秒。再按一次關閉':'閃 7 下後熄滅，換到一半會亮到換完'};
       for(const name of ['style','auto','turns','route','hold']){
         const r=v[name],off=busy||name==='style'&&!value.styles||['auto','route'].includes(name)&&!!value.autoReason||name==='turns'&&!!value.turnsReason;

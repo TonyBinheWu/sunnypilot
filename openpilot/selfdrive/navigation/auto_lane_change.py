@@ -1,7 +1,8 @@
 """Asks for a lane change by itself, only with its two switches, both off by default:
 
 AutoLaneChange: passes a slow vehicle on a motorway, on the left only, and leaves the inner lane again. In Taiwan that one is for passing.
-NavLaneChange: gets into the lane for the next exit, fork or turn of the route in time, one lane after the other.
+NavLaneChange: gets into the lane for the next exit, fork or turn of the route in time, one lane after the other, and from the acceleration lane
+onto the main road (merging.py). Without it, or when it cannot, that one is at least signalled while Ev6NavSignal is on and the driver steers.
 
 It only presses the indicator button, as somebody on the web page would (car/parked_indicator.py). The car lights the lamp, waits some seconds so
 that the driver and the others see it, and only then does the ordinary lane change get to know about it, with all of its own checks: lines, blind spot,
@@ -16,10 +17,11 @@ from openpilot.common.forced_offroad import fresh
 from openpilot.selfdrive.car.nav_signal import GO_AHEAD_KINDS, TURN_KINDS, maneuver_side, pick_maneuver
 from openpilot.selfdrive.car.parked_indicator import ROOT
 from openpilot.selfdrive.carrot.bluetooth.model import atomic_json
-from openpilot.selfdrive.navigation.lane_belief import CHANGING, LaneBelief
+from openpilot.selfdrive.navigation.lane_belief import CHANGING, OLD, LaneBelief
+from openpilot.selfdrive.navigation.merging import SLOWEST as SLOWEST_RAMP, Merging
 from openpilot.selfdrive.ui.lane_suggestion import LaneSuggester, lane, room, senses_rear, traffic
 
-PARAM, ROUTE_PARAM = 'AutoLaneChange', 'NavLaneChange'
+PARAM, ROUTE_PARAM, SIGNAL_PARAMS = 'AutoLaneChange', 'NavLaneChange', ('CanfdBlinkerKick', 'Ev6NavSignal')
 NEEDS = (('LaneLineCheck', 3), ('LaneChangeRearGuard', 1))  # without these rules it never asks
 SERVICES = ('carControl', 'modelV2', 'radarState', 'liveTracks', 'longitudinalPlan', 'selfdriveState', 'driverMonitoringState', 'navInstructionCarrot',
             'navInstruction')
@@ -40,6 +42,8 @@ OTHER_EXIT = 300.     # m, an exit that much earlier is another one
 LIGHT = 60.           # m, a traffic light that much earlier is another junction
 LAST_BLOCK = 200.     # m that the lane is fine in any case
 INNER, THERE = .9, .5
+HESITATES = 2.5       # s that merging by itself may not be possible, then it is only signalled
+UNLIT = 4.5           # s after which the lamp of a press has to be seen
 PASSING = 15.         # s until the next slower vehicle on the right is reached: the inner lane is still needed
 
 
@@ -97,28 +101,32 @@ def leaves_inner(place, rows, speed):
 
 
 class AutoLaneChange:
-  def __init__(self, params, send=None, clock=time.monotonic):
+  def __init__(self, params, send=None, clock=time.monotonic, signal=None):
     self.params, self.clock = params, clock
+    self.signal = signal or (lambda row: atomic_json(ROOT / 'merge.json', row))
+    self.merging, self.only_signal, self.merge_since, self.signalled, self.lit = Merging(), False, None, -1e9, False
     self.send = send or (lambda row: atomic_json(ROOT / 'request.json', row))
     self.suggester, self.belief = LaneSuggester(), LaneBelief()
-    self.on = self.route = False
+    self.on = self.route = self.turns = False
     self.style, self.read_at, self.rear = None, -1e9, None
     self.wish, self.since, self.passed, self.next = None, 0., -1e9, -1e9
     self.asked, self.changing, self.stopped = False, False, False  # the one that was asked for last
+    self.asked_at = -1e9
     self.why = ''
 
   @property
   def active(self):
     """Whether the map is needed."""
-    return bool((self.on or self.route) and self.rear)
+    return bool((self.on or self.route or self.turns) and self.rear)
 
   def _read(self, now):
     if now - self.read_at < 1.:
       return
     self.read_at = now
     self.on, self.route = wanted(self.params), wanted(self.params, ROUTE_PARAM)
+    self.turns = all(self.params.get_bool(name) for name in SIGNAL_PARAMS)
     self.style = self.params.get_int('LongitudinalPersonality') if self.params.get_bool('DrivingStyles') else None
-    if (self.on or self.route) and self.rear is None and (raw := self.params.get('CarParams')):
+    if (self.on or self.route or self.turns) and self.rear is None and (raw := self.params.get('CarParams')):
       from openpilot.cereal import car
       with car.CarParams.from_bytes(raw) as cp:
         self.rear = senses_rear(cp) and cp.carFingerprint == 'KIA_EV6'  # the guard for vehicles from behind was checked there
@@ -140,24 +148,45 @@ class AutoLaneChange:
       self.wish = None
       self.suggester.reset()
       self.belief.reset()
+      self.merging.reset()
       return None
     self._follow(now, sm)
+    merge = self._merge(sm, now, road)
     chance = self.belief.update(now, road, sm['modelV2'] if fresh(sm, 'modelV2', .5, now) else None)
-    if chance is None:
-      road = None  # old, or nothing to choose from
-    wish = self._wish(sm, now, road, chance)
-    if wish is None or now < self.next or not self._may(sm, now, wish[0], road):
+    if merge is not None:
+      wish = (merge, 'merge') if self.route and not self.only_signal and self.merging.began > self.asked_at else None
+    else:
+      wish = self._wish(sm, now, road if chance is not None else None, chance)  # else old, or nothing to choose from
+    if wish is None or now < self.next and wish[1] != 'merge' or not self._may(sm, now, wish[0], road, wish[1]):
       self.wish = None
       return None
     if wish != self.wish:
       self.wish, self.since = wish, now
-    if now - self.since < SURE:
+    if now - self.since < (0. if wish[1] == 'merge' else SURE):  # merging.py was sure already, the lane is short
       return None
     side, self.why = wish
-    self.wish, self.asked, self.next = None, True, now + GIVEN_UP
+    self.wish, self.asked, self.asked_at, self.next = None, True, now, now + GIVEN_UP
     if self.why == 'pass':
       self.passed = now
     self.send({'stamp': self.clock(), 'side': side, 'auto': True})
+    return side
+
+  def _merge(self, sm, now, road):
+    """Side of the main road while we have to get there. Signals it when there is no lane change by itself."""
+    car = sm['carState']
+    side = self.merging.update(now, road if road is not None and 0 <= now - road.time < OLD else None, car, self.changing)
+    if side is None:
+      self.only_signal, self.merge_since = False, None
+      return None
+    self.merge_since = now if self.merge_since is None else self.merge_since
+    asked = self.asked_at >= self.merging.began
+    self.lit = asked and (self.lit or bool(getattr(car, side + 'Blinker')))
+    if not self.route or not asked and now - self.merge_since > HESITATES or \
+       asked and now - self.asked_at > UNLIT and not self.changing and not self.lit:
+      self.only_signal = True
+    if self.only_signal and not self.changing and now - self.signalled >= .2:
+      self.signalled = now
+      self.signal({'time': self.clock(), 'side': side})
     return side
 
   def _wish(self, sm, now, road, chance):
@@ -185,9 +214,10 @@ class AutoLaneChange:
     return None
 
   @staticmethod
-  def _may(sm, now, side, road):
+  def _may(sm, now, side, road, why):
     car, control = sm['carState'], sm['carControl']
-    return (car.canValid and car.vEgo >= (SLOWEST if road.kind in ('motorway', 'trunk') else SLOWEST_TOWN) and control.latActive and control.longActive and
+    slowest = SLOWEST_RAMP if why == 'merge' else SLOWEST if road.kind in ('motorway', 'trunk') else SLOWEST_TOWN
+    return (car.canValid and car.vEgo >= slowest and control.latActive and control.longActive and
             not car.steeringPressed and not car.brakePressed and not car.gasPressed and not getattr(car, side + 'Blindspot', False) and
             not (car.leftBlinker or car.rightBlinker) and dashed(int(getattr(car, side + 'LaneLine', -1))) and attentive(sm, now) and
             fresh(sm, 'selfdriveState', .5, now) and str(sm['selfdriveState'].alertSize) in ('none', 'small'))

@@ -104,9 +104,9 @@ GPS 訊號中斷|No GPS signal|GPS 信号中断|GPS 신호 없음
 高速公路自己超車（測試中）|Passes on motorways by itself (trial)|高速公路自己超车（测试中）|고속도로에서 스스로 추월 (시험)
 路口照導航打燈轉彎|Signals and turns at junctions of the route|路口照导航打灯转弯|교차로에서 경로대로 깜빡이와 회전
 照導航提前換好車道（測試中）|Changes lanes in time for the route (trial)|照导航提前变好车道（测试中）|경로에 맞춰 미리 차로 변경 (시험)
-路口前約 100 公尺先打燈再轉，撥燈桿就由你決定|Signals about 100 m before the junction, then turns. With the lever you decide|路口前约 100 米先打灯再转，拨灯杆就由你决定|교차로 약 100m 전에 깜빡인 뒤 회전합니다. 레버를 쓰면 운전자가 정합니다
+路口前約 100 公尺先打燈再轉，從加速車道匯入主線也會打燈。撥燈桿就由你決定|Signals about 100 m before the junction, then turns. Signals from the acceleration lane too. With the lever you decide|路口前约 100 米先打灯再转，从加速车道汇入主线也会打灯。拨灯杆就由你决定|교차로 약 100m 전에 깜빡인 뒤 회전합니다. 가속 차로에서 본선으로 들어갈 때도 깜빡입니다. 레버를 쓰면 운전자가 정합니다
 路口不會自己打燈，也不會照導航轉彎|Neither signals nor turns at junctions by itself|路口不会自己打灯，也不会照导航转弯|교차로에서 스스로 깜빡이를 켜거나 회전하지 않습니다
-往出口、岔路或轉彎那一側換，一次一個車道，每次先打燈約 3 秒|To the side of the exit, fork or turn, one lane at a time, signals about 3 s first each time|往出口、岔路或转弯那一侧变，一次一个车道，每次先打灯约 3 秒|출구, 갈림길, 회전 쪽으로 한 번에 한 차로씩, 매번 약 3초 먼저 깜빡입니다
+往出口、岔路或轉彎那一側換，也會從加速車道匯入主線，每次先打燈約 3 秒|To the side of the exit, fork or turn, and from the acceleration lane onto the main road, signals about 3 s first each time|往出口、岔路或转弯那一侧变，也会从加速车道汇入主线，每次先打灯约 3 秒|출구, 갈림길, 회전 쪽으로, 그리고 가속 차로에서 본선으로 변경하며 매번 약 3초 먼저 깜빡입니다
 由你換車道|You change lanes|由你变道|운전자가 차로를 변경합니다
 不超車|No passing|不超车|추월 안 함
 車距較遠|Further behind|车距较远|차간 길게

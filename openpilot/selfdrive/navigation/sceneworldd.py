@@ -64,7 +64,7 @@ class Gatherer:
         if self.place:
           self.road_now = None if self.road.road is None else lane_belief.Road(
             pose['time'], *self.road.road, facts['lanes'], self.facts.next_exit(pose['lat'], pose['lon'], self.road.path, self.road.road),
-            tuple(lights['signals']))
+            tuple(lights['signals']), self.road.joins)
     world = self.surroundings.update(pose['lat'], pose['lon'], now)
     if world is not None:
       self.write(world)

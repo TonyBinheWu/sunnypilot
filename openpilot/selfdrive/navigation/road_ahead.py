@@ -106,11 +106,12 @@ def match(pieces, heading, before):
   return first
 
 
-def follow(pieces, start, used=None):
-  """The road from the car on, until it ends or forks. used: gets the ways it takes."""
+def follow(pieces, start, used=None, starts=None):
+  """The road from the car on, until it ends or forks. used: gets the ways it takes, starts: (way, m until it begins)."""
   _, _, way, segment, place = start
   path, length, used = [place], 0.0, set() if used is None else used
   used.add(way)
+  starts = [] if starts is None else starts
   while True:
     for point in pieces.rest(way, segment):
       step = float(np.hypot(*(point - path[-1])))
@@ -133,6 +134,7 @@ def follow(pieces, start, used=None):
       return np.array(path)
     _, _, way, segment, _ = choices[0][1]
     used.add(way)
+    starts.append((way, length))
 
 
 def bends(path, least=SPAN):
@@ -174,6 +176,7 @@ class RoadAhead:
     self.path = self.origin = None
     self.kinds, self.highway = set(), False  # of the ways of our road, and whether we are on a motorway
     self.road, self.bridge = None, False     # (kind, link) of the way below us, and whether it is a bridge
+    self.joins = None                    # m until our ramp is a motorway or an expressway itself
     self.meets = []                      # where other roads meet ours, for courtesy.py only
 
   def update(self, lat, lon, heading, now, meets=False):
@@ -194,12 +197,13 @@ class RoadAhead:
     start = match(pieces, heading, before)
     if start is None:
       self.path, self.origin, self.meets = None, None, []
-      self.kinds, self.highway, self.road, self.bridge = set(), False, None, False
+      self.kinds, self.highway, self.road, self.bridge, self.joins = set(), False, None, False, None
       return []
-    used = set()
-    self.path, self.origin = follow(pieces, start, used), (lat, lon)
+    used, starts = set(), []
+    self.path, self.origin = follow(pieces, start, used, starts), (lat, lon)
     self.road, self.bridge = pieces.ways[start[2]][1:3], pieces.bridges[start[2]]
     self.kinds, self.highway = {pieces.ways[way][1] for way in used}, self.road == ('motorway', False)
+    self.joins = next((m for way, m in starts if pieces.ways[way][1] in ('motorway', 'trunk') and not pieces.ways[way][2]), None) if self.road[1] else None
     from openpilot.selfdrive.navigation.courtesy import junctions
     self.meets = junctions(pieces, self.path) if meets else []
     return bends(self.path, MOTORWAY_SPAN if pieces.ways[start[2]][1:3] == ('motorway', False) else SPAN)

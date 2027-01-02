@@ -20,6 +20,7 @@ class Road(NamedTuple):
   lanes: int | None             # that go our way, None with one or when the map does not tell
   exit: float | None = None     # m to the next exit of a motorway
   signals: tuple = ()           # m to the traffic lights ahead
+  joins: float | None = None    # m until a ramp is the main road itself
 
   @property
   def motorway(self):

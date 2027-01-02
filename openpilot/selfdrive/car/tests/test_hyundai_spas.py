@@ -975,6 +975,18 @@ class RouteDrive(Drive):
     return lamps(self.sent).get(0x16A)
 
 
+def test_the_way_onto_the_main_road_is_signalled(monkeypatch, tmp_path):
+  from openpilot.selfdrive.carrot.bluetooth.model import atomic_json
+  car = RouteDrive(monkeypatch, tmp_path)
+  for _ in range(20):
+    atomic_json(tmp_path / 'merge.json', {'time': car.now, 'side': 'left'})
+    sent = car.drive(.2)
+  assert sent == 0x60 and car.sig.nav.showing() == 'left'
+  assert car.drive(1.5) is None and not any(left or right for left, right in car.seen)
+  atomic_json(tmp_path / 'merge.json', {'time': car.now, 'side': 'both'})
+  assert car.drive(.3) is None
+
+
 def test_a_lane_change_of_the_route_lights_the_lamp(monkeypatch, tmp_path):
   car = RouteDrive(monkeypatch, tmp_path)
   assert car.drive(1.) is None
